@@ -176,7 +176,7 @@ describe('GameWheel geometry', () => {
   });
 
   it('near an edge the centre moves inward so the wheel and its help line stay on screen', () => {
-    expect(wheelCentre({ x: 20, y: 880 }, { width: 1440, height: 900 })).toEqual({ x: 186, y: 682 });
+    expect(wheelCentre({ x: 20, y: 880 }, { width: 1440, height: 900 })).toEqual({ x: 226, y: 642 });
     expect(wheelCentre({ x: 700, y: 400 }, { width: 1440, height: 900 })).toEqual({ x: 700, y: 400 });
   });
 });

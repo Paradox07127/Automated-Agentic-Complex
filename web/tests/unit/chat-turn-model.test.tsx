@@ -4,8 +4,7 @@ import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
 
 afterEach(cleanup);
 
-const composer: ComposerProps = {
-  roleName: '她', history: false, busy: false, kernel: null, failed: null, sending: false,
+const composer: ComposerProps = { history: false, busy: false, kernel: null, failed: null, sending: false,
   onSend: vi.fn(), onResend: vi.fn(), onDiscardFailed: vi.fn(),
   onRecheck: vi.fn(),
 };

@@ -9,14 +9,16 @@ async function open(page: Page, params: Record<string, string>) {
   await page.goto(`stack.html#/bubble?${new URLSearchParams({ ...params, still: '1' }).toString()}`);
 }
 
-test('通讯窗: the game dark window and its white capsule are the same in both themes, and nothing in it runs out sideways or past the panel', async ({ page }) => {
+test('通讯窗: the white capsule is the same in both themes, and nothing in the 通讯窗 runs out sideways or past the panel', async ({ page }) => {
   const colors: string[] = [];
   for (const theme of ['dark', 'light']) {
     await open(page, { mode: 'input', theme });
+    const capsule = page.locator('[data-comm]').getByRole('dialog', { name: '快速输入' });
+    await expect(capsule).toBeVisible();
+    colors.push(await capsule.getByRole('textbox').evaluate((el) => getComputedStyle(el).color));
+    await open(page, { mode: 'input', demo: 'comm', theme });
     const comm = page.locator('[data-comm]');
-    const dialog = comm.getByRole('dialog', { name: '快速输入' });
-    await expect(dialog).toBeVisible();
-    colors.push(await dialog.getByRole('textbox').evaluate((el) => getComputedStyle(el).color));
+    await expect(comm.getByRole('dialog', { name: '快速输入' })).toBeVisible();
     // ✕ sits on the corner, half out of the window by design; everything else stays inside its right edge.
     const close = comm.getByRole('button', { name: '关闭', exact: true });
     const out = await comm.evaluate((c) => {
@@ -86,13 +88,14 @@ test('an approval with a long summary and a long command keeps its decision row 
   // The demo's approval is short: its title, origin and command are made long in place.
   await card.evaluate((c) => {
     const long = (s: string, n: number) => Array.from({ length: n }, () => s).join('');
-    c.querySelector('h4')!.textContent = long('在补桌面叠卡设计说明时运行构建脚本并清理旧产物，', 4);
-    c.querySelector('h4 + p')!.textContent = long('Codex │ 补桌面叠卡的设计说明，', 3);
-    c.querySelector('q')!.textContent = long('rm -rf build/ && swift build --configuration release && ', 6);
+    const q = c.querySelector('q')!;
+    c.querySelector('[data-drag]')!.firstChild!.nodeValue = long('在补桌面叠卡设计说明时运行构建脚本并清理旧产物，', 4);
+    q.parentElement!.firstChild!.nodeValue = long('Codex 想在「补桌面叠卡的设计说明」里运行，', 3);
+    q.textContent = long('rm -rf build/ && swift build --configuration release && ', 6);
   });
   const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
   const box = (await card.boundingBox())!;
-  for (const name of ['详情', '拒绝', '批准']) {
+  for (const name of ['拒绝', '批准']) {
     const b = (await card.getByRole('button', { name, exact: true }).boundingBox())!;
     expect(b.y + b.height, name).toBeLessThanOrEqual(box.y + box.height);
     expect(b.y + b.height, name).toBeLessThanOrEqual(panel.y + panel.height);
@@ -101,8 +104,8 @@ test('an approval with a long summary and a long command keeps its decision row 
 
 
 test('✕ of her bubble, of a notice strip, of the talk float and of the 通讯窗 rides the card’s top right corner, half out, and stays inside the panel', async ({ page }) => {
-  // The talk float and the 通讯窗 have it on their panel's corner, under the title bar.
-  const cards = [[{ demo: 'thought' }, '[data-bubble]'], [{ demo: 'done' }, '[data-strip]'], [{ demo: 'talk' }, '[data-talk] [data-talk-panel]'], [{ mode: 'input' }, '[data-comm] [data-talk-panel]']] as const;
+  // The talk float and the 通讯窗 have it on the window's corner, over the title band.
+  const cards = [[{ demo: 'thought' }, '[data-bubble]'], [{ demo: 'done' }, '[data-strip]'], [{ demo: 'talk' }, '[data-talk]'], [{ mode: 'input', demo: 'comm' }, '[data-comm]']] as const;
   for (const [params, card] of cards) {
     await open(page, params);
     const box = page.locator(card).first();

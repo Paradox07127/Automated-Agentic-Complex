@@ -36,7 +36,8 @@
   "palette": {
     "groups": {
       "pages": "页面",
-      "actions": "动作"
+      "actions": "动作",
+      "direct": "直接做"
     },
     "mmdWords": "MMD 舞蹈 视频动捕",
     "quickInput": {
@@ -89,7 +90,6 @@
     "assign": {
       "words": "task new assign 新建 派发 任务"
     },
-    "delivery_other": "交付 │ {{count}} 个产物",
     "placeholder": "搜索任务、记忆、交付，或输入动作…",
     "inputLabel": "命令",
     "loading": "正在加载",
@@ -101,11 +101,29 @@
       "operatorTasks": "角色任务",
       "other": "其他数据"
     },
-    "select": "选择"
+    "select": "选择",
+    "found_other": "找到 {{count}} 项",
+    "hit": {
+      "state": "{{kind}} · {{state}}",
+      "chat_other": "{{kind}} · {{count}} 条消息",
+      "file": "交付的文件"
+    },
+    "ask": {
+      "label": "问角色：{{text}}",
+      "hint": "发到当前话题",
+      "fail": "没能发出：{{reason}}"
+    },
+    "dispatch": {
+      "label": "派一个任务：{{text}}",
+      "hint": "后台去做",
+      "done": "已派出任务「{{title}}」",
+      "fail": "没能派出任务：{{reason}}"
+    }
   },
   "commandBar": {
     "nav": "主导航",
     "home": "回主页",
+    "up": "返回{{to}}",
     "scrollPrev": "向左滚动页签",
     "scrollNext": "向右滚动页签",
     "help": "帮助",

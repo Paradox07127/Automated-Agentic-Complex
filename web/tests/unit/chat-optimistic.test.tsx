@@ -56,7 +56,7 @@ async function mount() {
 
 function send(thread: HTMLElement, text: string) {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
 }
 
 const live = (thread: HTMLElement) => [...thread.querySelectorAll<HTMLElement>('[data-live]')];
@@ -128,17 +128,10 @@ describe('a chat line shows the moment it is sent', () => {
       present: 'si',
       askSwap: async () => true,
       shown: () => null,
-      task: null,
-      run: null,
-      view: null,
       busy: false,
-      setLocal: () => {},
-      setAnswered: () => {},
-      setCancelled: () => {},
       setFailed: () => {},
       dropFailed: () => {},
       setSending: () => {},
-      setBusyDecide: () => {},
       setNotice: () => {},
       select: () => {},
       editTitle: () => {},

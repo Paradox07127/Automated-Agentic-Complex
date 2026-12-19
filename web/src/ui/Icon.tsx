@@ -90,7 +90,7 @@ export interface IconProps {
   /** 图标名 */
   name: IconName;
   /** 像素尺寸，默认 16 */
-  size?: 12 | 14 | 16 | 20 | 24 | 32;
+  size?: 12 | 14 | 15 | 16 | 20 | 24 | 32;
   /** 独立表意时的读屏文字；不给则 aria-hidden */
   label?: string;
 }

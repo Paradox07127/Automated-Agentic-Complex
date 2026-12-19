@@ -1,5 +1,5 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
-import { formatClock, formatDuration, type Approval, type Question, type Task } from '../../domain';
+import { AGENT_NAME, formatClock, formatDuration, type Approval, type Question, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import i18next from '../../i18n';
 import type { BoardCard } from './board';
@@ -14,15 +14,13 @@ export interface ListRow {
   title: string;
   /** State word, first on the second line. */
   state: string;
-  /** The rest of the second line, joined by │. */
+  /** The rest of the second line, joined by ·. */
   sub: string[];
-  /** The step it is on, drawn as the game's 1/4 count box. */
-  progress?: { n: number; total: number };
   shape: Shape;
   /** The row's category strip: waiting on you, she is doing it, a schedule; none once it ended. */
   category: 'yours' | 'doing' | 'timed' | 'none';
   src: 'role' | 'code' | 'sched';
-  /** Corner tag: approval countdown, version under review, a proposal. */
+  /** Corner tag: approval countdown, a proposal. */
   tag?: { tone: 'y' | 'w'; text: string; clock?: number; icon?: 'clock' | 'chat' };
   /** Other `sel` values that pick this row: the open items it holds, and for an external session's item its `ext:` task. */
   keys?: string[];
@@ -31,16 +29,9 @@ export interface ListRow {
 export interface RowGroup {
   key: string;
   title: string;
-  note?: string;
   rows: ListRow[];
 }
 
-/** The step a task is on out of its total; null without a plan. */
-const progressOf = (t: Task) => {
-  const total = t.steps_total || t.steps.length;
-  return total ? { n: Math.min(t.steps_done + 1, total), total } : null;
-};
-const dirOf = (t: Task) => (t.cwd ?? '').split(/[\\/]/).filter(Boolean).pop() ?? null;
 
 /** An open approval or question no listed task holds (an external session's, or one whose task is not live) is a row of its own. */
 function itemRow(p: Approval | Question, view: TasksView): ListRow {
@@ -49,8 +40,9 @@ function itemRow(p: Approval | Question, view: TasksView): ListRow {
   return {
     id: p.id,
     title: p.title,
-    state: i18next.t(asks ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer'),
-    sub: [p.source],
+    state: i18next.t(asks ? 'tasks:board.wait.approval' : 'tasks:board.wait.question'),
+    // An approval names the agent asking; where it runs is in its detail.
+    sub: [p.kind === 'approval' ? (AGENT_NAME[p.agent] ?? p.agent) : p.source],
     shape: 'trkY',
     category: 'yours',
     src: p.kind === 'approval' ? 'code' : 'role',
@@ -72,13 +64,11 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], now: num
     const open = pendingOf(view, t.id).filter((p) => !p.resolved);
     for (const p of open) held.add(p.id);
     const approval = open.find((p): p is Approval | Question => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval'));
-    const review = open.find((p) => p.kind === 'review');
     const left = approval?.seconds_left ?? null;
-    const progress = queued || code ? null : progressOf(t);
     const sub = queued
       ? [i18next.t('tasks:rows.queuedSub')]
       : code
-        ? [c.tool === 'codex' ? 'Codex' : 'Claude Code', dirOf(t)].filter((x): x is string => !!x)
+        ? [c.tool === 'codex' ? 'Codex' : 'Claude Code']
         : [t.started_at != null ? formatDuration(now - t.started_at) : null].filter((x): x is string => !!x);
     const row: ListRow = {
       id: t.id,
@@ -88,16 +78,15 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], now: num
       shape: c.status === 'wait' ? 'trkY' : queued || c.status === 'idle' ? 'hatch' : 'trk',
       category: c.status === 'wait' ? 'yours' : c.status === 'idle' ? 'none' : 'doing',
       src: code ? 'code' : 'role',
-      ...(progress ? { progress } : {}),
-      ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : review && t.delivery ? { tag: { tone: 'w' as const, text: i18next.t('tasks:rows.reviewTag', { version: t.delivery.version }) } } : {}),
+      ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : {}),
       ...(open.length ? { keys: open.map((p) => p.id) } : {}),
     };
     (c.status === 'wait' ? wait : run).push(row);
   }
   for (const p of view.pending) if (p.kind !== 'review' && !p.resolved && !held.has(p.id)) wait.push(itemRow(p, view));
   return [
-    ...(wait.length ? [{ key: 'wait', title: i18next.t('common:status.pending'), rows: wait }] : []),
-    ...(run.length ? [{ key: 'run', title: i18next.t('common:status.running'), note: i18next.t('tasks:rows.runNote'), rows: run }] : []),
+    ...(wait.length ? [{ key: 'wait', title: i18next.t('tasks:rows.groups.wait'), rows: wait }] : []),
+    ...(run.length ? [{ key: 'run', title: i18next.t('tasks:rows.groups.run'), rows: run }] : []),
   ];
 }
 

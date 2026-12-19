@@ -1,0 +1,155 @@
+/* Topic card (.g-conv without its head): 60 px, 80 % #404040 with a 28 % white rim and radius 3, deco_sns_tweet_decorate_22
+   faint at the right; the title at 15 px medium, the line under it at 12 px faint; at the right a tag or the time after a 2 px
+   faint rule. Selected: a 1.5 px white frame, a lighter plate and two corner brackets, its shadow straight down. */
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  height: 60px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-k-conv);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w28);
+  color: var(--ef-k-ink-gs);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+:global(html[data-kit]) .card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ef-k-w08);
+  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_22.png') right center / auto 100% no-repeat;
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_22.png') right center / auto 100% no-repeat;
+  pointer-events: none;
+}
+
+.card:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: -2px;
+}
+
+.tx {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.tx b,
+.tx small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tx b {
+  font-size: var(--ef-fs-title-2);
+  font-weight: var(--ef-fw-medium);
+}
+
+.tx small {
+  color: var(--ef-k-w55);
+  font-size: var(--ef-fs-caption);
+}
+
+.end {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ef-sp-4);
+}
+
+.time {
+  padding-left: var(--ef-sp-5);
+  border-left: var(--ef-lw-focus) solid var(--ef-k-w40);
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  white-space: nowrap;
+}
+
+/* The default topic: a 3 px yellow bar on the left edge, 4 px once selected. */
+.card[data-lead] {
+  box-shadow:
+    inset 3px 0 0 var(--ef-accent),
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w28);
+}
+
+.card[data-lead][data-selected] {
+  box-shadow:
+    inset 4px 0 0 var(--ef-accent),
+    0 3px 5px var(--ef-k-b40);
+}
+
+.card[data-selected] {
+  background-color: var(--ef-k-conv-on);
+  box-shadow: 0 3px 5px var(--ef-k-b40);
+}
+
+.rim,
+.corners {
+  position: absolute;
+  pointer-events: none;
+}
+
+.rim {
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--ef-hud-ink);
+}
+
+.corners {
+  inset: calc(var(--ef-sp-5) * -1);
+}
+
+.corners::before,
+.corners::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid var(--ef-k-bracket);
+}
+
+.corners::before {
+  top: 0;
+  left: 0;
+  border-width: 2px 0 0 2px;
+  border-radius: var(--ef-r-g4) 0 0;
+}
+
+.corners::after {
+  right: 0;
+  bottom: 0;
+  border-width: 0 2px 2px 0;
+  border-radius: 0 0 var(--ef-r-g4);
+}
+
+/* Group head (.c-side .grp): 12 px at 70 % white, the count at 11 px semibold 50 %, a 22 % hairline to the right edge. */
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  margin: var(--ef-sp-2) var(--ef-sp-2) var(--ef-sp-7);
+  color: var(--ef-k-w70);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+}
+
+.group em {
+  color: var(--ef-k-w50);
+  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font-style: normal;
+}
+
+.group i {
+  flex: 1;
+  height: 1px;
+  margin-left: var(--ef-sp-4);
+  background: var(--ef-k-w22);
+}

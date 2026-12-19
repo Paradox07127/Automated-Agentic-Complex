@@ -8,7 +8,8 @@ import { declinedToast } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
-// 要你批准 on the white paper card beside her head: 详情 lands where an open plug-in shows it, and a dangerous one wears the red tape.
+// 要你批准 in the small yellow-band window beside her head: 拒绝 and 批准 on its bottom edge, the seconds left on the band, and a
+// dangerous one says the rule it hit.
 
 stubMatchMedia();
 afterEach(() => {
@@ -50,48 +51,13 @@ function approvalCard(dangerous = false): Card {
 }
 
 describe('the bubble approval card', () => {
-  async function details(plugins: string) {
-    const approval = approvalCard();
-    const b = mountBubble(plugins);
-    const open = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
-    await b.cards([approval]);
-    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    fireEvent.click(within(card).getByRole('button', { name: '详情' }));
-    expect(open).toHaveBeenCalledTimes(1);
-    return open.mock.calls[0]![0];
-  }
-
-  it('详情 with AI 对话 alone opens the 每日简报 switch, not its 已关闭 page', async () => {
-    const route = await details('');
-    expect(route.startsWith('/features?')).toBe(true);
-    const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
-    expect(q.get('item')).toBe('plugins.daily_brief');
-    expect(q.get('focus')).toBe('set-plugins.daily_brief');
-  });
-
-  it('详情 with 派发任务与定时任务 on and 每日简报 off opens the tasks page on the item', async () => {
-    const route = await details('light_ai,personal_agent');
-    const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
-    expect(route.startsWith('/tasks?')).toBe(true);
-    expect([q.get('tab'), q.get('sel')]).toEqual(['run', 'a1']);
-  });
-
-  it('详情 with 每日简报 on opens it on the approval itself', async () => {
-    const approval = approvalCard();
-    const route = await details('light_ai,screen_awareness,daily_brief');
-    expect(route.startsWith('/overview?')).toBe(true);
-    const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
-    expect(q.get('focus')).toBe(`item-${approval.id}`);
-    expect(q.get('sel')).toBe(approval.id);
-  });
-
-  it('keeps 详情 │ 拒绝 │ 批准 only, even where the main window offers 本对话都允许', async () => {
+  it('keeps 拒绝 │ 批准 only, even where the main window offers 本对话都允许', async () => {
     const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
     const scoped = { ...plain, item: { ...plain.item, scope_ok: true } } as Card;
     const b = mountBubble();
     await b.cards([scoped]);
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    expect(within(card).getAllByRole('button').map((x) => x.textContent).slice(-3)).toEqual(['详情', '拒绝', '批准']);
+    expect(within(card).getAllByRole('button').map((x) => x.textContent || x.getAttribute('aria-label'))).toEqual(['收起', '拒绝', '批准']);
   });
 
   it('counts the time left down by itself between the host’s pushes', async () => {
@@ -101,9 +67,9 @@ describe('the bubble approval card', () => {
       const b = mountBubble();
       await b.cards([plain]);
       const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-      expect(card.textContent).toContain('剩余 48 秒');
+      expect(card.textContent).toContain('48 秒');
       flush(() => void vi.advanceTimersByTime(3000));
-      expect(card.textContent).toContain('剩余 45 秒');
+      expect(card.textContent).toContain('45 秒');
     } finally {
       vi.useRealTimers();
     }

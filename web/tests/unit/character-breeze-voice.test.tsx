@@ -383,7 +383,7 @@ describe('VoicePane mounting BreezeVoice', () => {
     const { container } = open('breeze_cpp');
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
     const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    await waitFor(() => expect(within(row).getByText('不支持：当前角色缺少参考音频，请在「角色 › 声线」中上传')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByText('不支持：当前角色缺少参考音频，请在角色页「语音 › 声线」中上传')).toBeTruthy());
   });
 
   it('says she has no voice on the interface row and in the Breeze part when she has none', async () => {
@@ -402,7 +402,7 @@ describe('VoicePane mounting BreezeVoice', () => {
     await screen.findByRole('slider', { name: '情绪强度' });
     await click(tab('语音记录'));
     await click(line());
-    await waitFor(() => expect(line().getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(line().closest('[data-line]')!.hasAttribute('data-playing')).toBe(true));
     expect(previews()).toBe(1);
     await click(line());
     await click(tab('声线'));

@@ -1,0 +1,68 @@
+/* Task tracker (.g-track): bare white text over the desktop with a dark text shadow; the title after icon_mission_blue in
+   yellow, the step after a 6 px open square, its count yellow; what waits on the user pale yellow. */
+.track {
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-13h) / 1.5 var(--ef-font-sans);
+  text-shadow:
+    0 1px 2px var(--ef-k-b65),
+    0 0 1px var(--ef-k-b50);
+}
+
+.h {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-7);
+  font-size: var(--ef-fs-14h);
+  font-weight: var(--ef-fw-medium);
+}
+
+.h::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: radial-gradient(circle, var(--ef-g-card-yellow) 0 2px, transparent 2.5px 4.5px, var(--ef-g-card-yellow) 5px 6.5px, transparent 7px);
+}
+
+:global(html[data-kit]) .h::before {
+  background: var(--ef-g-card-yellow);
+  -webkit-mask: url('/game-ui/kit/icon_mission_blue.png') center / 30px 30px no-repeat;
+  mask: url('/game-ui/kit/icon_mission_blue.png') center / 30px 30px no-repeat;
+}
+
+.s {
+  position: relative;
+  padding-left: calc(var(--ef-sp-24) + var(--ef-sp-1));
+}
+
+.s::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+}
+
+.s em {
+  color: var(--ef-g-card-yellow);
+  font-style: normal;
+}
+
+.d {
+  padding-left: calc(var(--ef-sp-24) + var(--ef-sp-1));
+  color: var(--ef-k-need);
+  font-size: var(--ef-fs-caption);
+}
+
+.tag {
+  display: inline-block;
+  height: 14px;
+  margin-bottom: var(--ef-sp-3);
+  padding: 0 calc(var(--ef-sp-48) + var(--ef-sp-12)) 0 var(--ef-sp-8);
+  background: linear-gradient(90deg, var(--ef-mission-accent) 55%, transparent);
+  color: var(--ef-k-tag-ink);
+  font: 700 var(--ef-fs-caption) / 14px var(--ef-font-sans);
+  text-shadow: none;
+}

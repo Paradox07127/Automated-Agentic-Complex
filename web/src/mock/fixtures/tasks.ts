@@ -69,7 +69,7 @@ export const GOALS: Goal[] = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
 export const FILE_EFFECTS: Record<string, FileEffect[]> = {
   [T1]: [
     { path: '~/Documents/周报/2026-W44 周报.md', op: 'write', added: 86, removed: 0 },
-    { path: '~/Documents/周报/项目分组明细.md', op: 'write', added: 143, removed: 0 },
+    { path: '~/Documents/周报/提交统计.csv', op: 'write', added: 143, removed: 0 },
     { path: '~/Documents/周报/模板.md', op: 'modify', added: 4, removed: 2 },
   ],
   [T4]: [

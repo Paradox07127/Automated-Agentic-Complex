@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { openHelp } from '../features/help';
 import { fxCalm, Icon, IconBtn, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { RoundKey } from '../ui/game';
+import { usePageTop } from './headerSlot';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
 import { offReason, routeOff } from './switches';
@@ -46,6 +47,16 @@ function reveal(on: HTMLElement | null) {
 /** The tabs a page draws itself, under `data-page-tabs`, rather than in the bar. */
 const PAGE_TABS = '[data-page-tabs] [role="tab"], [data-page-tabs] [data-tab]';
 
+/** How a page's top is drawn, after its screen on the design board: the page's mark (// 任务) unless listed; a path bar
+ *  (icon › 记忆 › level) on 记忆 and 每日简报; on 角色, her name and the panel over her stage. */
+const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overview: 'path', character: 'stage' };
+
+/** The look of a page's top; on `stage` the page's own ground runs on under it. */
+export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LOOK[id ?? ''] ?? 'mark';
+
+/** Pages whose screen has no 帮助 key at the top. */
+const NO_HELP = new Set(['settings', 'memory', 'overview', 'character']);
+
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'settings' | 'diag';
 
@@ -63,8 +74,9 @@ export interface CommandBarProps {
   onSearch: () => void;
 }
 
-/** The one top bar of every page but 主页: the round back key up a level (Esc too), the page's icon and name (it lists
- *  every page), the page's own tabs (Q / E), then only the page's own tools: its readouts and action, 帮助 and the 设置 gear. */
+/** The top of every page but 主页, laid over the page's own ground: the round back key up a level (Esc too), the title
+ *  (it lists every page), the page's own tabs (Q / E), then only the page's own tools: its readouts and action, and 帮助
+ *  where the page's screen has it. */
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef, onSearch }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
@@ -97,8 +109,13 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...dev.map(toItem),
   ];
   const icon = route(activeId ?? '')?.icon;
-  // Every page sits one level under 主页; a level inside a page takes Esc itself before the bar hears it.
-  const up = () => navigate({ page: 'home' });
+  const look = topLook(activeId);
+  const pageTop = usePageTop();
+  const levels = pageTop.title ?? [title];
+  // A page sits one level under 主页 unless it put a level of its own above where it is now.
+  const up = () => (pageTop.up ? pageTop.up.go() : navigate({ page: 'home' }));
+  const upRef = useRef(up);
+  upRef.current = up;
   // The bar drops in once when the window opens (snsBasicIn's tabs track), not on page switches.
   const bar = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsBasicIn, bar, { autoplay: true });
@@ -178,7 +195,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   useEffect(() => {
     const slot = nav.current?.querySelector<HTMLElement>('[data-slot="status"]');
     if (!slot) return;
-    const over = () => slot.scrollWidth > slot.clientWidth + 1;
+    const over = () => slot.scrollWidth > slot.clientWidth;
     const fit = () => {
       const fields = [...slot.querySelectorAll<HTMLElement>('[data-fold]')].sort((a, b) => Number(b.dataset.fold) - Number(a.dataset.fold));
       for (const f of fields) delete f.dataset.folded;
@@ -220,7 +237,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       if (pageKeysOff(e) || isTyping(document.activeElement)) return;
       if (k === 'escape') {
         e.preventDefault();
-        up();
+        upRef.current();
         return;
       }
       // 设置's group cells are buttons with data-tab, selected by data-on.
@@ -236,13 +253,35 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     return () => window.removeEventListener('keydown', onKey);
   }, [activeId]);
 
+  const menu = <Menu look="bar" label={levels[0] ?? title} items={menuItems} {...(look === 'stage' && icon ? { labelIcon: icon } : {})} />;
+  const lower = levels.slice(1);
   return (
-    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme="dark" data-lean={lean || undefined}>
+    // The stage under 角色 is the same light room in either theme.
+    <nav ref={nav} className={styles.top} aria-label={t('commandBar.nav')} data-look={look} data-theme={look === 'stage' ? 'light' : undefined} data-lean={lean || undefined}>
       <div className={styles.lead}>
-        <RoundKey kind="back" label={t('commandBar.home')} onClick={up} />
-        <div className={styles.title}>
-          <Menu look="bar" label={title} items={menuItems} {...(icon ? { labelIcon: icon } : {})} />
-        </div>
+        <RoundKey kind="back" label={pageTop.up ? t('commandBar.up', { to: pageTop.up.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />
+        {look === 'path' ? (
+          <div className={styles.path}>
+            {icon && <Icon name={icon} size={16} />}
+            <em aria-hidden="true">›</em>
+            <span className={styles.title}>{menu}</span>
+            {lower.map((l, i) => (
+              <Fragment key={i}>
+                <em aria-hidden="true">›</em>
+                {l}
+              </Fragment>
+            ))}
+          </div>
+        ) : (
+          <div className={styles.title}>
+            {menu}
+            {lower.map((l, i) => (
+              <span key={i} className={styles.level}>
+                {` / ${l}`}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div ref={bar} className={styles.tabs} data-g="tabs">
         <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
@@ -256,12 +295,9 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       <div className={styles.right}>
         <div className={styles.slot} ref={rightRef} data-slot="status" />
         <div className={styles.slot} ref={actionRef} data-slot="action" />
-        <span className={styles.gear}>
-          <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
-        </span>
-        {activeId !== 'settings' && (
-          <span className={styles.gear}>
-            <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
+        {!NO_HELP.has(activeId ?? '') && (
+          <span className={styles.help}>
+            <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
           </span>
         )}
       </div>

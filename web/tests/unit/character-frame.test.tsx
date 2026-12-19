@@ -69,8 +69,7 @@ describe('总览', () => {
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     expect(plate.textContent).toContain('示例乙');
     expect(plate.textContent).toContain('在桌面');
-    const voice = (await within(plate).findByText('si')).parentElement!;
-    expect(voice.textContent).toBe('siZH');
+    expect(await within(plate).findByText('中文 · si')).toBeTruthy();
   });
 
   it('draws no voice line for a character without one, nor 在桌面 for one not on the desktop', async () => {
@@ -79,7 +78,7 @@ describe('总览', () => {
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/voice_a/binding', undefined));
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     await act(async () => {});
-    expect(within(plate).queryByTitle(/│/)).toBeNull();
+    expect([...plate.querySelectorAll('dt')].map((d) => d.textContent)).not.toContain('声线');
     expect(plate.textContent).not.toContain('在桌面');
   });
 

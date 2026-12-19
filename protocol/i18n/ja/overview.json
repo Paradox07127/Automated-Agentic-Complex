@@ -9,7 +9,6 @@
     "nextDay": "翌日",
     "backLimit_other": "さかのぼれるのは最大 {{count}} 日です",
     "latestDay": "最新の日付です",
-    "today": "今日",
     "refreshFailed": "更新失敗",
     "lostUnauthorized": "バックグラウンドサービスがアクセスを拒否しました",
     "lostNoResponse": "バックグラウンドサービスが応答しません",
@@ -455,10 +454,10 @@
       "open": "{{name}} {{value}}、{{to}}",
       "onDesk": "デスクトップにいた時間",
       "none": "記録なし",
-      "atComputer": "あなたのPC前 {{time}}",
+      "atComputer": "パソコンの前に",
       "scrOff": "画面認識がOFFのため記録なし",
       "said": "オペレーターの発言",
-      "saidNote": "自発 {{self}} │ 返答 {{reply}}",
+      "saidNote": "自分から {{self}} · 返事 {{reply}}",
       "done": "完了したタスク",
       "toDone": "完了したタスクを見る",
       "err": "エラー",
@@ -474,7 +473,9 @@
       "noAvg": "まだ比べる記録がありません",
       "activeAvg": "PC前 │ 1日平均",
       "peak": "最多 {{date}} │ {{value}}",
-      "daily": "1日平均 {{value}}"
+      "daily": "1日平均 {{value}}",
+      "errLast": "{{title}}が失敗",
+      "memPending_other": "{{count}} 件が確認待ち"
     },
     "side": {
       "label": "右列の内容",
@@ -521,17 +522,18 @@
       "avg": "破線：過去7日の同じ時間の平均",
       "off": "画面認識がOFFのため、PC前の時間は記録されていません。",
       "hour": "時",
-      "minutes": "分"
+      "minutes": "分",
+      "lane": "この日の出来事を時間ごとの棒の下に表示"
     },
     "quiet": {
       "band": "観察の状態：観察の一時停止と会議中の通知オフ",
       "sum": {
-        "pause": "観察停止 {{count}} 回 │ {{time}}",
-        "meeting": "会議中オフ {{count}} 回 │ {{time}}"
+        "pause": "観察の一時停止 {{count}} 回 · {{time}}",
+        "meeting": "会議中のおやすみ {{count}} 回 · {{time}}"
       }
     },
     "masked": {
-      "total": "マスク {{count}} 箇所",
+      "total": "伏せ字 {{count}} 回",
       "kind": {
         "key": "キー",
         "email": "メール",
@@ -544,7 +546,7 @@
     },
     "events": {
       "title": "この日にあったこと",
-      "note": "時刻順、記録そのまま",
+      "note": "時刻順、記録そのまま、モデルの要約なし",
       "open": "{{who}}：{{title}}、{{note}}",
       "emptyToday": "今日はまだ記録がありません。",
       "emptyDay": "この日の記録はありません。",
@@ -559,25 +561,6 @@
       "5": "金",
       "6": "土"
     },
-    "cat": {
-      "coding": "コーディング",
-      "terminal": "ターミナル",
-      "assistant": "AIアシスタント",
-      "files": "ファイル",
-      "reading": "読書",
-      "writing": "執筆",
-      "spreadsheet": "表計算とスライド",
-      "canvas": "デザインと編集",
-      "remote_desktop": "リモートデスクトップ",
-      "chat": "チャット",
-      "meeting": "会議",
-      "media": "音楽",
-      "video": "動画",
-      "game": "ゲーム",
-      "browsing": "Web閲覧",
-      "system": "システムツール",
-      "other": "その他"
-    },
     "cal": {
       "title": "会話カレンダー │ {{from}} – {{to}}",
       "tip": "会話 {{count}} 回 │ 自発 {{self}} │ 返答 {{reply}}",
@@ -588,6 +571,36 @@
       "more": "多",
       "day": "日付",
       "count": "会話数"
+    },
+    "group": {
+      "work": "仕事",
+      "comm": "連絡",
+      "fun": "娯楽",
+      "other": "その他"
+    },
+    "stateShort": {
+      "sit": "座る",
+      "sit_window": "窓の上",
+      "stand": "立つ",
+      "walk": "歩く"
+    },
+    "dur": {
+      "h": "{{h}} 時間",
+      "hm": "{{h}} 時間 {{m}} 分",
+      "m": "{{m}} 分"
+    },
+    "why": {
+      "remind": "リマインド",
+      "greet": "あいさつ",
+      "chat": "雑談",
+      "care": "気づかい",
+      "result": "結果の報告"
+    },
+    "touch": {
+      "drag": "ドラッグ",
+      "wheel": "クイックホイール",
+      "pat": "なでる",
+      "pinch": "ほっぺをつまむ"
     }
   },
   "events": {
@@ -603,20 +616,20 @@
       "ask": {
         "approval": "承認待ち",
         "question": "オペレーターの質問",
-        "review": "確認待ち"
+        "review": "タスク完了"
       },
       "rem": "リマインダー",
       "talk": "会話",
       "her": "オペレーター",
-      "you": "ユーザー"
+      "you": "ユーザー",
+      "mem": "新しく覚えた",
+      "away": "離席"
     },
     "note": {
-      "roleTask": "オペレーターのタスク",
-      "agentTask": "エージェントのタスク",
       "wait": {
         "approve": "承認待ち",
-        "answer": "返答待ち",
-        "review": "確認待ち"
+        "answer": "回答待ち",
+        "review": "レビュー待ち"
       },
       "reminded": "通知済み",
       "ahead": "まだ時間前",
@@ -626,11 +639,21 @@
         "reply": "返答",
         "miss": "自発 │ 返答なし"
       },
-      "until": "{{time}} まで"
+      "until": "{{time}} まで",
+      "delivered": "{{kind}} {{count}} 件を納品",
+      "fileKind": {
+        "sheet": "表",
+        "doc": "文書",
+        "image": "画像",
+        "file": "ファイル"
+      },
+      "confirm": "確認待ち"
     },
     "quiet": {
       "pause": "観察停止 {{time}}",
       "meeting": "会議中オフ {{time}}"
-    }
+    },
+    "seat": "ウィンドウの上に座った",
+    "away": "離席 {{time}}"
   }
 }

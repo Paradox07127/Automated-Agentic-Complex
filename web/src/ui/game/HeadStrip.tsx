@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CharacterArt } from '../CharacterArt';
-import { Icon } from '../Icon';
 import { pageKeysOff } from '../overlay';
 import { FormationMark } from './FormationMark';
 import styles from './HeadStrip.module.css';
@@ -22,7 +21,7 @@ export interface HeadStripHead {
   ariaLabel?: string;
 }
 
-/** 一排圆头像（顶栏中间）：不写名字；当前那位全亮、白圈、底下黄线，其余压暗；在用的那位右上角挂编队标；切换目标转圈，切换中谁都不能点；角色未运行、导入中只能看不能换；放不下时左右滑动、被截的一端渐隐；可在末尾加一个虚线圈添加位。 */
+/** 一排圆头像（顶栏中间，46 px 头像）：不写名字；当前那位全亮、2 px 白圈、底下黄线，其余压暗、细白圈；在用的那位右上角挂编队标；切换目标转圈，切换中谁都不能点；角色未运行、导入中只能看不能换；放不下时左右滑动、被截的一端渐隐；可在末尾加一个虚线圈添加位。 */
 export interface HeadStripProps {
   /** 整排的读屏名称 */
   label: string;
@@ -225,7 +224,7 @@ export function HeadStrip(p: HeadStripProps) {
             }
           >
             <span className={styles.face}>
-              <CharacterArt src={h.head} kind="head" w={40} h={40} fallback={<Icon name="user" size={16} />} />
+              <CharacterArt src={h.head} kind="head" w={46} h={46} />
             </span>
             {pending === h.id && <span className={styles.spin} aria-hidden="true" />}
             {h.inUse && (
@@ -250,7 +249,9 @@ export function HeadStrip(p: HeadStripProps) {
           disabled={p.add.disabled}
           onClick={p.add.onClick}
         >
-          <Icon name="plus" size={16} />
+          <span className={styles.plus} aria-hidden="true">
+            +
+          </span>
         </button>
       )}
     </div>

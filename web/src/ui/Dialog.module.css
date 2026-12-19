@@ -149,7 +149,7 @@
   margin: 0;
   overflow: hidden;
   background: var(--ef-danger-vivid);
-  color: var(--ef-on-danger-vivid);
+  color: var(--ef-hud-ink);
   font: var(--ef-fw-medium) var(--ef-fs-body) / var(--ef-h-sm) var(--ef-font-sans);
   text-align: center;
   text-overflow: ellipsis;
@@ -158,7 +158,12 @@
   animation: band-open calc(var(--ef-dur-g-panel-in) * 0.48) var(--ef-ease-g-exit) both;
 }
 
-/* With the game's sprites: the keys ride the band's bottom edge, half outside it. */
+/* With the game's sprites (.g-band): the title 38 px under the band's top edge, the keys riding its bottom edge, half outside. */
+:global(html[data-kit]) .panel {
+  min-height: 0;
+  padding-top: calc(var(--ef-sp-5) + var(--ef-sp-1) / 4);
+}
+
 :global(html[data-kit]) .panel:has(> .foot) {
   padding-bottom: 0;
 }
@@ -176,7 +181,7 @@
 /* With the game's sprites the band carries common_pop_up_logo at its left (the sprite's own light grey, faint on the band), and
    its halo is pup_up_bg's feathered top and bottom edges (sprite rows 24-58 and 199-233 at half scale) in the halo colour. */
 :global(html[data-kit]) .band {
-  background: url('/game-ui/kit/common_pop_up_logo.png') left 0 top 8px / 198px 172px no-repeat, var(--ef-popup-band);
+  background: url('/game-ui/kit/common_pop_up_logo.png') left 0 top 8px / 198px 172px no-repeat, var(--ef-k-band);
 }
 
 :global(html[data-kit]) .band::before {

@@ -1,0 +1,45 @@
+/* ··· (.g-more): a 22 px square, bold dots with 1 px tracking, in the row's ink. */
+.more {
+  display: inline-flex;
+  flex: none;
+}
+
+.more > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--ef-fw-bold) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.more[data-size='lg'] > button {
+  width: 26px;
+  letter-spacing: 0;
+}
+
+/* bar (.cr-bar i): the strip's own size and weight, as wide as the dots. */
+.more[data-size='bar'] > button {
+  width: auto;
+  height: auto;
+  font-size: inherit;
+  line-height: var(--ef-lh-caption);
+}
+
+.more > button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.more > button:active {
+  translate: 0 1px;
+}
+
+.more > button:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+}

@@ -72,16 +72,34 @@
   line-height: 16px;
 }
 
-/* Capsule look (the game's input capsule): no rim, a light face, the key shadow straight below; 30 high at md. */
+/* Capsule look (the game's input capsule): no rim, a light face, the key shadow straight below; 30 high at md, 27 at sm. */
 .field[data-look='capsule'] .box {
   border-color: transparent;
-  background: var(--ef-btn-light);
-  box-shadow: var(--ef-shadow-key);
+  border-radius: var(--ef-r-input);
+  background: var(--ef-kit-input);
+  box-shadow: var(--ef-shadow-kit-key);
 }
 
 .field[data-look='capsule'][data-size='md'] .box {
   height: 30px;
   padding: 0 var(--ef-sp-12) 0 var(--ef-sp-20);
+}
+
+.field[data-look='capsule'][data-size='sm'] .box {
+  height: var(--ef-h-key-sm);
+  padding: 0 var(--ef-sp-12);
+}
+
+.field[data-look='capsule'] .input {
+  color: var(--ef-kit-input-ink);
+}
+
+.field[data-look='capsule'][data-size='sm'] .input {
+  font-size: var(--ef-fs-body);
+}
+
+.field[data-look='capsule'] .input::placeholder {
+  color: var(--ef-kit-input-hint);
 }
 
 .field[data-look='capsule'] .box:hover {
@@ -91,7 +109,7 @@
 .field[data-look='capsule'] .box:focus-within {
   box-shadow:
     0 0 0 2px var(--ef-focus),
-    var(--ef-shadow-key);
+    var(--ef-shadow-kit-key);
 }
 
 /* Invalid: a red rim one step heavier; the error line under it says what is wrong. */
@@ -150,7 +168,6 @@
 .field[data-multi][data-look='capsule'] .box {
   height: auto;
   min-height: 30px;
-  border-radius: 15px;
 }
 
 .field[data-multi][data-look='capsule'][data-size='sm'] .box {

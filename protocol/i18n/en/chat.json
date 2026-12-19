@@ -15,7 +15,7 @@
     "add": "Import Operator"
   },
   "head": {
-    "speaking": "Speaking"
+    "meta": "{{name}} │ {{count}} lines"
   },
   "readBanner": {
     "disconnected": "The background service isn’t running: chats and tasks show the last cached data",
@@ -61,14 +61,11 @@
     "sendFailed": "■ Couldn’t send: {{reason}} │ Your text is kept",
     "resend": "Send Again",
     "discard": "Discard",
-    "sideHint": "A task is running: new messages get a read-only side reply",
     "cancelQuote": "Remove Quote",
     "attach": "Attach",
     "message": "Message",
-    "placeholder": "Message {{name}}…",
-    "typeFirst": "Type a message first",
+    "placeholder": "Message",
     "waitOperator": "You can send once the Operator finishes",
-    "send": "Send",
     "noModel": "No Model Available",
     "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API key for Pi",
     "setUp": "Set Up"
@@ -109,7 +106,8 @@
   "topics": {
     "label": "Topics",
     "titleField": "Topic name",
-    "pinned": "Pinned",
+    "home": "Default",
+    "homeNote": "Everything you say to the character on the desktop lands here",
     "messages_one": "{{count}} message",
     "messages_other": "{{count}} messages",
     "contactTitle": "{{name}}, {{messages}}",
@@ -117,8 +115,6 @@
     "unread_other": "{{count}} unread",
     "busyNew": "The Operator is working; you can start a new topic when it’s done",
     "new": "New Topic",
-    "expand": "Expand Sidebar",
-    "collapse": "Collapse Sidebar",
     "search": "Search topics",
     "whose": "{{name}}’s topics",
     "archived": "Archived {{n}}",
@@ -142,7 +138,9 @@
   },
   "stream": {
     "todayAt": "Today {{time}}",
-    "incomplete": "Live output was interrupted; the full reply will show once it’s done"
+    "incomplete": "Live output was interrupted; the full reply will show once it’s done",
+    "asks_one": "See it on Tasks │ {{count}} waits for your answer",
+    "asks_other": "See them on Tasks │ {{count}} wait for your answer"
   },
   "examples": {
     "morning": "Good morning!",
@@ -174,8 +172,8 @@
     "user": "You"
   },
   "memTags": {
-    "learned_one": "+ <num>{{count}}</num> new memory",
-    "learned_other": "+ <num>{{count}}</num> new memories"
+    "learned_one": "Remembered {{count}}",
+    "learned_other": "Remembered {{count}}"
   },
   "menu": {
     "label": "Message actions",
@@ -208,55 +206,8 @@
     "duration": "Took {{time}}",
     "allowed": "Allowed by this chat’s setting"
   },
-  "question": {
-    "approval": "Approval",
-    "question": "Question",
-    "fromJob": "From a background task",
-    "answered": "Answered",
-    "content": "Request",
-    "gone": "This request was handled, or stopped with its task",
-    "answeredWith": "Answered: {{answer}}",
-    "cancelReceipt": "Question canceled",
-    "undoWithin": "Undo within {{seconds}} s",
-    "options": "Options",
-    "validUntil": "Valid until {{time}}",
-    "submit": "Submit Decision",
-    "pick": "Select Allow or Deny first",
-    "cancel": "Cancel Request"
-  },
   "taskCard": {
-    "label": "Task {{title}}, {{status}}, view task",
-    "view": "View Task",
-    "current": "Now: {{step}}",
-    "lastStep": "Last step: {{step}}",
-    "delivery": "Delivery v<num>{{version}}</num>"
-  },
-  "taskPanel": {
-    "title": "Task",
-    "turns": "Full Chat Turns ↗"
-  },
-  "runItems": {
-    "title": "Tool Calls",
-    "call": "Tool call",
-    "receipt": "{{name}}, {{status}}, view tool receipt",
-    "started": "Started",
-    "duration": "Duration",
-    "request": "Call",
-    "result": "Result",
-    "count_one": "{{count}} call",
-    "count_other": "{{count}} calls",
-    "notKept": "No tool records were kept for this turn.",
-    "failed": "Couldn’t load the tool records",
-    "none": "No tool calls yet.",
-    "refresh": "Refresh Tool Records",
-    "status": {
-      "started": "Working",
-      "in_progress": "Working",
-      "completed": "Done",
-      "failed": "Failed",
-      "cancelled": "Canceled",
-      "interrupted": "Interrupted"
-    }
+    "view": "View Task"
   },
   "roster": {
     "failed": "Couldn’t load the Operator list: the background service isn’t responding",
@@ -268,10 +219,8 @@
     "failed": "{{what}}: {{reason}}",
     "stopFailed": "Couldn’t stop",
     "stopRequested": "Asked to stop “{{title}}”",
-    "answerFailed": "Your answer didn’t go through",
     "resumeFailed": "Couldn’t continue",
     "resumed": "Continued",
-    "dismissFailed": "The cancel didn’t go through",
     "queueFailed": "Couldn’t assign the task",
     "queued": "Task assigned: {{title}}",
     "newFailed": "Couldn’t start a new chat",
@@ -294,20 +243,7 @@
     "kernelReady": "The AI Engine is ready",
     "mainKernelNotReady": "Checked again: the main AI Engine still isn’t ready",
     "kernelNotReady": "Checked again: the AI Engine still isn’t ready",
-    "acceptFailed": "Couldn’t accept",
-    "rejectFailed": "The rejection didn’t take effect",
-    "accepted": "Accepted v{{version}}",
     "rejected": "Rejected v{{version}}",
-    "rejectNoteFailed": "Rejected, but the extra instructions didn’t go through",
-    "noteFailed": "The extra instructions didn’t go through",
-    "noteSent": "Extra instructions sent",
-    "openFailed": "Couldn’t open the file",
-    "opened": "Opened: {{name}}",
-    "markOpenedFailed": "Couldn’t record that the file was opened",
-    "revealFailed": "Couldn’t show it in the file manager",
-    "revealed": "Shown in Finder: {{name}}",
-    "copyPathFailed": "Couldn’t copy the path",
-    "copiedPath": "Copied path: {{path}}",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
     "voiceFailed": "Couldn’t start voice input"

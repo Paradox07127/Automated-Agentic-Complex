@@ -6,7 +6,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { MESSAGES, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { ChatBar } from '../../src/pages/chat/ChatBar';
 import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -57,51 +56,34 @@ const list = (messages = MESSAGES[C1] ?? []) =>
   render(
     <MessageList
       messages={messages}
-      view={null}
       roleName="祀"
       now={NOW}
-      answered={{}}
-      cancelled={{}}
-      stopped={{}}
       frontTitle="整理本周提交周报"
       memsOf={() => ({ mems: [], learned: [] })}
-      onOpenDrawer={() => {}}
-      onAnswer={() => {}}
-      onCancelQuestion={() => {}}
+      onFront={() => {}}
       onQueueSide={() => {}}
     />,
   ).container;
 
 describe('chat: run state', () => {
-  it('shows 停止 in the header while her run goes', async () => {
+  const menu = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
+    return screen.findByRole('menu');
+  };
+
+  it('puts 停止 in the topic menu while her run goes, and no key of its own in the header', async () => {
     await mountDefault();
-    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+    expect(within(await menu()).getByRole('menuitem', { name: '停止' })).toBeTruthy();
   });
 
-  it('shows nothing in the header while nothing runs and she is silent', () => {
-    const c = render(<ChatBar tabs={null} />).container;
-    expect(c.textContent).toBe('');
+  it('has no 停止 in the topic menu while nothing runs and she is silent', async () => {
+    await mountChat('&demo=sparse');
+    expect(within(await menu()).queryByRole('menuitem', { name: '停止' })).toBeNull();
   });
 });
 
-describe('chat: the task opens in the right column', () => {
-  it('is closed by default and opens from the inline task, closing with its 关闭 key', async () => {
-    await mountDefault();
-    expect(screen.queryByRole('complementary', { name: '任务' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^任务 整理本周提交周报/ }));
-    const col = screen.getByRole('complementary', { name: '任务' });
-    expect(within(col).getByRole('heading', { name: '整理本周提交周报' })).toBeTruthy();
-    fireEvent.click(within(col).getByRole('button', { name: '关闭' }));
-    expect(screen.queryByRole('complementary', { name: '任务' })).toBeNull();
-  });
-
-  it('opens on the demos that show a task state', async () => {
-    await mountChat('&demo=reject');
-    expect(await screen.findByRole('complementary', { name: '任务' })).toBeTruthy();
-  });
-});
-
-describe('chat: tool calls and the inline task', () => {
+describe('chat: tool calls', () => {
   // Turns carry no tool calls, so the stream component is checked with the fixture's tool messages.
   it('renders each tool call as a folded row with a duration bar; its output unfolds', () => {
     const thread = list();
@@ -111,13 +93,6 @@ describe('chat: tool calls and the inline task', () => {
     expect(within(rows[0]!).getByRole('img', { name: /^耗时/ })).toBeTruthy();
     fireEvent.click(row);
     expect(rows[0]!.querySelector('[data-selectable]')).toBeTruthy();
-  });
-
-  // The run row carries no plan here, so the step cells stay out; the plan case is in chat-wiring.
-  it('shows the inline task with its title, state and 查看任务', async () => {
-    const thread = await mountDefault();
-    const task = thread.querySelector<HTMLElement>('[data-kind="task"]');
-    expect(task?.textContent).toMatch(/整理本周提交周报.*查看任务/);
   });
 });
 
@@ -133,7 +108,7 @@ describe('chat: read-only side answers', () => {
   it('turns 派发任务 off with its reason when her character is not on the desktop', () => {
     const queued = vi.fn();
     const side = render(
-      <MessageList messages={MESSAGES[C1] ?? []} view={null} roleName="祀" now={NOW} answered={{}} cancelled={{}} stopped={{}} frontTitle="整理本周提交周报" memsOf={() => ({ mems: [], learned: [] })} onOpenDrawer={() => {}} onAnswer={() => {}} onCancelQuestion={() => {}} onQueueSide={queued} queueOff="角色不在桌面上" />,
+      <MessageList messages={MESSAGES[C1] ?? []} roleName="祀" now={NOW} frontTitle="整理本周提交周报" memsOf={() => ({ mems: [], learned: [] })} onFront={() => {}} onQueueSide={queued} queueOff="角色不在桌面上" />,
     ).container.querySelector<HTMLElement>('[data-kind="side"]')!;
     const btn = within(side).getByRole('button', { name: /派发任务/ });
     fireEvent.click(btn);
@@ -193,7 +168,7 @@ describe('chat: kernel not ready', () => {
     const input = within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
     loggedIn = false;
     fireEvent.change(input, { target: { value: '在吗' } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     const notice = (await within(thread).findByText(/尚无可用模型|无可用模型/)).closest<HTMLElement>('[role="status"]')!;
     expect(input.disabled).toBe(false);
     loggedIn = true;

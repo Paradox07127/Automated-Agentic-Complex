@@ -21,7 +21,12 @@
   }
 }
 
-/* On the settings page the sections sit close, as the game's settings groups do. */
+/* On the settings page the sections sit close, as the game's settings groups do (.s-body .g-sec): 8 above the title, the
+   first row right under it. */
 .sec.page:not(:first-child) {
-  margin-top: var(--ef-sp-16);
+  margin-top: var(--ef-sp-8);
+}
+
+.sec.page > [data-stub='SecHead'] {
+  margin-bottom: 0;
 }

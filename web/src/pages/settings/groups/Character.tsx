@@ -64,7 +64,7 @@ export function RenderGroup() {
   return <CharGroup tab="render" />;
 }
 
-/** One group: its sections, and 恢复本页默认（N）in the page's bottom bar while a row is changed; each row saves at once through
+/** One group: its sections, and 恢复这一页的默认值 in the page's foot; each row saves at once through
  *  settings.save, which the desktop character takes live, and a changed row's ↺ puts its default back. */
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
@@ -119,7 +119,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const busy = saving > 0;
   useEffect(() => {
     if (!setPageReset) return;
-    setPageReset(changedN ? { n: changedN, busy, run: () => reset.current() } : null);
+    setPageReset({ n: changedN, busy, run: () => reset.current() });
     return () => setPageReset(null);
   }, [setPageReset, changedN, busy]);
 

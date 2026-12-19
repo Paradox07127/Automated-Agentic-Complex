@@ -89,8 +89,8 @@ describe('CommandBar', () => {
     expect(within(nav).queryAllByRole('link')).toEqual([]);
     const trigger = within(nav).getByRole('button', { name: '每日简报' });
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
-    // The page's own icon before its name, as on 主页's key.
-    expect(trigger.querySelector('svg')?.getAttribute('data-icon')).toBe('sun');
+    // 每日简报's top is a path: the page's own icon, as on 主页's key, then its name.
+    expect(nav.querySelector('svg[data-icon="sun"]')?.compareDocumentPosition(trigger)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(trigger);
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
     const route = (id: string) => pageRoutes.find((r) => r.id === id)!;
@@ -176,6 +176,35 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
+  it('goes up to the level the page registered, on the back key and on Esc, and to 主页 once the page drops it', async () => {
+    const up = vi.fn();
+    function Pane({ inner }: { inner: boolean }) {
+      return <PageHeaderSlot {...(inner ? { up: { label: '总览', go: up } } : {})} />;
+    }
+    function Page() {
+      const [inner, setInner] = useState(true);
+      return (
+        <>
+          <Pane inner={inner} />
+          <button type="button" onClick={() => setInner(false)}>
+            回到总览
+          </button>
+        </>
+      );
+    }
+    const { nav } = await mountCommandBar('character', () => <Page />);
+    const back = within(nav).getByRole('button', { name: '返回总览' });
+    expect(back.getAttribute('title')).toBe('返回总览');
+    fireEvent.click(back);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(up).toHaveBeenCalledTimes(2);
+    expect(window.location.hash).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: '回到总览' }));
+    fireEvent.click(await within(nav).findByRole('button', { name: '回主页' }));
+    expect(up).toHaveBeenCalledTimes(2);
+    expect(window.location.hash).toMatch(/^#\/home\?/);
+  });
+
   it('greys a page whose plug-in is off in the page list with the 功能 switch to turn on, and still opens it', async () => {
     setPlugins({ 'plugins.daily_brief': false });
     onTestFinished(() => setPlugins({}));
@@ -201,18 +230,14 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
-  it('ends with the 设置 gear on every other page: ⌘, in its tip, opens 设置; 设置 itself has none', async () => {
-    const { nav } = await mountCommandBar('tasks');
-    const gear = [...nav.querySelectorAll<HTMLElement>('button')].at(-1)!;
-    expect(gear.getAttribute('aria-label')).toBe('设置');
-    expect(gear.getAttribute('title')).toBe('设置 ⌘,');
-    expect(gear.getAttribute('aria-keyshortcuts')).toBe('Meta+,');
-    expect(gear.getAttribute('data-icon')).toBe('settings');
-    fireEvent.click(gear);
-    expect(window.location.hash).toMatch(/^#\/settings\?/);
-    cleanup();
-    const on = await mountCommandBar('settings');
-    expect(on.nav.querySelector('button[aria-label="设置"]')).toBeNull();
+  it("ends with 帮助 only where the page's screen has it, and has no 设置 gear", async () => {
+    for (const [id, help] of [['tasks', true], ['chat', true], ['features', true], ['settings', false], ['memory', false], ['overview', false], ['character', false]] as const) {
+      const { nav } = await mountCommandBar(id);
+      const last = [...nav.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')].at(-1)!;
+      expect([id, last.getAttribute('aria-label') === '帮助']).toEqual([id, help]);
+      expect(nav.querySelector('button[aria-label="设置"]')).toBeNull();
+      cleanup();
+    }
   });
 
   it('drops data-clip from a cut tab once a row that scrolls itself inside the tabs slot brings it into view', async () => {
@@ -356,16 +381,18 @@ describe('CommandBar on 每日简报 and 记忆', () => {
     window.location.hash = '';
   });
 
-  it('gives every page the same bar: the back key, the page list on the name, then only its own tools', async () => {
+  it("gives both a path on the page's own ground: the back key, the page list on the name, then only its own tools", async () => {
     expect(pageRoutes.filter((r) => 'bar' in r).map((r) => r.id)).toEqual([]);
     for (const id of ['overview', 'memory']) {
       const { nav } = await mountCommandBar(id, () => <OwnTabsPage />);
-      expect(nav.getAttribute('data-theme')).toBe('dark');
+      expect(nav.getAttribute('data-theme')).toBeNull();
+      expect(nav.getAttribute('data-look')).toBe('path');
       expect(within(nav).queryByRole('list')).toBeNull();
       const buttons = [...nav.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')];
       expect(buttons[0]!.getAttribute('data-stub')).toBe('RoundKey');
+      expect(buttons[0]!.getAttribute('data-size')).toBe('32');
       expect(buttons[1]!.getAttribute('aria-haspopup')).toBe('menu');
-      expect(buttons.slice(2).map((b) => b.getAttribute('aria-label'))).toEqual(['帮助', '设置']);
+      expect(buttons.slice(2).map((b) => b.getAttribute('aria-label'))).toEqual([]);
       expect(within(nav.querySelector('[data-slot="status"]') as HTMLElement).getByText('10.29')).toBeTruthy();
       cleanup();
     }
@@ -440,9 +467,6 @@ describe('CmdPalette', () => {
       expect(list.textContent).not.toMatch(/[⌘⌃⌥⇧]/);
       cleanup();
       const { nav } = await mountCommandBar('overview');
-      const gear = within(nav).getByRole('button', { name: '设置' });
-      expect(gear.getAttribute('title')).toBe('设置 Ctrl+,');
-      expect(gear.getAttribute('aria-keyshortcuts')).toBe('Control+,');
       fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
       expect(screen.getByRole('menu').textContent).not.toMatch(/[⌘⌃⌥⇧]/);
     } finally {

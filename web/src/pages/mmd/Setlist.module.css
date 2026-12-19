@@ -1,21 +1,15 @@
-/* 演出列表: her section under the library: the heading, one line of loop, speed and 连播, then one dark row per dance. */
+/* 演出列表 (.cr-set): her section under the library: the heading, one line of loop, speed and 连播, then one dark row per dance (.cr-trk). */
 .band {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-6);
   min-width: 0;
-  margin-top: var(--ef-sp-6);
 }
 
-.now {
-  color: var(--ef-text-2);
-  font-size: var(--ef-fs-caption);
-  white-space: nowrap;
-}
-
-.now :global(.num) {
-  color: var(--ef-text-1);
-  font: 600 13px / 1 var(--ef-font-num);
+.hd {
+  display: flex;
+  min-width: 0;
+  margin-bottom: var(--ef-sp-2);
 }
 
 .ctl {
@@ -26,8 +20,8 @@
 }
 
 .lab {
-  color: var(--ef-text-1);
-  font-size: var(--ef-fs-caption);
+  color: var(--ef-kit-input-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -51,8 +45,8 @@
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
+  outline: var(--ef-lw-focus) solid var(--ef-accent);
+  outline-offset: calc(var(--ef-lw-focus) * -1);
 }
 
 .card[data-drag] {
@@ -60,61 +54,28 @@
 }
 
 .no {
-  font: 700 13px / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 
 .nm {
+  display: block;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .d {
   flex: none;
-  color: color-mix(in srgb, var(--dr-ink) 70%, transparent);
-  font: 500 12px / 1.2 var(--ef-font-num);
+  color: var(--ef-k-w70);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-num);
   white-space: nowrap;
-}
-
-/* Playing on the desktop: an equaliser beside the length. */
-.eq {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-  color: var(--ef-accent);
-}
-
-.eq i {
-  width: 3px;
-  background: currentColor;
-}
-
-.eq i:nth-child(1) {
-  height: 60%;
-}
-
-.eq i:nth-child(2) {
-  height: 100%;
-}
-
-.eq i:nth-child(3) {
-  height: 40%;
-}
-
-.eq i:nth-child(4) {
-  height: 80%;
-}
-
-.mv {
-  display: flex;
-  flex: none;
 }
 
 .ghost {
   margin: 0;
-  padding: 10px 14px;
-  border: 1px dashed color-mix(in srgb, var(--ef-text-1) 30%, transparent);
+  padding: var(--ef-sp-10) var(--ef-sp-14);
+  border: var(--ef-lw-hair) dashed color-mix(in srgb, var(--ef-text-1) 30%, transparent);
   color: var(--ef-text-2);
   font-size: var(--ef-fs-caption);
 }

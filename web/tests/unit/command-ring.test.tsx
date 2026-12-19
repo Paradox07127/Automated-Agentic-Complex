@@ -320,9 +320,9 @@ describe('the wheel', () => {
   });
 
   it('opened by a right click it centres on the click; the hot key\'s sits in the middle of its box', () => {
-    const at = render(<CommandRing items={wheelItems(STATE)} center={center} at={{ x: 300, y: 250 }} onRun={() => {}} onClose={() => {}} />);
+    const at = render(<CommandRing items={wheelItems(STATE)} center={center} at={{ x: 280, y: 250 }} onRun={() => {}} onClose={() => {}} />);
     const placed = at.container.querySelector<HTMLElement>('[data-stub="GameWheel"]');
-    expect([placed?.style.left, placed?.style.top]).toEqual(['40px', '-10px']);
+    expect([placed?.style.left, placed?.style.top]).toEqual(['20px', '-10px']);
     at.unmount();
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={() => {}} onClose={() => {}} />);
     expect(document.querySelector<HTMLElement>('[data-stub="GameWheel"]')?.style.left).toBe('');

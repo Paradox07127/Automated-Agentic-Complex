@@ -30,7 +30,7 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk,
     id: 'talk',
     label: talk && dictating ? i18next.t(talk === 'hold' ? 'surfaces:dock.talkHoldDraft' : 'surfaces:dock.talkTapDraft')
       : talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap')
-      : s?.live?.on ? i18next.t(s.live.voice ? 'surfaces:dock.collabVoice' : 'surfaces:dock.chatVoice') : i18next.t('surfaces:shared.voiceInput'),
+      : s?.live?.on ? i18next.t(s.live.voice ? 'surfaces:dock.collabVoice' : 'surfaces:dock.chatVoice') : i18next.t('surfaces:dock.holdToTalk'),
     icon: 'mic',
     live: talk != null,
     off: talk
@@ -45,10 +45,10 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk,
   if (talk) return [voice];
   const lookOff = s?.plugins.includes('screen_reading') ? undefined : i18next.t('surfaces:dock.lookOff');
   return [
-    { id: 'quickInput', label: i18next.t('surfaces:shared.quickInput'), icon: 'bolt', off: away },
+    { id: 'quickInput', label: i18next.t('surfaces:dock.say'), icon: 'bolt', off: away },
     voice,
     s?.live?.on ? { id: 'focus', label: i18next.t('surfaces:dock.openPanel'), icon: 'look', off: away }
-      : { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
+      : { id: 'look', label: i18next.t('surfaces:dock.lookScreen'), icon: 'look', off: away ?? lookOff },
   ];
 }
 

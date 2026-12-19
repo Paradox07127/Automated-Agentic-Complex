@@ -45,17 +45,12 @@ const NO_MODEL_OFFERS = ['open_kernel', 'retest_model'] as const;
 const KERNEL_LINE_OFFERS = ['open_kernel'] as const;
 
 export interface ComposerProps {
-  roleName: string;
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
   /** Archived conversations cannot send; they offer 「恢复对话」. */
   history: boolean;
   /** agentd is busy and this topic is not her active one: agentd cannot make it active until she is done. */
   busy: boolean;
-  /** The foreground run works: a new line is answered by the read-only side session; the box's placeholder says so. */
-  sideHint?: boolean;
-  /** The task column shows its decision, the screen's one yellow button: 发送 steps down to secondary. */
-  quietSend?: boolean;
   /** Selected kernel when it is not ready (banner only: agentd picks the quick reply or the full kernel itself). */
   kernel: RuntimeInfo | null;
   /** Text of a message that failed to send; kept for 「重新发送」. */
@@ -197,7 +192,7 @@ function MicKey({ noMem }: { noMem: boolean }) {
   );
 }
 
-/** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then ＋, the input and 发送. */
+/** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then the input, 按住说话 and ＋; Enter sends. */
 export function Composer(p: ComposerProps) {
   const { t } = useTranslation(['chat', 'common', 'plugins']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
@@ -367,7 +362,6 @@ export function Composer(p: ComposerProps) {
       void send();
     }
   };
-  const inactive = said === '' || p.sending || p.busy;
   const body = (
     <div className={styles.root}>
       {p.kernel && !noModel && (
@@ -414,7 +408,7 @@ export function Composer(p: ComposerProps) {
           autoGrow
           maxRows={5}
           value={d.text}
-          placeholder={p.sideHint ? t('composer.sideHint') : t('composer.placeholder', { name: p.roleName })}
+          placeholder={p.busy ? t('composer.waitOperator') : t('composer.placeholder')}
           onChange={(text) => edit({ text })}
           onKeyDown={onKey}
           onPaste={(e) => {
@@ -428,11 +422,6 @@ export function Composer(p: ComposerProps) {
         <MicKey noMem={d.noMem} />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
-        </span>
-        <span className={styles.round} data-send="">
-          <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" label={t('composer.send')} disabled={inactive} {...(p.busy ? { disabledReason: t('composer.waitOperator') } : said === '' ? { disabledReason: t('composer.typeFirst') } : {})} loading={p.sending} onClick={() => void send()}>
-            {null}
-          </Btn>
         </span>
       </div>
     </div>

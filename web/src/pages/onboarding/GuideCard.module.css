@@ -5,12 +5,12 @@
   align-content: start;
   justify-items: start;
   min-width: 0;
-  padding-top: var(--ef-sp-48);
+  padding-top: calc(var(--ef-sp-48) + var(--ef-sp-10));
 }
 
 .ghost {
   margin-left: var(--ef-sp-6);
-  color: color-mix(in srgb, var(--ef-text-1) 10%, transparent);
+  color: color-mix(in srgb, var(--ef-hud-ink) 10%, transparent);
   font: 800 110px / 0.9 var(--ef-font-num);
   letter-spacing: -0.03em;
   user-select: none;
@@ -18,6 +18,7 @@
 
 .h1 {
   margin: -34px 0 0;
+  color: var(--ef-hud-ink);
   font: 500 28px / 36px var(--ef-font-sans);
   letter-spacing: 0.01em;
   word-break: auto-phrase;
@@ -27,7 +28,7 @@
 /* DecoLine01: a 70×3 yellow bar under the title. */
 .rule {
   display: block;
-  margin: var(--ef-sp-12) 0 var(--ef-sp-16);
+  margin: var(--ef-sp-10) 0 var(--ef-sp-10);
 }
 
 .rule i {
@@ -38,11 +39,10 @@
 }
 
 .lead {
-  max-width: 320px;
   margin: 0;
-  color: var(--ef-text-2);
-  font-size: 14px;
-  line-height: 22px;
+  color: var(--ef-k-w72);
+  font-size: var(--ef-fs-13h);
+  line-height: 1.6;
 }
 
 /* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and bar hidden. */

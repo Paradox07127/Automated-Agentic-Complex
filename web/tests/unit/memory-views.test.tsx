@@ -280,7 +280,7 @@ describe('记忆页', () => {
     mount('&view=about');
     const c1 = await screen.findByRole('complementary', { name: '待确认记忆：周报按项目分组，不按日期' }, { timeout: 3000 });
     fireEvent.change(within(c1).getByRole('textbox', { name: '修改内容' }), { target: { value: '周报按项目分组' } });
-    fireEvent.click(within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name: '修改后记住' }));
+    fireEvent.click(within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name: '确认并记住' }));
     await screen.findByText(/^未能修改：/);
     const editor = await within(c1).findByRole<HTMLTextAreaElement>('textbox', { name: '修改内容' });
     expect(editor.value).toBe('周报按项目分组');
@@ -290,7 +290,7 @@ describe('记忆页', () => {
     const bridge = getBridge();
     const spy = vi.spyOn(bridge.agentd, 'request');
     mount('&view=about');
-    fireEvent.click(await screen.findByRole('button', { name: /^写代码时减少主动发言/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /^偏好写代码时减少主动发言/ }, { timeout: 3000 }));
     await screen.findByRole('complementary', { name: '待确认记忆：写代码时减少主动发言' });
     fireEvent.click(within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name: '不记录' }));
     const undo = await screen.findByRole('button', { name: '撤销' });

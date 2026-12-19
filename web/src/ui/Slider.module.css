@@ -1,107 +1,87 @@
-/* Slider: 4px pill track, 2px fill inside it, 38x6 square handle with a small shadow below; readout on the right. */
+/* Slider: a 4 px track filled up to the value, a 38x6 white handle centred on the value with a small shadow below; the readout
+   on the right. The native range sits on top, transparent, with a 1 px thumb so a click maps straight to the value. */
 .slider {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-12);
-  width: 240px;
   max-width: 100%;
 }
 
 .track {
   position: relative;
   display: flex;
-  flex: 1;
-  align-items: center;
-  height: 24px;
+  flex: none;
+  width: var(--track-w, 190px);
+  max-width: 100%;
+  height: 20px;
 }
 
 .range {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  height: 4px;
+  height: 100%;
   margin: 0;
-  border-radius: 2px;
-  background:
-    linear-gradient(var(--ef-slider-fill), var(--ef-slider-fill)) 1px 50% / calc(18px + (100% - 38px) * var(--fill-n, 0.5)) 2px no-repeat,
-    var(--ef-slider-track);
+  background: none;
+  opacity: 0;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
 }
 
 .range::-webkit-slider-thumb {
-  width: 38px;
-  height: 6px;
-  border: 0;
-  border-radius: 0;
-  background: var(--ef-slider-handle);
-  box-shadow: var(--ef-shadow-knob);
-  cursor: pointer;
-  transition: box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  width: 1px;
+  height: 20px;
   -webkit-appearance: none;
   appearance: none;
 }
 
 .range::-moz-range-thumb {
+  width: 1px;
+  height: 20px;
+  border: 0;
+}
+
+.bar {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--ef-kit-slider-fill) calc(var(--fill-n, 0.5) * 100%), var(--ef-kit-slider-rest) 0);
+  pointer-events: none;
+}
+
+.knob {
+  position: absolute;
+  top: 7px;
+  left: calc(var(--fill-n, 0.5) * 100% - 19px);
   width: 38px;
   height: 6px;
-  border: 0;
-  border-radius: 0;
-  background: var(--ef-slider-handle);
-  box-shadow: var(--ef-shadow-knob);
-  cursor: pointer;
-  transition: box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  background: var(--ef-kit-slider-handle);
+  box-shadow: var(--ef-shadow-kit-handle);
+  pointer-events: none;
 }
 
-/* UISlider highlighted / pressed tints, drawn as a halo in the track colours. */
-.range:hover:not(:disabled)::-webkit-slider-thumb {
-  box-shadow:
-    0 0 0 3px var(--ef-slider-track),
-    var(--ef-shadow-knob);
-}
-
-.range:hover:not(:disabled)::-moz-range-thumb {
-  box-shadow:
-    0 0 0 3px var(--ef-slider-track),
-    var(--ef-shadow-knob);
-}
-
-.range:active:not(:disabled)::-webkit-slider-thumb {
-  box-shadow:
-    0 0 0 3px var(--ef-slider-fill),
-    var(--ef-shadow-knob);
-}
-
-.range:active:not(:disabled)::-moz-range-thumb {
-  box-shadow:
-    0 0 0 3px var(--ef-slider-fill),
-    var(--ef-shadow-knob);
-}
-
-.range:focus-visible {
+.range:focus-visible ~ .knob {
   outline: 2px solid var(--ef-focus);
-  outline-offset: 6px;
+  outline-offset: 3px;
 }
 
 .range:disabled {
+  cursor: not-allowed;
+}
+
+.slider[data-disabled] :is(.bar, .knob) {
   opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.range:disabled::-webkit-slider-thumb {
-  cursor: not-allowed;
-}
-
-.range:disabled::-moz-range-thumb {
-  cursor: not-allowed;
 }
 
 .tick {
   position: absolute;
-  top: 50%;
-  left: calc(19px + (100% - 38px) * var(--tick-n, 0));
+  top: 14px;
+  left: calc(var(--tick-n, 0) * 100%);
   width: 1px;
   height: 6px;
-  margin-top: var(--ef-sp-4);
   background: var(--ef-text-2);
   pointer-events: none;
 }
@@ -114,21 +94,14 @@
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--ef-text-1);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-num);
-  font-stretch: var(--ef-wide);
+  color: var(--ef-kit-val-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .readout {
   cursor: text;
-}
-
-.readout small {
-  margin-left: 1px;
-  color: var(--ef-text-3);
-  font-size: var(--ef-fs-caption);
 }
 
 .readout:hover:not(:disabled) {
@@ -151,22 +124,4 @@
 .slider[data-disabled] .readout {
   color: var(--ef-text-disabled);
   cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .range::-webkit-slider-thumb {
-    transition: none;
-  }
-
-  .range::-moz-range-thumb {
-    transition: none;
-  }
-}
-
-:global([data-reduce-motion]) .range::-webkit-slider-thumb {
-  transition: none;
-}
-
-:global([data-reduce-motion]) .range::-moz-range-thumb {
-  transition: none;
 }

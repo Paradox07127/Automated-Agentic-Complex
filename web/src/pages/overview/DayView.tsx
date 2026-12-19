@@ -1,15 +1,16 @@
-// 每日简报 │ 日：数字块，每小时柱（下面观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事。
+// 每日简报 │ 日：数字块，每小时柱（下面事件标记、状态带、观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事。
 import { useTranslation } from 'react-i18next';
 import { dayKey, formatClock } from '../../domain';
 import { Btn } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
-import { STANCES, type BriefDay, type Stance } from './briefDay';
-import { Tally, HourChart, type Span } from './Charts';
-import { itemLanding, type DayEvent } from './events';
+import { hoursMinutes, STANCES, type BriefDay } from './briefDay';
+import { StatPanel } from '../../ui/game';
+import { Tally, HourChart, type LaneMark, type Span } from './Charts';
+import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from './nav';
-import { AppRows, ClipRows, Kpis, OffNote, Panel, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { hm, hourStack, md, ms, stanceBand, sum } from './stats';
+import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
+import { CAT_GROUPS, dur, hm, hourStack, md, ms, stanceBand, sum } from './stats';
 import s from './Stats.module.css';
 
 export interface DayViewProps {
@@ -45,6 +46,24 @@ function versus(isToday: boolean, today: number, yesterday: number | null, avg7:
   return avg7 != null ? t('kpi.avg7', { value: fmt(avg7) }) : t('kpi.noAvg');
 }
 
+/** `8h11m` with the units small, as the wide block writes 你在电脑前. */
+function hmSmall(min: number) {
+  const { h, m } = hoursMinutes(min);
+  return h ? (
+    <>
+      {h}
+      <small>h</small>
+      {String(m).padStart(2, '0')}
+      <small>m</small>
+    </>
+  ) : (
+    <>
+      {m}
+      <small>m</small>
+    </>
+  );
+}
+
 const usd = (v: number) => `$${v.toFixed(2)}`;
 const round1 = (v: number) => String(+v.toFixed(1));
 
@@ -60,7 +79,13 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
       label: t('kpi.onDesk'),
       value: her.on_desk_min == null ? '—' : hm(her.on_desk_min),
       said: her.on_desk_min == null ? t('kpi.none') : hm(her.on_desk_min),
-      note: day.focus.enabled ? t('kpi.atComputer', { time: hm(fgMin) }) : t('kpi.scrOff'),
+      note: day.focus.enabled ? (
+        <span className={s.units}>
+          {t('kpi.atComputer')} {hmSmall(fgMin)}
+        </span>
+      ) : (
+        t('kpi.scrOff')
+      ),
     },
     { id: 'said', label: t('kpi.said'), value: her.said.total, said: String(her.said.total), note: t('kpi.saidNote', { self: her.said.self, reply }) },
   ];
@@ -71,63 +96,44 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
     value: it.err.today,
     said: String(it.err.today),
     warn: it.err.today > 0,
-    note: last ? (last.title ?? tKey(`overview:errors.untitled.${last.kind}`)) : t('kpi.errNone'),
+    note: last ? (last.title ? t('kpi.errLast', { title: last.title }) : tKey(`overview:errors.untitled.${last.kind}`)) : t('kpi.errNone'),
     open: { run: onErrors, to: t('kpi.toErr') },
   });
-  list.push({ id: 'mem', label: t('kpi.mem'), value: it.mem.today, said: String(it.mem.today), note: versus(isToday, it.mem.today, null, it.mem.avg7, round1), open: { run: () => go({ page: 'memory', view: 'about' }), to: t('kpi.toMem') } });
+  const unconfirmed = day.memories.filter((m) => m.pending).length;
+  list.push({ id: 'mem', label: t('kpi.mem'), value: it.mem.today, said: String(it.mem.today), note: unconfirmed ? t('kpi.memPending', { count: unconfirmed }) : versus(isToday, it.mem.today, null, it.mem.avg7, round1), open: { run: () => go({ page: 'memory', view: 'about' }), to: t('kpi.toMem') } });
   list.push({ id: 'cost', label: t('kpi.cost'), value: usd(it.cost.today), said: usd(it.cost.today), note: versus(isToday, it.cost.today, null, it.cost.avg7, usd), ...(onCost && { open: { run: onCost, to: t('kpi.toCost') } }) });
   return list;
 }
 
-/** Where behaviours sent her, as times per stance: a sit on a window is 坐在窗口上, any walk is 走动. */
-function stanceCounts(places: BriefDay['her']['places']): Partial<Record<Stance, number>> {
-  const out: Partial<Record<Stance, number>> = {};
-  const add = (k: Stance, n: number) => (out[k] = (out[k] ?? 0) + n);
-  for (const p of places) {
-    if (p.type === 'sit') add(p.target === 'window' ? 'sit_window' : 'sit', p.count);
-    else if (p.type === 'climb_window_top') add('sit_window', p.count);
-    else if (p.type.includes('walk')) add('walk', p.count);
-  }
-  return out;
-}
-
-function HourPanel({ day, avg, go }: Pick<DayViewProps, 'day' | 'avg' | 'go'>) {
+function HourPanel({ day, avg, events, go }: Pick<DayViewProps, 'day' | 'avg' | 'events' | 'go'>) {
   const f = day.focus;
   const day0 = new Date(`${day.date}T00:00:00`).getTime();
-  const frac = (sec: number) => Math.max(0, Math.min(1, (secToMs(sec) - day0) / 86_400_000));
-  const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(q.start), b: frac(q.end) }));
+  const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / 86_400_000));
+  const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
+  const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
   const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours ?? []) : null;
   const band = stanceBand(day.her.state_hours);
   const quietOf = (kind: 'pause' | 'meeting') => f.quiet.filter((q) => q.kind === kind);
   const masked = day.items.mask;
-  const minutesOf = (key: string) => sum(stack?.rows.map((r) => r[stack.keys.indexOf(key)] ?? 0) ?? []);
-  const catName = (key: string) => (i18next.exists(`overview:stats.cat.${key}`) ? t(`cat.${key}`) : key);
   const legend = (stack || band || avg) && (
-    <span className={s.legend}>
-      {stack?.keys.map((key, i) => (
-        <span key={key}>
-          <i data-seg={i} />
-          {catName(key)}
-          <b>{hm(minutesOf(key))}</b>
-        </span>
-      ))}
-      {band && (
-        <span className={s.legendHer}>
-          {STANCES.map((k) => (
-            <span key={k}>
-              <i data-state={k} />
-              {t(`state.${k}`)}
-            </span>
-          ))}
+    <>
+      {stack && (
+        <span className={s.legend}>
+          {CAT_GROUPS.map((g) => [<i key={g} data-cat={g} />, t(`group.${g}`)])}
         </span>
       )}
-      {avg && <span>{t('hour.avg')}</span>}
-    </span>
+      {band && (
+        <span className={s.legend}>
+          {STANCES.map((k) => [<i key={k} data-state={k} />, t(`stateShort.${k}`)])}
+        </span>
+      )}
+      {avg && <span className={s.note}>{t('hour.avg')}</span>}
+    </>
   );
   return (
-    <Panel title={t('hour.title')} right={legend}>
+    <StatPanel title={t('hour.title')} right={legend} className={s.main}>
       {f.enabled ? (
-        <HourChart hours={day.items.fg.hours ?? []} stack={stack} band={band} avg={avg} quiet={quiet} label={t('hour.table')} />
+        <HourChart hours={day.items.fg.hours ?? []} stack={stack} band={band} avg={avg} marks={marks} quiet={quiet} label={t('hour.table')} />
       ) : (
         <OffNote plugin="screen_awareness" what={t('hour.off')} go={go} />
       )}
@@ -136,32 +142,61 @@ function HourPanel({ day, avg, go }: Pick<DayViewProps, 'day' | 'avg' | 'go'>) {
           (['pause', 'meeting'] as const).map((kind) => (
             <span key={kind}>
               <i className={s.chip} data-kind={kind} />
-              {t(`quiet.sum.${kind}`, { count: quietOf(kind).length, time: hm(sum(quietOf(kind).map((q) => (q.end - q.start) / 60))) })}
+              {t(`quiet.sum.${kind}`, { count: quietOf(kind).length, time: dur(sum(quietOf(kind).map((q) => (q.end - q.start) / 60))) })}
             </span>
           ))}
         {masked.enabled && (
           <span>
             {t('masked.total', { count: masked.today })}
-            {day.masked.length > 0 && <em>{day.masked.map((m) => `${i18next.exists(`overview:stats.masked.kind.${m.key}`) ? t(`masked.kind.${m.key}`) : m.key} ${m.count}`).join(' │ ')}</em>}
+            {day.masked.length > 0 && <em>{day.masked.map((m) => `${i18next.exists(`overview:stats.masked.kind.${m.key}`) ? t(`masked.kind.${m.key}`) : m.key} ${m.count}`).join(' · ')}</em>}
           </span>
         )}
       </div>
-    </Panel>
+    </StatPanel>
   );
+}
+
+/** Why she spoke up, by the short names in their fixed order: 提醒 3 · 问候 1 · 闲聊 2; a reason with no short name keeps its own label. */
+const WHY_GROUP: Record<string, string> = {
+  break: 'remind',
+  water: 'remind',
+  back: 'greet',
+  comment: 'chat',
+  stuck: 'care',
+  dispatch_done: 'result',
+  dispatch_review: 'result',
+  dispatch_failed: 'result',
+  succeeded: 'result',
+  needs_review: 'result',
+  failed: 'result',
+};
+const WHY_ORDER = ['remind', 'greet', 'chat', 'care', 'result'];
+
+function whyNote(why: BriefDay['her']['why']): string {
+  const by = new Map<string, number>();
+  for (const c of why) {
+    const g = WHY_GROUP[c.key];
+    const name = g ? t(`why.${g}`) : c.label;
+    by.set(name, (by.get(name) ?? 0) + c.count);
+  }
+  const rank = (name: string) => {
+    const i = WHY_ORDER.findIndex((g) => t(`why.${g}`) === name);
+    return i < 0 ? WHY_ORDER.length : i;
+  };
+  return [...by].sort((a, b) => rank(a[0]) - rank(b[0])).map(([name, n]) => `${name} ${n}`).join(' · ');
 }
 
 function HerRows({ day }: { day: BriefDay }) {
   const her = day.her;
-  const why = her.why.slice(0, 3).map((c) => `${i18next.exists(`overview:her.trigger.${c.key}`) ? tKey(`overview:her.trigger.${c.key}`) : c.label} ${c.count}`);
   const touches = (['drag', 'wheel', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
   const giveWay = her.desk.find((d) => d.key === 'give_way')?.count ?? 0;
   const voice = day.items.voice;
   return (
     <>
-      <StanceRows states={her.states} counts={stanceCounts(her.places)} />
-      <Tally name={t('her.self')} note={why.join(' │ ')} value={t('lines', { count: her.said.self })} />
+      <StanceRows states={her.states} />
+      <Tally name={t('her.self')} note={whyNote(her.why)} value={t('lines', { count: her.said.self })} />
       <Tally name={t('her.reply')} note={voice.enabled && voice.today > 0 ? t('her.voice', { time: ms(voice.today) }) : ''} value={t('lines', { count: her.said.total - her.said.self })} />
-      <Tally name={t('her.touch')} note={touches.map((k) => `${tKey(`overview:her.touch.${k}`)} ${her.touch[k]}`).join(' │ ')} value={t('times', { count: sum(Object.values(her.touch)) })} />
+      <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={t('times', { count: sum(Object.values(her.touch)) })} />
       <Tally name={t('her.giveWay')} note={t('her.giveWayNote')} value={t('times', { count: giveWay })} />
     </>
   );
@@ -200,7 +235,7 @@ export function DayView(p: DayViewProps) {
   return (
     <div className={s.day} data-view="d">
       <Kpis list={kpis(p)} />
-      <HourPanel day={day} avg={p.avg} go={go} />
+      <HourPanel day={day} avg={p.avg} events={events} go={go} />
       <Side
         title={t('side.day')}
         tab={side}
@@ -209,7 +244,7 @@ export function DayView(p: DayViewProps) {
         clips={<ClipRows clips={day.her.clips} />}
         apps={f.enabled ? <AppRows apps={f.apps} sites={f.sites} note={appsNote} /> : <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />}
       />
-      <Panel title={t('events.title')} count={events.length} wide nav="timeline" right={<span>{t('events.note')}</span>}>
+      <StatPanel title={t('events.title')} nav="timeline" className={s.wide} right={<span className={s.note}>{t('events.note')}</span>}>
         {p.unavailable && (
           <div className={s.off} role="note">
             <span>{t('events.unavailable')}</span>
@@ -233,7 +268,7 @@ export function DayView(p: DayViewProps) {
             ))}
           </div>
         )}
-      </Panel>
+      </StatPanel>
     </div>
   );
 }

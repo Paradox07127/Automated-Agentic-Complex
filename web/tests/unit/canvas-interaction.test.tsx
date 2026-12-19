@@ -134,11 +134,6 @@ describe('Canvas', () => {
     expect(ab.style.getPropertyValue('--tone')).toBe('var(--ef-mission-accent)');
     expect(cd.dataset.tone).toBeUndefined();
     expect(cd.style.getPropertyValue('--tone')).toBe('');
-    // The arrowhead takes the wire's colour.
-    const head = (p: Element) => container.querySelector(`marker#${CSS.escape(/url\(#(.+)\)/.exec(p.getAttribute('marker-end') ?? '')?.[1] ?? '')}`) as SVGElement;
-    expect(head(ab).style.getPropertyValue('--tone')).toBe('var(--ef-mission-accent)');
-    expect(head(cd).dataset.state).toBe('lit');
-    expect(head(cd).style.getPropertyValue('--tone')).toBe('');
     const marks = [...container.querySelectorAll<HTMLElement>('[data-mark]')];
     expect(marks.map((m) => [m.dataset.mark, m.style.getPropertyValue('--tone')])).toEqual([
       ['lit', 'var(--ef-mission-accent)'],
@@ -146,13 +141,13 @@ describe('Canvas', () => {
     ]);
   });
 
-  it('draws a hard wire with its own arrowhead and legend mark', () => {
+  it('draws a hard wire and its legend mark, with no arrowhead: a wire ends on its port', () => {
     const wires = [{ from: 'a', to: 'b', state: 'hard' as const }];
     const { el, container } = setup({ wires, legend: [{ mark: 'hard', label: '会硬切' }] });
     const ab = el('path[data-wire="a>b"]');
     expect(ab.dataset.state).toBe('hard');
-    const id = /url\(#(.+)\)/.exec(ab.getAttribute('marker-end') ?? '')?.[1] ?? '';
-    expect((container.querySelector(`marker#${CSS.escape(id)}`) as SVGElement).dataset.state).toBe('hard');
+    expect(ab.getAttribute('marker-end')).toBeNull();
+    expect(container.querySelector('marker')).toBeNull();
     expect((el('[data-mark]') as HTMLElement).dataset.mark).toBe('hard');
   });
 
@@ -428,6 +423,33 @@ describe('Canvas', () => {
     fireEvent.pointerMove(root, { pointerId: 1, clientX: 140, clientY: 90 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 140, clientY: 90 });
     expect(onView.mock.calls).toEqual([[{ x: 40, y: -10, zoom: 1 }]]);
+  });
+
+  it('editor look: the zoom shows as a chip and 整图 fits every node; there is no 整理 and no −/+', () => {
+    sized(800, 600);
+    const onView = vi.fn();
+    const nodes = [node('a', 0, 0), node('b', 2000, 1200)];
+    setup({ nodes, wires: [], joins: [], look: 'editor', onView });
+    const bar = screen.getByRole('group', { name: '缩放' });
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['整图']);
+    expect(bar.querySelector('[data-pct]')?.textContent).toBe('100%');
+    fireEvent.click(screen.getByRole('button', { name: '整图' }));
+    expect(onView).toHaveBeenCalledTimes(1);
+    expect(onView.mock.calls[0]![0].zoom).toBeLessThan(1);
+  });
+
+  it('tree look without arrange has no 整理; the legend draws its rules and the lock mark', () => {
+    const legend = [
+      { mark: 'trigger' as const, label: '触发' },
+      { mark: 'lit' as const, label: '接得上', sep: true },
+      { mark: 'lock' as const, label: '游戏片段', sep: true },
+    ];
+    const { container } = setup({ arrange: undefined, legend });
+    const bar = screen.getByRole('group', { name: '缩放' });
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['−', '+', '查看全部']);
+    const leg = container.querySelector('[data-legend]')!;
+    expect([...leg.children].map((c) => (c.hasAttribute('data-sep') ? '|' : c.textContent))).toEqual(['触发', '|', '接得上', '|', '游戏片段']);
+    expect(leg.querySelector('[data-mark="trigger"]')).not.toBeNull();
   });
 
   it('fits every node above the legend, on first sight and on 看全部', () => {

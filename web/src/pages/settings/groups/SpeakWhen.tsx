@@ -79,7 +79,6 @@ export function SpeakWhenRow({ ps, disabled, children }: { ps: ProactiveState; d
         control={
           read ? (
             <GameSeg
-              variant="setting"
               label={title}
               value={chosen}
               options={[{ value: ASKED, label: t('speakWhen.asked') }, ...levels]}

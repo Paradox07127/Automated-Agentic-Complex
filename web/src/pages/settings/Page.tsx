@@ -37,6 +37,7 @@ import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
 import { LeaveGuard } from './LeaveGuard';
+import { LoadStrip } from './LoadStrip';
 import { useSettingsData } from './useSettingsData';
 import { SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
@@ -121,7 +122,7 @@ function carry(prev: Record<string, unknown>, next: Record<string, string>): Rec
   return out;
 }
 
-/** 设置: seven group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
+/** 设置: seven group tabs and the search in the top bar, the load bars and one list column, the foot, white confirm cards. */
 export function SettingsPage() {
   const { demo } = useDemo();
   return <SettingsBody key={demo ?? 'none'} />;
@@ -369,13 +370,14 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
             <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
               <div className={styles.inner} data-g="content">
                 {roBar}
+                {!features && !results && !away && <LoadStrip />}
                 <div key={view} data-group={view} data-g="list">
                   {body}
                 </div>
               </div>
             </div>
           )}
-          <ApplyBar />
+          <ApplyBar group={results ? null : group} features={features} />
         </SRowFootScope>
       </div>
       <SettingsOverlays />

@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, OnboardingOps, OnboardingState } from '../../src/bridge/protocol';
-import { stepMarks } from '../../src/pages/onboarding/marks';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
@@ -166,12 +165,17 @@ describe('onboarding page', () => {
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
-  it('the bar counts the steps; the round key at the top left goes back one', async () => {
+  it('the bar counts the steps; the round key at the top left goes back one, and from 角色 asks to leave for 主页', async () => {
     install();
     mount();
     await roster();
     expect(bar().getByText('第 1 步，共 4 步')).toBeTruthy();
-    expect(within(guide().querySelector('header') as HTMLElement).queryByRole('button', { name: '上一步' })).toBeNull();
+    const top = () => within(guide().querySelector('header') as HTMLElement);
+    expect(top().queryByRole('button', { name: '上一步' })).toBeNull();
+    fireEvent.click(top().getByRole('button', { name: '返回主页' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '跳过首次设置？' })).getByRole('button', { name: '继续设置' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
+    expect(step()).toBe('1');
     await toStep(2);
     expect(bar().getByText('第 2 步，共 4 步')).toBeTruthy();
     fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '上一步' }));
@@ -183,7 +187,7 @@ describe('onboarding page', () => {
     install();
     mount();
     await roster();
-    const row = await screen.findByRole('group', { name: '画质总档' });
+    const row = await screen.findByRole('group', { name: '画质' });
     fireEvent.click(within(row).getByRole('button', { name: '画质总档' }));
     fireEvent.click(within(await screen.findByRole('listbox', { name: '画质总档' })).getByRole('option', { name: /^低/ }));
     await waitFor(() => expect(saves).toContainEqual({ 'rnd.quality': 'low' }));
@@ -200,7 +204,6 @@ describe('onboarding page', () => {
     press('下一步');
     await waitFor(() => expect(step()).toBe('3'));
     expect(calls).toContain('advance {"skip":true}');
-    expect(screen.getAllByRole('tab')[1]?.querySelector('[data-step]')?.getAttribute('data-step')).toBe('skip');
   });
 
   it('AI 对话 saves plugins.light_ai at once and folds the account rows and the voice step', async () => {
@@ -542,19 +545,4 @@ describe('onboarding page', () => {
     fireEvent.click(within(alert.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(step()).toBe('1'));
   });
-});
-
-describe('onboarding step marks', () => {
-  it('draws done, todo, skip and the orange mark for a passed step that still needs something', async () => {
-    const ops = base();
-    await ops.advance();
-    await ops.advance({ skip: true });
-    const s = await ops.advance();
-    expect(stepMarks(s, { chat: false, voice: true })).toEqual({ 1: 'done', 2: 'skip', 3: 'mark', 4: undefined });
-    expect(stepMarks(await ops.goto(1), { chat: false, voice: false })).toEqual({ 1: 'done', 2: 'skip', 3: 'done', 4: 'todo' });
-  });
-
-  function base() {
-    return createFakeBridge({ surface: 'onboarding', still: true }).onboarding;
-  }
 });

@@ -125,7 +125,7 @@ const open = async (thread: HTMLElement, name: string) => {
 };
 const sendSwapped = async (thread: HTMLElement, text: string) => {
   type(thread, text);
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
 };
 
@@ -187,8 +187,10 @@ describe('the first line of a character with no topic', () => {
     await act(async () => listed());
     await within(screen.getByRole('navigation', { name: '话题' })).findAllByText('新对话');
     await act(async () => answered());
-    await waitFor(() => expect(within(thread).getByRole('button', { name: '发送' }).getAttribute('aria-busy')).not.toBe('true'));
     expect(box(thread).value).toBe('在吗，还有一件事');
+    // The first send is done: Enter sends the second line.
+    fireEvent.keyDown(box(thread), { key: 'Enter' });
+    await waitFor(() => expect(s.said).toHaveLength(2));
   });
 
   it('keeps a line that failed before it had a topic with her, not with another empty character', async () => {
@@ -202,7 +204,6 @@ describe('the first line of a character with no topic', () => {
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
     await open(thread, '佩丽卡');
     expect(within(thread).queryByRole('button', { name: /重新发送/ })).toBeNull();
-    expect(within(thread).getByRole('button', { name: '发送' }).getAttribute('aria-busy')).toBeNull();
     await open(thread, '陈千语');
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
     expect(s.rows('cedar')).toEqual([]);

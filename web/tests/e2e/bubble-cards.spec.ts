@@ -59,7 +59,7 @@ test('the drop card\'s tail hangs below the card', async ({ page }) => {
 
 test('a dangerous call\'s longest rule shows whole, in English too', async ({ page }) => {
   await open(page, { demo: 'confirm-danger', lang: 'en' });
-  const alarm = page.locator('[data-confirm] [data-depth] > p').first();
+  const alarm = page.locator('[data-confirm] [data-risk]');
   await expect(alarm).toBeVisible();
   const rule = en.approval.dangerRule.recursive_permissions;
   await alarm.evaluate((p, text) => { p.textContent = text; }, rule);

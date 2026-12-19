@@ -111,8 +111,11 @@ describe(' a setting with no row of its own', () => {
       seen.push(this);
     };
     try {
-      for (const [item, group, row] of [['agent_sessions', null, 'plugins.coding_sessions'], ['grain', null, 'wintext'],
-        ['beh.pat', 'behavior', 'beh.touch']] as const) {
+      // A plug-in's own switch picks its node on 功能's canvas.
+      await mount('&item=agent_sessions', FeaturesPage);
+      await waitFor(() => expect(document.querySelector('[data-node="coding_sessions"]')?.getAttribute('aria-pressed')).toBe('true'));
+      cleanup();
+      for (const [item, group, row] of [['grain', null, 'wintext'], ['beh.pat', 'behavior', 'beh.touch']] as const) {
         await (group ? mount(`&group=${group}&item=${item}`) : mount(`&item=${item}`, FeaturesPage));
         await waitFor(() => expect(lit(row)).toMatch(/hl|data-sel/));
         await waitFor(() => expect(seen).toContain(document.getElementById(`set-${row}`)));

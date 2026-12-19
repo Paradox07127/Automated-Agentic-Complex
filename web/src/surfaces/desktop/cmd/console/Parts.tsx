@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { WhiteCapsule, type Pt } from '../../../../ui/game';
+import { Btn } from '../../../../ui/Btn';
+import type { Pt } from '../../../../ui/game';
 import styles from './ConsoleSlot.module.css';
 
 /** Corner radius of the popover's rounded shapes, in px. */
@@ -36,8 +37,12 @@ export function QuitAsk({ cancel, quit }: { cancel: () => void; quit: () => void
   return (
     <div className={styles.confirm} role="alertdialog" aria-label={t('console.quitConfirm')}>
       <span className={styles.ask}>{t('console.quitWarn')}</span>
-      <WhiteCapsule size="sm" tone="dark" icon="close" label={t('common:actions.cancel')} onClick={cancel} />
-      <WhiteCapsule size="sm" tone="danger" icon="power" label={t('console.quit')} onClick={quit} />
+      <Btn variant="secondary" size="xs" icon="close" onClick={cancel}>
+        {t('common:actions.cancel')}
+      </Btn>
+      <Btn variant="danger" size="xs" icon="power" onClick={quit}>
+        {t('console.quit')}
+      </Btn>
     </div>
   );
 }

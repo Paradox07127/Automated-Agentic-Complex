@@ -1,0 +1,79 @@
+/* Mission list chapter head (.t-list .g-sec.w): 33 high, a 4×15 bar 4 in, the title 14 in at 13 px bold white, the count
+   block, then a hairline at 40 % white that stops 50 short of the end where deco_mission_end sits. The title and the count
+   are the head's own text, so nothing paints between them and the head. */
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  height: 33px;
+  padding-left: var(--ef-sp-14);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.head::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 4px;
+  width: 4px;
+  height: 15px;
+  background: var(--ef-accent);
+}
+
+.head::after {
+  content: '';
+  flex: 1;
+  min-width: var(--ef-sp-24);
+  height: var(--ef-lw-hair);
+  margin-left: var(--ef-sp-6);
+  margin-right: calc(var(--ef-sp-48) + var(--ef-sp-2));
+  background: var(--ef-k-w40);
+}
+
+/* Count block (.g-cnt): white figures on the dark tag block, right-aligned. */
+.cnt {
+  flex: none;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-text) / 20px var(--ef-font-num);
+  text-align: right;
+}
+
+/* End ticks: deco_mission_end, 42×4 at the right end of a 46×5 box; a short dotted strip without the sprites. */
+.end {
+  position: absolute;
+  top: 14px;
+  right: 0;
+  width: 46px;
+  height: 5px;
+  background: repeating-linear-gradient(90deg, var(--ef-k-w50) 0 2px, transparent 2px 5px) right / 42px 4px no-repeat;
+}
+
+:global(html[data-kit]) .end {
+  background: var(--ef-k-w50);
+  -webkit-mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
+  mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
+}
+
+/* On a light page the white ink turns dark. */
+:global([data-theme='light']) .head {
+  color: var(--ef-text-1);
+}
+
+:global([data-theme='light']) .head::after {
+  background: var(--ef-k-b40);
+}
+
+:global([data-theme='light']) .end {
+  background: repeating-linear-gradient(90deg, var(--ef-k-b50) 0 2px, transparent 2px 5px) right / 42px 4px no-repeat;
+}
+
+:global(html[data-kit][data-theme='light']) .end {
+  background: var(--ef-k-b50);
+}

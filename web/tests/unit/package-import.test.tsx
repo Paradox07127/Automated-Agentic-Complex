@@ -281,9 +281,9 @@ describe('the heads row and 角色管理', () => {
   it('lists each package with its size and the total, and offers 重新导入 in place of 导出 on a damaged one', () => {
     const onImport = vi.fn();
     render(<Manage {...props} onImport={onImport} onExport={noop} onRemove={noop} />);
-    expect(screen.getByText('共占用 1.0 GB')).toBeTruthy();
+    expect(screen.getByText('1.0 GB').parentElement?.textContent).toBe('共占用 1.0 GB');
     expect(manage().getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      '祀SI在桌面导出卸载…411 MB', '佩丽卡JIA导出卸载…276 MB', '示例丁DING导出卸载…388 MB', '示例己JI—角色包损坏重新导入卸载…—',
+      '祀SI进行中在桌面411 MB导出卸载…', '佩丽卡JIA276 MB导出卸载…', '示例丁DING388 MB导出卸载…', '示例己JI—角色包损坏重新导入—卸载…',
     ]);
     expect(manage().queryByRole('button', { name: '导出 示例己' })).toBeNull();
     fireEvent.click(manage().getByRole('button', { name: '重新导入 示例己' }));

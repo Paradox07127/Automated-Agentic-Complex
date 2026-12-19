@@ -17,7 +17,8 @@ import { rangeText } from './timing';
 export type GraphRef =
   | { kind: 'trigger'; pool: Pool }
   | { kind: 'base'; base: Base }
-  | { kind: 'seg'; chain: string; index: number; count: number; seg: GraphSeg; role: string }
+  /** `brokenIn`: a missing transition stands before it. */
+  | { kind: 'seg'; chain: string; index: number; count: number; seg: GraphSeg; role: string; brokenIn: boolean }
   /** `index` is where a transition goes in the chain: 0 is before its first segment, which a chain does not take. */
   | { kind: 'gap'; chain: string; junction: Junction; index: number }
   | { kind: 'back'; chain: string; back: ChainPath['back'][number] | null };
@@ -53,17 +54,17 @@ export interface GraphLayout {
 }
 
 export const SIZE = {
-  trigger: { w: 148, h: 50 },
-  base: { w: 132, h: 80 },
-  seg: { w: 132, h: 66 },
-  gap: { w: 132, h: 66 },
-  back: { w: 140, h: 24 },
+  trigger: { w: 124, h: 50 },
+  base: { w: 108, h: 80 },
+  seg: { w: 108, h: 66 },
+  gap: { w: 108, h: 66 },
+  back: { w: 96, h: 22 },
 } as const;
-const COL = 172;
-const ROW = 124;
-const TOP = 40;
-const X_BASE = 188;
-const X_CHAIN = 376;
+const COL = 140;
+const ROW = 110;
+const TOP = 36;
+const X_BASE = 140;
+const X_CHAIN = 280;
 /** Extra room before the end of a hard wire, whose slot names the jump. */
 const HARD_ROOM = 96;
 /** Pose ports sit level on every clip; the trigger port near the top. */
@@ -82,9 +83,7 @@ const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort =>
   return { id, y, label: stanceWord(stance), ...(tone ? { tone } : {}) };
 };
 
-const STANDBY: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'boss'] as const, (id) => i18next.t(`motions:settings.standby.${id}`));
 const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
-export const tierName = (key: string) => `T${/^idle\.t(\d+)$/.exec(key)?.[1] ?? '?'}`;
 
 /** The event pools agentd draws from (protocol/C3-host-ipc/event-pools.json), without their posture suffix. */
 const EVENT: Record<string, string> = labelTable(
@@ -127,9 +126,13 @@ const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', '
 );
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 
-/** A trigger's name: an idle tier's number and stance; else what sets it off, its group's title when it is the group's own pool; a posture's own pool adds its stance. */
+/** A trigger's name: an idle tier's number, or its posture when not standing; else what sets it off, its group's title when it is the group's own pool; a posture's own pool adds its stance. */
 export function triggerName(p: Pool, groupTitle: (id: string) => string): string {
-  if (p.kind === 'tier') return `${tierName(p.key)} ${STANDBY[p.posture] ?? i18next.t('motions:settings.standby.other', { stance: stanceWord(p.posture) })}`;
+  if (p.kind === 'tier') {
+    return p.posture === 'stand'
+      ? i18next.t('motions:graph.tierName', { n: /^idle\.t(\d+)$/.exec(p.key)?.[1] ?? '?' })
+      : i18next.t('motions:graph.tierWhen', { when: WHEN[p.posture] ?? stanceWord(p.posture) });
+  }
   const base = p.key.split('@')[0]!;
   const name =
     (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : undefined) ??
@@ -137,17 +140,9 @@ export function triggerName(p: Pool, groupTitle: (id: string) => string): string
   return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
 }
 
-/** When a trigger draws: an idle tier's first draw and later draws, an event pool's posture; null when the pack names neither. */
+/** When a trigger first draws, as its node says it: an idle tier's first draw; an event pool's posture; null when the pack names neither. */
 export function triggerWhen(p: Pool): string | null {
-  if (p.after_s) {
-    return [
-      WHEN[p.posture],
-      i18next.t('motions:loop.after', { range: rangeText(p.after_s) }),
-      p.interval_s ? i18next.t('motions:loop.every', { range: rangeText(p.interval_s) }) : null,
-    ]
-      .filter(Boolean)
-      .join(' │ ');
-  }
+  if (p.after_s) return i18next.t('motions:loop.after', { range: rangeText(p.after_s) });
   return WHEN[p.posture] ?? null;
 }
 
@@ -250,7 +245,9 @@ export function layoutView(
       const id = `seg/${key}/${s.seg.clip}/${n}`;
       const st = stanceOf(s.seg.clip);
       if (tail && hardAt(j)) x += HARD_ROOM;
-      nodes.push({ id, x, y, ...SIZE.seg, ports: segPorts(i === 0, st?.start, st?.end), ref: { kind: 'seg', chain: key, index: i, count: path.segs.length, seg: s.seg, role: s.role } });
+      // A clip of her own played once, entered without a gap, has no third line (GraphNodes): its node is shorter.
+      const short = !s.seg.loop && !afterGap && (ix.clips.get(s.seg.clip)?.origin ?? 'game') !== 'game';
+      nodes.push({ id, x, y, w: SIZE.seg.w, h: short ? SIZE.seg.h - 8 : SIZE.seg.h, ports: segPorts(i === 0, st?.start, st?.end), ref: { kind: 'seg', chain: key, index: i, count: path.segs.length, seg: s.seg, role: s.role, brokenIn: afterGap } });
       if (afterGap) missing(`${id}:i`);
       else link(`${id}:i`, j);
       tail = `${id}:o`;

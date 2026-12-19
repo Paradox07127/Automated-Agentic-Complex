@@ -462,6 +462,35 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(self.brief()['her']['desk'], [
             {'key': 'window_top', 'label': '停靠窗口顶部', 'count': 1, 'minutes': 30}])
 
+    def test_each_window_seat_is_listed_with_its_span(self):
+        self.at = self.clock(10)
+        self.dispatch('climb', 'climb_window_top', 'window', window_id=4)
+        self.receipt('climb', 'climb_window_top', 'running')
+        self.at = self.clock(10.5)
+        self.receipt('climb', 'climb_window_top', 'completed')
+        self.at = self.now
+        self.assertEqual(self.brief()['her']['seats'], [{'start': self.clock(10), 'end': self.clock(10.5)}])
+
+    def test_the_days_new_memories_are_listed_with_the_ones_waiting_for_confirmation(self):
+        for fact, version, at, state, text in (('a', 1, self.clock(9), 'active', 'likes tea'),
+                                               ('a', 2, self.clock(10), 'active', 'likes green tea'),
+                                               ('b', 1, self.clock(11), 'candidate', 'exhibition on Sunday'),
+                                               ('c', 1, self.clock(11.5), 'deleted', 'gone'),
+                                               ('d', 1, self.clock(-1), 'active', 'yesterday')):
+            self.db.execute("INSERT INTO facts(fact_id,version,kind,text,source,evidence,recorded_at,state)"
+                            " VALUES(?,?,'fact',?,'confirmed_by_user','[]',?,?)", (fact, version, text, at, state))
+        self.assertEqual(self.brief()['memories'], [
+            {'at': self.clock(9), 'text': 'likes tea', 'pending': False},
+            {'at': self.clock(11), 'text': 'exhibition on Sunday', 'pending': True}])
+
+    def test_away_spans_of_half_an_hour_or_more_are_listed(self):
+        plugins.resolved.update(screen_awareness=True)
+        for offset, duration, status in ((0, 600, 'not-afk'), (600, 1200, 'afk'), (1800, 600, 'not-afk'),
+                                         (2400, 1000, 'afk'), (3400, 900, 'afk'), (4300, 60, 'not-afk')):
+            self.attention.db.execute('INSERT INTO events(bucket,start,duration,data) VALUES(?,?,?,?)',
+                                      ('afk', self.clock(8) + offset, duration, json.dumps({'status': status})))
+        self.assertEqual(self.brief()['focus']['away'], [[self.clock(8) + 2400, self.clock(8) + 4300]])
+
     def test_places_count_where_each_dispatch_sent_her_but_a_renewal(self):
         self.at = self.clock(9)
         self.dispatch('a', 'sit', 'window', 'tea', 4)

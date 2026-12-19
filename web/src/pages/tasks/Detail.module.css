@@ -3,64 +3,70 @@
 .head {
   display: grid;
   gap: var(--ef-sp-4);
-  padding: var(--ef-sp-4) var(--detail-inset) var(--ef-sp-8) 0;
-  border-bottom: var(--ef-lw-hair) solid var(--ef-line);
+  padding: var(--ef-sp-6) var(--detail-inset) 0 0;
 }
 
 .trow {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--ef-sp-14);
   min-width: 0;
 }
 
+/* MissionName (.t-det h4): 26 px medium in white. */
 .trow h2 {
   flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 34px;
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) 26px / 38px var(--ef-font-sans);
+  letter-spacing: 0.01em;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* Location mark: pin and line in the accent; the times after a rule in the secondary ink, the state tag at the end. */
+/* Location line (.t-det .meta): the pin, who and where in yellow between faint 1×12 rules, the times in 72 % white, the
+   state tag at the end. */
 .where {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-2) var(--ef-sp-8);
+  gap: var(--ef-sp-10);
   min-width: 0;
-  font-size: 13px;
-  line-height: 20px;
+  margin-bottom: var(--ef-sp-2);
+  overflow: hidden;
   color: var(--ef-accent-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 19px var(--ef-font-sans);
+  white-space: nowrap;
 }
 
-.where > span {
-  max-width: 100%;
+.rule {
+  flex: none;
+  width: var(--ef-lw-hair);
+  height: 12px;
+  background: var(--ef-k-w40);
+}
+
+.where > :is(.when, .num, .cut) {
+  min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Who and where in one cut span, the rule between them inline. */
+.cut > .rule {
+  display: inline-block;
+  margin: 0 var(--ef-sp-10);
+  vertical-align: middle;
 }
 
 .where > .when {
-  flex: none;
-  padding-left: var(--ef-sp-8);
-  border-left: var(--ef-lw-hair) solid var(--ef-line-strong);
-  color: var(--ef-text-2);
-}
-
-.when b {
-  font: 500 13px var(--ef-font-num);
-  color: var(--ef-text-1);
+  color: var(--ef-k-w72);
 }
 
 .where > .tag {
   flex: none;
   margin-left: auto;
-  overflow: visible;
 }
 
 .rw {
@@ -72,9 +78,11 @@
   display: grid;
   grid-auto-rows: max-content;
   align-content: start;
-  gap: 16px;
+  gap: var(--ef-sp-12);
   min-height: 0;
-  padding: 14px var(--detail-inset) 24px 0;
+  margin-top: var(--ef-sp-6);
+  padding: var(--ef-sp-10) var(--detail-inset) var(--ef-sp-24) 0;
+  border-top: var(--ef-lw-hair) solid var(--ef-k-w18);
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
@@ -89,7 +97,7 @@
 }
 
 .res {
-  max-width: 760px;
+  max-width: 720px;
   font: var(--ef-t-text);
 }
 
@@ -164,4 +172,21 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* The white-ink game marks read dark on a light page. */
+:global([data-theme='light']) .trow h2 {
+  color: var(--ef-text-1);
+}
+
+:global([data-theme='light']) .where > .when {
+  color: var(--ef-text-2);
+}
+
+:global([data-theme='light']) .rule {
+  background: var(--ef-k-b40);
+}
+
+:global([data-theme='light']) .scroll {
+  border-top-color: var(--ef-k-b18);
 }

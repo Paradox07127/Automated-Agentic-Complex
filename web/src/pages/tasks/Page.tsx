@@ -19,7 +19,7 @@ import type { Approval, Question } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
-import { BottomBar, NewButton } from './Bottom';
+import { BottomBar, canNote, NewButton } from './Bottom';
 import { dispatchFailText, pickFolder, submitDraft } from './create';
 import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
@@ -199,8 +199,10 @@ export function TasksPage() {
     put({ create: undefined });
   }, [params.create]);
 
-  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard });
-  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard };
+  // F (补充说明 in the foot) opens the note of the task in the detail.
+  const noteKey = !draft && !!task && !!view && canNote(task, view);
+  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard, noteKey });
+  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard, noteKey };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
@@ -219,6 +221,10 @@ export function TasksPage() {
         else if (l.reject) setReject(false);
         else if (l.dirty) setLeave(() => close);
         else close();
+      } else if (e.key.toLowerCase() === 'f' && l.noteKey && !l.note && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setReject(false);
+        setNote(true);
       } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && l.ids.length > 0) {
         e.preventDefault();
         const i = l.sel ? l.ids.indexOf(l.sel) : -1;
@@ -332,7 +338,7 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (

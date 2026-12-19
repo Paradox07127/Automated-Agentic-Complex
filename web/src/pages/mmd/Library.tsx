@@ -1,8 +1,8 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
-import { Empty, IconBtn, InfoTip, Pill, SecHead, Skel, Spinner } from '../../ui';
-import { DarkRow, GameSeg, StatusLamp, WhiteCapsule } from '../../ui/game';
+import { Btn, Empty, SecHead, Skel } from '../../ui';
+import { DarkRow, JumpChips, StateGlyph, StatusLamp } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
 import styles from './Library.module.css';
@@ -46,24 +46,24 @@ export interface LibraryProps {
   onFilter?: (f: MmdFilter) => void;
   /** The page's search above the list. */
   query?: string;
-  /** A row's right end: its place in her list, its ＋, or nothing. */
-  slot?: (e: MmdEntry) => ReactNode;
-  /** A key the selected row does not handle itself (Enter, ＋, F2, Delete). */
+  /** A row's right end: its place in her list (yellow, 1-based), its +, or nothing. */
+  place?: (e: MmdEntry) => { queue?: number; onAdd?: () => void; addOff?: string | null } | null;
+  /** A key the selected row does not handle itself (Enter, +, F2, Delete). */
   onKey?: (e: MmdEntry, key: string) => boolean;
   /** What opens under the selected row (its inspector). */
   open?: (e: MmdEntry) => ReactNode;
   /** The heading's right end, after the filter: the page's 导入 MMD…. */
   action?: ReactNode;
+  /** The empty library's one action: the page's 导入 MMD… as the primary key. */
+  empty?: ReactNode;
   /** Between the heading and the rows: the page's search and its status strip. */
   under?: ReactNode;
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
 /** m:ss of a dance's length. */
 export const length = (s: number) => {
   const t = Math.round(s);
-  return `${Math.floor(t / 60)}:${two(t % 60)}`;
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
 /** 读取失败：失败灯和原因，下面「重试」。MMD 页的每个读失败条都用它。 */
@@ -72,30 +72,25 @@ export function ReadError({ message, onRetry }: { message: string; onRetry: () =
   return (
     <div className={styles.err} role="alert">
       <StatusLamp onDark wrap state="failed" label={message} />
-      <WhiteCapsule label={t('common:actions.retry')} icon="refresh" onClick={onRetry} />
+      <Btn size="sm" icon="refresh" onClick={onRetry}>
+        {t('common:actions.retry')}
+      </Btn>
     </div>
   );
 }
 
-/** 舞曲库：「所有角色共用」标题和数目（右边 全部 / 可播放 和页面给的导入键），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、待同步、时长、行尾 ＋ 或演出列表序号；选中的行下面展开它的检查器。 */
+/** 舞曲库：「所有角色共用」标题和数目，右边 全部 / 可播放 和页面给的导入键，下面页面给的搜索；每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、待同步、时长、行尾黄色序号或白圆 +；选中的行下面展开它的检查器。库空时是引导导入的空状态。 */
 export function Library(p: LibraryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
-  const head = (filter?: ReactNode) => (
+  const head = (filter?: ReactNode, action: ReactNode = p.action) => (
     <>
-      <SecHead
-        title={t('library.shared')}
-        {...(d?.ok && d.entries.length > 0 ? { count: d.entries.length } : {})}
-        right={
-          (filter || p.action) && (
-            <span className={styles.head}>
-              {filter}
-              {p.action}
-            </span>
-          )
-        }
-      />
+      <div className={styles.hd}>
+        <SecHead variant="panel" title={t('library.shared')} {...(d?.ok && d.entries.length > 0 ? { count: d.entries.length } : {})} hue="ink" />
+        {filter}
+        {action}
+      </div>
       {p.under}
     </>
   );
@@ -124,8 +119,8 @@ export function Library(p: LibraryProps) {
   if (d.entries.length === 0)
     return (
       <>
-        {head()}
-        <Empty icon="upload" size="compact" title={t('library.emptyTitle')} desc={<InfoTip>{t('library.emptyDesc')}</InfoTip>} />
+        {head(undefined, null)}
+        <Empty icon="upload" title={t('library.emptyTitle')} desc={t('library.emptyDesc')} action={p.empty} />
       </>
     );
 
@@ -149,12 +144,11 @@ export function Library(p: LibraryProps) {
     <>
       {head(
         tabs && (
-          <GameSeg
-            size="compact"
+          <JumpChips
             label={t('library.filter')}
             value={f}
             options={FILTERS.map((x) => ({ value: x, label: t(x === 'all' ? 'library.all' : 'library.playable') }))}
-            onChange={(v) => p.onFilter?.(v as MmdFilter)}
+            onPick={(v) => p.onFilter?.(v as MmdFilter)}
           />
         ),
       )}
@@ -163,40 +157,35 @@ export function Library(p: LibraryProps) {
           const s = stateOf(e, p.current);
           const why = notBaked(s);
           const on = e.id === p.sel;
+          const end = p.place?.(e);
           return (
             <li key={e.id} className={styles.row} role="group" aria-label={e.title} data-mmd={e.id} data-state={s.state} data-selected={on || undefined} onKeyDown={onKeyDown(e, i)}>
               <DarkRow
+                kind="dance"
                 mark={s.state === 'failed' ? 'warn' : 'play'}
                 selected={on}
                 onPress={() => p.onPick(e)}
-                title={
-                  <span className={styles.one} data-theme="dark">
-                    <span className={styles.nm}>{e.title}</span>
-                    {e.role != null && <Pill tone="neutral">{e.role}</Pill>}
-                    {e.hasCamera && <Pill tone="neutral">{t('library.camera')}</Pill>}
-                    {e.hasBgm ? (
-                      <Pill tone="neutral">{t('library.music')}</Pill>
-                    ) : (
-                      <Pill tone="neutral" dashed>
-                        {t('library.noMusic')}
-                      </Pill>
-                    )}
-                    {e.hasFace && <Pill tone="neutral">{t('library.lipSync')}</Pill>}
-                    {s.state === 'failed' && <span className={styles.why}>{why}</span>}
-                  </span>
+                title={<span className={styles.nm} title={e.title}>{e.title}</span>}
+                chips={[
+                  ...(e.hasCamera ? [{ label: t('library.camera') }] : []),
+                  { label: t(e.hasBgm ? 'library.music' : 'library.noMusic'), off: !e.hasBgm },
+                  ...(e.hasFace ? [{ label: t('library.lipSync') }] : []),
+                ]}
+                label={
+                  s.state === 'pending' ? (
+                    <span className={styles.wait}>
+                      <StateGlyph shape="ring" size={10} />
+                      {why}
+                    </span>
+                  ) : s.state === 'failed' ? (
+                    <span className={styles.why} title={why ?? undefined}>
+                      {why}
+                    </span>
+                  ) : undefined
                 }
-                end={
-                  <>
-                    {s.state === 'pending' && (
-                      <span className={styles.wait}>
-                        <Spinner />
-                        {why}
-                      </span>
-                    )}
-                    <span className={styles.dur}>{length(e.durationS)}</span>
-                    {p.slot && <span className={styles.q}>{p.slot(e)}</span>}
-                  </>
-                }
+                len={length(e.durationS)}
+                {...(end?.queue != null ? { queue: end.queue } : {})}
+                {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), ...(end.addOff != null ? { addDisabled: true, addDisabledReason: end.addOff } : {}) } : {})}
               />
               {on && p.open?.(e)}
             </li>
@@ -204,21 +193,5 @@ export function Library(p: LibraryProps) {
         })}
       </ul>
     </>
-  );
-}
-
-/** ＋ at a row's end: puts the dance at the end of her list. */
-export function AddKey({ off, onAdd }: { off: string | null; onAdd: () => void }) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
-  return <IconBtn icon="plus" label={t('library.add')} shape="round" disabled={off != null} disabledReason={off ?? undefined} onClick={onAdd} />;
-}
-
-/** Her list's place of a dance in its row: yellow and not a control. */
-export function InList({ n }: { n: number }) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
-  return (
-    <span className={styles.inq} title={t('library.inList', { n })}>
-      {two(n)}
-    </span>
   );
 }

@@ -5,8 +5,9 @@ import { gameClips } from '../../../design/gameClips.generated';
 import { formatClock } from '../../../domain';
 import { messageBlocks } from '../../../features/message';
 import { useGameClip } from '../../../ui/fx/useGameClip';
+import { Btn } from '../../../ui/Btn';
 import { IconBtn } from '../../../ui/IconBtn';
-import { Bubble, WhiteCapsule } from '../../../ui/game';
+import { Bubble, CommFloat } from '../../../ui/game';
 import type { SayReplyTo } from '../../../bridge/desktop';
 import { StopAct, type ActsProps, type Vote } from './Acts';
 import { rowId, type TalkRow } from './useTalkLog';
@@ -37,7 +38,9 @@ export function usePinned<T extends HTMLElement>(dep: unknown): { ref: RefObject
   const pinned = useRef(true);
   const [faded, setFaded] = useState(false);
   useLayoutEffect(() => {
-    const el = ref.current!;
+    // The 通讯窗 draws no log until something is said.
+    const el = ref.current;
+    if (!el) return;
     if (pinned.current) el.scrollTop = el.scrollHeight;
     setFaded(el.scrollTop > 0);
   }, [dep]);
@@ -50,39 +53,6 @@ export function usePinned<T extends HTMLElement>(dep: unknown): { ref: RefObject
       setFaded(el.scrollTop > 0);
     },
   };
-}
-
-/**
- * The comm window's title bar (the game's SNS head): her name on the dark bar, then the cyan block with her status mark
- * and the striped end cap; the three short colour bars under its right end. The name moves the panel. `g` names it for
- * the frame's entrance clip.
- */
-export function TalkHead({ name, speaking, tools, g }: { name: string; speaking: boolean; tools?: ReactNode; g: 'title' | 'head' }) {
-  return (
-    <>
-      <div className={styles.head} data-g={g}>
-        <p className={styles.name} data-drag="">
-          <span>{name}</span>
-        </p>
-        {tools}
-        <span className={styles.st} data-speaking={speaking ? '' : undefined} aria-hidden="true">
-          <svg viewBox="0 0 64 30" width="64" height="30">
-            <circle cx="11" cy="9" r="6" />
-            <path d="M1 29c0-7 4-11 10-11s10 4 10 11z" />
-            <path className={styles.arc} d="M30 9c3 3 3 9 0 12" />
-            <path className={styles.arc} d="M37 5c6 5 6 15 0 20" />
-            <path className={styles.arc} d="M44 1c9 8 9 20 0 28" />
-          </svg>
-        </span>
-        <span className={styles.cap} aria-hidden="true" />
-      </div>
-      <span className={styles.cmy} aria-hidden="true" data-g={g}>
-        <i />
-        <i />
-        <i />
-      </span>
-    </>
-  );
 }
 
 /** One row in the shared chat bubble: her head on the first of a run of hers, her bubble on the left, the user's on the
@@ -149,31 +119,28 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
   const now = rows.find((r) => rowId(r) === current);
   const wide = now?.kind === 'her' && isLong(now.bar.text);
   return (
-    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="" data-wide={wide || undefined} data-theme="dark" data-depth="">
-      <TalkHead name={name} speaking={speaking} g="title" />
-      <div className={styles.panel} data-talk-panel="" data-g="tabs">
-        <div className={styles.x}>{close}</div>
-        <div ref={log.ref} className={styles.log} data-fade={log.faded ? '' : undefined} onScroll={log.onScroll} role="log">
-          {rows.map((r, i) => {
-            const id = rowId(r);
-            const first = firstOf(who, i);
-            if (r.kind === 'you') return <TalkLine key={id} who="you" first={first} head={head} name={name}>{r.text}</TalkLine>;
-            if (id === current) return <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of} live>{live}</TalkLine>;
-            return (
-              <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of}>
-                <button type="button" className={styles.past} data-past="" aria-label={t('bubble.expandPast', { text: r.bar.text })} onClick={() => onOpen(r)}>
-                  {messageBlocks(r.bar.text, false, false)}
-                </button>
-              </TalkLine>
-            );
-          })}
-        </div>
-        {notes}
-        <div className={styles.foot}>
+    <CommFloat
+      ref={frame}
+      name={name}
+      speaking={speaking}
+      close={close}
+      wide={wide}
+      g={{ head: 'title', body: 'tabs' }}
+      aria-label={name}
+      data-talk=""
+      data-region=""
+      foot={
+        <>
           <p className={styles.meta}>{t('bubble.talkMeta', { time: formatClock(rows[0]?.at ?? Date.now()), count: hers })}</p>
           <div className={styles.acts} data-bubble-acts="">
-            {wide && now.of === 'line' && <WhiteCapsule label={t('bubble.openInChat')} icon="g-chat" onClick={() => onRead(current)} />}
-            <WhiteCapsule label={t('bubble.reply')} icon="send" onClick={onReply} />
+            {wide && now.of === 'line' && (
+              <Btn size="sm" icon="g-chat" onClick={() => onRead(current)}>
+                {t('bubble.openInChat')}
+              </Btn>
+            )}
+            <Btn size="sm" icon="send" onClick={onReply}>
+              {t('bubble.reply')}
+            </Btn>
             {onStop && <StopAct onStop={onStop} />}
             {vote &&
               VOTES.map(({ value, icon }) => {
@@ -183,8 +150,25 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
                 );
               })}
           </div>
-        </div>
+        </>
+      }
+    >
+      <div ref={log.ref} className={styles.log} data-fade={log.faded ? '' : undefined} onScroll={log.onScroll} role="log">
+        {rows.map((r, i) => {
+          const id = rowId(r);
+          const first = firstOf(who, i);
+          if (r.kind === 'you') return <TalkLine key={id} who="you" first={first} head={head} name={name}>{r.text}</TalkLine>;
+          if (id === current) return <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of} live>{live}</TalkLine>;
+          return (
+            <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of}>
+              <button type="button" className={styles.past} data-past="" aria-label={t('bubble.expandPast', { text: r.bar.text })} onClick={() => onOpen(r)}>
+                {messageBlocks(r.bar.text, false, false)}
+              </button>
+            </TalkLine>
+          );
+        })}
       </div>
-    </section>
+      {notes}
+    </CommFloat>
   );
 }

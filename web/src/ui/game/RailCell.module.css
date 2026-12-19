@@ -1,15 +1,11 @@
-/* Rail cell (charinfo MenuListCell): a dark frosted plate, the icon top left, the name bottom left, a short barcode top right; the current one a white plate with a yellow edge. */
+/* Rail cell (charinfo MenuListCell, .cr-cell): an opaque dark plate, the icon top left, the name bottom left, a short barcode top
+   right; the current one a light plate with a yellow left edge and a dark corner. The same colours on either theme. */
 .cell {
-  /* Theme-fixed white and black (no such token yet): the game palette's white, the popup's black. */
-  --rc-white: var(--ef-g-btn-hover);
   --rc-black: var(--ef-popup-text);
-  --rc-plate: color-mix(in srgb, color-mix(in srgb, var(--ef-g-label) 92%, var(--rc-black)) 84%, transparent);
-  --rc-plate-on: color-mix(in srgb, var(--rc-white) 95%, transparent);
-  --rc-ink-on: color-mix(in srgb, var(--ef-g-label) 80%, var(--rc-white));
-  --rc-bar: color-mix(in srgb, currentcolor 35%, transparent);
-  /* Highlighted: the plate reaches 10 of the game cell's 85 px further left and the light comes up to .239. */
+  --rc-plate: var(--ef-k-rail);
+  --rc-tick: var(--ef-k-w25);
+  /* Highlighted: the plate reaches 10 of the game cell's 85 px further left. */
   --rc-reach: 11.8%;
-  --rc-lit: 0.239;
   --rc-hover: 200ms;
 
   position: relative;
@@ -20,11 +16,11 @@
   justify-content: space-between;
   gap: var(--ef-sp-2);
   width: 100%;
-  height: var(--rail-cell, 64px);
-  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-6) var(--ef-sp-12);
+  height: var(--rail-cell, 60px);
+  padding: var(--ef-sp-8) var(--ef-sp-10) var(--ef-sp-6) var(--ef-sp-13);
   border: 0;
   background: none;
-  color: var(--rc-white);
+  color: var(--ef-hud-ink);
   cursor: pointer;
 }
 
@@ -55,7 +51,7 @@
   }
 
   to {
-    opacity: var(--rc-lit);
+    opacity: 1;
   }
 }
 
@@ -74,17 +70,13 @@
 }
 
 .plate {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--rc-white) 6%, transparent), transparent 50%), var(--rc-plate);
-  backdrop-filter: blur(8px);
-  box-shadow:
-    inset 0 2px 0 color-mix(in srgb, var(--rc-white) 22%, transparent),
-    inset 0 -2px 0 color-mix(in srgb, var(--rc-black) 18%, transparent),
-    var(--ef-shadow-btn);
+  background: var(--rc-plate);
+  box-shadow: var(--ef-shadow-kit-key);
 }
 
-/* DefalutBg/Light: a white wash over the plate. */
+/* DefalutBg/Light: the lighter plate over it. */
 .light {
-  background: var(--rc-white);
+  background: var(--ef-k-rail-hover);
   opacity: 0;
 }
 
@@ -98,13 +90,13 @@
 .cell:where(:hover:not(:active, [aria-current])) .light {
   --rc-grow: var(--rc-reach);
 
-  opacity: var(--rc-lit);
+  opacity: 1;
   animation:
     rc-hover var(--rc-hover) var(--ef-ease-g-fade),
     rc-light var(--rc-hover) var(--ef-ease-g-fade);
 }
 
-/* Selected plate (CellSelected/Bg): grows from the right edge (--size-x -55 → 0 in menucell_selectbtn_in) to 8 px past the cell's left edge. */
+/* Selected plate (CellSelected/Bg): grows from the right edge (--size-x -55 → 0 in menucell_selectbtn_in) to the cell's width. */
 .sel {
   --size-x: 0;
 
@@ -112,11 +104,9 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: calc(100% + 8px + var(--size-x) * 1px);
-  background: linear-gradient(180deg, var(--rc-white), transparent 60%), var(--rc-plate-on);
-  box-shadow:
-    inset 0 -2px 0 color-mix(in srgb, var(--rc-black) 10%, transparent),
-    var(--ef-shadow-btn);
+  width: calc(100% + var(--size-x) * 1px);
+  background: var(--ef-k-rail-on);
+  box-shadow: var(--ef-shadow-kit-key);
   opacity: 0;
 }
 
@@ -126,29 +116,43 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 5px;
+  width: 4px;
   background: var(--ef-accent);
 }
 
-/* The black corner at the selected plate's bottom right. */
+/* The dark corner at the selected plate's bottom right. */
 .sel::after {
   content: '';
   position: absolute;
   right: 0;
   bottom: 0;
   border: 7px solid transparent;
-  border-right-color: var(--rc-black);
-  border-bottom-color: var(--rc-black);
+  border-right-color: var(--ef-k-rail-on-ink);
+  border-bottom-color: var(--ef-k-rail-on-ink);
 }
 
-/* A short barcode top right. */
+/* A short barcode top right (deco_num03, right-aligned in its 26 px); drawn as stripes without the game's sprites. The rest
+   plate carries it (.cr-cell::before); on the current cell it is the band the select clip fades in. */
+.plate::before,
 .band {
+  content: '';
   position: absolute;
   top: 8px;
   right: 8px;
-  width: 24px;
+  width: 26px;
   height: 4px;
-  background: repeating-linear-gradient(90deg, var(--rc-bar) 0 1px, transparent 1px 2px, var(--rc-bar) 2px 4px, transparent 4px 5px);
+  background: repeating-linear-gradient(270deg, var(--rc-tick) 0 1px, transparent 1px 3px, var(--rc-tick) 3px 5px, transparent 5px 6px) right / 24px 100% no-repeat;
+}
+
+:global(html[data-kit]) .plate::before,
+:global(html[data-kit]) .band {
+  background: var(--rc-tick);
+  -webkit-mask: url('/game-ui/kit/deco_num03.png') right / 24px 4px no-repeat;
+  mask: url('/game-ui/kit/deco_num03.png') right / 24px 4px no-repeat;
+}
+
+.cell:not([aria-current]) .band {
+  display: none;
 }
 
 /* Unsaved work behind the cell: an orange diamond over its top-right corner. */
@@ -164,7 +168,7 @@
 }
 
 .cell[aria-current] .dia {
-  box-shadow: 0 0 0 2px var(--rc-white);
+  box-shadow: 0 0 0 2px var(--ef-k-rail-on);
 }
 
 .ic {
@@ -172,23 +176,26 @@
   place-items: center;
 }
 
+/* The name may run 6 px into the right padding, which only the barcode above needs. */
 .label {
-  max-width: 100%;
+  max-width: calc(100% + var(--ef-sp-6));
   overflow: hidden;
-  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.1 var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-text) / var(--ef-lh-caption) var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* Its feature is off: the plate a step darker, the icon and name in a dimmer ink. */
 .cell[data-dormant] {
-  --rc-plate: color-mix(in srgb, color-mix(in srgb, var(--ef-g-label) 70%, var(--rc-black)) 84%, transparent);
+  --rc-plate: color-mix(in srgb, var(--ef-k-rail) 70%, var(--rc-black));
 
-  color: color-mix(in srgb, var(--rc-white) 60%, var(--ef-g-label));
+  color: color-mix(in srgb, var(--ef-hud-ink) 60%, var(--ef-k-rail));
 }
 
 .cell[aria-current] {
-  color: var(--rc-ink-on);
+  --rc-tick: var(--ef-k-b25);
+
+  color: var(--ef-k-rail-on-ink);
   cursor: default;
 }
 
@@ -198,10 +205,6 @@
 
 .cell[aria-current] .sel {
   opacity: 1;
-}
-
-.cell[aria-current] .label {
-  color: color-mix(in srgb, var(--ef-g-label) 76%, var(--rc-black));
 }
 
 .cell:focus-visible {

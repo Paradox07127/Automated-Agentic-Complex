@@ -9,12 +9,12 @@
   align-items: stretch;
   width: 100%;
   min-width: 0;
+  --row-line: var(--ef-k-w20);
   min-height: 52px;
-  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-8) var(--ef-sp-16);
-  border: var(--ef-lw-hair) solid var(--ef-mission-row-line);
-  border-left: 0;
-  border-radius: 0 var(--ef-r-cap) var(--ef-r-cap) 0;
-  background: var(--ef-mission-row);
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-14);
+  border-radius: 0 var(--ef-r-26) var(--ef-r-26) 0;
+  background: var(--ef-k-mcell);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--row-line);
   color: var(--ef-text-1);
   text-align: left;
   cursor: pointer;
@@ -48,13 +48,14 @@
   --row-cat: var(--ef-badge-dot);
 }
 
-/* Category strip (4 px, full height) on a layer that also carries the selected band. */
+/* Category strip (4 px, full height). */
 .row::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0;
-  background: linear-gradient(var(--row-cat), var(--row-cat)) 0 0 / var(--ef-lw-category) 100% no-repeat;
+  inset: 0 auto 0 0;
+  width: var(--ef-lw-category);
+  background: var(--row-cat);
   transform: scaleY(0);
   transform-origin: top;
   transition: transform 200ms var(--ef-ease-g-enter);
@@ -86,12 +87,13 @@
 }
 
 :global([data-theme='light']) .row {
-  border-color: var(--ef-line);
+  --row-line: var(--ef-line);
 }
 
 /* External sessions run in the background: a dashed frame. */
 .row[data-category='ext'] {
-  border: var(--ef-lw-hair) dashed var(--ef-line-strong);
+  outline: var(--ef-lw-hair) dashed var(--ef-line-strong);
+  outline-offset: -1px;
 }
 
 .row[data-height='compact'] {
@@ -118,9 +120,10 @@
   outline-offset: 2px;
 }
 
-.row[aria-pressed='true']::before {
-  background-color: var(--ef-mission-row-sel);
-  animation: band-in var(--ef-dur-g-select) var(--ef-ease-g-enter);
+/* Selected (.g-mcell.on): the plate turns 50 % white inside a white 1 px frame. */
+.row[aria-pressed='true'] {
+  background: var(--ef-mission-row-sel);
+  --row-line: var(--ef-hud-ink);
 }
 
 .row[aria-pressed='true']::after {
@@ -189,7 +192,7 @@
   width: 30px;
   height: 30px;
   background: radial-gradient(circle, currentColor 0 4px, transparent 4.5px 7px, currentColor 7.5px 10px, transparent 10.5px);
-  color: color-mix(in srgb, var(--ef-text-1) 40%, transparent);
+  color: var(--ef-k-w40);
 }
 
 .row[aria-pressed='true'] .trk {
@@ -200,10 +203,28 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-10);
   min-width: 0;
   color: var(--ef-text-1);
   transition: transform 200ms var(--ef-ease-g-enter);
+}
+
+/* Icon block (.ico): 40 px, a 25 % white hairline at its right 10 px past it; dark rule on the selected band. */
+.ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding-right: var(--ef-sp-10);
+  border-right: var(--ef-lw-hair) solid var(--ef-k-w25);
+  box-sizing: content-box;
+  color: var(--ef-hud-ink);
+}
+
+.row[aria-pressed='true'] .ico {
+  border-right-color: var(--ef-k-b30);
+  color: var(--ef-mission-row-sel-text);
 }
 
 .main {
@@ -216,7 +237,7 @@
 
 .title {
   overflow: hidden;
-  font: var(--ef-t-row);
+  font: 700 var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -234,8 +255,8 @@
 
 .sub {
   overflow: hidden;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
+  color: var(--ef-k-sub);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -267,8 +288,12 @@
 }
 
 /* White text fails on the light band over the dark base, so the selected row reads dark (tokens: mission-row-sel-text). */
-.row[aria-pressed='true'] :is(.inner, .sub, .side) {
+.row[aria-pressed='true'] :is(.inner, .side) {
   color: var(--ef-mission-row-sel-text);
+}
+
+.row[aria-pressed='true'] .sub {
+  color: var(--ef-k-b60);
 }
 
 .row[aria-disabled='true'] {
@@ -283,16 +308,6 @@
 @keyframes fade-in {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes band-in {
-  from {
-    clip-path: inset(0 0 0 279px);
-  }
-
-  to {
-    clip-path: inset(0);
   }
 }
 

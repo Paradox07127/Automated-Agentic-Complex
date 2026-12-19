@@ -1,23 +1,46 @@
 /* 角色页: the scene layout. */
 @import './OperatorPart1.css';
 
-/* The 动作 action bar (Commit.module.css) along the bottom: the panel ends 10 px above it. */
+/* The 动作 deck (Commit.module.css) under the panel: the panel ends 12 px above it. */
 .op[data-deck] > [data-g='detail'],
 .op[data-deck] > [data-g='menu'] {
-  bottom: 70px;
-}
-
-@container op (max-width: 1100px) {
-  .op[data-deck] > [data-g='detail'],
-  .op[data-deck] > [data-g='menu'] {
-    bottom: 54px;
-  }
+  bottom: 74px;
 }
 
 @container op (max-height: 560px) {
   .op[data-deck] > [data-g='detail'],
   .op[data-deck] > [data-g='menu'] {
-    bottom: 54px;
+    bottom: 62px;
   }
 }
 
+/* 动作编排 at the panel's top right, level with its tab bar; the bar leaves the key's width and an 8 px gap (--chain-w is
+   the key's width, measured in Operator). */
+.chain {
+  position: absolute;
+  top: 16px;
+  right: calc(var(--rail) + var(--gap));
+  z-index: 3;
+}
+
+.op[data-chain] > [data-g='detail'] > [data-stub='GameTabs'] {
+  margin-right: calc(var(--chain-w) + var(--ef-sp-8));
+}
+
+@container op (max-height: 560px) {
+  .chain {
+    top: 8px;
+  }
+}
+
+/* A drawer over the stage (Panel.module.css): the key moves in with the drawer's 8 px padding and goes when it closes. */
+@container op (max-width: 1040px) {
+  .chain {
+    z-index: 6;
+    margin: var(--ef-sp-8);
+  }
+
+  .op[data-drawer='closed'] > .chain {
+    visibility: hidden;
+  }
+}

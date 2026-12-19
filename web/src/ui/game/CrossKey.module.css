@@ -1,0 +1,32 @@
+/* Two light diagonals in a 20 px square; the band is 12 % of the square's diagonal. */
+.x {
+  display: inline-flex;
+  flex: none;
+}
+
+.x > button {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background:
+    linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%);
+  color: var(--ef-kit-x);
+  cursor: pointer;
+}
+
+.x > button:hover {
+  color: var(--ef-kit-tab-ink);
+}
+
+.x > button:active {
+  translate: 0 1px;
+}
+
+.x > button:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}

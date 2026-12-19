@@ -37,7 +37,7 @@ test.describe('on an 800 px high screen', () => {
 
 test('通讯窗: the white capsule stays white under the pointer', async ({ page }) => {
   await open(page, '/bubble', { mode: 'input' });
-  const box = page.locator('[data-comm] [data-slot="input"] [data-hud] > span').first();
+  const box = page.locator('[data-comm] [data-stub="InputCapsule"]');
   await expect(box).toBeVisible();
   const before = await box.evaluate((el) => getComputedStyle(el).backgroundColor);
   await box.hover();

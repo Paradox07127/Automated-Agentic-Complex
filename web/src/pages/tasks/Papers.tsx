@@ -1,14 +1,22 @@
 // White decision papers inside a task's detail: approve a call, answer a question, the note a rejected version goes back with;
 // and what a task waits on, which the detail and the foot bar both read.
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isCodingReview, isReviewableDelivery, type Approval, type Delivery, type PendingItem, type Question, type Task } from '../../domain';
+import { formatDuration, isCodingReview, isReviewableDelivery, type Approval, type Delivery, type PendingItem, type Question, type Task } from '../../domain';
 import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
+import i18next from '../../i18n';
 import { Btn } from '../../ui';
+import { RadioPill } from '../../ui/game';
 import { pendingOf, type TasksView } from './model';
 import styles from './Paper.module.css';
+
+/** A version as the page says it: 第二版 (the language's own numerals up to ten, from tasks:papers.numerals), else 第 11 版. */
+export function versionWord(version: number): string {
+  const own = [...i18next.t('tasks:papers.numerals')];
+  return i18next.t('tasks:papers.version', { n: own[version] ?? version });
+}
 
 /** A broker approval, or a role's exact-call approval (an interaction of kind approval). */
 export type AskItem = Approval | (Question & { interaction_kind: 'approval' });
@@ -105,11 +113,55 @@ export function DecideFail({ code, onAction }: { code: DecideFailCode; onAction:
   );
 }
 
+/** ↑↓ move between the options without picking one; a click, Space or ⏎ picks. */
+function stepOptions(e: KeyboardEvent<HTMLDivElement>) {
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return;
+  const dots = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const at = dots.indexOf(document.activeElement as HTMLElement);
+  // The tasks page moves its list on ↑↓ from the document, also past the first and last option.
+  e.preventDefault();
+  e.stopPropagation();
+  dots[Math.max(0, Math.min(dots.length - 1, at + step))]?.focus();
+}
+
 /** Her question: QuestionBox on paper. */
 export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown>; onCancel: () => void }) {
   return (
     <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
       <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />
+    </div>
+  );
+}
+
+/** The question her step waits on, under that step (.t-ask): the question and how long it has waited, one capsule per
+ *  option, and a pick answers it. A question of several items is QuestionBox on the paper, without 取消请求. */
+export function StepQuestion({ question, now, onAnswer }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown> }) {
+  const { t } = useTranslation('tasks');
+  const [picked, setPicked] = useState<string | null>(null);
+  const item = question.questions[0]!;
+  if (question.questions.length > 1)
+    return (
+      <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
+        <QuestionBox question={question} now={now} onAnswer={onAnswer} />
+      </div>
+    );
+  const pick = (label: string) => {
+    if (picked) return;
+    setPicked(label);
+    void Promise.resolve(onAnswer({ [item.id]: [label] })).finally(() => setPicked(null));
+  };
+  return (
+    <div className={styles.paper} data-depth="" data-theme="light" data-focus-card data-ask="" tabIndex={-1}>
+      <h4 className={styles.ask}>
+        {question.title}
+        <small>{t('papers.waited', { time: formatDuration(Math.max(0, now - question.since)) })}</small>
+      </h4>
+      <div className={styles.opts} role="radiogroup" aria-label={question.title} onKeyDown={stepOptions}>
+        {item.options.map((o) => (
+          <RadioPill key={o.label} label={o.description ? t('papers.option', { label: o.label, description: o.description }) : o.label} checked={picked === o.label} disabled={picked != null && picked !== o.label} onSelect={() => pick(o.label)} />
+        ))}
+      </div>
     </div>
   );
 }

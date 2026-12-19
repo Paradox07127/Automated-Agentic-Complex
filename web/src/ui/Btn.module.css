@@ -1,5 +1,6 @@
-/* .ef-btn: capsule button. ::before = fill + 1.5px ring in the fill colour + outline in the gap + soft shadow;
-   .contour = texture layer; ::after = hover wash / pressed shade. lg = long capsule, md = short, sm = smallest. */
+/* The game's capsule key (board .cap): .face = fill inside a ring of the fill colour, a dark gap line inside the ring, an
+   outer dark rim and the shadow straight below; .contour = contour lines at the right end; .line = the short line left of
+   the words; .sfx = the round suffix icon. lg / deck / md are long capsules, sm / xs small ones without line and contour. */
 /* How far the pressed layers sink; the button box itself never moves, so the release lands on it even in a 3D stage. */
 @property --btn-sink {
   syntax: '<length>';
@@ -8,283 +9,130 @@
 }
 
 .btn {
-  /* Shadow: the game's capsule shadow, straight below. */
-  --btn-shadow: var(--ef-shadow-key);
-  /* Pressed shade, shown while pressed. */
-  --btn-press: var(--ef-btn-press-shade);
-  --btn-fill: var(--ef-btn-light);
-  --btn-fg: var(--ef-btn-light-text);
-  --btn-ring: var(--btn-fill);
-  --btn-edge: var(--ef-btn-outline);
-  --btn-wash: var(--ef-btn-hover);
-  /* Contour ink #121212 on light fills (dark fills take #EEEEEE), 0.6 on long capsules, 0.2 on short ones. */
-  --btn-contour-ink: #121212;
-  --btn-contour-alpha: 20%;
-  /* Colour transition time, inherited by the parts: 100 ms back to Normal and into Pressed, 83 ms into Highlighted, 0 into Disabled. */
-  --btn-dur: var(--ef-dur-g-btn);
-  /* Fill rect inside the box: outer ring box inset 2 / 3 / 4 / 3, ring 1.5 + gap 1. */
-  --fill-inset: 4.5px 5.5px 6.5px;
+  --btn-fill: var(--ef-kit-cap-white);
+  --btn-fg: var(--ef-kit-cap-ink);
+  --btn-gap: var(--ef-kit-cap-gap);
+  --btn-line: var(--ef-kit-cap-line);
+  --btn-contour: var(--ef-kit-cap-contour);
+  --btn-sfx: var(--ef-kit-cap-sfx);
+  --btn-shadow: var(--ef-shadow-kit-key);
+  --btn-rim: var(--ef-kit-cap-rim);
   position: relative;
   isolation: isolate;
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: var(--ef-h-md);
-  padding: 0 18px var(--ef-sp-2);
+  justify-content: flex-end;
+  gap: var(--ef-sp-10);
+  height: var(--ef-h-key-md);
+  padding: 0 var(--ef-sp-42) var(--ef-sp-1) var(--ef-sp-18);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--ef-r-key-lg);
   background: none;
   color: var(--btn-fg);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-ui);
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1.45 var(--ef-font-ui);
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    color var(--btn-dur) var(--ef-ease-g-fade),
-    transform var(--ef-dur-g-btn) var(--ef-ease-g-fade),
-    --btn-sink var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  transition: --btn-sink var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-.btn::before,
-.btn::after,
 .btn > * {
   translate: 0 var(--btn-sink);
 }
 
-.btn::before,
-.btn::after,
-.contour {
-  content: '';
-  position: absolute;
-  inset: var(--fill-inset);
-  z-index: -1;
-  border-radius: 999px;
-  pointer-events: none;
-}
-
-.btn::before {
-  outline: 1.5px solid var(--btn-ring);
-  outline-offset: 1px;
-  background-color: var(--btn-fill);
-  box-shadow:
-    0 0 0 3.5px var(--btn-edge),
-    var(--btn-shadow);
-  transition:
-    background-color var(--btn-dur) var(--ef-ease-g-fade),
-    outline-color var(--btn-dur) var(--ef-ease-g-fade),
-    box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-/* Contour texture (recipe btn-contour; short capsules btn-contour-short), anchored right in the fill; the smallest has none. */
-.contour {
-  display: block;
-  opacity: var(--btn-deco, 1);
-  transition:
-    background-color var(--btn-dur) var(--ef-ease-g-fade),
-    opacity var(--btn-dur) var(--ef-ease-g-fade);
-}
-
-:global(html[data-art]) .btn:not(.sm) .contour {
-  background-color: color-mix(in srgb, var(--btn-contour-ink) var(--btn-contour-alpha), transparent);
-  -webkit-mask: url('/art/common/btn-contour-short.png') right 6px center / auto 100% no-repeat;
-  mask: url('/art/common/btn-contour-short.png') right 6px center / auto 100% no-repeat;
-}
-
-:global(html[data-art]) .lg:not(.sm) .contour {
-  -webkit-mask: url('/art/common/btn-contour.png') right 12px center / auto 100% no-repeat;
-  mask: url('/art/common/btn-contour.png') right 12px center / auto 100% no-repeat;
-}
-
-/* Holder of the sprite shadow and outline; paints nothing without the sprites. */
-.base {
+.face {
   position: absolute;
   inset: 0;
-  z-index: -2;
-  pointer-events: none;
-}
-
-.btn::after {
-  background-color: var(--btn-wash);
-  opacity: 0;
-  transition:
-    opacity var(--ef-dur-g-btn) var(--ef-ease-g-fade),
-    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.lg {
-  --btn-contour-alpha: 60%;
-  --fill-inset: 4.5px 5.5px 6.5px;
-  gap: var(--ef-sp-12);
-  height: var(--ef-h-lg);
-  padding: 0 19px var(--ef-sp-2);
-  font-size: var(--ef-fs-title-2);
-}
-
-/* Smallest: plain pill, no ring, edge drawn by the outline token. */
-.sm {
-  --fill-inset: 0;
-  gap: var(--ef-sp-6);
-  height: var(--ef-h-sm);
-  padding: 0 var(--ef-sp-12);
-  font-size: var(--ef-fs-caption);
-}
-
-.sm::before {
-  outline: 0;
+  z-index: -1;
+  border: 1.5px solid var(--btn-face, var(--btn-fill));
+  border-radius: inherit;
+  background: var(--btn-face, var(--btn-fill)) padding-box;
   box-shadow:
-    0 0 0 1px var(--btn-edge),
-    var(--btn-shadow);
+    inset 0 0 0 1px var(--btn-gap),
+    var(--btn-shadow),
+    0 0 0 1.5px var(--btn-rim);
+  pointer-events: none;
+  transition:
+    background-color var(--ef-dur-g-btn-hover) linear,
+    border-color var(--ef-dur-g-btn-hover) linear;
 }
 
-/* Dark entry (the game's profile capsule): see-through dark grey, a 1 px light edge and no ring; room on the left for the
-   icon that hangs past the end. */
-.dark {
-  --btn-fill: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 85%, var(--ef-popup-text)) 82%, transparent);
-  --btn-fg: var(--ef-g-btn-hover);
-  --btn-ring: transparent;
-  --btn-edge: color-mix(in srgb, var(--ef-g-btn-hover) 12%, transparent);
-  --btn-shadow: 0 0 transparent;
-  --btn-contour-ink: var(--ef-g-btn-hover);
-  --fill-inset: 0;
-  margin-left: var(--ef-sp-12);
-  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-32);
-}
-
-.dark::before {
-  outline: 0;
-  box-shadow: inset 0 0 0 1px var(--btn-edge);
-}
-
-.hang {
+/* Contour lines, 172 × 36 at the right end of the fill, cut by the capsule's right half. */
+.contour {
   position: absolute;
   top: 0;
-  bottom: 0;
-  left: calc(var(--ef-sp-12) * -1);
-  display: grid;
-  place-items: center;
-  width: 36px;
-  filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--ef-popup-text) 45%, transparent));
+  right: 0;
+  width: 172px;
+  max-width: 100%;
+  height: 36px;
+  border-radius: 0 var(--ef-r-key-lg) var(--ef-r-key-lg) 0;
+}
+
+:global(html[data-art]) .contour {
+  background-color: var(--btn-contour);
+  -webkit-mask: url('/art/common/btn-contour.png') right center / auto 100% no-repeat;
+  mask: url('/art/common/btn-contour.png') right center / auto 100% no-repeat;
+}
+
+:global(html[data-kit]) .contour {
+  background-color: var(--btn-contour);
+  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / 172px 36px no-repeat;
+  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / 172px 36px no-repeat;
+}
+
+/* Short line: takes the spare width left of the words. Without the sprite a 1 px line with a node at each end. */
+.line {
+  flex: 1;
+  min-width: var(--ef-sp-12);
+  height: 6px;
+  background:
+    radial-gradient(circle, var(--btn-line) 1.5px, transparent 1.6px) left center / 4px 4px no-repeat,
+    radial-gradient(circle, var(--btn-line) 1.5px, transparent 1.6px) right center / 4px 4px no-repeat,
+    linear-gradient(var(--btn-line), var(--btn-line)) center / 100% 1px no-repeat;
+}
+
+:global(html[data-kit]) .line {
+  background: var(--btn-line);
+  -webkit-mask: url('/game-ui/kit/deco_btnline.png') left center / 100% 6px no-repeat;
+  mask: url('/game-ui/kit/deco_btnline.png') left center / 100% 6px no-repeat;
+}
+
+.ic {
+  display: inline-flex;
 }
 
 .label {
   display: inline-flex;
   align-items: center;
-  gap: var(--ef-sp-6);
-}
-
-/* Ornament line: a 1px line with a node at each end, text colour at half alpha; takes the spare width on the left. */
-.dash {
-  order: -1;
-  flex: 1 1 auto;
-  min-width: 15px;
-  height: 4px;
-  background:
-    radial-gradient(circle, currentColor 1.5px, transparent 1.6px) left center / 4px 4px no-repeat,
-    radial-gradient(circle, currentColor 1.5px, transparent 1.6px) right center / 4px 4px no-repeat,
-    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
-  opacity: calc(var(--btn-dash-alpha, 0.5) * var(--btn-deco, 1));
-  transition: opacity var(--btn-dur) var(--ef-ease-g-fade);
-}
-
-/* Icon: a disc in the text colour with the glyph cut out (drawn in the fill colour). */
-.sfx {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-right: -9px;
-  border-radius: 50%;
-  background: var(--btn-fg);
-  color: var(--btn-fill);
-  transition:
-    background-color var(--btn-dur) var(--ef-ease-g-fade),
-    color var(--btn-dur) var(--ef-ease-g-fade);
-}
-
-.lg .sfx {
-  width: 20px;
-  height: 20px;
-  margin-right: calc(-1 * var(--ef-sp-8));
-}
-
-.sm .sfx {
-  width: auto;
-  height: auto;
-  margin-right: calc(-1 * var(--ef-sp-2));
-  background: none;
-  color: inherit;
-}
-
-.kbd {
-  display: inline-flex;
-}
-
-.kbd > kbd {
-  border-color: currentColor;
-  background: transparent;
-  color: inherit;
-}
-
-/* Variants: primary yellow, ghost light, secondary dark grey, danger red. */
-.primary {
-  --btn-fill: var(--ef-accent);
-  --btn-fg: var(--ef-btn-accent-text);
-}
-
-.secondary {
-  --btn-fill: var(--ef-btn-dark);
-  --btn-fg: var(--ef-btn-dark-text);
-  --btn-contour-ink: var(--ef-btn-dark-text);
-}
-
-.danger {
-  --btn-fill: var(--ef-danger-vivid);
-  --btn-fg: var(--ef-on-danger-vivid);
-}
-
-/* Text only, no capsule; link: body text over a 2 px yellow underline, inline in a row, a chip or a ban plate, in the 24 px small box. */
-.text,
-.link {
-  --btn-fill: transparent;
-  --btn-ring: transparent;
-  --btn-edge: transparent;
-  --btn-shadow: 0 0 transparent;
-  --btn-fg: var(--ef-text-2);
-  --btn-wash: var(--ef-overlay-hover);
-}
-
-:is(.text, .link) :is(.contour, .dash) {
-  display: none;
-}
-
-.link {
-  --btn-fg: var(--ef-text-1);
-  padding: 0;
-  font-size: var(--ef-fs-caption);
-  text-decoration: underline var(--ef-accent-text) 2px;
-  text-underline-offset: 3px;
 }
 
 .go {
-  font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-num);
+  margin-left: 0.25em;
 }
 
-/* With the game's sprites: the suffix discs icon_suffix_confirm (✓), _cancel (✕) and _interactive (go to), white discs
-   with the glyph cut out, tinted the text colour; the go mark becomes the interactive disc. */
+/* Suffix icon: 28 at the right end of a long capsule. Without the sprites a disc in the ink colour, the glyph cut out. */
+.sfx {
+  position: absolute;
+  top: calc(50% - 14px);
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--btn-sfx);
+  color: var(--btn-fill);
+  background-clip: content-box;
+  padding: var(--ef-sp-4);
+}
+
 :global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx {
-  background: var(--btn-fg);
+  padding: 0;
+  border-radius: 0;
 }
 
 :global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx > svg {
   visibility: hidden;
-}
-
-:global(html[data-kit]) .sm:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx {
-  width: 14px;
-  height: 14px;
 }
 
 :global(html[data-kit]) .btn[data-tail='check'] .sfx {
@@ -302,121 +150,200 @@
   mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
 }
 
-:global(html[data-kit]) .go {
-  width: 16px;
-  height: 16px;
-  font-size: 0;
-  background: var(--btn-fg);
-  -webkit-mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
-  mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+.kbd {
+  display: inline-flex;
 }
 
-/* With the game's sprites, capsules lay the game's layers: btn_common_bg_shadow and line_common_btn_bg_outline under the
-   fill, btn_common_normal_bg (fill, gap and ring) tinted the fill colour, deco_btn_contour_lines over it and deco_btnline as
-   the short line. --k is one sprite pixel: the sprite's 77 px capsule spans the ring box (the fill rect grown 2.5 px). */
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) {
-  --k: calc((var(--ef-h-md) - 6px) / 77);
+.kbd > kbd {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
 }
 
-:global(html[data-kit]) .lg:not(.sm, .text, .link, .dark) {
-  --k: calc((var(--ef-h-lg) - 6px) / 77);
+/* Sizes. lg: the main action, 150 wide at least. */
+.lg {
+  gap: var(--ef-sp-18);
+  min-width: 150px;
+  height: var(--ef-h-key-lg);
+  padding: 0 var(--ef-sp-46) var(--ef-sp-1) var(--ef-sp-26);
 }
 
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark)::before,
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before {
-  inset: calc(2px - 7 * var(--k)) calc(3px - 13 * var(--k)) calc(4px - 16 * var(--k)) calc(3px - 11 * var(--k));
+.lg .line {
+  min-width: var(--ef-sp-20);
+}
+
+.deck {
+  height: var(--ef-h-key-deck);
+  padding: 0 var(--ef-sp-44) var(--ef-sp-1) var(--ef-sp-18);
+}
+
+/* Small capsules: words and an optional suffix in the flow, no line or contour. */
+:is(.sm, .xs) {
+  gap: 0;
+  height: var(--ef-h-key-sm);
+  padding: 0 var(--ef-sp-12);
+  border-radius: var(--ef-r-key-sm);
+  font-size: var(--ef-fs-body);
+}
+
+.xs {
+  height: var(--ef-h-key-xs);
+  padding: 0 var(--ef-sp-10);
+  font-size: var(--ef-fs-key-xs);
+}
+
+/* Mini text key at a dark row's end (.cr-trk .out): one line of 12 px in 70 % white, 4 px each side; dense makes it the
+   22 px square 11 px glyph key (.cr-trk .mv) in 80 % white. */
+.mini {
+  justify-content: center;
+  gap: 0;
+  height: auto;
+  padding: 0 var(--ef-sp-4);
   border-radius: 0;
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
 }
 
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark)::before {
-  outline: 0;
-  box-shadow: none;
-  -webkit-mask-box-image: url('/game-ui/kit/btn_common_normal_bg.png') 2 59 2 59 fill / calc(2 * var(--k)) calc(59 * var(--k));
-  mask-border: url('/game-ui/kit/btn_common_normal_bg.png') 2 59 2 59 fill / calc(2 * var(--k)) calc(59 * var(--k));
+.text.mini:where(:not([aria-disabled='true'])) {
+  --btn-fg: var(--ef-k-w70);
 }
 
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before,
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::after {
-  content: '';
-  position: absolute;
+.mini[data-dense] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: var(--ef-fs-eyebrow);
 }
 
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before {
-  border: 0 solid transparent;
-  border-image: url('/game-ui/kit/btn_common_bg_shadow.png') 2 58 2 58 fill / calc(2 * var(--k)) calc(58 * var(--k));
+.text.mini[data-dense]:where(:not([aria-disabled='true'])) {
+  --btn-fg: var(--ef-k-w80);
 }
 
-/* The outline's 77 px capsule spans the ring box grown 1 px, so 1 px of it shows outside the ring. */
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::after {
-  inset: calc(1px - 4 * var(--k)) calc(2px - 5 * var(--k)) calc(3px - 3 * var(--k)) calc(2px - 3 * var(--k));
-  background-color: var(--btn-edge);
-  -webkit-mask-box-image: url('/game-ui/kit/line_common_btn_bg_outline.png') 2 50 2 50 fill / calc(2 * var(--k)) calc(50 * var(--k));
-  mask-border: url('/game-ui/kit/line_common_btn_bg_outline.png') 2 50 2 50 fill / calc(2 * var(--k)) calc(50 * var(--k));
-}
-
-:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark):focus-visible > .base::after,
-:global(html[data-kit]) :global([data-force='focus']) > .btn:not(.sm, .text, .link, .dark) > .base::after {
-  background-color: var(--ef-focus);
-}
-
-:global(html[data-kit]) .btn:not(.sm) .contour {
-  background-color: color-mix(in srgb, var(--btn-contour-ink) var(--btn-contour-alpha), transparent);
-  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
-  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
-}
-
-:global(html[data-kit]) .dash {
-  height: 6px;
-  background: currentColor;
-  -webkit-mask-box-image: url('/game-ui/kit/deco_btnline.png') 1 14 1 12 fill / 0.5px 7px 0.5px 6px;
-  mask-border: url('/game-ui/kit/deco_btnline.png') 1 14 1 12 fill / 0.5px 7px 0.5px 6px;
-}
-
-/* Capsules: hover lays an 8% white wash over the fill, press sinks the capsule 2.5 px under a shade.
-   The dark entry swaps colours instead (the profile capsule's controller). */
-.dark::after {
+:is(.sm, .xs) .contour {
   display: none;
+}
+
+:is(.sm, .xs) .sfx {
+  position: static;
+  width: 20px;
+  height: 20px;
+  margin: 0 calc(-1 * var(--ef-sp-6)) 0 var(--ef-sp-6);
+  padding: var(--ef-sp-3);
+}
+
+:is(.sm, .xs) .ic {
+  margin: 0 var(--ef-sp-6) 0 calc(-1 * var(--ef-sp-2));
+}
+
+/* Variants: primary yellow, secondary dark, ghost white, danger red. */
+.ghost {
+  --btn-fill: var(--ef-kit-cap-white);
+}
+
+.primary {
+  --btn-fill: var(--ef-kit-cap-yellow);
+}
+
+.secondary {
+  --btn-fill: var(--ef-kit-cap-dark);
+  --btn-fg: var(--ef-kit-cap-ink-dark);
+  --btn-gap: var(--ef-kit-cap-gap-dark);
+  --btn-line: var(--ef-kit-cap-line-dark);
+  --btn-contour: var(--ef-kit-cap-contour-dark);
+  --btn-sfx: var(--ef-kit-cap-sfx-dark);
+}
+
+.danger {
+  --btn-fill: var(--ef-danger-kit-cap);
+  --btn-fg: var(--ef-danger-kit-cap-ink);
+  --btn-gap: var(--ef-danger-kit-cap-gap);
+  --btn-line: var(--ef-danger-kit-cap-line);
+  --btn-sfx: var(--ef-kit-cap-sfx-dark);
+}
+
+/* Text only: the small capsule's box with no fill, ring or shadow (the board's .cap.s.lt in a dark bar). */
+.text,
+.link {
+  --btn-fg: var(--ef-kit-cap-ink-text);
+}
+
+:is(.text, .link) :is(.face, .line, .contour) {
+  display: none;
+}
+
+.text:hover:not([aria-disabled='true']),
+:global([data-force='hover']) > .text {
+  --btn-fg: var(--ef-text-1);
+}
+
+/* Link: body text over a 2 px yellow underline, inline in a row, a chip or a ban plate; hover takes the accent ink,
+   press dims it. */
+.link:hover:not([aria-disabled='true']),
+:global([data-force='hover']) > .link {
+  --btn-fg: var(--ef-accent-text);
+}
+
+.link:active:not([aria-disabled='true']),
+:global([data-force='press']) > .link {
+  --btn-fg: var(--ef-text-2);
+}
+
+.link {
+  --btn-fg: var(--ef-text-1);
+  padding: 0;
+  text-decoration: underline var(--ef-accent-text) 2px;
+  text-underline-offset: 3px;
+}
+
+/* Dark entry (the game's profile capsule): see-through dark grey, a 1 px light edge and no ring; room on the left for the
+   icon that hangs past the end. */
+.dark {
+  --btn-fill: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 85%, var(--ef-popup-text)) 82%, transparent);
+  --btn-fg: var(--ef-g-btn-hover);
+  --btn-shadow: 0 0 transparent;
+  margin-left: var(--ef-sp-12);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-32);
+}
+
+.dark .face {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-g-btn-hover) 12%, transparent);
+}
+
+.dark :is(.line, .contour) {
+  display: none;
+}
+
+.hang {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--ef-sp-12) * -1);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--ef-popup-text) 45%, transparent));
 }
 
 .dark:hover:not([aria-disabled='true'], [aria-busy='true']),
 :global([data-force='hover']) > .dark {
-  --btn-dur: var(--ef-dur-g-btn-hover);
   --btn-fill: var(--ef-g-btn-dark-hover);
 }
 
 .dark:active:not([aria-disabled='true'], [aria-busy='true']),
 :global([data-force='press']) > .dark {
-  --btn-dur: var(--ef-dur-g-btn);
   --btn-fill: var(--ef-g-btn-dark-press);
 }
 
-/* Hover: the hover mask fades in over 83 ms; normal and pressed take 100 ms. */
-.btn:hover:not([aria-disabled='true']):not([aria-busy='true'])::after,
-:global([data-force='hover']) > .btn::after {
-  opacity: 1;
-  transition-duration: var(--ef-dur-g-btn-hover);
+/* Capsules: hover lays 8 % white over the fill, press sinks the layers 2.5 px and darkens the fill to 86 %. */
+:is(.primary, .secondary, .ghost, .danger):hover:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='hover']) > :is(.primary, .secondary, .ghost, .danger) {
+  --btn-face: color-mix(in srgb, var(--btn-fill) 92%, var(--ef-g-btn-hover));
 }
 
-.text:hover:not([aria-disabled='true']):not([aria-busy='true']),
-:global([data-force='hover']) > .text {
-  color: var(--ef-text-1);
-}
-
-.btn:active:not([aria-disabled='true']):not([aria-busy='true'])::after,
-:global([data-force='press']) > .btn::after {
-  background-color: var(--btn-press);
-  opacity: 1;
-}
-
-.text:active:not([aria-disabled='true']):not([aria-busy='true'])::after,
-:global([data-force='press']) > .text::after {
-  background-color: var(--ef-overlay-press);
-}
-
-/* Pressed moves the root's layers down 5 g. */
-:is(.primary, .secondary, .ghost, .danger):active:not([aria-disabled='true']):not([aria-busy='true']),
+:is(.primary, .secondary, .ghost, .danger):active:not([aria-disabled='true'], [aria-busy='true']),
 :global([data-force='press']) > :is(.primary, .secondary, .ghost, .danger) {
   --btn-sink: 2.5px;
+  --btn-face: color-mix(in srgb, var(--btn-fill) 86%, var(--ef-popup-text));
 }
 
 .btn:focus-visible,
@@ -424,31 +351,15 @@
   outline: none;
 }
 
-.btn:focus-visible::before,
-:global([data-force='focus']) > .btn::before {
-  box-shadow:
-    0 0 0 3.5px var(--btn-edge),
-    0 0 0 5.5px var(--ef-focus),
-    var(--btn-shadow);
+.btn:focus-visible .face,
+:global([data-force='focus']) > .btn .face {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: var(--ef-sp-2);
 }
 
-.sm:focus-visible::before,
-:global([data-force='focus']) > .sm::before {
-  box-shadow:
-    0 0 0 1px var(--btn-edge),
-    0 0 0 3px var(--ef-focus);
-}
-
-.dark:focus-visible::before,
-:global([data-force='focus']) > .dark::before {
-  box-shadow:
-    inset 0 0 0 1px var(--btn-edge),
-    0 0 0 2px var(--ef-focus);
-}
-
-:is(.text, .link):focus-visible::before,
-:global([data-force='focus']) > :is(.text, .link)::before {
-  box-shadow: 0 0 0 2px var(--ef-focus);
+:is(.text, .link):focus-visible,
+:global([data-force='focus']) > :is(.text, .link) {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
 }
 
 .btn[aria-busy='true'] {
@@ -456,7 +367,7 @@
 }
 
 /* Busy: the hatch slides right. Tile = one stripe period (6.5 px across -45° stripes) laid flat, so it repeats seamlessly. */
-.btn[aria-busy='true']::before {
+.btn[aria-busy='true'] .face {
   background-image: var(--ef-hatch);
   background-size: 9.192px 9.192px;
   animation: btn-hatch var(--ef-dur-g-hatch) linear infinite;
@@ -468,12 +379,13 @@
   }
 }
 
-/* Disabled: contour hidden, #121212 ring, #444444 text, #BFBFBB fill. */
+/* Disabled (board .cap.dis): a grey fill, grey words, no contour; the short line stays. */
 .btn[aria-disabled='true'] {
-  --btn-fill: var(--ef-btn-disabled);
-  --btn-ring: var(--ef-on-accent);
-  --btn-fg: var(--ef-btn-light-text);
-  --btn-dur: 0ms;
+  --btn-fill: var(--ef-kit-cap-off);
+  --btn-fg: var(--ef-kit-cap-ink-off);
+  --btn-gap: var(--ef-kit-cap-gap);
+  --btn-line: var(--ef-kit-cap-line);
+  --btn-sfx: var(--ef-kit-cap-ink-off);
   cursor: not-allowed;
 }
 
@@ -482,31 +394,23 @@
 }
 
 :is(.text, .link)[aria-disabled='true'] {
-  --btn-fill: transparent;
-  --btn-ring: transparent;
   --btn-fg: var(--ef-text-disabled);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn,
-  .btn::before,
-  .btn::after,
-  .btn :is(.contour, .dash, .sfx) {
+  .btn {
     transition: none;
   }
 
-  .btn[aria-busy='true']::before {
+  .btn[aria-busy='true'] .face {
     animation: none;
   }
 }
 
-:global([data-reduce-motion]) .btn,
-:global([data-reduce-motion]) .btn::before,
-:global([data-reduce-motion]) .btn::after,
-:global([data-reduce-motion]) .btn :is(.contour, .dash, .sfx) {
+:global([data-reduce-motion]) .btn {
   transition: none;
 }
 
-:global([data-reduce-motion]) .btn[aria-busy='true']::before {
+:global([data-reduce-motion]) .btn[aria-busy='true'] .face {
   animation: none;
 }

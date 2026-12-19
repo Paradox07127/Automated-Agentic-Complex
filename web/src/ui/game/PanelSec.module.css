@@ -1,0 +1,54 @@
+/* Panel group title (.cr-hd .g-sec on the light character pages): a 4×15 yellow bar, the title, its count, a rule up to the keys. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.sec {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  height: 30px;
+  padding-left: var(--ef-sp-14);
+  color: var(--ef-k-ink-dark);
+}
+
+.sec::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 2px;
+  width: 4px;
+  height: 15px;
+  background: var(--ef-accent);
+}
+
+.sec::after {
+  content: '';
+  flex: 1;
+  min-width: var(--ef-sp-24);
+  height: 1px;
+  margin-left: var(--ef-sp-6);
+  background: var(--ef-k-b28);
+}
+
+.sec > h3 {
+  margin: 0;
+  overflow: hidden;
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sec > small {
+  flex: none;
+  margin-left: var(--ef-sp-2);
+  color: var(--ef-k-ink-555);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 18px var(--ef-font-num);
+  white-space: nowrap;
+}

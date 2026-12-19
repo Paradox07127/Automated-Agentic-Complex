@@ -78,8 +78,8 @@ describe('MMD list', () => {
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a'], loop: 'off', speed: 1 });
     await add('mmd_b');
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
-    expect(row('mmd_a').textContent).toContain('01');
-    expect(row('mmd_b').textContent).toContain('02');
+    expect(row('mmd_a').querySelector('[data-lead]')!.textContent).toBe('1');
+    expect(row('mmd_b').querySelector('[data-lead]')!.textContent).toBe('2');
     expect(row('mmd_a').textContent).toContain('舞蹈甲');
     expect(within(row('mmd_a')).getByRole('button', { name: '前移' }).getAttribute('aria-disabled')).toBe('true');
     await click(within(row('mmd_b')).getByRole('button', { name: '前移' }));
@@ -142,7 +142,6 @@ describe('MMD list', () => {
     await list();
     await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBe('true'));
     expect(row('mmd_a').getAttribute('aria-current')).toBeNull();
-    expect((await list()).textContent).toContain('桌面正在播放第 2 项');
     expect(within(await list()).queryByRole('button', { name: /连播/ })).toBeNull();
     state.mockResolvedValue({ playing: false, index: null, id: null });
     await click(within(await list()).getByRole('button', { name: /停止/ }));
@@ -159,8 +158,8 @@ describe('MMD list', () => {
     await list();
     await waitFor(() => expect(row('mmd_b')).not.toBeNull());
     expect(row('mmd_x')).toBeNull();
-    expect(row('mmd_a').textContent).toContain('01');
-    expect(row('mmd_b').textContent).toContain('02');
+    expect(row('mmd_a').querySelector('[data-lead]')!.textContent).toBe('1');
+    expect(row('mmd_b').querySelector('[data-lead]')!.textContent).toBe('2');
     await press(row('mmd_b'), 'ArrowLeft', { altKey: true });
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y', 'mmd_a'], loop: 'off', speed: 1 });
     await press(row('mmd_a'), 'Delete');
@@ -177,7 +176,7 @@ describe('MMD list', () => {
     await mount();
     await list();
     await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBe('true'));
-    expect((await list()).textContent).toContain('桌面正在播放第 2 项');
+    expect(row('mmd_b').querySelector('[data-lead]')!.textContent).toBe('2');
   });
 
   it('cannot start an empty list', async () => {

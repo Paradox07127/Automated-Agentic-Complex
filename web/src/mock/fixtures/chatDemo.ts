@@ -202,3 +202,10 @@ export const OTHER_CONVS: WireConversation[] = [
   herConv(SHIFT, '早班的提醒', 12),
   herConv(OLD_PROTOCOL, '旧版协议的问题', 29, { archived: true }),
 ];
+
+/** `board=1`: C1 as the mockup's 日常, three lines with her note on the question that waits on the tasks page (Q1 at 14:27:40). */
+export const BOARD_C1_TURNS: WireTurn[] = [
+  wireTurn(C1, 403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。第二版已交付，待你复核。我接着生成提交统计表。', atS(14, 22), atS(14, 22, 10)),
+  wireTurn(C1, 404, 'turn-c1-p27', 'proactive', '', '周报里有一处要你决定，我放在任务页了。', atS(14, 27), atS(14, 27, 4)),
+  wireTurn(C1, 405, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。我只读了提交记录。要细查的话，可以交给我当一件任务办。', atS(14, 29, 40), atS(14, 29, 46)),
+];

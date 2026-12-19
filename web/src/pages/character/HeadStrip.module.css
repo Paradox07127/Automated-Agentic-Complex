@@ -1,18 +1,25 @@
 /* 全部角色 and 隐藏界面, bottom left on 总览, on the name column's left edge (Stage.module.css .details). */
 .keys {
   position: absolute;
-  bottom: 18px;
+  bottom: 22px;
   left: calc(var(--strip) + 20px);
   z-index: 5;
   display: flex;
   align-items: flex-end;
-  gap: var(--ef-sp-12);
 }
 
-/* The preview key stands on the triangle's middle, as in the game. */
+/* The preview key stands on the triangle's slope, as in the game. */
 .pv {
   display: flex;
-  margin-bottom: var(--ef-sp-12);
+  margin: 0 0 var(--ef-sp-12) calc(-1 * var(--ef-sp-8));
+}
+
+/* How the camera moves, beside the keys on the room's floor. */
+.hint {
+  margin: 0 0 calc(var(--ef-sp-18) + var(--ef-sp-1)) var(--ef-sp-16);
+  color: var(--ef-k-b60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
+  white-space: nowrap;
 }
 
 /* A package import's progress above the keys. */

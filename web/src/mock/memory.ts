@@ -3,7 +3,7 @@ import { CLEARABLE } from '../pages/observe/data';
 import { CORRECTABLE_ACTIVITIES } from '../domain/activity';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
-import { CHARACTER, E3, F1 } from './fixtures/ids';
+import { CHARACTER, E3, F1, F5 } from './fixtures/ids';
 import {
   MINUTE,
   NOW,
@@ -115,14 +115,18 @@ const THREADS = [
 /** Two of the history rows belong to the first conversation, so「打开所属对话」has somewhere to go. */
 const HISTORY: WireTurn[] = WIRE_HISTORY.map((t, i) => (i < 2 ? { ...t, conversation_id: WIRE_CONVERSATIONS[0]?.id ?? null } : t));
 
-/** The memory page's own demos (`#/memory…`) read the prototype set; ⌘K on other pages and unit tests keep the shared fixtures. */
-type SetKey = 'base' | 'v31' | 'sparse';
+/** The memory page's own demos (`#/memory…`) read the prototype set; ⌘K on other pages and unit tests keep the shared fixtures,
+ *  but 主页's `demo=palette` the facts the mockup's ⌘K finds for 「周报」. */
+type SetKey = 'base' | 'v31' | 'sparse' | 'palette';
 const setKey = (): SetKey => {
   const hash = globalThis.location?.hash ?? '';
-  return !/^#\/memory(?:[?/]|$)/.test(hash) ? 'base' : hashParam('demo') === 'sparse' ? 'sparse' : 'v31';
+  if (!/^#\/memory(?:[?/]|$)/.test(hash)) return hashParam('demo') === 'palette' ? 'palette' : 'base';
+  return hashParam('demo') === 'sparse' ? 'sparse' : 'v31';
 };
+const BASE = WIRE_FACTS.map((f) => ({ ...f, evidence: f.evidence.map((ref) => (ref === TASK_RUN_REF ? `agent_run:${EXTRACT_RUN}` : ref)) }));
 const store: Record<SetKey, WireFact[]> = {
-  base: WIRE_FACTS.map((f) => ({ ...f, evidence: f.evidence.map((ref) => (ref === TASK_RUN_REF ? `agent_run:${EXTRACT_RUN}` : ref)) })),
+  base: BASE,
+  palette: BASE.filter((f) => f.fact_id !== F5).map((f) => (f.fact_id === F1 ? { ...f, text: '周报按项目分组，不按日期' } : { ...f })),
   v31: V31_FACTS.map((f) => ({ ...f })),
   sparse: V31_SPARSE_FACTS.map((f) => ({ ...f })),
 };
@@ -268,7 +272,7 @@ export const routes: MockRoute[] = [
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) return bad('invalid_limit');
       // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
       const paused = hashParam('demo') === 'usage_cap' ? 'usage_cap' : null;
-      return ok({ runs: { base: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
+      return ok({ runs: { base: RUNS, palette: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
     },
   },
   {

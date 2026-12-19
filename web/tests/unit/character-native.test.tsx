@@ -11,6 +11,7 @@ import { CharacterPage } from '../../src/pages/character/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { toast as pushToast } from '../../src/shell/toast';
+import { isDisabled } from './dom';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -41,7 +42,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 /** 导入 opened from 动作's 「导入动作…」 imports motions only. */
 const motionImport = async () => {
   await mount('&pane=motion');
-  await click(await screen.findByRole('button', { name: '导入动作…' }));
+  await click(await screen.findByRole('button', { name: '导入…' }));
 };
 const importKey = () => screen.getByRole('button', { name: /^导入(动作|中)…/ }) as HTMLButtonElement;
 
@@ -150,12 +151,11 @@ describe('offline note', () => {
 });
 
 describe('import receipts', () => {
-  it('has 导入角色 in 角色管理 only, not on either 导入 pane nor in the heads row', async () => {
+  it('has 导入角色 in 角色管理 only, not on 外观, the 动作 导入 pane nor in the heads row', async () => {
     await mount('&pane=look');
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
-    // 外观's 「导入外观…」 opens the 导入 pane for outfit mods only.
-    await click(await screen.findByRole('button', { name: '导入外观…' }));
-    await screen.findByRole('heading', { name: '导入外观模组' });
+    // 外观 imports outfit mods only, from its 「导入外观模组…」.
+    await screen.findByRole('button', { name: '导入外观模组…' });
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
     cleanup();
     // The 动作 导入 tab imports motions only.
@@ -200,7 +200,7 @@ describe('motion import', () => {
     const reads = actions.mock.calls.length;
     await click(importKey());
     expect(importKey().textContent).toContain('导入中…');
-    expect(importKey().disabled).toBe(true);
+    expect(isDisabled(importKey())).toBe(true);
     await act(async () => finish({ ok: true, action: { id: 'vmd_dance', title: '极乐净土', durationS: 12.5, hasBgm: false, format: 'vmd', warnings: [] } }));
     expect(importKey().disabled).toBe(false);
     expect(line()).toBe('已导入「极乐净土」（VMD）');

@@ -1,0 +1,220 @@
+/* Wardrobe cell (.cr-fit): a dark 166 px cell, the 128 px thumbnail on top, the 3 px source bar under it, the name at its lower left
+   and the MOD mark at its lower right; the worn one has a yellow frame round it and its picture and a yellow corner with the game's tick. */
+.cell {
+  all: unset;
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 166px;
+  overflow: hidden;
+  background: var(--ef-k-bar);
+  color: var(--ef-g-btn-hover);
+  box-shadow: var(--ef-shadow-g-drop);
+  cursor: pointer;
+  transition: filter 0.083s var(--ef-ease-g-fade);
+}
+
+.cell:hover {
+  filter: brightness(1.08);
+}
+
+.cell:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.th {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 128px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--ef-k-thumb-top), var(--ef-k-thumb-bottom));
+}
+
+.th > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+
+.th > [data-stub='CharacterArt'] {
+  width: 100%;
+  height: 100%;
+}
+
+/* The source bar: the user's own yellow, an imported one blue. */
+.cell::after {
+  content: '';
+  position: absolute;
+  top: 128px;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.cell[data-source='imported']::after {
+  background: var(--ef-kit-tag-blue);
+}
+
+.nm {
+  position: absolute;
+  bottom: 9px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.2 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark + .nm,
+.nm:has(+ .mark) {
+  max-width: calc(100% - 66px);
+}
+
+.mark {
+  position: absolute;
+  right: 8px;
+  bottom: 10px;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 var(--ef-sp-6);
+  border: var(--ef-lw-hair) solid var(--ef-kit-tag-blue);
+  border-radius: var(--ef-r-8);
+  color: var(--ef-kit-tag-blue);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 14px var(--ef-font-num);
+  letter-spacing: 0.05em;
+}
+
+/* Worn: the picture would cover an inset shadow on the cell, so the picture has its own frame over it. */
+.cell[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ef-accent), var(--ef-shadow-g-drop);
+}
+
+.cell[aria-pressed='true'] .th::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(225deg, var(--ef-accent) 50%, transparent 50%);
+  color: var(--ef-k-ink-dark);
+}
+
+.tick::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 14px;
+  height: 11px;
+  background: currentcolor;
+  clip-path: polygon(0 55%, 14% 40%, 38% 66%, 86% 0, 100% 14%, 38% 100%);
+}
+
+:global(html[data-kit]) .tick::after {
+  clip-path: none;
+  -webkit-mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+}
+
+/* red_dot: an orange diamond with a white edge, below the corner tick. */
+.rd {
+  position: absolute;
+  top: 38px;
+  right: 6px;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  transform: rotate(45deg);
+}
+
+.cell:not([aria-pressed='true']) .rd {
+  top: 6px;
+}
+
+/* The last cell (.cr-fit.add): light, a thin rim, a plus and its words in the middle. */
+.add {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--ef-sp-8);
+  width: 100%;
+  height: 166px;
+  background: var(--ef-k-w35);
+  color: var(--ef-kit-cap-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.2 var(--ef-font-sans);
+  text-align: center;
+  box-shadow: inset 0 0 0 1.5px var(--ef-k-b30);
+  cursor: pointer;
+}
+
+.add:hover:not([aria-disabled]) {
+  filter: brightness(1.06);
+}
+
+.add[aria-disabled]:not([aria-busy]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.add[aria-busy] {
+  cursor: progress;
+}
+
+.add:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.plus {
+  width: 26px;
+  height: 26px;
+  background: currentcolor;
+  clip-path: polygon(42% 0, 58% 0, 58% 42%, 100% 42%, 100% 58%, 58% 58%, 58% 100%, 42% 100%, 42% 58%, 0 58%, 0 42%, 42% 42%);
+}
+
+:global(html[data-kit]) .plus {
+  clip-path: none;
+  -webkit-mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
+}
+
+.pct {
+  font: var(--ef-fw-medium) var(--ef-fs-title-1) / 26px var(--ef-font-num);
+}
+
+.pct small {
+  font-size: var(--ef-fs-caption);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    transition: none;
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .cell,
+:global(.still) .cell {
+  transition: none;
+  animation: none;
+}

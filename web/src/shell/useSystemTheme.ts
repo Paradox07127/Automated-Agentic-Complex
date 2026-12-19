@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 type ThemeName = 'dark' | 'light';
 
@@ -13,12 +13,14 @@ export function applyInitialTheme() {
 
 /**
  * `<html data-theme>` for main and stack: URL `theme=light|dark` wins (screenshots), else the system appearance,
- * followed while open.
+ * followed while open. Returns the theme it set.
  */
-export function useSystemTheme(param: string | null) {
+export function useSystemTheme(param: string | null): ThemeName {
+  const [now, setNow] = useState<ThemeName>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
   useEffect(() => {
     const set = (t: ThemeName) => {
       document.documentElement.dataset.theme = t;
+      setNow(t);
     };
     if (param === 'light' || param === 'dark') {
       set(param);
@@ -30,4 +32,5 @@ export function useSystemTheme(param: string | null) {
     mq.addEventListener('change', follow);
     return () => mq.removeEventListener('change', follow);
   }, [param]);
+  return now;
 }

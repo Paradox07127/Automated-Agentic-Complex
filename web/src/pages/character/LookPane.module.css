@@ -31,34 +31,29 @@
   min-width: 0;
 }
 
-/* The wardrobe: the game's wardrobe cards, four a row in a full panel. */
+/* The wardrobe's title: 8 px over the cells (the scroll's gap is 6). */
+.scroll > [data-stub='PanelSec'] {
+  flex: none;
+  margin: 0 0 var(--ef-sp-2);
+}
+
+/* The wardrobe: four cells a row, the import cell last. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 6px;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ef-sp-10);
   min-width: 0;
 }
 
-/* A button does not stretch on its own: each cell takes its column. */
-.grid [data-stub='IndexCell'] {
-  box-sizing: border-box;
-  width: 100%;
-}
-
-/* What she wears, under the wardrobe. */
+/* The picked one's plate, under the wardrobe. */
 .detail {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  margin-top: 6px;
-}
-
-.nm {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-width: 0;
+  margin-top: var(--ef-sp-8);
 }
 
 /* The layer rows sit on the training room: their plate is translucent and reads light over the preview. */

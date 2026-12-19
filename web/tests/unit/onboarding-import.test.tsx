@@ -32,16 +32,15 @@ afterEach(() => {
 });
 
 describe('首次设置 · 01 角色', () => {
-  it('shows a cell per installed character with the current one checked, and whether she is on the desktop', async () => {
+  it('shows a cell per installed character with the current one checked', async () => {
     install();
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const cells = within(roster).getAllByRole('radio');
-    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+|已在桌面运行/g, ''))).toEqual(['祀', '佩丽卡', '陈千语']);
+    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+/g, ''))).toEqual(['祀', '佩丽卡', '陈千语']);
     expect(cells.map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
     expect(within(roster).getByRole('button', { name: '导入角色包' })).toBeTruthy();
-    expect(cells.map((c) => c.textContent?.includes('已在桌面运行'))).toEqual([true, false, false]);
   });
 
   it('a cell switches her through the bridge', async () => {

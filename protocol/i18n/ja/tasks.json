@@ -164,9 +164,6 @@
   "rows": {
     "queuedSub": "現在のフォアグラウンドタスクの終了後に開始",
     "queued": "順番待ち",
-    "reviewTag": "v{{version}}",
-    "step": "ステップ {{n}} / {{total}}",
-    "runNote": "オペレータータスクと依頼したエージェントセッション",
     "roleTask": "オペレータータスク",
     "codeSession": "エージェントセッション",
     "outputs_other": "成果物 {{count}}",
@@ -186,12 +183,21 @@
       "afterSession": "セッション終了後に実行",
       "nextNone": "次回 —"
     },
-    "track": "追跡中"
+    "track": "追跡中",
+    "groups": {
+      "wait": "あなた待ち",
+      "run": "キャラクターが作業中"
+    },
+    "left": "残り {{time}}"
   },
   "board": {
-    "awaitingReview": "レビュー待ち",
     "toolRunning": "ツール実行中 │ {{tool}}",
-    "idleFor": "待機 │ {{time}}"
+    "idleFor": "待機 │ {{time}}",
+    "wait": {
+      "approval": "承認待ち",
+      "question": "回答待ち",
+      "review": "確認待ち"
+    }
   },
   "model": {
     "reviewSource": "オペレータータスク │ {{title}}"
@@ -217,7 +223,12 @@
     "title": "ステップ",
     "failed": "実行失敗",
     "pending": "未開始",
-    "doneCount_other": "{{count}} ステップ完了"
+    "doneCount_other": "{{count}} ステップ完了",
+    "join": "、",
+    "lead": "{{text}}、",
+    "at": "全 {{total}} ステップ中 {{n}} ステップ目",
+    "waitAnswer": "質問への回答待ち",
+    "waitApproval": "このステップの承認待ち"
   },
   "form": {
     "title": "タイトル",
@@ -323,9 +334,8 @@
   },
   "papers": {
     "review": {
-      "help": "受け入れると完了。差し戻す時は修正内容を書けば、オペレーターが次の版を作ります。",
       "submitting": "送信中",
-      "accept": "v{{version}} を受け入れる",
+      "accept": "{{version}}を受け入れる",
       "collapse": "閉じる",
       "reject": "差し戻す",
       "rejectTitle": "v{{version}} を差し戻す"
@@ -335,7 +345,11 @@
       "pendingReview": "{{check}}、結果はレビュー待ち",
       "noCheck": "チェック結果なし",
       "accept": "受け入れる"
-    }
+    },
+    "numerals": "0123456789",
+    "version": "第{{n}}版",
+    "waited": "{{time}} 待機中",
+    "option": "{{label}}、{{description}}"
   },
   "verify": {
     "auto": "自動チェック済み",
@@ -363,15 +377,10 @@
   "detail": {
     "agent": "エージェント",
     "whereCode": "{{agent}} │ エージェントセッション",
-    "fromConv": "会話から",
-    "convTitle": "「{{title}}」",
+    "fromConv": "会話「{{title}}」から",
     "standalone": "単独のタスク",
     "exitCode": "{{check}} │ 終了コード {{code}}",
-    "ended": "<b>{{when}}</b> {{state}}",
-    "started": "<b>{{time}}</b> 開始",
     "notStarted": "未開始",
-    "total": "所要時間 <b>{{time}}</b>",
-    "elapsed": "経過時間 <b>{{time}}</b>",
     "stopped": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。このタスクは続行できません",
     "interrupted": "バックグラウンドサービスの再起動で中断 │ <num>{{time}}</num>",
     "queued": "順番待ち：現在のフォアグラウンドタスクが終わると自動で開始します",
@@ -393,7 +402,10 @@
       "body": "オペレーターは以下の説明を受けて実行内容を調整します。",
       "endedBody": "オペレーターは以下の説明をふまえ、中断した所からタスクを続けます。"
     },
-    "sessionHere": "このタスクがそのセッションです"
+    "sessionHere": "このタスクがそのセッションです",
+    "startedUsed": "{{time}} 開始、経過 {{used}}",
+    "endedUsed": "{{when}} {{state}}、所要 {{used}}",
+    "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
     "check": {
@@ -412,13 +424,8 @@
     "copyPath": "パスをコピー",
     "revertTo": "v{{version}} に戻す",
     "title": "成果物",
-    "tip": {
-      "reveal": "{{check}}。クリックでファイルを開きます。右クリックで{{where}}で表示、またはパスをコピーできます。",
-      "plain": "{{check}}。クリックでファイルを開きます。右クリックでパスをコピーできます。"
-    },
     "redacted": "この版は取り下げられました：タイトル、概要、成果物は非表示です",
     "unopened": "まだ開いていません",
-    "chain": "版の履歴",
     "revert": {
       "title": "「{{name}}」を v{{version}} に戻しますか？",
       "cancel": "キャンセル",
@@ -426,7 +433,11 @@
       "body": "前の版の内容を v{{next}} として書き戻します。v{{version}} は版の履歴に残ります。"
     },
     "opened": "開いた",
-    "noFiles": "この版に成果物ファイルはありません"
+    "noFiles": "この版に成果物ファイルはありません",
+    "strip": "納品されたもの",
+    "sub": "{{version}}、{{seen}} │ セルをクリックで開く",
+    "seenYes": "確認済み",
+    "seenNo": "まだ開いていません"
   },
   "session": {
     "busy": "セッションは現在のターンを実行中です。停止してからアーカイブまたは削除してください",

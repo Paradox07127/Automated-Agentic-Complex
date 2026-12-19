@@ -1,7 +1,8 @@
 import type { KbdProps } from './Kbd';
 
 export const KbdDemos: Array<{ name: string; props: KbdProps }> = [
-  { name: 'esc', props: { children: 'esc' } },
+  { name: 'esc', props: { children: 'ESC' } },
+  { name: 'cmdk', props: { children: '⌘K' } },
   { name: 'enter', props: { children: '⏎' } },
   { name: 'chord', props: { children: '⌃⌥A' } },
   { name: 'lg', props: { children: 'Q', size: 'lg' } },

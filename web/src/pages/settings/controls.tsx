@@ -10,6 +10,16 @@ import { labelOf, pluginOffText } from './registry';
 import { SettleSlider } from './SettleSlider';
 import styles from './groups.module.css';
 
+/** A settings dropdown's width (.g-drop.w). */
+const DROP_W = 220;
+
+/** GameSeg's own width (120 for two segments, 220 for more), or wider where the longest label would not fit every segment:
+ *  13 px a CJK character and 7.5 px any other at the 13 px font, 20 px of padding a segment. */
+function segWidth(opts: Opt[], asked?: number): number {
+  const fit = opts.length * Math.max(0, ...opts.map((o) => [...o.label].reduce((w, ch) => w + (ch > '\u2e7f' ? 13 : 7.5), 20)));
+  return Math.max(asked ?? (opts.length > 2 ? 220 : 120), Math.ceil(fit));
+}
+
 /** A slider row's unit by its schema format. */
 const UNIT: Record<string, string> = {
   percent: '%',
@@ -48,13 +58,15 @@ export function useControls() {
       unread(id) ? unreadMark(label) : (
         <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={set ?? ((on) => model.set(id, on))} />
       ),
-    seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) =>
+    /** `width`: px in place of GameSeg's 120 for two segments and 220 for three or more; widened to fit the labels either way. */
+    seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
       unread(id) ? unreadMark(label) : (
-        <GameSeg variant="setting" label={label} value={String(v(id) ?? '')} options={opts(id, given)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
+        <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
       ),
     select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
+        width={DROP_W}
         value={String(v(id) ?? '')}
         options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
         open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}

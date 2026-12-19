@@ -11,7 +11,7 @@ import { failureEntry, failureWords } from '../../domain/errorText';
 import { RUNTIME_ERROR } from '../../domain/runtimeError';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, CharacterArt, Fold, Icon } from '../../ui';
+import { Btn, CharacterArt, Fold } from '../../ui';
 import { FixActions } from './FixCard';
 import styles from './LookPanel.module.css';
 
@@ -197,7 +197,7 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
       {step.s === 'answer' && (
         <div className={styles.her} data-look="answer">
           <span className={styles.face}>
-            <CharacterArt src={step.her?.head} kind="head" w={56} h={56} fallback={<Icon name="user" size={24} />} />
+            <CharacterArt src={step.her?.head} kind="head" w={56} h={56} />
           </span>
           <div className={styles.body}>
             {step.her?.name && <b className={styles.who}>{step.her.name}</b>}

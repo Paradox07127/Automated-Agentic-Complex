@@ -29,6 +29,26 @@ test('diag voice row ↗ lands on the voice source row in its card on 功能', a
   expect(errors).toEqual([]);
 });
 
+test('the back key and Esc go up one level: a 角色 panel to 总览, 总览 to 主页', async ({ page }) => {
+  const errors = collectErrors(page);
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await page.goto('main.html#/character?pane=voice&plugins=all&still=1');
+  await expect(page.locator('main[data-route-id="character"]')).toBeVisible();
+  await nav.getByRole('button', { name: '返回总览' }).click();
+  await expect(page).toHaveURL(/#\/character\?/);
+  await expect(page).not.toHaveURL(/pane=/);
+  await nav.getByRole('button', { name: '回主页' }).click();
+  await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
+  await page.goto('main.html#/character?pane=motion&plugins=all&still=1');
+  await expect(nav.getByRole('button', { name: '返回总览' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/pane=/);
+  await expect(page.locator('main[data-route-id="character"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('⌘K jumps to a page', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');

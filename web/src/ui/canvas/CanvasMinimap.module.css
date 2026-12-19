@@ -1,10 +1,15 @@
 .map {
   position: relative;
   overflow: hidden;
-  background: var(--ef-hud-plate);
+  background: color-mix(in srgb, var(--ef-cv-hud) 94%, transparent);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
+}
+
+.map[data-look='editor'] {
+  background: var(--ef-cv-map);
   box-shadow:
-    inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint),
-    var(--ef-shadow-node);
+    inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-cv-ink) 35%, transparent),
+    var(--ef-cv-shadow-node);
 }
 
 .item {
@@ -20,7 +25,25 @@
   background: var(--ef-g-reddot);
 }
 
+/* editor: grey blocks; the selected node yellow, a gap red. */
+.map[data-look='editor'] .item {
+  background: color-mix(in srgb, var(--ef-cv-ink) 42%, transparent);
+}
+
+.map[data-look='editor'] .item[data-sel] {
+  background: var(--ef-accent);
+}
+
+.map[data-look='editor'] .item[data-gap] {
+  background: var(--ef-danger-vivid);
+}
+
 .seen {
   position: absolute;
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-text-1);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-cv-white) 70%, transparent);
+}
+
+.map[data-look='editor'] .seen {
+  background: color-mix(in srgb, var(--ef-cv-white) 6%, transparent);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-white);
 }

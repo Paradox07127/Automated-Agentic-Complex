@@ -57,6 +57,8 @@ function useNoModel() {
 export interface QuickInputProps {
   /** Character name. */
   role: string;
+  /** capsule: nothing said yet; comm: the 通讯窗's input row. */
+  kind: 'capsule' | 'comm';
   prefill?: string;
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
@@ -81,14 +83,13 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  const [noMemory, setNoMemory] = useState(false);
   const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
   const [sending, setSending] = useState(false);
   const [echo, setEcho] = useState<string | null>(null);
@@ -135,7 +136,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   useEffect(() => {
     last.current = null;
     return () => void turn.current++;
-  }, [attachment, attach, look, noMemory]);
+  }, [attachment, attach, look]);
 
   const typed = (r: SayRequest): SayRequest => dropSay(r, attachment);
 
@@ -190,6 +191,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   return (
     <QuickInputBox
       role={role}
+      kind={kind}
       text={text}
       onText={(t) => {
         draft = t;
@@ -209,10 +211,8 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       }
       attach={attachOn}
       attachDisabled={attachment?.kind === 'window'}
-      noMemory={noMemory}
       onAttach={look ? setAttach : undefined}
       unlinked={unlinked}
-      onNoMemory={setNoMemory}
       error={error}
       sending={sending}
       autoFocus={autoFocus}
@@ -222,7 +222,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       onRecheck={() => {
         const t = ++turn.current;
         void recheckRuntime().then(() => {
-          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn, noMemory }));
+          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn, noMemory: false }));
         });
       }}
       onOpenChat={() => {

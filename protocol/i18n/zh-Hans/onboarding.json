@@ -8,7 +8,8 @@
     "skipGuide": "跳过引导",
     "actions": "首次设置操作",
     "back": "上一步",
-    "stepOf": "第 {{n}} 步，共 {{total}} 步"
+    "stepOf": "第 {{n}} 步，共 {{total}} 步",
+    "home": "返回主页"
   },
   "skip": {
     "title": "跳过首次设置？",
@@ -75,7 +76,9 @@
     "none": "尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
     "importPack": "导入角色包",
     "rosterLabel": "角色名册",
-    "qualityDesc": "已根据本机显卡自动推荐，画面卡顿时可适当调低"
+    "quality": "画质",
+    "qualityTip": "卡顿时可以调低，之后也能在设置里改。",
+    "qualityAuto": "已按这台电脑的显卡选好"
   },
   "desk": {
     "unread": "尚未读取桌面状态",

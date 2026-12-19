@@ -16,6 +16,23 @@ export function characterEntry(def: Json, id: string, active: boolean): Json {
   return { id, name, en: typeof names.en === 'string' ? names.en : '', active, appearances: [], voice };
 }
 
+export interface ImportCounts { outfits: number; motions: number }
+
+/** character_library.py `import_counts` from the parsed `user/<id>/imports/{outfit,motion}/imports.json` and
+ *  `mmd-library/index.json` (undefined for a missing file): the live records, a shared dance counted when `baked(id)`.
+ *  Null for a document of another shape. */
+export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, baked: (id: string) => boolean): ImportCounts | null {
+  const live = (doc: unknown, key: string): Json[] | null => {
+    if (doc === undefined) return [];
+    if (!isObject(doc)) return null;
+    const rows = doc[key] ?? [];
+    return Array.isArray(rows) ? rows.filter((r): r is Json => isObject(r) && r.removed_at == null) : null;
+  };
+  const [o, m, d] = [live(outfits, 'imports'), live(motions, 'imports'), live(mmd, 'entries')];
+  if (o === null || m === null || d === null) return null;
+  return { outfits: o.length, motions: m.length + d.filter((e) => typeof e.id === 'string' && baked(e.id)).length };
+}
+
 /** An action id of 1–64 UTF-8 bytes, else null. */
 export function motionID(value: unknown): string | null {
   if (typeof value !== 'string') return null;

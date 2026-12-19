@@ -2,10 +2,8 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import type { VisualStateKey } from '../../domain/states';
-import { Icon, Pill, pickTracks, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
-import { StatusLamp } from '../../ui/game';
-import { Clock } from './Glyphs';
+import { Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
+import { ClockTag, KitGlyph, MissionHead } from '../../ui/game';
 import { useRowIn } from './motion';
 import type { ListRow, RowGroup, Shape } from './rows';
 import page from './Page.module.css';
@@ -58,26 +56,21 @@ function ShapeMark({ shape }: { shape: Shape }) {
 }
 
 function Countdown({ seconds }: { seconds: number }) {
+  const { t } = useTranslation('tasks');
   const left = useCountdown(seconds) ?? 0;
-  return (
-    <span className="num">
-      {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-    </span>
-  );
+  const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return <ClockTag label={t('rows.left', { time: text })}>{text}</ClockTag>;
 }
 
 function Tag({ tag }: { tag: NonNullable<ListRow['tag']> }) {
+  if (tag.clock != null) return <Countdown seconds={tag.clock} />;
   return (
     <Pill tone={tag.tone === 'y' ? 'attention' : 'paper'}>
-      {tag.icon === 'clock' && <Clock />}
       {tag.icon === 'chat' && <Icon name="send" size={12} />}
-      {tag.clock != null ? <Countdown seconds={tag.clock} /> : tag.text}
+      {tag.text}
     </Pill>
   );
 }
-
-/** The row's state lamp, read off its end shape. */
-const LAMP: Record<Shape, VisualStateKey> = { trk: 'running', trkY: 'waiting', hatch: 'paused', forbid: 'failed', ok: 'done' };
 
 export interface RowProps {
   row: ListRow;
@@ -90,6 +83,7 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
   const { t } = useTranslation('tasks');
   const ref = useRowIn<HTMLDivElement>(index);
   const tracked = row.shape === 'trk' || row.shape === 'trkY';
+  const sub = [row.state, ...row.sub].join(' · ');
   return (
     <div ref={ref} className={styles.cell}>
       <Cell
@@ -99,25 +93,12 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
         data-nav-target={`task-${row.id}`}
         category={row.category}
         selected={selected}
+        icon={<KitGlyph name="mission" size={34} />}
         title={row.title}
-        sub={
-          <>
-            <StatusLamp size="sm" state={LAMP[row.shape]} label={row.state} />
-            {row.sub.map((s) => ` │ ${s}`).join('')}
-          </>
-        }
-        tip={[row.title, row.state, ...row.sub].join(' │ ')}
+        sub={sub}
+        tip={`${row.title} │ ${sub}`}
         badge={row.tag && <Tag tag={row.tag} />}
-        right={
-          <>
-            {row.progress && (
-              <span className={`${styles.prog} num`} title={t('rows.step', row.progress)}>
-                {row.progress.n}/{row.progress.total}
-              </span>
-            )}
-            {!tracked && <ShapeMark shape={row.shape} />}
-          </>
-        }
+        right={!tracked && <ShapeMark shape={row.shape} />}
         track={tracked ? t('rows.track') : undefined}
         onClick={() => onSelect(row.id)}
       />
@@ -130,7 +111,7 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
 export function Group({ group, start, selected, onSelect }: { group: RowGroup; start: number; selected: string | null; onSelect: (id: string) => void }) {
   return (
     <section className={gs.grp} aria-label={group.title}>
-      <SecHead title={group.title} count={group.rows.length} info={group.note} />
+      <MissionHead title={group.title} count={group.rows.length} />
       <div className={gs.rows} role="group" aria-label={group.title}>
         {group.rows.map((r, i) => (
           <Row key={r.id} row={r} index={start + i} selected={r.id === selected} onSelect={onSelect} />

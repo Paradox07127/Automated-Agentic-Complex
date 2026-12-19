@@ -130,7 +130,7 @@ function Op(over: Partial<OperatorProps> = {}) {
 describe('operator view', () => {
   it('names the activity key in words on 总览', () => {
     render(<Op pane="overview" />, { wrapper: WithQuery });
-    expect(document.querySelector('[data-stage]')?.textContent).toContain('坐姿待机');
+    expect(document.querySelector('[data-stage]')?.textContent).toContain('坐着待机');
   });
 
   it('starts the look at what the avatar reports and leaves out the weapon switch without a host op', async () => {
@@ -166,11 +166,11 @@ describe('motions (avatar.actions shape)', () => {
     render(<Op />, { wrapper: WithQuery });
     const grid = screen.getByRole('grid', { name: '全部动作' });
     expect(grid.textContent).toContain('说话');
-    expect(grid.textContent).toContain('移动与姿态');
     expect(grid.textContent).not.toContain('talk');
     expect(grid.querySelector('[data-motion="think"]')).toBeNull();
     openSwitches();
     const pane = screen.getByRole('region', { name: '动作开关' });
+    expect(pane.textContent).toContain('移动与姿态');
     // A required motion has no switch, 必需 in its place; why it stays on is the foot line's.
     expect(screen.queryByRole('switch', { name: '开口说话' })).toBeNull();
     const talk = pane.querySelector<HTMLElement>('[data-motion-switch="talk"]')!;

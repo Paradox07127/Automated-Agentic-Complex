@@ -1,11 +1,9 @@
-/* A chapter of rows: its section title, then the rows; the selected row's lit strip spills past their left edge. */
+/* A chapter of rows: its head, then the rows 4 apart. */
 .grp {
   display: grid;
-  gap: var(--ef-sp-8);
-  padding-left: var(--ef-sp-12);
 }
 
 .rows {
   display: grid;
-  gap: var(--ef-sp-6);
+  gap: var(--ef-sp-4);
 }

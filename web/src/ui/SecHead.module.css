@@ -1,55 +1,60 @@
-/* Group title (ListTitleNode, settings .g-sec): a 4×15 yellow bar, the title at 13 px bold, [n], a hairline running to the
-   right end, then the head's actions, its micro English and the end ticks (deco_mission_end). */
+/* Group title (.g-sec): a 33 px line, a 4×15 bar 12 px in, the title 21 px in at 13 px bold, a hairline that stops 50 px
+   short of the end where deco_mission_end sits, white at half strength. White on dark (pure white), ink on a light page. */
 .head {
-  --sec-ink: var(--ef-text-1);
-  --sec-rule: var(--ef-line);
+  --sec-ink: var(--ef-hud-ink);
+  --sec-rule: var(--ef-k-w40);
+  --sec-bar: var(--ef-accent);
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8);
   min-height: 33px;
-  padding: 0 0 var(--ef-sp-4);
+  padding-left: calc(var(--ef-sp-20) + var(--ef-sp-1));
   color: var(--ef-text-2);
+  font-size: var(--ef-fs-body);
+  line-height: 1.45;
+}
+
+:global([data-theme='light']) .head {
+  --sec-ink: var(--ef-k-ink-dark);
+  --sec-rule: var(--ef-k-b28);
 }
 
 .head[data-hue='yellow'] {
   --sec-ink: var(--ef-set-title);
   --sec-rule: var(--ef-set-rule);
+  --sec-bar: var(--ef-set-title-bar);
 }
 
 .head[data-hue='ink'] {
-  --sec-ink: var(--ef-paper-text);
-  --sec-rule: color-mix(in srgb, var(--ef-paper-text) 30%, transparent);
+  --sec-ink: var(--ef-k-ink-dark);
+  --sec-rule: var(--ef-k-b30);
   color: var(--ef-paper-text-2);
 }
 
 .bar {
-  flex: none;
+  position: absolute;
+  top: 9px;
+  left: 12px;
   width: 4px;
   height: 15px;
-  background: var(--ef-accent);
+  background: var(--sec-bar);
 }
 
-.head[data-hue='yellow'] .bar {
-  background: var(--ef-set-title-bar);
-}
-
-/* End ticks: a 42×4 strip of short bars after everything else. */
+/* End ticks: deco_mission_end, 42×4 at the right end of a 46×5 box; a short dotted strip without the sprites. */
 .end {
-  flex: none;
-  width: 42px;
-  height: 4px;
-  background: repeating-linear-gradient(90deg, var(--sec-rule) 0 2px, transparent 2px 5px);
+  position: absolute;
+  top: 14px;
+  right: 0;
+  width: 46px;
+  height: 5px;
+  background: repeating-linear-gradient(90deg, var(--sec-rule) 0 2px, transparent 2px 5px) right / 42px 4px no-repeat;
 }
 
-/* With the game's sprites the ticks are deco_mission_end in the text colour at half strength (ink on paper). */
 :global(html[data-kit]) .end {
-  background: color-mix(in srgb, var(--ef-text-1) 50%, transparent);
+  background: var(--ef-k-w50);
   -webkit-mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
   mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
-}
-
-:global(html[data-kit]) .head[data-hue='ink'] .end {
-  background: color-mix(in srgb, var(--ef-paper-text) 50%, transparent);
 }
 
 /* State mark: a square in the state's shape, no hue. */
@@ -79,8 +84,9 @@
 }
 
 .title {
+  margin: 0;
   color: var(--sec-ink);
-  font: 700 var(--ef-fs-body) / var(--ef-lh-title-1) var(--ef-font-sans);
+  font: 700 var(--ef-fs-body) / 1.45 var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -91,12 +97,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The rule starts 6 px after the title and ends 50 px short of the end; the head's actions follow it. */
 .right {
   display: inline-flex;
   flex: 1;
   align-items: center;
   gap: var(--ef-sp-12);
   min-width: 0;
+  padding-right: calc(var(--ef-sp-48) + var(--ef-sp-2));
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
@@ -106,7 +114,33 @@
   flex: 1;
   min-width: var(--ef-sp-24);
   height: var(--ef-lw-hair);
+  margin-left: var(--ef-sp-6);
   background: var(--sec-rule);
+}
+
+/* Panel head (.cr-hd): 30 high, the bar 2 in, the title 14 in, a small plain count, the rule running to the end. */
+.head[data-variant='panel'] {
+  --sec-bar: var(--ef-set-title-bar);
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding-left: var(--ef-sp-14);
+}
+
+.head[data-variant='panel'] .bar {
+  top: var(--ef-sp-7);
+  left: var(--ef-sp-2);
+}
+
+.head[data-variant='panel'] .count {
+  margin-left: var(--ef-sp-2);
+  color: var(--ef-kit-seg-paper-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 18px var(--ef-font-num);
+}
+
+.head[data-variant='panel'] .right,
+.head[data-rule='off'] .right {
+  padding-right: 0;
 }
 
 .head[data-rule='off'] .right::before {
@@ -118,14 +152,14 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  color: var(--ef-text-1);
+  color: var(--sec-ink);
 }
 
 /* Folding head (Fold variant="head"): the chevron, bar, title, count and summary are one button inside the heading. */
 .toggle {
   display: inline-flex;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8);
   min-width: 0;
   max-width: 100%;
   padding: 0 var(--ef-sp-4) 0 0;

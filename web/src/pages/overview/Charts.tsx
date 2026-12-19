@@ -1,9 +1,10 @@
-// 统计页的图：每小时柱（按应用类别堆叠）和角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
+// 统计页的图：每小时柱（按工作、沟通、娱乐、其他堆叠）、事件标记、角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
 import type { BriefRangeDay, Stance } from './briefDay';
-import { heatLevel, md, type HourStack } from './stats';
+import type { EventKind } from './events';
+import { CAT_GROUPS, heatLevel, md, type HourStack } from './stats';
 import s from './Stats.module.css';
 
 /** A table only a screen reader reads: one row per label, its value cells after it. */
@@ -44,28 +45,38 @@ export interface Span {
   b: number;
 }
 
+/** An event on the lane under the bars: `at` a fraction of the day. */
+export interface LaneMark {
+  key: string;
+  at: number;
+  kind: EventKind;
+  title: string;
+}
+
 export interface HourChartProps {
   /** Minutes at the computer by hour: each bar's height. */
   hours: number[];
-  /** The same bars split by app category; null draws them in one colour. */
+  /** The same bars split into 工作, 沟通, 娱乐, 其他; null draws them in one colour. */
   stack: HourStack | null;
   /** Her stance with the most minutes in each hour; null draws no band. */
   band: Array<Stance | null> | null;
   avg: number[] | null;
+  marks: LaneMark[];
   quiet: Span[];
   label: string;
 }
 
-/** Minutes at the computer by hour, the 7 days' same-hour mean as a dashed line, then her stance band, the observation band and the axis. */
-export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartProps) {
+/** Minutes at the computer by hour, the 7 days' same-hour mean as a dashed line, the day's events on a lane, then her
+ *  stance band, the observation band and the axis. */
+export function HourChart({ hours, stack, band, avg, marks, quiet, label }: HourChartProps) {
   const { t } = useTranslation('overview');
   const top = 60;
   const points = avg?.map((v, h) => `${h * 10 + 5},${top - Math.min(top, v)}`).join(' ');
   const bar = (h: number, v: number) => {
     const height = Math.min(top, v);
     if (height <= 0) return null;
-    if (!stack) return <rect key={h} className={s.bar} x={h * 10 + 1} y={top - height} width={8} height={height} />;
-    // Stacked from the bottom: the categories in rank order, then what they leave of the hour's total.
+    if (!stack) return <rect key={h} className={s.bar} x={h * 10 + 0.6} y={top - height} width={8.8} height={height} />;
+    // Stacked from the bottom: 工作, 沟通, 娱乐, 其他.
     let y = top;
     const scale = height / Math.max(v, 1e-9);
     return (
@@ -74,8 +85,7 @@ export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartPr
           const hgt = part * scale;
           if (hgt <= 0) return null;
           y -= hgt;
-          const seg = stack.keys[i] ?? 'fill';
-          return <rect key={seg} className={s.bar} data-seg={i < stack.keys.length ? i : 'fill'} x={h * 10 + 1} y={y} width={8} height={hgt} />;
+          return <rect key={i} className={s.bar} data-cat={CAT_GROUPS[i]} x={h * 10 + 0.6} y={y} width={8.8} height={hgt} />;
         })}
       </g>
     );
@@ -86,6 +96,11 @@ export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartPr
         {hours.map((v, h) => bar(h, v))}
         {points && <polyline className={s.avg} points={points} />}
       </svg>
+      <div className={s.lane} role="img" aria-label={t('stats.hour.lane')}>
+        {marks.map((m) => (
+          <i key={m.key} className={s.mark} data-kind={m.kind} title={m.title} style={{ left: `${m.at * 100}%` }} />
+        ))}
+      </div>
       {band && (
         <svg className={s.her} viewBox="0 0 24 1" preserveAspectRatio="none" role="img" aria-label={t('stats.her.band')}>
           {band.map((st, h) => (st ? <rect key={h} data-state={st} x={h} y={0} width={1} height={1} /> : null))}

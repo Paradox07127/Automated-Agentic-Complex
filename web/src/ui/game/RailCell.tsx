@@ -2,15 +2,17 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
-import { Icon, type IconName } from '../Icon';
+import { Icon } from '../Icon';
 import { playClip } from '../ToggleClip';
+import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import styles from './RailCell.module.css';
 
-/** 最右竖栏格（游戏 CharInfo 菜单格）：深灰半透明毛玻璃方格，左上白图标、左下名字、右上一小段条码；当前格白底、左缘 5 px 黄条、向左伸出 8 px、右下黑角。悬停底板向左伸出并变亮，按下收回，松开重放悬停。宽度随容器，高度取 `--rail-cell`（默认 64 px）。 */
+/** 最右竖栏格（游戏 CharInfo 菜单格）：不透明深灰方格，左上白色游戏图标、左下名字、右上一小段条码；当前格白底、左缘 4 px 黄条、右下黑角。悬停底板向左伸出并变亮，按下收回，松开重放悬停。宽度随容器，高度取 `--rail-cell`（默认 60 px）。 */
 export interface RailCellProps {
   /** 名字 */
   label: string;
-  icon: IconName;
+  /** 游戏图标（贴图名） */
+  icon: KitGlyphName;
   /** 当前分区：aria-current=page */
   current?: boolean;
   /** 有待处理的事（未保存的改动）：右上角一个橙色菱形，读屏读「有改动」 */
@@ -39,7 +41,7 @@ export function RailCell({ label, icon, current = false, mark = false, dormant, 
       <span className={styles.sel} data-g="plate" aria-hidden="true" />
       <span className={styles.band} data-g={current ? 'deco' : undefined} aria-hidden="true" />
       <span className={styles.ic} data-g={current ? 'icon' : undefined}>
-        <Icon name={dormant ? 'lock' : icon} size={20} />
+        {dormant ? <Icon name="lock" size={20} /> : <KitGlyph name={icon} size={20} />}
       </span>
       <span className={styles.label} data-label="">{label}</span>
       {mark && (

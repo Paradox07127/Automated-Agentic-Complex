@@ -164,9 +164,6 @@
   "rows": {
     "queuedSub": "等待当前前台任务结束后开始",
     "queued": "排队中",
-    "reviewTag": "v{{version}}",
-    "step": "第 {{n}} / {{total}} 步",
-    "runNote": "角色任务与派发智能体会话",
     "roleTask": "角色任务",
     "codeSession": "智能体会话",
     "outputs_other": "产物 {{count}}",
@@ -186,12 +183,21 @@
       "afterSession": "会话结束后触发",
       "nextNone": "下次 —"
     },
-    "track": "追踪中"
+    "track": "追踪中",
+    "groups": {
+      "wait": "等你处理",
+      "run": "角色在做"
+    },
+    "left": "还剩 {{time}}"
   },
   "board": {
-    "awaitingReview": "待复核",
     "toolRunning": "工具执行中 │ {{tool}}",
-    "idleFor": "空闲 │ {{time}}"
+    "idleFor": "空闲 │ {{time}}",
+    "wait": {
+      "approval": "等你批准",
+      "question": "等你回答",
+      "review": "等你复核"
+    }
   },
   "model": {
     "reviewSource": "角色任务 │ {{title}}"
@@ -217,7 +223,12 @@
     "title": "步骤",
     "failed": "执行失败",
     "pending": "未开始",
-    "doneCount_other": "{{count}} 步已完成"
+    "doneCount_other": "{{count}} 步已完成",
+    "join": "、",
+    "lead": "{{text}}，",
+    "at": "第 {{n}} 步，共 {{total}} 步",
+    "waitAnswer": "等你回答一个问题",
+    "waitApproval": "这一步等你批准"
   },
   "form": {
     "title": "标题",
@@ -323,9 +334,8 @@
   },
   "papers": {
     "review": {
-      "help": "接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
       "submitting": "正在提交",
-      "accept": "接受 v{{version}}",
+      "accept": "接受{{version}}",
       "collapse": "收起",
       "reject": "驳回",
       "rejectTitle": "驳回 v{{version}}"
@@ -335,7 +345,11 @@
       "pendingReview": "{{check}}，结果待复核",
       "noCheck": "无检查结果",
       "accept": "验收"
-    }
+    },
+    "numerals": "零一二三四五六七八九十",
+    "version": "第{{n}}版",
+    "waited": "等了 {{time}}",
+    "option": "{{label}}，{{description}}"
   },
   "verify": {
     "auto": "已自动检查",
@@ -363,15 +377,10 @@
   "detail": {
     "agent": "智能体",
     "whereCode": "{{agent}} │ 智能体会话",
-    "fromConv": "来自对话",
-    "convTitle": "「{{title}}」",
+    "fromConv": "来自对话「{{title}}」",
     "standalone": "独立任务",
     "exitCode": "{{check}} │ 退出码 {{code}}",
-    "ended": "<b>{{when}}</b> {{state}}",
-    "started": "<b>{{time}}</b> 开始",
     "notStarted": "尚未开始",
-    "total": "总耗时 <b>{{time}}</b>",
-    "elapsed": "已耗时 <b>{{time}}</b>",
     "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
     "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
     "queued": "排队中：等待当前前台任务结束后自动开始",
@@ -393,7 +402,10 @@
       "body": "角色收到以下补充说明后将据此调整执行。",
       "endedBody": "角色将结合以下补充说明，从中断位置继续执行该任务。"
     },
-    "sessionHere": "该会话即为当前任务"
+    "sessionHere": "该会话即为当前任务",
+    "startedUsed": "{{time}} 开始，已用 {{used}}",
+    "endedUsed": "{{when}} {{state}}，共用 {{used}}",
+    "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
     "check": {
@@ -412,13 +424,8 @@
     "copyPath": "复制路径",
     "revertTo": "恢复至 v{{version}}",
     "title": "产物",
-    "tip": {
-      "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
-      "plain": "{{check}}。点击打开文件；右键可复制路径。"
-    },
     "redacted": "该版本已撤回：标题、摘要及产物已隐藏",
     "unopened": "尚未打开",
-    "chain": "版本链",
     "revert": {
       "title": "确认将「{{name}}」恢复至 v{{version}}？",
       "cancel": "取消",
@@ -426,7 +433,11 @@
       "body": "将上一版本内容重新写入为 v{{next}}；原 v{{version}} 仍保留在版本历史中。"
     },
     "opened": "已打开",
-    "noFiles": "该版本不包含产物文件"
+    "noFiles": "该版本不包含产物文件",
+    "strip": "交付的东西",
+    "sub": "{{version}}，{{seen}} · 点格子打开",
+    "seenYes": "看过了",
+    "seenNo": "还没看过"
   },
   "session": {
     "busy": "会话正在执行当前轮次，请先停止后再归档或删除",

@@ -1,4 +1,4 @@
-// Chat: a speaker's round head sits on the first of their consecutive messages only; the user's lines get the plain figure.
+// Chat: a speaker's square head sits on the first of their consecutive messages only; the user's lines get the plain figure.
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '../../src/domain';
@@ -22,34 +22,28 @@ const list = (headUrl?: string) =>
   render(
     <MessageList
       messages={MESSAGES}
-      view={null}
       roleName="乙乙"
       roleId="si"
       names={{ cedar: '丙丙' }}
       {...(headUrl ? { headUrl } : {})}
       now={T + 10}
-      answered={{}}
-      cancelled={{}}
-      stopped={{}}
       frontTitle={null}
       memsOf={() => ({ mems: [], learned: [] })}
-      onOpenDrawer={() => {}}
-      onAnswer={() => {}}
-      onCancelQuestion={() => {}}
+      onFront={() => {}}
       onQueueSide={() => {}}
     />,
   ).container;
 
-/** Each head of her side, by what it shows: its picture's src, else the name's first character. */
+/** Each head of her side, by what it shows: its picture's src, else '' for the grey square. */
 const heads = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>('[data-kind="ai"] [data-head], [data-kind="side"] [data-head]')].map((h) => h.querySelector('img')?.getAttribute('src') ?? h.textContent);
 
 describe('chat speaker heads', () => {
   it('marks the first message of each run, across tool rows', () => {
-    expect(heads(list())).toEqual(['乙', '丙', '乙']);
+    expect(heads(list())).toEqual(['', '', '']);
   });
 
-  it('shows her head picture on her lines and the name’s first character on another speaker’s', () => {
-    expect(heads(list('/head/si.png'))).toEqual(['/head/si.png', '丙', '/head/si.png']);
+  it('shows her head picture on her lines and a grey square on another speaker’s', () => {
+    expect(heads(list('/head/si.png'))).toEqual(['/head/si.png', '', '/head/si.png']);
   });
 
   it('draws every line as the shared bubble: hers and side answers hers, the user\'s his own', () => {

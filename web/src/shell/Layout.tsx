@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
+import { DecoLayer } from '../ui/game';
 import { CmdPalette } from './CmdPalette';
-import { CommandBar } from './CommandBar';
+import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { HeaderSlotContext } from './headerSlot';
@@ -117,7 +118,7 @@ export function Layout() {
   }, []);
 
   useLandingFocus(guide ? null : focus, `${pathname}?${searchStr}`, still);
-  useSystemTheme(theme);
+  const themeNow = useSystemTheme(theme);
   // Reduce Motion and Reduce Transparency come from the tokens' media queries.
 
   useEffect(() => {
@@ -190,16 +191,17 @@ export function Layout() {
     };
   }, [guide]);
 
-  if (guide) return <><main className={styles.guide} data-route-id="onboarding"><Outlet /></main><ToastHost /></>;
+  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face.
+  const deco = home ? null : <DecoLayer tone={!fullWindow && (themeNow === 'light' || route?.id === 'character') ? 'paper' : 'dark'} />;
+
+  if (guide) return <><main className={styles.guide} data-route-id="onboarding"><Outlet /></main>{deco}<ToastHost /></>;
 
   return (
     <HeaderSlotContext.Provider value={slot}>
       <div className={styles.window} data-bare={bare || undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
-        {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
-        {!bare && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
-          <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>
+          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={(!bare && topLook(route?.id) === 'stage') || undefined}>
             <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
@@ -210,6 +212,8 @@ export function Layout() {
           </main>
           {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
+        {deco}
+        {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       <GuideLayer page={route?.id} still={still} demo={demo} />
       {help && (

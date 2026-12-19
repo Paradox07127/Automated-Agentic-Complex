@@ -15,7 +15,6 @@ import { MemoryPage } from '../../src/pages/memory/Page';
 import { Plate } from '../../src/pages/memory/Index';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { NOW } from '../../src/mock/fixtures';
-import { TODAY } from '../../src/mock/fixtures/clock';
 import { dayKey } from '../../src/domain';
 import { ToastHost } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
@@ -79,18 +78,22 @@ function mount(at = '?still=1') {
 const rows = () => [...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact'));
 const row = (key: string) => document.querySelector(`[data-fact="${v31Id(key)}"] [role="button"]`) as HTMLElement;
 const sent = (method: string, prefix: string) => calls.filter(([m, p]) => m === method && p.startsWith(prefix));
-const cell = (label: string) => screen.getByRole('button', { name: label === '全部' ? /^全部(?!确认)/ : new RegExp(`^${label}`) });
+/** A category cell of the left column (an inbox row's name can start with a category word too). */
+const cell = (label: string) =>
+  screen.getAllByRole('button', { name: label === '全部' ? /^全部(?!确认)/ : new RegExp(`^${label}`) }).find((b) => b.getAttribute('data-stub') === 'IndexCell') as HTMLElement;
 /** 待确认's inbox rows, in order. */
 const asks = () => [...document.querySelectorAll('[data-ask]')].map((r) => r.getAttribute('data-ask'));
 const ask = (key: string) => document.querySelector(`[data-ask="${v31Id(key)}"]`) as HTMLElement;
-/** The row's own button (it selects the row), told apart from its 确认并记住 key. */
-const askRow = (key: string) => within(ask(key)).getAllByRole('button').find((b) => b.hasAttribute('aria-pressed')) as HTMLElement;
+/** The row's own button: it selects the row. */
+const askRow = (key: string) => within(ask(key)).getByRole('button');
 /** The detail beside the inbox, for the selected row. */
 const askDetail = (text: string) => screen.findByRole('complementary', { name: `待确认记忆：${text}` });
-/** The foot bar under the inbox: the keys for the selected row and for all of them. */
+/** The keys at the page's foot: 全部确认 for all the rows, 不用记 and 确认并记住 for the selected one. */
 const voteBar = () => screen.getByRole('group', { name: '待确认操作' });
-/** The ⓘ beside 记录 that says when the memories were last sorted. */
-const lastRunTip = () => screen.queryAllByRole('tooltip', { hidden: true }).find((el) => /^上次整理|^尚未整理/.test(el.textContent ?? ''));
+/** 自动记录's 开 / 关 switch in the top bar. */
+const recSwitch = () => screen.getByRole('radiogroup', { name: '自动记录' });
+/** When the memories were last sorted: the hover text of 自动记录's switch. */
+const lastRunTip = () => document.querySelector('[role="radiogroup"][aria-label="自动记录"]')?.closest('[title]')?.getAttribute('title') ?? undefined;
 /** 待确认 opens by default while it has asks; waits for its rows. */
 const openAsks = async () => await waitFor(() => expect(asks()).toHaveLength(3), { timeout: 3000 });
 /** Leaves 待确认 for 全部 once the list has loaded. */
@@ -101,36 +104,35 @@ const openAll = async () => {
 };
 
 describe('memory › 档案', () => {
-  it('opens on 待确认 as an inbox: a row per candidate, the first one open beside the list, and 全部确认 the one yellow key', async () => {
+  it('opens on 待确认 as the mailbox: a row per candidate, the first one open beside the list, 确认并记住 the one yellow key', async () => {
     mount();
     await openAsks();
-    expect(cell('待处理').getAttribute('aria-pressed')).toBe('true');
+    expect(cell('等你确认').getAttribute('aria-pressed')).toBe('true');
     // The plate holds only the name; the birthday and the place stay in the 档案 rows.
     const plate = screen.getByRole('button', { name: '档案：小林' });
     expect(plate.textContent).toContain('小林');
     expect(plate.textContent).not.toContain('3月2日');
     expect(plate.textContent).not.toContain('上海');
-    for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
+    for (const [label, n] of [['等你确认', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
     expect(asks()).toEqual(['c1', 'c2', 'c3'].map(v31Id));
     expect(rows()).toEqual([]);
-    // A row: its category, the sentence, where and when it came from; the first row is selected.
-    expect(askRow('c1').textContent).toMatch(/周报按项目分组，不按日期.*约定.*推断.*今天 14:22/);
+    // A row: its short kind, the sentence, where and when it came from; the first row is selected. Nothing else to press on it.
+    expect(askRow('c1').textContent).toBe('约定周报按项目分组，不按日期从今天 14:22 的对话里推断');
     expect(askRow('c1').getAttribute('aria-pressed')).toBe('true');
     expect(askRow('c2').getAttribute('aria-pressed')).toBe('false');
-    for (const k of ['c1', 'c2', 'c3']) expect(within(ask(k)).getByRole('button', { name: '确认并记住' }).getAttribute('data-variant')).toBeNull();
-    // The selected row's detail: the sentence to edit and where she read it.
+    await waitFor(() => expect(askRow('c3').textContent).toBe('线索构建习惯用 swift build -c release从今天 11:00–11:45 的观察里看到'));
+    // The selected row's mail: the sentence, what confirming it does, where it was read, the sentence to edit.
     const detail = await askDetail('周报按项目分组，不按日期');
+    expect(detail.querySelector('header')?.textContent).toBe('周报按项目分组，不按日期约定今天 14:22');
+    expect(detail.textContent).toContain('角色打算记住这一条。确认后，角色以后会照这条约定做。');
     expect((within(detail).getByRole('textbox', { name: '修改内容' }) as HTMLTextAreaElement).value).toBe('周报按项目分组，不按日期');
-    await waitFor(() => expect(detail.textContent).toContain('「按项目分组，不要按日期。」'));
-    expect(within(detail).getByRole('button', { name: /查看对话原文/ })).toBeTruthy();
-    // Three keys under the inbox, not three per row; 全部确认 is the page's only primary key.
-    // The page's own 整理记录 › and 管理 follow them.
-    expect(within(voteBar()).getAllByRole('button').map((b) => b.textContent?.trim()).slice(0, 3)).toEqual(['不记录', '修改后记住', '全部确认']);
-    expect([...document.querySelectorAll('[data-variant="primary"]')].map((b) => b.textContent?.trim())).toEqual(['全部确认']);
-    // The head names the group and the explanation is behind its ⓘ.
-    const inbox = screen.getByRole('region', { name: '待处理' });
-    expect(within(inbox).getByRole('heading', { name: '待处理' })).toBeTruthy();
-    expect(within(inbox).getByRole('tooltip', { hidden: true }).textContent).toContain('在 3 个不同日期均稳定观察到后将自动转入正式记忆');
+    await waitFor(() => expect(detail.textContent).toContain('角色是从这里知道的你在对话里说：「按项目分组，不要按日期。」'));
+    // Three keys at the foot, not three per row; 确认并记住 is the page's only primary key; 2 of the 3 were first seen today.
+    expect(within(voteBar()).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['全部确认', '不记录', '确认并记住']);
+    expect([...document.querySelectorAll('[data-variant="primary"]')].map((b) => b.textContent?.trim())).toEqual(['确认并记住']);
+    expect(voteBar().textContent).toContain('3 条里有 2 条是新的');
+    // The top bar's path names where the page is.
+    expect(screen.getByRole('region', { name: '等你确认' })).toBeTruthy();
   });
 
   it('a candidate recorded today carries the NEW badge; one from an earlier day does not', async () => {
@@ -145,7 +147,7 @@ describe('memory › 档案', () => {
     }) as typeof bridge.agentd.request);
     mount();
     await openAsks();
-    const badge = (k: string) => ask(k).querySelector('[data-badge="new"]');
+    const badge = (k: string) => ask(k).querySelector('[data-new]');
     expect(badge('c1')).not.toBeNull();
     expect(badge('c2')).not.toBeNull();
     expect(badge('c3')).toBeNull();
@@ -168,44 +170,35 @@ describe('memory › 档案', () => {
     await waitFor(() => expect(sent('POST', '/memory/facts')).toEqual([['POST', '/memory/facts', expect.objectContaining({ text: '周五下午不安排会议', kind: 'agreement' })]]));
   });
 
-  it('a row opens its detail; an observed one names what she saw', async () => {
+  it('a row opens its mail; an observed one names what the character saw', async () => {
     mount();
     await openAsks();
     fireEvent.click(askRow('c2'));
     expect(askRow('c2').getAttribute('aria-pressed')).toBe('true');
     const seen = await askDetail('写代码时减少主动发言');
-    await waitFor(() => expect(seen.textContent).toMatch(/观察摘要：/));
-    fireEvent.click(within(seen).getByRole('button', { name: /在简报中查看此段/ }));
-    expect(window.location.hash).toMatch(/^#\/overview\?/);
-    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
-    expect(hash.get('tab')).toBe('tm');
-    expect(hash.get('date')).toBe(TODAY);
+    await waitFor(() => expect(seen.textContent).toMatch(/角色在今天 11:00–11:45「.+」时看到的。/));
   });
 
-  it('a row\'s 确认并记住 confirms that row with its version, without opening it', async () => {
+  it('确认并记住 confirms the selected row with its version', async () => {
     mount();
     await openAsks();
-    fireEvent.click(within(ask('c2')).getByRole('button', { name: '确认并记住' }));
+    fireEvent.click(askRow('c2'));
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '确认并记住' }));
     await waitFor(() => expect(sent('POST', '/memory/facts/')).toEqual([['POST', `/memory/facts/${v31Id('c2')}/confirm`, { expected_version: 1 }]]));
     expect(await screen.findByText('已记住：写代码时减少主动发言')).toBeTruthy();
-    expect(askRow('c1').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('修改后记住 waits for an edit in the detail, then patches the selected row\'s text', async () => {
+  it('确认并记住 after an edit in the mail patches the selected row\'s text instead of confirming it', async () => {
     mount();
     await openAsks();
     fireEvent.click(askRow('c3'));
     const detail = await askDetail('构建习惯用 swift build -c release');
-    const fix = within(voteBar()).getByRole('button', { name: '修改后记住' });
-    expect(fix.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(fix);
-    expect(sent('PATCH', '/memory/facts/')).toEqual([]);
     fireEvent.change(within(detail).getByRole('textbox', { name: '修改内容' }), { target: { value: '发布构建用 swift build -c release' } });
-    expect(fix.getAttribute('aria-disabled')).toBeNull();
-    fireEvent.click(fix);
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '确认并记住' }));
     // c3 shares its observation with other facts; correcting it keeps them, so nothing asks and no cascade is read or sent.
     await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('c3')}`, { expected_version: 1, text: '发布构建用 swift build -c release' }]]));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent('POST', '/memory/facts/')).toEqual([]);
     expect(sent('GET', `/memory/facts/${v31Id('c3')}/cascade`)).toEqual([]);
   });
 
@@ -226,7 +219,7 @@ describe('memory › 档案', () => {
     fireEvent.click(undo);
     act(() => void vi.advanceTimersByTime(UNDO_MS));
     expect(sent('POST', `/memory/facts/${v31Id('c1')}`)).toEqual([]);
-    expect(within(ask('c1')).getByRole('button', { name: '确认并记住' })).toBeTruthy();
+    expect((askRow('c1') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('全部确认 confirms each row on its own; key 1 confirms the selected row', async () => {
@@ -245,10 +238,10 @@ describe('memory › 档案', () => {
     expect(await askDetail('写代码时减少主动发言')).toBeTruthy();
   });
 
-  it('disconnected with candidates cached: the inbox foot bar is off and key 1 sends nothing', async () => {
+  it('disconnected with candidates cached: the foot keys are off and key 1 sends nothing', async () => {
     mount('?still=1&demo=disconnected');
     await openAsks();
-    for (const name of ['不记录', '全部确认']) expect(within(voteBar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+    for (const name of ['不记录', '全部确认', '确认并记住']) expect(within(voteBar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(within(voteBar()).getByRole('button', { name: '全部确认' }));
     fireEvent.keyDown(window, { key: '1' });
     await act(async () => {});
@@ -258,6 +251,7 @@ describe('memory › 档案', () => {
   it('清空记忆 asks on the alarm strip and lists what goes, by category', async () => {
     mount();
     await openAsks();
+    await openAll();
     fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
     const ask = await screen.findByRole('alertdialog', { name: '清空全部记忆？' });
@@ -397,29 +391,39 @@ describe('memory › 档案', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '记忆详情' })).toBeNull());
   });
 
-  it('记录 is one switch: off sends PUT /memory/paused once, on again resumes; 上次整理 sits behind its ⓘ', async () => {
+  it('自动记录 is one 开 / 关 switch: 关 sends PUT /memory/paused once, 开 resumes; 上次整理 is its hover text', async () => {
     mount();
     await openAsks();
-    const sw = screen.getByRole('switch', { name: '记录' });
-    expect(sw.getAttribute('aria-checked')).toBe('true');
+    const on = () => within(recSwitch()).getByRole('radio', { name: '开' });
+    const off = () => within(recSwitch()).getByRole('radio', { name: '关' });
+    expect(on().getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('button', { name: /暂停记录|恢复记录/ })).toBeNull();
-    await waitFor(() => expect(lastRunTip()?.textContent).toMatch(/^上次整理 \d{2}:\d{2}$/));
+    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d{2}:\d{2}$/));
     // A second press before agentd answers sends nothing more.
-    fireEvent.click(sw);
-    fireEvent.click(sw);
-    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('false'));
+    fireEvent.click(off());
+    fireEvent.click(off());
+    await waitFor(() => expect(off().getAttribute('aria-checked')).toBe('true'));
     expect(sent('PUT', '/memory/paused')).toEqual([['PUT', '/memory/paused', { paused: true }]]);
-    fireEvent.click(sw);
-    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(on());
+    await waitFor(() => expect(on().getAttribute('aria-checked')).toBe('true'));
     expect(sent('PUT', '/memory/paused').at(-1)).toEqual(['PUT', '/memory/paused', { paused: false }]);
   });
 
-  it('disconnected: 记录 stays in place, off-limits, and says why', async () => {
+  it('disconnected: 自动记录 stays in place, off-limits, and says why', async () => {
     mount('?still=1&demo=disconnected');
-    const sw = await screen.findByRole('switch', { name: '记录' }, { timeout: 3000 });
-    expect(sw.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(sw);
+    await waitFor(() => expect(recSwitch()).toBeTruthy(), { timeout: 3000 });
+    expect(recSwitch().closest('[title]')?.getAttribute('title')).toBe('后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。');
+    fireEvent.click(within(recSwitch()).getByRole('radio', { name: '关' }));
     expect(sent('PUT', '/memory/paused')).toEqual([]);
+  });
+
+  it('a search in the top bar leaves 待确认 for the matching memories under 全部', async () => {
+    mount();
+    await openAsks();
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索记忆' }), { target: { value: '周报' } });
+    await waitFor(() => expect(rows().sort()).toEqual(['g1', 'x3'].map(v31Id).sort()));
+    expect(cell('全部').getAttribute('aria-pressed')).toBe('true');
+    expect(asks()).toEqual([]);
   });
 
   it('a /feed memory event re-reads the facts', async () => {
@@ -468,7 +472,7 @@ describe('memory › demos', () => {
     mount('?still=1&demo=sparse');
     await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 3000 });
     expect(cell('全部').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.queryByRole('button', { name: /^待处理/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^等你确认/ })).toBeNull();
     expect(asks()).toEqual([]);
   });
 
@@ -501,10 +505,10 @@ describe('memory › demos', () => {
     expect(rows()).toEqual([]);
   });
 
-  it('paused: the 记录 switch is off', async () => {
+  it('paused: the 自动记录 switch is off', async () => {
     mount('?still=1&demo=paused');
     await openAsks();
-    expect(screen.getByRole('switch', { name: '记录' }).getAttribute('aria-checked')).toBe('false');
+    expect(within(recSwitch()).getByRole('radio', { name: '关' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('usage_cap: 因用量上限暂停 stands in for 上次整理 and points to 设置 › AI 引擎 › 用量上限', async () => {
@@ -536,7 +540,7 @@ describe('memory › demos', () => {
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
-  it('no usage_cap: the ⓘ says 上次整理 and nothing says 因用量上限暂停', async () => {
+  it('no usage_cap: 自动记录 says 上次整理 on hover and nothing says 因用量上限暂停', async () => {
     mount();
     await waitFor(() => expect(lastRunTip()).toBeTruthy());
     expect(document.body.textContent).not.toContain('因用量上限暂停');

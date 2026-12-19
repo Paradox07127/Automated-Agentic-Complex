@@ -1,0 +1,29 @@
+/* Key hint (.a-hint): the key cap, then what it does in 12 px at 60 % white (55 % black on a light page); no plate. */
+.hint {
+  all: unset;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:global([data-theme='light']) .hint {
+  color: var(--ef-k-b60);
+}
+
+.hint:hover {
+  color: var(--ef-hud-ink);
+}
+
+:global([data-theme='light']) .hint:hover {
+  color: var(--ef-text-1);
+}
+
+.hint:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}

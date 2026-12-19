@@ -1,0 +1,23 @@
+/* 16 px capsule with a shadow straight down: grey with light ink; lit yellow, bold, ink; lock orange with white. */
+.tag {
+  display: inline-block;
+  height: 16px;
+  padding: 0 var(--ef-sp-7);
+  border-radius: var(--ef-r-8);
+  background: var(--ef-rule);
+  box-shadow: 0 1px 2px var(--ef-k-b45);
+  color: var(--ef-kit-val-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 16px var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.tag[data-state='lit'] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font-weight: var(--ef-fw-bold);
+}
+
+.tag[data-state='lock'] {
+  background: var(--ef-kit-tag-orange);
+  color: var(--ef-kit-tag-ink-light);
+}

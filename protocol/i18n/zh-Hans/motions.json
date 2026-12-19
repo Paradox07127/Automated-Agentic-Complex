@@ -11,7 +11,9 @@
     "noChain": "角色包中不存在该动作链",
     "noClip": "角色包中不存在该动作片段",
     "required": "基础动作，不可关闭",
-    "note": "备注"
+    "note": "备注",
+    "sec": "{{n}} 秒",
+    "min": "{{n}} 分钟"
   },
   "settings": {
     "saveFailed": {
@@ -90,7 +92,7 @@
       "lie": "卧姿时",
       "boss": "Boss 姿态时"
     },
-    "after": "{{range}} 后",
+    "after": "{{range}}后",
     "every": "每 {{range}}"
   },
   "pool": {
@@ -118,7 +120,7 @@
       "wait": "等待",
       "react": "回应",
       "welcome_back": "欢迎回来",
-      "seat": "坐下"
+      "seat": "坐窗"
     },
     "event": {
       "character": {
@@ -279,7 +281,7 @@
       "rest": "休息",
       "unwired": "未接入动作图的片段"
     },
-    "more_other": "还有 {{count}} 项，可输入名称搜索",
+    "more_other": "还有 {{count}} 段，输入名字搜",
     "inspector": "检视",
     "trigger": "触发",
     "triggerLabel": "触发：{{name}}",
@@ -303,7 +305,7 @@
       "imported": "导入",
       "generated": "生成"
     },
-    "segOf": "第 {{n}} 段 │ 共 {{count}} 段 │ {{name}}",
+    "segOf": "第 {{n}} 段 · 共 {{count}} 段 · {{name}}",
     "segLabel": "{{name}}，{{role}}，{{length}}",
     "clip": "片段",
     "length": "长度",
@@ -330,9 +332,13 @@
     "via": "经过",
     "resident": "常驻",
     "gapLabel": "缺过渡，{{pose}}",
-    "gapDrop": "拖入过渡片段",
+    "gapDrop": {
+      "up": "拖一段起身过来",
+      "down": "拖一段坐下过来",
+      "other": "拖一段过渡过来"
+    },
     "backTo": "回到 {{name}}",
-    "hardSlot": "{{gap}} │ 存在跳切",
+    "hardSlot": "{{gap}} · 会硬切",
     "segs_other": "{{count}} 段",
     "legend": {
       "joined": "平滑衔接",
@@ -366,6 +372,93 @@
       "via": "过渡片段",
       "noVia": "无需过渡",
       "noViaHard": "无过渡片段（将直接跳切）"
+    },
+    "tierName": "空闲 · 第 {{n}} 档",
+    "tierWhen": "空闲 · {{when}}",
+    "restAs": {
+      "stand": "站着待机",
+      "sit": "坐着待机",
+      "floor": "坐地上待机"
+    },
+    "cut": {
+      "whole": "整段播完",
+      "loop": "一圈结束时可以走"
+    },
+    "frame_other": "动作链 · {{count}} 段",
+    "frameTimed_other": "动作链 · {{count}} 段 · 约 {{time}}",
+    "chainItem_other": "{{name}} · {{count}} 段",
+    "libLength": "{{n}}s",
+    "moreTrig_other": "还有 {{count}} 个",
+    "tl": {
+      "stage": "舞台预览",
+      "stageTag": "{{name}} · {{role}}",
+      "play": "播放",
+      "stop": "停下",
+      "loop": "循环播放",
+      "of": " / {{total}}",
+      "hold": "{{role}} · 保持 {{time}}",
+      "holdMid": "{{range}} 秒里取中间",
+      "clips": "片段",
+      "joints": "衔接",
+      "cut": "打断",
+      "note": "选中哪条链，时间轴就放哪条：从{{from}}进「{{name}}」，{{segs}}段播完回{{back}}。斜三角是混合，白竖线是可以离开的点。",
+      "speed": "预览按原速播放",
+      "count": {
+        "1": "一",
+        "2": "二",
+        "3": "三",
+        "4": "四",
+        "5": "五",
+        "6": "六",
+        "7": "七",
+        "8": "八",
+        "9": "九"
+      }
+    },
+    "band": {
+      "0": "未测",
+      "1": "顺",
+      "2": "可",
+      "3": "勉强",
+      "4": "会硬切"
+    },
+    "fromRole": "从「{{role}}」进来",
+    "fromBase": "从{{name}}进来",
+    "toRole": "接「{{role}}」",
+    "toBase": "回到{{name}}",
+    "cantRemove": "没有能改的触发在抽这条链，或者拿掉后那个触发就空了",
+    "gameFixed": "游戏自带，不能改",
+    "ownTunable": "你的片段，可以调",
+    "speed": "速度",
+    "arrange": "编排",
+    "arrangeOnly": "只改角色停多久",
+    "unitSec": "秒",
+    "unitLoop": "圈",
+    "by": "按",
+    "bySec": "秒数",
+    "byLoop": "圈数",
+    "drawnBy": "谁会触发这条链",
+    "gameNote": "游戏片段保留游戏自己的长度、速度和混合。这里只能改循环停多久、这条链被抽中的权重。",
+    "ownNote": "混合只在两边姿势本来就接得上时起作用；接不上的地方照样要补过渡，不会用混合糊过去。",
+    "previewOne": "单独预览",
+    "removeChain": "从图里拿掉",
+    "stanceShort": {
+      "stand": "站",
+      "sit": "坐",
+      "floor": "地",
+      "lie": "躺"
+    },
+    "startsAs": {
+      "stand": "站着开始",
+      "sit": "坐着开始",
+      "floor": "坐地上开始"
+    },
+    "when": {
+      "title": "什么时候",
+      "first": "第一次",
+      "then": "之后",
+      "noRepeat": "不重复",
+      "last_other": "最近 {{count}} 条"
     }
   }
 }

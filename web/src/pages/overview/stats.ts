@@ -46,6 +46,14 @@ export function hm(min: number): string {
   return h ? i18next.t('overview:stats.hm', { h, m: String(m).padStart(2, '0') }) : i18next.t('overview:stats.m', { m });
 }
 
+/** Minutes in words: `1 小时 32 分`, `1 小时`, `44 分钟`. */
+export function dur(min: number): string {
+  const total = Math.round(min);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return i18next.t(h ? (m ? 'overview:stats.dur.hm' : 'overview:stats.dur.h') : 'overview:stats.dur.m', { h, m });
+}
+
 /** Seconds as `6m 10s`, `24s` under a minute, `44m` from an hour up (as hm). */
 export function ms(sec: number): string {
   if (sec >= 3600) return hm(sec / 60);
@@ -60,29 +68,48 @@ export function md(date: string): string {
   return `${m}.${String(d).padStart(2, '0')}`;
 }
 
-/** Each hour's bar split by category: `keys` names the coloured parts (`other` merges the rest), each row holds one
- *  value per key and then what the categories leave of the hour's total, so the parts add up to `total[h]`. */
+/** The four parts of an hour's bar: 工作, 沟通, 娱乐, 其他. */
+export type CatGroup = 'work' | 'comm' | 'fun' | 'other';
+export const CAT_GROUPS: CatGroup[] = ['work', 'comm', 'fun', 'other'];
+
+/** agentd's app categories (character/behavior.py) by part; any other category is 其他. */
+const GROUP_OF: Record<string, CatGroup> = {
+  coding: 'work',
+  terminal: 'work',
+  writing: 'work',
+  canvas: 'work',
+  reading: 'work',
+  remote_desktop: 'work',
+  chat: 'comm',
+  meeting: 'comm',
+  browsing: 'fun',
+  video: 'fun',
+  media: 'fun',
+  game: 'fun',
+};
+
+export const groupOf = (category: string): CatGroup => GROUP_OF[category] ?? 'other';
+
+/** Each hour's bar split into the four parts, one row an hour in CAT_GROUPS order; the minutes no category claims go to
+ *  其他, so the parts add up to `total[h]`. */
 export interface HourStack {
-  keys: string[];
   rows: number[][];
 }
 
-/** Up to 4 categories keep their own colour; past 4, the first 3 do and the rest is 其他. null without hourly data. */
+/** null without hourly category data. */
 export function hourStack(categories: readonly BriefCategory[], total: readonly number[]): HourStack | null {
   const cats = categories.filter((c) => Array.isArray(c.hours) && c.hours.length === 24);
   if (cats.length === 0) return null;
-  const own = cats.length > 4 ? cats.slice(0, 3) : cats;
-  const rest = cats.slice(own.length);
-  const keys = [...own.map((c) => c.key), ...(rest.length ? ['other'] : [])];
   const rows = Array.from({ length: 24 }, (_, h) => {
-    const parts = [...own.map((c) => c.hours[h] ?? 0), ...(rest.length ? [sum(rest.map((c) => c.hours[h] ?? 0))] : [])];
+    const parts = CAT_GROUPS.map((g) => sum(cats.filter((c) => groupOf(c.key) === g).map((c) => c.hours[h] ?? 0)));
     const all = total[h] ?? 0;
     const got = sum(parts);
-    // Categories never draw past the hour's total: over it, they shrink to fit; under it, the rest stays plain.
-    const fit = got > all ? parts.map((v) => (got ? (v * all) / got : 0)) : parts;
-    return [...fit, Math.max(0, all - sum(fit))];
+    // Categories never draw past the hour's total: over it, they shrink to fit; under it, the rest is 其他.
+    if (got > all) return parts.map((v) => (got ? (v * all) / got : 0));
+    parts[3]! += all - got;
+    return parts;
   });
-  return { keys, rows };
+  return { rows };
 }
 
 /** Her stance with the most minutes in each hour; null for an hour with none. */

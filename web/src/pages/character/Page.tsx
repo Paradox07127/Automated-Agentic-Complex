@@ -8,13 +8,14 @@ import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, Empty, ErrBar, Icon, Spinner, Switch } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { shellFailure } from './labels';
 import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
+import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
@@ -82,7 +83,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
       <ul className={styles.chips} aria-label={t('page.chosen')}>
         {chosen.map((c) => (
           <li key={c.id}>
-            <CharacterArt src={c.head} kind="head" w={22} h={22} fallback={<Icon name="user" size={12} />} />
+            <CharacterArt src={c.head} kind="head" w={22} h={22} />
             <b>{c.name}</b>
             <span>{c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
           </li>
@@ -92,8 +93,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
         <div className={styles.forget} data-batch="">
           <span aria-hidden="true">{label}</span>
           <GameSeg
-            variant="setting"
-            size="compact"
+            size="sm"
             label={label}
             value={forget ? 'forget' : 'keep'}
             options={[{ value: 'forget', label: t('common:actions.delete') }, { value: 'keep', label: t('page.keep') }]}
@@ -126,6 +126,7 @@ export function CharacterPage() {
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
+  const view = params.get('view');
   const pane = params.get('pane');
   // MMD is a pane of 角色 with its own stage and panel; the heads row's switch is the page's.
   const mmd = pane === 'mmd';
@@ -424,7 +425,7 @@ export function CharacterPage() {
           onExportPackage={exportPackage}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
-          {...(pane === 'motion' && params.get('view') === 'generate' ? { motionView: 'generate' as const } : {})}
+          {...(pane === 'motion' && (view === 'generate' || view === 'switches') ? { motionView: view } : {})}
           // agentd's state of the character before a switch is not hers.
           charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
           {...(demo === 'ok' ? { seed: OK_SEED } : {})}
@@ -435,6 +436,10 @@ export function CharacterPage() {
       </div>
     );
 
+  // The top reads 她 / the panel; a panel goes up to 总览, and 总览 to 主页.
+  const panel = pane === 'chain' ? null : mmd ? t('common:nav.dance') : pane === 'manage' ? t('manage.all') : pane === 'look' ? t('common:nav.appearance')
+    : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' || pane === 'import' ? t('common:nav.motions') : t('common:nav.overview');
+  const inner = mmd || (isPane(pane) && pane !== 'overview');
   // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
   const stage = mmd || (isPane(pane) && pane !== 'overview') ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
@@ -445,6 +450,8 @@ export function CharacterPage() {
       {fb.node}
       {packages.node}
       <PageHeaderSlot
+        {...(name && panel ? { title: [name, panel] } : {})}
+        {...(inner ? { up: { label: t('common:nav.overview'), go: () => navigate({ page: 'character' }) } } : {})}
         right={
           loading && (
             <span className={styles.loading} role="status">

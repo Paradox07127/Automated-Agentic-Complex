@@ -211,7 +211,7 @@ describe('角色页 · 总览', () => {
     const steps: Array<[string, Record<string, string>]> = [
       ['外观', { pane: 'look' }],
       ['动作', { pane: 'motion' }],
-      ['声线', { pane: 'voice' }],
+      ['语音', { pane: 'voice' }],
       ['设定', { pane: 'persona' }],
       ['总览', {}],
     ];

@@ -1,0 +1,77 @@
+/* Library row: a faint plate, a 3 px source strip on the left, the name taking the room, poses and length at the end. */
+.row {
+  --k: var(--ef-g-state-closed);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  width: 100%;
+  height: 27px;
+  margin: 0 0 var(--ef-sp-2);
+  padding: 0 var(--ef-sp-7) 0 var(--ef-sp-10);
+  border: 0;
+  background: var(--ef-overlay-hover);
+  color: var(--ef-kit-wrow-on-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row[draggable='true'] {
+  cursor: grab;
+}
+
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--k);
+}
+
+.row:hover {
+  background: var(--ef-slab);
+}
+
+.row:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: calc(var(--ef-lw-focus) * -1);
+}
+
+.row[data-kind='base'],
+.row[data-kind='trig'] {
+  --k: var(--ef-kit-pill-ink);
+}
+
+.row[data-kind='own'] {
+  --k: var(--ef-tri-magenta);
+}
+
+.row > svg {
+  flex: none;
+  color: color-mix(in srgb, var(--ef-kit-pill-ink) 72%, transparent);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  flex: none;
+  padding: 0 var(--ef-sp-4);
+  background: var(--ef-tri-magenta);
+  color: var(--ef-on-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1.2 var(--ef-font-num);
+  white-space: nowrap;
+}
+
+.len {
+  flex: none;
+  color: color-mix(in srgb, var(--ef-kit-pill-ink) 48%, transparent);
+  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  white-space: nowrap;
+}

@@ -24,13 +24,15 @@ export interface SelectProps {
   open?: boolean;
   /** 禁用 */
   disabled?: boolean;
-  /** 宽度 px，默认填满控件列 */
+  /** 宽度 px，默认填满控件列；dark 款默认按字宽 */
   width?: number;
+  /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
+  look?: 'light' | 'dark';
   /** 选择 */
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, open: forced, disabled, width, onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', onChange }: SelectProps) {
   const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
@@ -122,7 +124,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   };
 
   return (
-    <div ref={root} className={styles.drop} data-stub="Select" data-open={open || undefined} data-up={up || undefined} style={width ? { width } : undefined}>
+    <div ref={root} className={styles.drop} data-stub="Select" data-look={look} data-open={open || undefined} data-up={up || undefined} style={width ? { width } : undefined}>
       <button
         ref={trigger}
         type="button"

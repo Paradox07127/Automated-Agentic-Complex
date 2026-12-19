@@ -10,6 +10,7 @@ import { clock } from '../../src/pages/overview/load';
 import { OverviewPage } from '../../src/pages/overview/Page';
 import type { BriefDay, BriefRange } from '../../src/pages/overview/briefDay';
 import { DayView } from '../../src/pages/overview/DayView';
+import { dayEvents, type DayEvent } from '../../src/pages/overview/events';
 import { hm, hourStack, rangeOf, shift, stanceBand } from '../../src/pages/overview/stats';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -82,7 +83,8 @@ describe('每日简报 · 日', () => {
     expect(bars).toHaveLength(24);
     const total = bars.reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThan(0);
-    expect(block('桌面陪伴时长').textContent).toContain(`前台使用 ${hm(total)}`);
+    // The wide block writes the time with its units small and no space: 前台使用 4h40m.
+    expect(block('桌面陪伴时长').textContent).toContain(`前台使用 ${hm(total).replace(' ', '')}`);
   });
 
   it('with 屏幕感知 off draws no hour bars and no apps, and says why', async () => {
@@ -305,15 +307,15 @@ const z = () => Array.from({ length: 24 }, () => 0);
 const at = (h: number, v: number) => z().map((x, i) => (i === h ? v : x));
 
 describe('每日简报 · 每小时柱按类别分段，下面是角色状态带', () => {
-  it('splits each hour into its categories and the plain rest, the parts adding up to the hour', () => {
+  it('splits each hour into 工作, 沟通, 娱乐 and 其他, the minutes no category claims going to 其他', () => {
     const total = at(9, 50);
     const cats = ['coding', 'chat', 'media', 'browsing', 'files'].map((key, i) => ({ key, minutes: 0, hours: at(9, 10 - i) }));
     const st = hourStack(cats, total)!;
-    expect(st.keys).toEqual(['coding', 'chat', 'media', 'other']);
-    expect(st.rows[9]).toEqual([10, 9, 8, 13, 10]);
+    // coding 10 → 工作; chat 9 → 沟通; media 8 + browsing 7 → 娱乐; files 6 and the 10 left → 其他.
+    expect(st.rows[9]).toEqual([10, 9, 15, 16]);
     for (let h = 0; h < 24; h += 1) expect(st.rows[h]!.reduce((a, b) => a + b, 0)).toBeCloseTo(total[h]!);
     // Categories over the hour's total shrink to it.
-    expect(hourStack([{ key: 'coding', minutes: 0, hours: at(9, 80) }], total)!.rows[9]).toEqual([50, 0]);
+    expect(hourStack([{ key: 'coding', minutes: 0, hours: at(9, 80) }], total)!.rows[9]).toEqual([50, 0, 0, 0]);
   });
 
   it('colours each band cell by the stance with the most minutes that hour, and leaves empty hours blank', () => {
@@ -336,7 +338,7 @@ describe('每日简报 · 每小时柱按类别分段，下面是角色状态带
     const { container } = draw(day);
     const hours = day.items.fg.hours!;
     for (let h = 0; h < 24; h += 1) {
-      const parts = [...container.querySelectorAll(`svg rect[data-seg][x="${h * 10 + 1}"]`)].map((r) => Number(r.getAttribute('height')));
+      const parts = [...container.querySelectorAll(`svg rect[data-cat][x="${h * 10 + 0.6}"]`)].map((r) => Number(r.getAttribute('height')));
       expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(Math.min(60, hours[h]!));
     }
     const band = screen.getByRole('img', { name: '角色每小时姿态分布' });
@@ -348,8 +350,60 @@ describe('每日简报 · 每小时柱按类别分段，下面是角色状态带
     const day = await read();
     const bare: BriefDay = { ...day, focus: { ...day.focus, categories: day.focus.categories.map(({ key, minutes }) => ({ key, minutes }) as never) }, her: { ...day.her, state_hours: null } };
     const { container } = draw(bare);
-    expect(container.querySelectorAll('rect[data-seg]')).toHaveLength(0);
+    expect(container.querySelectorAll('rect[data-cat]')).toHaveLength(0);
     expect(container.querySelectorAll('svg rect').length).toBeGreaterThan(0);
     expect(screen.queryByRole('img', { name: '角色每小时姿态分布' })).toBeNull();
+  });
+});
+
+describe('每日简报 · 这一天发生的事和事件标记', () => {
+  const read = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${dayKey(clock())}`)).body!;
+  const s = (h: number, day: BriefDay) => new Date(`${day.date}T00:00:00`).getTime() / 1000 + h * 3600;
+
+  it('lists her window seats, the new memories, a pause and time away, but not a meeting', async () => {
+    const base = await read();
+    const day: BriefDay = {
+      ...base,
+      errors: [],
+      her: { ...base.her, lines: [], seats: [{ start: s(13.5, base), end: s(14.25, base) }] },
+      focus: { ...base.focus, quiet: [{ kind: 'meeting', start: s(10, base), end: s(10.5, base) }, { kind: 'pause', start: s(11, base), end: s(12, base) }], away: [[s(18, base), s(19.5, base)]] },
+      memories: [{ at: s(9, base), text: '周末想去看展', pending: true }],
+      reminders: [],
+    };
+    const rows = dayEvents({ day, done: [], pending: [], convs: [], dev: false }).map((e) => [e.kind, e.who, e.title, e.note]);
+    expect(rows).toEqual([
+      ['mem', '新记住', '周末想去看展', '等你确认'],
+      ['you', '用户', '暂停观察 1 小时', expect.stringMatching(/^至 /)],
+      ['seat', '角色', '坐到窗口顶上', '45 分钟'],
+      ['away', '离开', '离开电脑 1 小时 30 分', ''],
+    ]);
+  });
+
+  it('marks the done, failed, reminder, talk, question and memory events on the lane under the bars', async () => {
+    const day = await read();
+    const at = (h: number) => s(h, day) * 1000;
+    const events: DayEvent[] = (['done', 'err', 'rem', 'talk', 'ask', 'mem', 'her', 'seat', 'you', 'away'] as const).map((kind, i) => ({ key: kind, at: at(8 + i), kind, who: '', title: kind, note: '' }));
+    const { container } = render(
+      <QueryClientProvider client={createQueryClient()}>
+        <DayView day={day} isToday avg={null} events={events} side="her" onSide={() => {}} go={() => {}} onErrors={() => {}} />
+      </QueryClientProvider>,
+    );
+    const lane = screen.getByRole('img', { name: '这一天的事在每小时柱下的标记' });
+    expect([...lane.querySelectorAll('i')].map((m) => m.getAttribute('data-kind'))).toEqual(['done', 'err', 'rem', 'talk', 'ask', 'mem']);
+    expect((lane.querySelector('i[data-kind="done"]') as HTMLElement).style.left).toBe(`${(8 / 24) * 100}%`);
+    // A seat shows in the list only: its row's mark, none on the lane.
+    expect(container.querySelectorAll('i[data-kind="seat"]').length).toBe(1);
+  });
+
+  it('names the bar parts 工作 沟通 娱乐 其他 and groups why she spoke up under their short names', async () => {
+    const base = await read();
+    const day: BriefDay = { ...base, her: { ...base.her, why: [{ key: 'break', label: 'break', count: 2 }, { key: 'comment', label: 'comment', count: 2 }, { key: 'water', label: 'water', count: 1 }, { key: 'back', label: 'back', count: 1 }] } };
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <DayView day={day} isToday avg={null} events={[]} side="her" onSide={() => {}} go={() => {}} onErrors={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('region', { name: '每小时' }).textContent).toContain('工作沟通娱乐其他');
+    expect(screen.getByText('提醒 3 · 问候 1 · 闲聊 2')).toBeTruthy();
   });
 });

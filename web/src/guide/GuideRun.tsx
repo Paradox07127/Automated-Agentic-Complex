@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Btn, CharacterArt, Icon } from '../ui';
+import { Btn, CharacterArt } from '../ui';
 import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, type Box } from './engine';
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
@@ -209,7 +209,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
       >
         {isHer && (
           <span className={styles.face}>
-            <CharacterArt src={her.head} kind="head" w={56} h={56} fallback={<Icon name="user" size={24} />} />
+            <CharacterArt src={her.head} kind="head" w={56} h={56} />
           </span>
         )}
         <div className={styles.body}>

@@ -7,7 +7,6 @@ import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui';
-import { WhiteCapsule } from '../../ui/game';
 import { KIND_LABEL, requestKey } from '../overview/pending';
 import type { useOverviewActions } from '../overview/useOverviewActions';
 import styles from './Disc.module.css';
@@ -112,7 +111,9 @@ export function Disc({ title, her, urgent, act, go, onRetry }: DiscProps) {
         </>
       ) : (
         urgent.length > 0 && (
-          <WhiteCapsule tone="dark" icon="hand" label={t('disc.pendingCount', { count: urgent.length })} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))} />
+          <Btn variant="secondary" size="sm" icon="hand" onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}>
+            {t('disc.pendingCount', { count: urgent.length })}
+          </Btn>
         )
       )}
     </section>

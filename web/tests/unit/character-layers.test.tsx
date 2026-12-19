@@ -1,6 +1,6 @@
 // 角色页「服装分层」每层一行 显示 | 隐藏，调 avatar.setLayers；「全部显示」一次显示全部；导入的外观在外观行里标 MOD。
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -167,9 +167,32 @@ describe('角色页 · 服装分层', () => {
     );
     await waitFor(() => expect(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { name: /^制服/ })).toBeTruthy());
     await new Promise((r) => setTimeout(r, 0));
-    expect(invalidate).not.toHaveBeenCalled();
+    // Once on entering 外观, for thumbnails taken since the last read.
+    expect(invalidate).toHaveBeenCalledTimes(1);
     fireEvent.click(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { name: /^制服/ }));
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ROSTER_KEY }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ROSTER_KEY });
+  });
+
+  it('reads the roster again when the shell says her thumbnails changed, not for another character', async () => {
+    let push: ((e: { character: string }) => void) | undefined;
+    vi.spyOn(bridge.character, 'onLooks').mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={qc}>
+        <Op />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    act(() => push!({ character: 'cedar' }));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    act(() => push!({ character: 'si' }));
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ROSTER_KEY });
   });
 
   it('marks an imported appearance MOD in the wardrobe cells', () => {

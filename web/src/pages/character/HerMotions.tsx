@@ -22,7 +22,7 @@ export interface HerMotionsProps {
   /** The motion the bar's 桌面预览 plays. */
   selected: string | null;
   /** null: the picked motion was deleted. */
-  onSelect: (m: { id: string; seconds: number } | null) => void;
+  onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
 }
 
 type Read = { rows: HerMotion[]; recentLimit: number } | { error: string } | null;
@@ -55,7 +55,7 @@ export function HerMotions(p: HerMotionsProps) {
   const now = read.character === p.character ? read.read : null;
 
   const show = (m: HerMotion) => {
-    p.onSelect({ id: m.id, seconds: m.seconds });
+    p.onSelect({ id: m.id, seconds: m.seconds, prompt: m.prompt });
     // agentd drops an old recent one as she makes new ones, and says nothing: a failed play reads the list again.
     void getBridge().avatar.preview.playGenerated(m.id).catch((e: unknown) => {
       failed(t('generate.play'), p.toast)(e);
@@ -129,7 +129,7 @@ export function HerMotions(p: HerMotionsProps) {
     <section className={styles.her} aria-label={t('herMotions.title')} data-her-motions="">
       <SecHead
         title={t('herMotions.title')}
-        {...(rows.length > 0 ? { right: <GameSeg size="row" label={t('herMotions.group')} options={groups} value={at} onChange={(v) => setView(v as 'kept' | 'recent')} /> } : {})}
+        {...(rows.length > 0 ? { right: <GameSeg label={t('herMotions.group')} options={groups} value={at} onChange={(v) => setView(v as 'kept' | 'recent')} /> } : {})}
       />
       {now === null ? null : 'error' in now ? (
         <ErrBar message={t('herMotions.readFailed', { error: now.error })} onRetry={again} />

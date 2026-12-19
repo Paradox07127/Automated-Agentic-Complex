@@ -1,0 +1,81 @@
+/* The user's nameplate (.w-you): a 62 px dark plate, the shadow straight below, a dashed ring at the top right. */
+.plate {
+  display: flex;
+  min-width: 0;
+}
+
+.plate > button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 62px;
+  padding: var(--ef-sp-8) var(--ef-sp-14);
+  border: 0;
+  background: var(--ef-k-bar);
+  color: var(--ef-kit-cnt-ink);
+  text-align: left;
+  box-shadow: var(--ef-shadow-g-drop);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.plate > button::after {
+  content: '';
+  position: absolute;
+  top: var(--ef-sp-8);
+  right: var(--ef-sp-10);
+  width: 46px;
+  height: 46px;
+  border: 1px dashed var(--ef-k-w28);
+  border-radius: 50%;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+/* Picked: the wiki's yellow bar at the left edge. */
+.plate > button[aria-pressed='true'] {
+  box-shadow: inset var(--ef-sp-5) 0 0 var(--ef-kit-wrow-bar), var(--ef-shadow-g-drop);
+}
+
+.plate > button:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.plate small {
+  display: block;
+  margin-bottom: var(--ef-sp-5);
+  color: var(--ef-k-w50);
+  font: var(--ef-fw-bold) var(--ef-fs-mark) / 1 var(--ef-font-num);
+  letter-spacing: 0.18em;
+}
+
+/* A long name keeps the line and ends in …; the note stays whole. 22 px: the board's name size (no token). */
+.who {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: baseline;
+  min-width: 0;
+  padding-right: var(--ef-sp-48);
+}
+
+.who b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-22) / 1.1 var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.who > span {
+  flex: none;
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.plate[data-none] .who b {
+  font-size: var(--ef-fs-16);
+  color: var(--ef-k-w60);
+}

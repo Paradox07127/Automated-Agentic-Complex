@@ -1,6 +1,6 @@
-// The page's foot bar, drawn only when there is something on it: 派发任务 / 新建定时任务 and a line saying what the right-hand
-// key does at the left; at the right the secondary keys for the selection, then at most one yellow key, the decision it waits
-// on (accept a version, accept a coding result, send the editor). Approvals and questions keep their yellow key on their card.
+// The page's foot (.a-foot): at the left 派发任务 / 新建定时任务, the F key hint for 补充说明 and a line on the editor; at
+// the right the secondary keys for the selection, then at most one yellow key, the decision it waits on (accept a version,
+// accept a coding result, send the editor). An approval keeps the yellow key on its card.
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -8,20 +8,24 @@ import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
 import { Btn, IconBtn, InfoTip } from '../../ui';
-import { FootBar, YellowKey } from '../../ui/game';
+import { KeyHint } from '../../ui/game';
 import type { EditDraft } from './draft';
+import type { TasksView } from './model';
 import type { TasksTab } from './params';
-import { waitsOf } from './Papers';
+import { versionWord, waitsOf } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
 /** jobs.py resume takes a note only in these states. */
 const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected'];
 
+/** Whether F (补充说明) opens the note for a task still going: agentd resumes a role job with a note only in RESUMABLE. */
+export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && RESUMABLE.includes(task.status) && !['done', 'failed', 'stopped'].includes(view.effective[task.id] ?? '');
+
 /** The editor for a new task or schedule, as ⌘N opens it. */
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Btn variant="ghost" kbd={keyText('⌘N')} onClick={onClick}>
+    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} onClick={onClick}>
       {label}
     </Btn>
   );
@@ -62,60 +66,50 @@ export function BottomBar(p: BottomBarProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const { task, desk, schedule } = p;
   let tip = '';
+  let hint = false;
   let right: ReactNode = null;
   if (p.draft) {
     const repeat = p.draft.when === 'repeat';
     tip = repeat ? t('bottom.tip.repeat') : t('bottom.tip.now');
     right = (
       <>
-        <Btn variant="secondary" kbd="esc" onClick={p.onCancel}>
+        <Btn variant="secondary" size="lg" tail="close" kbd="esc" onClick={p.onCancel}>
           {t('common:actions.cancel')}
         </Btn>
-        <YellowKey
-          label={p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
-          icon={repeat || p.draft.scheduleId ? 'check' : 'send'}
-          busy={p.busy}
-          disabled={p.problem != null}
-          disabledReason={p.problem ?? undefined}
-          shortcut={keyText('⌘↵')}
-          onClick={p.onSubmit}
-        />
+        <Btn variant="primary" size="lg" loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} kbd={keyText('⌘↵')} onClick={p.onSubmit}>
+          {p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
+        </Btn>
       </>
     );
   } else if (task && desk.view && desk.actions) {
     const act = desk.actions.onTask(task);
     const w = waitsOf(desk.view, task);
     const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
-    // An approval or question on its card holds the screen's yellow key; then accepting waits as a secondary key.
-    const quiet = w.asks.length + w.questions.length > 0;
-    const accept = (label: string, onClick: () => void) =>
-      quiet ? (
-        <Btn variant="secondary" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={onClick}>
-          {label}
-        </Btn>
-      ) : (
-        <YellowKey label={label} icon="check" busy={desk.busy} onClick={onClick} />
-      );
+    // An approval on its card holds the screen's yellow key; then accepting waits as a dark key. A question does not.
+    const yellow = w.asks.length === 0 ? 'primary' : 'secondary';
     const decision = w.review ? (
       <>
-        <Btn variant="secondary" aria-expanded={p.reject} onClick={p.onReject}>
+        <Btn variant="secondary" size="lg" tail="close" aria-expanded={p.reject} onClick={p.onReject}>
           {p.reject ? t('papers.review.collapse') : t('papers.review.reject')}
         </Btn>
-        {accept(t('papers.review.accept', { version: w.review.version }), () => act({ kind: 'accept', deliveryId: w.review!.id }))}
+        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => act({ kind: 'accept', deliveryId: w.review!.id })}>
+          {t('papers.review.accept', { version: versionWord(w.review.version) })}
+        </Btn>
       </>
     ) : w.codeReview ? (
       <>
-        <Btn variant="secondary" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void desk.actions!.review(task, 'reject')}>
+        <Btn variant="secondary" size="lg" tail="close" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void desk.actions!.review(task, 'reject')}>
           {t('common:actions.reject')}
         </Btn>
-        {accept(t('papers.code.accept'), () => void desk.actions!.review(task, 'accept'))}
+        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void desk.actions!.review(task, 'accept')}>
+          {t('papers.code.accept')}
+        </Btn>
       </>
     ) : null;
-    if (w.review) tip = t('papers.review.help');
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
     const chat = task.conversation_id && task.source === 'code' ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     const trace = p.dev ? (
-      <Btn key="trace" variant="ghost" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
+      <Btn key="trace" variant="ghost" size="lg" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
         {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
@@ -127,30 +121,26 @@ export function BottomBar(p: BottomBarProps) {
         chat,
         trace,
         more && (
-          <Btn key="more" variant="secondary" onClick={p.onNote}>
+          <Btn key="more" variant="secondary" size="lg" onClick={p.onNote}>
             {t('bottom.noteContinue')}
           </Btn>
         ),
         p.dev && p.onAgain && (
-          <Btn key="again" variant="ghost" tail="refresh" onClick={p.onAgain}>
+          <Btn key="again" variant="ghost" size="lg" tail="refresh" onClick={p.onAgain}>
             {t('bottom.again')}
           </Btn>
         ),
       ];
     } else {
+      hint = canNote(task, desk.view);
       const live = stoppable(task, desk.view) && !w.stopped;
       keys = [
         chat,
         trace,
-        task.source === 'role' && task.job_id && RESUMABLE.includes(task.status) && (
-          <Btn key="note" variant="ghost" onClick={p.onNote}>
-            {t('bottom.note')}
-          </Btn>
-        ),
         live && (
           <Fragment key="stop">
             <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
-            <Btn variant="secondary" tail="close" onClick={() => act({ kind: 'stop' })}>
+            <Btn variant="secondary" size="lg" tail="close" onClick={() => act({ kind: 'stop' })}>
               {t('bottom.stop')}
             </Btn>
           </Fragment>
@@ -168,35 +158,29 @@ export function BottomBar(p: BottomBarProps) {
         {!proposal && (
           <>
             <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
-            <Btn variant="ghost" onClick={p.onEdit}>
+            <Btn variant="ghost" size="lg" onClick={p.onEdit}>
               {t('common:actions.edit')}
             </Btn>
           </>
         )}
-        <Btn variant="secondary" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
+        <Btn variant="secondary" size="lg" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
           {t('bottom.runNow')}
         </Btn>
       </>
     );
   }
   const left = !p.draft && !p.empty ? p.onNew : undefined;
-  if (!left && !right && !tip) return null;
+  if (!left && !hint && !right && !tip) return null;
   return (
-    <div className={styles.bot} data-tasks-bar="">
-      <FootBar
-        label={t('bottom.label')}
-        hint={
-          <span className={styles.left}>
-            {left && <NewButton label={p.newLabel} onClick={left} />}
-            {tip && (
-              <span className={styles.tip} title={tip}>
-                {tip}
-              </span>
-            )}
-          </span>
-        }
-        actions={right}
-      />
+    <div className={styles.bot} role="group" aria-label={t('bottom.label')} data-tasks-bar="">
+      {left && <NewButton label={p.newLabel} onClick={left} />}
+      {hint && <KeyHint keyCap="F" label={t('bottom.note')} onClick={p.onNote} />}
+      {tip && (
+        <span className={styles.tip} title={tip}>
+          {tip}
+        </span>
+      )}
+      {right && <span className={styles.right}>{right}</span>}
     </div>
   );
 }

@@ -28,8 +28,11 @@ import { chatRoutes } from '../../mock/chat';
 import { COMPONENTS_IN_USE } from '../../mock/components';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
-import { MOTIONS } from '../../mock/character';
-import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { BOARD_MOTIONS, MOTIONS } from '../../mock/character';
+import { PRESENCE_ROLE } from '../../mock/fixtures/sessions';
+import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { boardRoutes as boardBriefRoutes } from '../../mock/briefDay';
+import { boardModRoutes } from '../../mock/modSettings';
 import { CAPABILITIES } from '../../mock/diag';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
@@ -256,6 +259,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const chat = chatRoutes({
     present: () => character,
     said: (line) => playOnce(replyScript(line), still, (e) => listeners.forEach((l) => l(e))),
+    board: hashQuery().get('board') === '1',
   });
   // agentd runs the plug-ins of this fake's config.json, as `settings.read` reports them.
   // `voice=slow` in the page address: a machine her voice would be slow on.
@@ -276,7 +280,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) },
     { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: installBody() }) },
   ];
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.
@@ -297,7 +301,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let character = CHARACTERS.find((c) => c.active)?.id ?? '';
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
-  // `board=1` in the page address: the dance library, her setlist and her own motions open as the mockup draws them.
+  // `board=1` in the page address: the dance library, her setlist, her own motions, the machine's load and the settings open as the mockup draws them.
   const board = hashQuery().get('board') === '1';
   const imports = fakeImports(() => character, board);
   const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
@@ -358,6 +362,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
+        // `demo=chip-track`: the plan of her run (PRESENCE_ROLE), four steps of five along.
+        if (hashQuery().get('demo') === 'chip-track') {
+          const steps = ['读取本周提交', '按仓库分组', '汇总改动', '生成提交统计表', '写成周报'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
+          setTimeout(() => onEvent({ event: 'plan', id: null, data: JSON.stringify({ run_id: PRESENCE_ROLE.run_id, revision: 1, title: '整理本周提交周报', steps }) }), 0);
+        }
         return () => void listeners.delete(onEvent);
       },
     },
@@ -367,12 +376,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     supervisor: {
       state: async () => ({ ...processes, ...voiceProcesses }),
       restart: done,
-      usage: async () => fakeUsage(),
+      usage: async () => fakeUsage(board),
     },
     settings: {
       // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
-      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {} }),
+      // `board=1`: 换角色时显示名字动画 off, as the settings mockup draws it.
+      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...(board ? { switchTitle: false } : {}), ...saved }, statuses: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
@@ -425,7 +435,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
-      actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
+      actions: async () => [...(board ? BOARD_MOTIONS : MOTIONS).map((a) => ({ ...a })), ...imports.actions()],
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
       setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
       setAppearance: async (id) => void (avatar.appearanceId = id),
@@ -446,7 +456,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: fakePreviewSequence, onProgress: () => none, view: fakePreviewView(),
-        onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },
+        // `board=1`: the stage preview paused 42 s into the first dance, as the mockup's timeline shows it.
+        onPosition: (cb) => {
+          if (!board) return none;
+          const at = setTimeout(() => cb({ action: 'mmd_dance_1', t: 42, duration: 178, playing: false }), 0);
+          return () => clearTimeout(at);
+        },
+        facial: async () => false, playGenerated: async () => false, control: done },
       onState: () => none,
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.
@@ -462,9 +478,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
+        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
-        appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
+        appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : [])],
       // The fake roster's pictures are already listed.

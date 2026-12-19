@@ -10,6 +10,8 @@ import styles from './Bubble.module.css';
 
 export interface BubbleInputProps {
   open: OpenInput;
+  /** Something was said: the 通讯窗's input row, not the capsule. */
+  inComm: boolean;
   state: DesktopState | null;
   attachment: Attachment | null;
   onDrop: () => void;
@@ -21,7 +23,7 @@ export interface BubbleInputProps {
 
 /** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
+export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [q] = useState(stackQuery);
   const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
@@ -33,6 +35,7 @@ export function BubbleInput({ open, state, attachment, onDrop, onClose, onSent }
       <QuickInput
         key={`${open.n}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}
+        kind={inComm ? 'comm' : 'capsule'}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         autoFocus={q.get('still') !== '1'}

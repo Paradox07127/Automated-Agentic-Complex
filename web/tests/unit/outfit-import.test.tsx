@@ -1,4 +1,4 @@
-// 外观的「导入」页签的黄色键调 character.importOutfit，进度卡跟着导入走；导入完「刚导入」横幅落在模组设置或外观最上面；导入的外观在外观页签的行上删除。
+// 外观「服装」的「导入外观模组…」键和衣柜最后一格调 character.importOutfit，那一格跟着导入走百分比；导入完「刚导入」横幅落在模组设置或服装最上面；导入的外观在它的说明条上删除。
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,8 +28,8 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-/** The roster comes from useRoster, as in Page.tsx; the page opens on 导入. */
-function Harness({ toast, pane, current }: { toast: Toast; pane: 'import' | 'look' | 'motion'; current?: string | undefined }) {
+/** The roster comes from useRoster, as in Page.tsx. */
+function Harness({ toast, pane, current }: { toast: Toast; pane: 'look' | 'motion'; current?: string | undefined }) {
   const list = useRoster(true);
   if (!list.data) return null;
   const cur = current ?? list.data.find((c) => c.active)?.id ?? list.data[0]?.id ?? '';
@@ -51,22 +51,24 @@ function Harness({ toast, pane, current }: { toast: Toast; pane: 'import' | 'loo
   );
 }
 
-/** Opens 外观's 导入 pane from 「导入外观…」; `show('look')` switches to the 外观 pane, as the page's tab does. */
+/** Opens 外观 on 服装; `show` switches the pane, as the rail does. */
 const mount = async (toast: Toast = noop) => {
   const client = createQueryClient();
-  const at = (pane: 'import' | 'look' | 'motion', current?: string) => (
+  const at = (pane: 'look' | 'motion', current?: string) => (
     <QueryClientProvider client={client}>
       <Harness toast={toast} pane={pane} current={current} />
     </QueryClientProvider>
   );
   const ui = render(at('look'));
-  // 导入 opened from 外观 imports outfit mods.
-  fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
-  ui.rerender(at('import'));
-  return { ...ui, show: (pane: 'import' | 'look' | 'motion', current?: string) => ui.rerender(at(pane, current)) };
+  await screen.findByRole('group', { name: '外观' });
+  return { ...ui, show: (pane: 'look' | 'motion', current?: string) => ui.rerender(at(pane, current)) };
 };
 
-const key = () => screen.findByRole('button', { name: '选择模组目录…' });
+/** 「导入外观模组…」 right of the wardrobe's title. */
+const key = () => screen.findByRole('button', { name: '导入外观模组…' });
+/** The wardrobe's last cell. */
+const cell = () => document.querySelector('[data-stub="FitAdd"]') as HTMLElement;
+const tabOn = (name: string) => screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
 /** An appearance cell of the wardrobe. */
 const look = async (name: string) => within((await screen.findByRole('button', { name: new RegExp(`^${name}`) })).closest('[data-look]') as HTMLElement);
 /** Puts `name` on from its cell and waits for its detail. */
@@ -74,29 +76,29 @@ const wearing = async (name: string) => {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
   return screen.findByRole('region', { name: `当前穿着：${name}` });
 };
-/** 删除… in the foot bar, once `name` is worn. */
+/** 删除… on the plate under the wardrobe, once `name` is worn. */
 const delOf = async (name: string) => {
   await wearing(name);
   return screen.getByRole('button', { name: '删除…' });
 };
 
 describe('角色页 · 导入外观', () => {
-  it('has no import key without a native file picker', async () => {
+  it('has neither import key nor import cell without a native file picker', async () => {
     use(false);
     await mount();
-    await screen.findByRole('heading', { name: '导入外观模组' });
-    expect(screen.queryByRole('button', { name: '选择模组目录…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '导入外观模组…' })).toBeNull();
+    expect(cell()).toBeNull();
   });
 
-  it('imports on 导入 only, and offers 删除… for a worn imported appearance only', async () => {
-    use(true);
-    const { show } = await mount();
-    await key();
-    expect(screen.queryByRole('button', { name: /删除/ })).toBeNull();
-    expect(screen.queryByRole('group', { name: '外观' })).toBeNull();
-    show('look');
-    await screen.findByRole('group', { name: '外观' });
-    expect(screen.queryByRole('button', { name: '选择模组目录…' })).toBeNull();
+  it('imports from the key and from the last cell, and offers 删除… for a worn imported appearance only', async () => {
+    const bridge = use(true);
+    const imp = vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: false, reason: 'cancelled' });
+    await mount();
+    fireEvent.click(await key());
+    await waitFor(() => expect(imp).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(cell().getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(cell());
+    await waitFor(() => expect(imp).toHaveBeenCalledTimes(2));
     expect(await delOf('夏装')).toBeTruthy();
     expect(await delOf('野外装')).toBeTruthy();
     await wearing('日常');
@@ -109,21 +111,21 @@ describe('角色页 · 导入外观', () => {
     await mount();
     fireEvent.click(await key());
     expect(imp).toHaveBeenCalledTimes(1);
-    const busy = (await screen.findByRole('button', { name: '导入中…' })) as HTMLButtonElement;
+    const busy = await screen.findByRole('button', { name: /^导入中…/ });
     expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect((await key()).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(busy);
+    fireEvent.click(await key());
     expect(imp).toHaveBeenCalledTimes(1);
   });
 
-  it('lands the new appearance on top of 外观 with its warning in words until 收起提示, and lists it there', async () => {
+  it('lands the new appearance on top of 服装 with its warning in words until 收起提示, and lists it there', async () => {
     use(true);
     const toast = vi.fn();
-    const { show } = await mount(toast);
+    await mount(toast);
     fireEvent.click(await key());
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「示例外观」，有 1 处提示：该开关已在模组中固定，不支持切换', { severity: 'warning' }));
-    // It has no switches, so it stays on 导入 and the banner waits on 外观.
-    expect(screen.queryByRole('list', { name: '「示例外观」导入提示' })).toBeNull();
-    show('look');
+    // It has no switches, so the banner stands on 服装.
     const banner = (await screen.findByText(/已导入/)).closest('[role="status"]') as HTMLElement;
     expect(banner.textContent).toContain('已导入「示例外观」');
     expect(banner.textContent).toContain('1 处导入提示');
@@ -138,11 +140,10 @@ describe('角色页 · 导入外观', () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: true, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] });
     const wear = vi.spyOn(bridge.avatar, 'setAppearance');
-    const { show } = await mount();
+    await mount();
     fireEvent.click(await key());
     await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
     await waitFor(() => expect(window.location.hash).toContain('pane=look'));
-    show('look');
     const tab = await screen.findByRole('tab', { name: '模组开关' });
     expect(tab.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
@@ -153,7 +154,7 @@ describe('角色页 · 导入外观', () => {
     expect(screen.queryByText(/已导入/)).toBeNull();
   });
 
-  it('puts the new appearance on and stays on 导入 when it has no mod switches', async () => {
+  it('puts the new appearance on and stays on 服装 when it has no mod switches', async () => {
     const bridge = use(true);
     const wear = vi.spyOn(bridge.avatar, 'setAppearance');
     const read = vi.spyOn(bridge.agentd, 'request');
@@ -162,7 +163,7 @@ describe('角色页 · 导入外观', () => {
     await waitFor(() => expect(wear).toHaveBeenCalledWith('mod_1a2b3c4d'));
     await waitFor(() => expect(read.mock.calls.filter(([, path]) => path === '/characters/si/mod-settings').length).toBeGreaterThan(1));
     await Promise.all(read.mock.results.map((r) => r.value));
-    expect(window.location.hash).not.toContain('pane=look');
+    expect(tabOn('服装')).toBe(true);
   });
 
   it('says nothing when the user cancels the panel', async () => {
@@ -194,8 +195,7 @@ describe('角色页 · 导入外观', () => {
   it('says what the import left out, the first two in words', async () => {
     use(true);
     const toast = vi.fn();
-    const { show } = await mount(toast);
-    // After mount: opening the tab writes the hash.
+    await mount(toast);
     window.location.hash = '#/character?demo=outfitwarn';
     fireEvent.click(await key());
     await waitFor(() =>
@@ -204,37 +204,29 @@ describe('角色页 · 导入外观', () => {
         { severity: 'warning' },
       ),
     );
-    show('look');
     expect(within(await screen.findByRole('list', { name: '「示例外观」导入提示' })).getAllByRole('listitem')).toHaveLength(3);
   });
 });
 
 describe('角色页 · 导入进度', () => {
-  it('shows the folder, the five stages and the percent while an outfit imports, and nothing for another kind', async () => {
+  it('shows the percent and the stage on the import cell while an outfit imports', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'outfit', title: 'FieldWear_v2', stage: 'write', fraction: 0.58 });
     await mount();
-    const bar = await screen.findByRole('progressbar', { name: '正在载入 写入角色包' });
-    expect(bar.getAttribute('aria-valuenow')).toBe('58');
-    const card = bar.closest('[data-import-progress]') as HTMLElement;
-    expect(card.textContent).toContain('FieldWear_v2');
-    expect(Array.from(card.querySelectorAll('li')).map((l) => [l.textContent, l.dataset.state ?? ''])).toEqual([
-      ['读取文件', 'done'],
-      ['合成外观', 'done'],
-      ['写入角色包', 'cur'],
-      ['发布', ''],
-      ['载入角色', ''],
-    ]);
-    expect((await screen.findByRole('button', { name: '导入中…' })).getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() => expect(cell().getAttribute('aria-busy')).toBe('true'));
+    expect(cell().textContent).toBe('58%导入中…写入角色包');
+    expect(cell().getAttribute('aria-disabled')).toBe('true');
+    expect((await key()).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('holds the key while a motion import runs, without an outfit progress card', async () => {
+  it('holds the key and the cell while a motion import runs, without an outfit percent', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'motion', title: 'Dance', stage: 'retarget', fraction: 0.4 });
     await mount();
     await waitFor(async () => expect((await key()).getAttribute('aria-disabled')).toBe('true'));
     expect((await key()).title).toBe('另一项导入尚未完成');
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(cell().title).toBe('另一项导入尚未完成');
+    expect(cell().getAttribute('aria-busy')).toBeNull();
   });
 });
 
@@ -259,7 +251,7 @@ describe('角色页 · 导入外观之后', () => {
     await waitFor(() => expect(read.mock.calls.filter(([, path]) => path === '/characters/si/mod-settings').length).toBeGreaterThan(1));
     await Promise.all(read.mock.results.map((r) => r.value));
     await act(async () => {});
-    expect(window.location.hash).not.toContain('pane=look');
+    expect(tabOn('服装')).toBe(true);
   });
 
   it('stays 导入中 until the new appearance is on', async () => {
@@ -270,9 +262,10 @@ describe('角色页 · 导入外观之后', () => {
     await mount();
     fireEvent.click(await key());
     await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
-    expect(screen.getByRole('button', { name: '导入中…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^导入中…/ })).toBeTruthy();
     await act(async () => on.resolve());
-    expect(await key()).toBeTruthy();
+    // 野外装 has switches: once she wears it, 模组开关 opens.
+    await waitFor(() => expect(tabOn('模组开关')).toBe(true));
   });
 
   it('neither puts it on nor opens the character page after the page is gone', async () => {
@@ -296,7 +289,7 @@ describe('角色页 · 导入外观之后', () => {
     const wear = vi.spyOn(bridge.avatar, 'setAppearance');
     const { show } = await mount();
     fireEvent.click(await key());
-    show('import', 'voice_a');
+    show('look', 'voice_a');
     await act(async () => done.resolve(FIELD));
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(wear).not.toHaveBeenCalled();
@@ -348,8 +341,8 @@ describe('角色页 · 导入外观之后', () => {
 });
 
 describe('角色页 · 删除导入的外观', () => {
-  /** Opens on 外观, where 删除… sits in the foot bar while an imported appearance is worn. */
-  const onLook = async (toast: Toast = noop) => (await mount(toast)).show('look');
+  /** Opens on 外观, where 删除… sits on the plate while an imported appearance is worn. */
+  const onLook = (toast: Toast = noop) => mount(toast);
 
   it('asks first, then removes it, says so and reads the roster again', async () => {
     const bridge = use(true);
@@ -387,9 +380,8 @@ describe('角色页 · 删除导入的外观', () => {
   it('says why 删除… is off while an import runs', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise(() => {}));
-    const { show } = await mount();
+    await mount();
     fireEvent.click(await key());
-    show('look');
     const del = await delOf('夏装');
     expect(del.getAttribute('aria-disabled') ?? String((del as HTMLButtonElement).disabled)).toBe('true');
     expect(del.title).toBe('导入中');
@@ -422,13 +414,11 @@ describe('角色页 · 删除导入的外观', () => {
     const bridge = use(true);
     await bridge.character.importOutfit();
     vi.spyOn(bridge.character, 'removeOutfit').mockReturnValue(new Promise(() => {}));
-    const { show } = await mount();
-    show('look');
+    await mount();
     fireEvent.click(await delOf('示例外观'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
     expect((await screen.findByRole('button', { name: '删除中…' })).getAttribute('aria-disabled')).toBe('true');
     expect((await delOf('夏装')).getAttribute('aria-disabled')).toBe('true');
-    show('import');
     expect((await key()).getAttribute('aria-disabled')).toBe('true');
     expect((await key()).title).toBe('删除外观尚未完成');
   });

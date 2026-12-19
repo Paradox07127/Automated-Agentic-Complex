@@ -1,76 +1,20 @@
-/* 设定 (the game's operator file): one dark card; each field a label column and its text read whole, 口头禅 as white capsules under them. */
-.sheet {
-  --pp-ink: var(--ef-g-btn-hover);
-  --pp-black: var(--ef-popup-text);
-  --pp-sheet: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 80%, var(--pp-ink)) 86%, transparent);
-  --pp-open: color-mix(in srgb, var(--ef-g-frost) 90%, var(--ef-accent));
-
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  padding-bottom: var(--ef-sp-12);
-  background: var(--pp-sheet);
-  color: var(--pp-ink);
+/* 设定: the dossier card's rows; each row's ··· menu hangs from the row it belongs to. */
+.field {
+  position: relative;
 }
 
-.fields {
-  display: flex;
-  flex-direction: column;
-}
-
-/* One field: the label with a short barcode line under it, the text left aligned (wraps, never cut), then 已改 and ···. */
-.row {
-  display: grid;
-  grid-template-columns: 5.5em minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--ef-sp-12);
-  min-width: 0;
-  padding: var(--ef-sp-12) var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-16);
-  border-bottom: 1px solid color-mix(in srgb, var(--pp-ink) 12%, transparent);
-}
-
-/* The field being typed in: a yellow left edge on a lighter band. */
-.row[data-open] {
-  background: var(--pp-open);
-  box-shadow: inset 3px 0 0 var(--ef-accent);
-}
-
-.k {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-4);
-  min-width: 0;
-  padding-top: var(--ef-sp-2);
-  color: color-mix(in srgb, var(--pp-ink) 72%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
-  overflow-wrap: anywhere;
-}
-
-.k::after {
-  content: '';
-  width: 24px;
-  height: 3px;
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px);
-  opacity: 0.5;
-}
-
+/* A field's text read whole: pressing it turns it into the box to type in. */
 .v {
-  min-width: 0;
-  padding: var(--ef-sp-2) 0;
+  display: block;
+  width: 100%;
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.5 var(--ef-font-sans);
+  font: inherit;
   text-align: left;
-  white-space: pre-line;
   overflow-wrap: anywhere;
   cursor: text;
-}
-
-.v:hover {
-  color: var(--ef-g-btn-hover);
-  text-decoration: underline dotted color-mix(in srgb, var(--pp-ink) 40%, transparent);
-  text-underline-offset: 4px;
 }
 
 .v:focus-visible {
@@ -78,95 +22,38 @@
   outline-offset: 2px;
 }
 
-.tail {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-6);
-}
-
-.edit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-6);
-  min-width: 0;
-}
-
-.field {
+/* The words being typed sit in the row's own white box, which grows with them. */
+.input {
+  display: block;
   width: 100%;
   min-width: 0;
-  padding: var(--ef-sp-6) var(--ef-sp-12);
-  border: 1px solid color-mix(in srgb, var(--pp-ink) 28%, transparent);
-  border-radius: var(--ef-r-2);
-  background: var(--ef-g-btn-hover);
-  color: var(--pp-black);
-  font: var(--ef-t-text);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   resize: none;
+  field-sizing: content;
 }
 
-.field:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: -1px;
+.input:focus {
+  outline: none;
 }
 
-.field[aria-invalid] {
-  border-color: var(--ef-danger-text);
-}
-
-.err {
-  color: var(--ef-danger-text);
-  font: var(--ef-t-meta);
-}
-
-/* 口头禅: its head, the capsules, the dashed 添加 capsule, the open phrase's two fields below. */
-.phrases {
+/* A phrase and when it is said, side by side. */
+.pair {
   display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-8);
-  padding: var(--ef-sp-12) var(--ef-sp-8) 0 var(--ef-sp-16);
-}
-
-.ph {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--ef-sp-12);
 }
 
-.pills {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.pair > :last-child {
+  flex: 0 0 35%;
+  padding-left: var(--ef-sp-12);
+  border-left: var(--ef-lw-hair) solid var(--ef-k-b18);
 }
 
-/* One phrase: its value chip across the row, then ···. */
-.pp {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  min-width: 0;
-}
-
-.pp > [data-stub='ValueChip'] {
-  flex: 1;
-}
-
-/* 添加口头禅 under the last capsule. */
-.add {
-  display: flex;
-}
-
-.phEdit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-6);
-  padding: var(--ef-sp-8);
-  background: var(--pp-open);
-  box-shadow: inset 3px 0 0 var(--ef-accent);
-}
-
-.phEdit .field {
-  flex: 1 1 160px;
+.err {
+  display: block;
+  color: var(--ef-danger-text);
+  font: var(--ef-t-meta);
 }

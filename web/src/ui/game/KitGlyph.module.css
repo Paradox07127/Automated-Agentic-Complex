@@ -1,0 +1,16 @@
+/* A game sprite (.ic) as a mask in the current colour, contained in its square; the line icon stands in without the sprites. */
+.glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+:global(html[data-kit]) .glyph {
+  background: currentColor;
+  -webkit-mask: var(--kg-img) center / contain no-repeat;
+  mask: var(--kg-img) center / contain no-repeat;
+}
+
+:global(html[data-kit]) .glyph > svg {
+  display: none;
+}

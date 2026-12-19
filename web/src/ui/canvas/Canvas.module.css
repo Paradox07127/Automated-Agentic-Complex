@@ -57,38 +57,40 @@
 
 .link {
   fill: none;
-  stroke: var(--ef-text-1);
+  stroke: var(--ef-cv-white);
   stroke-width: 1.6;
   stroke-dasharray: 5 4;
 }
 
 .dock {
   position: absolute;
-  right: var(--ef-sp-16);
+  right: var(--ef-sp-20);
   bottom: var(--ef-sp-16);
   display: grid;
   justify-items: end;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-10);
   cursor: default;
 }
 
+/* tree: a 30 px capsule along the bottom left. */
 .legend {
   position: absolute;
-  left: var(--ef-sp-16);
+  left: var(--ef-sp-20);
   bottom: var(--ef-sp-16);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-4) var(--ef-sp-16);
-  /* Left of the zoom bar and minimap column (about 170 px at their narrowest); past that it wraps into more rows. */
-  max-width: calc(100% - 220px);
-  min-height: var(--ef-h-md);
-  padding: var(--ef-sp-4) var(--ef-sp-12);
-  border-radius: calc(var(--ef-h-md) / 2);
-  background: var(--ef-hud-plate);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
+  /* 14 on the board; 2 less absorbs the 12 px text floor (11.5 there), so the capsule keeps its length. */
+  gap: var(--ef-sp-4) var(--ef-sp-12);
+  /* Left of the zoom bar and minimap column (about 230 px); past that it wraps into more rows. */
+  max-width: calc(100% - 270px);
+  min-height: 30px;
+  padding: var(--ef-sp-6) var(--ef-sp-12);
+  border-radius: var(--ef-r-15);
+  background: var(--ef-cv-hud);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
+  color: color-mix(in srgb, var(--ef-cv-white) 80%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / normal var(--ef-font-sans);
   white-space: nowrap;
   cursor: default;
 }
@@ -124,7 +126,7 @@
 .mark[data-mark='join'] {
   width: 9px;
   height: 9px;
-  margin: 0 var(--ef-sp-2);
+  margin: 0 var(--ef-sp-3);
   border: 1.5px solid var(--ef-g-state-closed);
   transform: rotate(45deg);
 }
@@ -132,8 +134,60 @@
 .mark[data-mark='tone'] {
   width: 8px;
   height: 8px;
-  margin: 0 var(--ef-sp-2);
+  margin: 0 var(--ef-sp-1);
   border: 0;
   background: var(--tone);
   transform: rotate(45deg);
+}
+
+.mark[data-mark='trigger'] {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px var(--ef-cv-white);
+}
+
+.sep {
+  width: var(--ef-lw-hair);
+  height: 12px;
+  background: var(--ef-hud-ink-rail);
+}
+
+/* editor: the zoom chips at the top left, a flat 22 px legend bar at the bottom left, the minimap alone at the bottom right. */
+.ctl {
+  position: absolute;
+  left: var(--ef-sp-10);
+  top: var(--ef-sp-6);
+  cursor: default;
+}
+
+.root[data-look='editor'] .dock {
+  right: var(--ef-sp-12);
+  bottom: var(--ef-sp-10);
+}
+
+.root[data-look='editor'] .legend {
+  left: var(--ef-sp-12);
+  bottom: var(--ef-sp-10);
+  /* 12 on the board; 1 less absorbs the 12 px text floor (11.5 there), so the bar keeps its length. */
+  gap: var(--ef-sp-4) var(--ef-sp-11);
+  max-width: calc(100% - 180px);
+  min-height: 22px;
+  padding: var(--ef-sp-2) var(--ef-sp-12);
+  border-radius: 0;
+  background: var(--ef-cv-hud);
+  box-shadow: none;
+  color: color-mix(in srgb, var(--ef-cv-white) 62%, transparent);
+}
+
+.root[data-look='editor'] .entry {
+  gap: var(--ef-sp-5);
+}
+
+.root[data-look='editor'] .mark[data-mark='tone'] {
+  margin: 0;
+}
+
+.root[data-look='editor'] .mark:is([data-mark='lit'], [data-mark='off'], [data-mark='missing'], [data-mark='hard']) {
+  width: 18px;
 }

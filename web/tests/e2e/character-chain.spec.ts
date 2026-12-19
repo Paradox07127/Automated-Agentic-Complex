@@ -72,6 +72,8 @@ test('a stand-up clip dragged from the library onto the missing transition fills
   const gap = graph.locator('[data-shape="gap"]');
   await expect(gap).toHaveAttribute('aria-pressed', 'true');
   await expect(gap).toHaveCount(1);
+  // A clip group lists three until a search narrows it.
+  await page.getByRole('textbox', { name: '搜索片段或触发' }).fill('stand_up');
   await page.locator('[data-lib-item="stand_up_a"]').dragTo(gap);
   await expect(gap).toHaveCount(0);
   await expect(page.locator('[data-unsaved]')).toContainText('未保存 1 处');

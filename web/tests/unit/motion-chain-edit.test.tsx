@@ -12,7 +12,7 @@ import { fixBlend, keyBoneGap, poseGap } from '../../src/pages/character/graph/c
 import { reasonText } from '../../src/pages/character/graph/chainReasons';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
-import { click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PAT, PONDER, PONDER_END, PONDER_LOOP, save, setNumber, THINK, toView, unsaved, WAVE } from './graphPage';
+import { click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PAT, PONDER, PONDER_END, PONDER_LOOP, save, THINK, toView, unsaved, WAVE } from './graphPage';
 
 const KEY = 'si@1.2.42#0';
 
@@ -104,7 +104,8 @@ describe('动作编排 › 改结构', () => {
     await click(within(cand(THINK)).getByRole('button', { name: '替换' }));
     expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, THINK]);
     expect(unsaved()).toContain('未保存 1 处');
-    // Entry 12 (edge), 3.1 (edge), then the new joint measured from the poses: loop start 6 against THINK's 1.
+    // Gaps show on the picked chain's wires: pick it again. Entry 12 (edge), 3.1 (edge), then the new joint measured from the poses: loop start 6 against THINK's 1.
+    await pick(node(PONDER));
     expect(screen.getByRole('group', { name: '动作图' }).textContent).toContain('5 cm');
   });
 
@@ -114,9 +115,10 @@ describe('动作编排 › 改结构', () => {
     const request = vi.spyOn(bridge.agentd, 'request');
     await editPonder();
     await pick(node(PONDER_LOOP));
-    const hold = within(inspector()).getByRole('spinbutton', { name: `「${PONDER_LOOP}」保持秒数` }) as HTMLInputElement;
-    expect(hold.value).toBe('2.0');
-    await setNumber(hold, '3');
+    const hold = within(inspector()).getByRole('slider', { name: `「${PONDER_LOOP}」保持秒数` });
+    expect(hold.getAttribute('aria-valuenow')).toBe('2');
+    // Half a second a step.
+    for (let i = 0; i < 2; i++) await act(async () => void fireEvent.keyDown(hold, { key: 'ArrowRight' }));
     await openFold('替换或前插');
     await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
     expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]);
@@ -235,8 +237,10 @@ describe('动作编排 › 改结构', () => {
   });
 
   it('takes ten steps of one blend back with one undo', async () => {
-    await editPonder();
-    await pick(node(PONDER_LOOP));
+    // A game clip keeps the game's blend; an imported one can be tuned.
+    await mount();
+    await toView('点击与进场');
+    await pick(node(PAT));
     const blend = within(inspector()).getByRole('slider', { name: '进入混合' });
     for (let i = 0; i < 10; i++) await act(async () => void fireEvent.keyDown(blend, { key: 'ArrowRight' }));
     expect(blend.getAttribute('aria-valuenow')).toBe('0.75');

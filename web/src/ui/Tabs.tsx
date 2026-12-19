@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
+import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
 import { pageKeysOff } from './overlay';
 import { playClip } from './ToggleClip';
@@ -10,7 +11,7 @@ import stepStyles from './TabsSteps.module.css';
 
 /**
  * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；计数写成「待处理 [3]」；Q / E 换页签（两端不画键帽），←→ Home End 切换。
- * 给了 icon 的页签和 steps 变体都是顶栏的图标格：格 50 高，选中黄块 76×56 下垂 6 px。
+ * 给了 icon 的页签和 steps 变体都是顶栏的图标格：78×50 的格在斜纹条上 1 px 间隔，选中黄块宽出两侧各 3 px、下垂 6 px。
  */
 export interface TabsProps {
   /** 页签；计数读不到时给 'error'，写成警告色的「读不到」；给了 icon 的页签图标在上、名字写在图标下 */
@@ -18,7 +19,8 @@ export interface TabsProps {
     id: string;
     label: string;
     count?: number | 'error';
-    icon?: IconName;
+    /** 线框图标名，或游戏图标的贴图名（设置页签用游戏图标） */
+    icon?: IconName | KitGlyphName;
     /** 图标页签右上的红点和它的原因（缺权限、未就绪）；悬停图标或名字时提示原因 */
     mark?: string | undefined;
     /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
@@ -155,7 +157,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
               <>
                 <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
                 <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-                  {t.icon && (t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />)}
+                  {t.icon && (t.dormant ? <Icon name="lock" size={14} /> : isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />)}
                 </span>
               </>
             )}

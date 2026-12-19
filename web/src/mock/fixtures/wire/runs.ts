@@ -102,7 +102,7 @@ export const WIRE_ITEMS: Record<string, WireRunItem[]> = {
   ],
   'run-8d03': [
     item('run-8d03', 'Write · 2026-W44 周报.md', 'completed', atS(14, 25, 30), atS(14, 25, 33)),
-    item('run-8d03', 'Read · 项目分组明细.md', 'completed', atS(14, 31), atS(14, 31, 2)),
+    item('run-8d03', 'Read · 提交统计.csv', 'completed', atS(14, 31), atS(14, 31, 2)),
     item('run-8d03', 'Bash · python 统计', 'in_progress', atS(14, 31, 30), null),
   ],
   'run-9c1e': [

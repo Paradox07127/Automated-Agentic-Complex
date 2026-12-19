@@ -1,19 +1,41 @@
+/* tree: one 30 px capsule; its keys are 24 px rounds, the words grow to fit. */
 .bar {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-2);
-  height: var(--ef-h-md);
+  height: 30px;
+  padding: 0 var(--ef-sp-6);
+  border-radius: var(--ef-r-15);
+  background: var(--ef-cv-hud);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
+  color: var(--ef-cv-white);
+}
+
+.bar > button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ef-r-12);
+  background: none;
+  color: inherit;
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.bar > button[data-word] {
+  width: auto;
   padding: 0 var(--ef-sp-8);
-  border-radius: calc(var(--ef-h-md) / 2);
-  background: var(--ef-hud-plate);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
-  color: var(--ef-text-1);
+  font-size: var(--ef-fs-12h);
+}
+
+.bar > button:hover {
+  background: var(--ef-slab);
 }
 
 .pct {
-  min-width: 40px;
-  color: var(--ef-text-1);
-  font: var(--ef-t-num);
+  width: 40px;
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / var(--ef-lh-num) var(--ef-font-num);
   text-align: center;
 }
 
@@ -22,4 +44,45 @@
   height: 14px;
   margin: 0 var(--ef-sp-4);
   background: var(--ef-hud-ink-rail);
+}
+
+/* editor: two 22 px chips, the zoom and 整图. */
+.chips {
+  display: flex;
+  gap: var(--ef-sp-4);
+}
+
+.chip,
+.chips > button {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--ef-sp-8);
+  border: 0;
+  border-radius: var(--ef-r-11);
+  background: var(--ef-cv-chip);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-cv-ink) 32%, transparent);
+  color: var(--ef-track-text);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.chip {
+  justify-content: center;
+  min-width: 46px;
+  font: var(--ef-fw-bold) var(--ef-fs-11h) / 1 var(--ef-font-num);
+}
+
+.chips > button {
+  cursor: pointer;
+}
+
+.chips > button:hover {
+  background: color-mix(in srgb, var(--ef-cv-white) 14%, var(--ef-cv-chip));
+}
+
+.bar > button:focus-visible,
+.chips > button:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 1px;
 }

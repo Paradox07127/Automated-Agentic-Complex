@@ -36,7 +36,8 @@
   "palette": {
     "groups": {
       "pages": "ページ",
-      "actions": "アクション"
+      "actions": "アクション",
+      "direct": "すぐ実行"
     },
     "mmdWords": "MMD ダンス 動画 モーションキャプチャ dance video",
     "quickInput": {
@@ -89,7 +90,6 @@
     "assign": {
       "words": "task new assign タスク 新規 依頼"
     },
-    "delivery_other": "納品 │ ファイル {{count}} 件",
     "placeholder": "タスク・記憶・納品を検索、またはアクションを入力…",
     "inputLabel": "コマンド",
     "loading": "読み込み中",
@@ -101,11 +101,29 @@
       "operatorTasks": "オペレータータスク",
       "other": "その他のデータ"
     },
-    "select": "選択"
+    "select": "選択",
+    "found_other": "{{count}} 件見つかりました",
+    "hit": {
+      "state": "{{kind}} · {{state}}",
+      "chat_other": "{{kind}} · {{count}} 件のメッセージ",
+      "file": "納品ファイル"
+    },
+    "ask": {
+      "label": "オペレーターに聞く：{{text}}",
+      "hint": "現在の話題に送信",
+      "fail": "送信できませんでした：{{reason}}"
+    },
+    "dispatch": {
+      "label": "タスクを任せる：{{text}}",
+      "hint": "バックグラウンドで実行",
+      "done": "タスク「{{title}}」を任せました",
+      "fail": "タスクを任せられませんでした：{{reason}}"
+    }
   },
   "commandBar": {
     "nav": "メインナビゲーション",
     "home": "ホームへ",
+    "up": "{{to}}へ戻る",
     "scrollPrev": "タブを左へスクロール",
     "scrollNext": "タブを右へスクロール",
     "help": "ヘルプ",

@@ -12,13 +12,14 @@ import type { MotionGraph } from '../../src/pages/character/graph/graph';
 import { triggerWhen } from '../../src/pages/character/graph/layout';
 import { poolsOf } from '../../src/pages/character/graph/pools';
 import { click, FIDGET, inspector, mount, page, pick, PONDER, save, setNumber, THINK, tierUse, toView, trigger, unsaved, WAVE } from './graphPage';
+import { isDisabled } from './dom';
 
 let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 
 const weight = (name: string) => within(inspector()).getByRole('spinbutton', { name: `「${name}」的权重` }) as HTMLInputElement;
 const entries = () => [...inspector().querySelectorAll<HTMLElement>('[data-entry]')].map((x) => x.dataset.entry);
-const tier = () => trigger('T1 站姿待机');
+const tier = () => trigger('空闲 · 第 1 档');
 
 beforeEach(() => {
   Object.assign(tierUse(), { after_s: [20, 40], interval_s: [25, 60], no_repeat: 4 });
@@ -48,11 +49,13 @@ describe('动作编排 › 触发', () => {
   it('reads the tier draw times off the graph and opens on the first idle tier', async () => {
     const t1 = poolsOf(MOTION_GRAPH as unknown as MotionGraph).find((p) => p.key === 'idle.t1')!;
     expect(t1).toMatchObject({ after_s: [20, 40], interval_s: [25, 60], no_repeat: 4 });
-    expect(triggerWhen(t1)).toBe('20–40 s 后 │ 每 25–60 s');
-    expect(triggerWhen({ ...t1, posture: 'sit', after_s: [120, 240], interval_s: [90, 180] })).toBe('坐姿时 │ 2–4 m 后 │ 每 1.5–3 m');
+    // The node says when it first draws; the inspector adds how often after that.
+    expect(triggerWhen(t1)).toBe('20–40 秒后');
+    expect(triggerWhen({ ...t1, posture: 'sit', after_s: [120, 240], interval_s: [90, 180] })).toBe('2–4 分钟后');
     await mount(toast);
-    expect(tier().textContent).toContain('20–40 s 后 │ 每 25–60 s');
+    expect(tier().textContent).toContain('20–40 秒后');
     await pick(tier());
+    expect(inspector().textContent).toContain('之后每 25–60 秒');
     expect(inspector().textContent).toContain('最近 4 条不重复');
     expect(entries()).toEqual([FIDGET]);
   });
@@ -79,7 +82,7 @@ describe('动作编排 › 触发', () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await pick(tier());
-    await click(within(inspector()).getByRole('button', { name: '向「T1 站姿待机」添加动作链' }));
+    await click(within(inspector()).getByRole('button', { name: '向「空闲 · 第 1 档」添加动作链' }));
     const offered = screen.getAllByRole('option').map((o) => o.textContent);
     expect(offered).toContain('挥手');
     expect(offered).not.toContain(FIDGET);
@@ -163,7 +166,7 @@ describe('动作编排 › 触发', () => {
     await mount(toast, { offline: true });
     await pick(tier());
     expect(weight(FIDGET).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(isDisabled(screen.getByRole('button', { name: '保存' }))).toBe(true);
     cleanup();
     await mount(toast, { switching: true });
     await pick(tier());

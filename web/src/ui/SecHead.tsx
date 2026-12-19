@@ -28,8 +28,8 @@ export interface SecHeadProps {
   right?: ReactNode;
   /** 右端的微型英文（装饰，读屏跳过） */
   micro?: string;
-  /** 诊断页分组头，默认 band；两者外观相同 */
-  variant?: 'band' | 'diag';
+  /** 诊断页分组头，默认 band；diag 外观相同。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线 */
+  variant?: 'band' | 'diag' | 'panel';
   /** 标题右侧的通栏细线，默认 true；Fold 的 rule 传到这里 */
   rule?: boolean;
   /** Fold 的 head 变体填它：标题成了开合键 */
@@ -60,11 +60,12 @@ export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, 
       {lead != null && <span className={styles.lead}>{lead}</span>}
     </>
   );
+  const bracket = countStyle === 'bracket' && variant !== 'panel';
   const counter = count != null && (
     <span className={styles.count}>
-      {countStyle === 'bracket' && <span aria-hidden="true">[</span>}
+      {bracket && <span aria-hidden="true">[</span>}
       {count}
-      {countStyle === 'bracket' && <span aria-hidden="true">]</span>}
+      {bracket && <span aria-hidden="true">]</span>}
     </span>
   );
   const tip = info != null && <InfoTip>{info}</InfoTip>;
@@ -100,7 +101,7 @@ export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, 
       )}
       <span className={styles.right}>{right}</span>
       {micro && <MicroLabel>{micro}</MicroLabel>}
-      {rule && <i className={styles.end} aria-hidden="true" />}
+      {rule && variant !== 'panel' && <i className={styles.end} aria-hidden="true" />}
     </div>
   );
 }

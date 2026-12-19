@@ -1,18 +1,15 @@
 import { useEffect, type DependencyList, type RefObject } from 'react';
 
 /**
- * Scrolls the stream to the bottom when `deps` change, then keeps it there while turn tags, cards and the composer's
- * hint line arrive, until the user scrolls up. An open question (`[data-pending]`) takes the bottom's place: the stream
- * holds its card's top at the top until the user scrolls. `on` false (the turn tab owns the scroll) does neither.
+ * Scrolls the stream to the bottom when `deps` change, then keeps it there while turn tags, tool rows and the composer's
+ * hint line arrive, until the user scrolls up. `on` false (the turn tab owns the scroll) does neither.
  */
 export function useBottomPin(scroller: RefObject<HTMLDivElement | null>, on: boolean, deps: DependencyList) {
   useEffect(() => {
     const el = scroller.current;
     if (!el || !on) return;
-    let held = true;
     const place = () => {
-      const card = held ? el.querySelector<HTMLElement>('[data-pending]') : null;
-      el.scrollTop = card ? el.scrollTop + card.getBoundingClientRect().top - el.getBoundingClientRect().top - 8 : el.scrollHeight;
+      el.scrollTop = el.scrollHeight;
     };
     place();
     if (typeof ResizeObserver === 'undefined') return;
@@ -22,7 +19,6 @@ export function useBottomPin(scroller: RefObject<HTMLDivElement | null>, on: boo
     let frame = 0;
     const onScroll = () => {
       if (el.scrollTop === lastSet) return;
-      held = false;
       pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
     };
     const ro = new ResizeObserver(() => {

@@ -1,4 +1,4 @@
-// 统计页两种视图共用的块：数字块一行、深色面板、右栏「她 | 动作 | 应用」、开关关着时的说明。
+// 统计页两种视图共用的块：数字块一行、右栏「她 | 动作 | 应用」、开关关着时的说明。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
@@ -6,7 +6,7 @@ import { useDevMode } from '../../shell/devMode';
 import { switchRoute } from '../../shell/switches';
 import type { PluginId } from '../../shell/plugins';
 import { Btn } from '../../ui';
-import { GameSeg, NumBlock, PanelHead } from '../../ui/game';
+import { GameSeg, NumBlock, StatPanel } from '../../ui/game';
 import type { BriefClip, Stance } from './briefDay';
 import { STANCES } from './briefDay';
 import { Tally } from './Charts';
@@ -42,16 +42,6 @@ export function Kpis({ list }: { list: Kpi[] }) {
   );
 }
 
-/** A dark panel in both themes with its head. */
-export function Panel({ title, count, right, wide, nav, children }: { title: string; count?: number; right?: ReactNode; wide?: boolean; nav?: string; children: ReactNode }) {
-  return (
-    <section className={`${s.panel}${wide ? ` ${s.wide}` : ''}`} aria-label={title} data-theme="dark" data-nav-target={nav}>
-      <PanelHead title={title} {...(count != null && { count })} right={right} />
-      {children}
-    </section>
-  );
-}
-
 /** What a switched-off feature leaves out, and the card that turns it on. */
 export function OffNote({ plugin, what, go }: { plugin: PluginId; what: string; go: Go }) {
   const { t } = useTranslation('overview');
@@ -72,17 +62,17 @@ const SIDE_TABS: SideTab[] = ['her', 'clips', 'apps'];
 export function Side({ title, tab, onTab, her, clips, apps }: { title: string; tab: SideTab; onTab: (t: SideTab) => void; her: ReactNode; clips: ReactNode; apps: ReactNode }) {
   const { t } = useTranslation('overview');
   return (
-    <Panel
+    <StatPanel
       title={title}
-      right={<GameSeg size="compact" label={t('stats.side.label')} value={tab} onChange={(v) => onTab(v as SideTab)} options={SIDE_TABS.map((id) => ({ value: id, label: t(`stats.side.${id}`) }))} />}
+      right={<GameSeg width="auto" label={t('stats.side.label')} value={tab} onChange={(v) => onTab(v as SideTab)} options={SIDE_TABS.map((id) => ({ value: id, label: t(`stats.side.${id}`) }))} />}
     >
       <div key={tab} className={s.list}>{tab === 'her' ? her : tab === 'clips' ? clips : apps}</div>
-    </Panel>
+    </StatPanel>
   );
 }
 
-/** Her stances as bars with their minutes; `counts` adds the times a behaviour sent her there. */
-export function StanceRows({ states, counts }: { states: Record<Stance, number> | null; counts?: Partial<Record<Stance, number>> }) {
+/** Her stances as bars with their minutes. */
+export function StanceRows({ states }: { states: Record<Stance, number> | null }) {
   const { t } = useTranslation('overview');
   if (!states) return <p className={s.sub}>{t('stats.her.noStates')}</p>;
   const top = Math.max(1, ...STANCES.map((k) => states[k]));
@@ -94,12 +84,7 @@ export function StanceRows({ states, counts }: { states: Record<Stance, number> 
           name={t(`stats.state.${k}`)}
           frac={states[k] / top}
           tone={k}
-          value={
-            <>
-              {hm(states[k])}
-              {counts?.[k] ? <em>{t('stats.times', { count: counts[k] })}</em> : null}
-            </>
-          }
+          value={hm(states[k])}
         />
       ))}
     </>

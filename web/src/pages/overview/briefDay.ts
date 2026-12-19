@@ -93,6 +93,8 @@ export interface BriefDay {
     categories: BriefCategory[];
     /** Observation paused by the user or held by a meeting, by time. */
     quiet: Array<{ kind: 'pause' | 'meeting'; start: number; end: number }>;
+    /** Away from the computer for 30 minutes or more, [start, end], by time. */
+    away: Array<[number, number]>;
   };
   her: {
     said: { total: number; self: number; replied: number };
@@ -119,12 +121,16 @@ export interface BriefDay {
     states: Record<Stance, number> | null;
     /** Minutes in each stance by local hour; null with `states`. */
     state_hours: Record<Stance, number[]> | null;
+    /** Each time she sat on top of a window, by time. */
+    seats: Array<{ start: number; end: number }>;
   };
   /** items.err 计的每一条，按时刻升序。 */
   errors: WireBriefError[];
   /** What was masked before sending, by kind, most first. */
   masked: Array<{ key: string; count: number }>;
   reminders: WireBriefReminder[];
+  /** Memories first written that day, by time; `pending` waits for the user to confirm it. */
+  memories: Array<{ at: number; text: string; pending: boolean }>;
 }
 
 export interface BriefRangeDay {

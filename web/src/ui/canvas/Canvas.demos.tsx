@@ -125,6 +125,7 @@ const features: CanvasProps = {
   ],
   selected: 'cu',
   focusWires: true,
+  view: { x: 0, y: -60, zoom: 1 },
   arrange: homeOf(featureNodes),
   ground: 'hatch',
   legend: [
@@ -174,15 +175,21 @@ function Trigger({ name, when }: { name: string; when: string }) {
   );
 }
 
-const ret = (id: string, x: number, y: number): CanvasNodeSpec => ({
+const ret = (id: string, x: number, y: number, state: CanvasNodeState = 'off'): CanvasNodeSpec => ({
   id,
   x,
   y,
-  w: 112,
+  w: 95,
   h: 22,
+  shape: 'pill',
+  state,
   ports: { in: [pose('i', 'blue', 11)], out: [] },
   label: '回到放松站姿',
-  children: <span style={{ font: 'var(--ef-t-meta)', paddingLeft: 4 }}>回到放松站姿</span>,
+  children: (
+    <>
+      回到<b>放松站姿</b>
+    </>
+  ),
 });
 const clip = (id: string, x: number, y: number, name: string, part: string, len: string, ports = clipPorts('blue', 'blue'), state: CanvasNodeState = 'off'): CanvasNodeSpec => ({
   id,
@@ -212,11 +219,11 @@ const motionNodes: CanvasNodeSpec[] = [
   { ...clip('b1', 12, 116, '放松站姿', '常驻', '一圈 2.4 秒', clipPorts('blue', 'blue', false)), h: 80, children: <Clip name="放松站姿" part="常驻" len="一圈 2.4 秒" base /> },
   trig('t2', 12, 250, '坐窗', '窗口停住 30 秒'),
   clip('n1', 152, 36, '伸懒腰', '起', '1.2 秒', clipPorts('blue', 'blue'), 'lit'),
-  clip('n2', 312, 36, '伸懒腰', '循环', '一圈 1.6 秒', clipPorts('blue', 'blue', false), 'lit'),
-  clip('n3', 472, 36, '伸懒腰', '收', '1.4 秒', clipPorts('blue', 'blue', false), 'lit'),
-  ret('r1', 632, 59),
+  clip('n2', 292, 36, '伸懒腰', '循环', '一圈 1.6 秒', clipPorts('blue', 'blue', false), 'lit'),
+  clip('n3', 432, 36, '伸懒腰', '收', '1.4 秒', clipPorts('blue', 'blue', false), 'lit'),
+  ret('r1', 572, 69, 'lit'),
   clip('n4', 152, 150, '转个圈', '单次', '2.6 秒'),
-  ret('r2', 432, 173),
+  ret('r2', 432, 183),
   clip('n5', 152, 254, '坐下', '过渡', '1.6 秒', clipPorts('blue', 'green')),
   { ...clip('b2', 292, 252, '坐姿', '常驻', '一圈 3.0 秒', clipPorts('green', 'green', false)), h: 80, children: <Clip name="坐姿" part="常驻" len="一圈 3.0 秒" base /> },
   {
@@ -240,7 +247,7 @@ const motionNodes: CanvasNodeSpec[] = [
     ),
   },
   clip('n6', 572, 254, '比心', '单次', '3.2 秒'),
-  ret('r3', 712, 276),
+  ret('r3', 712, 287),
   trig('t3', 432, 374, '坐着空闲时', '40–90 秒后'),
 ];
 
@@ -253,13 +260,13 @@ const motionWires: CanvasWire[] = [
   { from: 'b1:o', to: 'n5:i' },
   { from: 'n5:o', to: 'b2:i' },
   { from: 'n6:o', to: 'r3:i' },
-  { from: 'n4:o', to: 'r2:i', slot: '46 cm │ 会硬切' },
+  { from: 'n4:o', to: 'r2:i', state: 'hard', slot: '46 cm · 会硬切' },
   { from: 'b2:o', to: 's1:i', state: 'missing' },
   { from: 's1:o', to: 'n6:i', state: 'missing' },
-  { from: 'b1:o', to: 'n1:i', state: 'lit', slot: '4 cm' },
-  { from: 'n1:o', to: 'n2:i', state: 'lit', slot: '3 cm' },
-  { from: 'n2:o', to: 'n3:i', state: 'lit', slot: '5 cm' },
-  { from: 'n3:o', to: 'r1:i', state: 'lit', slot: '6 cm' },
+  { from: 'b1:o', to: 'n1:i', state: 'lit', tone: 'accent', slot: '4 cm' },
+  { from: 'n1:o', to: 'n2:i', state: 'lit', tone: 'accent', slot: '3 cm' },
+  { from: 'n2:o', to: 'n3:i', state: 'lit', tone: 'accent', slot: '5 cm' },
+  { from: 'n3:o', to: 'r1:i', state: 'lit', tone: 'accent', slot: '6 cm' },
 ];
 
 const motion: CanvasProps = {
@@ -267,20 +274,23 @@ const motion: CanvasProps = {
   nodes: motionNodes,
   wires: motionWires,
   groups: [
-    { id: 'c1', title: '伸懒腰', count: '3 段', members: ['n1', 'n2', 'n3'], dashed: true },
-    { id: 'c2', title: '坐到窗边', count: '2 段', members: ['n5', 'b2'], dashed: true },
+    { id: 'c1', title: '伸懒腰', count: '动作链 · 3 段 · 约 6.6 秒', members: ['n1', 'n2', 'n3', 'r1'] },
+    { id: 'c2', title: '坐到窗边', count: '动作链 · 2 段', members: ['n5', 'b2'] },
   ],
   selected: 'n2',
-  focusWires: true,
-  arrange: homeOf(motionNodes),
+  view: { x: 0, y: 0, zoom: 1 },
   onConnect: () => undefined,
   ground: 'dots',
+  look: 'editor',
   legend: [
     { mark: 'blue', label: '站' },
     { mark: 'green', label: '坐' },
     { mark: 'violet', label: '坐地上' },
-    { mark: 'lit', label: '接得上' },
+    { mark: 'trigger', label: '触发' },
+    { mark: 'lit', tone: 'blue', label: '接得上', sep: true },
+    { mark: 'hard', label: '会硬切' },
     { mark: 'missing', label: '缺过渡' },
+    { mark: 'lock', label: '游戏片段', sep: true },
   ],
 };
 
@@ -313,7 +323,7 @@ const fifty: CanvasProps = {
 // Motion wires coloured by pose: stand blue, sit green; a return that jumps 46 cm is hard.
 const POSE: Record<string, 'blue' | 'green'> = { 'n5:o': 'green', 'b2:o': 'green' };
 const posedWires: CanvasWire[] = motionWires.map((w) => {
-  if (w.from === 'n4:o') return { ...w, state: 'hard', slot: '46 cm │ 会硬切', label: '转个圈 › 回到放松站姿，会硬切' };
+  if (w.from === 'n4:o') return { ...w, label: '转个圈 › 回到放松站姿，会硬切' };
   if (w.from.endsWith(':o') && w.from[0] !== 't' && w.state !== 'missing') return { ...w, state: 'lit', tone: POSE[w.from] ?? 'blue' };
   return w;
 });
@@ -321,15 +331,6 @@ const posed: CanvasProps = {
   ...motion,
   wires: posedWires,
   selected: null,
-  focusWires: false,
-  legend: [
-    { mark: 'blue', label: '站' },
-    { mark: 'green', label: '坐' },
-    { mark: 'violet', label: '坐地上' },
-    { mark: 'lit', tone: 'blue', label: '接得上' },
-    { mark: 'hard', label: '会硬切' },
-    { mark: 'missing', label: '缺过渡' },
-  ],
 };
 
 export const CanvasDemos: Array<{ name: string; props: CanvasProps }> = [

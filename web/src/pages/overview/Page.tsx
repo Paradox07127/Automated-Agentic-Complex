@@ -163,16 +163,13 @@ export function OverviewPage() {
       <PageHeaderSlot
         right={
           <span className={s.head}>
-            <span className={s.range}>
-              <GameSeg size="compact" label={t('stats.range.label')} value={view} onChange={(v) => put({ range: v as View })} options={views} />
-            </span>
+            <GameSeg label={t('stats.range.label')} value={view} onChange={(v) => put({ range: v as View })} options={views} />
             <span className={s.date}>
               <IconBtn icon="chevl" label={t('page.prevDay')} size="sm" disabled={date <= shift(today, -back)} disabledReason={t('page.backLimit', { count: back })} onClick={() => put({ date: shift(date, -1) })} />
               <b data-date={date}>
                 {mm}.{String(dd).padStart(2, '0')}
               </b>
               <span data-fold="1">{new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
-              {isToday && <i>{t('page.today')}</i>}
               <IconBtn icon="chev" label={t('page.nextDay')} size="sm" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
             {/* The top bar says 已连接. */}

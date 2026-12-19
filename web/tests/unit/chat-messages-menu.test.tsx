@@ -27,9 +27,9 @@ const MESSAGES: Message[] = [
 ];
 
 const base: MessageListProps = {
-  messages: MESSAGES, view: null, roleName: '示例乙', roleId: 'si', now: T + 10, answered: {}, cancelled: {}, stopped: {}, frontTitle: null,
+  messages: MESSAGES, roleName: '示例乙', roleId: 'si', now: T + 10, frontTitle: null,
   memsOf: () => ({ mems: [], learned: [] }),
-  onOpenDrawer: () => {}, onAnswer: () => {}, onCancelQuestion: () => {}, onQueueSide: () => {},
+  onFront: () => {}, onQueueSide: () => {},
 };
 
 const items = () => screen.queryAllByRole('menuitem').map((n) => n.textContent);
@@ -122,10 +122,10 @@ describe('chat message menu', () => {
     expect(container.querySelector('[data-kind="me"]')?.hasAttribute('data-sel')).toBe(false);
   });
 
-  it('draws her head from headUrl, else the first character of her name', () => {
+  it('draws her head from headUrl, else a grey square', () => {
     const { container, rerender } = render(<MessageList {...base} />);
     const head = () => container.querySelector('[data-kind="ai"] [data-head]');
-    expect(head()?.textContent).toBe('示');
+    expect(head()?.textContent).toBe('');
     expect(head()?.querySelector('img')).toBeNull();
     rerender(<MessageList {...base} headUrl="https://cdn.example.org/si.png" />);
     expect(head()?.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.org/si.png');

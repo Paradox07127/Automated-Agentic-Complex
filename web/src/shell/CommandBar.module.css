@@ -1,36 +1,43 @@
-/* Top dark command bar: the round back key and the page's name at the left, the page's tabs centred, its tools at the right. */
-.cmdbar {
+/* The top of every page but 主页, laid over the page's own ground with no band of its own (the board's .a-top): the round
+   back key and the title at the left, the page's tabs hanging from the top edge at the centre, its tools at the right. */
+.top {
   /* Pressed tint #FFFFFF@0.2 on the #FFFFFF@0.2 cell background. */
   --tab-press: rgba(255, 255, 255, 0.04);
-  position: relative;
+  --top-pad: calc(var(--ef-sp-24) - var(--ef-sp-2));
+  position: absolute;
+  inset: 0 0 auto;
   z-index: calc(var(--ef-z-sticky) + 1);
-  /* The page's tabs sit at the bar's centre while both sides fit; the sides never go under their controls, the tabs scroll first. */
+  /* The page's tabs sit at the top's centre while both sides fit; the sides never go under their controls, the tabs scroll first. */
   display: grid;
   grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
   align-items: center;
   gap: var(--ef-sp-12);
-  height: 60px;
+  height: var(--shell-top-h);
   /* --ef-chrome-left: the width the shell's window buttons take at the top left (macOS traffic lights); the shell sets it. */
-  padding: 0 var(--ef-space-page) 0 max(var(--ef-space-page), var(--ef-chrome-left, 0px));
-  background: var(--ef-canvas);
+  padding: 0 var(--top-pad) 0 max(var(--top-pad), var(--ef-chrome-left, 0px));
   -webkit-app-region: drag;
-  color: var(--ef-canvas-fg);
+  color: var(--ef-g-watch-ink);
   white-space: nowrap;
+  pointer-events: none;
 }
 
-/* Between the page's name and its tools, centred in what is left. */
+.top > * {
+  pointer-events: auto;
+}
+
+/* Between the title and the tools, centred in what is left. */
 .tabs {
   position: relative;
   display: flex;
   gap: var(--ef-sp-8);
   align-items: center;
   justify-content: center;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
 }
 
-/* TabsPC: 504 wide, the cells centred with 1 px gaps. Cells that do not fit scroll sideways; the box runs 6 px below
-   the bar so the scroller does not clip the selected block hanging below its cell. */
+/* The page's tabs from the top edge down. Cells that do not fit scroll sideways; the box runs 6 px below the cells so
+   the scroller does not clip the selected block hanging below its cell. */
 .plate {
   display: flex;
   align-self: flex-start;
@@ -38,59 +45,162 @@
   justify-content: safe center;
   gap: 1px;
   min-width: 160px;
-  height: calc(100% + 6px);
-  padding: 0 var(--ef-sp-24, 24px);
+  height: calc(100% - var(--ef-sp-4));
+  padding: 0 var(--ef-sp-24);
   overflow: auto hidden;
   scrollbar-width: none;
-  /* Same TabsPC band as the settings page's tab bar: a flat #FAF9F9@.5 fill leaves the white icons under 3:1. */
-  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% calc(100% - 6px) no-repeat;
   /* The fade stays in the padding, off the end cells. */
   -webkit-mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
   mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
 }
 
-/* The back key, then the page's name. */
+/* Under a row of tab cells, the board's .g-tabs strip: 50 px tall behind the cells alone, #FAF9F9 at 10 %, hatched (a flat
+   fill leaves the white icons under 3:1). A row of heads has none. */
+.plate:has([data-stub='Tabs']) {
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% calc(var(--ef-h-xl) + var(--ef-sp-8) + var(--ef-sp-2)) no-repeat content-box,
+    linear-gradient(color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent), color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent)) top / 100% calc(var(--ef-h-xl) + var(--ef-sp-8) + var(--ef-sp-2)) no-repeat content-box;
+}
+
+/* The back key, then the title. */
 .lead {
   display: flex;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-12);
   align-items: center;
+  align-self: stretch;
+  min-width: 0;
 }
 
 .title {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: baseline;
 }
 
-/* The page's name on a framed plate that opens the page list, its ▾ in the accent. */
+/* The title opens the page list; it is drawn as the screen's title, not as a key. */
 .title [data-stub='Menu'] > button {
-  --bg: color-mix(in srgb, var(--ef-canvas-fg) 10%, transparent);
-  height: var(--ef-h-xl);
-  padding: 0 var(--ef-sp-12);
-  border-radius: var(--ef-r-4);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-canvas-fg) 22%, transparent);
-  color: var(--ef-canvas-fg);
-  font-size: var(--ef-fs-title-1);
-  font-weight: var(--ef-fw-semibold);
+  --bg: transparent;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  white-space: nowrap;
 }
 
 .title [data-stub='Menu'] > button:hover,
 .title [data-stub='Menu'][data-open] > button {
-  --bg: color-mix(in srgb, var(--ef-canvas-fg) 18%, transparent);
-}
-
-.title [data-stub='Menu'] > button svg {
+  --bg: transparent;
   color: var(--ef-accent);
 }
 
-/* The bar drags the window; its controls stay clickable. */
-.cmdbar button,
-.cmdbar a,
-.cmdbar [role='tablist'] {
+.title [data-icon='chevd'] {
+  display: none;
+}
+
+/* The page's mark (.g-title): "// 任务", 13 px bold, with the room of its tick above. */
+.top[data-look='mark'] .title {
+  align-self: flex-start;
+  margin-top: var(--ef-sp-12);
+}
+
+.top[data-look='mark'] .title [data-stub='Menu'] > button {
+  padding-top: var(--ef-sp-12);
+  font-size: var(--ef-fs-body);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.top[data-look='mark'] .title [data-stub='Menu'] > button::before {
+  margin-right: 3px;
+  content: '//';
+}
+
+/* 角色 (.g-title.logo): the page's icon, her name and the panel, 16 px over the stage in the room's ink. */
+.top[data-look='stage'] .title {
+  align-items: flex-start;
+  align-self: flex-start;
+  height: calc(var(--ef-h-md) + var(--ef-sp-2));
+  margin-top: var(--ef-sp-12);
+  color: var(--ef-g-label);
+  font-size: calc(var(--ef-fs-title-2) + 1px);
+  font-weight: var(--ef-fw-medium);
+  line-height: var(--ef-h-xl);
+}
+
+.top[data-look='stage'] .title [data-stub='Menu'] > button {
+  align-items: flex-start;
+  font: inherit;
+}
+
+.top[data-look='stage'] .title [data-stub='Menu'] > button > svg:first-child {
+  width: calc(var(--ef-h-md) + var(--ef-sp-6));
+  height: calc(var(--ef-h-md) + var(--ef-sp-6));
+  color: var(--ef-g-frost);
+}
+
+.level {
+  white-space: pre;
+  opacity: 0.6;
+}
+
+/* 记忆 and 每日简报 (.w-bar): a 26 px row 14 px down, the back key at 32, then the framed path icon › page › level. */
+.top[data-look='path'] {
+  --top-pad: calc(var(--ef-sp-32) - 1px);
+  grid-template-columns: minmax(0, 1fr) 0 auto;
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: calc(var(--ef-sp-12) + var(--ef-sp-2));
+  padding-bottom: var(--ef-sp-20);
+}
+
+.top[data-look='path'] .lead {
+  flex: 1;
+}
+
+.path {
+  display: flex;
+  flex: 1;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  min-width: 0;
+  height: var(--ef-h-sm);
+  padding: 0 calc(var(--ef-sp-8) + var(--ef-sp-2));
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ef-surface-1) 55%, transparent);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-text-2);
+  color: var(--ef-hud-text-2);
+  font-size: var(--ef-fs-body);
+  font-weight: var(--ef-fw-regular);
+}
+
+.path em {
+  color: var(--ef-g-lock);
+  font-style: normal;
+}
+
+/* The page's name, on a dark block. */
+.path .title [data-stub='Menu'] > button {
+  --bg: var(--ef-g-btn-dark-press);
+  padding: 0 var(--ef-sp-8);
+  color: var(--ef-tag-fg);
+  font-size: var(--ef-fs-body);
+  font-weight: var(--ef-fw-medium);
+  line-height: calc(var(--ef-sp-16) + var(--ef-sp-2));
+}
+
+.path .title [data-stub='Menu'] > button:hover,
+.path .title [data-stub='Menu'][data-open] > button {
+  --bg: var(--ef-g-btn-dark-hover);
+  color: var(--ef-tag-fg);
+}
+
+/* The top drags the window; its controls stay clickable. */
+.top button,
+.top a,
+.top [role='tablist'] {
   -webkit-app-region: no-drag;
 }
 
-/* The open page's readouts and its action, in the bar. */
+/* The open page's readouts and its action. */
 .slot {
   display: flex;
   flex: none;
@@ -108,6 +218,13 @@
   overflow: hidden;
   contain: inline-size;
   -webkit-app-region: drag;
+}
+
+/* Beside a path, which takes the room, the readouts keep their own width. */
+.top[data-look='path'] .slot[data-slot='status'] {
+  flex: none;
+  max-width: 50vw;
+  contain: none;
 }
 
 .slot[data-slot='status'] > * {
@@ -136,7 +253,7 @@
   align-items: center;
   /* The ramp is a glyph wide, so a half-cut glyph under it fades out. */
   padding-left: 1.5em;
-  background: linear-gradient(90deg, transparent, var(--ef-canvas) 1em);
+  background: linear-gradient(90deg, transparent, var(--ef-base) 1em);
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
   content: '…';
@@ -148,10 +265,10 @@
   display: none;
 }
 
-/* English and Japanese run longer than the Chinese the bar is sized for. Their plate keeps 13 px at its ends, shows no
+/* English and Japanese run longer than the Chinese the top is sized for. Their plate keeps 13 px at its ends, shows no
    half cells, and scrolls a cell's neighbours into view with it (CommandBar reads --bar-reveal-neighbours). In a narrow
    window the columns also sit closer, and a cut readout folds the page menu (--bar-cut-folds-menu). */
-:global(html:not(:lang(zh))) .cmdbar {
+:global(html:not(:lang(zh))) .top {
   --bar-reveal-neighbours: 1;
 }
 
@@ -164,7 +281,7 @@
 }
 
 @media (max-width: 1099px) {
-  :global(html:not(:lang(zh))) .cmdbar {
+  :global(html:not(:lang(zh))) .top {
     --bar-cut-folds-menu: 1;
     gap: var(--ef-sp-8);
   }
@@ -175,41 +292,38 @@
   visibility: hidden;
 }
 
-/* Readouts, action and the status chip, packed to the right end. */
+/* Readouts, action and 帮助, packed to the right end, 10 px apart. */
 .right {
   display: flex;
-  gap: var(--ef-sp-8);
+  gap: calc(var(--ef-sp-8) + var(--ef-sp-2));
   align-items: center;
   justify-content: flex-end;
   min-width: 0;
   overflow: hidden;
 }
 
-/* 帮助 and the 设置 gear, last in the bar on every page: 32 px round keys, as tall as the bar's other controls. */
-.gear {
+.help {
   display: inline-flex;
   flex: none;
   -webkit-app-region: no-drag;
 }
 
-.gear [data-stub='IconBtn'] {
-  width: var(--ef-h-md);
-  height: var(--ef-h-md);
-}
-
-.gear [data-stub='IconBtn']::before,
-.gear [data-stub='IconBtn']::after {
-  inset: 0;
-  border-radius: 50%;
-}
-
 /* Folded with the tabs in full (data-lean): the lead keeps its own width and the rest goes to the readouts. */
-.cmdbar[data-lean] {
+.top[data-lean] {
   grid-template-columns: min-content auto minmax(min-content, 1fr);
 }
 
-/* A page without tabs gives the centre column's room to its readouts. */
-.cmdbar:has(.plate:empty) {
-  grid-template-columns: auto 0 minmax(0, 1fr);
+/* A path bar without tabs: the empty centre column takes neither room nor a second gap, so the path ends 12 px before the tools. */
+.top[data-look='path']:has(.plate:empty) {
+  grid-template-columns: minmax(0, 1fr) 0 auto;
+  column-gap: 0;
 }
 
+.top[data-look='path']:has(.plate:empty) .right {
+  padding-left: var(--ef-sp-12);
+}
+
+/* A page without tabs gives the centre column's room to its readouts. */
+.top:not([data-look='path']):has(.plate:empty) {
+  grid-template-columns: auto 0 minmax(0, 1fr);
+}

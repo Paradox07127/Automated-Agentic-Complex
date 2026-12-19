@@ -51,8 +51,8 @@ describe('topic actions answer for the topic still on screen', () => {
 
   function deps(over: Partial<ChatDeps>): ChatDeps {
     return {
-      conv: A, shown: () => A.id, character: 'si', present: 'si', askSwap: async () => true, task: null, run: null, view: null, busy: false,
-      setLocal: () => {}, setAnswered: () => {}, setCancelled: () => {}, setFailed: () => {}, dropFailed: () => {}, setSending: () => {}, setBusyDecide: () => {}, setNotice: () => {},
+      conv: A, shown: () => A.id, character: 'si', present: 'si', askSwap: async () => true, busy: false,
+      setFailed: () => {}, dropFailed: () => {}, setSending: () => {}, setNotice: () => {},
       select: () => {}, editTitle: () => {}, addReply: () => {}, settleReply: () => {},
       reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: async () => undefined },
       push: () => {}, failSend: false, ...over,

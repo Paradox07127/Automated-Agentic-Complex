@@ -1,0 +1,41 @@
+/* Two settings rows side by side, 14 apart, 8 above the first section. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--ef-sp-14);
+  margin-bottom: var(--ef-sp-8);
+}
+
+.strip > [data-stub='SRow'] {
+  margin-bottom: 0;
+}
+
+/* The state word after the title: 10 from it, 13 px, the bar's own colour. */
+.state {
+  margin-left: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-body);
+  white-space: nowrap;
+}
+
+.state[data-state='high'] {
+  color: var(--ef-kit-load-fill);
+}
+
+.state[data-state='ok'] {
+  color: var(--ef-kit-load-ok);
+}
+
+.bar {
+  display: block;
+  width: 200px;
+}
+
+/* On the light frost the game's yellow and green fall under 3:1; the theme's state inks stand in. */
+:global([data-theme='light']) .state[data-state='high'] {
+  color: var(--ef-warn-text);
+}
+
+:global([data-theme='light']) .state[data-state='ok'] {
+  color: var(--ef-state-ok);
+}

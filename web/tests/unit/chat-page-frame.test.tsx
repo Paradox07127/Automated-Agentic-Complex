@@ -213,7 +213,7 @@ describe('the cards cover the whole window', () => {
     expect(root.contains(del)).toBe(true);
     fireEvent.click(within(del).getByRole('button', { name: '取消' }));
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '我看完了' } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     const swap = await screen.findByRole('dialog', { name: /切换角色/ });
     expect(root.contains(swap)).toBe(true);
   });

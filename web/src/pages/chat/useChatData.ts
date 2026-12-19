@@ -17,13 +17,10 @@ import {
   turnsToMessages,
   type Conversation,
   type Message,
-  type Plan,
-  type StepStatus,
   type WireConversation,
   type WireInteraction,
   type WireLedgerTask,
   type WireRun,
-  type WireRunItem,
   type WireRuntimePublic,
   type WireTaskRow,
   type WireTurn,
@@ -175,31 +172,6 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
   return { query, refetch: () => void (agent && query.refetch()) };
 }
 
-/** Plan steps as agentd stores and sends them (runtime.py plan(): `{text, status}`, at most 32). */
-export const planSteps = (steps: ReadonlyArray<{ text: string; status: string }>): Plan['steps'] =>
-  steps.map((s) => ({ text: s.text, status: s.status as StepStatus, since: null }));
-
-export function useRunItems<T = WireRunItem[]>(runId: string | null, select?: (items: WireRunItem[]) => T, running = false) {
-  return useQuery({
-    queryKey: ['chat-run-items', runId],
-    queryFn: async () => (await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(runId ?? '')}/items`)).items,
-    enabled: runId != null,
-    staleTime: 5_000,
-    refetchInterval: () => (typeof document !== 'undefined' && document.hidden ? false : running ? 30_000 : false),
-    ...(select ? { select } : {}),
-  });
-}
-
-function savedPlan(items: WireRunItem[]): Plan | null {
-  const item = items.findLast((i) => i.kind === 'plan' && Array.isArray(i.steps));
-  // Only the live plan event carries a revision.
-  return item ? { revision: 0, steps: planSteps(item.steps as Array<{ text: string; status: string }>), run_id: item.run_id, status: item.status } : null;
-}
-
-/** The run's saved plan, when the ledger has a plan item. */
-export function usePlanSnapshot(runId: string | null, running = false) {
-  return useRunItems(runId, savedPlan, running);
-}
 export interface ChatRuntime {
   wire: WireRuntimePublic;
   info: ReturnType<typeof fromRuntimePublic>;

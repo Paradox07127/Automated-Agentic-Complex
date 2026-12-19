@@ -1,7 +1,7 @@
 // ui/game: the character area's shared game pieces — keyboard, selected states, the stepper's default tick and its list threshold.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ActionBar, Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TrainingRoom, WhiteCapsule, YellowKey } from '../../src/ui/game';
+import { Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TrainingRoom, YellowKey } from '../../src/ui/game';
 
 afterEach(cleanup);
 
@@ -191,43 +191,33 @@ describe('GameSeg', () => {
 });
 
 describe('keys, capsule, rail cell, action bar, marks, room', () => {
-  it('YellowKey and WhiteCapsule click, and do nothing when disabled', () => {
+  it('YellowKey clicks, and does nothing when disabled', () => {
     const go = vi.fn();
     render(
       <>
-        <YellowKey label="桌面预览" micro="Desktop" onClick={go} />
-        <WhiteCapsule label="恢复默认" icon="refresh" onClick={go} />
+        <YellowKey label="打开主窗口" micro="Main" onClick={go} />
         <YellowKey label="保存" disabled onClick={go} />
       </>,
     );
-    fireEvent.click(screen.getByRole('button', { name: '桌面预览' }));
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开主窗口' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    expect(go).toHaveBeenCalledTimes(2);
+    expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it('the vertical YellowKey keeps its label as the name and its micro out of it; a WhiteCapsule carries its tone', () => {
+  it('YellowKey keeps its label as the name and its micro out of it', () => {
     const go = vi.fn();
-    const { container } = render(
-      <>
-        <YellowKey vertical label="连播" micro="SETLIST" onClick={go} />
-        <WhiteCapsule label="重启角色" icon="refresh" tone="accent" />
-        <WhiteCapsule label="关闭" icon="close" />
-      </>,
-    );
+    render(<YellowKey label="连播" micro="SETLIST" onClick={go} />);
     const key = screen.getByRole('button', { name: '连播' });
-    expect(key.hasAttribute('data-vertical')).toBe(true);
     fireEvent.click(key);
     expect(go).toHaveBeenCalledTimes(1);
-    expect([...container.querySelectorAll('[data-stub="WhiteCapsule"]')].map((b) => b.getAttribute('data-tone'))).toEqual(['accent', 'plain']);
   });
 
   it('RailCell: the current cell is aria-current=page', () => {
     const go = vi.fn();
     render(
       <>
-        <RailCell label="动作" icon="play" current />
-        <RailCell label="外观" icon="look" onClick={go} />
+        <RailCell label="动作" icon="icon_profile_barbell" current />
+        <RailCell label="外观" icon="backpack_icon" onClick={go} />
       </>,
     );
     expect(screen.getByRole('button', { name: '动作' }).getAttribute('aria-current')).toBe('page');
@@ -238,20 +228,13 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
 
   it('RailCell: a dormant cell draws a padlock, carries its reason and still takes the click', () => {
     const go = vi.fn();
-    render(<RailCell label="舞蹈" icon="radio" dormant="舞蹈已关闭" onClick={go} />);
+    render(<RailCell label="舞蹈" icon="icon_jump_btn_character" dormant="舞蹈已关闭" onClick={go} />);
     const cell = screen.getByRole('button', { name: '舞蹈' });
     expect(cell.getAttribute('aria-description')).toBe('舞蹈已关闭');
     expect(cell.getAttribute('title')).toBe('舞蹈已关闭');
     expect([...cell.querySelectorAll('svg[data-icon]')].map((s) => s.getAttribute('data-icon'))).toEqual(['lock']);
     fireEvent.click(cell);
     expect(go).toHaveBeenCalledTimes(1);
-  });
-
-  it('ActionBar is a named group with both slots; progress is clamped to 0–1', () => {
-    const { container } = render(<ActionBar label="播放" progress={1.7} left={<button type="button">左</button>} right={<button type="button">右</button>} />);
-    const bar = screen.getByRole('group', { name: '播放' });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['左', '右']);
-    expect((container.querySelector('[style]') as HTMLElement).style.getPropertyValue('--p')).toBe('1');
   });
 
   it('micro labels, diamonds, barcodes and the room are hidden from screen readers', () => {
@@ -325,15 +308,6 @@ describe('variants the pages asked for', () => {
     );
     expect(container.querySelector('[data-stub="Barcode"]')).toBeNull();
     expect(screen.getByText('01')).toBeTruthy();
-  });
-
-  it('ActionBar: the progress line runs in the left part only; looping draws the running hatch there', () => {
-    const { container, rerender } = render(<ActionBar label="播放" progress={0.5} left={<i />} right={<i />} />);
-    const left = container.querySelector('[data-side="left"]');
-    expect((left?.querySelector('[style]') as HTMLElement | null)?.style.getPropertyValue('--p')).toBe('0.5');
-    expect(container.querySelector('[data-side="right"] [style]')).toBeNull();
-    rerender(<ActionBar label="播放" looping left={<i />} />);
-    expect(container.querySelector('[data-side="left"] [data-looping]')).not.toBeNull();
   });
 
   it('Stepper with numbers: arrows step (Shift by big), typing commits on Enter, values are kept in range', () => {

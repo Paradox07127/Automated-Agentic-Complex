@@ -171,7 +171,8 @@
     "hideUi": "UI を非表示",
     "showUi": "UI を表示",
     "manage": "オペレーター管理",
-    "manageShort": "管理"
+    "manageShort": "管理",
+    "camera": "ドラッグで回転・右ドラッグで移動・ホイールでズーム"
   },
   "expressions": {
     "emotion": {
@@ -285,10 +286,11 @@
     "preview": "デスクトップでプレビュー",
     "showAndPreview": "オペレーターを表示してプレビュー",
     "speed": "再生速度",
-    "speedCaption": "速度",
     "mode": "再生方法",
     "once": "1回",
-    "loop": "ループ"
+    "loop": "ループ",
+    "selected": "選択中 <b>{{name}}</b>",
+    "noSel": "モーションが選ばれていません"
   },
   "shared": {
     "notRunning": "オペレーターは停止中です",
@@ -343,7 +345,7 @@
   },
   "manage": {
     "all": "すべてのオペレーター",
-    "total": "合計 {{size}}",
+    "total": "合計 <b>{{size}}</b>",
     "multi": "複数選択",
     "picked": "選択中",
     "freed": "│ {{size}} 解放",
@@ -365,7 +367,9 @@
     "removeOf": "{{name}} をアンインストール",
     "remove": "アンインストール…",
     "back": "一覧に戻る",
-    "outfits_other": "衣装 {{count}} 着"
+    "outfits_other": "衣装 {{count}} 着",
+    "motions_other": "インポートしたモーション {{count}} 個",
+    "installed": "{{date}} 導入"
   },
   "mods": {
     "adjusted": {
@@ -408,7 +412,6 @@
   },
   "motionTable": {
     "noPlay": "行動で発生 │ 単独ではプレビューできません",
-    "new": "NEW",
     "media": {
       "face": "表情",
       "camera": "カメラ",
@@ -428,9 +431,24 @@
       "all": "すべて",
       "own": "標準",
       "imported": "インポート",
-      "generated": "生成"
+      "generated": "自作"
     },
-    "when": "再生タイミング"
+    "when": "再生タイミング",
+    "lasting": "継続",
+    "len": "{{s}} s",
+    "multi": "複数選択",
+    "import": "インポート…",
+    "picked_other": "<b>{{count}}</b> 件選択",
+    "pickAll": "すべて選択",
+    "pickNone": "選択をやめる",
+    "pickFirst": "先に削除するモーションを選んでください",
+    "removePicked": "選択を削除",
+    "ownLocked": "標準モーションは削除できません",
+    "removeAsk": {
+      "title_other": "{{count}} 件のモーションを削除しますか？",
+      "confirm": "削除",
+      "failed": "一部削除できませんでした：{{title}} の削除に失敗、{{reason}}"
+    }
   },
   "look": {
     "landed": {
@@ -445,7 +463,6 @@
     "removing": "外見の削除がまだ完了していません",
     "otherImport": "別のインポートがまだ完了していません",
     "label": "オペレーターの外見",
-    "import": "外見をインポート…",
     "unreadable": "設定テーブルを読み込めません：インストール後にファイルが変更されています",
     "modsFailed": "MOD設定を読み込めませんでした",
     "deleting": "削除中…",
@@ -454,24 +471,20 @@
     "allShown": "すべて表示中",
     "showAll": "すべて表示",
     "importMod": "外見MODをインポート",
-    "pickFolder": "MODフォルダーを選択…",
-    "pickHint": "mod.ini を含む外見MODフォルダーを選択します（このPCにのみインポート）",
-    "pickNote": "インポート完了後、この外見が自動で適用されます。設定可能なスイッチがある場合は「MODスイッチ」が開きます",
-    "pausePreview": "インポート中はモーションのプレビューを停止します",
-    "reloadAfter": "完了後、オペレーターが再読み込みされます",
     "removeTitle": "「{{name}}」を削除",
     "removeNote": "この外見と MOD 設定を完全に削除し、オペレーターパックをインポート前の状態に戻します。完了後、オペレーターが再読み込みされます。",
-    "wardrobe": "クローゼット",
+    "wardrobe": "キャラクターのクローゼット",
     "worn": "着用中：{{name}}",
     "switchCount_other": "スイッチ {{count}} 個",
-    "actions": "外見の操作"
+    "actions": "外見の操作",
+    "wardrobeCount_other": "{{count}} 着",
+    "importKey": "外見MODをインポート…",
+    "importedOn": "{{date}} インポート"
   },
   "name": {
     "version": "バージョン",
     "size": "容量",
     "deskTitle": "現在デスクトップに表示中のオペレーター",
-    "profile": "オペレーターのプロファイル",
-    "status": "現在の状態",
     "records": "人事ファイル",
     "retryIn": "{{seconds}} 秒後に再試行します",
     "restart": "オペレータープロセスを再起動",
@@ -485,7 +498,16 @@
     "hidden": "オペレーター非表示中",
     "show": "オペレーターを表示",
     "pack": "オペレーターパック",
-    "recordsText": "ファイル全文"
+    "onDesk": "デスクトップに表示中",
+    "voice": "ボイス",
+    "voiceLine": "{{lang}}・{{voice}}",
+    "lang": {
+      "zh": "中国語",
+      "en": "英語",
+      "ja": "日本語"
+    },
+    "packMenu": "パッケージの操作",
+    "plateVoice": "{{label}}・{{voice}}"
   },
   "stage": {
     "retryPreview": "プレビューを再試行",
@@ -558,12 +580,12 @@
     },
     "line": {
       "morning": "おはよう",
-      "poke": "クリックされたとき",
-      "sitting": "休憩のお知らせ",
+      "poke": "クリック",
+      "sitting": "休憩",
       "night": "深夜",
-      "done": "タスク完了",
-      "due": "時間のお知らせ",
-      "approve": "承認が必要"
+      "done": "完了",
+      "due": "予定",
+      "approve": "承認"
     }
   },
   "page": {
@@ -714,6 +736,10 @@
     "pluginOff": "音声をオンにすると、声の試聴と調整ができます。",
     "notes": "ボイスの説明",
     "advancedDefault": "すべてサービスのデフォルト",
+    "advancedSummary": "{{state}}",
+    "switchOn": "オン",
+    "switchOff": "オフ",
+    "noChanges": "まだ変更はありません",
     "advancedSet_other": "{{count}} 項目を調整済み",
     "sec": {
       "sound": "声",
@@ -742,22 +768,23 @@
   "profile": {
     "code": "コードネーム",
     "gender": "性別",
-    "identity": "身分認証",
+    "identity": "所属",
     "birthday": "誕生日",
     "race": "種族"
   },
   "persona": {
     "title": "設定",
     "fields": {
-      "user_title": "あなたの呼び方",
+      "user_title": "呼び方",
       "identity": "人物紹介",
       "personality": "性格",
-      "relationship": "あなたとの関係",
+      "relationship": "関係",
       "tone_rules": "話し方",
       "catchphrases": "口癖"
     },
     "empty": "空にはできません",
     "phrase": "口癖 {{n}}",
+    "line": "{{n}} 句目",
     "when": "口癖 {{n}} を使う場面",
     "add": "口癖を追加",
     "edit": "「{{label}}」を編集",

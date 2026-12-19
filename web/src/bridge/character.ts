@@ -13,6 +13,8 @@ export interface CharacterAppearance {
   warnings?: string[];
   /** `agentic-complex-ui://app/characters/<id>/looks/<appearance id>.png`: a half-length thumbnail of her in it; absent when there is none. */
   thumb?: string;
+  /** Imported only: when it was imported, in epoch milliseconds; absent when its import record cannot be read. */
+  importedAt?: number;
 }
 
 export interface CharacterEntry {

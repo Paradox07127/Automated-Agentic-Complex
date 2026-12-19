@@ -175,6 +175,12 @@ describe('SecHead count style', () => {
     expect(container.textContent).not.toContain('[');
     expect(container.textContent).toContain('12');
   });
+
+  it('writes the panel head’s count without brackets and leaves out the end ticks', () => {
+    const { container } = render(<SecHead variant="panel" title="所有角色共用" count={5} />);
+    expect(container.textContent).toBe('所有角色共用5');
+    expect(container.querySelectorAll('[data-stub="SecHead"] > i')).toHaveLength(1);
+  });
 });
 
 describe('ValueChip', () => {

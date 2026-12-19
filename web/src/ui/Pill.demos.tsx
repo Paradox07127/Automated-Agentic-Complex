@@ -1,6 +1,11 @@
 import type { PillProps } from './Pill';
 
 export const PillDemos: Array<{ name: string; props: PillProps }> = [
+  { name: 'tag-review', props: { tone: 'attention', children: '待复核' } },
+  { name: 'tag-running', props: { tone: 'info', children: '进行中' } },
+  { name: 'tag-danger', props: { tone: 'danger', children: '危险' } },
+  { name: 'tag-archived', props: { tone: 'neutral', children: '已归档' } },
+  { name: 'value', props: { tone: 'neutral', size: 'lg', children: '管理员' } },
   { name: 'paper', props: { children: '角色任务' } },
   { name: 'mission', props: { tone: 'mission', children: '用户陈述' } },
   { name: 'neutral', props: { tone: 'neutral', children: '看到的' } },

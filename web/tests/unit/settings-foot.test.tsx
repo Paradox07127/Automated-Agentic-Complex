@@ -1,11 +1,13 @@
 // 设置 rows hold their title and control; the pointed, focused or selected row's description is in the page's foot line.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { ToastHost } from '../../src/shell/toast';
 import { featureRows } from '../../src/pages/settings/registry';
 import { SRow, SRowFoot, SRowFootScope } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -31,7 +33,7 @@ const row = async (id: string) => {
   await waitFor(() => expect(document.querySelector(`[data-row="${id}"]`)).not.toBeNull());
   return document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
 };
-const foot = () => document.querySelector('[data-stub="FootBar"] [data-stub="SRowFoot"]')!;
+const foot = () => document.querySelector('[role="group"][aria-label="本页设置"] [data-stub="SRowFoot"]')!;
 
 describe('设置: the foot line', () => {
   it('shows the pointed row\'s title and description; the row keeps it only for screen readers', async () => {
@@ -40,10 +42,10 @@ describe('设置: the foot line', () => {
     const theme = await row('appTheme');
     expect(foot().textContent).toBe('');
     const desc = document.getElementById(theme.getAttribute('aria-describedby')!)!;
-    expect(desc.textContent).toBe('选择「跟随系统」时将自动匹配系统浅色/深色模式');
+    expect(desc.textContent).toBe('跟随系统时，电脑切到深色，窗口也跟着变深。');
     expect(theme.hasAttribute('data-foot')).toBe(true);
     fireEvent.mouseEnter(theme);
-    expect(foot().textContent).toBe('界面主题选择「跟随系统」时将自动匹配系统浅色/深色模式');
+    expect(foot().textContent).toBe('界面主题跟随系统时，电脑切到深色，窗口也跟着变深。');
     fireEvent.mouseLeave(theme);
     expect(foot().textContent).toBe('');
   });
@@ -52,10 +54,10 @@ describe('设置: the foot line', () => {
     pluginsOn();
     await mount('&group=general');
     for (const [id, sub] of [
-      ['winBg', '磨砂模式可透出后方桌面，不透明模式使用纯色背景'],
-      ['reduceMotion', '开启后将停用切页、展开与按键过渡动画'],
+      ['winBg', '磨砂透出后面的桌面，不透明更省电'],
+      ['reduceMotion', '页面切换和按钮不再有位移动画'],
       ['replyLang', '跟随对话：角色将使用与您一致的语言回复'],
-      ['capHide', '角色与气泡不会出现在录制或共享的画面中'],
+      ['capHide', '角色和角色的气泡不会出现在录下的画面里'],
     ] as const)
       expect((await row(id)).textContent).toContain(sub);
   });
@@ -99,6 +101,71 @@ describe('设置: the foot line', () => {
     const look = await row('hk_look');
     expect(look.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('complementary').textContent).toContain('开启后可设置');
+  });
+});
+
+describe('设置: the foot\'s 恢复这一页的默认值', () => {
+  it('lists the page\'s changed rows on a white card and puts them back to their defaults', async () => {
+    pluginsOn();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=general');
+    const name = await screen.findByRole('switch', { name: '换角色时显示名字动画' });
+    expect(name.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(name);
+    await waitFor(() => expect(screen.getByRole('switch', { name: '换角色时显示名字动画' }).getAttribute('aria-checked')).toBe('false'));
+    fireEvent.click(screen.getByRole('button', { name: '恢复这一页的默认值' }));
+    const card = await screen.findByRole('dialog');
+    expect(card.textContent).toContain('换角色时显示名字动画');
+    fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '换角色时显示名字动画' }).getAttribute('aria-checked')).toBe('true'));
+  });
+
+  it('says the page is already at its defaults when nothing on it is changed', async () => {
+    pluginsOn();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=keys');
+    render(<ToastHost />);
+    await waitFor(() => expect(document.querySelector('[data-row="hk_hide"] kbd')).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '恢复这一页的默认值' }));
+    expect(await screen.findByText('这一页已经是默认值')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('设置: AI 引擎 holds agentd\'s rows only', () => {
+  it('has no 恢复这一页的默认值, since none of its rows has a default on this side', async () => {
+    pluginsOn();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=kernel');
+    await screen.findByRole('region', { name: '用量上限' });
+    expect(screen.queryByRole('button', { name: '恢复这一页的默认值' })).toBeNull();
+  });
+});
+
+describe('设置: the load bars atop every group', () => {
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  it('read the GPU and memory in use and say whether each is high', async () => {
+    pluginsOn();
+    // board=1: the GPU 78 % busy, 46 % of the memory in use.
+    window.location.hash = '#/settings?board=1';
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=about');
+    await waitFor(() => expect(document.getElementById('set-load-gpu')!.textContent).toBe('显卡负载偏高'));
+    expect(document.getElementById('set-load-memory')!.textContent).toBe('内存占用正常');
+    expect(screen.getByRole('meter', { name: '显卡负载' }).getAttribute('aria-valuenow')).toBe('78');
+  });
+
+  it('say so when the system gives no reading', async () => {
+    pluginsOn();
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    bridge.supervisor.usage = () => Promise.reject(new Error('no usage'));
+    window.agenticComplex = bridge;
+    await mount('&group=general');
+    await waitFor(() => expect(document.getElementById('set-load-gpu')!.textContent).toBe('显卡负载读不到'));
+    expect(document.getElementById('set-load-memory')!.textContent).toBe('内存占用读不到');
   });
 });
 

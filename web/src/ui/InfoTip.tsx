@@ -1,7 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Icon } from './Icon';
 import { useExitFade } from './overlay';
 import styles from './InfoTip.module.css';
 
@@ -11,7 +10,7 @@ function OpenTip({ tip, children }: { tip: RefObject<HTMLElement | null>; childr
   return createPortal(children, document.body);
 }
 
-/** ⓘ 说明：悬停或聚焦时显示，Esc 关闭；承接从页面上移走的说明句。说明框是深色提示面板。 */
+/** ⓘ 说明：15 px 细圈里一个粗体 i，悬停或聚焦时显示说明，Esc 关闭；承接从页面上移走的说明句。说明框是深色提示面板。 */
 export interface InfoTipProps {
   /** 说明文字，1–2 句 */
   children: string;
@@ -80,7 +79,7 @@ export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >
-        <Icon name="info" size={14} />
+        <span aria-hidden="true">i</span>
       </button>
       {/* The tips panel is dark in both themes, so its text reads dark-theme tokens. Open, it goes to <body>: a row's own stacking
           context would otherwise paint the rows after it over the tip. */}

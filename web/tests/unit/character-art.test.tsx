@@ -1,35 +1,34 @@
-// CharacterArt: the host's head / portrait when it has a URL, the page's placeholder without one or once the image fails.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+// CharacterArt: the host's head / portrait when it has a URL, the game's empty thumbnail without one or once the image fails.
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CharacterArt } from '../../src/ui';
 
 afterEach(cleanup);
 
-const placeholder = <svg data-testid="placeholder" />;
 
 describe('CharacterArt', () => {
   it('shows the host image, top-aligned for a head', () => {
-    const { container } = render(<CharacterArt src="agentic-complex-ui://app/characters/cedar/head.png" kind="head" w={44} h={44} fallback={placeholder} />);
+    const { container } = render(<CharacterArt src="agentic-complex-ui://app/characters/cedar/head.png" kind="head" w={44} h={44} />);
     const img = container.querySelector('img');
     expect(img?.getAttribute('src')).toBe('agentic-complex-ui://app/characters/cedar/head.png');
     expect(img?.dataset.kind).toBe('head');
     expect([img?.getAttribute('width'), img?.getAttribute('height')]).toEqual(['44', '44']);
     expect(img?.getAttribute('alt')).toBe('');
-    expect(screen.queryByTestId('placeholder')).toBeNull();
+    expect(container.querySelector('[data-stub="CharacterArt"]')?.hasAttribute('data-empty')).toBe(false);
   });
 
-  it('shows the placeholder without a URL', () => {
-    const { container } = render(<CharacterArt kind="portrait" w={520} h={520} fallback={placeholder} />);
+  it('shows the empty thumbnail without a URL', () => {
+    const { container } = render(<CharacterArt kind="portrait" w={520} h={520} />);
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByTestId('placeholder')).toBeTruthy();
+    expect(container.querySelector('[data-stub="CharacterArt"]')?.hasAttribute('data-empty')).toBe(true);
   });
 
   it('falls back to the placeholder when the image fails, and tries a new URL again', () => {
-    const { container, rerender } = render(<CharacterArt src="agentic-complex-ui://app/characters/cedar/portrait.png" kind="portrait" w={520} h={520} fallback={placeholder} />);
+    const { container, rerender } = render(<CharacterArt src="agentic-complex-ui://app/characters/cedar/portrait.png" kind="portrait" w={520} h={520} />);
     fireEvent.error(container.querySelector('img') as HTMLImageElement);
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByTestId('placeholder')).toBeTruthy();
-    rerender(<CharacterArt src="agentic-complex-ui://app/characters/dahlia/portrait.png" kind="portrait" w={520} h={520} fallback={placeholder} />);
+    expect(container.querySelector('[data-stub="CharacterArt"]')?.hasAttribute('data-empty')).toBe(true);
+    rerender(<CharacterArt src="agentic-complex-ui://app/characters/dahlia/portrait.png" kind="portrait" w={520} h={520} />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe('agentic-complex-ui://app/characters/dahlia/portrait.png');
   });
 });

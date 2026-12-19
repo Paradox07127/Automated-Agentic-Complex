@@ -20,7 +20,7 @@ it('auto allowance events become tool rows only in their conversation', () => {
   }) });
   act(() => { send('c2'); send('c1'); });
   expect(result.current.allowedTools).toEqual([{ kind: 'tool', at: 100000, label: 'remote/send', ms: 0, summary: '', sessionAllowed: true }]);
-  expect(chatStream([{ kind: 'me', at: 99999, text: 'start' }, { kind: 'ai', at: 100001, text: 'done', turn_ms: 1 }], [], [], result.current.allowedTools).map((m) => m.kind)).toEqual(['me', 'tool', 'ai']);
+  expect(chatStream([{ kind: 'me', at: 99999, text: 'start' }, { kind: 'ai', at: 100001, text: 'done', turn_ms: 1 }], [], result.current.allowedTools).map((m) => m.kind)).toEqual(['me', 'tool', 'ai']);
   rerender({ conv: 'c2' });
   expect(result.current.allowedTools).toEqual([]);
 });

@@ -190,7 +190,7 @@
       "noVoice": "The current Operator has no voice style",
       "noApiVoice": "No voice style chosen for the GPT-SoVITS interface yet",
       "noOpenaiVoice": "No voice chosen for the OpenAI-compatible interface yet",
-      "noReference": "This Operator has no reference audio yet; add one in the Voice tab of the Operator page",
+      "noReference": "This Operator has no reference audio yet; add one under Voice › Voice Style on the Operator page",
       "languageUnsupported": "Breeze doesn’t support this language yet; switch to GPT-SoVITS in Features › Voice",
       "pluginOff": "Voice is off",
       "syncNoAddress": "Lip sync interface has no address",

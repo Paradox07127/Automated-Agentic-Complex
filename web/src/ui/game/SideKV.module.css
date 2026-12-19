@@ -1,0 +1,62 @@
+/* Key in a fixed grey column, value beside it; a hairline between rows (above each for need, under each otherwise). */
+.kv {
+  display: grid;
+  margin: 0;
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-caption) var(--ef-font-sans);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  align-items: baseline;
+  padding: var(--ef-sp-3) 0;
+  border-bottom: var(--ef-lw-hair) solid var(--ef-plate-rim);
+}
+
+.key {
+  color: var(--ef-text-3);
+  font-size: var(--ef-fs-caption);
+}
+
+.value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kv[data-look='need'] .row {
+  padding: var(--ef-sp-7) 0;
+  border-top: var(--ef-lw-hair) solid var(--ef-slab);
+  border-bottom: 0;
+}
+
+.kv[data-look='place'] .row {
+  grid-template-columns: 76px minmax(0, 1fr);
+  column-gap: var(--ef-sp-8);
+}
+
+.kv[data-look='place'] .key {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-12h);
+  font-weight: var(--ef-fw-medium);
+  white-space: nowrap;
+}
+
+.kv[data-look='facts'] {
+  border-top: var(--ef-lw-hair) solid var(--ef-slab);
+  font-size: var(--ef-fs-caption);
+}
+
+.kv[data-look='facts'] .row {
+  padding: var(--ef-sp-5) 0;
+  border-bottom-color: var(--ef-g-state-hatch);
+}
+
+.kv[data-dim] {
+  opacity: 0.6;
+}

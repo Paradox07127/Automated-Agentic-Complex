@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MotionOverrides, MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
-import { Btn, Fold, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, TextArea } from '../../../ui';
-import { Stepper, WhiteCapsule } from '../../../ui/game';
+import { getBridge } from '../../../bridge';
+import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, TextArea } from '../../../ui';
+import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs } from './chainEdit';
-import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
+import { baseLabel, chainPath, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setNote, setPool, withEdit, type GraphDraft } from './draft';
 import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
 import { endName } from './GraphNodes';
@@ -13,7 +14,7 @@ import { ghosts, junctions, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
 import { isDance } from './library';
 import { asWeight, candidates as poolCandidates, packEntries, type Pool } from './pools';
-import { secText } from './timing';
+import { rangeText, secText } from './timing';
 import styles from './MotionGraph.module.css';
 
 export const MAX_ENTRIES = 64;
@@ -83,12 +84,28 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   return (
     <div data-inspector="trigger">
       <Head tags={<Pill tone="paper">{t('graph.trigger')}</Pill>} title={triggerName(pool, c.groupTitle)} sub={triggerWhen(pool)} />
+      {(pool.after_s || pool.interval_s || pool.no_repeat) && (
+        <>
+          <h3 className={styles.sec}>{t('graph.when.title')}</h3>
+          <div>
+            {pool.after_s && <ParamRow name={t('graph.when.first')} value={t('loop.after', { range: rangeText(pool.after_s) })} />}
+            {pool.interval_s && <ParamRow name={t('graph.when.then')} value={t('loop.every', { range: rangeText(pool.interval_s) })} />}
+            {pool.no_repeat ? <ParamRow name={t('graph.when.noRepeat')} value={t('graph.when.last', { count: pool.no_repeat })} /> : null}
+          </div>
+        </>
+      )}
       {pool.locked && <p className={styles.note}>{pool.locked}</p>}
       {c.adjusted.pool[pool.key] && <p className={styles.bad}>{t('pool.adjusted', { reason: c.adjusted.pool[pool.key]! })}</p>}
       <SecHead
         title={t('graph.draws')}
         count={pool.no_repeat ? t('settings.noRepeat', { count: pool.no_repeat }) : undefined}
-        right={own != null && !off ? <WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" size="sm" onClick={() => put(null)} /> : undefined}
+        right={
+          own != null && !off ? (
+            <Btn size="xs" icon="refresh" onClick={() => put(null)}>
+              {t('common:actions.resetToDefault')}
+            </Btn>
+          ) : undefined
+        }
       />
       <div className={styles.list}>
         {entries.map((e, i) => (
@@ -161,8 +178,20 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   );
 }
 
+/** A joint's band word: 顺 within reach, then looser, 会硬切 past 40 cm; 未测 when unmeasured. */
+function Band({ gap }: { gap: number | null | undefined }) {
+  const { t } = useTranslation('motions');
+  const b = gapBand(gap);
+  return (
+    <span className={styles.band} data-band={b}>
+      {t(`graph.band.${b}`)}
+    </span>
+  );
+}
+
 function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: string; index: number; count: number; role: string; seg: Extract<GraphRef, { kind: 'seg' }>['seg'] }) {
   const { t } = useTranslation(['motions', 'common']);
+  const [unit, setUnit] = useState<'sec' | 'loop'>('sec');
   const clip = seg.clip;
   const meta = c.ix.clips.get(clip);
   const off = c.lock != null;
@@ -174,82 +203,143 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const blendKey = clip in c.draft.over.blend ? c.draft.over.blend[clip] : c.stored.blend_in[clip];
   const blend = blendKey ?? pack;
   const held = holdOf(c.draft.edits, clip);
-  const hold = held !== undefined ? held : (meta?.hold_s ?? seg.hold_range_s?.[1] ?? null);
-  const now = proposedSegs(c.g, c.ix, chain, c.draft.edits).map((s) => s.clip);
-  const options = index > 0 ? candidates(c.g, c.ix, now, index).filter((o) => !isDance(c.ix.clips.get(o.clip)!)) : [];
-  const after = index === count - 1 ? ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => !isDance(c.ix.clips.get(x.clip)!)) : [];
+  const range: [number, number] | null = held != null ? [held, held] : (seg.hold_range_s ?? (meta?.hold_s != null ? [meta.hold_s, meta.hold_s] : null));
+  const drawers = c.pools.filter((p) => c.entriesOf(p).some((e) => e.clip === chain));
   const row = c.rows.find((r) => r.key === chain);
   const on = c.chainOn(chain);
   const note = c.draft.over.notes[chain] ?? c.stored.notes?.[chain] ?? '';
-  const drawers = c.pools.filter((p) => c.entriesOf(p).some((e) => e.clip === chain));
   const origin = meta?.origin ?? 'game';
+  const game = origin === 'game';
+  const lock = <Icon name="lock" size={12} />;
+  const segs = proposedSegs(c.g, c.ix, chain, c.draft.edits);
+  const now = segs.map((s) => s.clip);
+  const options = index > 0 ? candidates(c.g, c.ix, now, index).filter((o) => !isDance(c.ix.clips.get(o.clip)!)) : [];
+  const after = index === count - 1 ? ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => !isDance(c.ix.clips.get(x.clip)!)) : [];
+  const roleAt = (i: number) => segs[i] && c.ix.clips.get(segs[i]!.clip) ? (chainPath(c.ix, chain, segs).segs[i]?.role ?? null) : null;
+  // Within the chain a joint names the neighbouring segment by its role; at either end by the stance.
+  const inName = into ? (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) ?? '' }) : t('graph.fromBase', { name: endName(into.from, c) })) : null;
+  const outName = out ? (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) ?? '' }) : t('graph.toBase', { name: endName(out.to, c) })) : null;
+  const len = seg.length_s ?? null;
+  const unitOf = (s: number) => (unit === 'loop' && len ? Math.round((s / len) * 10) / 10 : s);
+  const max = unit === 'loop' && len ? Math.ceil(10 / len) : 10;
+  const outOf = drawers.filter((p) => !p.locked && c.entriesOf(p).length > 1);
+  const removeWhy = off ? lockWhy : outOf.length === 0 ? t('graph.cantRemove') : undefined;
   return (
     <div data-inspector="seg">
       <Head
         tags={
           <>
-            <Pill tone={origin === 'game' ? 'paper' : 'accent'}>{t(`graph.origin.${origin}`)}</Pill>
-            <Pill tone="neutral">{role}</Pill>
+            <Pill tone={game ? 'neutral' : 'accent'}>
+              {game && lock}
+              {t(`graph.origin.${origin}`)}
+            </Pill>
+            <Pill tone="neutral" dashed>
+              {role}
+            </Pill>
           </>
         }
         title={c.nameOf(clip)}
-        sub={t('graph.segOf', { n: index + 1, count, name: c.labelOf(chain) })}
+        sub={t('graph.segOf', { n: index + 1, count, name: c.groupTitle(meta?.group ?? '') })}
       />
       {c.adjusted.blend_in[clip] && <p className={styles.bad}>{c.adjusted.blend_in[clip]}</p>}
-      <SecHead title={t('graph.clip')} />
-      <KV
-        look="row"
-        items={[
-          { key: t('graph.length'), value: lengthText(seg) },
-          { key: t('graph.poses'), value: `${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}` },
-        ]}
-      />
-      <div className={styles.field}>
-        <Slider
-          label={t('graph.blendIn')}
-          value={blend}
-          min={0}
-          max={BLEND_MAX}
-          step={0.05}
-          defaultValue={pack}
-          digits={2}
-          unit=" s"
-          disabled={off}
-          onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
-        />
-        {blendKey != null && !off && <WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" size="sm" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))} />}
+      {c.adjusted.chain[chain] && <p className={styles.bad}>{c.adjusted.chain[chain]}</p>}
+      <h3 className={styles.sec}>
+        {t('graph.clip')}
+        <em>{t(game ? 'graph.gameFixed' : 'graph.ownTunable')}</em>
+      </h3>
+      <div>
+        <ParamRow name={t('graph.length')} value={lengthText(seg)} end={lock} />
+        <ParamRow name={t('graph.poses')} value={`${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}`} end={lock} />
+        {game ? (
+          <ParamRow name={t('graph.blendIn')} value={t('shared.sec', { n: blend.toFixed(2) })} end={lock} />
+        ) : (
+          <ParamRow
+            edit
+            name={t('graph.blendIn')}
+            end={
+              <Slider
+                label={t('graph.blendIn')}
+                value={blend}
+                min={0}
+                max={BLEND_MAX}
+                step={0.05}
+                defaultValue={pack}
+                digits={2}
+                unit=" s"
+                disabled={off}
+                onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
+              />
+            }
+          />
+        )}
+        {!game && blendKey != null && !off && (
+          <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
+            {t('common:actions.resetToDefault')}
+          </Btn>
+        )}
+        <ParamRow name={t('graph.speed')} value="1.0×" end={lock} />
       </div>
       {seg.loop && (
-        <div className={styles.field}>
-          <span className={styles.flabel}>{t('candidates.hold')}</span>
-          <Stepper
-            label={t('candidates.holdLabel', { name: c.nameOf(clip) })}
-            value={hold ?? 0}
-            min={0}
-            max={600}
-            step={0.5}
-            big={2}
-            digits={1}
-            disabled={off}
-            {...(lockWhy ? { disabledReason: lockWhy } : {})}
-            onChange={(s) => c.change((d) => withEdit(d, { op: 'set', clip, hold: s }))}
-          />
-        </div>
+        <>
+          <h3 className={styles.sec}>
+            {t('graph.arrange')}
+            <em>{t('graph.arrangeOnly')}</em>
+          </h3>
+          <div>
+            <ParamRow
+              edit
+              name={t('candidates.hold')}
+              value={
+                range && (
+                  <span className={styles.hold}>
+                    <span className={styles.num}>{unitOf(range[0])}</span>–<span className={styles.num}>{unitOf(range[1])}</span>
+                    {t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}
+                  </span>
+                )
+              }
+            />
+            <div className={styles.rng}>
+              <Slider
+                label={t('candidates.holdLabel', { name: c.nameOf(clip) })}
+                value={unitOf(range ? (range[0] + range[1]) / 2 : 0)}
+                min={0}
+                max={max}
+                step={unit === 'loop' ? 1 : 0.5}
+                digits={unit === 'loop' ? 0 : 1}
+                disabled={off}
+                onChange={(v) => c.change((d) => withEdit(d, { op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v }))}
+              />
+            </div>
+            <div className={styles.ticks} aria-hidden="true">
+              <span style={{ '--f': 0 } as CSSProperties}>0</span>
+              <span style={{ '--f': 0.5 } as CSSProperties}>{max / 2}</span>
+              <span>{`${max} ${t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}`}</span>
+            </div>
+            <ParamRow
+              edit
+              name={t('graph.by')}
+              end={
+                <GameSeg
+                  size="xs"
+                  width={104}
+                  label={t('graph.by')}
+                  value={unit}
+                  disabled={!len}
+                  options={[
+                    { value: 'sec', label: t('graph.bySec') },
+                    { value: 'loop', label: t('graph.byLoop') },
+                  ]}
+                  onChange={(v) => setUnit(v as 'sec' | 'loop')}
+                />
+              }
+            />
+          </div>
+        </>
       )}
-      <SecHead title={t('graph.joints')} />
-      <div className={styles.list}>
-        {into && (
-          <div className={styles.entry} data-joint="in">
-            <span className={styles.ename}>{t('graph.from', { name: c.nameOf(into.from) })}</span>
-            <Gap gap={into.gap} />
-          </div>
-        )}
-        {out && (
-          <div className={styles.entry} data-joint="out">
-            <span className={styles.ename}>{t('graph.to', { name: c.nameOf(out.to) })}</span>
-            <Gap gap={out.gap} />
-          </div>
-        )}
+      <h3 className={styles.sec}>{t('graph.joints')}</h3>
+      <div>
+        {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap, t('shared.unmeasured'))}</b>} end={<Band gap={into.gap} />} />}
+        {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap, t('shared.unmeasured'))}</b>} end={<Band gap={out.gap} />} />}
       </div>
       {options.length > 0 && (
         <Fold label={t('graph.swap')} count={options.length}>
@@ -284,12 +374,37 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           </div>
         </Fold>
       )}
-      <SecHead title={t('graph.chain', { name: c.labelOf(chain) })} />
-      {c.adjusted.chain[chain] && <p className={styles.bad}>{c.adjusted.chain[chain]}</p>}
+      <h3 className={styles.sec}>{t('graph.drawnBy')}</h3>
+      <div>
+        {drawers.map((p) => {
+          const entries = c.entriesOf(p);
+          const e = entries.find((x) => x.clip === chain)!;
+          const locked = p.locked != null || off;
+          return (
+            <ParamRow
+              key={p.key}
+              edit
+              data-param={`drawer:${p.key}`}
+              name={triggerName(p, c.groupTitle)}
+              end={
+                <MiniStep
+                  label={t('graph.weightIn', { name: c.labelOf(chain), pool: triggerName(p, c.groupTitle) })}
+                  value={e.weight}
+                  min={1}
+                  max={100000}
+                  disabled={locked}
+                  {...(locked ? { disabledReason: lockWhy ?? p.locked! } : {})}
+                  onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
+                />
+              }
+            />
+          );
+        })}
+      </div>
       <div className={styles.field}>
         <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
         {row?.required ? (
-          <span className={styles.note}>{t('shared.required')}</span>
+          <span className={styles.flabel}>{t('shared.required')}</span>
         ) : (
           <Switch
             label={t('chainDetail.switchLabel', { name: c.labelOf(chain) })}
@@ -299,38 +414,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? row?.def ?? true))}
           />
         )}
-      </div>
-      <div className={styles.list}>
-        {drawers.map((p) => {
-          const entries = c.entriesOf(p);
-          const e = entries.find((x) => x.clip === chain)!;
-          const locked = p.locked != null || off;
-          return (
-            <div key={p.key} className={styles.entry} data-drawer={p.key}>
-              <span className={styles.ename}>{triggerName(p, c.groupTitle)}</span>
-              <Stepper
-                label={t('graph.weightIn', { name: c.labelOf(chain), pool: triggerName(p, c.groupTitle) })}
-                value={e.weight}
-                min={1}
-                max={100000}
-                step={1}
-                big={10}
-                compact
-                disabled={locked}
-                {...(locked ? { disabledReason: lockWhy ?? p.locked! } : {})}
-                onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
-              />
-              <IconBtn
-                icon="del"
-                size="sm"
-                label={t('graph.removeFrom', { name: triggerName(p, c.groupTitle) })}
-                disabled={locked || entries.length <= 1}
-                {...(locked || entries.length <= 1 ? { disabledReason: lockWhy ?? p.locked ?? t('settings.keepOne') } : {})}
-                onClick={() => c.change((d) => setPool(d, c.stored, p.key, entries.filter((x) => x.clip !== chain)))}
-              />
-            </div>
-          );
-        })}
       </div>
       <TextArea
         label={t('shared.note')}
@@ -343,6 +426,24 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         {...(lockWhy ? { disabledReason: lockWhy } : {})}
         onChange={(v) => c.change((d) => setNote(d, c.stored, chain, v))}
       />
+      <p className={styles.note}>
+        <Icon name={game ? 'lock' : 'upload'} size={12} />
+        <span>{t(game ? 'graph.gameNote' : 'graph.ownNote')}</span>
+      </p>
+      <div className={styles.acts}>
+        <Btn variant="ghost" size="sm" onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(() => {})}>
+          {t('graph.previewOne')}
+        </Btn>
+        <Btn
+          variant="dark"
+          size="sm"
+          disabled={removeWhy != null}
+          {...(removeWhy ? { disabledReason: removeWhy } : {})}
+          onClick={() => c.change((d) => outOf.reduce((x, p) => setPool(x, c.stored, p.key, c.entriesOf(p).filter((e) => e.clip !== chain)), d))}
+        >
+          {t('graph.removeChain')}
+        </Btn>
+      </div>
     </div>
   );
 }

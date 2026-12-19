@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { keyText } from '../../bridge/platformText';
 import type { Fact, FactKind } from '../../domain';
-import { BottomBarSlot } from '../../shell/headerSlot';
+import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, ErrBar, pageKeysOff, Pill, SearchField, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, ErrBar, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
@@ -12,7 +11,7 @@ import { Keys } from './Keys';
 import { LeftCol, Plate } from './Index';
 import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, plateOf, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
-import { CAT_ICON, DetailCol, Glyph, List, Lnk, Panel, Row, Sep, SrcMark, useNarrow, type GlyphName } from './parts';
+import { DetailCol, List, Panel, Row, SrcMark, useNarrow } from './parts';
 import { errorText } from './errors';
 import { readCascade } from './useFacts';
 import { Votes } from './Votes';
@@ -31,8 +30,10 @@ export interface ArchiveProps {
   /** False while memory is off or agentd is gone: 待确认's foot bar and keys write nothing. */
   interactive: boolean;
   fresh: ReadonlySet<string>;
-  /** `?sel=` and `?q=` on arrival. */
-  initial: { sel: string | null; q: string };
+  /** `?sel=` on arrival. */
+  initialSel: string | null;
+  /** The top bar's 搜索记忆: a search lists the matching memories under 全部. */
+  q: string;
   /** Writes; each resolves true when agentd took it, after saying so. */
   write: {
     confirm: (f: Fact) => Promise<boolean>;
@@ -44,8 +45,6 @@ export interface ArchiveProps {
   };
   onJump: (ev: Evidence) => void;
   onChat: () => void;
-  /** The page has view tabs, so the key legend names Q / E. */
-  tabbed?: boolean;
   /** The character whose own memories these are (`?owner=`); its 导出 and 清空 reach only hers. */
   scope?: string | null;
   /** 整理记录 › 导出 清空记忆… at the right of the bottom bar. */
@@ -53,18 +52,17 @@ export interface ArchiveProps {
 }
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的收件箱。 */
-export function Archive({ facts, error, onRetry, now, still, interactive, fresh, initial, write, onJump, onChat, tabbed = false, scope = null, actions }: ArchiveProps) {
+export function Archive({ facts, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const all = facts ?? [];
   const asks = all.filter(isCandidate);
   const active = all.filter((f) => !isCandidate(f));
-  const initialFact = initial.sel ? all.find((f) => f.id === initial.sel) : undefined;
+  const initialFact = initialSel ? all.find((f) => f.id === initialSel) : undefined;
   const [picked, setPicked] = useState<Pick | null>(null);
-  const [q, setQ] = useState(initial.q);
   const [sort, setSort] = useState<Sort>('new');
-  const [sel, setSel] = useState<string | null>(initial.sel);
-  const [drawer, setDrawer] = useState(initial.sel != null);
+  const [sel, setSel] = useState<string | null>(initialSel);
+  const [drawer, setDrawer] = useState(initialSel != null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<{ fact: Fact; gone: string[] } | null>(null);
   // The card lists what agentd retires with f (memory.py `_tombstone`), and the delete names the same ids.
@@ -75,9 +73,11 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
     );
   const [adding, setAdding] = useState(false);
 
-  // A selected candidate opens 待确认; any other selection opens 全部.
-  const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 ? 'pending' : 'all';
-  const cat: Pick = picked === 'pending' && asks.length === 0 ? 'all' : (picked ?? auto);
+  // A selected candidate opens 待确认; any other selection, or a search, opens 全部.
+  const searching = q.trim() !== '';
+  const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 && !searching ? 'pending' : 'all';
+  const wanted: Pick = picked ?? auto;
+  const cat: Pick = wanted === 'pending' && (asks.length === 0 || searching) ? 'all' : wanted;
   const loaded = facts != null && error == null;
   // No memories yet: nothing to search or sort, and the empty list says how one gets recorded.
   const blank = loaded && all.length === 0;
@@ -198,7 +198,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   else if (shown.length === 0)
     list = (
       <List>
-        <Empty inline title={t('archive.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} />
+        <Empty inline title={t('archive.noMatch')} />
       </List>
     );
   else if (grouped) {
@@ -225,43 +225,35 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
     );
   }
 
-  const cells: Array<{ id: Pick; label: string; icon: GlyphName }> = [
-    ...(asks.length > 0 ? [{ id: 'pending' as const, label: t('common:status.pending'), icon: 'vote' as const }] : []),
-    { id: 'all', label: t('archive.all'), icon: 'grid' },
-    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id), icon: CAT_ICON[c.id] })),
+  const cells: Array<{ id: Pick; label: string }> = [
+    ...(asks.length > 0 ? [{ id: 'pending' as const, label: t('votes.title') }] : []),
+    { id: 'all', label: t('archive.all') },
+    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id) })),
   ];
+  const level = cat === 'pending' ? t('votes.title') : cat === 'all' ? t('archive.all') : catName(cat);
   const wide = cat === 'pending' || !listing;
-  const legend: Array<[string[], string]> =
-    cat === 'pending'
-      ? [[['1', '2', '3'], t('keys.vote')]]
-      : [
-          [['↑', '↓'], t('keys.select')],
-          [['Enter'], t('common:actions.edit')],
-          [['Del'], t('common:actions.delete')],
-        ];
-  if (tabbed) legend.push([['Q', 'E'], t('keys.tabs')]);
-  legend.push([['Esc'], t('keys.home')]);
+  const legend: Array<[string[], string]> = [
+    [['↑', '↓'], t('keys.select')],
+    [['Enter'], t('common:actions.edit')],
+    [['Del'], t('common:actions.delete')],
+    [['Esc'], t('keys.home')],
+  ];
 
   return (
-    <div className={styles.body} data-wide={wide || undefined} data-guide="memory-facts">
+    <div className={styles.body} data-wide={(wide && cat !== 'pending') || undefined} data-inbox={cat === 'pending' || undefined} data-guide="memory-facts">
+      <PageHeaderSlot title={[t('common:nav.memory'), level]} />
       <LeftCol label={t('archive.categories')}>
         {scope != null && <p className={styles.scope}>{t('archive.scope', { who: scope })}</p>}
         <Plate plate={loaded ? plateOf(all) : null} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
-        <Sep en="Index" />
         {cells.map((c, i) => (
-          <IndexCell key={c.id} i={i} icon={<Glyph name={c.icon} />} label={c.label} count={count(c.id) ?? '—'} pressed={cat === c.id} pending={c.id === 'pending'} onClick={() => pick(c.id)} />
+          <IndexCell key={c.id} i={i} label={c.label} count={count(c.id) ?? '—'} pressed={cat === c.id} onClick={() => pick(c.id)} />
         ))}
       </LeftCol>
       {cat === 'pending' ? (
-        <Votes asks={asks} now={now} still={still} interactive={interactive} initialSel={initial.sel} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} legend={legend} manage={actions} />
+        <Votes asks={asks} now={now} still={still} interactive={interactive} initialSel={initialSel} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} />
       ) : (
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>
-            {!blank && (
-              <span className={styles.search}>
-                <SearchField value={q} label={t('archive.search')} placeholder={t('archive.searchPlaceholder')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
-              </span>
-            )}
             <span className={styles.sp} />
             {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />}
             <Btn onClick={() => setAdding(true)}>

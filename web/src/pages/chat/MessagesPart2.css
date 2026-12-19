@@ -44,8 +44,7 @@
 }
 
 /* Tool call: a slim plate with the mission edge; the output unfolds below the row. */
-.msg[data-kind='tool'],
-.msg[data-kind='task'] {
+.msg[data-kind='tool'] {
   padding-top: 8px;
 }
 

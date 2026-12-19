@@ -49,15 +49,12 @@ export interface FeatureGraph {
   sections: Array<{ id: SectionId; members: string[]; lit: number }>;
 }
 
-export const NODE = { w: 232, h: 76 };
+export const NODE = { w: 186, h: 62 };
 // Three columns and their frames fit the smallest window's canvas (480 wide beside the details) at the least zoom.
-const COL = NODE.w + 100;
-const ROW = NODE.h + 12;
-/** Under a frame's 14 below and above the next frame's 34 title, 16 between frames. */
-const SECTION_GAP = 14 + 16 + 34;
-
-/** The placeholder in 自定义插件 while the user has added none. */
-export const CUSTOM_EMPTY = 'custom-empty';
+const COL = NODE.w + 130;
+const ROW = NODE.h + 14;
+/** Under a frame's 14 below and above the next frame's 34 title, 4 between frames. */
+const SECTION_GAP = 14 + 4 + 34;
 
 export const sectionOf = (id: string): SectionId => SECTION_OF[id] ?? 'custom';
 
@@ -118,7 +115,6 @@ export function featureGraph(items: readonly FeatureItem[], on: (id: string) => 
 /**
  * Default positions: each section under what the sections before it fill in its columns; inside it, plug-ins without a prerequisite
  * in its first column, the rest one column right, level with a prerequisite of theirs in the section when that row is free.
- * 自定义插件 with nothing in it holds its placeholder.
  */
 export function homeLayout(items: readonly FeatureItem[]): Record<string, CanvasPoint> {
   const by = grouped(items);
@@ -126,7 +122,7 @@ export function homeLayout(items: readonly FeatureItem[]): Record<string, Canvas
   const out: Record<string, CanvasPoint> = {};
   for (const s of SECTIONS) {
     const members = by.get(s.id)!;
-    if (members.length === 0 && s.id !== 'custom') continue;
+    if (members.length === 0) continue;
     const base = members.filter((m) => m.requires.length === 0);
     const deps = members.filter((m) => m.requires.length > 0);
     const depCol = s.col + (base.length ? 1 : 0);
@@ -143,9 +139,8 @@ export function homeLayout(items: readonly FeatureItem[]): Record<string, Canvas
       out[m.id] = { x: depCol * COL, y: top + row * ROW };
     }
     base.forEach((m, i) => (out[m.id] = { x: s.col * COL, y: top + i * ROW }));
-    if (members.length === 0) out[CUSTOM_EMPTY] = { x: s.col * COL, y: top };
     const rows = Math.max(1, base.length, taken.size ? Math.max(...taken) + 1 : 0);
-    const bottom = top + rows * ROW - 12 + SECTION_GAP;
+    const bottom = top + rows * ROW - 14 + SECTION_GAP;
     for (const c of cols) floor[c] = bottom;
   }
   return out;

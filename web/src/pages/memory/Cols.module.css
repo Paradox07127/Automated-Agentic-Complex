@@ -1,14 +1,22 @@
-/* 三栏：左分类 252 │ 中条目 │ 右详情 clamp(340, 28vw, 430)；1200 以下左栏 214、详情收成抽屉。回顾用同一骨架，项目不要左栏。 */
+/* 三栏：左分类（31 起 262 宽）│ 中条目 │ 右详情 clamp(340, 28vw, 430)；1200 以下左栏 214、详情收成抽屉。回顾用同一骨架，项目不要左栏。
+   待确认（data-inbox）照邮箱：左 262 │ 中 372 │ 右详情到页边 31，操作键贴在页面底部。 */
 .body {
   position: relative;
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr) clamp(340px, 28vw, 430px);
+  grid-template-columns: calc(262px + var(--ef-sp-26) + var(--ef-sp-5) + var(--ef-sp-12)) minmax(0, 1fr) clamp(340px, 28vw, 430px);
   height: 100%;
   min-height: 0;
+  box-sizing: border-box;
 }
 
 .body[data-wide] {
-  grid-template-columns: 252px minmax(0, 1fr);
+  grid-template-columns: calc(262px + var(--ef-sp-26) + var(--ef-sp-5) + var(--ef-sp-12)) minmax(0, 1fr);
+}
+
+.body[data-inbox] {
+  --col-foot: 0%;
+  grid-template-columns: calc(262px + var(--ef-sp-26) + var(--ef-sp-5) + var(--ef-sp-12)) calc(372px + var(--ef-sp-12) + var(--ef-sp-12) + var(--ef-sp-1)) minmax(0, 1fr);
+  padding-bottom: calc(var(--ef-sp-44) + var(--ef-sp-32));
 }
 
 /* 项目 has no left column: the list starts at the page margin. */
@@ -22,7 +30,7 @@
 
 .body[data-flat] .ccol {
   padding-top: calc(var(--ef-sp-16) + var(--view-tabs, 0%));
-  padding-left: var(--ef-page-pad);
+  padding-left: calc(var(--ef-sp-26) + var(--ef-sp-5));
 }
 
 /* With `?owner=`: whose own memories these are, over the user's nameplate. */
@@ -36,10 +44,10 @@
 .ccol {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--ef-sp-10);
   min-width: 0;
   min-height: 0;
-  padding: 16px 14px 12px 10px;
+  padding: calc(var(--ef-sp-16) + var(--view-tabs, 0%)) var(--ef-sp-14) var(--ef-sp-12) var(--ef-sp-12);
 }
 
 /* The middle column is the last one: it keeps the page margin at the right. */
@@ -49,7 +57,7 @@
 
 .crow {
   display: flex;
-  gap: 10px;
+  gap: var(--ef-sp-10);
   align-items: center;
   min-width: 0;
 }
@@ -60,7 +68,7 @@
 
 .grp {
   display: grid;
-  gap: 4px;
+  gap: var(--ef-sp-4);
 }
 
 /* 回顾's ten-minute slot heading: date │ time range, then a rule. */
@@ -101,7 +109,11 @@
 @media (max-width: 1199px) {
   .body,
   .body[data-wide] {
-    grid-template-columns: 214px minmax(0, 1fr);
+    grid-template-columns: calc(214px + var(--ef-sp-26) + var(--ef-sp-5) + var(--ef-sp-12)) minmax(0, 1fr);
+  }
+
+  .body[data-inbox] {
+    grid-template-columns: calc(214px + var(--ef-sp-26) + var(--ef-sp-5) + var(--ef-sp-12)) minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .body[data-flat] {
@@ -115,6 +127,6 @@
 
 @media (max-height: 620px) {
   .ccol {
-    padding-top: 10px;
+    padding-top: calc(var(--ef-sp-10) + var(--view-tabs, 0%));
   }
 }

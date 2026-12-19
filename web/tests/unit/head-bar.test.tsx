@@ -90,8 +90,6 @@ const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps 
   selected: 'a',
   busy: false,
   now: NOW,
-  folded: false,
-  onFold: noop,
   onSelect: noop,
   onNew: noop,
   manageItems: () => [],
@@ -133,12 +131,5 @@ describe('the contact line atop the topics', () => {
     rerender(<ConvList {...props(8)} />);
     setVisible(true);
     expect(unread()).toBe('2');
-  });
-
-  it('keeps only her head when the column is folded', () => {
-    render(<ConvList {...props(3, { folded: true })} />);
-    expect(contact()).not.toBeNull();
-    expect(contact()!.textContent).not.toContain('示例乙');
-    expect(contact()!.textContent).not.toContain('条消息');
   });
 });

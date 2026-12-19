@@ -1,37 +1,40 @@
-/* Dark panel head (overview .y-hd on the archive panel, character .cr-doc .dh): a 32 px bar, a 3 px yellow bar before the
-   title, the count on a dark block, the right slot pushed to the end. */
+/* Panel head. doc (.cr-doc .dh): a 32 px #353533 bar, a 16 px icon and the title at 14 px in 85 % white, an 88×8 strip of
+   deco_num03 at the right end. bar (.cr-bar): a 22 px #3a3a3a strip at 13 px, its shadow straight down. line (.y-hd): no plate,
+   a 3×14 yellow bar before a 14 px semibold title. */
 .head {
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8);
   min-width: 0;
-  min-height: var(--ef-h-md);
+  height: var(--ef-h-md);
   padding: 0 var(--ef-sp-12);
-  background: var(--ef-surface-2);
-  color: var(--ef-text-1);
+  background: var(--ef-k-doc-head);
+  color: var(--ef-k-w85);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.icon > * {
+  width: 16px;
+  height: 16px;
 }
 
 .title {
   position: relative;
-  flex: none;
-  max-width: 50%;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  padding-left: var(--ef-sp-12);
   overflow: hidden;
-  font: var(--ef-fw-semibold) var(--ef-fs-text) / var(--ef-lh-row) var(--ef-font-sans);
+  font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.title::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: 3px;
-  background: var(--ef-accent);
 }
 
 /* Count block (.g-cnt): white figures on the tag block. */
@@ -54,23 +57,56 @@
   justify-content: flex-end;
   gap: 0 var(--ef-sp-8);
   min-width: 0;
-  color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
 
-/* With the game's sprites the bar ends in the game's barcode: deco_num03 over a strip of pup_up_bg_deco08, white at 22%. */
-:global(html[data-kit]) .head::after {
+/* doc's barcode: deco_num03 in 22 % white, 40×7 tiles repeated along an 88×8 strip. */
+:global(html[data-kit]) .head[data-look='doc']::after {
   content: '';
   flex: none;
-  width: 58px;
-  height: 14px;
+  width: 88px;
+  height: 8px;
   margin-left: auto;
-  background: color-mix(in srgb, var(--ef-text-1) 22%, transparent);
-  -webkit-mask:
-    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
-    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
-  mask:
-    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
-    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
+  background: var(--ef-k-w22);
+  -webkit-mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
+  mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
   pointer-events: none;
+}
+
+.head[data-look='bar'] {
+  height: 22px;
+  padding: 0 var(--ef-sp-8);
+  background: var(--ef-k-bar);
+  color: var(--ef-hud-ink);
+  font-size: var(--ef-fs-body);
+  box-shadow: 0 2px 4px -1px var(--ef-k-b35);
+}
+
+.head[data-look='bar'] .right {
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.head[data-look='line'] {
+  gap: var(--ef-sp-14);
+  height: 22px;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.head[data-look='line'] .title {
+  padding-left: var(--ef-sp-10);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.head[data-look='line'] .title::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 3px;
+  height: 14px;
+  background: var(--ef-accent);
 }

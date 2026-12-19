@@ -1,10 +1,9 @@
 // 步骤 as the mission's goal list: the finished steps merged into one dim row, the step she is on lit, the decision she
-// waits on right under it, then the steps still to come.
+// waits on right under it, then the steps still to come. An ended task folds the list under a 步骤 head.
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlanStep } from '../../domain';
-import { intlLocale } from '../../i18n';
-import { Fold, SecHead } from '../../ui';
+import { Fold } from '../../ui';
 import styles from './Steps.module.css';
 
 const WORD = {
@@ -33,21 +32,12 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
   const done = shown.filter((s) => s.status === 'completed');
   const rest = shown.filter((s) => s.status !== 'completed');
   const total = steps.length;
-  const progress = total ? `${steps.filter((s) => s.status === 'completed').length} / ${total}` : undefined;
   const list = (
     <div className={styles.goals} role="list" aria-label={t('steps.title')}>
       {done.length > 0 && (
-        <div className={styles.g} data-s="completed" role="listitem" aria-label={t(WORD.completed)}>
-          <Fold label={t('steps.doneCount', { count: done.length })} summary={new Intl.ListFormat(intlLocale(), { type: 'unit' }).format(done.map((s) => s.text))}>
-            <div className={styles.done}>
-              {done.map((s, i) => (
-                <div key={`${i}-${s.text}`}>
-                  {s.text}
-                  {s.detail && <small>{s.detail}</small>}
-                </div>
-              ))}
-            </div>
-          </Fold>
+        <div className={styles.g} data-s="completed" role="listitem" aria-label={t(WORD.completed)} title={done.map((s) => (s.detail ? `${s.text} │ ${s.detail}` : s.text)).join('\n')}>
+          {done.map((s) => s.text).join(t('steps.join'))}
+          <small className={styles.at}>{t('steps.doneCount', { count: done.length })}</small>
         </div>
       )}
       {rest.map((s, i) => {
@@ -55,12 +45,10 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
         const n = shown.indexOf(s) + 1;
         return (
           <div key={`${i}-${s.text}`} className={styles.item} data-s={s.status} data-cur={cur ? '' : undefined} role="listitem" aria-label={t(WORD[s.status])}>
-            <div className={styles.g}>
-              <span className={styles.d}>
-                {s.text}
-                {s.wait && decision ? <em>{decision.note}</em> : s.detail && <small>{s.detail}</small>}
-              </span>
-              <small className={styles.at}>{cur && total ? t('rows.step', { n: Math.min(n, total), total }) : t(WORD[s.status])}</small>
+            <div className={styles.g} title={s.detail ?? undefined}>
+              {s.wait && decision ? t('steps.lead', { text: s.text }) : s.text}
+              {s.wait && decision && <em>{decision.note}</em>}
+              <small className={styles.at}>{cur && total ? t('steps.at', { n: Math.min(n, total), total }) : t(WORD[s.status])}</small>
             </div>
             {s.wait && decision && <div className={styles.papers}>{decision.papers}</div>}
           </div>
@@ -70,14 +58,9 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
   );
   if (folded)
     return (
-      <Fold variant="head" id="steps" label={t('steps.title')} right={progress}>
+      <Fold variant="head" id="steps" label={t('steps.title')} right={total ? `${steps.filter((s) => s.status === 'completed').length} / ${total}` : undefined}>
         {list}
       </Fold>
     );
-  return (
-    <>
-      <SecHead title={t('steps.title')} right={progress} />
-      {list}
-    </>
-  );
+  return list;
 }

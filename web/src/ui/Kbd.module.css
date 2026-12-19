@@ -1,20 +1,21 @@
-/* The game's key cap: 18 high, a dark key with a light 1 px edge, rounded 3 px, light letters. */
+/* The game's key cap: 18 high, a dark key with a light 1 px edge, rounded 3 px, bold capitals at 11 px (the board's 10 is
+   under the 11 px floor for Latin text). */
 .kbd {
-  --bg: var(--ef-chip);
+  --bg: var(--ef-kit-key);
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 4px;
-  border: 1px solid color-mix(in srgb, var(--ef-text-2) 75%, transparent);
-  border-radius: calc(var(--ef-r-card) / 2);
+  padding: 0 var(--ef-sp-4);
+  border: 1px solid var(--ef-kit-key-rim);
+  border-radius: var(--ef-r-keycap);
   background: var(--bg);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
+  color: var(--ef-kit-key-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -25,18 +26,18 @@
 
 .kbd[data-hud] {
   --bg: var(--ef-hud-row);
-  color: var(--ef-text-1);
 }
 
 .kbd[data-size='lg'] {
-  min-width: 20px;
+  min-width: 22px;
   height: 20px;
+  padding: 0 var(--ef-sp-6);
 }
 
-/* Inside a disabled control: text-3, still at least 3:1; no opacity. */
+/* Inside a disabled control: the letters dimmed, no opacity on the cap. */
 :global([aria-disabled='true']) .kbd,
 :global(:disabled) .kbd {
-  color: var(--ef-text-3);
+  color: color-mix(in srgb, var(--ef-kit-key-ink) 55%, transparent);
 }
 
 /* Key legend: hints 14 apart, each one's keys joined into one strip, then what they do. */
@@ -46,7 +47,7 @@
   align-items: center;
   min-width: 0;
   overflow: hidden;
-  color: var(--ef-text-2);
+  color: var(--ef-kbd-legend);
   font: var(--ef-t-meta);
   white-space: nowrap;
   transition: opacity var(--ef-dur-instant);

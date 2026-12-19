@@ -1,14 +1,15 @@
-/* The title bar band, command bar, its 1px rule and page shell. */
+/* The page shell, with the top (CommandBar) laid over the first 60 px of the page's ground. */
 .window {
+  --shell-top-h: 60px;
   display: grid;
-  grid-template-rows: 60px 1px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   position: relative;
   height: 100%;
 }
 
-/* 主页 has no command bar: the watch face takes the whole window. */
+/* 主页 has no top: the watch face takes the whole window. */
 .window[data-bare] {
-  grid-template-rows: minmax(0, 1fr);
+  --shell-top-h: 0px;
 }
 
 .window[data-bare] .main {
@@ -22,12 +23,6 @@
   z-index: var(--ef-z-sticky);
   height: 32px;
   -webkit-app-region: drag;
-}
-
-/* 1px rule under the command bar. */
-.rule {
-  height: 1px;
-  background: var(--ef-line);
 }
 
 .shell {
@@ -50,8 +45,18 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding-top: var(--shell-top-h);
   background: var(--ef-base);
   position: relative;
+}
+
+/* A stage that runs on under the top: the page's own box starts at the window's top and keeps the top's room inside it. */
+.main[data-under-top] {
+  padding-top: 0;
+}
+
+.main[data-under-top] > .content > :not([data-page-exit]) {
+  padding-top: var(--shell-top-h);
 }
 
 /* Over the window's glass the ground covers only --ef-glass-alpha of it; panels and rows keep their own. */

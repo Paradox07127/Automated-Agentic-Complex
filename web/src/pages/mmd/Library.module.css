@@ -1,15 +1,16 @@
-/* 舞蹈库: the section heading with its filter and 导入 MMD…, then one dark row per dance; the selected one opens its inspector under it. */
-.head {
+/* 舞蹈库 (.cr-hd, .cr-dl): the section heading with its filter and 导入 MMD…, then one dark row per dance; the selected one opens its inspector under it. */
+.hd {
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--ef-sp-8);
+  min-width: 0;
+  margin-bottom: var(--ef-sp-2);
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--ef-sp-5);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -22,80 +23,63 @@
   min-width: 0;
 }
 
-/* The name, then its tags; a long name wraps instead of being cut. */
-.one {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  min-width: 0;
-  white-space: normal;
-}
-
 .nm {
-  max-width: 100%;
-  margin-right: var(--ef-sp-6);
-  font-size: 15px;
-  overflow-wrap: anywhere;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Not baked for her: the name and the length dim. */
-.row:not([data-state='baked']) :is(.nm, .dur) {
-  opacity: 0.6;
+/* Not synced for her (.cr-dl.dim): the name and the length fade. */
+.row:not([data-state='baked']) :is(.nm, :global(.num)) {
+  color: var(--ef-k-w55);
 }
 
 .why {
+  display: block;
+  max-width: 160px;
+  overflow: hidden;
   color: var(--ef-danger-text);
   font-size: var(--ef-fs-caption);
-  font-weight: 400;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
 
-/* 待同步: a spinner and the word in the waiting hue, before the length. */
+/* 待同步: a spinner and the word in amber, before the length. */
 .wait {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: var(--ef-sp-4);
-  color: var(--ef-state-waiting);
+  gap: var(--ef-sp-5);
+  color: var(--ef-kit-load-fill);
   font-size: var(--ef-fs-caption);
-  white-space: nowrap;
 }
 
-.dur {
+.wait > svg {
   flex: none;
-  min-width: 34px;
-  color: color-mix(in srgb, var(--dr-ink) 80%, transparent);
-  font: 500 13px / 1 var(--ef-font-num);
-  text-align: right;
-  white-space: nowrap;
+  animation: wait-spin 1s linear infinite;
 }
 
-.q {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-width: 28px;
+@keyframes wait-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* Her list's place: a yellow square with the number. */
-.inq {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  height: 24px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: 700 13px / 1 var(--ef-font-num);
+@media (prefers-reduced-motion: reduce) {
+  .wait > svg {
+    animation: none;
+  }
+}
+
+:global(.still) .wait > svg {
+  animation: none;
 }
 
 .err {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: var(--ef-sp-10);
+  padding: var(--ef-sp-14) var(--ef-sp-16);
   background: color-mix(in srgb, var(--ef-hud-row-head) 88%, transparent);
   color: var(--ef-text-1);
-  font-size: 13px;
+  font-size: var(--ef-fs-body);
 }

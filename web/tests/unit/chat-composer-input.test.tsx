@@ -15,7 +15,6 @@ afterEach(() => {
 });
 
 const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
-  roleName: '示例甲',
   history: false,
   busy: false,
   kernel: null,
@@ -49,20 +48,15 @@ async function attach() {
 }
 
 describe('chat composer keys', () => {
-  it('Enter sends, and the placeholder speaks to her', async () => {
+  it('Enter sends; the box says 发消息 and there is no send key', async () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend })} />);
-    expect(box().placeholder).toBe('向 示例甲 发送消息…');
+    expect(box().placeholder).toBe('发消息');
+    expect(screen.queryByRole('button', { name: '发送' })).toBeNull();
     type('在吗');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('在吗', { look: false, no_memory: false });
     await waitFor(() => expect(box().value).toBe(''));
-  });
-
-  it('while a task runs, the placeholder says the side session answers; no line of its own above the box', () => {
-    render(<Composer {...props({ sideHint: true })} />);
-    expect(box().placeholder).toBe('当前任务执行中，新消息将由只读旁路通道回复');
-    expect(screen.queryByText('当前任务执行中，新消息将由只读旁路通道回复')).toBeNull();
   });
 
   it('Shift+Enter does not send', () => {
@@ -93,7 +87,7 @@ describe('chat composer tray', () => {
     expect(await screen.findByText('场地.png')).toBeTruthy();
     expect(b.pickFile).toHaveBeenCalledWith({ purpose: 'scope_file' });
     type('汇总一下');
-    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(box(), { key: 'Enter' });
     await waitFor(() => expect(onSend).toHaveBeenCalled());
     expect(b.made).toEqual([]);
     expect(onSend).toHaveBeenLastCalledWith('汇总一下', { look: false, no_memory: false, files: [{ handle: 'h-1', displayName: '销量.csv' }, { handle: 'h-2', displayName: '场地.png' }] });
@@ -108,7 +102,7 @@ describe('chat composer tray', () => {
     fireEvent.click(await screen.findByRole('button', { name: '移除 销量.csv' }));
     expect(screen.queryByText('销量.csv')).toBeNull();
     type('不带了');
-    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('不带了', { look: false, no_memory: false });
     expect(b.made).toEqual([]);
   });
@@ -156,23 +150,16 @@ describe('chat composer: files and 此轮不记录', () => {
 });
 
 describe('chat composer: a topic agentd cannot take a line for yet', () => {
-  it('keeps the draft and holds 发送 until she is done', () => {
+  it('keeps the draft, sends nothing on Enter and says to wait until she is done', () => {
     const onSend = vi.fn(async () => 'sent' as const);
-    render(<Composer {...props({ onSend, busy: true })} />);
+    const { rerender } = render(<Composer {...props({ onSend, busy: true })} />);
+    expect(box().placeholder).toBe('角色执行结束后可发送');
     type('等会儿再说');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).not.toHaveBeenCalled();
-    const send = screen.getByRole('button', { name: '发送' });
-    expect(send.getAttribute('aria-disabled')).toBe('true');
-    expect(send.getAttribute('title')).toBe('角色执行结束后可发送');
     expect(box().value).toBe('等会儿再说');
-  });
-
-  it('with nothing typed, 发送 says to wait for her while she is busy, else to type first', () => {
-    const { rerender } = render(<Composer {...props({ busy: true })} />);
-    expect(screen.getByRole('button', { name: '发送' }).getAttribute('title')).toBe('角色执行结束后可发送');
-    rerender(<Composer {...props()} />);
-    expect(screen.getByRole('button', { name: '发送' }).getAttribute('title')).toBe('请先输入消息');
+    rerender(<Composer {...props({ onSend })} />);
+    expect(box().placeholder).toBe('发消息');
   });
 });
 

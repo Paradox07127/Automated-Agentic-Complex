@@ -39,12 +39,12 @@ describe('设置 › 通用 › 外观', () => {
     await mount('&group=general');
     const sec = await screen.findByRole('region', { name: '外观' });
     expect(document.querySelector('section[aria-label]')).toBe(sec);
-    expect([...sec.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual(['appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom']);
+    expect([...sec.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual(['appTheme', 'winBg', 'glassAlpha', 'uiZoom', 'reduceMotion']);
     expect(options('界面主题')).toEqual(['跟随系统', '浅色', '深色']);
     expect(options('窗口背景')).toEqual(['磨砂', '不透明']);
     const range = (name: string) => { const s = screen.getByRole('slider', { name }) as HTMLInputElement; return [s.min, s.max, s.getAttribute('aria-valuenow')]; };
     expect(range('磨砂强度')).toEqual(['35', '75', '55']);
-    expect(options('减弱动态效果')).toEqual(['跟随系统', '开启']);
+    expect(options('减弱动态效果')).toEqual(['跟随系统', '开']);
     expect(range('界面缩放')).toEqual(['90', '125', '100']);
   });
 

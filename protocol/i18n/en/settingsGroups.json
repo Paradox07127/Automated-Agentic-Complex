@@ -378,46 +378,49 @@
       "windows": "Turns on the renderer’s screen capture protection (still visible on this computer, hidden in screenshots and screen sharing); restart the Operator’s renderer for changes to take effect",
       "mac": "Hides once automatically when screen recording or sharing is detected",
       "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
-      "subtitle": "The Operator and bubbles stay out of recordings and shares"
+      "subtitle": "The Operator and bubbles stay out of recordings and shares",
+      "desc": "While you record or share the screen, the Operator and its bubbles stay out of the picture."
     },
     "appearance": "Appearance",
     "appTheme": {
-      "desc": "System follows the system’s light or dark mode",
+      "desc": "With System, the window turns dark when your computer does.",
       "info": "Applies to the main window, desktop bubbles and panels, menus and system dialogs."
     },
     "winBg": {
-      "desc": "Frosted shows the desktop behind the window; Opaque uses a solid color",
+      "desc": "Frosted shows the desktop behind the window; Opaque saves power and keeps text clearer.",
       "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
       "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
+      "subtitle": "Frosted shows the desktop behind; Opaque saves power"
     },
     "glassAlpha": {
-      "desc": "Higher strength covers more of the background, making text clearer",
+      "desc": "The higher the value, the more the desktop behind the window fades.",
       "info": "How strongly the window’s base color covers what’s behind it (%); panel and card backgrounds aren’t affected.",
       "disabled": "Has no effect while the window background is opaque"
     },
     "reduceMotion": {
-      "desc": "Turns off transitions such as page changes, expanding and button feedback",
+      "desc": "When on, page changes and buttons no longer slide.",
       "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
       "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
-      "subtitle": "On stops page, expand and button animations"
+      "subtitle": "Page changes and buttons no longer slide"
     },
     "uiZoom": {
-      "desc": "Scales text and controls in the main window evenly",
+      "desc": "Makes all text and buttons in the window larger or smaller together.",
       "info": "Only the main window; the Operator, bubbles and floating windows on the desktop keep their size."
     },
     "language": "Language",
     "replyLang": {
-      "desc": "The Operator replies, speaks and understands your speech in this language",
+      "desc": "With Follow the Chat, the Operator replies in the language you use.",
       "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
       "subtitle": "Follow the Chat: replies in the language you use"
     },
     "desktop": "Desktop",
-    "switchTitleDesc": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",
+    "switchTitleDesc": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop.",
+    "switchTitleInfo": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",
     "startup": "Startup",
     "login": {
       "onWindows": "Open at startup is on in the system’s Startup Apps",
-      "onMac": "Allowed in the system’s Login Items"
+      "onMac": "Allowed in the system’s Login Items",
+      "desc": "After you log in, the Operator comes back to the desktop by itself."
     },
     "desktopShortcut": {
       "desc": "Adds or removes the app’s icon on the desktop",
@@ -941,7 +944,7 @@
     "muteInfo": "Speaks the Operator’s replies and proactive remarks aloud.",
     "muted": "Muted now",
     "volumeDesc": "How loud the Operator speaks, the same for all Operators",
-    "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness in Voice Style on the Operator page. Takes effect from the next sentence.",
+    "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness under Voice › Voice Style on the Operator page. Takes effect from the next sentence.",
     "proactiveSection": "Proactive Interaction"
   },
   "quiet": {

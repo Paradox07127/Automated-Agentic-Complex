@@ -8,22 +8,22 @@ import type { Resources } from '../../../../protocol/i18n/resources';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
-import type { IconName } from '../../ui';
+import type { KitGlyphName } from '../../ui/game';
 
 // 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.
 export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
 
 export const DEFAULT_GROUP: GroupId = 'general';
 
-export const GROUP_ICON: Record<GroupId, IconName> = {
-  general: 'settings',
-  behavior: 'hand',
-  render: 'sun',
-  perm: 'tool',
-  kernel: 'kernel',
-  privacy: 'eye',
-  keys: 'keys',
-  about: 'info',
+export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
+  general: 'ui_main_menu_option_btn',
+  behavior: 'charinfo_icon',
+  render: 'icon_settings_video',
+  perm: 'icon_settings_computer',
+  kernel: 'hubdata',
+  privacy: 'icon_settings_account',
+  keys: 'icon_settings_key',
+  about: 'icon_settings_other',
 };
 
 export const GROUP_LABEL: Record<string, string> = Object.defineProperties({}, Object.fromEntries(SETTING_GROUPS.map((g) => [g.id, { get: () => g.label, enumerable: true }])));

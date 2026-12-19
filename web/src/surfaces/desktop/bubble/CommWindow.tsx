@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../../design/gameClips.generated';
 import type { NavTarget } from '../../../shell/nav';
 import { useGameClip } from '../../../ui/fx/useGameClip';
-import { IconBtn } from '../../../ui/IconBtn';
-import { CloseKey } from '../../../ui/game';
+import { CloseKey, CommFloat } from '../../../ui/game';
 import type { Bar } from '../comm/commReducer';
 import { LineEnd, LineText } from './Speech';
-import { firstOf, TalkHead, TalkLine, useHead, usePinned } from './TalkFloat';
+import { firstOf, TalkLine, useHead, usePinned } from './TalkFloat';
 import type { CommEntry } from './useQuickInput';
 import bubble from './Bubble.module.css';
 import talk from './TalkFloat.module.css';
@@ -23,8 +22,6 @@ export interface CommWindowProps {
   log: CommEntry[];
   error: string | null;
   go: (to: NavTarget) => void;
-  /** 在对话页打开: the turn of her last line, when there is one. */
-  onOpenChat: (turn: string | null) => void;
   onClose: () => void;
   /** The input row. */
   children: ReactNode;
@@ -41,11 +38,10 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
 }
 
 /**
- * 通讯窗, the game's remote comm: the talk float's title bar and rows (TalkFloat) with the input row in place of its foot;
- * 在对话页打开 on the title bar, ✕ on the panel's top right corner. The log keeps to its newest words unless scrolled up,
+ * 通讯窗, the game's scene comm float (CommFloat): her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
  * and its top fades once scrolled. It takes the talk float's place as the game switches a dialog (snsDialogChange).
  */
-export function CommWindow({ name, log, error, go, onOpenChat, onClose, children }: CommWindowProps) {
+export function CommWindow({ name, log, error, go, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
@@ -65,42 +61,42 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
     return () => clearTimeout(t);
   }, [talking, hovered, typed, log]);
 
-  const last = log.findLast((e) => e.kind === 'her' && e.of === 'line');
   const who = (i: number) => log[i]?.kind ?? null;
+  const own = { role: 'dialog', 'aria-label': name, onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false), onChange: () => setTyped((n) => n + 1) } as const;
+  // Nothing said yet: the input capsule alone, without the window.
+  if (log.length === 0 && !error) {
+    return (
+      <section ref={ref} className={styles.capsule} data-comm="" data-region="" {...own}>
+        {children}
+      </section>
+    );
+  }
   return (
-    <section
+    <CommFloat
       ref={ref}
-      className={`${talk.frame} ${styles.comm}`}
-      role="dialog"
-      aria-label={name}
+      name={name}
+      speaking={talking}
+      g={{ head: 'head', body: 'messages' }}
+      close={<CloseKey box={{ width: 24, height: 24 }} label={t('common:actions.close')} onClick={onClose} />}
+      foot={children}
       data-comm=""
       data-region=""
-      data-theme="dark"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onChange={() => setTyped((n) => n + 1)}
+      {...own}
     >
-      <TalkHead name={name} speaking={talking} g="head" tools={<IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />} />
-      <div className={talk.panel} data-talk-panel="" data-g="messages">
-        <div className={talk.x} data-region="">
-          <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
-        </div>
-        <div ref={msgs.ref} className={talk.log} data-comm-log="" data-fade={msgs.faded ? '' : undefined} aria-live="polite" onScroll={msgs.onScroll}>
-          {log.map((e, i) =>
-            e.kind === 'you' ? (
-              <TalkLine key={`you:${e.id}`} who="you" first={firstOf(who, i)} head={head} name={name}>
-                {e.text}
-              </TalkLine>
-            ) : (
-              <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
-                <Her bar={e.bar} go={go} />
-              </TalkLine>
-            ),
-          )}
-        </div>
-        {error && <p className={bubble.err} role="alert">{error}</p>}
-        {children}
+      <div ref={msgs.ref} className={talk.log} data-comm-log="" data-fade={msgs.faded ? '' : undefined} aria-live="polite" onScroll={msgs.onScroll}>
+        {log.map((e, i) =>
+          e.kind === 'you' ? (
+            <TalkLine key={`you:${e.id}`} who="you" first={firstOf(who, i)} head={head} name={name}>
+              {e.text}
+            </TalkLine>
+          ) : (
+            <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
+              <Her bar={e.bar} go={go} />
+            </TalkLine>
+          ),
+        )}
       </div>
-    </section>
+      {error && <p className={bubble.err} role="alert">{error}</p>}
+    </CommFloat>
   );
 }

@@ -5,7 +5,7 @@ import { useControlled } from '../useControlled';
 import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 
-/** 游戏分段开关：深色斜切槽，选中的白块滑过去（底边一小段黄），默认值那段下面一个小点；setting 是设置页的圆角灰槽白旋钮。role=radiogroup，←→ Home End 切换。 */
+/** 分段开关（游戏的白分段）：半透明灰圆角槽，选中的一段是白块，200 ms 滑过去；默认值那段字下一个小点。role=radiogroup，←→ Home End 切换。 */
 export interface GameSegProps {
   /** 选项，等宽；`title` 是悬停提示（禁用原因），`icon` 画在字前 */
   options: Array<{ value: string; label: string; disabled?: boolean; title?: string; icon?: IconName }>;
@@ -13,12 +13,14 @@ export interface GameSegProps {
   value: string;
   /** 默认值：那段下面一个小点 */
   defaultValue?: string;
-  /** compact：矮一号、窄一号（925 档）；setting 变体下是 200 宽的短槽；row：行内档，setting 的样子、高 25、宽按选项（至少 120），不看 variant */
-  size?: 'normal' | 'compact' | 'row';
+  /** md 高 25（默认）；sm 高 24、12.5 px 字（面板里的控件行）；xs 高 22、12 px 字（表头和窄行） */
+  size?: 'md' | 'sm' | 'xs';
+  /** 宽 px；默认两段 120、三段以上 220；auto 按字宽 */
+  width?: number | 'auto';
+  /** paper：纸面和浅色板上的深色选中块；bar：页面顶栏上的槽（记忆页「自动记录」），28 % 黑 */
+  tone?: 'paper' | 'bar';
   /** 读屏名称 */
   label: string;
-  /** plain：速度、播放方式；setting：设置行（ToggleSetting），34 高圆角灰槽白旋钮（与 Switch 同一套画法），宽到 --cw（默认 330） */
-  variant?: 'plain' | 'setting';
   /** 槽上方的说明（中文）和它的微型英文 */
   caption?: string;
   micro?: string;
@@ -31,7 +33,7 @@ export interface GameSegProps {
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function GameSeg({ options, value, defaultValue, size = 'normal', label, variant = 'plain', caption, micro, disabled, onChange, ...data }: GameSegProps) {
+export function GameSeg({ options, value, defaultValue, size = 'md', width, tone, label, caption, micro, disabled, onChange, ...data }: GameSegProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
@@ -58,21 +60,20 @@ export function GameSeg({ options, value, defaultValue, size = 'normal', label, 
     pick(target);
   };
 
-  const place = { '--n': options.length, '--i': Math.max(0, sel) } as CSSProperties;
-  const look = size === 'row' ? 'setting' : variant;
+  const wide = width ?? (options.length > 2 ? 220 : 120);
+  const place = { '--n': options.length, '--i': Math.max(0, sel), width: wide } as CSSProperties;
   // The shell's Q / E steps page tabs by data-tab and data-on.
   const pageTabs = 'data-page-tabs' in data;
-  const skin = (base?: string, part?: string) => (look === 'setting' ? `${base} ${part}` : base);
   return (
-    <div {...data} className={styles.seg} data-stub="GameSeg" data-variant={look} data-size={size} aria-disabled={disabled || undefined}>
+    <div {...data} className={styles.seg} data-stub="GameSeg" data-size={size} data-tone={tone} aria-disabled={disabled || undefined}>
       {caption && (
         <span className={styles.cap} aria-hidden="true">
           {caption}
           {micro && <MicroLabel>{micro}</MicroLabel>}
         </span>
       )}
-      <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={skin(styles.track, styles.skinTrack)} style={place} onKeyDown={onKeyDown}>
-        {sel >= 0 && <i className={skin(styles.knob, styles.skinKnob)} data-g="knob" aria-hidden="true" />}
+      <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={styles.track} style={place} onKeyDown={onKeyDown}>
+        {sel >= 0 && <i className={styles.knob} data-g="knob" aria-hidden="true" />}
         {options.map((o, i) => (
           <button
             key={o.value}

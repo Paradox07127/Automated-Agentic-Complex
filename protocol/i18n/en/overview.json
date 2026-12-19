@@ -10,7 +10,6 @@
     "backLimit_one": "You can go back at most {{count}} day",
     "backLimit_other": "You can go back at most {{count}} days",
     "latestDay": "This is the latest day",
-    "today": "Today",
     "refreshFailed": "Refresh Failed",
     "lostUnauthorized": "The background service refused access",
     "lostNoResponse": "The background service is not responding",
@@ -487,7 +486,7 @@
       "open": "{{name}} {{value}}, {{to}}",
       "onDesk": "On Desktop",
       "none": "No record",
-      "atComputer": "Active time {{time}}",
+      "atComputer": "Active time",
       "scrOff": "Screen Awareness is off; active time isn’t recorded",
       "said": "Operator Lines",
       "saidNote": "Proactive {{self}} │ Replies {{reply}}",
@@ -506,7 +505,10 @@
       "noAvg": "No historical data to compare",
       "activeAvg": "Daily Active Avg.",
       "peak": "Peak {{date}} │ {{value}}",
-      "daily": "Daily avg. {{value}}"
+      "daily": "Daily avg. {{value}}",
+      "errLast": "{{title}} failed",
+      "memPending_other": "{{count}} waiting for you to confirm",
+      "memPending_one": "{{count}} waiting for you to confirm"
     },
     "side": {
       "label": "Right column",
@@ -522,7 +524,7 @@
       "self": "Proactive Lines",
       "reply": "Replies",
       "voice": "Voice {{time}}",
-      "touch": "Touches",
+      "touch": "You touched the character",
       "giveWay": "Auto-Dodged",
       "giveWayNote": "When a foreground window covered the Operator",
       "band": "Operator stance by hour",
@@ -554,17 +556,18 @@
       "avg": "Dashed: same hour, past 7 days",
       "off": "Screen Awareness is off, so your time at the computer is not recorded.",
       "hour": "Hour",
-      "minutes": "Minutes"
+      "minutes": "Minutes",
+      "lane": "The day's events marked under the hour bars"
     },
     "quiet": {
       "band": "Observation: paused and meeting do-not-disturb times",
       "sum": {
-        "pause": "Paused {{count}}× │ {{time}}",
-        "meeting": "Meeting DND {{count}}× │ {{time}}"
+        "pause": "Observing paused {{count}} times · {{time}}",
+        "meeting": "Meeting quiet {{count}} times · {{time}}"
       }
     },
     "masked": {
-      "total": "Masked {{count}}",
+      "total": "Masked {{count}} times",
       "kind": {
         "key": "Keys",
         "email": "Email",
@@ -577,7 +580,7 @@
     },
     "events": {
       "title": "What Happened",
-      "note": "In time order, straight from the records",
+      "note": "In time order, straight from the records, not summarized by a model",
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day.",
@@ -592,25 +595,6 @@
       "5": "Fri",
       "6": "Sat"
     },
-    "cat": {
-      "coding": "Coding",
-      "terminal": "Terminal",
-      "assistant": "AI Assistant",
-      "files": "Files",
-      "reading": "Reading",
-      "writing": "Writing",
-      "spreadsheet": "Sheets & Slides",
-      "canvas": "Design & Editing",
-      "remote_desktop": "Remote Desktop",
-      "chat": "Chat",
-      "meeting": "Meetings",
-      "media": "Music",
-      "video": "Video",
-      "game": "Games",
-      "browsing": "Web",
-      "system": "System Tools",
-      "other": "Other"
-    },
     "cal": {
       "title": "Talk Calendar │ {{from}} – {{to}}",
       "tip": "Talk {{count}}× │ Operator started {{self}} │ Replies {{reply}}",
@@ -621,6 +605,36 @@
       "more": "More",
       "day": "Date",
       "count": "Talks"
+    },
+    "group": {
+      "work": "Work",
+      "comm": "Talk",
+      "fun": "Fun",
+      "other": "Other"
+    },
+    "stateShort": {
+      "sit": "Sit",
+      "sit_window": "On window",
+      "stand": "Stand",
+      "walk": "Walk"
+    },
+    "dur": {
+      "h": "{{h}} h",
+      "hm": "{{h}} h {{m}} min",
+      "m": "{{m}} min"
+    },
+    "why": {
+      "remind": "Reminders",
+      "greet": "Greetings",
+      "chat": "Small talk",
+      "care": "Check-ins",
+      "result": "Results"
+    },
+    "touch": {
+      "drag": "Drag",
+      "wheel": "Quick wheel",
+      "pat": "Head pat",
+      "pinch": "Cheek pinch"
     }
   },
   "events": {
@@ -635,21 +649,21 @@
       },
       "ask": {
         "approval": "Approve",
-        "question": "Question",
-        "review": "Review"
+        "question": "The character asks you",
+        "review": "Task done"
       },
       "rem": "Reminder",
       "talk": "Chat",
       "her": "Operator",
-      "you": "You"
+      "you": "You",
+      "mem": "Newly remembered",
+      "away": "Away"
     },
     "note": {
-      "roleTask": "Operator task",
-      "agentTask": "Agent task",
       "wait": {
-        "approve": "Waiting for approval",
+        "approve": "Waiting for your approval",
         "answer": "Waiting for your answer",
-        "review": "Waiting for review"
+        "review": "Waiting for your review"
       },
       "reminded": "Reminded",
       "ahead": "Not due yet",
@@ -660,11 +674,21 @@
         "reply": "Replied",
         "miss": "Proactive │ No reply"
       },
-      "until": "Until {{time}}"
+      "until": "Until {{time}}",
+      "delivered": "Delivered {{count}} {{kind}}",
+      "fileKind": {
+        "sheet": "spreadsheet(s)",
+        "doc": "document(s)",
+        "image": "image(s)",
+        "file": "file(s)"
+      },
+      "confirm": "Waiting for you to confirm"
     },
     "quiet": {
       "pause": "Paused observation {{time}}",
       "meeting": "Meeting DND {{time}}"
-    }
+    },
+    "seat": "Sat on top of a window",
+    "away": "Away from the computer {{time}}"
   }
 }

@@ -64,9 +64,10 @@ export function indexGraph(g: MotionGraph): GraphIndex {
   return { clips, edges, bases, bridges };
 }
 
-function roleId(seg: GraphSeg, i: number, n: number): 'loop' | 'once' | 'transition' | 'start' | 'end' | 'middle' {
+function roleId(seg: GraphSeg, i: number, n: number, stance: GraphClip['stance']): 'loop' | 'once' | 'transition' | 'start' | 'end' | 'middle' {
   if (seg.loop) return 'loop';
-  if (n === 1) return 'once';
+  // A lone clip that ends in another posture than it starts in carries her from one to the other.
+  if (n === 1) return stance?.start && stance.end && stance.start !== stance.end ? 'transition' : 'once';
   const b = shortName(seg.clip);
   if (/_to_/.test(b)) return 'transition';
   if (/(_|^)start(_\d+)?$/.test(b)) return 'start';
@@ -74,7 +75,7 @@ function roleId(seg: GraphSeg, i: number, n: number): 'loop' | 'once' | 'transit
   return i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
 }
 
-const role = (seg: GraphSeg, i: number, n: number) => i18next.t(`motions:path.role.${roleId(seg, i, n)}`);
+const role = (ix: GraphIndex, seg: GraphSeg, i: number, n: number) => i18next.t(`motions:path.role.${roleId(seg, i, n, ix.clips.get(seg.clip)?.stance)}`);
 
 const hubFirst = <T extends { base: Base }>(xs: T[]) => xs.sort((a, b) => Number(b.base.hub) - Number(a.base.hub));
 const joint = (e: GraphEdge | undefined, blend?: number | null): Joint => ({ gap: e?.gap ?? null, blend: e?.blend_s ?? blend ?? null });
@@ -105,14 +106,14 @@ export function chainPath(ix: GraphIndex, key: string, all: GraphSeg[]): ChainPa
     entry,
     segs: segs.map((seg, i) => ({
       seg,
-      role: role(seg, i, segs.length),
+      role: role(ix, seg, i, segs.length),
       joint: i === 0 ? null : joint(ix.edges.get(`${segs[i - 1]!.clip}>${seg.clip}`), seg.blend_in_s),
     })),
     back,
   };
 }
 
-const sec = (x: number) => `${Math.round(x * 100) / 100} s`;
+const sec = (x: number) => i18next.t('motions:shared.sec', { n: x.toFixed(1) });
 
 export const lengthText = (seg: GraphSeg) =>
   seg.length_s == null ? '—' : seg.loop ? i18next.t('motions:shared.loopTime', { time: sec(seg.length_s) }) : sec(seg.length_s);

@@ -1,0 +1,106 @@
+/* ⌘K result row (.k-pal .g-wrow): the wiki row at 34 px, its hatch column near the right end; the selected one the wiki's
+   selected plate in light ink with the yellow bar at its left. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  width: 100%;
+  min-height: calc(var(--ef-h-md) + var(--ef-sp-2));
+  margin-bottom: var(--ef-sp-3);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-20);
+  border: 0;
+  background: var(--ef-kit-wrow);
+  box-shadow: var(--ef-shadow-g-drop);
+  color: var(--ef-kit-wrow-ink);
+  font: var(--ef-t-row);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* deco_wiki_group_22: an 8 px column 14 px in from the right; drawn as a hatch without the sprites. */
+.row::after {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--ef-kit-wrow-hatch) 3px 4px) right 14px top 0 / 8px 100% no-repeat;
+  content: '';
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .row::after {
+  background: var(--ef-kit-wrow-hatch);
+  -webkit-mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
+  mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
+}
+
+.row[aria-disabled='true'] {
+  color: var(--ef-text-3);
+  cursor: default;
+}
+
+.row[aria-selected='true'] {
+  background: linear-gradient(180deg, var(--ef-g-btn-dark-hover), var(--ef-g-wiki-sel));
+  color: var(--ef-kit-wrow-on-ink);
+}
+
+:global(html[data-kit]) .row[aria-selected='true'] {
+  background: url('/game-ui/kit/bg_wiki_equip_btn_select.png') 0 0 / 100% 100% no-repeat;
+}
+
+.row[aria-selected='true']::after {
+  content: none;
+}
+
+.yb {
+  position: absolute;
+  top: var(--ef-sp-2);
+  bottom: var(--ef-sp-2);
+  left: var(--ef-sp-6);
+  width: var(--ef-lw-category);
+  background: var(--ef-kit-wrow-bar);
+  visibility: hidden;
+}
+
+.row[aria-selected='true'] .yb {
+  visibility: visible;
+}
+
+.ic {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 18px;
+}
+
+/* The hint gives way first, so a long hint never hides the label. */
+.label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: var(--ef-sp-6);
+  overflow: hidden;
+  color: var(--ef-k-grey77);
+  font: var(--ef-t-meta);
+  font-weight: var(--ef-fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[aria-selected='true'] .hint {
+  color: var(--ef-k-w60);
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: var(--ef-h-md);
+  margin-left: auto;
+}

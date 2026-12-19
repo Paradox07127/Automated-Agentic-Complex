@@ -666,13 +666,13 @@ describe('联网 › 搜索服务', () => {
   });
 });
 
-describe('回复语言', () => {
+describe('角色回复用的语言', () => {
   it('sits under 通用 › 语言 with its five choices in a dropdown and saves reply_language through PUT /character/runtime', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(<Harness d={d}><GeneralGroup /></Harness>);
-    expect(within(screen.getByRole('region', { name: '语言' })).getByRole('button', { name: '回复语言' })).toBeTruthy();
-    await click(screen.getByRole('button', { name: '回复语言' }));
-    const reply = screen.getByRole('listbox', { name: '回复语言' });
+    expect(within(screen.getByRole('region', { name: '语言' })).getByRole('button', { name: '角色回复用的语言' })).toBeTruthy();
+    await click(screen.getByRole('button', { name: '角色回复用的语言' }));
+    const reply = screen.getByRole('listbox', { name: '角色回复用的语言' });
     expect(within(reply).getAllByRole('option').map((o) => o.textContent)).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按内核设置']);
     expect(within(reply).getByRole('option', { name: /^跟随对话/ }).getAttribute('aria-selected')).toBe('true');
     await click(within(reply).getByRole('option', { name: /^按内核设置/ }));
@@ -853,10 +853,10 @@ describe('model lists that fail to read', () => {
 });
 
 describe('agentd rows before their settings are read', () => {
-  it('disables 回复语言 and 历史记录保留时长 and says they are not read yet', () => {
+  it('disables 角色回复用的语言 and 历史记录保留时长 and says they are not read yet', () => {
     render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /><DataSections /></SettingsHost>);
-    expect(screen.queryByRole('button', { name: '回复语言' })).toBeNull();
-    expect(document.querySelector('[data-row="replyLang"] [title="回复语言：尚未读取后台设置"]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '角色回复用的语言' })).toBeNull();
+    expect(document.querySelector('[data-row="replyLang"] [title="角色回复用的语言：尚未读取后台设置"]')).not.toBeNull();
     expect(screen.queryByRole('radiogroup', { name: '历史记录保留时长' })).toBeNull();
     expect(document.querySelector('[data-row="archive"] [title="历史记录保留时长：尚未读取后台设置"]')).not.toBeNull();
   });

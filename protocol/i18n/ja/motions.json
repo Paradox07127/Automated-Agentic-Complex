@@ -11,7 +11,9 @@
     "noChain": "このモーションチェーンはオペレーターパックにありません",
     "noClip": "このモーションクリップはオペレーターパックにありません",
     "required": "基本モーションのためオフにできません",
-    "note": "メモ"
+    "note": "メモ",
+    "sec": "{{n}} 秒",
+    "min": "{{n}} 分"
   },
   "settings": {
     "saveFailed": {
@@ -90,7 +92,7 @@
       "lie": "寝そべっているとき",
       "boss": "ボス姿勢のとき"
     },
-    "after": "{{range}} 後",
+    "after": "{{range}}後",
     "every": "{{range}} ごと"
   },
   "pool": {
@@ -279,7 +281,7 @@
       "rest": "休憩",
       "unwired": "未接続のクリップ"
     },
-    "more_other": "ほか {{count}} 件、名前で検索",
+    "more_other": "ほか {{count}} 件、名前を入力して検索",
     "inspector": "インスペクター",
     "trigger": "トリガー",
     "triggerLabel": "トリガー：{{name}}",
@@ -303,7 +305,7 @@
       "imported": "取込",
       "generated": "生成"
     },
-    "segOf": "{{count}} 段中 {{n}} 段目 │ {{name}}",
+    "segOf": "第 {{n}} 段・全 {{count}} 段・{{name}}",
     "segLabel": "{{name}}、{{role}}、{{length}}",
     "clip": "クリップ",
     "length": "長さ",
@@ -330,9 +332,13 @@
     "via": "経由",
     "resident": "常駐",
     "gapLabel": "つなぎ不足、{{pose}}",
-    "gapDrop": "つなぎをここへ",
+    "gapDrop": {
+      "up": "立ち上がりをここへドラッグ",
+      "down": "座りをここへドラッグ",
+      "other": "つなぎをここへドラッグ"
+    },
     "backTo": "{{name}}に戻る",
-    "hardSlot": "{{gap}} │ 急な切替",
+    "hardSlot": "{{gap}}・急切替",
     "segs_other": "{{count}} 段",
     "legend": {
       "joined": "つながる",
@@ -366,6 +372,93 @@
       "via": "つなぎのクリップ",
       "noVia": "不要",
       "noViaHard": "なし（跳びます）"
+    },
+    "tierName": "待機・{{n}} 段階目",
+    "tierWhen": "待機・{{when}}",
+    "restAs": {
+      "stand": "立ち待機",
+      "sit": "座り待機",
+      "floor": "床座り待機"
+    },
+    "cut": {
+      "whole": "最後まで再生",
+      "loop": "1 周の終わりで抜けられる"
+    },
+    "frame_other": "チェーン・{{count}} 段",
+    "frameTimed_other": "チェーン・{{count}} 段・約 {{time}}",
+    "chainItem_other": "{{name}}・{{count}} 段",
+    "libLength": "{{n}}s",
+    "moreTrig_other": "ほか {{count}} 件",
+    "tl": {
+      "stage": "ステージプレビュー",
+      "stageTag": "{{name}}・{{role}}",
+      "play": "再生",
+      "stop": "停止",
+      "loop": "ループ再生",
+      "of": " / {{total}}",
+      "hold": "{{role}}・{{time}} 保持",
+      "holdMid": "{{range}} 秒の中間",
+      "clips": "クリップ",
+      "joints": "つなぎ",
+      "cut": "中断",
+      "note": "選んだチェーンをタイムラインで再生します：{{from}}から「{{name}}」に入り、{{segs}} 段を再生して{{back}}に戻ります。斜めの三角はブレンド、白い縦線は抜けられる位置です。",
+      "speed": "プレビューは等速で再生",
+      "count": {
+        "1": "一",
+        "2": "二",
+        "3": "三",
+        "4": "四",
+        "5": "五",
+        "6": "六",
+        "7": "七",
+        "8": "八",
+        "9": "九"
+      }
+    },
+    "band": {
+      "0": "未測定",
+      "1": "滑らか",
+      "2": "可",
+      "3": "粗い",
+      "4": "急切替"
+    },
+    "fromRole": "「{{role}}」から入る",
+    "fromBase": "{{name}}から入る",
+    "toRole": "「{{role}}」へ",
+    "toBase": "{{name}}に戻る",
+    "cantRemove": "このチェーンを選ぶ変更可能なトリガーがないか、外すとトリガーが空になります",
+    "gameFixed": "ゲーム収録、変更不可",
+    "ownTunable": "自分のクリップ、調整可",
+    "speed": "速度",
+    "arrange": "編成",
+    "arrangeOnly": "キャラクターが留まる長さだけ",
+    "unitSec": "秒",
+    "unitLoop": "周",
+    "by": "単位",
+    "bySec": "秒数",
+    "byLoop": "周数",
+    "drawnBy": "このチェーンを始めるトリガー",
+    "gameNote": "ゲームクリップはゲーム本来の長さ・速度・ブレンドのままです。ここで変えられるのはループの長さと、このチェーンが選ばれる重みだけです。",
+    "ownNote": "ブレンドは両側の姿勢がもともと合う所でだけ効きます。合わない所はつなぎを足してください。ブレンドではごまかしません。",
+    "previewOne": "単独でプレビュー",
+    "removeChain": "グラフから外す",
+    "stanceShort": {
+      "stand": "立",
+      "sit": "座",
+      "floor": "床",
+      "lie": "寝"
+    },
+    "startsAs": {
+      "stand": "立って始まる",
+      "sit": "座って始まる",
+      "floor": "床に座って始まる"
+    },
+    "when": {
+      "title": "いつ",
+      "first": "初回",
+      "then": "その後",
+      "noRepeat": "重複なし",
+      "last_other": "直近 {{count}} 件"
     }
   }
 }

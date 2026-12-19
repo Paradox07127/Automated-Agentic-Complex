@@ -6,7 +6,6 @@ import { formatClock } from '../../domain';
 import { formatAgo } from '../../domain/time';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
@@ -288,6 +287,9 @@ export function BubbleRoot() {
   let main: ReactNode = null;
   let text = '';
   let time: string | undefined;
+  // The strip's small second line and its 新.
+  let sub: string | undefined;
+  let tag: string | undefined;
   let one: ReactNode = null;
   let stop: (() => void) | null = null;
   let away: CollapseTarget | null = null;
@@ -317,6 +319,7 @@ export function BubbleRoot() {
     strip = { tone: 'remind', word: t('bubble.kind.remind') };
     main = <Reminder card={due} />;
     text = due.title;
+    sub = due.body;
     time = formatAgo(Date.now() - due.at);
     card = due.id;
     // A failed complete keeps the card up, so 关闭 can be pressed again.
@@ -346,6 +349,8 @@ export function BubbleRoot() {
     strip = { tone: 'done', icon: 'check', word: t('common:status.completed') };
     main = <p className={bubble.text}>{d.title}</p>;
     text = d.title;
+    sub = d.body;
+    tag = t('bubble.new');
     time = t('bubble.justNow');
     card = d.id;
     one = <Btn variant="link" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>{t('common:actions.open')}</Btn>;
@@ -519,13 +524,8 @@ export function BubbleRoot() {
       }
     };
     body = (
-      <CommWindow name={state?.character?.name ?? t('common:nav.operator')} log={input.log} error={input.error} go={go} onClose={closeComm}
-        onOpenChat={(turn) => {
-          if (turn) openChat(turn);
-          else go({ page: 'chat' });
-          closeComm();
-        }}>
-        <BubbleInput open={input.open} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={(said) => {
+      <CommWindow name={state?.character?.name ?? t('common:nav.operator')} log={input.log} error={input.error} go={go} onClose={closeComm}>
+        <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={(said) => {
           input.said(said);
           talk.said(said);
         }} />
@@ -546,7 +546,7 @@ export function BubbleRoot() {
       <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail === 'top' ? null : tail} note={decideNote?.text ?? null} act={(a) => {
         if (a.type === 'collapse') setUnfolded(0);
         act(a);
-      }} onDetails={() => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind: 'item', id: confirm.id })))} />
+      }} />
     );
   } else if (!docked && (said || extra)) {
     const notes = (
@@ -592,7 +592,7 @@ export function BubbleRoot() {
         }
       />
     ) : said && strip ? (
-      <NoticeStrip key={textKey} tone={strip.tone} icon={strip.icon} word={strip.word} time={time} text={strip.card ? undefined : text} one={one} close={close} timer={timer}>
+      <NoticeStrip key={textKey} tone={strip.tone} icon={strip.icon} word={strip.word} time={time} title={strip.card ? undefined : text} sub={sub} tag={tag} one={one} close={close} timer={timer}>
         {strip.card && main}
         {notes}
       </NoticeStrip>

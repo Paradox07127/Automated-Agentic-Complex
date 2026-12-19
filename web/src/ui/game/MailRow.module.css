@@ -1,0 +1,120 @@
+/* Mailbox row (.w-mail): a translucent dark plate, its kind in a 46 px dark block written top to bottom; picked, a light
+   plate with a yellow block. */
+.row {
+  position: relative;
+  display: flex;
+}
+
+.row > button {
+  display: flex;
+  gap: var(--ef-sp-10);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 60px;
+  padding: 0 var(--ef-sp-12) 0 0;
+  border: 0;
+  background: var(--ef-k-conv);
+  color: var(--ef-kit-cnt-ink);
+  text-align: left;
+  box-shadow: var(--ef-shadow-kit-wrow);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: filter 0.083s var(--ef-ease-g-fade);
+}
+
+.row > button:hover {
+  filter: brightness(1.08);
+}
+
+.row > button:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.row[data-on] > button {
+  background: var(--ef-k-band);
+  color: var(--ef-kit-tag-ink);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.row[data-busy] > button {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.tp {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 60px;
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  letter-spacing: 0.1em;
+  writing-mode: vertical-rl;
+}
+
+.row[data-on] .tp {
+  background: var(--ef-kit-new);
+  color: var(--ef-kit-tag-ink);
+}
+
+.tx {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tx b {
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-14h) / 1.45 var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 12 px: the board's 11.5 rounded up to the smallest Chinese size. */
+.tx small {
+  overflow: hidden;
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row[data-on] .tx small {
+  color: var(--ef-k-grey77);
+}
+
+/* NEW (.g-new): the yellow new_bg tag over the row's top right corner; 9 px, the smallest decorative size (board: 8). */
+.nw {
+  position: absolute;
+  top: calc(-1 * var(--ef-sp-6));
+  right: calc(-1 * var(--ef-sp-4));
+  z-index: 1;
+  width: 32px;
+  height: 16px;
+  padding-left: var(--ef-sp-5);
+  color: var(--ef-kit-new-ink);
+  font: var(--ef-fw-wide) var(--ef-fs-mark) / 16px var(--ef-font-num);
+  font-style: normal;
+  letter-spacing: 0.04em;
+  text-align: center;
+  isolation: isolate;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.nw::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--ef-sp-1));
+  z-index: -1;
+  background: var(--ef-kit-new);
+}
+
+:global(html[data-kit]) .nw::before {
+  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
+  mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
+}

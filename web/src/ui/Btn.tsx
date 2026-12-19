@@ -8,8 +8,8 @@ import hintStyles from './BtnHint.module.css';
 import pressStyles from './BtnPressed.module.css';
 
 /**
- * 按钮（.ef-btn）：胶囊。primary 黄、ghost 浅、secondary 深灰、dark 半透明深灰入口、
- * danger 红、text 无胶囊。primary 每个视图只放 1 个；危险批准只能用鼠标点。
+ * 按钮（游戏胶囊键）：primary 黄=确认，secondary 深=取消，ghost 白=前往或次要，danger 红=不可恢复；dark 半透明深灰入口，
+ * text 无胶囊。lg / deck / md 带左短线、右侧等高线和右端圆形图标尾；sm / xs 是小胶囊。primary 每个视图只放 1 个；危险批准只能用鼠标点。
  */
 export interface BtnProps {
   /**
@@ -18,15 +18,17 @@ export interface BtnProps {
    * dark：打开别处的次要入口（游戏档案页的深灰胶囊）：半透明深灰、细浅边、白字，icon 是探出胶囊左端的大图标，配 go。
    */
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link' | 'dark';
-  /** 高 36 / 32 / 24，默认 md */
-  size?: 'lg' | 'md' | 'sm';
-  /** 只对 sm：去掉左右内边距（窄条里并排平分宽度的键，如卡脚的 ◀ ▶ 移出） */
+  /** lg 高 38（主操作，最小宽 150）/ deck 34（面板里的操作台）/ md 32（页脚，默认）/ sm 27 / xs 24（窄行里）/ mini 22（只给 text：深色行行尾的小字键，如演出列表的「移出」；dense 时是 22 见方的 ◀ ▶） */
+  size?: 'lg' | 'deck' | 'md' | 'sm' | 'xs' | 'mini';
+  /** 最小宽 px：样机给一排操作定宽时用（如任务页的 200） */
+  minWidth?: number;
+  /** 只对 sm、mini：sm 去掉左右内边距（窄条里并排平分宽度的键）；mini 成 22 见方、11 px 的符号键（◀ ▶） */
   dense?: boolean;
-  /** 图标：带图标位的变体放进右端圆位（没给 tail 时），其余放在文字前 */
+  /** 文字前的图标 */
   icon?: IconName;
-  /** 右端圆形图标位的图标；不给时 primary 用勾、secondary 用箭头；sm 只有给了 tail 才带图标位 */
+  /** 右端圆形图标尾：check 确认、close 取消、chev 前往（游戏的三种后缀贴图）；不给时 lg / deck / md 的 primary 用勾、secondary 用箭头；sm / xs 只有给了才带 */
   tail?: IconName;
-  /** 打开别的页面或系统：文字后一个 » */
+  /** 打开别的页面或系统：lg / deck / md 是前往图标尾，sm / xs 是文字后一个 » */
   go?: boolean;
   /** 读屏名称；文字只是符号时给 */
   label?: string;
@@ -59,17 +61,21 @@ export interface BtnProps {
 }
 
 type Variant = NonNullable<BtnProps['variant']>;
+type Size = NonNullable<BtnProps['size']>;
 
 // danger has the round slot but no default glyph: only a real delete passes tail="del".
-const TAIL: Partial<Record<Variant, IconName | null>> = { primary: 'check', secondary: 'chev', danger: null };
+const TAIL: Partial<Record<Variant, IconName | null>> = { primary: 'check', secondary: 'chev', danger: null, ghost: null };
+/** Sizes that carry the long capsule's short line, contour lines and the absolute tail. */
+const LONG: ReadonlySet<Size> = new Set(['lg', 'deck', 'md']);
 const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
-export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
+export function Btn({ variant: v = 'ghost', size: asked = 'md', minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);
   const reasonId = useId();
-  const size = v === 'link' ? 'sm' : asked;
+  const size = v === 'link' ? 'xs' : asked;
+  const long = LONG.has(size);
   const inactive = !!disabled || !!loading;
-  const slot = TAIL[v] !== undefined && (size !== 'sm' || !!tail) ? (tail ?? icon ?? TAIL[v] ?? undefined) : undefined;
+  const slot = TAIL[v] === undefined ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));
 
   useEffect(() => {
     if (!hint) return;
@@ -83,24 +89,26 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
     if (e.type === 'keydown') setHint(true);
   };
 
-  // Without a tail the icon already sits in the round slot.
-  const lead = !icon || (slot && !tail) ? null : v === 'dark' ? (
+  const lead = !icon ? null : v === 'dark' ? (
     <span className={styles.hang} aria-hidden="true">
       <Icon name={icon} size={24} />
     </span>
   ) : (
-    <Icon name={icon} size={size === 'sm' ? 14 : 16} />
+    <span className={styles.ic} aria-hidden="true">
+      <Icon name={icon} size={long ? 16 : 15} />
+    </span>
   );
 
   const button = (
     <button
       ref={ref}
       type="button"
-      className={`${styles.btn} ${styles[v]}${size === 'md' ? '' : ` ${styles[size]}`} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
+      className={`${styles.btn} ${styles[v]} ${styles[size]} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
+      style={minWidth ? { minWidth } : undefined}
       data-stub="Btn"
       data-variant={v}
       data-size={size}
-      data-dense={(dense && size === 'sm') || undefined}
+      data-dense={(dense && (size === 'sm' || size === 'mini')) || undefined}
       data-icon={icon}
       data-tail={slot}
       data-loading={loading || undefined}
@@ -119,16 +127,17 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       onKeyDown={blockKeys}
       onKeyUp={blockKeys}
     >
-      <span className={styles.base} aria-hidden="true" />
+      <span className={styles.face} aria-hidden="true">
+        <span className={styles.contour} />
+      </span>
+      {long && <span className={styles.line} aria-hidden="true" />}
       {lead}
-      {size === 'lg' && <span className={styles.dash} aria-hidden="true" />}
-      <span className={styles.label}>{children}</span>
-      {go && (
-        <span className={styles.go} aria-hidden="true">
-          »
-        </span>
-      )}
-      <span className={styles.contour} aria-hidden="true" />
+      <span className={styles.label}>
+        {children}
+        {go && slot !== 'chev' && <span className={styles.go} aria-hidden="true">
+            »
+          </span>}
+      </span>
       {kbd && (
         <span className={styles.kbd} aria-hidden="true">
           <Kbd>{kbd}</Kbd>
@@ -136,7 +145,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       )}
       {slot && (
         <span className={styles.sfx} aria-hidden="true">
-          <Icon name={slot} size={size === 'md' ? 12 : 14} />
+          <Icon name={slot} size={long ? 16 : 12} />
         </span>
       )}
     </button>

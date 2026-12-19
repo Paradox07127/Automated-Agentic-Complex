@@ -66,7 +66,7 @@ export function ExcludeList() {
       model.notify({ message: t('exclude.modeSet', { mode: t(`lists.mode.${m as WireBlacklist['mode']}`) }) });
     }, fail(t('exclude.modeFailed')));
   const modeSeg = (
-    <GameSeg variant="setting" label={t('exclude.mode')} value={blacklist?.mode ?? ''} options={MODE.map((m) => ({ value: m, label: t(`lists.mode.${m}`) }))} disabled={ro || blacklist == null} onChange={setMode} />
+    <GameSeg label={t('exclude.mode')} value={blacklist?.mode ?? ''} options={MODE.map((m) => ({ value: m, label: t(`lists.mode.${m}`) }))} disabled={ro || blacklist == null} onChange={setMode} />
   );
 
   if (blacklist?.mode === 'allow') return <AllowList right={modeSeg} />;

@@ -15,7 +15,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
+import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
 import rowStyles from '../character/SettingRows.module.css';
 import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
@@ -315,7 +315,9 @@ export function MocapTry(p: MocapTryProps) {
     if (off) {
       return (
         <div className={styles.connect} data-mocap="off">
-          <YellowKey label={t('mocap.connect')} icon="sync" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })} />
+          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
+            {t('mocap.connect')}
+          </Btn>
         </div>
       );
     }
@@ -335,7 +337,9 @@ export function MocapTry(p: MocapTryProps) {
       {pluginOff && (
         <div className={styles.turnOn} data-mocap="plugin-off">
           <span>{pluginOff}</span>
-          <YellowKey label={t('mocap.turnOn')} icon="sync" onClick={() => navigate(switchRoute('motion_capture'))} />
+          <Btn variant="primary" size="lg" go onClick={() => navigate(switchRoute('motion_capture'))}>
+            {t('mocap.turnOn')}
+          </Btn>
         </div>
       )}
       <SecHead title={t('mocap.sourceHead')} />
@@ -345,7 +349,6 @@ export function MocapTry(p: MocapTryProps) {
           t('mocap.source'),
           t('mocap.sourceDesc'),
           <GameSeg
-            variant="setting"
             label={t('mocap.sourceHead')}
             value={sourceMode}
             options={[
@@ -407,7 +410,6 @@ export function MocapTry(p: MocapTryProps) {
             t('mocap.engine'),
             t('mocap.engineDesc'),
             <GameSeg
-              variant="setting"
               label={t('mocap.engine')}
               value={engine}
               options={[
@@ -426,9 +428,11 @@ export function MocapTry(p: MocapTryProps) {
           {liveActive && preview && <img src={preview} className={styles.preview} alt={t('mocap.previewAria')} />}
           <div className={styles.keys}>
             {liveActive ? (
-              <WhiteCapsule label={t('mocap.stopLive')} icon="stop" size="lg" onClick={() => stopLiveStream(true, true)} />
+              <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true, true)}>
+                {t('mocap.stopLive')}
+              </Btn>
             ) : (
-              <Btn variant="primary" icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false} disabledReason={pluginOff ?? t('mocap.noLivePose')} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false} disabledReason={pluginOff ?? t('mocap.noLivePose')} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}
@@ -460,8 +464,12 @@ export function MocapTry(p: MocapTryProps) {
                 sub={t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: Number(now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
               />
               <div className={styles.keys}>
-                <WhiteCapsule label={t('common:actions.play')} icon="play" tone="accent" size="lg" onClick={() => play(now.clip.id)} />
-                <WhiteCapsule label={t('mocap.again')} icon="refresh" size="lg" disabled={!canCapture} onClick={capture} />
+                <Btn size="deck" icon="play" onClick={() => play(now.clip.id)}>
+                  {t('common:actions.play')}
+                </Btn>
+                <Btn size="deck" icon="refresh" disabled={!canCapture} onClick={capture}>
+                  {t('mocap.again')}
+                </Btn>
               </div>
             </div>
           ) : (

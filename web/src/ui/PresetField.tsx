@@ -39,7 +39,6 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
   return (
     <span className={styles.preset} data-stub="PresetField">
       <GameSeg
-        variant="setting"
         label={label}
         value={shown ? CUSTOM : String(value)}
         options={[...presets, { value: CUSTOM, label: t('presetField.custom') }]}

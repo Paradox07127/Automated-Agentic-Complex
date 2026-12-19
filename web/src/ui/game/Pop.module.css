@@ -53,16 +53,16 @@
   flex: none;
   align-items: center;
   min-height: calc(var(--ef-h-xl) + var(--ef-sp-6));
-  padding: 0 calc(var(--ef-sp-24) + var(--ef-sp-8)) 0 var(--ef-sp-20);
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
+  padding: 0 var(--ef-sp-18);
+  background: var(--ef-k-pop-y);
+  color: var(--ef-bubble-me-text);
 }
 
 .title {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font: var(--ef-fw-semibold) var(--ef-fs-title-1) / 1.3 var(--ef-font-sans);
+  font: 700 var(--ef-fs-17) / 1.3 var(--ef-font-sans);
 }
 
 .pop[data-head='dark'] .head {
@@ -78,6 +78,7 @@
   text-align: center;
 }
 
+/* Yellow band (.g-pop .hd): 46 px, #ffe21f, the title at 17 px bold in #222, 18 px in. */
 /* With the game's sprites the yellow band ends in deco_btn_contour_lines at the right, the dark band carries tab_bg_1's
    hatch; both on a layer under the title. */
 :global(html[data-kit]) .head {
@@ -90,7 +91,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--ef-on-accent) 33%, transparent);
+  background: var(--ef-k-ink-12-33);
   -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
   mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
   pointer-events: none;
@@ -101,7 +102,7 @@
 }
 
 :global(html[data-kit]) .pop[data-head='dark'] .head::before {
-  background: color-mix(in srgb, var(--ef-pop-head-dark-text) 8%, transparent);
+  background: var(--ef-k-w08);
   -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
   mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
 }
@@ -139,6 +140,15 @@
   justify-content: center;
   gap: var(--ef-sp-12);
   translate: 0 50%;
+}
+
+/* The dark head's ✕, inside the band at its right end. */
+.cross {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  z-index: 1;
+  display: inline-flex;
 }
 
 .close {

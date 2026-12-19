@@ -23,7 +23,7 @@ export interface GenerateTryProps {
   stamp: number;
   /** The motion the bar's 桌面预览 plays. */
   selected: string | null;
-  onSelect: (m: { id: string; seconds: number } | null) => void;
+  onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
 }
 
 type Run =
@@ -91,7 +91,7 @@ export function GenerateTry(p: GenerateTryProps) {
           if (r.ok) setMade((n) => n + 1);
           // Only the character it was made for gets it on the preview and the bar.
           if (r.ok && shown.current === character) {
-            p.onSelect({ id: r.id, seconds: r.seconds });
+            p.onSelect({ id: r.id, seconds: r.seconds, prompt });
             void getBridge().avatar.preview.playGenerated(r.id).catch(failed(t('generate.play'), p.toast));
           }
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });

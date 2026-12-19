@@ -9,10 +9,18 @@ export function ViewSeg({ view }: { view: FeaturesView }) {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
   const pick = (v: string) =>
-    void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: v === 'list' ? 'list' : undefined }), replace: true });
+    void navigate({
+      to: '.',
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        view: v === 'list' ? 'list' : undefined,
+      }),
+      replace: true,
+    });
   return (
     <GameSeg
-      size="compact"
+      size="sm"
+      width={128}
       label={t('featureBoard.view.label')}
       value={view}
       options={[

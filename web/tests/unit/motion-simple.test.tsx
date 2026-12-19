@@ -50,10 +50,11 @@ afterEach(() => {
 describe('动作 outside 开发者模式', () => {
   beforeEach(() => setDevMode(false));
 
-  it('has the 动作编排 tab and no weights; 动作库 lists only the motions she has, with 桌面预览 and no 保存', async () => {
+  it('has the 动作编排 key and no weights; 动作库 lists only the motions she has, with 桌面预览 and no 保存', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
+    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate']);
+    expect(screen.getByRole('button', { name: '动作编排' })).toBeTruthy();
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
@@ -114,13 +115,13 @@ describe('动作 outside 开发者模式', () => {
 describe('动作 in 开发者模式', () => {
   beforeEach(() => setDevMode(true));
 
-  it('keeps the commit bar, and the same 动作编排 tab', async () => {
+  it('keeps the commit bar, and the same 动作编排 key', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
+    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate']);
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(motionRow('think')).toBeNull();
-    await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /动作编排/ }));
+    await click(screen.getByRole('button', { name: '动作编排' }));
     expect(await screen.findByRole('group', { name: '动作图' })).toBeTruthy();
   });
 

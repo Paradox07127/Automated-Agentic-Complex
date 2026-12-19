@@ -31,7 +31,7 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { PREVIEW_LAYER, useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
-import { AddKey, filtered, InList, Library, notBaked, stateOf, type MmdFilter } from './Library';
+import { filtered, Library, notBaked, stateOf, type MmdFilter } from './Library';
 import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
@@ -176,7 +176,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const track =
     native && trackRow?.options
       ? {
-          options: trackRow.options,
+          // 全屏居中 before 原地, as the play bar orders them.
+          options: [...trackRow.options].sort((x, y) => Number(x.value !== 'stage') - Number(y.value !== 'stage')),
           value: String(native.saved['rnd.track'] ?? trackRow.default),
           onChange: (v: string) =>
             void saveSettings({ 'rnd.track': v }, { ok: t('common:status.saved'), fail: t('page.saveFailed', { label: trackRow.label }) }, native.rows, toast).then(
@@ -256,11 +257,19 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   );
 
   const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
-  // An empty library has nothing to play: importing is then the screen's one primary action.
-  const emptyLib = ch != null && list.data?.ok === true && list.data.entries.length === 0;
-  const importBtn =
+  // An empty library has nothing to play: importing is then the screen's one primary action, in the library's middle.
+  const importKey = (primary: boolean) =>
     bridge.capabilities.filesOrFolderPicker || playOff != null ? (
-      <Btn variant={emptyLib ? 'primary' : 'ghost'} size="sm" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan({ folder: false })}>
+      <Btn
+        variant={primary ? 'primary' : 'ghost'}
+        size={primary ? 'lg' : 'sm'}
+        icon="plus"
+        {...(primary ? { tail: 'chev' as const } : {})}
+        disabled={playOff != null}
+        disabledReason={playOff ?? ''}
+        tip={t('page.importTip')}
+        onClick={() => mmdImport.scan({ folder: false })}
+      >
         {importLabel}
       </Btn>
     ) : (
@@ -273,12 +282,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         ]}
       />
     );
-  const importKey = (
-    <>
-      {importBtn}
-      <InfoTip>{t('page.importTip')}</InfoTip>
-    </>
-  );
   const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
   const unsynced = picked && !baked ? t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' }) : null;
 
@@ -320,14 +323,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             {lib && entries.length > 0 && (
               <div className={styles.deskAt} data-theme="dark">
                 <FootBar
+                  look="desk"
                   label={t('page.deckAria')}
                   hint={
-                    <span className={styles.where}>
+                    <>
                       {/* Where a dance plays means nothing before there is one. */}
                       {track && (
                         <>
                           <span className={styles.cap}>{t('page.deskOn')}</span>
-                          <GameSeg size="row" label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
+                          <GameSeg width={160} label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
                         </>
                       )}
                       {unsynced != null && (
@@ -335,23 +339,18 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                           {unsynced}
                         </span>
                       )}
-                    </span>
+                      {picked && baked && <InfoTip>{t('page.danceOnly')}</InfoTip>}
+                    </>
                   }
                   actions={
-                    picked &&
-                    baked && (
-                      <>
-                        <InfoTip>{t('page.danceOnly')}</InfoTip>
-                        {onDesk ? (
-                          <Btn variant="secondary" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
-                            {t('page.stopDesk')}
-                          </Btn>
-                        ) : (
-                          <Btn variant="primary" tail="play" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
-                            {t('page.playDesk')}
-                          </Btn>
-                        )}
-                      </>
+                    !picked || !baked ? undefined : onDesk ? (
+                      <Btn variant="secondary" size="deck" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
+                        {t('page.stopDesk')}
+                      </Btn>
+                    ) : (
+                      <Btn variant="primary" size="deck" tail="chev" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
+                        {t('page.playDesk')}
+                      </Btn>
                     )
                   }
                 />
@@ -373,7 +372,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                     <p className={styles.why}>{noCharacter}</p>
                   ) : (
                     <Library
-                      action={importKey}
+                      action={importKey(false)}
+                      empty={importKey(true)}
                       data={ch ? list.data : undefined}
                       error={list.isError && (codeOf(list.error) ?? null)}
                       onRetry={() => void list.refetch()}
@@ -383,7 +383,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       filter={filter}
                       onFilter={setFilter}
                       query={query}
-                      slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={listOff} onAdd={() => add(e.id)} />)}
+                      place={(e) =>
+                        !ids.includes(e.id)
+                          ? null
+                          : setlist.items.includes(e.id)
+                            ? { queue: setlist.items.indexOf(e.id) + 1 }
+                            : { onAdd: () => add(e.id), addOff: listOff }
+                      }
                       onKey={onKey}
                       under={
                         <>
@@ -397,7 +403,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                           detail={detail}
                           readError={detailError}
                           onRetry={() => void detailQ.refetch()}
-                          roster={roster ?? NO_ROSTER}
                           editOff={editOff}
                           onMedia={() => setMedia(e)}
                           onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}
@@ -495,7 +500,7 @@ function Stage(p: StageProps) {
         <i />
       </span>
       {on && !p.desk && !p.why && preview.phase !== 'failed' && (
-        <span className={styles.src}>
+        <span className={styles.src} data-theme="dark">
           <Pill tone="neutral">{t('timeline.preview')}</Pill>
         </span>
       )}

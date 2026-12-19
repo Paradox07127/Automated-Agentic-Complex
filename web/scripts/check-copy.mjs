@@ -25,12 +25,10 @@ export const RULES = [
   ['内部字段名', /\b(policy_epoch|t_wall|duration_ms|lean_edge|conversation_id)\b/],
   ['暂无', /暂无/],
   ['数据停在 —', /数据停在\s*[—–-]/],
-  // Meta items are split by ` │ `; a `·` inside a Chinese phrase (免打扰·安静) has no space beside it.
-  ['· 分隔', /\s·|·\s/],
 ];
 
 /** The rules that hold in every language. */
-const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部字段名', '· 分隔']);
+const NEUTRAL = new Set(['issue 编号', '//', 'Delivery //', 'PlanNN', '内部字段名']);
 
 /** Source (relative to web/) whose on-screen text has moved to protocol/i18n. */
 export const MIGRATED = ['../app/electron/src', 'src'];
@@ -93,7 +91,6 @@ export const OLD_WORDS = [
   ['派任务', /(?<!交)派任务/],
   ['交给角色', /交给角色/],
   ['需要你', /需要你/],
-  ['等你', /等你/],
   ['正在进行', /正在进行/],
   ['今日报告', /今日报告/],
   ['你在做', /你在做/],

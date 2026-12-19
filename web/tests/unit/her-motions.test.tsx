@@ -71,7 +71,7 @@ afterEach(() => {
 /** The page holds the pick, as Operator does. */
 function Her() {
   const [selected, setSelected] = useState<string | null>(null);
-  const onSelect = (m: { id: string; seconds: number } | null) => (picked(m), setSelected(m?.id ?? null));
+  const onSelect = (m: { id: string; seconds: number; prompt: string } | null) => (picked(m), setSelected(m?.id ?? null));
   return <HerMotions character="si" stamp={0} toast={toast} selected={selected} onSelect={onSelect} />;
 }
 
@@ -170,11 +170,11 @@ describe('角色的动作', () => {
     const waves = () => within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ });
     await click(waves());
     expect(preview).toHaveBeenCalledWith('gm-000000000000000c');
-    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000c', seconds: 2.5 });
+    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000c', seconds: 2.5, prompt: 'A girl waves' });
     expect(waves().getAttribute('aria-pressed')).toBe('true');
     await show('收藏');
     await click(within(item('gm-000000000000000a')).getByRole('button', { name: /A girl bows/ }));
-    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000a', seconds: 2.5 });
+    expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000a', seconds: 2.5, prompt: 'A girl bows' });
     await list();
     expect(waves().getAttribute('aria-pressed')).toBe('false');
     expect(calls).toEqual([]);

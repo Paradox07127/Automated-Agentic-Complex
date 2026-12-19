@@ -1,0 +1,38 @@
+/* A small white capsule: − value +. */
+.step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  border-radius: var(--ef-r-chip);
+  background: var(--ef-btn-light);
+  color: var(--ef-g-label);
+  font: var(--ef-fw-bold) var(--ef-fs-body) / 1 var(--ef-font-sans);
+}
+
+.step b {
+  min-width: 14px;
+  text-align: center;
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+.key {
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--ef-g-label) 65%, var(--ef-btn-light));
+  font: inherit;
+  cursor: pointer;
+}
+
+.key:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.key:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: calc(var(--ef-lw-focus) * -1);
+}

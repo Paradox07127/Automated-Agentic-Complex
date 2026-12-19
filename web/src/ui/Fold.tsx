@@ -5,7 +5,7 @@ import { SecHead, type SecHeadProps } from './SecHead';
 import styles from './Fold.module.css';
 
 /**
- * 折叠段：上下细线间一行，旋转箭头 + 标签 + 计数 + 收起时的一行摘要，默认收起；里面有出错或等你处理的条目时自动打开。
+ * 折叠段（.cr-fold）：34 高深色条，标签 + 计数 + 收起时的一行小字，右端 ▼；默认收起，里面有出错或等你处理的条目时自动打开。
  * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。
  */
 export interface FoldProps {
@@ -123,6 +123,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
           {summary}
         </span>
       )}
+      {!flat && <i className={styles.caret} aria-hidden="true" />}
     </>
   );
   return (
@@ -130,7 +131,6 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
       <div className={styles.line}>
         {toggle ? (
           <button type="button" className={styles.head} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={toggle.onToggle} onKeyDown={onKeyDown}>
-            {chev}
             {inner}
           </button>
         ) : (

@@ -105,7 +105,7 @@ describe('tasks page: each number and action once', () => {
     for (const tab of ['', '&tab=sched']) {
       mountTasks(tab);
       const l = await list();
-      await waitFor(() => expect(within(l).getAllByText('[').length).toBeGreaterThan(0));
+      await waitFor(() => expect(l.querySelectorAll('[data-stub="MissionHead"]').length).toBeGreaterThan(0));
       expect(within(l).queryByText(total)).toBeNull();
       cleanup();
     }
@@ -333,6 +333,25 @@ describe('tasks page: moving with the arrow keys', () => {
     fireEvent.keyDown(document, { key: last ? 'ArrowDown' : 'ArrowUp' });
     await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)?.getAttribute('aria-pressed')).toBe('true'));
     expect(screen.queryByRole('heading', { name: /^驳回 v/ })).toBeNull();
+    bottom.remove();
+  });
+});
+
+describe('tasks page: F 补充说明', () => {
+  it('F opens the note of the task waiting on her question, as its key hint in the foot does', async () => {
+    install(() => undefined);
+    const bottom = document.body.appendChild(document.createElement('div'));
+    mountTasks(`&sel=${encodeURIComponent(T1)}`, bottom);
+    await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)).not.toBeNull());
+    const hint = await waitFor(() => within(acts()).getByRole('button', { name: '补充说明' }));
+    expect(hint.getAttribute('aria-keyshortcuts')).toBe('F');
+    expect(document.querySelector('[data-task-note]')).toBeNull();
+    fireEvent.keyDown(document, { key: 'f' });
+    await waitFor(() => expect(document.querySelector('[data-task-note]')).not.toBeNull());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-task-note]')).toBeNull());
+    fireEvent.click(hint);
+    await waitFor(() => expect(document.querySelector('[data-task-note]')).not.toBeNull());
     bottom.remove();
   });
 });

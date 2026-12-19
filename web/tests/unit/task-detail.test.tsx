@@ -85,11 +85,11 @@ describe('task detail: a decision sits in the step she waits on', () => {
 
   it('a version waiting for review leaves its accept and reject to the foot bar; an open question is answered by its options in the detail', () => {
     const alone = mount(T1, { questions: [] });
-    expect(screen.queryByRole('button', { name: '接受 v2' })).toBeNull();
-    expect(alone.container.querySelectorAll('[data-variant="primary"], [data-stub="YellowKey"]')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '接受第二版' })).toBeNull();
+    expect(alone.container.querySelectorAll('[data-variant="primary"]')).toHaveLength(0);
     cleanup();
     const asked = mount(T1);
-    expect(within(asked.container.querySelector('[data-stub="QuestionBox"]') as HTMLElement).getAllByRole('option')).toHaveLength(3);
+    expect(within(asked.container.querySelector('[data-ask]') as HTMLElement).getAllByRole('radio')).toHaveLength(3);
   });
 
   it('a failed task leads with its reason in the red band and keeps its steps', () => {
@@ -167,22 +167,11 @@ describe('task detail: 在对话轮次里看', () => {
 describe('task detail: 产物', () => {
   const both = [pick(DELIVERIES, DLV_T1_V1), pick(DELIVERIES, DLV_T1_V2)];
 
-  it('the version chain above the cells names each version and its verdict, and picks the one shown', () => {
-    render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
-    const chain = screen.getByRole('radiogroup', { name: '版本链' });
-    const [v1, v2] = within(chain).getAllByRole('radio');
-    expect(v1?.textContent).toBe('v1 已驳回');
-    expect(v2?.getAttribute('aria-checked')).toBe('true');
-    expect(within(screen.getByRole('group', { name: '产物' })).getAllByRole('button')).toHaveLength(2);
-    fireEvent.click(v1!);
-    expect(within(screen.getByRole('group', { name: '产物' })).getAllByRole('button')).toHaveLength(1);
-  });
-
   it('撤回到 v1 asks first and only then reverts that file of that version; a first version has no 撤回', async () => {
     const onRevert = vi.fn();
     render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
     const files = within(screen.getByRole('group', { name: '产物' }));
-    fireEvent.contextMenu(files.getByRole('button', { name: /项目分组明细/ }));
+    fireEvent.contextMenu(files.getByRole('button', { name: /提交统计/ }));
     expect(screen.queryByRole('menuitem', { name: /恢复至/ })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.contextMenu(files.getByRole('button', { name: /2026-W44 周报/ }));
@@ -197,7 +186,7 @@ describe('task detail: 产物', () => {
   it('a delivery with no files still names its version and verdict, and says it has no files', () => {
     render(<Artifacts deliveries={[{ ...pick(DELIVERIES, DLV_T1_V1), artifacts: [] }]} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
     const strip = screen.getByRole('region', { name: '产物' });
-    expect(strip.textContent).toContain('v1 已驳回');
+    expect(strip.textContent).toContain('第一版 已驳回');
     expect(strip.textContent).toContain('该版本不包含产物文件');
   });
 

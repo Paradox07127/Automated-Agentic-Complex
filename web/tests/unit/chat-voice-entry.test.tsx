@@ -7,7 +7,6 @@ import type { DesktopState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { VoicePane } from '../../src/pages/character/VoicePane';
-import { ChatBar } from '../../src/pages/chat/ChatBar';
 import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
 import { navRoute } from '../../src/shell/nav';
 import { setPlugins } from '../../src/shell/plugins';
@@ -15,7 +14,6 @@ import { switchRoute } from '../../src/shell/switches';
 import { pluginsOn, pluginsReset } from './plugins';
 
 const props: ComposerProps = {
-  roleName: '示例甲',
   history: false,
   busy: false,
   kernel: null,
@@ -173,20 +171,6 @@ describe('语音输入 in the chat input bar', () => {
     fireEvent.click(mic());
     expect(action).not.toHaveBeenCalled();
     expect(window.location.hash).toBe('');
-  });
-});
-
-describe('the chat header', () => {
-  it('holds one 停止 while she speaks or works, and neither the run readout nor 声线', () => {
-    const onStop = vi.fn();
-    const { rerender } = render(<ChatBar tabs={null} onStop={onStop} />);
-    fireEvent.click(screen.getByRole('button', { name: '停止' }));
-    expect(onStop).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '声线' })).toBeNull();
-    expect(screen.queryByText(/执行中/)).toBeNull();
-    rerender(<ChatBar tabs={null} />);
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 });
 

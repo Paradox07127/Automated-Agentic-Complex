@@ -50,7 +50,7 @@
     "dangerRule": {
       "sudo": "管理者として実行",
       "pipe_to_shell": "ダウンロードした内容をそのままターミナルで実行",
-      "rm_recursive": "強制的に再帰削除",
+      "rm_recursive": "フォルダを再帰的に削除する",
       "recursive_permissions": "権限や所有者を再帰的に変更",
       "disk": "ディスクへ直接書き込み・消去",
       "find_delete": "ファイルを一括検索して削除",

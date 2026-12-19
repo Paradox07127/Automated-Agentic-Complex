@@ -80,10 +80,9 @@ describe('canvas geometry', () => {
     expect(g.joins.get('j1')).toEqual({ at: { x: 274, y: 236 }, lit: true });
     expect(g.joins.get('j2')).toEqual({ at: { x: 316, y: 217 }, lit: true });
     const j1j2 = g.wires.find((w) => w.id === 'j1>j2');
-    // From j1's right tip to j2's left tip, no arrowhead into a diamond.
+    // From j1's right tip to j2's left tip.
     expect(j1j2?.d).toBe('M284,236 C308,236 282,217 306,217');
-    expect(j1j2?.arrow).toBe(false);
-    expect(g.wires.find((w) => w.id === 'j2>cu')).toMatchObject({ arrow: true, state: 'lit' });
+    expect(g.wires.find((w) => w.id === 'j2>cu')?.state).toBe('lit');
     expect(g.wires.find((w) => w.id === 'krn>j1')?.state).toBe('off');
   });
 

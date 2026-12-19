@@ -1,31 +1,19 @@
-import type { Dispatch, SetStateAction } from 'react';
-import { getBridge } from '../../bridge';
 import { del, isConflict, post, put, seg } from '../../bridge/agentd';
-import { revealText } from '../../bridge/platformText';
 import {
   conversationCancel,
   conversationCreate,
   conversationDelete,
   conversationPatch,
-  deliveryDecision,
   ellipsize,
   fromConversation,
-  interactionDismiss,
-  type ActiveRun,
   type Conversation,
-  type Question,
-  type Task,
   type WireConversation,
 } from '../../domain';
-import { answer } from '../../features/approval/decide';
-import type { TaskAction } from '../../features/task';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
-import { sendOpened } from '../tasks/deliveryCalls';
-import type { TasksLocal, TasksView } from '../tasks/model';
 import type { SendOptions } from './Composer';
 import { bringOut, createDeliver } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
@@ -71,21 +59,14 @@ export interface ChatDeps {
   present: string | null;
   /** Shows the swap card for a line to the selected character, who is not on the desktop; true once the user asks to bring her out. On no, the line stays in the input. */
   askSwap: (text: string) => Promise<boolean>;
-  task: Task | null;
-  run: ActiveRun | null;
-  view: TasksView | null;
   /** A foreground run is going (any conversation): a new line gets a read-only side answer. */
   busy: boolean;
-  setLocal: Dispatch<SetStateAction<TasksLocal>>;
-  setAnswered: Dispatch<SetStateAction<Record<string, string>>>;
-  setCancelled: Dispatch<SetStateAction<Record<string, boolean>>>;
   /** Keeps a failed line in its topic, in place of the one with its id. */
   setFailed: (f: Failed) => void;
   /** Takes back the failed line with this id. */
   dropFailed: (id: string) => void;
   /** Marks `topic` ('' for none yet) as sending or done. */
   setSending: (topic: string, on: boolean) => void;
-  setBusyDecide: (b: boolean) => void;
   setNotice: (n: string | null) => void;
   select: (id: string | null) => void;
   /** Opens the row's title box. */
@@ -99,8 +80,6 @@ export interface ChatDeps {
   /** Demo `sendfail`: sends fail. */
   failSend: boolean;
 }
-
-const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 export function createChatActions(d: ChatDeps) {
   const failed = (e: unknown, what: string, reason = reasonOf(e)) => {
@@ -118,12 +97,6 @@ export function createChatActions(d: ChatDeps) {
     }
   };
 
-  /** A note after a return or for a running task: a role job resumes, a ledger task continues (http.py:157-206). */
-  const carryOn = async (task: Task, note: string, useCurrentKernel: boolean) => {
-    if (task.job_id) await post(`/agent/jobs/${seg(task.job_id)}/resume`, { text: note, use_current_backend: useCurrentKernel });
-    else if (task.task_id) await post(`/tasks/${seg(task.task_id)}/continue`, { text: note });
-  };
-
   const deliver = createDeliver(d);
 
   return {
@@ -138,33 +111,6 @@ export function createChatActions(d: ChatDeps) {
           if (!cancelled) throw { code: 'not_stopped' };
         } else await post(`/conversations/${seg(t.conv)}/cancel`, conversationCancel(t));
         d.push(i18next.t('chat:actions.stopRequested', { title }));
-        d.reload.tasks();
-      }),
-
-    answer: (q: Question, answers: Record<string, string[]>) =>
-      attempt(i18next.t('chat:actions.answerFailed'), async () => {
-        const { resume } = await answer(q, answers);
-        const txt = Object.values(answers).flat().join(' │ ');
-        d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
-        d.setAnswered((m) => ({ ...m, [q.id]: txt }));
-        const onResume = (go: () => Promise<void>) =>
-          go().then(
-            () => {
-              d.push(i18next.t('chat:actions.resumed'));
-              d.reload.tasks();
-            },
-            (e: unknown) => failed(e, i18next.t('chat:actions.resumeFailed'), kernelReasonOf(e)),
-          );
-        d.push(i18next.t('chat:question.answeredWith', { answer: txt }), resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void onResume(resume) } } : undefined);
-        d.reload.tasks();
-      }),
-
-    /** Called by QuestionCard once its 5 s undo window has passed; the card itself shows the receipt. */
-    dismiss: (q: Question) =>
-      attempt(i18next.t('chat:actions.dismissFailed'), async () => {
-        await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
-        d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [q.id]: true } }));
-        d.setCancelled((m) => ({ ...m, [q.id]: true }));
         d.reload.tasks();
       }),
 
@@ -259,66 +205,6 @@ export function createChatActions(d: ChatDeps) {
       // agentd answers a line through the chat route, whatever the main kernel is.
       if (r?.wire.routes.chat.ready) d.push(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
       else d.push(r ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.kernelNotReady'), { severity: 'warning' });
-    },
-
-    async onDrawer(a: TaskAction) {
-      const bridge = getBridge();
-      const task = d.task;
-      switch (a.kind) {
-        case 'accept':
-        case 'reject': {
-          const delivery = d.view?.deliveries.find((x) => x.id === a.deliveryId);
-          if (!task || !delivery) return;
-          d.setBusyDecide(true);
-          await attempt(a.kind === 'accept' ? i18next.t('chat:actions.acceptFailed') : i18next.t('chat:actions.rejectFailed'), async () => {
-            if (a.kind === 'accept') await post(`/agent/tasks/${seg(task.id)}/accept`, deliveryDecision(delivery));
-            else await post(`/agent/tasks/${seg(task.id)}/reject`, deliveryDecision(delivery));
-            d.setLocal((l) => ({ ...l, decided: { ...l.decided, [delivery.id]: { state: a.kind === 'accept' ? 'accepted' : 'rejected', at: clock() } } }));
-            d.push(a.kind === 'accept' ? i18next.t('chat:actions.accepted', { version: delivery.version }) : i18next.t('chat:actions.rejected', { version: delivery.version }));
-            d.reload.tasks();
-            if (a.kind === 'reject' && a.note.trim()) {
-              await attempt(i18next.t('chat:actions.rejectNoteFailed'), async () => {
-                await carryOn(task, a.note.trim(), a.useCurrentKernel);
-                d.reload.tasks();
-              });
-            }
-          });
-          d.setBusyDecide(false);
-          return;
-        }
-        case 'continue':
-          return attempt(i18next.t('chat:actions.noteFailed'), async () => {
-            if (!task || (!task.job_id && !task.task_id)) throw { code: 'no_task' };
-            await carryOn(task, a.note, a.useCurrentKernel);
-            d.push(i18next.t('chat:actions.noteSent'));
-            d.reload.tasks();
-          });
-        case 'open_artifact':
-          return attempt(i18next.t('chat:actions.openFailed'), async () => {
-            await bridge.open.artifact(a.path);
-            d.push(i18next.t('chat:actions.opened', { name: fileName(a.path) }));
-            const view = d.view;
-            if (!task || !view) return;
-            await attempt(i18next.t('chat:actions.markOpenedFailed'), async () => {
-              if (await sendOpened(view.deliveries, task.id, a.path)) d.reload.tasks();
-            });
-          });
-        case 'reveal_artifact':
-          return attempt(i18next.t('chat:actions.revealFailed'), async () => {
-            await bridge.open.revealInFinder(a.path);
-            d.push(revealText(i18next.t('chat:actions.revealed', { name: fileName(a.path) })));
-          });
-        case 'copy_path':
-          return attempt(i18next.t('chat:actions.copyPathFailed'), async () => {
-            await bridge.clipboard.writeText(a.path);
-            d.push(i18next.t('chat:actions.copiedPath', { path: a.path }));
-          });
-        case 'open_settings':
-          navigate({ page: 'settings', group: a.group, ...(a.item ? { item: a.item } : {}) });
-          return;
-        default:
-          if (task) navigate({ page: 'tasks', sel: task.id });
-      }
     },
   };
 }

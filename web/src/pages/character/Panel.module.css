@@ -1,7 +1,7 @@
 /* Detail panel right of the stage (外观, 动作, 编排): the game tab bar, then the rows straight on the training room (BRIEF 11-22 B). */
 .panel {
   position: absolute;
-  top: 16px;
+  top: 14px;
   right: calc(var(--rail) + var(--gap));
   bottom: 16px;
   z-index: 2;

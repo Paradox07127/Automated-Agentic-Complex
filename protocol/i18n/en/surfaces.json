@@ -56,13 +56,16 @@
         "analyzeFolder": "Analyze the dropped folder and create a summary file",
         "readPage": "Read this page and summarize its contents: {{url}}"
       }
-    }
+    },
+    "new": "New"
   },
   "confirm": {
     "label": "Awaiting approval: {{title}}",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
-    "fold": "Collapse"
+    "fold": "Collapse",
+    "runIn": "{{who}} wants to run this in “{{where}}”",
+    "secondsLeft": "{{s}} s"
   },
   "chip": {
     "ritual": {
@@ -112,7 +115,10 @@
     "openPanel": "Collaboration bar",
     "talkHoldDraft": "Dictating… release to review",
     "talkTapDraft": "Dictating… click again to review",
-    "actionFailed": "Action failed: {{reason}}"
+    "actionFailed": "Action failed: {{reason}}",
+    "say": "Say something to the character",
+    "holdToTalk": "Hold to talk",
+    "lookScreen": "Let the character see the screen"
   },
   "camera": {
     "area": "Camera",
@@ -364,11 +370,9 @@
     "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",
-    "placeholder": "Type a message…",
+    "placeholder": "Say something to the character",
+    "replyPlaceholder": "Reply to the character",
     "fieldLabel": "What to say to {{name}}",
-    "title": "Say to {{name}}",
-    "openChat": "Open Chat",
-    "close": "Close Quick Input",
     "current_one": "Now {{count}} character",
     "current_other": "Now {{count}} characters",
     "kept": "Your text is kept",
@@ -376,12 +380,10 @@
     "notAccepted": "The background service didn't accept the message",
     "attachWindow": "Attach Current Window",
     "end": "End",
-    "noMemory": "Incognito Chat",
     "voiceLive": "Recording, click to send",
     "voiceFailed": "Voice input failed: {{reason}}",
     "micDenied": "No microphone permission. Turn it on in Settings › Privacy & Data › System Permissions.",
     "restartFailed": "Couldn't restart the background service: {{reason}}",
-    "typeFirst": "Type a message first",
     "sendMessage": "Send Message",
     "say": {
       "remember": "Remember this: {{text}}",
@@ -467,5 +469,11 @@
     "paused": "Paused",
     "error": "Check collaboration settings",
     "focus": "Open collaboration bar"
+  },
+  "track": {
+    "tag": "Character is on it",
+    "open": "Open in Tasks: {{title}}",
+    "needOne": "A question waits for your answer",
+    "needMany": "{{n}} questions wait for your answer"
   }
 }

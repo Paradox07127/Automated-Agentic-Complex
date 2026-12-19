@@ -1,10 +1,7 @@
-/* 动作库 on the training room: the tools, then one dark row per motion. 动作开关 (MotionSwitches) in MotionTable.tools.css. */
+/* 动作库 on the training room: the tools (or the 多选 bar), then one dark row per motion, 5 px apart. 动作开关 (MotionSwitches) in MotionTable.tools.css. */
 @import './MotionTable.tools.css';
 
 .mt {
-  /* Row columns inside the dark row's body: name, source tag, section, media tags, duration. */
-  --cells: minmax(0, 1fr) 64px 84px minmax(0, 132px) 52px;
-
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-8);
@@ -12,98 +9,28 @@
   color: var(--ef-text-1);
 }
 
-.cells {
-  display: grid;
-  flex: 1;
-  grid-template-columns: var(--cells);
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-}
-
 .list {
   position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--ef-sp-6);
+  gap: var(--ef-sp-5);
   min-height: 0;
   overflow: auto;
-  padding: 0 var(--ef-sp-6) var(--ef-sp-6) 0;
+  padding: 0 0 var(--ef-sp-6);
 }
 
 /* Rows out of view skip style, layout and paint; the height they hold is a row's, so scrolling and reveals land the same. */
 .r {
   content-visibility: auto;
-  contain-intrinsic-height: 52px;
+  contain-intrinsic-height: 36px;
   /* Room for what a row draws past its edges (the selected ring, focus rings), which the containment would clip. */
   overflow-clip-margin: 16px;
 }
 
-.nm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-4) var(--ef-sp-8);
-  min-width: 0;
-}
-
-/* A long name wraps; it is never cut. */
-.lb {
-  min-width: 0;
-  font-weight: var(--ef-fw-medium);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.src {
-  display: flex;
-  min-width: 0;
-}
-
-.sec {
-  min-width: 0;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--ef-hud-ink) 72%, transparent);
-  font-size: var(--ef-fs-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.media {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-4);
-  min-width: 0;
-}
-
-.du {
-  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.du small {
-  margin-left: 1px;
-  font-size: var(--ef-fs-caption);
-  opacity: 0.6;
-}
-
-/* A small barcode at the end of her own rows (the game list's deco_num03). */
-.bc {
-  flex: none;
-  width: 48px;
-  height: 12px;
-  margin-right: var(--ef-sp-8);
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.12;
-}
-
-/* 改名 and 删除 of an imported or generated row. */
-.edit {
-  display: flex;
-  gap: var(--ef-sp-4);
-  align-items: center;
+/* 多选: her own motions cannot be picked. */
+.r[data-locked] {
+  opacity: 0.5;
 }
 
 @container page (max-width: 760px) {
@@ -113,23 +40,9 @@
   }
 }
 
-/* Compact: name, source and duration only. The limits are useCompactScene's. */
+/* Compact: the 30 px rows. The limits are useCompactScene's. */
 @container op (max-width: 1100px) or (max-height: 560px) {
-  .mt {
-    --cells: minmax(0, 1fr) 56px 40px;
-  }
-
   .r {
-    contain-intrinsic-height: 40px;
-  }
-
-  .sec,
-  .media,
-  .bc {
-    display: none;
-  }
-
-  .du {
-    font-size: var(--ef-fs-body);
+    contain-intrinsic-height: 30px;
   }
 }

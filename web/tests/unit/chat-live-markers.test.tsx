@@ -35,7 +35,7 @@ async function liveRow() {
   const thread = await screen.findByRole('region', { name: '消息' });
   await within(thread).findByText('按项目分组，不要按日期。');
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '你好' } });
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
   const row = await waitFor(() => {
     const el = thread.querySelector<HTMLElement>('[data-live="line-1"]');
     expect(el).toBeTruthy();

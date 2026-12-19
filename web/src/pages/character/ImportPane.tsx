@@ -2,8 +2,8 @@
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ImportState } from '../../bridge';
-import { SecHead } from '../../ui';
-import { DarkRow, YellowKey } from '../../ui/game';
+import { Btn, SecHead } from '../../ui';
+import { DarkRow } from '../../ui/game';
 import { useCompact } from './compact';
 import { importStageLabel } from '../../features/character/useImportState';
 import type { MotionImport } from './useMotionImport';
@@ -43,7 +43,9 @@ export function ImportPane(p: ImportPaneProps) {
         <section className={styles.mgrp} aria-label={t('common:nav.motions')}>
           <SecHead title={t('common:nav.motions')} right={<span className={styles.fm}>{FORMATS}</span>} />
           <div className={styles.ikey}>
-            <YellowKey label={motionImport.running ? t('importPane.running') : t('importPane.start')} icon="upload" busy={busy} disabled={busy} disabledReason={t('heads.importing')} onClick={motionImport.run} />
+            <Btn variant="primary" size="lg" loading={busy} disabled={busy} disabledReason={t('heads.importing')} onClick={motionImport.run}>
+              {motionImport.running ? t('importPane.running') : t('importPane.start')}
+            </Btn>
             <span className={styles.ikTx}>
               <b>{t('importPane.hint')}</b>
               <span>{t('importPane.drop')}</span>

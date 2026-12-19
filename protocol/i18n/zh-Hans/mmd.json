@@ -1,5 +1,4 @@
 {
-  "listSep": "、",
   "page": {
     "tabLibrary": "舞蹈库",
     "tabMocap": "视频动捕",
@@ -50,8 +49,7 @@
     "music": "音乐",
     "noMusic": "缺少音乐",
     "lipSync": "口型",
-    "add": "加入演出列表",
-    "inList": "演出列表第 {{n}} 项"
+    "add": "加入演出列表"
   },
   "import": {
     "needBody": "请至少勾选一条身体动作",
@@ -69,22 +67,18 @@
     "unused": "未使用的文件"
   },
   "inspector": {
-    "offset": "偏移 {{value}} s",
-    "synced": "已同步",
+    "offset": "偏移 <b>{{value}} s</b>",
     "aria": "当前舞蹈",
-    "motion": "动作",
     "mapped": "<b>{{n}}</b> 种表情已映射",
-    "danceBlink": "沿用舞蹈眨眼动作",
+    "danceBlink": "沿用舞蹈眨眼",
     "autoBlink": "自动眨眼",
     "cuts": "<b>{{n}}</b> 次切镜",
     "fov": "视场角 {{from}}–{{to}}°",
-    "syncAria": "角色同步",
-    "unmapped": "未映射表情",
-    "unmappedList": "<num>{{n}}</num> 种：{{list}}",
     "opsAria": "舞蹈操作",
     "changeAudio": "更换音频",
     "rename": "重命名",
-    "readFailed": "读取舞蹈详情失败：{{reason}}"
+    "readFailed": "读取舞蹈详情失败：{{reason}}",
+    "remove": "删除…"
   },
   "setlist": {
     "noLoop": "不循环",
@@ -98,7 +92,6 @@
     "speedLabel": "连播速度",
     "speed": "速度",
     "sum": "{{n}} 项 │ 共 {{total}} s",
-    "playing": "桌面正在播放第 <num>{{n}}</num> 项",
     "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
     "tracks": "演出曲目",
     "earlier": "前移",

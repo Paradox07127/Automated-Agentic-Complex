@@ -167,8 +167,10 @@
 
 .input {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--ef-sp-6);
+  min-width: 0;
 }
 
 /* The box keeps the bubble's width and wraps its options row there. */

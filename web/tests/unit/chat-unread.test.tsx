@@ -35,8 +35,6 @@ const props = (who: string, live: Conversation[], arch: Conversation[] = [], sel
   selected,
   busy: false,
   now: NOW,
-  folded: false,
-  onFold: noop,
   onSelect: noop,
   onNew: noop,
   manageItems: () => [],

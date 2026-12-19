@@ -3,47 +3,84 @@
   left: 0;
   top: 0;
   border-radius: var(--ef-r-card);
-  background: var(--ef-overlay-hover);
+  background: color-mix(in srgb, var(--ef-cv-white) 4.5%, transparent);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab);
   pointer-events: none;
 }
 
 .group[data-dashed] {
-  border: 1.5px dashed var(--ef-line-strong);
+  border: 1.5px dashed color-mix(in srgb, var(--ef-cv-white) 30%, transparent);
   background: none;
   box-shadow: none;
 }
 
-.title {
+.head {
   position: absolute;
-  left: var(--ef-sp-12);
-  top: var(--ef-sp-8);
+  inset: var(--ef-sp-8) var(--ef-sp-12) auto;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--ef-sp-8);
-  color: var(--ef-text-2);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
-  letter-spacing: 0.08em;
   white-space: nowrap;
+}
+
+.title {
+  position: relative;
+  padding-left: var(--ef-sp-8);
+  color: color-mix(in srgb, var(--ef-cv-white) 72%, transparent);
+  font: var(--ef-fw-semibold) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
+  letter-spacing: 0.08em;
 }
 
 .title::before {
   content: '';
-  flex: none;
+  position: absolute;
+  left: 0;
+  top: var(--ef-sp-3);
   width: 3px;
   height: 12px;
   background: var(--tone, var(--ef-accent));
 }
 
 .group[data-dashed] .title::before {
-  background: var(--tone, var(--ef-text-1));
+  background: var(--tone, var(--ef-cv-white));
 }
 
 .count {
-  position: absolute;
-  right: var(--ef-sp-12);
-  top: var(--ef-sp-8);
-  color: var(--ef-text-3);
-  font: var(--ef-t-num);
-  line-height: var(--ef-lh-meta);
+  color: color-mix(in srgb, var(--ef-cv-white) 50%, transparent);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-num);
+  font-style: normal;
+}
+
+/* editor: a chain frame, square and dashed; the title strip sits on its top edge. */
+:global([data-look='editor']) .group {
+  border: var(--ef-lw-hair) dashed color-mix(in srgb, var(--ef-cv-ink) 30%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ef-cv-white) 2.5%, transparent);
+  box-shadow: none;
+}
+
+:global([data-look='editor']) .head {
+  inset: 0 auto auto 0;
+  justify-content: flex-start;
+  /* 7 on the board; 2 less absorbs the count's 12 px floor (11.5 there). */
+  gap: var(--ef-sp-5);
+  height: 20px;
+  padding: 0 var(--ef-sp-8);
+}
+
+:global([data-look='editor']) .title {
+  padding-left: 0;
+  color: var(--ef-cv-white);
+  font: var(--ef-fw-medium) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
+  letter-spacing: normal;
+}
+
+:global([data-look='editor']) .title::before {
+  content: none;
+}
+
+:global([data-look='editor']) .count {
+  color: color-mix(in srgb, var(--ef-cv-white) 55%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
 }

@@ -56,12 +56,15 @@
         "analyzeFolder": "请分析我拖入的文件夹，并生成一份摘要文件",
         "readPage": "请读取该网页并概括主要内容：{{url}}"
       }
-    }
+    },
+    "new": "新"
   },
   "confirm": {
     "label": "待批准：{{title}}",
     "more_other": "另有 {{count}} 项",
-    "fold": "收起"
+    "fold": "收起",
+    "runIn": "{{who}} 想在「{{where}}」里运行",
+    "secondsLeft": "{{s}} 秒"
   },
   "chip": {
     "ritual": {
@@ -107,7 +110,10 @@
     "openPanel": "协作栏",
     "talkHoldDraft": "听写中…松开预览",
     "talkTapDraft": "听写中…再次点击预览",
-    "actionFailed": "操作未完成：{{reason}}"
+    "actionFailed": "操作未完成：{{reason}}",
+    "say": "对角色说点什么",
+    "holdToTalk": "按住说话",
+    "lookScreen": "让角色看屏幕"
   },
   "camera": {
     "area": "镜头",
@@ -354,23 +360,19 @@
     "lookThese": "请查看这些内容",
     "tooLong": "最多 {{max}} 字，长文请在对话页发送",
     "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
-    "placeholder": "输入想说的话…",
+    "placeholder": "对角色说点什么",
+    "replyPlaceholder": "回角色一句",
     "fieldLabel": "对 {{name}} 说的话",
-    "title": "对 {{name}} 说",
-    "openChat": "打开对话页",
-    "close": "关闭快速输入",
     "current_other": "当前 {{count}} 字",
     "kept": "已保留输入内容",
     "retrySend": "重试发送",
     "notAccepted": "后台服务未接收该消息",
     "attachWindow": "附上当前窗口",
     "end": "结束",
-    "noMemory": "无痕对话",
     "voiceLive": "录音中，点击发送",
     "voiceFailed": "语音输入失败：{{reason}}",
     "micDenied": "缺少麦克风权限，请在「设置 › 隐私与数据 › 系统权限」开启",
     "restartFailed": "重启后台服务失败：{{reason}}",
-    "typeFirst": "请输入消息后再发送",
     "sendMessage": "发送消息",
     "say": {
       "remember": "记住 {{text}}",
@@ -455,5 +457,11 @@
     "paused": "协作已暂停",
     "error": "协作中断，请检查设置",
     "focus": "打开协作栏"
+  },
+  "track": {
+    "tag": "角色在做",
+    "open": "在任务页打开：{{title}}",
+    "needOne": "等你回答一个问题",
+    "needMany": "等你回答 {{n}} 个问题"
   }
 }

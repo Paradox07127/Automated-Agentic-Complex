@@ -2,11 +2,11 @@
    content (the lattice sits in the top bar's right end): the game's decoration sprites in white on dark grounds, ink on
    paper, each at the strength the game lays it. */
 .layer {
-  --ink: var(--ef-text-1);
+  --ink: var(--ef-hud-ink);
   position: absolute;
   inset: 0;
   overflow: hidden;
-  color: var(--ef-hud-ink-line);
+  color: var(--ef-k-w50);
   pointer-events: none;
 }
 
@@ -15,8 +15,8 @@
 }
 
 .layer[data-tone='paper'] {
-  --ink: var(--ef-paper-text);
-  color: var(--ef-paper-text-2);
+  --ink: var(--ef-hud-shade);
+  color: var(--ef-k-b45);
 }
 
 .layer i {
@@ -63,13 +63,13 @@
 }
 
 .layer[data-tone='paper'] .bar {
-  background: var(--ef-paper-text);
+  background: var(--ef-k-ink-dark);
 }
 
 .sprite {
   background: color-mix(in srgb, var(--ink) var(--a), transparent);
-  -webkit-mask: var(--s) center / 100% 100% no-repeat;
-  mask: var(--s) center / 100% 100% no-repeat;
+  -webkit-mask: var(--s) var(--at, center) / contain no-repeat;
+  mask: var(--s) var(--at, center) / contain no-repeat;
 }
 
 .markL {
@@ -121,6 +121,7 @@
 .code {
   --a: 70%;
   --s: url('/game-ui/kit/deco_mail_barcode_icon.png');
+  --at: left center;
   bottom: 4px;
   left: 31px;
   width: 62px;
@@ -130,6 +131,7 @@
 .code2 {
   --a: 50%;
   --s: url('/game-ui/kit/deco_mail_barcode_icon02.png');
+  --at: left center;
   bottom: 6px;
   left: 103px;
   width: 100px;
@@ -142,10 +144,12 @@
   left: 220px;
   height: 1px;
   background: linear-gradient(90deg, currentColor, transparent 30%, transparent 70%, currentColor);
+  opacity: 0.6;
 }
 
 .hud {
-  --a: 50%;
+  /* Half strength under the rule's 60 %. */
+  --a: 30%;
   --s: url('/game-ui/kit/deco_hud_03.png');
   bottom: 5px;
   left: calc(50% - 17px);
@@ -156,6 +160,7 @@
 .serial {
   --a: 65%;
   --s: url('/game-ui/kit/deco_num04.png');
+  --at: right center;
   right: 31px;
   bottom: 2px;
   width: 82px;
@@ -171,11 +176,26 @@
   height: 66px;
 }
 
+/* Paper ground (.bg-paper::before): the contour circle deco_prts_35 in black at 13 %, 40 px from the right, 30 px up. */
+.prts {
+  --a: 13%;
+  --s: url('/game-ui/kit/deco_prts_35.png');
+  right: 40px;
+  bottom: 30px;
+  width: 252px;
+  height: 112px;
+}
+
+.layer:not([data-tone='paper']) .prts,
+.layer[data-panel] :is(.prts, .lattice, .markR, .ruleR) {
+  display: none;
+}
+
 /* The catalog shows the layer over a screen-sized stage of its tone. */
 :global([data-demo]) .layer:not([hidden]) {
   position: relative;
   display: block;
-  height: 560px;
+  height: 800px;
   background: var(--ef-canvas);
 }
 

@@ -8,7 +8,8 @@
     "zoomOut": "Zoom out",
     "zoomIn": "Zoom in",
     "arrange": "Tidy up",
-    "fitAll": "Show all"
+    "fitAll": "Show all",
+    "fitGraph": "Fit"
   },
   "btn": {
     "mouseOnly": "Mouse click only"

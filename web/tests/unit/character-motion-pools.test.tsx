@@ -27,7 +27,7 @@ const proposals = () => [...inspector().querySelectorAll<HTMLElement>('[data-pro
 const proposal = (clip: string) => inspector().querySelector<HTMLElement>(`[data-proposal="${clip}"]`)!;
 const entries = () => [...inspector().querySelectorAll<HTMLElement>('[data-entry]')].map((x) => x.dataset.entry);
 const tier = async () => {
-  await pick(trigger('T1 站姿待机'));
+  await pick(trigger('空闲 · 第 1 档'));
   await waitFor(() => expect(proposals().length).toBeGreaterThan(0));
 };
 
@@ -82,7 +82,7 @@ describe('动作编排 › 角色建议', () => {
     const alert = await screen.findByRole('alert');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(alert.textContent).toContain('读取动作池失败');
-    await pick(trigger('T1 站姿待机'));
+    await pick(trigger('空闲 · 第 1 档'));
     await click(within(inspector()).getByRole('button', { name: `「${FIDGET}」的权重：增加` }));
     await save();
     expect(set).toHaveBeenCalledTimes(1);

@@ -12,7 +12,7 @@ const LONG: ReadonlyArray<readonly [string, string]> = [
   ['应龙特勤队见面会', '应龙特勤队见面会以及之后的全体成员聚餐和下季度行动计划讨论'],
   ['小林', '小林·一个非常非常长的称呼'],
   ['交报销单', '交报销单并附上十月份所有差旅发票与出租车行程单的扫描件'],
-  ['坐姿待机', '坐姿待机并注视屏幕右下角的系统通知区域'],
+  ['坐着待机', '坐着待机并注视屏幕右下角的系统通知区域'],
 ];
 
 const PAGES = [
@@ -25,6 +25,8 @@ const PAGES = [
   'character?pane=motion',
   'character?pane=chain',
   'character?pane=voice',
+  'character?pane=voice&tab=cfg',
+  'character?pane=persona',
   'character?pane=mmd',
   'onboarding',
   'onboarding?demo=chat-ok',
@@ -108,24 +110,22 @@ for (const lang of LANGS) for (const [w, h] of [[800, 600], [1280, 800]] as cons
   }
 }
 
-test('800: a long 当前状态 on 总览 stays on one line inside its tag', async ({ page }) => {
+test('800: a long activity on 总览 stays on one line inside its tag', async ({ page }) => {
   await open(page, 800, 600, 'character?pane=overview');
-  const tag = page.locator('[data-g="tags"] > span').first();
+  const tag = page.locator('[data-g="tags"] [data-stub="FactTags"] > span').last();
   await expect(tag).toBeVisible();
   await lengthen(page);
-  const [height, key] = await tag.evaluate((t) => [t.getBoundingClientRect().height, t.firstElementChild!.getBoundingClientRect().height]);
-  expect(key).toBeLessThanOrEqual(20);
-  expect(height).toBeLessThanOrEqual(30);
+  expect(await tag.evaluate((t) => t.getBoundingClientRect().height)).toBeLessThanOrEqual(22);
   expect(await faults(page)).toEqual([]);
 });
 
-test('800: every label of the MMD detail stays on one line', async ({ page }) => {
+test('800: every fact of the MMD detail stays on one line', async ({ page }) => {
   await open(page, 800, 600, 'character?pane=mmd');
   await page.getByRole('button', { name: '导入 MMD…' }).click();
   const dialog = page.getByRole('dialog', { name: '导入 MMD' });
   await dialog.getByRole('button', { name: '导入', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  const labels = page.locator('main dl dt');
+  const labels = page.locator('main [data-fact]');
   await expect(labels.first()).toBeVisible();
   const lines = await labels.evaluateAll((ds) =>
     ds.map((d) => {

@@ -266,7 +266,7 @@ function Service({ id, use, record, runtime, ...run }: ServiceProps) {
         <>
           {lamp}
           {controls}
-          <GameSeg variant="setting" label={t('services.connectMode', { name })} value={draft.mode} options={modeOptions(MODES)} disabled={run.disabled} onChange={(v) => put({ mode: v as ServiceMode })} />
+          <GameSeg label={t('services.connectMode', { name })} value={draft.mode} options={modeOptions(MODES)} disabled={run.disabled} onChange={(v) => put({ mode: v as ServiceMode })} />
         </>
       }
     >
@@ -405,7 +405,6 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
             desc={i18next.t('settings:rowDesc.voiceMode')}
             control={
               <GameSeg
-                variant="setting"
                 label={t('services.runModeOf', { name: label })}
                 value={modeValue}
                 options={picked === 'gsv' ? gsvModes() : modeOptions(SERVICE_MODES)}
@@ -424,7 +423,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               title={labelOf('gsvVariant')}
               desc={t('services.gsvVariant.desc')}
               info={t('services.gsvVariant.info')}
-              control={<GameSeg variant="setting" label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={gsvVariants()} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
+              control={<GameSeg label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={gsvVariants()} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
             />
             {diag.voiceBaseAsk !== null && (
               <SetRow

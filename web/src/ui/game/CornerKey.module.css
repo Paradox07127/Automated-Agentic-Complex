@@ -75,26 +75,32 @@
   height: 15px;
 }
 
-/* PreviewBtn: a small rounded white square, its soft shadow straight under it. */
+/* PreviewBtn (.cr-pv): no face of its own, a soft white 25 % glow behind the glyph; the light layer a 3 px rounded square
+   1 px past the key. */
 .key[data-kind='preview'] {
   width: 34px;
   height: 34px;
 }
 
-.key[data-kind='preview'] :is(.face, .light) {
-  border-radius: var(--ef-sp-4);
+.key[data-kind='preview']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-k-w25);
 }
 
-.key[data-kind='preview'] .face {
-  box-shadow: 0 4px 4px -2px color-mix(in srgb, var(--ck-black) 18%, transparent);
+.key[data-kind='preview'] .light {
+  inset: calc(-1 * var(--ef-sp-1));
+  border-radius: var(--ef-r-g3);
 }
 
 .key[data-kind='preview'] .ic {
   inset: 0;
 }
 
-/* With the game's sprites: btn_charlist_img is the triangle, deco_bg01 the preview key's soft shadow, icon_fulllist and
-   tab_secmenu_icon_01 the glyphs. The preview key's rounded face (bg_common_r5_p2) is not in the kit: it stays drawn.
+/* With the game's sprites: btn_charlist_img is the triangle, deco_bg01 the preview key's soft glow (46 px, 6 px past its
+   sides), icon_fulllist and tab_secmenu_icon_01 the glyphs.
    The list key's clip-path traces the sprite's opaque outline, so its transparent margin lets a click through. */
 :global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
   clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
@@ -102,15 +108,9 @@
   mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
 }
 
-:global(html[data-kit]) .key[data-kind='preview'] .face {
-  box-shadow: none;
-}
-
 :global(html[data-kit]) .key[data-kind='preview']::before {
-  content: '';
-  position: absolute;
   inset: 0 -6px -12px;
-  background: color-mix(in srgb, var(--ck-black) 40%, transparent);
+  border-radius: 0;
   -webkit-mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
 }

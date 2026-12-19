@@ -1,6 +1,6 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -87,6 +87,10 @@ const SI = { id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en
 const CEDAR = { id: 'cedar', display: { name: { 'zh-Hans': '陈' } } };
 /** The size of `id`'s character.json in the fixture's library, its package's only entry. */
 const bytes = (id: string) => Buffer.byteLength(JSON.stringify(id === 'si' ? SI : CEDAR));
+/** The install time character.list gives `id`'s package file in the fixture's library. */
+const installedAt = (dir: string, id: string) =>
+  Math.floor(statSync(join(dir, 'library', 'packages', id, id === 'si' ? '1.2.2.acchar' : '1.0.0.acchar')).mtimeMs);
+const NO_IMPORTS = { outfits: 0, motions: 0 };
 
 /** character_tool's check of `source`: a new si. */
 const checked = (source: string): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify([{ source, id: 'si', name: '斯',
@@ -143,14 +147,17 @@ test('character.list gives the current character the appearances and the worn ap
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
     { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes('si'),
+      installedAt: installedAt(dir, 'si'), imports: NO_IMPORTS,
       appearances: [{ id: 'default', name: '默认', desc: '常服', kind: 'outfit' }, { id: 'summer', name: '夏装', desc: '' }],
       layers: [{ id: 'coat', name: '外套', visible: true }, { id: 'bag', name: '包', visible: false }] },
-    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes('cedar') },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes('cedar'),
+      installedAt: installedAt(dir, 'cedar'), imports: NO_IMPORTS },
   ] });
   // While the renderer still shows another character its lists are not this one's.
   fake.avatar.currentCharacter = 'cedar';
   assert.deepEqual(((await call('character.list')) as { value: Record<string, unknown>[] }).value[0],
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes('si') });
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes('si'),
+      installedAt: installedAt(dir, 'si'), imports: NO_IMPORTS });
 }));
 
 test('character.list lists every character when an imported appearance has no import report or a package the scan passed cannot be read', withDir(async (dir, fake) => {
@@ -161,9 +168,48 @@ test('character.list lists every character when an imported appearance has no im
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
     { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes('si'),
+      installedAt: installedAt(dir, 'si'), imports: NO_IMPORTS,
       appearances: [{ id: 'default', name: '默认', desc: '' }, { id: 'mod_1', name: '模组', desc: '', kind: 'imported', warnings: [] }] },
-    { id: 'cedar', name: 'cedar', en: '', active: false, appearances: [], voice: false, damaged: true },
+    { id: 'cedar', name: 'cedar', en: '', active: false, appearances: [], voice: false, installedAt: installedAt(dir, 'cedar'), damaged: true },
   ] });
+}));
+
+test('character.list gives each package its install time and her live imports, a damaged one no imports', withDir(async (dir, fake) => {
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  const library = join(dir, 'library');
+  writeLibrary(library, [{ id: 'si', entries: { 'character.json': SI, 'provenance/vmd-solo.json': { action: 'mmd_solo' } },
+    overlay: { 'provenance/vmd-duet.json': { action: 'mmd_duet' } } }, { id: 'cedar', entries: { 'character.json': CEDAR } }]);
+  const at = new Date('2026-10-02T08:00:00Z');
+  utimesSync(join(library, 'packages', 'si', '1.2.2.acchar'), at, at);
+  writeFileSync(join(library, 'packages', 'cedar', '1.0.0.acchar'), 'not a package');
+  const call = setUp(dir, fake);
+  const listed = async () => (await call('character.list') as { value: Record<string, unknown>[] }).value;
+  let [si, cedar] = await listed();
+  assert.equal(si!.installedAt, at.getTime());
+  assert.deepEqual(si!.imports, { outfits: 0, motions: 0 });
+  assert.equal(typeof cedar!.installedAt, 'number');
+  assert.equal('imports' in cedar!, false);
+
+  const records = join(library, 'user', 'si', 'imports');
+  mkdirSync(join(records, 'outfit'), { recursive: true });
+  mkdirSync(join(records, 'motion'), { recursive: true });
+  mkdirSync(join(library, 'mmd-library'), { recursive: true });
+  const outfits = [{ appearance: 'mod_a', removed_at: null }, { appearance: 'mod_b', removed_at: '2026-10-03T00:00:00+00:00' }];
+  writeFileSync(join(records, 'outfit', 'imports.json'), JSON.stringify({ imports: outfits }));
+  writeFileSync(join(records, 'motion', 'imports.json'), JSON.stringify({ imports: [{ action: 'take_a', removed_at: null }] }));
+  // A shared dance counts once she has it baked, in the package or its overlay.
+  writeFileSync(join(library, 'mmd-library', 'index.json'), JSON.stringify({ entries: [{ id: 'mmd_solo', removed_at: null },
+    { id: 'mmd_duet', removed_at: null }, { id: 'mmd_other', removed_at: null }, { id: 'mmd_gone', removed_at: '2026-10-03T00:00:00+00:00' }] }));
+  [si] = await listed();
+  assert.deepEqual(si!.imports, { outfits: 1, motions: 3 });
+  outfits.push({ appearance: 'mod_c', removed_at: null });
+  writeFileSync(join(records, 'outfit', 'imports.json'), JSON.stringify({ imports: outfits }));
+  [si] = await listed();
+  assert.deepEqual(si!.imports, { outfits: 2, motions: 3 });
+  // Records that cannot be read give no count.
+  writeFileSync(join(records, 'outfit', 'imports.json'), '{');
+  [si] = await listed();
+  assert.equal('imports' in si!, false);
 }));
 
 test('character.list scans for damage once per catalog revision, and again after the roster changed', withDir(async (dir, fake) => {
@@ -333,6 +379,22 @@ test('onboarding walks its four steps without agentd; 完成 stores only onboard
   assert.equal(fake.restarts, 0, 'nothing changed that agentd takes at start');
   assert.deepEqual(fake.sent, [], 'the guide asks agentd for nothing');
   assert.deepEqual(await state('onboarding.complete'), { code: 'invalid_state', detail: 'complete at the last step' });
+}));
+
+test('character.list gives an imported look the time of its live import record, and none without one', withDir(async (dir, fake) => {
+  fake.avatar = { currentCharacter: 'si', currentAppearance: 'default',
+    appearances: [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }, { id: 'mod_2', name: '模组二', kind: 'imported' }], layers: [], hiddenLayers: [] };
+  const records = join(dir, 'library', 'user', 'si', 'imports', 'outfit');
+  mkdirSync(records, { recursive: true });
+  writeFileSync(join(records, 'imports.json'), JSON.stringify({ imports: [
+    { appearance: 'mod_1', name: '模组', created_at: '2026-10-12T13:04:00+00:00', removed_at: null },
+    { appearance: 'mod_2', name: '模组二', created_at: '2026-10-01T00:00:00+00:00', removed_at: '2026-10-02T00:00:00+00:00' }] }));
+  const call = setUp(dir, fake);
+  const [si] = ((await call('character.list')) as { value: { appearances: Record<string, unknown>[] }[] }).value;
+  const [own, mod1, mod2] = si!.appearances;
+  assert.equal('importedAt' in own!, false);
+  assert.equal(mod1!.importedAt, Date.parse('2026-10-12T13:04:00+00:00'));
+  assert.equal('importedAt' in mod2!, false, 'a removed import has no time');
 }));
 
 test('character.list gives each drawn look its picture\'s thumb address, from the package the current character is listed with', withDir(async (dir, fake) => {

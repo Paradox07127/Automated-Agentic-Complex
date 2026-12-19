@@ -7,6 +7,8 @@ export interface RowProps {
   title: ReactNode;
   /** 副行 */
   sub?: ReactNode;
+  /** 左侧 40 px 图标位（任务类别图标），右边一道细竖线 */
+  icon?: ReactNode;
   /** 左类别条：角色任务 / 智能体会话 / 外部会话（虚线框）；按状态：yours 黄（等你处理）、doing 蓝（她在做）、timed 绿（定时）；imported 洋红（导入的、自有的） */
   category?: 'mission' | 'neutral' | 'ext' | 'none' | 'yours' | 'doing' | 'timed' | 'imported';
   /** 「需要你」：类别条换成等你橙 */
@@ -35,7 +37,7 @@ export interface RowProps {
   [data: `data-${string}`]: string | number | boolean | undefined;
 }
 
-export function Row({ title, sub, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ref, ...data }: RowProps) {
+export function Row({ title, sub, icon, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ref, ...data }: RowProps) {
   const reasonId = useId();
   const activate = (e: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (!disabled) onClick?.(e);
@@ -67,6 +69,11 @@ export function Row({ title, sub, category = 'none', attention, height = 'task',
     >
       <i className={styles.lit} data-g={selected ? 'line' : undefined} aria-hidden="true" />
       <div className={styles.inner}>
+        {icon != null && (
+          <span className={styles.ico} aria-hidden="true">
+            {icon}
+          </span>
+        )}
         <div className={styles.main}>
           <span className={styles.title}>{title}</span>
           {sub && <span className={styles.sub}>{sub}</span>}

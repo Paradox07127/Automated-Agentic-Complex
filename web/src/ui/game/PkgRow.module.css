@@ -1,0 +1,287 @@
+/* Package list title (.cr-pkh): back key, title, a rule to the total, keys. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  min-height: 40px;
+}
+
+.head > h2 {
+  margin: 0;
+  color: var(--ef-k-ink-dark);
+  font: var(--ef-fw-medium) var(--ef-fs-title-1) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.line {
+  flex: 1;
+  min-width: var(--ef-sp-24);
+  height: 1px;
+  background: var(--ef-k-b28);
+}
+
+.total {
+  color: var(--ef-kit-cap-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.total b {
+  font-family: var(--ef-font-num);
+}
+
+/* One package (.cr-pk): head 64, name 140, version 112, contents 150, tags, size 64. */
+.row {
+  position: relative;
+  display: grid;
+  /* The tags keep their width and take what is left; a narrow window shrinks the name, version and contents, whose words end in …. */
+  grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 150px) auto 64px;
+  gap: 0 var(--ef-sp-12);
+  align-items: center;
+  height: 64px;
+  padding-right: var(--ef-sp-12);
+  background: var(--ef-k-row-char);
+  color: var(--ef-g-btn-hover);
+  box-shadow: var(--ef-shadow-g-drop);
+  list-style: none;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--ef-k-trk);
+  box-shadow: inset 0 0 0 1px var(--ef-k-w60), var(--ef-shadow-g-drop);
+}
+
+.row[data-picked] {
+  background: var(--ef-k-lrow);
+  box-shadow: inset 0 0 0 1px var(--ef-accent), var(--ef-shadow-g-drop);
+}
+
+.who,
+.all {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.who {
+  grid-column: 1 / 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.who:not([disabled]) {
+  cursor: pointer;
+}
+
+button.who:not([disabled]):hover .nm b {
+  color: var(--ef-accent);
+}
+
+.who:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.who[data-target] {
+  outline: 2px dashed var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.all {
+  grid-column: 1 / -1;
+  cursor: pointer;
+}
+
+.hd {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  background: var(--ef-k-grey77);
+}
+
+.hd > [data-stub='CharacterArt'],
+.hd img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+}
+
+.row[data-bad] .hd {
+  background: var(--ef-k-ink-555);
+  color: var(--ef-new-mark);
+}
+
+/* icon_settings_warning, 28 px, in the new-mark orange. */
+.warn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+:global(html[data-kit]) .warn {
+  background: currentcolor;
+  -webkit-mask: url('/game-ui/kit/icon_settings_warning.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_settings_warning.png') center / contain no-repeat;
+}
+
+:global(html[data-kit]) .warn > * {
+  display: none;
+}
+
+.who,
+.all {
+  position: relative;
+}
+
+/* The head's top right: 2 px in from the 64 px head's corner. */
+.mk {
+  position: absolute;
+  top: 2px;
+  left: 62px;
+  z-index: 1;
+  transform: translateX(-100%);
+}
+
+.nm {
+  min-width: 0;
+}
+
+.nm b {
+  display: block;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-16) / 1.45 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-bad] .nm b {
+  color: var(--ef-k-w70);
+}
+
+.nm small {
+  display: block;
+  overflow: hidden;
+  color: var(--ef-k-w50);
+  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 21px var(--ef-font-num);
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ver {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-k-w85);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-num);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ver small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: var(--ef-sp-4);
+  color: var(--ef-k-w50);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+}
+
+.own {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-k-w70);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.3 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg {
+  display: flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  min-width: 0;
+}
+
+.tg > * {
+  flex: none;
+}
+
+.sz {
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-num);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 导出 and 卸载… float over the tags column under the pointer or the keyboard (focus on the row's first key shows them, so Tab
+   reaches them next); greyed ones stay, so their reason can be read. */
+.acts {
+  position: absolute;
+  top: 50%;
+  right: 88px;
+  display: flex;
+  gap: var(--ef-sp-6);
+  transform: translateY(-50%);
+}
+
+.row:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
+  visibility: hidden;
+}
+
+.row:not([data-bad]):is(:hover, :focus-within) .tg:has(+ .sz ~ .acts) {
+  visibility: hidden;
+}
+
+/* A damaged package keeps 重新导入 in its tags: its keys float over the empty contents column instead (64 + 140 + 112 + 3 gaps). */
+.row[data-bad] .acts {
+  right: auto;
+  left: calc(316px + 3 * var(--ef-sp-12));
+}
+
+/* Multi-select: the box sits outside the row's left edge. */
+.box {
+  position: absolute;
+  top: 50%;
+  left: -26px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: calc(-1 * var(--ef-sp-8)) 0 0;
+  border: 1.5px solid var(--ef-k-ink-dark);
+  background: var(--ef-k-w60);
+  cursor: pointer;
+  appearance: none;
+}
+
+.box:checked {
+  background: var(--ef-accent);
+}
+
+.box:checked::after {
+  content: '';
+  position: absolute;
+  inset: var(--ef-sp-2) var(--ef-sp-1);
+  background: var(--ef-k-ink-dark);
+  clip-path: polygon(0 55%, 14% 40%, 38% 66%, 86% 0, 100% 14%, 38% 100%);
+}
+
+:global(html[data-kit]) .box:checked::after {
+  clip-path: none;
+  -webkit-mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: 2px;
+}

@@ -1,15 +1,3 @@
-/* The 通讯窗 on the talk float's frame (TalkFloat.module.css): the input row takes the foot's place under the log, past a
-   white rule. */
-.comm {
-  font: var(--ef-fw-regular) var(--ef-fs-text) / var(--ef-lh-text) var(--ef-font-sans);
-}
-
-/* 无痕对话 on: the panel's rim turns dashed. */
-.comm:has([data-nomem]) [data-talk-panel] {
-  border-style: dashed;
-  border-color: var(--bubble-t2);
-}
-
 /* Her line whole: the bubble's five-line cap does not hold here. */
 .her {
   max-height: none;
@@ -17,38 +5,8 @@
   color: inherit;
 }
 
-.comm [data-slot='input'] {
-  flex: none;
-  margin-top: var(--ef-sp-12);
-  padding-top: var(--ef-sp-8);
-  border-top: 2px solid var(--tf-rule);
-}
-
-/* The field: the game's white chat capsule (bg_common_r30) with dark ink; one line is a capsule, more
-   lines keep its round ends. Focused, a 2 px ring in the focus colour. */
-.comm [data-slot='input'] [data-hud] > span,
-.comm [data-slot='input'] [data-hud] > span:hover {
-  border-radius: calc(var(--ef-h-md) / 2);
-  border: 1px solid var(--ef-hud-ink-rule);
-  background: var(--ef-paper);
-}
-
-.comm [data-slot='input'] [data-hud] > span:focus-within {
-  box-shadow: 0 0 0 2px var(--ef-focus);
-}
-
-.comm [data-slot='input'] [data-hud] textarea {
-  min-height: var(--ef-h-md);
-  padding: var(--ef-sp-6) var(--ef-sp-16);
-  color: var(--ef-paper-text);
-  caret-color: var(--ef-paper-text);
-}
-
-.comm [data-slot='input'] [data-hud] textarea::placeholder {
-  color: var(--ef-paper-text-2);
-}
-
-/* The window's own title bar names her and closes it: the box's head stays out. */
-.comm [data-slot='input'] [role='dialog'] > :first-child {
-  display: none;
+/* Nothing said yet: the capsule alone. */
+.capsule {
+  display: block;
+  width: fit-content;
 }

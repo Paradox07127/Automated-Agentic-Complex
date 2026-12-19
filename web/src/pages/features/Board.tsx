@@ -1,10 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
-import { Icon } from '../../ui';
-import { Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
+import { FeatureIcon, TechTag } from '../../ui/game';
+import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
 import { useDanceOffStops } from '../mmd/stopDesk';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices } from '../settings/featureState';
@@ -13,7 +13,7 @@ import { useServices } from '../settings/groups/ServicesData';
 import { cardOf, useRowShown } from '../settings/registry';
 import { FeatureDetail } from './Detail';
 import { effectOf, iconOf, nameOf } from './entries';
-import { CUSTOM_EMPTY, featureGraph, homeLayout, NODE, SECTIONS, type FeatureGraph } from './graph';
+import { featureGraph, homeLayout, NODE, SECTIONS, type FeatureGraph } from './graph';
 import { ViewSeg } from './ViewSeg';
 import styles from './board.module.css';
 
@@ -31,25 +31,23 @@ export function useSavedOn(): (id: string) => boolean {
 }
 
 /** Height kept clear at the bottom of the first view, over the fit's own margin, for the legend. */
-const LEGEND_ROW = 40;
+const LEGEND_ROW = 24;
+/** The first view's margin round the frames. */
+const FIT_PAD = 16;
 
 function NodeBody({ id, state }: { id: string; state: FeatureGraph['nodes'][number]['state'] }) {
   const { t } = useTranslation('settings');
+  const [icon, size] = iconOf(id);
   return (
     <>
-      <span className={styles.ico}>
-        <Icon name={iconOf(id)} size={20} />
-        {state === 'lock' && (
-          <span className={styles.lock}>
-            <Icon name="lock" size={12} />
-          </span>
-        )}
-      </span>
+      <FeatureIcon name={icon} size={size} tile="node" state={state} />
       <span className={styles.tx}>
         <b className={styles.name}>{nameOf(id)}</b>
         <small className={styles.effect}>{effectOf(id)}</small>
       </span>
-      <span className={styles.tag}>{t(`featureBoard.state.${state}`)}</span>
+      <span className={styles.tag}>
+        <TechTag state={state}>{t(`featureBoard.state.${state}`)}</TechTag>
+      </span>
     </>
   );
 }
@@ -79,7 +77,6 @@ export function FeatureBoard() {
   const lang = i18n.language;
   const nodes = useMemo((): CanvasNodeSpec[] => {
     const at = (id: string) => moved[id] ?? home[id]!;
-    const custom = graph.sections.find((s) => s.id === 'custom')!;
     return [
       ...graph.nodes.map((n): CanvasNodeSpec => ({
         id: n.id,
@@ -90,10 +87,6 @@ export function FeatureBoard() {
         ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
         children: <NodeBody id={n.id} state={n.state} />,
       })),
-      // A hidden placeholder the empty section's frame is sized round, its sentence alone showing: importing has no backend yet.
-      ...(custom.members.length === 0
-        ? [{ id: CUSTOM_EMPTY, ...at(CUSTOM_EMPTY), ...NODE, shape: 'add' as const, label: t('featureBoard.customEmpty'), children: <span className={styles.empty}>{t('featureBoard.customEmpty')}</span> }]
-        : []),
     ];
     // `lang`: the text again in another display language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +95,8 @@ export function FeatureBoard() {
     (): CanvasGroupProps[] =>
       graph.sections.flatMap((s) => {
         const spec = SECTIONS.find((x) => x.id === s.id)!;
-        const members = s.members.length ? s.members : s.id === 'custom' ? [CUSTOM_EMPTY] : [];
+        // 自定义插件 shows once the user has a plug-in of their own: importing one has no backend yet.
+        const members = s.members;
         if (members.length === 0) return [];
         return [{ id: s.id, members, title: t(`featureBoard.sections.${s.id}`), ...(s.members.length ? { count: `${s.lit}/${s.members.length}` } : {}), ...(spec.tone ? { tone: spec.tone } : {}), ...(spec.dashed ? { dashed: true } : {}) }];
       }),
@@ -131,7 +125,11 @@ export function FeatureBoard() {
     const el = box.current;
     if (fitted.current || !el || el.clientWidth === 0) return;
     fitted.current = true;
-    setView(fitView([...layout(nodes, joins, wires, groups).frames.values()], { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }));
+    const frames = [...layout(nodes, joins, wires, groups).frames.values()];
+    const fit = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
+    // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
+    const b = boundsOf(frames);
+    setView(fit.zoom < 1 ? fit : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
   });
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
@@ -141,7 +139,9 @@ export function FeatureBoard() {
       <PageHeaderSlot
         right={
           <span className={styles.head}>
-            <span className={styles.count}>{t('featureBoard.count', { on: lit, total: graph.nodes.length })}</span>
+            <span className={styles.count}>
+              <Trans t={t} i18nKey="featureBoard.count" values={{ on: lit, total: graph.nodes.length }} components={{ n: <b className={styles.num} /> }} />
+            </span>
             <ViewSeg view="canvas" />
           </span>
         }
@@ -158,12 +158,13 @@ export function FeatureBoard() {
             groups={groups}
             selected={picks}
             focusWires
-            onSelect={(id) => pick(id === CUSTOM_EMPTY ? null : id)}
+            onSelect={pick}
             onMove={(m) => setMoved((was) => (m === home ? {} : { ...was, ...m }))}
             arrange={arrange}
             legend={legend}
             ground="hatch"
           />
+          <span className={styles.hint}>{t('featureBoard.hint')}</span>
         </div>
         {picks && (
           <aside className={styles.side} aria-label={nameOf(picks)} data-guide="features-detail">
@@ -174,4 +175,3 @@ export function FeatureBoard() {
     </FeatureServices.Provider>
   );
 }
-

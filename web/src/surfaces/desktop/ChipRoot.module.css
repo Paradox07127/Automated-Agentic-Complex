@@ -168,3 +168,28 @@
     animation: none;
   }
 }
+
+/* 任务追踪 (TaskTrack) at the top of the panel beside the column, on the side away from her, as the tips are. */
+.track {
+  position: absolute;
+  top: 0;
+  width: 230px;
+}
+
+.root[data-tip='right'] .track {
+  left: calc(50% + 36px);
+}
+
+.root[data-tip='left'] .track {
+  right: calc(50% + 36px);
+}
+
+.track > button {
+  all: unset;
+  display: block;
+  cursor: pointer;
+}
+
+.track > button:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+}

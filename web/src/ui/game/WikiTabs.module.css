@@ -1,0 +1,96 @@
+/* Wiki icon tabs on paper (.w-tabs / .w-tab): no strip; the picked tab is a dark block with its name, the others an icon. */
+.tabs {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+}
+
+.tabs > button {
+  position: relative;
+  display: inline-flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ef-sp-34);
+  height: var(--ef-sp-26);
+  padding: 0 var(--ef-sp-8);
+  border: 0;
+  background: none;
+  color: var(--ef-kit-cap-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.tabs > button:hover {
+  color: var(--ef-k-ink-dark);
+}
+
+.tabs > button:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 1px;
+}
+
+.tabs > button[aria-selected='true'] {
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+}
+
+/* An 18 px game sprite in the current colour; the line icon stands in without the sprites. */
+.ic {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+:global(html[data-kit]) .ic[data-sprite] {
+  background: currentColor;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+
+:global(html[data-kit]) .ic[data-sprite] > svg {
+  display: none;
+}
+
+:global(html[data-kit]) .ic[data-sprite='narrate'] {
+  -webkit-mask-image: url('/game-ui/kit/narrate_icon.png');
+  mask-image: url('/game-ui/kit/narrate_icon.png');
+}
+
+:global(html[data-kit]) .ic[data-sprite='backpack'] {
+  -webkit-mask-image: url('/game-ui/kit/backpack_icon.png');
+  mask-image: url('/game-ui/kit/backpack_icon.png');
+}
+
+:global(html[data-kit]) .ic[data-sprite='date'] {
+  -webkit-mask-image: url('/game-ui/kit/ui_main_menu_date_btn.png');
+  mask-image: url('/game-ui/kit/ui_main_menu_date_btn.png');
+}
+
+/* No hub sprite in the game set: the line icon stays. */
+:global(html[data-kit]) .ic[data-sprite='hub'] {
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+:global(html[data-kit]) .ic[data-sprite='hub'] > svg {
+  display: block;
+}
+
+/* The orange diamond rides the tab's top right corner (.g-dot). */
+.mark {
+  position: absolute;
+  top: calc(-1 * var(--ef-sp-8));
+  right: calc(-1 * var(--ef-sp-6));
+  display: inline-flex;
+}
+
+/* The shell's top bar can be dark over a dark ground: the tabs follow it. */
+:global([data-theme='dark']) .tabs > button:not([aria-selected='true']) {
+  color: var(--ef-kit-wrow-ink);
+}

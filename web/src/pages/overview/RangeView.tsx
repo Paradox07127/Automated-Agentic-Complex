@@ -3,7 +3,8 @@ import { tKey } from '../../i18n';
 import type { BriefRange } from './briefDay';
 import { CalScale, DayCalendar, Tally } from './Charts';
 import type { Go } from './nav';
-import { AppRows, ClipRows, Kpis, OffNote, Panel, Side, StanceRows, type Kpi, type SideTab } from './Parts';
+import { StatPanel } from '../../ui/game';
+import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { hm, md, sum } from './stats';
 import s from './Stats.module.css';
 
@@ -75,8 +76,9 @@ export function RangeView({ range, view, today, min, minReason, side, onSide, go
   return (
     <div className={s.span} data-view={view}>
       <Kpis list={kpis(range)} />
-      <Panel
+      <StatPanel
         title={title}
+        className={s.main}
         right={
           <span className={s.legend}>
             <CalScale />
@@ -92,7 +94,7 @@ export function RangeView({ range, view, today, min, minReason, side, onSide, go
         }
       >
         <DayCalendar days={range.days} today={today} min={min} minReason={minReason} label={title} onPick={onDay} />
-      </Panel>
+      </StatPanel>
       <Side
         title={t(`side.range${view}`)}
         tab={side}

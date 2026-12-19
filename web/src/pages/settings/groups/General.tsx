@@ -18,6 +18,9 @@ import rows from '../rows.module.css';
 
 const NOTIFY = ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind'] as const;
 
+/** Two segments whose labels run past two characters (跟随系统 | 开, 磨砂 | 不透明) are 150 wide (.g-seg width:150px). */
+const SEG_2 = 150;
+
 /** The kinds only a plug-in raises: 待批准 comes from /approvals, 出错 from failed sessions and tasks; the others also come from the
  *  focus timer, progress and usage notices and reminders. */
 const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]>> = {
@@ -68,7 +71,6 @@ export function GeneralGroup() {
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
   const glass = model.value('winBg') === 'glass';
   const hkHide = String(model.value('hk_hide') ?? native?.rows.hk_hide?.default ?? '');
-  const capHideDesc = capHideText(hkHide);
   return (
     <>
       <SetSection title={t('general.appearance')}>
@@ -81,7 +83,7 @@ export function GeneralGroup() {
           info={winBgInfoText()}
           disabled={noGlass != null}
           disabledReason={noGlass}
-          control={c.seg('winBg', noGlass != null ? opaque : undefined, noGlass != null)}
+          control={c.seg('winBg', noGlass != null ? opaque : undefined, noGlass != null, undefined, SEG_2)}
         />
         <SetRow
           id="glassAlpha"
@@ -92,15 +94,15 @@ export function GeneralGroup() {
           disabledReason={t('general.glassAlpha.disabled')}
           control={c.slider('glassAlpha', !glass)}
         />
+        <SetRow id="uiZoom" title={labelOf('uiZoom')} desc={t('general.uiZoom.desc')} info={t('general.uiZoom.info')} control={c.slider('uiZoom')} />
         <SetRow
           id="reduceMotion"
           title={labelOf('reduceMotion')}
           subtitle={t('general.reduceMotion.subtitle')}
           desc={t('general.reduceMotion.desc')}
           info={reduceMotionInfoText()}
-          control={c.seg('reduceMotion')}
+          control={c.seg('reduceMotion', undefined, undefined, undefined, SEG_2)}
         />
-        <SetRow id="uiZoom" title={labelOf('uiZoom')} desc={t('general.uiZoom.desc')} info={t('general.uiZoom.info')} control={c.slider('uiZoom')} />
       </SetSection>
 
       <SetSection title={t('general.language')}>
@@ -116,20 +118,17 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title={t('general.desktop')}>
-        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={capHideDesc} control={c.toggle('capHide', labelOf('capHide'))} />
-        <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} control={c.toggle('switchTitle')} />
+        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.toggle('capHide', labelOf('capHide'))} />
+        <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} info={t('general.switchTitleInfo')} control={c.toggle('switchTitle')} />
       </SetSection>
 
       <SetSection title={t('general.startup')}>
         <SetRow
           id="login"
           title={labelOf('login')}
-          desc={
-            native?.statuses.login ??
-            (model.value('login') === true
-              ? loginOnText()
-              : t('common:status.off'))
-          }
+          subtitle={native?.statuses.login}
+          desc={t('general.login.desc')}
+          info={loginOnText()}
           control={c.toggle('login')}
         />
         {desktopShortcut !== null && (

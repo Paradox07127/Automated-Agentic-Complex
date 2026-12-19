@@ -8,7 +8,8 @@
     "zoomOut": "縮小",
     "zoomIn": "拡大",
     "arrange": "整列",
-    "fitAll": "全体を表示"
+    "fitAll": "全体を表示",
+    "fitGraph": "全体"
   },
   "btn": {
     "mouseOnly": "マウスクリックのみ"

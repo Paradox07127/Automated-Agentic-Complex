@@ -1,4 +1,4 @@
-// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·分层·模组开关，动作 动作库·开关·表情·生成·动作编排，动作编排占满整页）；舞蹈库·视频动捕，视频动捕在视频动捕里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
+// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·分层·模组开关，动作 动作库·开关·表情·生成，页签条右端的动作编排键打开占满整页的编排）；舞蹈库·视频动捕，视频动捕在视频动捕里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -98,19 +98,21 @@ describe('角色页 · 窄窗抽屉', () => {
 describe('角色页 · 页签', () => {
   it('?pane=motion opens 动作库: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
     await mount();
-    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
+    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate']);
+    // 动作编排 is the dark key at the tab bar's right end, not a tab.
+    expect(screen.getByRole('button', { name: '动作编排' })).toBeTruthy();
     expect(tab('动作库').getAttribute('aria-selected')).toBe('true');
     expect(panel().getAttribute('aria-label')).toBe('动作库');
     expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();
     expect(within(panel()).queryByRole('region', { name: '编排' })).toBeNull();
     expect(screen.queryByRole('group', { name: '外观' })).toBeNull();
-    expect(within(panel()).getByRole('button', { name: '导入动作…' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: '导入…' })).toBeTruthy();
   });
 
   it('asks before 动作编排 drops unsaved motion switches, then opens it over the whole page', async () => {
     const router = await mount('&demo=ok&pane=motion');
     expect((await screen.findByText(/已修改/)).textContent).toContain('已修改 2 项');
-    await click(tab('动作编排'));
+    await click(screen.getByRole('button', { name: '动作编排' }));
     const ask = await screen.findByRole('dialog', { name: '放弃未保存的动作开关？' });
     expect(ask.textContent).toContain('打开动作编排将丢失这些更改');
     expect(pane(router)).toBe('motion');
@@ -120,9 +122,9 @@ describe('角色页 · 页签', () => {
     expect(screen.queryByRole('tablist', { name: '角色页签' })).toBeNull();
   });
 
-  it('opens 动作编排 from its tab and writes the pane into the URL', async () => {
+  it('opens 动作编排 from its key and writes the pane into the URL', async () => {
     const router = await mount();
-    await click(tab('动作编排'));
+    await click(screen.getByRole('button', { name: '动作编排' }));
     await waitFor(() => expect(pane(router)).toBe('chain'));
     expect(await screen.findByRole('region', { name: '动作编排' })).toBeTruthy();
     expect(screen.queryByRole('grid', { name: '全部动作' })).toBeNull();
@@ -143,19 +145,10 @@ describe('角色页 · 页签', () => {
     expect(within(panel()).queryByRole('group', { name: '外观' })).toBeNull();
 
     await click(tab('服装'));
-    await click(within(panel()).getByRole('button', { name: '导入外观…' }));
-    await waitFor(() => expect(pane(router)).toBe('import'));
-    // 导入 stays under 外观, the item it was opened from, and imports outfit mods only: 导入角色 is in 角色管理, 导入动作 under 动作.
-    expect(tabs()).toEqual(['look', 'show']);
-    expect(within(screen.getByRole('tablist', { name: '角色页签' })).queryAllByRole('tab', { selected: true })).toEqual([]);
-    expect(within(panel()).getByRole('heading', { name: '导入外观模组' })).toBeTruthy();
-    expect(within(panel()).getByRole('button', { name: '选择模组目录…' })).toBeTruthy();
-    expect(within(panel()).queryByRole('button', { name: '导入角色' })).toBeNull();
-    expect(within(panel()).queryByRole('button', { name: '导入动作' })).toBeNull();
-    expect(within(panel()).queryByRole('group', { name: '外观' })).toBeNull();
-
-    await click(tab('服装'));
     await waitFor(() => expect(pane(router)).toBe('look'));
+    // 导入外观模组 is a key and a cell of 服装, not a pane of its own.
+    expect(within(panel()).getByRole('button', { name: '导入外观模组…' })).toBeTruthy();
+    expect(tabs()).toEqual(['look', 'show']);
     expect(within(panel()).getByRole('group', { name: '外观' })).toBeTruthy();
   });
 

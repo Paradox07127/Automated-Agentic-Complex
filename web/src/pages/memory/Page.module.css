@@ -1,45 +1,68 @@
-/* 记忆页：底是游戏百科的浅灰（深色主题同构）、28 px 点阵和两道斜切面；内容是左中右三栏，页面本身不滚动。 */
+/* 记忆页：浅色主题是百科的纸面底，深色主题是暗场（Ground）；内容是左中右三栏，页面本身不滚动。 */
 .page {
   position: relative;
   height: 100%;
   min-height: 0;
   isolation: isolate;
-  --page-facet: color-mix(in srgb, var(--ef-plate-top) 25%, transparent);
+  /* The columns start 40 px down the page (100 on the window, under the top bar): the tabs sit above them. */
+  --view-tabs: var(--ef-sp-24);
 
   color: var(--ef-text-1);
-  font: 14px / 22px var(--ef-font-sans);
-  background:
-    linear-gradient(118deg, transparent 0 30%, var(--page-facet) 30% 31%, transparent 31% 100%),
-    linear-gradient(62deg, transparent 0 62%, var(--page-facet) 62% 63%, transparent 63% 100%),
-    radial-gradient(circle, color-mix(in srgb, var(--ef-text-1) 6%, transparent) 1.2px, transparent 1.4px) 0 0 / 28px 28px,
-    radial-gradient(120% 90% at 50% 20%, var(--ef-surface-1), var(--ef-band) 80%);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.55 var(--ef-font-sans);
 }
 
-.page::after {
-  content: '';
+/* One ground per theme: paper in the light theme, the dark ground in the dark one. */
+.paper,
+.dark {
+  display: contents;
+}
+
+:global([data-theme='dark']) .paper,
+:global([data-theme='light']) .dark {
+  display: none;
+}
+
+/* The view tabs ride over the left column, at the window's 31 px margin (the board's .w-tabs). */
+.tabs {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-text-1) 1.5%, transparent) 0 1px, transparent 1px 3px);
+  top: 0;
+  left: calc(var(--ef-sp-26) + var(--ef-sp-5));
+  z-index: 2;
 }
 
-/* Command bar action: 记录, its switch, and the ⓘ that says when the memories were last sorted. */
+/* Top bar tools: 搜索记忆, then 自动记录 and its switch, 12 px apart. */
+.tools {
+  display: inline-flex;
+  gap: var(--ef-sp-12);
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* The board's .w-srch is 150 wide. */
+.search {
+  display: flex;
+  width: 150px;
+}
+
+.recLabel {
+  color: var(--ef-k-b50);
+  font: var(--ef-t-meta);
+}
+
+:global([data-theme='dark']) .recLabel {
+  color: var(--ef-text-2);
+}
+
 .rec {
   display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--ef-text-1);
 }
 
-/* 因用量上限暂停 in the status slot, with two pause bars; it replaces the ⓘ. */
+/* 因用量上限暂停 in the status slot, with two pause bars. */
 .capped {
   display: inline-flex;
   gap: var(--ef-sp-6);
   align-items: center;
-  font: 500 12px var(--ef-font-num);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) var(--ef-font-num);
   color: var(--ef-text-2);
 }
 
@@ -49,11 +72,6 @@
   border-right: 3px solid var(--ef-text-2);
   border-left: 3px solid var(--ef-text-2);
   box-sizing: border-box;
-}
-
-/* The view tabs ride the top of the left column (ViewTabs, outside the views so a switched-off view keeps them live). */
-.page {
-  --view-tabs: calc(var(--ef-h-lg) + var(--ef-sp-12));
 }
 
 .pipe {

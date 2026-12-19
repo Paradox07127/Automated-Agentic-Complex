@@ -1,18 +1,21 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Btn, SRowFoot, StatusTag } from '../../ui';
+import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
-import { useSettings } from './ctx';
-import { labelOf } from './registry';
+import type { GroupId } from '../../domain/pageTabs';
+import { useSettings, type PageReset } from './ctx';
+import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
 /**
- * The page's foot bar: the pointed or selected row's description (SRowFoot) at the left; at the right drafts「未应用 N 项 [撤销] [应用]」,
- * saved changes that wait for a backend restart, each name opening its row in its group, the backend gone, and the group's 恢复本页默认（N）.
+ * The page's foot. 设置 (.a-foot): 恢复这一页的默认值 at the left, the pointed or selected row's description (SRowFoot), drafts「未应用 N 项 [撤销] [应用]」
+ * and saved changes that wait for a backend restart, each name opening its row, the backend gone, and ESC 返回 at the right.
+ * `group` null (a search on screen) leaves the reset key out. 功能 (`features`): the same states in the dark foot bar.
  */
-export function ApplyBar() {
-  const { model, ro, agentdOff, goRow, pageReset } = useSettings();
+export function ApplyBar({ group = null, features = false }: { group?: GroupId | null; features?: boolean }) {
+  const { model, ro, roReason, agentdOff, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
+  const reset = usePageReset(group);
   const drafts = Object.keys(model.draft).length;
   const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
   const pending = Object.keys(model.pending);
@@ -48,11 +51,6 @@ export function ApplyBar() {
   );
   const actions = (
     <>
-      {pageReset && (
-        <Btn size="sm" disabled={pageReset.busy} disabledReason={t('applyBar.saving')} onClick={pageReset.run}>
-          {t('applyBar.resetPage', { n: pageReset.n })}
-        </Btn>
-      )}
       {pending.length > 0 && (
         <Btn size="sm" variant={drafts ? 'ghost' : 'primary'} loading={model.restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
           {t('applyBar.restartNow')}
@@ -75,19 +73,67 @@ export function ApplyBar() {
       )}
     </>
   );
-  return (
-    // Dark in both themes, as the shell's bottom bar it stands in for.
-    <div className={styles.foot} data-theme="dark">
-      <FootBar
-        label={t('applyBar.regionPage')}
-        hint={<SRowFoot />}
-        actions={
-          <div role={waits ? 'region' : undefined} aria-label={waits ? t('applyBar.regionDrafts') : undefined} className={styles.bar}>
-            {status}
-            {actions}
-          </div>
-        }
-      />
+  const bar = (
+    <div role={waits ? 'region' : undefined} aria-label={waits ? t('applyBar.regionDrafts') : undefined} className={styles.bar}>
+      {status}
+      {actions}
     </div>
   );
+  if (features)
+    return (
+      // Dark in both themes, as the shell's bottom bar it stands in for.
+      <div className={styles.dark} data-theme="dark">
+        <FootBar label={t('applyBar.regionPage')} hint={<SRowFoot />} actions={bar} />
+      </div>
+    );
+  return (
+    <div role="group" aria-label={t('applyBar.regionPage')} className={styles.foot}>
+      {reset && (
+        <Btn
+          size="lg"
+          go
+          disabled={reset.busy || reset.ro}
+          disabledReason={reset.ro ? roReason : t('applyBar.saving')}
+          onClick={() => (reset.n === 0 ? model.notify({ message: t('applyBar.resetNone') }) : reset.run())}
+        >
+          {t('applyBar.resetPage')}
+        </Btn>
+      )}
+      <SRowFoot />
+      {bar}
+      <Kbd variant="bar" items={[{ keys: ['ESC'], label: t('applyBar.back') }]} />
+    </div>
+  );
+}
+
+/** The open group's 恢复这一页的默认值: the character groups hand theirs over (`pageReset`); the others put their config.json rows
+ *  that show and are not held by an off plug-in back to the schema defaults, after a white card lists them. agentd's rows have
+ *  no default on this side and stay as they are; a group with none of the others has no key. */
+function usePageReset(group: GroupId | null): (PageReset & { ro?: boolean }) | null {
+  const { model, ro, native, pageReset } = useSettings();
+  const { t } = useTranslation(['settings', 'common']);
+  const shown = useRowShown();
+  const off = useRowOff();
+  if (group == null) return null;
+  if (pageReset) return pageReset;
+  const ids = REGISTRY.filter((r) => r.group === group && native?.rows[r.id] && shown(r.id) && !off(r.id)).map((r) => r.id);
+  // AI 引擎 holds agentd's rows only: no key there.
+  if (ids.length === 0) return null;
+  const defaults = Object.fromEntries(ids.map((id) => [id, native!.rows[id]!.default]));
+  const changed = ids.filter((id) => model.vals[id] !== defaults[id]);
+  return {
+    n: changed.length,
+    busy: false,
+    ro,
+    run: () =>
+      model.ask({
+        title: t('applyBar.resetTitle'),
+        warning: t('applyBar.resetCount', { count: changed.length }),
+        list: changed.map((id) => labelOf(id)),
+        confirmLabel: t('common:actions.resetToDefault'),
+        onConfirm: async () => {
+          if (await model.resetTo(defaults)) model.notify({ message: t('applyBar.resetDone'), severity: 'success' });
+        },
+      }),
+  };
 }

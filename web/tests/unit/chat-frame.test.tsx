@@ -70,7 +70,7 @@ const rightClick = (el: Element) => fireEvent.contextMenu(el, { clientX: 40, cli
 const menuItem = (name: string | RegExp) => within(screen.getByRole('menu')).getByRole('menuitem', { name });
 const send = (thread: HTMLElement, text: string) => {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
 };
 
 describe('chat v2: character tabs', () => {
@@ -125,28 +125,12 @@ describe('chat v2: character tabs', () => {
   });
 });
 
-describe('chat v2: the topic column folds', () => {
-  it('folds by itself at 1000 px or narrower and stays open once the user opens it', async () => {
-    const media = stubMatchMedia(new Set(['(max-width: 1000px)']));
+describe('chat v2: the topic column', () => {
+  it('has no fold key and keeps its search on a narrow window', async () => {
+    stubMatchMedia(new Set(['(max-width: 1000px)']));
     bridge();
     await mount();
-    const fold = () => within(topics()).getByRole('button', { name: /左栏$/ });
-    expect(fold().getAttribute('aria-label')).toBe('展开左栏');
-    expect(within(topics()).queryByRole('textbox', { name: '搜索话题' })).toBeNull();
-    fireEvent.click(fold());
-    expect(fold().getAttribute('aria-label')).toBe('折叠左栏');
-    media.set('(max-width: 1000px)', false);
-    media.set('(max-width: 1000px)', true);
-    expect(fold().getAttribute('aria-label')).toBe('折叠左栏');
-    fireEvent.click(fold());
-    expect(fold().getAttribute('aria-label')).toBe('展开左栏');
-  });
-
-  it('is open on a wide window', async () => {
-    stubMatchMedia();
-    bridge();
-    await mount();
-    expect(within(topics()).getByRole('button', { name: '折叠左栏' })).toBeTruthy();
+    expect(within(topics()).queryByRole('button', { name: /左栏$/ })).toBeNull();
     expect(within(topics()).getByRole('textbox', { name: '搜索话题' })).toBeTruthy();
   });
 });

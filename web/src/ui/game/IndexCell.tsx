@@ -5,7 +5,7 @@ import '../../i18n';
 import { delayClip, useGameClip } from '../fx/useGameClip';
 import styles from './IndexCell.module.css';
 
-/** 百科索引格（游戏百科 TabCell）：46 高的浮起板子，左图标、名称、右端计数；按下时深色板、黄竖条、黄图标；有待处理时右上一个红点菱形。给了 thumb 是衣柜格：上缩略图、下名字，选中时黄框加右上黄角勾。撑满所在的网格列。 */
+/** 百科列表行（游戏百科 TabCell）：46 高的浅灰板，右端一列斜纹；可选的左图标、名称、右端深色块里的计数；按下时换成百科的选中板、浅色字、左侧黄竖条；有待处理时右上一个红点菱形。给了 thumb 是衣柜格：上缩略图、下名字，选中时黄框加右上黄角勾。撑满所在的网格列。 */
 export interface IndexCellProps {
   /** 左端图标；衣柜格不画 */
   icon?: ReactNode;
@@ -75,7 +75,7 @@ export function IndexCell({ icon, label, count, pending, pressed = false, i, thu
       ) : (
         <>
           <i className={styles.yb} aria-hidden="true" />
-          <span className={styles.ic}>{icon}</span>
+          {icon != null && <span className={styles.ic}>{icon}</span>}
           {name}
           {source && <i className={styles.src} aria-hidden="true" />}
         </>

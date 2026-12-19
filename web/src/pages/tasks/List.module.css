@@ -33,13 +33,9 @@
   opacity: 0;
 }
 
-/* The game's 1/4 count box. */
-.prog {
-  flex: none;
-  padding: 0 var(--ef-sp-6);
-  border: var(--ef-lw-hair) solid currentColor;
-  border-radius: 0.3em;
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-fs-title-1) var(--ef-font-num);
+/* A row waiting on you tracks in yellow (.g-mcell.wait .trk); Row draws its ◎ in this token. */
+.cell:has([data-category='yours']) {
+  --ef-k-w40: var(--ef-accent);
 }
 
 .hatch {

@@ -6,7 +6,7 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 96px var(--ef-space-page) var(--ef-sp-24);
+  padding: 60px var(--ef-space-page) var(--ef-sp-24);
 }
 
 .veil {
@@ -73,85 +73,14 @@
 
 .group {
   padding: var(--ef-sp-8) var(--ef-sp-6) var(--ef-sp-4);
-  color: var(--ef-text-3);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+  color: var(--ef-k-grey77);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-title-1) var(--ef-font-sans);
   letter-spacing: 0.08em;
 }
 
 .count {
   margin-left: var(--ef-sp-6);
   font-family: var(--ef-font-num);
-}
-
-.option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--ef-space-control);
-  width: 100%;
-  min-height: calc(var(--ef-h-md) + var(--ef-sp-2));
-  margin-bottom: var(--ef-sp-2);
-  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-20);
-  border: 0;
-  background: var(--ef-g-wiki-normal);
-  box-shadow: var(--ef-shadow-g-drop);
-  color: var(--ef-text-1);
-  font: var(--ef-t-row);
-  text-align: left;
-  cursor: pointer;
-}
-
-.option[aria-disabled='true'] {
-  color: var(--ef-text-3);
-  cursor: default;
-}
-
-.option[aria-selected='true'] {
-  background: var(--ef-g-wiki-sel);
-}
-
-.option[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  top: var(--ef-sp-2);
-  bottom: var(--ef-sp-2);
-  left: var(--ef-sp-6);
-  width: var(--ef-lw-category);
-  background: var(--ef-accent);
-}
-
-.icon {
-  display: inline-flex;
-  flex: none;
-  width: 16px;
-  color: var(--ef-text-2);
-}
-
-/* The hint gives way first, so a long hint never hides the label. */
-.label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hint {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ef-text-3);
-  font: var(--ef-t-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.keys {
-  display: flex;
-  justify-content: flex-end;
-  flex: none;
-  min-width: var(--ef-h-md);
-  margin-left: auto;
 }
 
 .empty {

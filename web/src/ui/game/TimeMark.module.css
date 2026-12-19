@@ -1,0 +1,7 @@
+/* .g-time: centred, 12 px numerals in faint ink, 12 above and 10 below. */
+.time {
+  margin: var(--ef-sp-12) 0 var(--ef-sp-10);
+  color: var(--ef-kit-time-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-num);
+  text-align: center;
+}

@@ -1,96 +1,36 @@
-/* Borrowed parts in the page's appearance; the tips-card errors carry `data-theme="dark"`. */
+/* The capsule or the comm row, then what failed under it; the error bars carry `data-theme="dark"`. */
 .box {
   position: relative;
-  width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
   animation: hud-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
 }
 
-/* A failed send: a red line down the field's left edge. */
-.box[data-err] .body::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 2px;
-  background: var(--ef-danger-vivid);
-  pointer-events: none;
+.box[data-kind='comm'] {
+  width: 100%;
+  animation: none;
 }
 
-.head {
+/* The input, and 结束 beside it in the 通讯窗. */
+.row {
   display: flex;
-  align-items: center;
   gap: var(--ef-sp-8);
-  min-height: 28px;
-  padding: 0 var(--ef-sp-4) 0 var(--ef-sp-12);
-  background: var(--ef-hud-head);
-  color: var(--ef-text-2);
-}
-
-/* Task head tag 72x12 → 36x6: a dark tag with three light pips. */
-.deco {
-  flex: none;
-  width: 36px;
-  height: 6px;
-  background:
-    radial-gradient(circle, var(--ef-text-1) 0.75px, transparent 1px) 4px 50% / 4px 6px repeat-x,
-    var(--ef-line);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
-}
-
-/* With art: the sprite itself (recipe desk-deco-mission-hud-title), baked tag and pips. */
-:global(html[data-art]) .deco {
-  background: url('/art/common/desk-deco-mission-hud-title.png') center / 38px 8px no-repeat;
-  clip-path: none;
-}
-
-.title {
-  color: var(--ef-text-1);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
-  text-shadow: var(--ef-hud-text-shadow);
-}
-
-.esc {
-  display: flex;
-  margin-left: auto;
-}
-
-/* 无痕对话 on: the bubble's edge turns dashed. */
-:global([data-bubble]):has(.box[data-nomem]) {
-  outline: 1.5px dashed var(--bubble-t2);
-  outline-offset: -1.5px;
-}
-
-/* The field is TextArea's HUD look, with the round keys and 结束 beside it; this holds the failed-send line over it. */
-.body {
-  position: relative;
-  display: flex;
   align-items: center;
-  gap: var(--ef-sp-6);
 }
 
-.body > :first-child {
+.row > :first-child {
   flex: 1;
   min-width: 0;
 }
 
-.end {
+.box[data-kind='capsule'] .row > :first-child {
   flex: none;
-  margin-left: var(--ef-sp-6);
 }
 
 /* The error bar, dark in both themes; its button wraps under the words when the line is full. */
 .err [data-stub='ErrBar'] {
   flex-wrap: wrap;
-}
-
-.footer {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-6);
-  padding-top: var(--ef-sp-8);
-}
-
-.send {
-  margin-left: auto;
 }
 
 @keyframes hud-in {

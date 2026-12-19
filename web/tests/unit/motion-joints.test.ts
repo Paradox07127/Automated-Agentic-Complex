@@ -81,13 +81,13 @@ describe('衔接', () => {
 });
 
 describe('触发的时间', () => {
-  it('words ranges in seconds up to a minute, else minutes', () => {
+  it('words ranges in seconds under two minutes, else minutes', () => {
     expect([rangeText([20, 40]), rangeText([25, 60]), rangeText([90, 180]), rangeText([50, 120]), rangeText([480, 600])]).toEqual([
-      '20–40 s',
-      '25–60 s',
-      '1.5–3 m',
-      '50 s–2 m',
-      '8–10 m',
+      '20–40 秒',
+      '25–60 秒',
+      '1.5–3 分钟',
+      '50 秒–2 分钟',
+      '8–10 分钟',
     ]);
   });
 });

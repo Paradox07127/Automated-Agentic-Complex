@@ -1,12 +1,13 @@
 // What each node of the motion graph shows inside the shared canvas plate.
 import i18next from '../../../i18n';
+import { labelTable } from '../../../features/labelTable';
 import { Icon } from '../../../ui';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText } from './chainPath';
 import type { MotionGraph } from './graph';
 import { stanceWord, triggerName, triggerWhen, type GraphLayout, type GraphNode } from './layout';
 import type { GraphIndex } from './chainPath';
-import { secText } from './timing';
+import { rangeText, secText, segTime } from './timing';
 import styles from './MotionGraph.module.css';
 
 export interface NodeText {
@@ -19,6 +20,33 @@ export interface NodeText {
 }
 
 const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
+
+/** The icon a clip node carries: a stance for a base, the dumbbell for a game clip, a star for one she made, the import mark. */
+const ORIGIN_ICON = { game: 'hand', imported: 'upload', generated: 'star' } as const;
+
+const SHORT: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:graph.stanceShort.${id}`));
+const shortStance = (s: string | undefined) => (s == null ? '—' : (SHORT[s] ?? stanceWord(s)));
+
+/** 站 › 坐, each side in its stance colour; `only` shows one stance. */
+export function Poses({ from, to, only }: { from: string | undefined; to?: string | undefined; only?: boolean }) {
+  return (
+    <span className={styles.pz}>
+      <i data-stance={from}>{shortStance(from)}</i>
+      {!only && (
+        <>
+          ›<i data-stance={to}>{shortStance(to)}</i>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The word a stance's idle loop goes by on its base node: the hub's 主站姿, else how she waits in it. */
+export const restWord = (hub: boolean, stance: string | undefined) =>
+  hub ? i18next.t('motions:graph.hub') : i18next.t(`motions:graph.restAs.${stance === 'sit' || stance === 'floor' ? stance : 'stand'}`);
+
+/** What a gap asks to be dragged in: a stand-up out of sitting, a sit-down into it, else a transition. */
+const gapWhat = (from: string | undefined, to: string | undefined) => (to === 'stand' && from !== 'stand' ? 'up' : to !== 'stand' && from === 'stand' ? 'down' : 'other');
 
 function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   const r = n.ref;
@@ -44,17 +72,21 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   if (r.kind === 'base') {
     const clip = x.ix.clips.get(r.base.clip);
     const name = baseLabel(r.base);
+    const rest = restWord(r.base.hub, clip?.stance?.start);
     return {
       ...box,
       label: name,
       children: (
         <span className={styles.card} data-kind="base">
-          <span className={styles.head}>{name}</span>
-          <span className={styles.body} title={`${i18next.t('motions:graph.resident')} ${r.base.hub ? i18next.t('motions:graph.hub') : ''}`.trim()}>
+          <span className={styles.head}>
+            <Icon name="user" size={12} />
+            <b>{name}</b>
+          </span>
+          <span className={styles.body}>
             <span className={styles.role}>{i18next.t('motions:graph.resident')}</span>
-            {r.base.hub ? i18next.t('motions:graph.hub') : null}
+            {rest}
             <br />
-            {clip?.length_s != null ? i18next.t('motions:shared.loopTime', { time: secText(clip.length_s) }) : null}
+            {clip?.length_s != null && <span className={styles.num}>{i18next.t('motions:shared.loopTime', { time: i18next.t('motions:shared.sec', { n: clip.length_s.toFixed(1) }) })}</span>}
           </span>
         </span>
       ),
@@ -65,22 +97,35 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
     const name = x.nameOf(r.seg.clip);
     const len = lengthText(r.seg);
     const origin = clip?.origin ?? 'game';
-    const hold = r.seg.loop && r.seg.hold_range_s ? i18next.t('motions:shared.holdTime', { time: secText((r.seg.hold_range_s[0] + r.seg.hold_range_s[1]) / 2) }) : null;
+    const start = clip?.stance?.start;
+    const small =
+      r.seg.loop && r.seg.hold_range_s
+        ? i18next.t('motions:shared.holdTime', { time: rangeText(r.seg.hold_range_s) })
+        : r.seg.loop
+          ? null
+          : origin === 'game'
+            ? i18next.t('motions:graph.cut.whole')
+            : r.brokenIn
+              ? i18next.t(`motions:graph.startsAs.${start === 'sit' || start === 'floor' ? start : 'stand'}`)
+              : null;
     return {
       ...box,
       state: x.chainOn(r.chain) ? 'off' : 'lock',
-      ...(origin !== 'game' ? { badge: i18next.t(`motions:graph.badge.${origin}`) } : {}),
       label: i18next.t('motions:graph.segLabel', { name, role: r.role, length: len }),
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
-          <span className={styles.head}>{name}</span>
-          <span className={styles.body} title={`${r.role} ${len}`}>
+          <span className={styles.head}>
+            <Icon name={ORIGIN_ICON[origin]} size={12} />
+            <b>{name}</b>
+            {origin === 'game' && <Icon name="lock" size={12} />}
+          </span>
+          <span className={styles.body}>
             <span className={styles.role}>{r.role}</span>
-            {len}
-            {hold && (
+            <span className={styles.num}>{len}</span>
+            {small && (
               <>
                 <br />
-                <small>{hold}</small>
+                <small>{small}</small>
               </>
             )}
           </span>
@@ -89,32 +134,36 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
     };
   }
   if (r.kind === 'gap') {
-    const from = stanceWord(x.ix.clips.get(r.junction.from)?.stance?.end);
-    const to = stanceWord(x.ix.clips.get(r.junction.to)?.stance?.start);
+    const from = x.ix.clips.get(r.junction.from)?.stance?.end;
+    const to = x.ix.clips.get(r.junction.to)?.stance?.start;
     return {
       ...box,
       shape: 'gap',
-      label: i18next.t('motions:graph.gapLabel', { pose: `${from} › ${to}` }),
+      label: i18next.t('motions:graph.gapLabel', { pose: `${stanceWord(from)} › ${stanceWord(to)}` }),
       children: (
         <span className={styles.gapBody}>
           <b>
             <Icon name="warn" size={12} />
             {i18next.t('motions:graph.gap')}
           </b>
-          {r.index > 0 && i18next.t('motions:graph.gapDrop')}
-          <span>{`${from} › ${to}`}</span>
+          {r.index > 0 && <span>{i18next.t(`motions:graph.gapDrop.${gapWhat(from, to)}`)}</span>}
+          <Poses from={from} to={to} />
         </span>
       ),
     };
   }
-  const words = r.back ? i18next.t('motions:graph.backTo', { name: baseLabel(r.back.base) }) : i18next.t('motions:strip.noBack');
+  const name = r.back ? baseLabel(r.back.base) : null;
   return {
     ...box,
-    label: words,
-    children: (
-      <span className={styles.back} title={words}>
-        {words}
-      </span>
+    shape: 'pill',
+    label: name ? i18next.t('motions:graph.backTo', { name }) : i18next.t('motions:strip.noBack'),
+    children: name ? (
+      <>
+        {i18next.t('motions:graph.returnTag')}
+        <b>{name}</b>
+      </>
+    ) : (
+      i18next.t('motions:strip.noBack')
     ),
   };
 }
@@ -125,22 +174,41 @@ export const endName = (c: string, x: Pick<NodeText, 'ix' | 'nameOf'>) => {
   return b ? baseLabel(b) : x.nameOf(c);
 };
 
-/** The canvas's nodes, wires and chain frames for one laid-out view. */
-export function canvasOf(l: GraphLayout, x: NodeText) {
-  const nodes = l.nodes.map((n) => spec(n, x));
+/** The canvas's nodes, wires and chain frames for one laid-out view; the wires of chain `hot` carry their gap. */
+export function canvasOf(l: GraphLayout, x: NodeText, hot: string | null) {
+  // The back pill of the chain on show rings yellow with its path.
+  const nodes = l.nodes.map((n) => (n.ref.kind === 'back' && n.ref.chain === hot ? { ...spec(n, x), state: 'lit' as const } : spec(n, x)));
   const wires: CanvasWire[] = l.wires.map((w) => {
     const hard = w.state === 'hard';
     const j = w.junction;
     const ends = j ? { from: endName(j.from, x), to: endName(j.to, x) } : null;
+    const lit = w.chain != null && w.chain === hot && w.state === 'lit';
     return {
       from: w.from,
       to: w.to,
       state: w.state,
-      ...(w.tone ? { tone: w.tone } : {}),
+      ...(lit ? { tone: 'accent' as const } : w.tone ? { tone: w.tone } : {}),
       ...(ends ? { label: i18next.t(hard ? 'motions:graph.wire.hardLabel' : 'motions:graph.wire.label', ends) } : {}),
-      ...(w.gap !== undefined && w.state !== 'missing' ? { slot: hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : cm(w.gap) } : {}),
+      ...(w.gap !== undefined && (hard || lit)
+        ? {
+            slot: hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : cm(w.gap),
+          }
+        : {}),
     };
   });
-  const groups: CanvasGroupProps[] = l.frames.map((f) => ({ id: f.id, members: f.members, title: x.labelOf(f.chain), count: i18next.t('motions:graph.segs', { count: f.segs }), dashed: true }));
+  const groups: CanvasGroupProps[] = l.frames.map((f) => {
+    const segs = l.nodes.flatMap((n) => (n.ref.kind === 'seg' && n.ref.chain === f.chain ? [n.ref.seg] : []));
+    const timed = segs.every((s) => s.length_s != null || (s.loop && s.hold_range_s));
+    const count = timed
+      ? i18next.t('motions:graph.frameTimed', { count: f.segs, time: secText(segs.reduce((t, s) => t + segTime(s), 0)) })
+      : i18next.t('motions:graph.frame', { count: f.segs });
+    const back = l.nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === f.chain);
+    return {
+      id: f.id,
+      members: back ? [...f.members, back.id] : f.members,
+      title: x.labelOf(f.chain),
+      count,
+    };
+  });
   return { nodes, wires, groups };
 }

@@ -42,7 +42,7 @@ function WinTextRow() {
       desc={t('see.wintextDesc')}
       info={t('see.grain.info', { shot: labelOf('shot') })}
       indent
-      control={<GameSeg variant="setting" label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
+      control={<GameSeg label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
     />
   );
 }

@@ -26,20 +26,18 @@
   color: var(--ef-text-2);
 }
 
-/* The white input pill across the band, then three round keys: voice input, attach, send. */
+/* The white input pill across the band, then two 30 px round keys: 按住说话 and the attach menu. */
 .cbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: var(--ef-sp-8);
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--ef-sp-10);
   align-items: center;
 }
 
-/* Round keys: 语音输入's and the attach menu's icon keys and 发送 drawn as 36 px circles; 发送 keeps its capsule shadow. */
-.round [data-stub='IconBtn'],
-.round [data-stub='Btn'] {
-  width: var(--ef-h-lg);
+.round [data-stub='IconBtn'] {
+  width: 30px;
   min-width: 0;
-  height: var(--ef-h-lg);
+  height: 30px;
   padding: 0;
   justify-content: center;
 }
@@ -47,10 +45,6 @@
 .round [data-stub='IconBtn']::before,
 .round [data-stub='IconBtn']::after {
   inset: 0;
-}
-
-.round [data-stub='Btn'] > :not([aria-hidden='true']) {
-  display: none;
 }
 
 /* Tray: files and the turn's flags, each a plate chip with its own ×. */

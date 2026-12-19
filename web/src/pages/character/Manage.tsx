@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
-import { Btn, CharacterArt, Fraction, Icon, Pill } from '../../ui';
-import { RoundKey } from '../../ui/game';
-import { DeskTag } from './DeskTag';
+import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
+import { FormationMark, PkgHead, PkgRow, RoundKey } from '../../ui/game';
 import { headState } from './HeadStrip';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
@@ -42,6 +41,13 @@ export interface ManageProps {
 const MB = 1024 ** 2;
 /** A package's size: whole MB, GB with one decimal from 1 GB. */
 export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A day as `MM.DD` (样机「10.02 装上」). */
+export const monthDay = (ms: number) => {
+  const d = new Date(ms);
+  return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+};
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */
 export function bytesOf(cs: readonly CharacterProfile[]): number | null {
@@ -90,11 +96,11 @@ export function Manage(p: ManageProps) {
 
   return (
     <section className={styles.manage} aria-label={t('keys.manage')} data-manage="">
-      <div className={styles.hd}>
-        <RoundKey kind="back" size={32} label={t('manage.back')} onClick={p.onBack} />
-        <h2>{t('manage.all')}</h2>
-        <i aria-hidden="true" />
-        {total !== null && <span className={styles.total}>{t('manage.total', { size: sizeText(total) })}</span>}
+      <PkgHead
+        back={<RoundKey kind="back" size={32} label={t('manage.back')} onClick={p.onBack} />}
+        title={t('manage.all')}
+        total={total !== null && <Trans t={t} i18nKey="manage.total" values={{ size: sizeText(total) }} components={{ b: <b /> }} />}
+      >
         {!multi && (
           <>
             {p.onRemove && (
@@ -109,14 +115,14 @@ export function Manage(p: ManageProps) {
                     {t('manage.importFolder')}
                   </Btn>
                 )}
-                <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
+                <Btn variant="primary" size="sm" icon="plus" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
                   {t('manage.import')}
                 </Btn>
               </>
             )}
           </>
         )}
-      </div>
+      </PkgHead>
       {/* The list covers the stage's left column, so the offline row stands here. */}
       {p.offline && p.current !== '' && (
         <div className={styles.off}>
@@ -154,79 +160,45 @@ export function Manage(p: ManageProps) {
           <ImportRun state={p.run} />
         </div>
       )}
-      <ul className={styles.rows} aria-label={t('packages.list')}>
+      <ul className={styles.rows} data-multi={multi || undefined} aria-label={t('packages.list')} data-theme="dark">
         {p.roster.map((c) => {
           const head = headState(c, p, t);
-          const on = head.on;
-          const face = c.damaged ? (
-            <span className={styles.face} data-bad="">
-              <Icon name="warn" size={20} />
-            </span>
-          ) : (
-            <span className={styles.face}>
-              <CharacterArt src={c.head} kind="head" w={64} h={64} fallback={<Icon name="user" size={24} />} />
-            </span>
-          );
-          const who = (
-            <span className={styles.nm}>
-              <b>{c.name}</b>
-              {c.en && <em>{c.en}</em>}
-              {/* Drawn at the head's top right; read after the name. */}
-              {on && <span className={styles.cur} role="img" aria-label={t('manage.tag.current')} />}
-            </span>
-          );
           const looks = c.appearances.length;
-          const facts = (
-            <>
-              <span className={styles.ver}>{c.damaged ? '—' : (c.version ?? '')}</span>
-              <span className={styles.own}>{!c.damaged && looks > 0 && t('manage.outfits', { count: looks })}</span>
-            </>
-          );
-          const tags = (
-            <span className={styles.tags}>
-              {c.active && <DeskTag />}
-              {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
-            </span>
-          );
-          const size = <span className={styles.size}>{c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>;
-          if (multi)
-            return (
-              <li key={c.id} className={styles.row} data-theme="dark" data-picked={picked.has(c.id) || undefined}>
-                <label className={styles.pick}>
-                  <input type="checkbox" className={styles.box} checked={picked.has(c.id)} aria-label={c.name} onChange={() => toggle(c.id)} />
-                  {face}
-                  {who}
-                  <span className={styles.in}>
-                    {facts}
-                    {tags}
-                    {size}
-                  </span>
-                </label>
-              </li>
-            );
+          const motions = c.imports?.motions ?? 0;
+          const own = c.damaged
+            ? undefined
+            : [looks > 0 ? t('manage.outfits', { count: looks }) : '', motions > 0 ? t('manage.motions', { count: motions }) : ''].filter(Boolean).join(' · ') || undefined;
+          const row = {
+            head: <CharacterArt src={c.head} kind="head" w={64} h={64} />,
+            ...(head.on ? { mark: <FormationMark label={t('manage.tag.current')} /> } : {}),
+            name: c.name,
+            en: c.en,
+            version: c.damaged ? '—' : (c.version ?? ''),
+            sub: c.installedAt != null && !c.damaged ? t('manage.installed', { date: monthDay(c.installedAt) }) : undefined,
+            own,
+            size: c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : '',
+            bad: c.damaged === true,
+          };
+          if (multi) return <PkgRow key={c.id} {...row} tags={c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>} pick={{ checked: picked.has(c.id), onChange: () => toggle(c.id), label: c.name }} />;
           return (
-            <li key={c.id} className={styles.row} data-theme="dark">
-              <button
-                type="button"
-                className={styles.who}
-                data-target={p.pending === c.id || undefined}
-                disabled={head.disabled}
-                title={head.title}
-                onClick={() => !on && p.onPick(c)}
-              >
-                {face}
-                {who}
-              </button>
-              <span className={styles.in}>
-                {facts}
-                {tags}
-                {c.damaged && p.onImport && (
-                  <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
-                    {t('manage.reimport')}
-                  </Btn>
-                )}
-                {((!c.damaged && p.onExport) || p.onRemove) && (
-                  <span className={styles.acts}>
+            <PkgRow
+              key={c.id}
+              {...row}
+              open={{ onClick: () => !head.on && p.onPick(c), disabled: head.disabled, title: head.title, target: p.pending === c.id }}
+              tags={
+                <>
+                  {c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
+                  {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
+                  {c.damaged && p.onImport && (
+                    <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+                      {t('manage.reimport')}
+                    </Btn>
+                  )}
+                </>
+              }
+              acts={
+                ((!c.damaged && p.onExport) || p.onRemove) && (
+                  <>
                     {!c.damaged && p.onExport && (
                       <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
                         {t('manage.export')}
@@ -237,11 +209,10 @@ export function Manage(p: ManageProps) {
                         {t('manage.remove')}
                       </Btn>
                     )}
-                  </span>
-                )}
-                {size}
-              </span>
-            </li>
+                  </>
+                )
+              }
+            />
           );
         })}
       </ul>

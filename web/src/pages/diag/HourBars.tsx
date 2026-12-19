@@ -64,7 +64,7 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
         right={
           <GameSeg
             label={t('hours.range')}
-            size="compact"
+            size="sm"
             value={range}
             options={[
               { value: '24h', label: '24 h' },

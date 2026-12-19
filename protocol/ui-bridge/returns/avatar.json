@@ -166,6 +166,14 @@
             "warnings": [
               "texture_unbound:Tex/14.dds"
             ]
+          },
+          {
+            "id": "mod_5e6f7a8b",
+            "name": "夏装",
+            "desc": "",
+            "kind": "imported",
+            "warnings": [],
+            "importedAt": 1791810240000
           }
         ],
         "layers": [
@@ -174,7 +182,12 @@
             "name": "外套",
             "visible": true
           }
-        ]
+        ],
+        "installedAt": 1790935920000,
+        "imports": {
+          "outfits": 1,
+          "motions": 2
+        }
       },
       {
         "id": "voice_a",
@@ -191,8 +204,21 @@
             "name": "Default",
             "desc": "Default appearance",
             "kind": "original"
+          },
+          {
+            "id": "mod_9c0d1e2f",
+            "name": "冬装",
+            "desc": "",
+            "kind": "imported",
+            "warnings": [],
+            "importedAt": 1764756900000
           }
-        ]
+        ],
+        "installedAt": 1789720800000,
+        "imports": {
+          "outfits": 0,
+          "motions": 0
+        }
       }
     ]
   },

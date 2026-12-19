@@ -11,7 +11,7 @@ import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, useGameClip } from '../../ui';
 import { isStill } from '../../ui/still';
-import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
+import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
@@ -49,34 +49,6 @@ export function Frame({ n, children }: { n: OnboardingStep; children: ReactNode 
     </div>
   );
 }
-
-/** A hue per character for the drawn head when her package has none. */
-const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
-
-/** Drawn figure: a gradient, halftone dots and a standing silhouette, head kept in view; no game image. */
-function DrawnHead({ id }: { id: string }) {
-  const h = hueOf(id);
-  return (
-    <svg className={styles.drawn} viewBox="0 0 120 360" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
-      <defs>
-        <linearGradient id={`g-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={`hsl(${h} 30% 34%)`} />
-          <stop offset="1" stopColor={`hsl(${h} 25% 14%)`} />
-        </linearGradient>
-        <pattern id={`ht-${id}`} width="4" height="4" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r=".7" fill="#fff" fillOpacity=".12" />
-        </pattern>
-      </defs>
-      <rect width="120" height="360" fill={`url(#g-${id})`} />
-      <rect width="120" height="360" fill={`url(#ht-${id})`} />
-      <path d="M40 92c-7-30 8-50 20-50s28 16 22 50c4 18 1 40-5 52H44c-6-12-8-34-4-52z" fill={`hsl(${h} 35% 70%)`} fillOpacity=".55" />
-      <path d="M33 126c6-8 16-12 27-12s21 4 27 12l7 92-11 30 6 112H31l6-112-11-30zM44 248h14l-3 112H41zM62 248h14l3 112H65z" fill={`hsl(${h} 18% 80%)`} fillOpacity=".7" />
-      <ellipse cx="60" cy="86" rx="17" ry="20" fill={`hsl(${h} 20% 86%)`} fillOpacity=".85" />
-      <path d="M42 76c6-15 28-17 36-2-9-4-24-6-36 2z" fill={`hsl(${h} 35% 60%)`} />
-    </svg>
-  );
-}
-
 const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting', here: 'ok', hidden: 'stopped' };
 
 const QUALITIES = ['ultra', 'high', 'medium', 'low', 'light'] as const;
@@ -104,36 +76,38 @@ export function StepChar({ o }: { o: Onboarding }) {
           {list.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
               <span className={styles.art}>
-                <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={240} h={640} fallback={<DrawnHead id={r.id} />} />
+                <CharacterArt src={r.head ?? r.portrait} kind={r.head ? 'head' : 'portrait'} w={210} h={480} />
               </span>
               {r.active && (
                 <span className={styles.chk} aria-hidden="true">
                   <Icon name="check" size={12} />
                 </span>
               )}
-              <span className={styles.foot}>
-                <span className={styles.nm}>{r.name}</span>
-                <span className={styles.en} aria-hidden="true">
-                  <MicroLabel>{r.en}</MicroLabel>
-                </span>
-                {r.active && <StatusLamp size="sm" wrap state={DESK[o.desk]} label={t(`desk.${o.desk}`)} onDark />}
-              </span>
+              <b className={styles.nm}>{r.name}</b>
+              <small className={styles.en} aria-hidden="true">
+                {r.en}
+              </small>
             </button>
           ))}
-          <button type="button" className={styles.rc} data-add="" data-g="row" disabled={importing.running} onClick={o.importPackage}>
-            <span className={styles.plus} aria-hidden="true">
-              +
+          <button type="button" className={styles.rc} data-add="" data-g="row" aria-label={t('char.importPack')} disabled={importing.running} onClick={o.importPackage}>
+            <span className={styles.addTx}>
+              ＋<br />
+              {t('char.importPack')}
             </span>
-            <span className={styles.addTx}>{t('char.importPack')}</span>
           </button>
         </div>
       )}
       {importingPackage && <ImportRun state={importing} />}
       <SetRow
         id="rnd.quality"
-        title={labelOf('rnd.quality')}
-        desc={t('char.qualityDesc')}
-        control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+        title={t('char.quality')}
+        info={t('char.qualityTip')}
+        control={
+          <>
+            <span className={styles.auto}>{t('char.qualityAuto')}</span>
+            {controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+          </>
+        }
       />
       {o.packageDialog}
     </div>
@@ -386,7 +360,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       {her && (
         <div className={styles.desk} data-g="frame" data-under="" aria-hidden="true">
           <span className={styles.fig}>
-            <CharacterArt src={her.head} kind="head" w={220} h={300} fallback={<DrawnHead id={her.id} />} />
+            <CharacterArt src={her.head} kind="head" w={220} h={300} />
           </span>
           <span className={styles.line} />
         </div>

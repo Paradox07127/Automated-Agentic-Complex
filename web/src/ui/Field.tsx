@@ -25,7 +25,7 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   suffix?: ReactNode;
   /** 等宽字（地址、路径、令牌、模型名） */
   mono?: boolean;
-  /** capsule：游戏的输入胶囊，高 30（sm 仍 24）、无描边、浅底、正下方的影；默认带细边的白框 */
+  /** capsule：游戏的输入胶囊，高 30（sm 27）、无描边、浅底、正下方的影；默认带细边的白框 */
   look?: 'default' | 'capsule';
   /** 输入框引用 */
   inputRef?: Ref<HTMLInputElement>;

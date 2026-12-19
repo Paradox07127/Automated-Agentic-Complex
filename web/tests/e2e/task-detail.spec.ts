@@ -29,7 +29,7 @@ test('tasks: the empty 定时 headline wraps at 800×600 and keeps both marks ro
 
 test('tasks: the step her question waits on draws no plate of its own; the question paper sits under its title', async ({ page }) => {
   await page.goto(`main.html#/tasks?plugins=all&sel=${encodeURIComponent(T1)}&still=1`);
-  const paper = page.locator('[data-stub="QuestionBox"]').first();
+  const paper = page.locator('[data-ask]').first();
   await expect(paper).toBeVisible();
   const body = paper.locator('xpath=ancestor::*[@data-s="waiting"][1]/div[2]');
   expect(await body.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow])).toEqual(['rgba(0, 0, 0, 0)', 'none']);

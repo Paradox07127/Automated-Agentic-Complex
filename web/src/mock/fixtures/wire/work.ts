@@ -16,14 +16,14 @@ const YESTERDAY_S = DAY / 1000;
 
 // ---- deliveries ----
 
-const artifact = (n: number, path: string, self_checked: boolean, version = 1) => ({
+const artifact = (n: number, path: string, self_checked: boolean, version = 1, opened_at: number | null = null) => ({
   artifact_id: `art-${n}`,
   path,
   absolute_path: path.replace(/^~\//, '/Users/me/'),
   version,
   self_checked,
   sha256: n.toString(16).padStart(64, '0'),
-  opened_at: null,
+  opened_at,
 });
 
 const delivery = (d: Partial<WireDelivery> & Pick<WireDelivery, 'delivery_id' | 'canonical_task_id' | 'run_id' | 'generation' | 'revision' | 'state'>): WireDelivery => ({
@@ -83,7 +83,7 @@ export const WIRE_DELIVERIES: WireDelivery[] = [
     title: '整理本周提交周报',
     summary:
       '按项目分组整理了 10-26 至 10-29 的 142 条提交：Companion 58、agentd 41、渲染管线 29、其他 14。每个项目列出主要变更和未合入的分支。',
-    artifacts: [artifact(2, '~/Documents/周报/2026-W44 周报.md', true, 2), artifact(3, '~/Documents/周报/项目分组明细.md', false)],
+    artifacts: [artifact(2, '~/Documents/周报/2026-W44 周报.md', true, 2), artifact(3, '~/Documents/周报/提交统计.csv', false, 1, atS(14, 31))],
     produced_at: atS(14, 26),
     presented_at: atS(14, 27),
     viewed_at: atS(14, 30),

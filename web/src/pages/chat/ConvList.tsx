@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
-import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
-import { Diamond, WhiteCapsule } from '../../ui/game';
+import { ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
+import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
 import { CellsIn } from './motion';
@@ -26,8 +26,6 @@ export interface ConvListProps {
   /** Creating a topic waits for the role. */
   busy: boolean;
   now: number;
-  folded: boolean;
-  onFold: () => void;
   onSelect: (c: Conversation) => void;
   onNew: () => void;
   manageItems: (c: Conversation) => MenuItem[];
@@ -41,9 +39,12 @@ export interface ConvListProps {
 
 export const sameDay = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString();
 
-export function whenOf(at: number, now: number): string {
+/** 「14:02」 today; another day 「11月02日」, or with `short` the list's 「11-02」. */
+export function whenOf(at: number, now: number, short = false): string {
   if (sameDay(at, now)) return formatClock(at);
-  return new Date(at).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric' });
+  const d = new Date(at);
+  if (short) return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return d.toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric' });
 }
 
 /** The row's title box: Enter or leaving it saves, Esc keeps the title. `onDone` also gets the row as it was when the box opened: the save carries that revision. */
@@ -87,12 +88,12 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic card, headless under her contact line: the title, her last line under it, at the title's right a state capsule (执行中, else 置顶 or the time), under it a mark while it has unread turns; the list takes its right click and keys. */
-function TopicCard({ c, on, now, working, unread, editing, onOpen, onDone }: {
-  c: Conversation; on: boolean; now: number; working: boolean; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
+/** One topic card under her contact line: the title and her last line, at the right the time (the topic open now carries 默认 and says
+ * where her desktop lines go), under it a mark while it has unread turns; the list takes its right click and keys. */
+function TopicCard({ c, on, home, now, unread, editing, onOpen, onDone }: {
+  c: Conversation; on: boolean; home: boolean; now: number; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
-  const { t } = useTranslation(['chat', 'common']);
-  const live = working && c.active;
+  const { t } = useTranslation('chat');
   const open = () => {
     if (!editing) onOpen();
   };
@@ -105,13 +106,21 @@ function TopicCard({ c, on, now, working, unread, editing, onOpen, onDone }: {
     if (on) playClip(gameClips.snsCellSelectIn, ref.current);
   }, [on]);
   return (
-    <div
+    <TopicCell
       ref={ref}
       role="button"
       tabIndex={0}
-      className={styles.card}
       aria-pressed={on}
-      title={c.title}
+      title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
+      sub={home ? t('topics.homeNote') : c.preview}
+      {...(home ? { tag: <Pill tone="attention">{t('topics.home')}</Pill> } : { time: whenOf(c.updated_at, now, true) })}
+      lead={home}
+      selected={on}
+      mark={unread > 0 && (
+        <span className={styles.dot} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
+          <Diamond />
+        </span>
+      )}
       onClick={open}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -121,29 +130,13 @@ function TopicCard({ c, on, now, working, unread, editing, onOpen, onDone }: {
       data-g="cell"
       data-topic={c.id}
       data-archived={c.archived || undefined}
-    >
-      {on && (
-        <>
-          <span className={styles.rim} data-g="sel" aria-hidden="true" />
-          <span className={styles.corners} data-g="selFrame" aria-hidden="true" />
-        </>
-      )}
-      <span className={styles.cname}>{editing ? <TitleBox c={c} onDone={onDone} /> : c.title}</span>
-      <span className={styles.pv}>{c.preview}</span>
-      <span className={styles.chip} data-tone={live ? 'live' : c.pinned ? 'pin' : undefined}>
-        {live ? t('common:status.working') : c.pinned ? t('topics.pinned') : whenOf(c.updated_at, now)}
-      </span>
-      {unread > 0 && (
-        <span className={styles.dot} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
-          <Diamond />
-        </span>
-      )}
-    </div>
+      data-home={home || undefined}
+    />
   );
 }
 
-/** Her contact line: head, name, her topics' message count and an orange count of the unread ones; folded, the head alone. */
-function Contact({ c, topics, unread, folded }: { c: ChatCharacter; topics: Conversation[]; unread: number; folded: boolean }) {
+/** Her contact line: head, name, her topics' message count and an orange count of the unread ones. */
+function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation[]; unread: number }) {
   const { t } = useTranslation('chat');
   const turns = topics.reduce((n, x) => (x.archived ? n : n + x.turn_count), 0);
   const count = t('topics.messages', { count: turns });
@@ -152,29 +145,25 @@ function Contact({ c, topics, unread, folded }: { c: ChatCharacter; topics: Conv
       <span className={styles.ava}>
         <Face c={c} />
       </span>
-      {!folded && (
-        <>
-          <span className={styles.col}>
-            <span className={styles.title}>{c.name}</span>
-            <span className={styles.pv}>{count}</span>
-          </span>
-          {unread > 0 && (
-            <span className={styles.unread} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
-              <Diamond />
-              {unread > 99 ? '99+' : unread}
-            </span>
-          )}
-        </>
+      <span className={styles.col}>
+        <span className={styles.title}>{c.name}</span>
+        <span className={styles.pv}>{count}</span>
+      </span>
+      {unread > 0 && (
+        <span className={styles.unread} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
+          <Diamond />
+          {unread > 99 ? '99+' : unread}
+        </span>
       )}
     </div>
   );
 }
 
-/** Her topics: her contact line, head (fold, search), pinned first, then 已归档 N, and 新话题 at the foot; right click manages a row. */
+/** Her topics: her contact line, the search, the topic open now as 默认, the others under 话题 n, then 已归档 n, and 新话题 at the foot; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { t } = useTranslation('chat');
   const busyNew = t('topics.busyNew');
-  const { conversations, archived, selected, busy, now, folded } = p;
+  const { conversations, archived, selected, busy, now } = p;
   const [q, setQ] = useState('');
   const [openArch, setOpenArch] = useState(false);
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
@@ -186,7 +175,9 @@ export function ConvList(p: ConvListProps) {
   const root = useRef<HTMLElement>(null);
   const needle = q.trim();
   const hit = (c: Conversation) => needle === '' || c.title.includes(needle) || c.preview.includes(needle);
-  const live = conversations.filter(hit);
+  // The topic open now is the one her desktop lines go to: agentd's active topic.
+  const home = conversations.find((c) => c.active && hit(c)) ?? null;
+  const live = conversations.filter((c) => c !== home && hit(c));
   const arch = archived.filter(hit);
   const all = [...conversations, ...archived];
   const unread = useUnread(p.contact?.id ?? null, all, selected);
@@ -194,14 +185,13 @@ export function ConvList(p: ConvListProps) {
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
   if (editing && q !== '' && !hit(editing)) setQ('');
-  const newLabel = busy ? busyNew : t('topics.new');
   const row = (c: Conversation) => (
     <TopicCard
       key={c.id}
       c={c}
       on={c.id === selected}
+      home={c === home}
       now={now}
-      working={busy}
       unread={unread[c.id] ?? 0}
       editing={p.renaming === c.id}
       onOpen={() => {
@@ -238,42 +228,35 @@ export function ConvList(p: ConvListProps) {
     }
   };
   return (
-    <nav ref={root} className={styles.root} aria-label={t('topics.label')} data-fold={folded || undefined}>
-      {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} folded={folded} />}
-      <div className={styles.head}>
-        <IconBtn icon="g-fold" size="sm" label={folded ? t('topics.expand') : t('topics.collapse')} onClick={p.onFold} />
-        {!folded && <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />}
-      </div>
-      {!folded && (
-        <div className={styles.scroll}>
-          {live.length > 0 || arch.length > 0 || needle === '' ? (
-            <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>
-              {live.map(row)}
-              {arch.length > 0 && needle !== '' && arch.map(row)}
-              {arch.length > 0 && needle === '' && (
-                <>
-                  <span className={styles.archRow}>
-                    <Btn variant="text" size="sm" icon="chev" aria-expanded={openArch} onClick={() => setOpenArch(!openArch)}>
-                      {t('topics.archived', { n: arch.length })}
-                    </Btn>
-                  </span>
-                  {openArch && arch.map(row)}
-                </>
-              )}
-            </div>
-          ) : (
-            <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
-          )}
-          {live.length > 0 && <CellsIn root={root} />}
-        </div>
-      )}
-      <div className={styles.foot}>
-        {folded ? (
-          <IconBtn icon="g-plus" size="sm" label={newLabel} disabled={busy} {...(busy ? { disabledReason: busyNew } : {})} onClick={p.onNew} />
+    <nav ref={root} className={styles.root} aria-label={t('topics.label')}>
+      {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} />}
+      <SearchField look="capsule" value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
+      <div className={styles.scroll}>
+        {home || live.length > 0 || arch.length > 0 || needle === '' ? (
+          <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>
+            {home && row(home)}
+            {live.length > 0 && <TopicGroup icon={<Icon name="g-chat" size={14} />} title={t('topics.label')} count={live.length} />}
+            {live.map(row)}
+            {arch.length > 0 && needle !== '' && arch.map(row)}
+            {arch.length > 0 && needle === '' && (
+              <>
+                <span className={styles.archRow}>
+                  <button type="button" aria-label={t('topics.archived', { n: arch.length })} aria-expanded={openArch} onClick={() => setOpenArch(!openArch)}>
+                    {openArch ? '▾' : '▸'} {t('topics.archived', { n: arch.length })}
+                  </button>
+                </span>
+                {openArch && arch.map(row)}
+              </>
+            )}
+          </div>
         ) : (
-          <WhiteCapsule size="lg" icon="g-plus" label={t('topics.new')} disabled={busy} disabledReason={busyNew} onClick={p.onNew} />
+          <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
         )}
+        {(home || live.length > 0) && <CellsIn root={root} />}
       </div>
+      <FieldKey icon="g-plus" disabled={busy} disabledReason={busyNew} onClick={p.onNew}>
+        {t('topics.new')}
+      </FieldKey>
       <ContextMenu label={menuRow ? t('topics.manage', { title: menuRow.title }) : ''} items={menuRow ? p.manageItems(menuRow) : []} at={menuRow ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />
     </nav>
   );

@@ -1,11 +1,10 @@
-/* The page: a blurred wall behind one scrolling list column (max 1180); its actions sit in the shell's bottom bar. Colours are tokens. */
+/* The page: a blurred wall behind one scrolling list column (880 wide, centred) and the foot row under it. Colours are tokens. */
 .page {
-  --cw: 330px;
   container: setp / inline-size;
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -77,11 +76,25 @@
 
 .main {
   container: setm / inline-size;
+  justify-self: center;
+  width: min(100%, var(--set-col));
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  scrollbar-color: var(--ef-text-3) transparent;
-  scrollbar-width: thin;
+  /* The shell's inherited scrollbar-color would switch off the drawn bar below; the gutter keeps the rows 880 when the list fits. */
+  scrollbar-color: auto;
+  scrollbar-gutter: stable;
+}
+
+/* The scroll bar (.scroll) stays drawn: a faint 4 px track, a light thumb. */
+.main::-webkit-scrollbar-track {
+  border-right: var(--ef-lw-hair) solid transparent;
+  border-left: var(--ef-lw-hair) solid transparent;
+  background: color-mix(in srgb, var(--ef-text-1) 14%, transparent) padding-box;
+}
+
+.main::-webkit-scrollbar-thumb {
+  background: var(--ef-text-1);
 }
 
 /* 功能's canvas in place of the list: it fills the page and pans inside itself. */
@@ -92,18 +105,30 @@
   min-height: 0;
 }
 
-/* The page frame: 24 px page margin, 16 above the first section, 32 under the last. */
+/* The list column (.s-body): 880 wide and centred, the 6 px scroll bar 10 past its right edge, 16 above the first row, 32
+   under the last. The 16 at the left matches the 10 and the bar at the right, so the rows stay centred. */
+.page {
+  --set-col: calc(880px + 2 * var(--ef-sp-16));
+}
+
 .inner {
+  padding: var(--ef-sp-16) var(--ef-sp-10) var(--ef-sp-32) var(--ef-sp-16);
+}
+
+/* 功能's list keeps its own wide frame. */
+.page[data-view='features'] {
+  --set-col: 100%;
+}
+
+.page[data-view='features'] .inner {
   max-width: 1180px;
   margin: 0 auto;
   padding: var(--ef-sp-16) var(--ef-space-page) var(--ef-sp-32);
 }
 
-/* A narrow window: a 272 control column, wide enough for 本机命令 among four segments and 搜索并读网页 among three; the descriptions folded into ⓘ. */
+/* A narrow window: a sub row starts on its section title's text, past the title's bar. */
 @container setp (max-width: 1040px) {
-  /* A sub row starts on its section title's text, past the title's bar. */
   .inner {
-    --cw: 272px;
     --sub-indent: var(--ef-sp-16);
   }
 }
@@ -111,14 +136,6 @@
 /* A fold's body spaces its rows itself; their own bottom margin would add to it. */
 .inner [data-stub='Fold'] [data-row] {
   margin-bottom: 0;
-}
-
-/* One control column: a row's lone switch or slider fills it, as wide as the segments and the dropdowns. */
-.page [data-stub='SRow'] > * > :is([data-stub='Switch'], [data-stub='Slider']):only-child,
-.page [data-row] > * > [data-stub='Switch']:only-child {
-  --w: var(--cw);
-  width: var(--cw);
-  max-width: 100%;
 }
 
 /* The one-line descriptions under row titles, a step brighter than the secondary text so 12 px reads at 4.5:1 or better. */

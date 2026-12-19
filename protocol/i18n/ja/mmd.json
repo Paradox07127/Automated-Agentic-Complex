@@ -1,5 +1,4 @@
 {
-  "listSep": "、",
   "page": {
     "tabLibrary": "ダンスライブラリ",
     "tabMocap": "動画モーションキャプチャ",
@@ -50,8 +49,7 @@
     "music": "音楽",
     "noMusic": "音楽なし",
     "lipSync": "リップシンク",
-    "add": "セットリストに追加",
-    "inList": "セットリストの {{n}} 番目"
+    "add": "セットリストに追加"
   },
   "import": {
     "needBody": "ボディモーションを1つ以上選択してください",
@@ -69,22 +67,18 @@
     "unused": "未使用のファイル"
   },
   "inspector": {
-    "offset": "オフセット {{value}} s",
-    "synced": "同期済み",
+    "offset": "オフセット <b>{{value}} s</b>",
     "aria": "現在のダンス",
-    "motion": "モーション",
     "mapped": "表情 <b>{{n}}</b> 種をマッピング済み",
     "danceBlink": "ダンスのまばたきを使用",
     "autoBlink": "自動まばたき",
     "cuts": "カット <b>{{n}}</b> 回",
     "fov": "視野角 {{from}}–{{to}}°",
-    "syncAria": "オペレーター同期",
-    "unmapped": "未マッピングの表情",
-    "unmappedList": "<num>{{n}}</num> 種：{{list}}",
     "opsAria": "ダンス操作",
     "changeAudio": "オーディオを変更",
     "rename": "名前を変更",
-    "readFailed": "ダンスの詳細を読み込めませんでした：{{reason}}"
+    "readFailed": "ダンスの詳細を読み込めませんでした：{{reason}}",
+    "remove": "削除…"
   },
   "setlist": {
     "noLoop": "リピートなし",
@@ -98,7 +92,6 @@
     "speedLabel": "連続再生の速度",
     "speed": "速度",
     "sum": "{{n}} 項目 │ 計 {{total}} s",
-    "playing": "デスクトップで <num>{{n}}</num> 番目を再生中",
     "empty": "リストは空です：ライブラリで同期済みのダンスの右にある ＋ で追加できます",
     "tracks": "セットリストの曲",
     "earlier": "前へ移動",

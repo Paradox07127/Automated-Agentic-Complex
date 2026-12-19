@@ -2,11 +2,11 @@
   /* The scene's sizes: no head strip on the left (the heads are in the shell's top bar), the rail's cells and its inset from
      the right edge (--rail is all it takes from the right), the name column; --panel-w comes from the view's tier below. */
   --strip: 0px;
-  --rail-w: 88px;
-  --rail-inset: 16px;
+  --rail-w: 96px;
+  --rail-inset: 22px;
   --rail: calc(var(--rail-w) + var(--rail-inset));
   --rail-item: clamp(48px, calc((100cqh - 120px) / 6), 60px);
-  --gap: 12px;
+  --gap: 22px;
   --info-w: min(292px, calc(28cqw - var(--strip) - 27px));
   --panel-w: 0px;
   /* What the panel takes from the stage's width; 0 where it is a drawer over the stage. */
@@ -19,17 +19,12 @@
   color: #262626;
 }
 
-/* The detail panel: about 46 % of the content. */
+/* The detail panel: 580 of the board's 1280 wide screen. */
 .op[data-panel='wide'] {
-  --panel-w: clamp(440px, 46cqw, 900px);
+  --panel-w: clamp(440px, 45.3125cqw, 900px);
 }
 
-/* 设定's panel: about 36 % of the content. */
-.op[data-panel='narrow'] {
-  --panel-w: clamp(380px, 36cqw, 700px);
-}
-
-/* Up to 1040 px the panel would leave the stage under about 480 px (Stage.module.css: 1040 − 52 rail − 12 gap − 46 % panel
+/* Up to 1040 px the panel would leave the stage under about 480 px (Stage.module.css: 1040 − 52 rail − 12 gap − 45 % panel
    − 20 edges ≈ 478), so the stage takes the whole width and the panel lies over it as a drawer (Panel.module.css). */
 @container op (max-width: 1040px) {
   .op > * {
@@ -56,6 +51,7 @@
     --rail-w: 64px;
     --rail-inset: 8px;
     --rail: 72px;
+    --gap: 12px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
   }
 }
@@ -65,6 +61,7 @@
     --rail-w: 64px;
     --rail-inset: 8px;
     --rail: 72px;
+    --gap: 12px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
   }
 }

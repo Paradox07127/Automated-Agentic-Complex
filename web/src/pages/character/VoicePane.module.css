@@ -1,4 +1,4 @@
-/* 角色页「声线」: the tab's body over the foot bar; 语音记录 is the ask line, the line list and its readout, 声线 the settings rows. */
+/* 角色页「语音」: the tab's body over the foot bar; 语音记录 is the ask line, the line list and its readout, 声线 the settings rows. */
 .pane {
   display: flex;
   flex: 1;
@@ -14,6 +14,11 @@
   flex-direction: column;
   gap: var(--ef-sp-12);
   min-height: 0;
+}
+
+/* The ask line sits 6 px over the first group head (.try). */
+.log {
+  gap: var(--ef-sp-6);
 }
 
 .ask {
@@ -32,7 +37,6 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--ef-sp-12);
   min-height: 0;
   overflow-y: auto;
 }
@@ -40,12 +44,12 @@
 .grp {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-4);
 }
 
-/* One line: the dark row, its progress under it while it plays. */
+/* One line: the dark row, 5 px above the next row or group head, its progress under it while it plays. */
 .line {
   position: relative;
+  margin-bottom: var(--ef-sp-5);
 }
 
 .prog {
@@ -64,41 +68,6 @@
   width: 12px;
   height: 12px;
   background: currentColor;
-}
-
-/* Situation, the line in grey (wraps, never cut), then 已缓存 at the end. */
-.cells {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(64px, 7em) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  min-width: 0;
-}
-
-/* Chinese situations fit one line; longer English and Japanese ones wrap inside their column. */
-.lb {
-  min-width: 0;
-  font-weight: var(--ef-fw-semibold);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.tx {
-  min-width: 0;
-  font-size: var(--ef-fs-caption);
-  font-weight: var(--ef-fw-regular);
-  line-height: 1.35;
-  color: color-mix(in srgb, var(--dr-ink) 72%, transparent);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.ca {
-  font-size: var(--ef-fs-caption);
-  font-weight: var(--ef-fw-regular);
-  color: color-mix(in srgb, var(--dr-ink) 56%, transparent);
-  white-space: nowrap;
 }
 
 /* 试听使用 and the last synthesis' timing under the list. */

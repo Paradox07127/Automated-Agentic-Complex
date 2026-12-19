@@ -1,7 +1,7 @@
 {
   "general": {
     "uiLang": {
-      "desc": "The language of the main window, desktop bubbles and menus",
+      "desc": "The language of menus and buttons; a change applies at once.",
       "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat and the Operator is not speaking with a voice, replies also start in this language."
     }
   },
@@ -349,10 +349,16 @@
     "agentdDown": "The background service isn’t running",
     "restartNow": "Restart Background Now",
     "applying": "Applying",
-    "resetPage": "Reset This Page ({{n}})",
+    "resetPage": "Restore This Page’s Defaults",
     "saving": "Saving changes",
     "regionDrafts": "Changes not applied",
-    "regionPage": "This page’s settings"
+    "regionPage": "This page’s settings",
+    "back": "Back",
+    "resetNone": "This page already uses the defaults",
+    "resetTitle": "Restore this page’s defaults?",
+    "resetCount_one": "{{count}} setting goes back to its default",
+    "resetCount_other": "{{count}} settings go back to their defaults",
+    "resetDone": "This page’s defaults are restored"
   },
   "bandRow": {
     "missingPerm": "{{perm}} is off; go to System Permissions",
@@ -1056,13 +1062,13 @@
       "canvas": "Canvas",
       "list": "List"
     },
-    "count": "{{on}}/{{total}} on",
+    "count": "<n>{{on}}</n>/{{total}} on",
     "sections": {
       "chat": "Chat & Voice",
       "tasks": "Tasks & Actions",
       "create": "Creation & Play",
       "external": "External Access",
-      "screen": "Screen & Reports",
+      "screen": "Screen Awareness",
       "custom": "Custom Plug-ins"
     },
     "state": {
@@ -1077,23 +1083,22 @@
       "join": "Any one on is enough"
     },
     "plugin": "Plug-in",
-    "customEmpty": "No plug-ins of your own yet",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
-      "voice": "Speaks replies; hold or click to talk",
-      "screen_awareness": "Tracks active window for chats & reports",
-      "screen_reading": "Reads screen on shortcut or hover key",
-      "daily_brief": "Writes daily and weekly summaries",
-      "coding_sessions": "Tracks coding agents & desktop approvals",
-      "personal_agent": "Runs longer jobs & schedules in background",
-      "harness_bridge": "Uses an installed local agent as engine",
-      "computer_use": "Clicks and types in windows you allow",
-      "external_access": "Lets local MCP/CLI agents talk to Operator",
-      "motion_generation": "Creates a new motion from one sentence",
-      "motion_capture": "Applies a video's motion to the Operator",
-      "card_game": "Right-click Play › Cards for twenty-one",
-      "dance": "Drop MMD files or play from Dance",
-      "screen_live": "Share screen live to explain or act"
+      "voice": "The Operator speaks, and you can speak to the Operator",
+      "screen_awareness": "Knows which window you use and for what",
+      "screen_reading": "Reads the screen once on a key press",
+      "daily_brief": "Notes what the Operator did and what happened each day",
+      "coding_sessions": "Follows the tasks of your coding agents",
+      "personal_agent": "Runs longer jobs in the background, on schedule too",
+      "harness_bridge": "Uses an agent installed here as the Operator's engine",
+      "computer_use": "Clicks and types for you in windows you allow",
+      "external_access": "Lets other agents here talk to the Operator",
+      "motion_generation": "Makes the Operator a new motion from one sentence",
+      "motion_capture": "Puts a video's motion on the Operator",
+      "card_game": "A round of blackjack with the Operator",
+      "dance": "Import MMD dances for the Operator",
+      "screen_live": "Ask the Operator to explain, guide or act"
     },
     "needs": "Needs",
     "drives": "Enables",
@@ -1124,7 +1129,7 @@
       },
       "voice": {
         "mic": "Mic button beside the input",
-        "pane": "Voice Style pane (preview & tune)",
+        "pane": "Voice pane (preview & tune)",
         "quick": "Mic button (voice input)",
         "dock": "Voice Input button (hold or tap to talk)",
         "stop": "The Stop Speech key",
@@ -1164,8 +1169,8 @@
         "palette": "Recheck engine"
       },
       "computer_use": {
-        "banner": "Top Computer Control banner while acting (take over anytime)",
-        "none": "No dedicated button; ask directly in Chat, Tasks, or Live Collaboration"
+        "banner": "The Computer Control banner shows while the Operator acts",
+        "none": "No key of its own: ask the Operator in chat or in a task"
       },
       "external_access": {
         "count": "Counted in pending items and reminders",
@@ -1209,6 +1214,34 @@
       "keys": "{{name}} shortcuts",
       "records": "{{name}} records",
       "go": "Set in Features"
+    },
+    "tagState": {
+      "lit": "On",
+      "off": "Off",
+      "lock": "Needs prereq."
+    },
+    "hint": "Drag a node to move it · drag empty space to pan · scroll to zoom",
+    "permMissing": "{{perm}} · not granted",
+    "listCount": "{{on}} on, {{off}} off",
+    "needOn": "Needs: {{name}}",
+    "listOr": " or ",
+    "listDesc": {
+      "light_ai": "The Operator talks with you, remembers what you say and speaks up when it fits.",
+      "voice": "The Operator speaks replies aloud; hold a hot key to talk to the Operator.",
+      "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the daily brief.",
+      "screen_reading": "Press a hot key and the Operator reads the screen, the selected text or the clipboard once.",
+      "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
+      "daily_brief": "Each day the Operator writes a daily and weekly report from what it saw the day before.",
+      "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",
+      "computer_use": "The Operator clicks and types for you in windows you allow."
     }
+  },
+  "load": {
+    "gpu": "GPU Load",
+    "memory": "Memory Use",
+    "high": "High",
+    "ok": "Normal",
+    "reading": "Reading",
+    "unavailable": "Unavailable"
   }
 }

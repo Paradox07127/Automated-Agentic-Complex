@@ -37,7 +37,7 @@ const ids = (l: GraphLayout, keep: (n: GraphNode) => boolean = () => true) => Ob
 const frames = (l: GraphLayout) => Object.fromEntries(l.frames.map((f) => [f.id, f.chain]));
 
 const text = (g: MotionGraph) => ({ g, ix: indexGraph(g), labelOf: (k: string) => k, nameOf: (c: string) => clipName(g, c), groupTitle: (x: string) => x, chainOn: () => true });
-const one = (ref: GraphNode['ref']) => canvasOf({ nodes: [{ id: 'n', x: 0, y: 0, w: 10, h: 10, ports: { in: [], out: [] }, ref }], wires: [], frames: [] }, text(G0)).nodes[0]!;
+const one = (ref: GraphNode['ref']) => canvasOf({ nodes: [{ id: 'n', x: 0, y: 0, w: 10, h: 10, ports: { in: [], out: [] }, ref }], wires: [], frames: [] }, text(G0), null).nodes[0]!;
 
 afterEach(async () => {
   cleanup();
@@ -80,9 +80,10 @@ describe('画布节点', () => {
       const n = one({ kind: 'gap', chain: PONDER, junction: { from: IDLE, to: STAND_UP, gap: null, blend: null, flags: [], where: 'entry' }, index });
       return render(n.children as ReactElement).container.textContent;
     };
-    expect(at(0)).not.toContain('拖入过渡片段');
+    expect(at(0)).not.toContain('拖一段');
     cleanup();
-    expect(at(1)).toContain('拖入过渡片段');
+    // Standing into a clip that starts seated: it asks for a sit-down.
+    expect(at(1)).toContain('拖一段坐下过来');
   });
 
   it('says a chain does not return without a “back to” before it', () => {
@@ -112,7 +113,7 @@ describe('名称（英文）', () => {
   it('reads a segment’s label with the display language’s commas', async () => {
     await i18n.changeLanguage('en');
     const l = layoutView(G0, IX0, POOLS, 'click', [], packEntries);
-    const seg = canvasOf(l, text(G0)).nodes.find((n) => n.label?.startsWith(PAT));
+    const seg = canvasOf(l, text(G0), null).nodes.find((n) => n.label?.startsWith(PAT));
     expect(seg?.label).toBe('pat_a, Once, 2.2 s');
   });
 });

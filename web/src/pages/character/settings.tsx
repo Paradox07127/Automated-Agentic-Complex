@@ -90,8 +90,16 @@ export function gameControl(
   }
   const options = row.options ?? [];
   if (options.length <= 3)
-    return <GameSeg variant="setting" label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
+    return <GameSeg label={row.label} value={String(value)} options={options} width={segFits(options) ? undefined : 'auto'} disabled={disabled} onChange={onChange} />;
   return <Select label={row.label} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
+}
+
+/** Whether every label fits its share of the segment's default width (120 for two, 220 for three; 10 px padding each side,
+ *  13 px type): a CJK character is 13 px wide, any other about 7.5 px. Those that do not take the width of the longest label. */
+function segFits(options: ReadonlyArray<{ label: string }>): boolean {
+  const room = (options.length > 2 ? 220 : 120) / options.length - 20;
+  const wide = (label: string) => [...label].reduce((w, c) => w + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(c) ? 13 : 7.5), 0);
+  return options.every((o) => wide(o.label) <= room);
 }
 
 /** The text of a value: an option's label, 开 / 关, or a slider reading with its unit. */

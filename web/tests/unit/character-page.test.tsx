@@ -80,7 +80,12 @@ describe('character · 角色与动作', () => {
     cleanup();
     await mount('&demo=ok&pane=manage');
     const list = await screen.findByRole('region', { name: '角色管理' });
-    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['祀JSSPSI1.2.105外观 4 套在桌面导出卸载…411 MB', '佩丽卡PELICA1.0.3外观 1 套导出卸载…276 MB', '陈千语CHEN1.1.0外观 2 套导出卸载…146 MB']);
+    // A row: head, name, (the in-use mark's word, hidden), version over its install day, what it holds, tags, size, then 导出 and 卸载….
+    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+      '祀JSSPSI进行中1.2.10510.02 装上外观 4 套 · 导入动作 2 个在桌面411 MB导出卸载…',
+      '佩丽卡PELICA1.0.309.18 装上外观 1 套276 MB导出卸载…',
+      '陈千语CHEN1.1.011.30 装上外观 2 套 · 导入动作 1 个146 MB导出卸载…',
+    ]);
     expect(within(list).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
     expect(within(list).getByTitle('祀 │ 当前').tagName).toBe('BUTTON');
     expect(within(list).getAllByRole('img', { name: '当前' })).toHaveLength(1);
@@ -94,16 +99,15 @@ describe('character · 角色与动作', () => {
     expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
     expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '祀' }).getAttribute('aria-current')).toBe('true');
     // A row: its name, where it comes from, its section and length; when it plays is 开关's.
-    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toBe('点头附和自带对话1.6s');
+    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toBe('点头附和自带对话1.6 s');
     expect(grid.textContent).not.toContain('批准之后');
     expect(stage().textContent).not.toContain('批准之后');
-    expect(['说话', '反应', '待机', '移动与姿态', '互动'].every((s) => grid.textContent?.includes(s))).toBe(true);
-    const walk = grid.querySelector<HTMLElement>('[data-motion="walk"]')!;
-    expect(walk.querySelector('[data-mark="auto"]')).not.toBeNull();
-    expect(walk.title).toBe('由行为触发 │ 不支持单独预览');
-    expect(grid.textContent).not.toContain('不支持单独预览');
-    expect(grid.querySelector('[data-motion="idle"]')?.textContent).toContain('—');
-    expect(grid.querySelector('[data-motion="whisper"]')?.textContent).toContain('新');
+    expect(['说话', '反应', '待机', '互动'].every((s) => grid.textContent?.includes(s))).toBe(true);
+    // 动作库 lists what can be tried: a motion her behaviour alone plays (走动) is only in 开关.
+    expect(grid.querySelector('[data-motion="walk"]')).toBeNull();
+    // One that plays on until stopped says so; a new one carries no mark.
+    expect(grid.querySelector('[data-motion="idle"]')?.textContent).toContain('持续');
+    expect(grid.querySelector('[data-motion="whisper"]')?.textContent).toBe('小声说自带对话2.6 s');
     expect(screen.getByText(/已修改/).textContent).toContain('2');
   });
 
@@ -115,8 +119,11 @@ describe('character · 角色与动作', () => {
     // The slot under the stage says why 桌面预览 is off.
     await waitFor(() => expect(within(stage()).getByRole('status').textContent).toContain('缺少 think_02 │ 不支持预览'));
     expect(screen.getByRole('button', { name: /桌面预览/ }).getAttribute('aria-disabled')).toBe('true');
-    await act(async () => void fireEvent.click(grid.querySelector('[data-motion="walk"] button')!));
-    expect(within(stage()).getByRole('status').textContent).toContain('由行为触发 │ 不支持单独预览');
+    // A link to a motion her behaviour alone plays: not listed either, and the slot says why.
+    cleanup();
+    await mount('&pane=motion&row=walk');
+    expect((await screen.findByRole('grid', { name: '全部动作' })).querySelector('[data-motion="walk"]')).toBeNull();
+    await waitFor(() => expect(within(stage()).getByRole('status').textContent).toContain('由行为触发 │ 不支持单独预览'));
   });
 
   it('lands on the motion a link names in `row`, selected and scrolled to', async () => {
@@ -148,8 +155,8 @@ describe('character · 角色与动作', () => {
   it('searches names across sections', async () => {
     await mount('&pane=motion');
     const grid = await screen.findByRole('grid', { name: '全部动作' });
-    fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '窗' } });
-    expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['sit']);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '手' } });
+    expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['watch', 'wave']);
     fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: 'zzz' } });
     expect(grid.querySelectorAll('[data-motion]')).toHaveLength(0);
     expect(grid.textContent).toContain('无匹配动作');
@@ -164,13 +171,56 @@ describe('character · 角色与动作', () => {
 describe('角色 page layout', () => {
   it('puts the name block with what she is doing on 总览 only, apart from the selected motion on 动作', async () => {
     await mount();
-    await waitFor(() => expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('当前状态坐姿待机'));
+    await waitFor(() => expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('在桌面上坐着待机'));
     expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('祀');
     cleanup();
     await mount('&pane=motion');
     await waitFor(() => expect(document.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
     expect(stage().querySelector('[data-nameplate]')).toBeNull();
     expect(stage().textContent).not.toContain('坐着');
+  });
+
+  it('reads 这个角色包 in two columns and 人事档案 as 性别, 生日, 种族, 所属 on 总览', async () => {
+    await mount('&demo=ok');
+    await waitFor(() => expect(stage()?.querySelector('[data-nameplate]')).not.toBeNull());
+    const plate = stage().querySelector<HTMLElement>('[data-nameplate]')!;
+    await waitFor(() => expect(within(plate).getByRole('region', { name: '人事档案' }).textContent).toBe('人事档案性别女生日9月15日种族未公开所属宏山科学院'));
+    expect(within(plate).getByRole('region', { name: '角色包信息' }).textContent).toBe('角色包信息···外观日常声线中文 · si版本1.2.105占用411 MB');
+  });
+
+  it('opens 这个角色包’s ··· on 总览: 导出 exports her package, 卸载… asks first, 角色管理 opens the list', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const exported = vi.spyOn(bridge.character, 'exportPackage');
+    const removed = vi.spyOn(bridge.character, 'removePackage');
+    const router = await mount();
+    setNavRouter(router);
+    const more = await screen.findByRole('button', { name: '角色包操作' });
+    await act(async () => void fireEvent.click(more));
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '导出' })));
+    expect(exported).toHaveBeenCalledWith('si');
+    await act(async () => void fireEvent.click(more));
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '卸载…' })));
+    const ask = await screen.findByRole('alertdialog', { name: '卸载 祀？' });
+    expect(removed).not.toHaveBeenCalledWith('si', expect.anything());
+    await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '取消' })));
+    await act(async () => void fireEvent.click(more));
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '角色管理' })));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'manage' }));
+  });
+
+  it('shows how to move the camera beside the corner keys, and the 视角方块 only in 开发者模式', async () => {
+    try {
+      setDevMode(false);
+      await mount();
+      await screen.findByRole('button', { name: '全部角色' });
+      expect(document.querySelector('[data-char-keys]')?.textContent).toContain('拖动转镜头 · 右键平移 · 滚轮缩放');
+      expect(screen.queryByRole('group', { name: '视角方块' })).toBeNull();
+      await act(async () => setDevMode(true));
+      expect(await screen.findByRole('group', { name: '视角方块' })).toBeTruthy();
+    } finally {
+      localStorage.removeItem('ef.devMode');
+    }
   });
 
 
@@ -887,12 +937,12 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
   });
 
   describe('外观 · 导入进度', () => {
-    it('says 准备中, not Stage 0, before the first progress line', () => {
+    it('says 准备中 and 0 %, not Stage 0, on the import cell before the first progress line', () => {
       const importing: ImportState = { running: true, kind: 'outfit', title: 'FieldWear', stage: null, fraction: 0 };
       const outfit: OutfitImport = { state: 'busy', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
       render(
         <LookPane
-          tab="import"
+          tab="look"
           character="si"
           appearances={[]}
           lookId="default"
@@ -909,9 +959,11 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           toast={noop}
         />,
       );
-      const card = document.querySelector('[data-import-progress]') as HTMLElement;
-      expect(card.textContent).not.toContain('Stage 0');
-      expect(card.textContent).toContain('准备中');
+      const cell = document.querySelector('[data-stub="FitAdd"]') as HTMLElement;
+      expect(cell.getAttribute('aria-busy')).toBe('true');
+      expect(cell.textContent).not.toContain('Stage 0');
+      expect(cell.textContent).toContain('准备中');
+      expect(cell.textContent).toContain('0%');
     });
   });
 
@@ -987,11 +1039,10 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
         />,
       );
       // The cell of an appearance with import notes carries the pending mark.
-      expect(document.querySelector('[data-look="mod_1"] [data-pend]')).not.toBeNull();
-      expect(document.querySelector('[data-look="default"] [data-pend]')).toBeNull();
-      // Wardrobe cards: a thumbnail, the source bar (own or imported) and the tick on the one she wears.
-      const card = (id: string) => document.querySelector<HTMLElement>(`[data-look="${id}"] [data-stub="IndexCell"]`)!;
-      expect(card('default').hasAttribute('data-thumb')).toBe(true);
+      expect(document.querySelector('[data-look="mod_1"] [role="img"][aria-label="有待处理"]')).not.toBeNull();
+      expect(document.querySelector('[data-look="default"] [role="img"][aria-label="有待处理"]')).toBeNull();
+      // Wardrobe cells: the source bar (own or imported) and the tick on the one she wears.
+      const card = (id: string) => document.querySelector<HTMLElement>(`[data-look="${id}"] [data-stub="FitCell"]`)!;
       expect(card('default').getAttribute('data-source')).toBe('own');
       expect(card('mod_1').getAttribute('data-source')).toBe('imported');
       expect(card('mod_1').querySelector('[data-tick]')).not.toBeNull();

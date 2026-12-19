@@ -9,7 +9,6 @@
     "nextDay": "后一日",
     "backLimit_other": "最多可回溯 {{count}} 天",
     "latestDay": "已是最新日期",
-    "today": "今日",
     "refreshFailed": "刷新失败",
     "lostUnauthorized": "后台服务拒绝访问",
     "lostNoResponse": "后台服务未响应",
@@ -455,7 +454,7 @@
       "open": "{{name}} {{value}}，{{to}}",
       "onDesk": "桌面陪伴时长",
       "none": "无记录",
-      "atComputer": "前台使用 {{time}}",
+      "atComputer": "前台使用",
       "scrOff": "屏幕感知已关闭，未记录使用时长",
       "said": "角色发言",
       "saidNote": "主动 {{self}} │ 回复 {{reply}}",
@@ -474,7 +473,9 @@
       "noAvg": "尚无历史对比数据",
       "activeAvg": "日均使用时长",
       "peak": "峰值 {{date}} │ {{value}}",
-      "daily": "日均 {{value}}"
+      "daily": "日均 {{value}}",
+      "errLast": "{{title}}出错",
+      "memPending_other": "{{count}} 条等你确认"
     },
     "side": {
       "label": "右栏内容",
@@ -521,13 +522,14 @@
       "avg": "虚线：前 7 日同时段均值",
       "off": "屏幕感知关着，未记录前台使用时段。",
       "hour": "时",
-      "minutes": "分钟"
+      "minutes": "分钟",
+      "lane": "这一天的事在每小时柱下的标记"
     },
     "quiet": {
       "band": "观察状态：暂停观察和会议免打扰的时段",
       "sum": {
-        "pause": "暂停观察 {{count}} 次 │ {{time}}",
-        "meeting": "会议免打扰 {{count}} 次 │ {{time}}"
+        "pause": "暂停观察 {{count}} 次 · {{time}}",
+        "meeting": "会议免打扰 {{count}} 次 · {{time}}"
       }
     },
     "masked": {
@@ -559,25 +561,6 @@
       "5": "五",
       "6": "六"
     },
-    "cat": {
-      "coding": "编程",
-      "terminal": "终端",
-      "assistant": "AI 助手",
-      "files": "文件",
-      "reading": "阅读",
-      "writing": "写作",
-      "spreadsheet": "表格与幻灯片",
-      "canvas": "设计与剪辑",
-      "remote_desktop": "远程桌面",
-      "chat": "聊天",
-      "meeting": "会议",
-      "media": "音乐",
-      "video": "视频",
-      "game": "游戏",
-      "browsing": "浏览网页",
-      "system": "系统工具",
-      "other": "其他"
-    },
     "cal": {
       "title": "对话日历 │ {{from}} – {{to}}",
       "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回复 {{reply}}",
@@ -588,6 +571,36 @@
       "more": "多",
       "day": "日期",
       "count": "对话次数"
+    },
+    "group": {
+      "work": "工作",
+      "comm": "沟通",
+      "fun": "娱乐",
+      "other": "其他"
+    },
+    "stateShort": {
+      "sit": "坐",
+      "sit_window": "坐窗口",
+      "stand": "站",
+      "walk": "走"
+    },
+    "dur": {
+      "h": "{{h}} 小时",
+      "hm": "{{h}} 小时 {{m}} 分",
+      "m": "{{m}} 分钟"
+    },
+    "why": {
+      "remind": "提醒",
+      "greet": "问候",
+      "chat": "闲聊",
+      "care": "关心",
+      "result": "报告结果"
+    },
+    "touch": {
+      "drag": "拖",
+      "wheel": "快捷轮盘",
+      "pat": "摸头",
+      "pinch": "捏脸"
     }
   },
   "events": {
@@ -602,21 +615,21 @@
       },
       "ask": {
         "approval": "待批准",
-        "question": "角色提问",
-        "review": "待复核"
+        "question": "角色问你",
+        "review": "完成任务"
       },
       "rem": "提醒",
       "talk": "对话",
       "her": "角色",
-      "you": "用户"
+      "you": "用户",
+      "mem": "新记住",
+      "away": "离开"
     },
     "note": {
-      "roleTask": "角色任务",
-      "agentTask": "智能体任务",
       "wait": {
-        "approve": "待批准",
-        "answer": "待回答",
-        "review": "待复核"
+        "approve": "等你批准",
+        "answer": "等你回答",
+        "review": "等你复核"
       },
       "reminded": "已提醒",
       "ahead": "未到时间",
@@ -626,11 +639,21 @@
         "reply": "回复消息",
         "miss": "主动发言 │ 未回复"
       },
-      "until": "至 {{time}}"
+      "until": "至 {{time}}",
+      "delivered": "交付 {{count}} 份{{kind}}",
+      "fileKind": {
+        "sheet": "表格",
+        "doc": "文档",
+        "image": "图片",
+        "file": "文件"
+      },
+      "confirm": "等你确认"
     },
     "quiet": {
       "pause": "暂停观察 {{time}}",
       "meeting": "会议免打扰 {{time}}"
-    }
+    },
+    "seat": "坐到窗口顶上",
+    "away": "离开电脑 {{time}}"
   }
 }

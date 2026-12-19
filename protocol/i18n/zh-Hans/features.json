@@ -50,7 +50,7 @@
     "dangerRule": {
       "sudo": "以管理员身份运行",
       "pipe_to_shell": "将下载的内容直接交由终端执行",
-      "rm_recursive": "强制递归删除",
+      "rm_recursive": "会递归删除文件夹",
       "recursive_permissions": "递归修改权限或所有者",
       "disk": "直接写入或抹除磁盘",
       "find_delete": "批量查找并删除文件",
@@ -356,7 +356,7 @@
       "line": "发言"
     },
     "doing": {
-      "sit": "坐姿待机",
+      "sit": "坐着待机",
       "observe": "观察屏幕",
       "idle": "待机",
       "short_walk": "短距离移动",

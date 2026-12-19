@@ -1,57 +1,28 @@
-/* generalabilitypanel_pc at half size. Dark in both themes: the game's wheel is a black disc and must read over any
-   desktop. */
+/* The desktop ring. Dark in both themes: it must read over any desktop. */
 .wheel {
-  /* Slot text sits outside the disc, over any desktop: a dark halo cast down and right keeps it legible on white. */
-  --gw-ink-shadow: 1px 1px 0 rgb(0 0 0 / 90%), 1px 1px 2px rgb(0 0 0 / 85%), 1px 1px 5px rgb(0 0 0 / 60%);
-
   position: relative;
   width: 520px;
   height: 520px;
-  /* The disc is dark in both themes, so its words stay light. */
-  color: var(--ef-g-btn-face);
+  /* The ring is dark in both themes, so its words stay light. */
+  color: var(--ef-kit-wr-ink);
   outline: none;
   pointer-events: none;
 }
 
-/* Opening: quickmenuIn (GameWheel's WheelIn) turns it in, lights the disc and its line, and lifts the centre. */
+/* Opening: quickmenuIn (GameWheel's WheelIn) turns it in and lifts the centre. */
 .content {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 .svg {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   overflow: visible;
-}
-
-.disc {
-  fill: var(--ef-g-wheel-bg);
-  stroke: rgb(255 255 255 / 6%);
-}
-
-/* The pointed slot's key: dark frosted face, the game's white wedge light faint over it, a clear rim, a small shadow
-   down right. */
-.key {
-  fill: color-mix(in srgb, var(--ef-g-wheel-bg) 88%, transparent);
-  filter: drop-shadow(2px 3px 2px rgb(0 0 0 / 40%));
-}
-
-.keySheen {
-  opacity: 0.3;
-}
-
-.keyRim {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ef-g-btn-face) 70%, transparent);
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-}
-
-.lit {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 3;
 }
 
 .arrow {
@@ -70,19 +41,7 @@
   stroke-width: 1;
 }
 
-.frame {
-  fill: none;
-  stroke: rgb(255 255 255 / 40%);
-  stroke-linecap: round;
-  stroke-width: 2.4;
-  transition: stroke var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.frame[data-on] {
-  stroke: rgb(255 255 255 / 90%);
-}
-
-/* The pointed slot's light, arc and arrow fade in at the game's button hover. */
+/* The arrow at the pointed slot fades in at the game's button hover. */
 .selIn {
   animation: gw-sel var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
 }
@@ -93,14 +52,27 @@
   }
 }
 
-.frameGlow {
-  fill: none;
-  stroke: rgb(255 255 255 / 12%);
-  stroke-width: 5;
+/* With the game's sprites the arrow is icon_quickmenu_arrow, 16 x 14, its centre 122 px out towards the pointed slot. */
+.arrowKit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: none;
+  width: 16px;
+  height: 14px;
+  margin: calc(-1 * var(--ef-sp-7)) 0 0 calc(-1 * var(--ef-sp-8));
+  background: var(--ef-accent);
+  -webkit-mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
+  transform: rotate(var(--a)) translateY(-122px);
 }
 
-.tick {
-  fill: rgb(255 255 255 / 22%);
+:global(html[data-kit]) .arrowKit {
+  display: block;
+}
+
+:global(html[data-kit]) .arrow {
+  display: none;
 }
 
 .cancel {
@@ -123,7 +95,10 @@
    way and fades: the disc, its lines and the centre stay. */
 .slots {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 .slots[data-turn='in'] {
@@ -148,7 +123,7 @@
   }
 }
 
-/* With the game's sprites, its two quick-menu rings take the outer line's and the slot frames' places. */
+/* With the game's sprites, its two quick-menu rings take the line ring's place: 216 and 184 across. */
 .ringOut,
 .ringIn {
   position: absolute;
@@ -159,13 +134,19 @@
 }
 
 .ringOut {
-  inset: calc(50% - 103px);
+  top: calc(50% - 108px);
+  right: calc(50% - 108px);
+  bottom: calc(50% - 108px);
+  left: calc(50% - 108px);
   background-image: url('/game-ui/kit/deco_quickmenu_cycle04.png');
   opacity: 0.95;
 }
 
 .ringIn {
-  inset: calc(50% - 92px);
+  top: calc(50% - 92px);
+  right: calc(50% - 92px);
+  bottom: calc(50% - 92px);
+  left: calc(50% - 92px);
   background-image: url('/game-ui/kit/deco_quickmenu_cycle01.png');
   opacity: 0.6;
 }
@@ -174,17 +155,22 @@
   display: block;
 }
 
-:global(html[data-kit]) :is(.line, .lineThin, .frame, .frameGlow) {
+:global(html[data-kit]) :is(.line, .lineThin) {
   display: none;
 }
 
-/* A slot: the icon on the outer ring with a hard shadow down and right, its name under it, its number small. The first
-   level's slots spring out of the centre one after another as the wheel opens. */
+/* A slot, 96 x 72 round its point on the slots' circle: the icon, its name under it, its number small at the top right.
+   The first level's slots spring out of the centre one after another as the wheel opens. */
 .slot {
   position: absolute;
-  width: 64px;
-  margin-left: calc(-1 * var(--ef-sp-32));
-  text-align: center;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--ef-sp-5);
+  width: 96px;
+  height: 72px;
+  margin: calc(-1 * var(--ef-sp-34)) 0 0 calc(-1 * var(--ef-sp-48));
+  color: var(--ef-kit-wr-ink);
   transition: scale var(--ef-dur-g-btn-hover) cubic-bezier(0.2, 0.9, 0.3, 1.3);
 }
 
@@ -206,25 +192,19 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  margin: 0 auto;
-  filter: drop-shadow(2px 5px 0 rgb(0 0 0 / 50%));
+  filter: drop-shadow(0 2px 3px var(--ef-kit-wr-icon-shade));
 }
 
-/* Wider than the slot by 12 px each side, still centred under the icon; a switch that is on keeps a yellow line under it. */
+/* A switch that is on keeps a yellow line under its name. */
 .name {
   position: relative;
-  display: inline-block;
-  max-width: 88px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 3px;
-  margin-inline: calc(-1 * var(--ef-sp-12));
-  padding-bottom: 3px;
-  color: var(--ef-g-btn-face);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-sans);
+  padding-bottom: var(--ef-sp-4);
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / var(--ef-lh-caption) var(--ef-font-sans);
   white-space: nowrap;
-  text-shadow: var(--gw-ink-shadow);
-  transition: color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+  text-shadow: 0 1px 3px var(--ef-kit-wr-shade);
 }
 
 .name::after {
@@ -240,25 +220,24 @@
 
 .no {
   position: absolute;
-  top: -6px;
-  right: 6px;
-  color: var(--ef-g-tick);
-  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 1 var(--ef-font-num);
-  text-shadow: var(--gw-ink-shadow);
+  top: 0;
+  right: 12px;
+  color: var(--ef-kit-wr-num);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
 }
 
-/* The count sits on the icon's other shoulder from the slot number. */
+/* The count sits on the icon's left shoulder, opposite the slot number. */
 .badge {
   position: absolute;
-  top: -2px;
-  left: 8px;
+  top: 0;
+  left: calc(50% - 26px);
   min-width: 16px;
   height: 16px;
   padding: 0 var(--ef-sp-4);
-  border-radius: 8px;
+  border-radius: var(--ef-r-card);
   background: var(--ef-g-reddot);
   color: var(--ef-on-accent);
-  font: 700 11px / 16px var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 16px var(--ef-font-num);
 }
 
 /* The pointed slot grows, a yellow line grows under its name from the middle and its number turns yellow. */
@@ -275,60 +254,61 @@
   color: var(--ef-accent);
 }
 
-.slot[data-off] .icon {
-  color: var(--ef-danger-vivid);
+.slot[data-off] {
+  color: var(--ef-danger-kit-wr);
 }
 
-.slot[data-off] .name {
-  color: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-g-btn-face));
-}
-
-/* The centre: number or English, the name, a rule, one line of what it does. */
+/* The centre: a 170 px black disc with the English or number, the name, a rule and one line of what it does. */
 .center {
   position: absolute;
   top: 50%;
   left: 50%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--ef-sp-3);
   width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: var(--ef-kit-wr-mid);
   text-align: center;
   transform: translate(-50%, -50%);
 }
 
 .en {
-  margin-bottom: var(--ef-sp-2);
-  color: rgb(255 255 255 / 45%);
-  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 12px var(--ef-font-num);
-  letter-spacing: 0.24em;
+  color: var(--ef-kit-wr-en);
+  font: var(--ef-fw-semibold) var(--ef-fs-9h) / 1 var(--ef-font-num);
+  letter-spacing: 0.22em;
 }
 
 .title {
-  font: var(--ef-fw-semibold) 20px / 28px var(--ef-font-sans);
-  letter-spacing: 0.04em;
-  text-shadow: 2px 2px 0 rgb(0 0 0 / 40%);
-  white-space: nowrap;
+  max-width: 150px;
   overflow: hidden;
+  font: var(--ef-fw-semibold) var(--ef-fs-23) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .rule {
-  width: 150px;
-  height: 1.5px;
-  margin: var(--ef-sp-6) auto;
-  background: rgb(238 238 238 / 20%);
+  width: 120px;
+  height: 1px;
+  margin-block: var(--ef-sp-3);
+  background: var(--ef-kit-wr-rule);
 }
 
 .desc {
-  min-height: 18px;
-  color: rgb(255 255 255 / 72%);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
+  max-width: 150px;
+  color: var(--ef-kit-wr-desc);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
 }
 
 .desc[data-bad] {
-  color: color-mix(in srgb, var(--ef-danger-vivid) 55%, #fff);
+  color: var(--ef-danger-kit-wr);
 }
 
 .help {
   position: absolute;
-  top: calc(50% + 186px);
+  top: calc(50% + 230px);
   left: 50%;
   display: flex;
   gap: var(--ef-sp-8);

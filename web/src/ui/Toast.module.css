@@ -24,7 +24,7 @@
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 8px bottom 3px / 2px 2px no-repeat,
     var(--toast-plate);
   color: var(--ef-toast-text);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }
 
 /* Recipe toast-plate, sliced 47 / 16 at half scale, over the darkened plate; it brings its own dots. */
@@ -42,7 +42,10 @@
 
 /* With the game's sprites: a dot 3 px in from each end, 2 px from the top and the bottom, and deco_toast_frame's small square
    14 px in at the left, in the text colour. */
+/* The HUD strip (.g-toast) is as wide as its text and 19 px high. */
 :global(html[data-kit]) .toast:not([data-kind='system']) {
+  min-width: 0;
+  padding-block: 0;
   background:
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px top 2px / 2px 2px no-repeat,
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px top 2px / 2px 2px no-repeat,

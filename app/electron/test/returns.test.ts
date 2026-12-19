@@ -386,8 +386,11 @@ test('every fixture of an implemented op resolves to the fixture shape', async (
       continue;
     }
     // protocol.ts `CharacterEntry.layers` is optional: the renderer reports outfit layers, so this shell sends none yet.
-    const value = c.op === 'character.list' ? (c.value as Record<string, unknown>[]).map(({ layers: _, ...entry }) => entry) : c.value;
-    for (const m of mismatches(value, reply.value, c.nullable ?? [], c.free_keys ?? [])) failures.push(`${label}: ${m}`);
+    // `installedAt` and `imports` depend on the library on disk: character.test.ts checks them, so neither side is compared here.
+    const value = c.op === 'character.list' ? (c.value as Record<string, unknown>[]).map(({ layers: _, installedAt: __, imports: ___, ...entry }) => entry) : c.value;
+    const got = c.op === 'character.list'
+      ? (reply.value as Record<string, unknown>[]).map(({ installedAt: _, imports: __, ...entry }) => entry) : reply.value;
+    for (const m of mismatches(value, got, c.nullable ?? [], c.free_keys ?? [])) failures.push(`${label}: ${m}`);
   }
   assert.ok(checked >= 40, `checked ${checked}`);
   assert.deepEqual(failures, []);

@@ -4,7 +4,7 @@ import { TypeIn, type TypeInHandle } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
-/** 滑条：细槽、更细的填充、38×6 横条把手，默认值处画刻度；方向键走一步、Shift 加方向键走十步，聚焦时滚轮也走一步；
+/** 滑条：4 px 细槽，填充到当前值，38×6 白横条把手骑在当前值上，默认值处画刻度；方向键走一步、Shift 加方向键走十步，聚焦时滚轮也走一步；
  *  右侧读数点开（或在滑条上直接打数字）可输入范围内任意值，不按步长取整。 */
 export interface SliderProps {
   /** 当前值 */
@@ -25,6 +25,8 @@ export interface SliderProps {
   digits?: number;
   /** 禁用 */
   disabled?: boolean;
+  /** 槽的宽度 px，默认 190 */
+  width?: number;
   /** 变更 */
   onChange?: (value: number) => void;
 }
@@ -34,7 +36,7 @@ const tidy = (v: number) => Number(v.toFixed(6));
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, width, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const typeIn = useRef<TypeInHandle>(null);
@@ -80,7 +82,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   };
 
   const shown = digits == null ? String(current) : current.toFixed(digits);
-  const style = { '--fill-n': frac(current, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined } as CSSProperties;
+  const style = { '--fill-n': frac(current, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined, '--track-w': width ? `${width}px` : undefined } as CSSProperties;
 
   return (
     <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} style={style}>
@@ -100,6 +102,8 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           onKeyDown={onKeyDown}
           onChange={(e) => setCurrent(Number(e.currentTarget.value))}
         />
+        <i className={styles.bar} aria-hidden="true" />
+        <i className={styles.knob} data-depth="" aria-hidden="true" />
         {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` })} />}
       </span>
       <TypeIn
@@ -115,8 +119,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
         onCommit={(n) => setCurrent(clamp(n))}
         onDone={() => range.current?.focus()}
       >
-        {shown}
-        {unit && <small>{unit}</small>}
+        {`${shown}${unit ?? ''}`}
       </TypeIn>
     </div>
   );

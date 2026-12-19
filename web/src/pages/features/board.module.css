@@ -19,111 +19,73 @@
 }
 
 .count {
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
+  margin-right: var(--ef-sp-6);
+  color: var(--ef-k-w70);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
 
-/* Node body: icon block, name and its one line, the state tag on the top edge. */
-.ico {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  background: var(--ef-row);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
-  color: var(--ef-text-2);
+.num {
+  margin-right: var(--ef-sp-2);
+  color: var(--ef-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-title-1) / 1 var(--ef-font-num);
 }
 
-[data-state='lit'] > .ico {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  box-shadow: none;
-}
-
-.lock {
+/* Right of the legend: how the canvas is moved. Hidden where it would run under the zoom bar. */
+.hint {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ef-g-reddot);
-  color: var(--ef-on-accent);
+  left: 356px;
+  bottom: 22px;
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
+@media (max-width: 1239px) {
+  .hint {
+    display: none;
+  }
+}
+
+/* Node body: icon block, name and its one line, the state tag on the top edge. */
 .tx {
+  flex: 1;
   display: grid;
   gap: var(--ef-sp-2);
   min-width: 0;
 }
 
 .name {
-  font: var(--ef-t-h3);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  font: var(--ef-fw-semibold) var(--ef-fs-13h) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .effect {
-  color: var(--ef-text-2);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 15px var(--ef-font-sans);
-  overflow-wrap: anywhere;
-}
-
-[data-state='lock'] .effect {
-  color: var(--ef-text-3);
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .tag {
   position: absolute;
   right: var(--ef-sp-6);
-  top: -9px;
-  height: 18px;
-  padding: 0 var(--ef-sp-6);
-  border-radius: 9px;
-  background: var(--ef-surface-3);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 18px var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.tag[data-state='lit'],
-[data-state='lit'] > .tag {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-}
-
-.tag[data-state='lock'],
-[data-state='lock'] > .tag {
-  background: var(--ef-g-reddot);
-  color: var(--ef-on-accent);
-}
-
-/* 自定义插件 with nothing in it: the canvas sizes the section's frame round a placeholder node, which is hidden (so it takes no
-   focus and no click) and leaves only its sentence. */
-[data-node]:has(> .empty) {
-  visibility: hidden;
-}
-
-.empty {
-  width: 100%;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-  text-align: center;
-  visibility: visible;
-  pointer-events: none;
+  top: -8px;
+  display: flex;
 }
 
 /* Details column. */
 .side {
   display: flex;
-  width: clamp(420px, 34vw, 440px);
+  width: 380px;
   min-height: 0;
-  background: var(--ef-surface-1);
-  box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-line);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ef-band) 92%, transparent), color-mix(in srgb, var(--ef-surface-1) 96%, transparent));
+  box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-slab);
 }
 
 /* Below the smallest window the canvas at its least zoom needs the full width: the details lie over its right side. */
@@ -151,41 +113,22 @@
 
 .scroll {
   flex: 1;
-  display: grid;
-  align-content: start;
-  gap: var(--ef-sp-12);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--ef-sp-16);
+  padding: var(--ef-sp-18) var(--ef-sp-24) var(--ef-sp-12);
   scrollbar-width: thin;
 }
 
 .dh {
   display: flex;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-14);
   align-items: flex-start;
-}
-
-.big {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  background: var(--ef-row);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
-  color: var(--ef-text-2);
-}
-
-.big[data-state='lit'] {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  box-shadow: none;
+  margin-bottom: var(--ef-sp-4);
 }
 
 .dt {
-  display: grid;
-  gap: var(--ef-sp-4);
   min-width: 0;
 }
 
@@ -193,45 +136,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-10);
   margin: 0;
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / var(--ef-lh-title-2) var(--ef-font-sans);
-}
-
-.dname > .tag {
-  position: static;
+  font: var(--ef-fw-bold) var(--ef-fs-title-1) / 1.3 var(--ef-font-sans);
 }
 
 .what {
-  margin: 0;
-  color: var(--ef-text-2);
-  font: var(--ef-t-table);
+  margin: var(--ef-sp-4) 0 var(--ef-sp-8);
+  color: var(--ef-k-w80);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-body) var(--ef-font-sans);
 }
 
 .why {
+  margin-bottom: var(--ef-sp-8);
   color: var(--ef-text-1);
   font: var(--ef-t-meta);
 }
 
-.need {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ef-sp-12);
-}
-
-.k {
-  flex: none;
-  width: 4em;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
 .alts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-6);
-  min-width: 0;
+  display: contents;
 }
 
 .alt {
@@ -241,19 +164,23 @@
 }
 
 .alt > em {
-  color: var(--ef-text-3);
-  font: var(--ef-t-meta);
+  color: var(--ef-k-w50);
   font-style: normal;
 }
 
+.anyNote {
+  color: var(--ef-k-w50);
+  font-size: var(--ef-fs-caption);
+}
+
 .chip {
-  height: 26px;
-  padding: 0 var(--ef-sp-12);
+  padding: var(--ef-sp-2) var(--ef-sp-8);
   border: 0;
   border-radius: var(--ef-r-cap);
-  background: var(--ef-surface-3);
+  background: var(--ef-kit-wrow);
   color: var(--ef-text-1);
-  font: var(--ef-t-meta);
+  font: inherit;
+  line-height: var(--ef-lh-row);
   cursor: pointer;
 }
 
@@ -263,8 +190,8 @@
 }
 
 .alts[data-miss] .chip:not([data-on]) {
-  background: var(--ef-g-reddot);
-  color: var(--ef-on-accent);
+  background: var(--ef-kit-tag-orange);
+  color: var(--ef-kit-tag-ink-light);
 }
 
 .chip:focus-visible,
@@ -274,11 +201,32 @@
 }
 
 .warn {
-  margin: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  box-shadow: inset 3px 0 0 var(--ef-g-reddot);
-  background: color-mix(in srgb, var(--ef-g-reddot) 16%, transparent);
-  font: var(--ef-t-meta);
+  margin: var(--ef-sp-8) 0 0;
+  padding: var(--ef-sp-6) var(--ef-sp-10);
+  box-shadow: inset 3px 0 0 var(--ef-kit-tag-orange);
+  background: color-mix(in srgb, var(--ef-kit-tag-orange) 15%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-small) var(--ef-font-sans);
+}
+
+/* Section title: small grey letters; a note at its right end. */
+.sec {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ef-sp-8);
+  margin: var(--ef-sp-10) 0 var(--ef-sp-5);
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+  letter-spacing: 0.08em;
+}
+
+.secGo {
+  margin-left: auto;
+}
+
+.sec > small {
+  color: var(--ef-kit-tag-orange);
+  font-weight: var(--ef-fw-regular);
+  letter-spacing: 0;
 }
 
 /* A control takes the row's width, so a segmented one's longest label fits. */
@@ -287,6 +235,10 @@
   --sub-indent: 0;
   display: grid;
   gap: var(--ef-sp-4);
+}
+
+.rows[data-off] {
+  opacity: 0.45;
 }
 
 /* The column is too narrow for a control beside its title: each control goes under its title, across the row. */
@@ -303,45 +255,36 @@
 
 .none {
   margin: 0;
-  color: var(--ef-text-3);
-  font: var(--ef-t-meta);
-}
-
-.ent {
-  display: grid;
-  gap: var(--ef-sp-6);
-  margin: 0;
-  font: var(--ef-t-meta);
-}
-
-.ent > div {
-  display: grid;
-  grid-template-columns: 7em minmax(0, 1fr);
-  gap: var(--ef-sp-12);
-}
-
-.ent dt {
-  color: var(--ef-text-2);
-}
-
-.ent dd {
-  margin: 0;
-}
-
-.ent[data-off] {
-  opacity: 0.5;
+  padding: var(--ef-sp-2) 0;
+  color: var(--ef-k-w50);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
 }
 
 .go {
   padding: 0;
   border: 0;
   background: none;
+  color: var(--ef-kit-tag-orange);
+  font: inherit;
   cursor: pointer;
 }
 
+/* The one key, kept clear of the last section. */
 .act {
   display: flex;
   justify-content: flex-end;
-  padding: var(--ef-sp-12) var(--ef-sp-16);
-  box-shadow: inset 0 var(--ef-lw-hair) 0 var(--ef-line);
+  padding: var(--ef-sp-8) var(--ef-sp-24) var(--ef-sp-20);
+}
+
+/* Light theme: the white inks above are the dark mockup's; here the theme's own inks. */
+:global([data-theme='light']) :is(.count, .effect, .what, .sec, .hint) {
+  color: var(--ef-text-2);
+}
+
+:global([data-theme='light']) :is(.alt > em, .anyNote, .none) {
+  color: var(--ef-text-3);
+}
+
+:global([data-theme='light']) .num {
+  color: var(--ef-accent-text);
 }

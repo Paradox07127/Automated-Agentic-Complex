@@ -1,0 +1,33 @@
+/* Section chips (.cr-chips): 24 px capsules, white at 55 % with dark ink and a short drop; the current one #2f2f2f with white ink. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+}
+
+.chips > button {
+  height: 24px;
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-seg-knob);
+  background: var(--ef-k-w55);
+  color: var(--ef-kit-cap-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 var(--ef-sp-1) var(--ef-sp-2) var(--ef-k-b18);
+}
+
+.chips > button:hover:not([aria-pressed='true']) {
+  background: var(--ef-k-w85);
+}
+
+.chips > button[aria-pressed='true'] {
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+}
+
+.chips > button:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: var(--ef-sp-2);
+}

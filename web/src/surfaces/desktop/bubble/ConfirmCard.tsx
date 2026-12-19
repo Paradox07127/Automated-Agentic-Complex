@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { CardAction } from '../../../domain';
-import { approvalView, dangerRuleText, TimeLeft, useApprove, type ApprovalStackItem } from '../../../features/approval';
+import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
+import { isUrgent } from '../../../domain';
 import { Btn } from '../../../ui/Btn';
-import { CloseKey } from '../../../ui/game';
+import { CloseKey, PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
 
@@ -12,19 +13,17 @@ export interface ConfirmCardProps {
   more: number;
   tail?: 'left' | 'right' | 'bottom' | null;
   act: (a: CardAction) => void;
-  /** 详情: the task or session it came from. */
-  onDetails: () => void;
   /** Why the last decision did not go out; the buttons stay. */
   note?: string | null;
 }
 
 /**
- * 要你批准 in the game's yellow-headed window (commonpopupbg), small: 待批准 and the time left on the yellow band, then the
- * title, where it came from, the command and 详情; a dangerous call has the red alarm strip over the band with the rule it
- * hit. 拒绝 and 批准 ride the window's bottom edge, as on every approval surface. It does not go by itself; the close key on
- * the top right corner folds it into the status mark's 待批准 n.
+ * 要你批准 in the small yellow-band window (PopWin): the title and the seconds left on the band; who asks and where, the
+ * command and, for a dangerous call, the rule it hit in red under it. 拒绝 and 批准 ride the bottom edge; a dangerous 批准
+ * takes a second click and only the mouse. It does not go by itself; the close key on the top right corner folds it into the
+ * status mark's 待批准 n.
  */
-export function ConfirmCard({ card, more, tail = null, act, onDetails, note = null }: ConfirmCardProps) {
+export function ConfirmCard({ card, more, tail = null, act, note = null }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const v = approvalView(card);
   const allow = v.action('allow');
@@ -32,10 +31,11 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
   const secondsLeft = useCountdown(v.secondsLeft);
   const approve = useApprove(v.dangerous, () => allow && act(v.dangerous ? ({ ...allow, confirmed: true } as CardAction) : allow));
   const shown = v.cmd ?? v.previewText;
+  // A coding tool's call names its agent and session as "Codex │ <session>".
+  const [who, where] = v.source === 'broker' && v.cmd ? v.origin.split(' │ ') : [];
   return (
     <div
-      className={styles.card}
-      data-theme="light"
+      className={styles.confirm}
       data-region=""
       data-confirm=""
       data-danger={v.dangerous || undefined}
@@ -43,44 +43,35 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       role="alertdialog"
       aria-label={t('confirm.label', { title: v.title })}
     >
-      <div className={styles.win} data-depth="">
-        <span className={styles.close} data-region="">
-          <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
-        </span>
-        {v.dangerous && <p className={styles.alarm}>{dangerRuleText(v.dangerRule ?? '')}</p>}
-        <p className={styles.head} data-drag="">
-          {t('common:status.awaitingApproval')}{more > 0 && ` │ ${t('confirm.more', { count: more })}`}
-          {secondsLeft != null && (
-            <span className={styles.time}>
-              <TimeLeft secondsLeft={secondsLeft} />
-            </span>
-          )}
-        </p>
-        <div className={styles.scroll}>
-          <h4 className={styles.title}>{v.title}</h4>
-          {v.origin && <p className={styles.who}>{v.origin}</p>}
-          {shown && <q className={styles.cmd}>{shown}</q>}
-        </div>
-        {note && <p className={styles.err} role="alert">{note}</p>}
-        <span className={styles.link}>
-          <Btn variant="text" size="sm" onClick={onDetails}>
-            {t('common:actions.details')}
-          </Btn>
-        </span>
-      </div>
-      <div className={styles.row}>
-        {deny && (
-          <Btn variant="secondary" size="sm" onClick={() => act(deny)}>
-            {t('common:actions.deny')}
-          </Btn>
-        )}
-        {allow && (
-          <Btn variant={v.dangerous ? 'danger' : 'primary'} size="sm" mouseOnly={v.dangerous} onClick={approve.press}>
-            {approve.name}
-            {approve.tail}
-          </Btn>
-        )}
-      </div>
+      <PopWin
+        title={more > 0 ? `${v.title} │ ${t('confirm.more', { count: more })}` : v.title}
+        aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: secondsLeft })}</span>}
+        close={
+          <span data-region="">
+            <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
+          </span>
+        }
+        actions={
+          <>
+            {deny && (
+              <Btn variant="secondary" size="md" minWidth={142} tail="close" onClick={() => act(deny)}>
+                {t('common:actions.deny')}
+              </Btn>
+            )}
+            {allow && (
+              <Btn variant="primary" size="md" minWidth={142} mouseOnly={v.dangerous} onClick={approve.press}>
+                {approve.name}
+                {approve.tail}
+              </Btn>
+            )}
+          </>
+        }
+      >
+        {who && where ? t('confirm.runIn', { who, where }) : v.origin}
+        {shown && <q className={styles.cmd}>{shown}</q>}
+        {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.dangerRule ?? '')}</span>}
+        {note && <span className={styles.note} role="alert">{note}</span>}
+      </PopWin>
       {tail && (
         <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
           <path d="M0 0h12L2 10z" />

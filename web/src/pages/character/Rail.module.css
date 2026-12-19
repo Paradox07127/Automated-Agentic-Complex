@@ -3,7 +3,7 @@
   --rail-cell: var(--rail-item);
 
   position: absolute;
-  top: var(--ef-sp-16);
+  top: var(--ef-sp-24);
   right: var(--rail-inset);
   bottom: var(--ef-sp-16);
   z-index: 3;

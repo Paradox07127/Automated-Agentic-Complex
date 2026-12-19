@@ -1,4 +1,4 @@
-/* The guide window: the main window's dark command bar and its 1 px rule, the step, the foot band. */
+/* The guide window: the shell's top (back key, title, step tabs) laid over the step, the step, the foot band. */
 .root {
   height: 100dvh;
   overflow: hidden;
@@ -12,62 +12,67 @@
 .win {
   position: relative;
   display: grid;
-  grid-template-rows: 50px 1px minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
 }
 
-/* CommandBar recipe, dark in both themes; the left room is the macOS traffic lights' when the shell sets it. */
-.cmd {
-  position: relative;
+/* As the shell's top (.a-top): no band of its own; the left room is the macOS traffic lights' when the shell sets it. */
+.top {
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 3;
   display: grid;
   grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-  align-items: center;
-  gap: 12px;
-  height: 50px;
-  padding: 0 20px 0 max(20px, var(--ef-chrome-left, 0px));
-  background: var(--ef-canvas);
-  color: var(--ef-text-1);
+  align-items: start;
+  gap: var(--ef-sp-12);
+  height: 60px;
+  padding: 0 calc(var(--ef-sp-24) - var(--ef-sp-2)) 0 max(calc(var(--ef-sp-24) - var(--ef-sp-2)), var(--ef-chrome-left, 0px));
+  color: var(--ef-hud-ink);
   white-space: nowrap;
   -webkit-app-region: drag;
 }
 
-.cmd :is(button, [role='tab']) {
+.top :is(button, [role='tab']) {
   -webkit-app-region: no-drag;
 }
 
-.brand {
+.lead {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: var(--ef-sp-12);
   min-width: 0;
-  font: 600 15px / 1 var(--ef-font-sans);
+  padding-top: var(--ef-sp-10);
 }
 
-/* TabsPC band at the shell's size: the hatch fills the bar's 50 px, the cells sit at its top 1 px apart, the selected block hangs 6 px below it. */
-.plate {
+/* The page's mark (.g-title): "// 首次设置", 13 px bold. */
+.title {
+  margin-top: var(--ef-sp-2);
+  padding-top: var(--ef-sp-12);
+  font-size: var(--ef-fs-body);
+  font-weight: var(--ef-fw-bold);
+  letter-spacing: 0.02em;
+}
+
+.mark {
+  margin-right: 3px;
+}
+
+/* The step cells hang from the top edge at the centre. */
+.tabs {
   display: flex;
-  align-self: flex-start;
-  align-items: flex-start;
-  height: 56px;
-  padding: 0 var(--ef-sp-24);
-  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% 50px no-repeat;
 }
 
-.plate > [role='tablist'] {
+.tabs > [role='tablist'] {
   align-items: flex-start;
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% 50px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent), color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent)) top / 100% 50px no-repeat;
 }
 
-.plate > [role='tablist'] > [role='tab'][data-icon] ~ [role='tab'][data-icon] {
+.tabs > [role='tablist'] > [role='tab'] ~ [role='tab'] {
   --sep-gap: 1px;
   margin-left: 1px;
-}
-
-/* Q / E as in the shell's bar: small keys centred on the 50 px band. */
-.plate > [role='tablist'] > [aria-hidden='true'] {
-  align-self: center;
-  margin-top: calc(var(--ef-sp-6) / -2);
 }
 
 .rt {
@@ -76,16 +81,11 @@
   justify-content: flex-end;
   gap: 14px;
   min-width: 0;
+  height: 60px;
 }
 
 .lamp {
   display: inline-flex;
-}
-
-.rule {
-  display: block;
-  height: 1px;
-  background: var(--ef-line);
 }
 
 .stage {
@@ -110,10 +110,10 @@
   grid-template-columns: 250px minmax(0, 1fr);
   gap: 0 40px;
   align-items: start;
-  max-width: 1260px;
+  max-width: 1280px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 28px 60px;
+  padding: 92px 60px 28px;
 }
 
 .step > aside {
@@ -129,9 +129,10 @@
   grid-area: 2 / 1;
 }
 
-/* 角色: the roster takes the content area's height. */
+/* 角色: the roster takes the content area's height, 480 tall in a 1280×800 window. */
 .step[data-step='1'] {
   height: 100%;
+  padding-bottom: 98px;
 }
 
 .step[data-step='1'] > :not(aside) {
@@ -140,9 +141,8 @@
 
 /* The game's foot band: 跳过引导 at the left, the step count and the one yellow key at the right. */
 .foot > [data-stub='FootBar'] {
-  min-height: 64px;
-  padding: 0 var(--ef-sp-48);
-  border-top: 1px solid var(--ef-line);
+  min-height: 74px;
+  padding: 0 calc(var(--ef-sp-48) + var(--ef-sp-12));
 }
 
 .left {
@@ -154,8 +154,9 @@
 
 .count {
   margin-right: var(--ef-sp-8);
-  color: color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
+  color: var(--ef-k-w60);
   font-size: var(--ef-fs-caption);
+  font-weight: var(--ef-fw-regular);
   white-space: nowrap;
 }
 
@@ -182,7 +183,11 @@
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    padding: 10px 20px 14px 30px;
+    padding: 64px 20px 14px 30px;
+  }
+
+  .step[data-step='1'] {
+    padding-bottom: 14px;
   }
 
   .step > :not(aside) {
@@ -200,10 +205,6 @@
 }
 
 @media (max-width: 1040px) {
-  .brand > [aria-hidden] {
-    display: none;
-  }
-
   .lamp [data-stub='StatusLamp'] > :last-child {
     display: none;
   }

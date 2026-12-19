@@ -15,7 +15,7 @@
     "add": "オペレーターをインポート"
   },
   "head": {
-    "speaking": "発話中"
+    "meta": "{{name}} │ {{count}} 件"
   },
   "readBanner": {
     "disconnected": "バックグラウンドサービスが停止しています：会話とタスクは前回読み込んだデータを表示しています",
@@ -59,14 +59,11 @@
     "sendFailed": "■ 送信できませんでした：{{reason}} │ 入力内容は保持されています",
     "resend": "再送信",
     "discard": "破棄",
-    "sideHint": "タスク実行中のため、新しいメッセージには読み取り専用のサイド応答が返ります",
     "cancelQuote": "引用を解除",
     "attach": "添付",
     "message": "メッセージ",
-    "placeholder": "{{name}} にメッセージを送信…",
-    "typeFirst": "先にメッセージを入力してください",
+    "placeholder": "メッセージ",
     "waitOperator": "オペレーターの実行が終わると送信できます",
-    "send": "送信",
     "noModel": "利用できるモデルがありません",
     "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API キーを設定してください",
     "setUp": "設定する"
@@ -106,14 +103,13 @@
   "topics": {
     "label": "トピック",
     "titleField": "トピック名",
-    "pinned": "ピン留め",
+    "home": "デフォルト",
+    "homeNote": "デスクトップでキャラクターに話したことはここに続きます",
     "messages_other": "{{count}} 件のメッセージ",
     "contactTitle": "{{name}}、{{messages}}",
     "unread_other": "未読 {{count}} 件",
     "busyNew": "オペレーターの実行中は、完了後に作成できます",
     "new": "新しいトピック",
-    "expand": "サイドバーを展開",
-    "collapse": "サイドバーを折りたたむ",
     "search": "トピックを検索",
     "whose": "{{name}}のトピック",
     "archived": "アーカイブ済み {{n}}",
@@ -137,7 +133,8 @@
   },
   "stream": {
     "todayAt": "今日 {{time}}",
-    "incomplete": "リアルタイム出力が途切れました。返答の完了後にすべて表示されます"
+    "incomplete": "リアルタイム出力が途切れました。返答の完了後にすべて表示されます",
+    "asks_other": "タスクページで見る │ 回答待ち {{count}} 件"
   },
   "examples": {
     "morning": "おはよう！",
@@ -169,7 +166,7 @@
     "user": "ユーザー"
   },
   "memTags": {
-    "learned_other": "+ 新しい記憶 <num>{{count}}</num> 件"
+    "learned_other": "{{count}} 件を記憶"
   },
   "menu": {
     "label": "メッセージ操作",
@@ -201,54 +198,8 @@
     "duration": "所要時間 {{time}}",
     "allowed": "この会話の設定により許可済み"
   },
-  "question": {
-    "approval": "承認",
-    "question": "質問",
-    "fromJob": "バックグラウンドタスクからの依頼",
-    "answered": "回答済み",
-    "content": "依頼内容",
-    "gone": "この依頼は処理済みか、タスクとともに停止しました",
-    "answeredWith": "回答済み：{{answer}}",
-    "cancelReceipt": "この質問を取り消しました",
-    "undoWithin": "{{seconds}} 秒以内なら元に戻せます",
-    "options": "選択肢",
-    "validUntil": "{{time}} まで有効",
-    "submit": "決定を送信",
-    "pick": "先に「許可」または「拒否」を選択してください",
-    "cancel": "依頼を取り消す"
-  },
   "taskCard": {
-    "label": "タスク {{title}}、{{status}}、タスクを確認",
-    "view": "タスクを確認",
-    "current": "現在：{{step}}",
-    "lastStep": "最後のステップ：{{step}}",
-    "delivery": "納品 v<num>{{version}}</num>"
-  },
-  "taskPanel": {
-    "title": "タスク",
-    "turns": "会話ターン全体 ↗"
-  },
-  "runItems": {
-    "title": "ツール呼び出し",
-    "call": "ツール呼び出し",
-    "receipt": "{{name}}、{{status}}、ツールの記録を確認",
-    "started": "開始",
-    "duration": "所要時間",
-    "request": "呼び出し",
-    "result": "結果",
-    "count_other": "{{count}} 回",
-    "notKept": "このターンのツール記録は残っていません。",
-    "failed": "ツール記録を読み込めませんでした",
-    "none": "ツール呼び出しの記録はまだありません。",
-    "refresh": "ツール記録を更新",
-    "status": {
-      "started": "実行中",
-      "in_progress": "実行中",
-      "completed": "完了",
-      "failed": "失敗",
-      "cancelled": "キャンセル済み",
-      "interrupted": "中断"
-    }
+    "view": "タスクを確認"
   },
   "roster": {
     "failed": "オペレーター一覧を読み込めませんでした：バックグラウンドサービスが応答しません",
@@ -260,10 +211,8 @@
     "failed": "{{what}}：{{reason}}",
     "stopFailed": "停止できませんでした",
     "stopRequested": "「{{title}}」の停止を依頼しました",
-    "answerFailed": "回答を送信できませんでした",
     "resumeFailed": "続行できませんでした",
     "resumed": "続行しました",
-    "dismissFailed": "取り消しを送信できませんでした",
     "queueFailed": "タスクを依頼できませんでした",
     "queued": "タスクを依頼しました：{{title}}",
     "newFailed": "新しい会話を作成できませんでした",
@@ -286,20 +235,7 @@
     "kernelReady": "AIエンジンの準備ができました",
     "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
     "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
-    "acceptFailed": "受け入れできませんでした",
-    "rejectFailed": "差し戻しが反映されませんでした",
-    "accepted": "v{{version}} を受け入れました",
     "rejected": "v{{version}} を差し戻しました",
-    "rejectNoteFailed": "差し戻しましたが、追加の指示を送信できませんでした",
-    "noteFailed": "追加の指示を送信できませんでした",
-    "noteSent": "追加の指示を送信しました",
-    "openFailed": "ファイルを開けませんでした",
-    "opened": "開きました：{{name}}",
-    "markOpenedFailed": "開いた状態を記録できませんでした",
-    "revealFailed": "ファイルマネージャーで表示できませんでした",
-    "revealed": "Finder で表示しました：{{name}}",
-    "copyPathFailed": "パスをコピーできませんでした",
-    "copiedPath": "パスをコピーしました：{{path}}",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",
     "voiceFailed": "音声入力を開始できませんでした"

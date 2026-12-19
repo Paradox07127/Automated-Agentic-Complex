@@ -1,10 +1,8 @@
-/* Disclosure row with hairlines; the chevron rotates with mech; no plate. */
+/* Fold row (.cr-fold): a 34 px dark band 34 px in, the label at 14 px in 85 % white, the summary small and faint, ▼ at the
+   right end turning up when open. Dark in both themes. */
 .fold {
   display: grid;
   min-width: 0;
-  border-top: 1px solid var(--ef-line);
-  border-bottom: 1px solid var(--ef-line);
-  background: none;
 }
 
 .line {
@@ -12,6 +10,12 @@
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
+  min-height: var(--ef-sp-34);
+  margin-bottom: var(--ef-sp-2);
+  padding: 0 var(--ef-sp-14) 0 var(--ef-sp-34);
+  background: var(--ef-k-fold);
+  color: var(--ef-k-w85);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
 }
 
 .head {
@@ -20,19 +24,18 @@
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
-  height: 32px;
-  padding: 0 var(--ef-sp-4);
+  height: var(--ef-sp-34);
+  padding: 0;
   border: 0;
-  border-radius: 0;
   background: none;
-  color: var(--ef-text-2);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .head:hover:not([data-flat]) {
-  color: var(--ef-text-1);
+  color: var(--ef-hud-ink);
 }
 
 /* With an ⓘ the toggle ends at its text so the ⓘ sits beside it; the right slot keeps the far end. */
@@ -54,8 +57,7 @@
   flex: none;
   align-items: center;
   gap: var(--ef-sp-8);
-  padding-right: var(--ef-sp-4);
-  color: var(--ef-text-2);
+  color: var(--ef-k-w60);
   font: var(--ef-t-meta);
 }
 
@@ -70,9 +72,18 @@
   transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 
-.fold[data-open] .chev {
-  color: var(--ef-text-1);
-  transform: rotate(90deg);
+/* ▼ (.cr-fold::after): a 10×6 triangle in 80 % white. */
+.caret {
+  flex: none;
+  margin-left: auto;
+  border: 5px solid transparent;
+  border-top: 6px solid var(--ef-k-w80);
+  border-bottom: 0;
+  transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
+}
+
+.fold[data-open] .caret {
+  transform: rotate(180deg);
 }
 
 .label {
@@ -90,17 +101,16 @@
 
 .count {
   flex: none;
-  color: var(--ef-text-3);
+  color: var(--ef-k-w50);
   font-family: var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
   font-variant-numeric: tabular-nums;
 }
 
 .summary {
   min-width: 0;
   overflow: hidden;
-  color: var(--ef-text-3);
-  font-weight: var(--ef-fw-regular);
+  color: var(--ef-k-w50);
+  font-size: var(--ef-fs-caption);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -110,7 +120,6 @@
   gap: var(--ef-sp-8);
   min-width: 0;
   padding: var(--ef-sp-8) 0 var(--ef-sp-8) var(--ef-sp-16);
-  border-top: 1px solid var(--ef-rule);
 }
 
 /* Group-title variant: the SecHead line is the toggle; the body sits under it without hairlines. */
@@ -166,7 +175,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chev {
+  .chev,
+  .caret {
     transition: none;
   }
 
@@ -176,8 +186,8 @@
   }
 }
 
-:global([data-reduce-motion]) .chev,
-:global(.still) .chev {
+:global([data-reduce-motion]) :is(.chev, .caret),
+:global(.still) :is(.chev, .caret) {
   transition: none;
 }
 

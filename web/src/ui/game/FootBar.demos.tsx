@@ -1,4 +1,6 @@
 import { Btn } from '../Btn';
+import { InfoTip } from '../InfoTip';
+import { GameSeg } from './GameSeg';
 import { Kbd } from '../Kbd';
 import type { FootBarProps } from './FootBar';
 
@@ -48,6 +50,25 @@ export const FootBarDemos: Array<{ name: string; props: FootBarProps }> = [
             应用到桌面角色
           </Btn>
         </>
+      ),
+    },
+  },
+  {
+    name: 'desk',
+    props: {
+      look: 'desk',
+      label: '桌面播放',
+      hint: (
+        <>
+          <span>桌面上</span>
+          <GameSeg width={160} label="桌面上" value="center" options={[{ value: 'center', label: '全屏居中' }, { value: 'here', label: '原地' }]} onChange={() => undefined} />
+          <InfoTip>跳舞期间角色只跳舞：视线跟随、转头、点击反应和角色自己的其它动作都暂停，跳完恢复</InfoTip>
+        </>
+      ),
+      actions: (
+        <Btn variant="primary" size="deck" tail="chev">
+          桌面播放
+        </Btn>
       ),
     },
   },

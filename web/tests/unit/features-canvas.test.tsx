@@ -119,10 +119,10 @@ describe('功能 canvas', () => {
     await mount('&item=plugins.screen_awareness');
     await waitFor(() => expect(node('daily_brief')?.dataset.state).toBe('lock'));
     const panel = await screen.findByRole('complementary');
-    expect(within(panel).getByRole('button', { name: /^开启/ }).dataset.stub).toBe('YellowKey');
+    expect(within(panel).getByRole('button', { name: /^开启/ }).dataset.variant).toBe('primary');
     await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: /^开启/ })));
-    // The screen's one yellow key is for turning on; turning off is a white capsule.
-    await waitFor(() => expect(within(side()).getByRole('button', { name: /^关闭/ }).dataset.stub).toBe('WhiteCapsule'));
+    // The screen's one yellow key is for turning on; turning off is the dark capsule.
+    await waitFor(() => expect(within(side()).getByRole('button', { name: /^关闭/ }).dataset.variant).toBe('secondary'));
     expect(await window.agenticComplex!.settings.read().then((r) => r.saved[pluginKey('screen_awareness')])).toBe(true);
     await waitFor(() => expect(node('daily_brief')?.dataset.state).toBe('off'));
   });

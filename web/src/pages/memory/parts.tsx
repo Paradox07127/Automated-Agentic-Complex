@@ -4,30 +4,20 @@ import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
 import { Barcode, Diamond, MicroLabel } from '../../ui/game';
 import { useMaxWidth } from '../pipeline/narrow';
-import { SRC, type Cat } from './model';
+import { SRC } from './model';
 import cells from './Cells.module.css';
 import styles from './parts.module.css';
 import side from './Side.module.css';
 
 /** Glyphs the shared icon set has no shape for, drawn on a 24 grid. */
 const PATHS = {
-  vote: 'M3 9h4.5v9H3zM9.75 13h4.5v5h-4.5zM16.5 4H21v14h-4.5zM3 19.5h18V22H3z',
-  grid: 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
-  pref: 'M12 2l10 10-10 10L2 12zM12 7l-5 5 5 5 5-5zM12 10l2 2-2 2-2-2z',
-  deal: 'M3 6h7v3H6v6h4v3H3zM14 6h7v12h-7v-3h4V9h-4zM8 10.5h8v3H8z',
-  flag: 'M4 2h2.5v20H4zM8 3h12l-3 4.5L20 12H8z',
-  dots: 'M3 3h5v5H3zM9.5 3h5v5h-5zM16 3h5v5h-5zM3 9.5h5v5H3zM9.5 9.5h5v5h-5zM3 16h5v5H3z',
   eye: 'M12 5c5 0 9 4.5 10.5 7C21 14.5 17 19 12 19S3 14.5 1.5 12C3 9.5 7 5 12 5zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
   history: 'M13 3a9 9 0 1 1-8.6 11.6l2.8-.9A6 6 0 1 0 8 8.4L10 10H3V3l2.6 2.6A9 9 0 0 1 13 3zM12 7h2v5l3.5 2.1-1 1.7L12 13.2z',
   folder: 'M2 4h8l2 2.5h10V20H2z',
   search: 'M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-2 2-5.4-5.4A8 8 0 1 1 10 2zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
   close: 'M5.1 3L12 9.9 18.9 3 21 5.1 14.1 12 21 18.9 18.9 21 12 14.1 5.1 21 3 18.9 9.9 12 3 5.1z',
-  you: 'M12 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM2.5 21.5c0-4.6 4.2-7.5 9.5-7.5s9.5 2.9 9.5 7.5z',
 } as const;
 export type GlyphName = keyof typeof PATHS;
-
-/** Each category's glyph: the index cells and the 待确认 rows show the same one. */
-export const CAT_ICON: Record<Cat, GlyphName> = { about: 'you', pref: 'pref', deal: 'deal', exp: 'flag', other: 'dots' };
 
 export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) => (
   <svg className={styles.glyph} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">

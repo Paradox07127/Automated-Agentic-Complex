@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
-import { fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireFact, type WireLedgerTask, type WireSession, type WireTaskRow } from '../domain';
+import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireConversation, type WireFact, type WireLedgerTask, type WireSession, type WireTaskRow } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
@@ -13,6 +13,7 @@ import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { IconName } from '../ui/Icon';
+import type { KitGlyphName } from '../ui/game/KitGlyph';
 import type { PageRoute } from './types';
 
 /** What ⌘K searches, read through the bridge from the same endpoints the pages use. */
@@ -20,6 +21,8 @@ export interface PaletteIndex {
   tasks: Task[];
   deliveries: Delivery[];
   facts: Fact[];
+  /** The topics of the character on the desktop. */
+  conversations: WireConversation[];
   /** Paths that did not answer 200, so the search says what it could not look in. */
   missing: string[];
 }
@@ -36,11 +39,12 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
   // Each read only while agentd serves it: the task routes need personal_agent with its prerequisite, GET /memory needs light_ai.
   const plugins = getPlugins();
   const tasksRun = !pluginBlock('personal_agent', plugins);
-  const [role, other, own, memory] = await Promise.all([
+  const [role, other, own, memory, topics] = await Promise.all([
     tasksRun ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
     tasksRun ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
     plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
     plugins.light_ai ? read<{ facts: WireFact[] }>('/memory', missing) : null,
+    pluginBlock('light_ai', plugins) ? null : read<{ conversations: WireConversation[] }>('/conversations', missing),
   ]);
   const rows = role?.tasks ?? [];
   const ledger = other?.tasks ?? [];
@@ -53,6 +57,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
     ),
     deliveries: rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
     facts: (memory?.facts ?? []).map((f) => fromFact(f, appNow())),
+    conversations: topics?.conversations ?? [],
     missing,
   };
 }
@@ -73,15 +78,19 @@ export type PaletteRun =
   /** Saves a plug-in's switch as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
   | { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
   /** 重新首次设置, as 设置 › 关于 opens it. */
-  | { kind: 'onboarding' };
+  | { kind: 'onboarding' }
+  /** The query as the user's line in her current topic. */
+  | { kind: 'ask'; text: string }
+  /** The query as a background task. */
+  | { kind: 'dispatch'; text: string };
 
 export interface PaletteItem {
   key: string;
-  /** The group's heading: pages, search hits or actions. */
+  /** The group's heading: pages, search hits, actions or 直接做. */
   group: string;
   label: string;
-  /** Pages: the page's icon before the label. */
-  icon?: IconName;
+  /** The icon before the label: a page's, or the kind of a search hit or 直接做 row. */
+  icon?: IconName | KitGlyphName;
   /** What the item is or does; empty for pages. */
   hint: string;
   /** Key chord shown as a key cap. */
@@ -136,7 +145,7 @@ const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, pl
 /** 主页's RIGHT keys with a page (功能 is a page of its own here), then 声线, 视频动捕 and 动作生成. */
 const places = (): Place[] => [
   ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => (k.id === 'mmd' ? pluginBlock('dance', plugins) : rightBlock(k, plugins)), ...(k.dev ? { dev: true as const } : {}) }] : [])),
-  pane('voice', () => i18next.t('common:nav.voiceStyle'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
+  pane('voice', () => i18next.t('common:nav.voice'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
   pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
   pane('generate', () => i18next.t('surfaces:ring.goGenerate'), 'bolt', { page: 'character', pane: 'motion', view: 'generate' }, 'motion_generation'),
 ];
@@ -161,7 +170,6 @@ export function paletteItems(
   const t = i18next.t;
   const pageGroup = t('shell:palette.groups.pages');
   const actionGroup = t('shell:palette.groups.actions');
-  const searchGroup = t('common:actions.search');
   const shown = (page: string) => routes.some((r) => r.id === page && r.nav !== false);
   // Without a query only 舞蹈 of the places is listed, after 角色.
   const inside = places()
@@ -230,25 +238,52 @@ export function paletteItems(
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);
-  if (!q || !index) return [...pages, ...actions];
-  const taskTitle = (id: string) => index.tasks.find((t) => t.id === id)?.title ?? id;
-  const tasks: PaletteItem[] = index.tasks
-    .filter((t) => has(t.title))
-    .slice(0, MAX_HITS)
-    .map((task) => ({ key: `task-${task.id}`, group: searchGroup, label: task.title, hint: t('common:nav.tasks'), run: { kind: 'nav', target: { page: 'tasks', sel: task.id } } }));
-  const facts: PaletteItem[] = index.facts
-    .filter((f) => has(f.text))
-    .slice(0, MAX_HITS)
-    .map((f) => ({ key: `fact-${f.id}`, group: searchGroup, label: f.text, hint: t('common:nav.memory'), run: { kind: 'nav', target: { page: 'memory', view: 'about', sel: f.id } } }));
-  const deliveries: PaletteItem[] = index.deliveries
-    .filter((d) => has(`${taskTitle(d.task_id)} ${d.artifacts.map((a) => a.name).join(' ')}`))
-    .slice(0, MAX_HITS)
-    .map((d) => ({
-      key: `dlv-${d.id}`,
-      group: searchGroup,
-      label: `${taskTitle(d.task_id)} v${d.version}`,
-      hint: t('shell:palette.delivery', { count: d.artifacts.length }),
-      run: { kind: 'nav', target: { page: 'tasks', sel: d.task_id } },
-    }));
-  return [...pages, ...tasks, ...facts, ...deliveries, ...actions];
+  if (!q) return [...pages, ...actions];
+  const found: Omit<PaletteItem, 'group'>[] = index
+    ? [
+        ...index.tasks
+          .filter((t) => has(t.title))
+          .slice(0, MAX_HITS)
+          .map((task) => ({ key: `task-${task.id}`, label: task.title, icon: 'mission' as const, hint: t('shell:palette.hit.state', { kind: t('common:nav.tasks'), state: taskState(task) }), run: { kind: 'nav' as const, target: { page: 'tasks', sel: task.id } as NavTarget } })),
+        ...index.conversations
+          .filter((c) => has(c.title))
+          .slice(0, MAX_HITS)
+          .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'g-chat' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
+        ...index.facts
+          .filter((f) => has(f.text))
+          .slice(0, MAX_HITS)
+          .map((f) => ({
+            key: `fact-${f.id}`,
+            label: f.text,
+            icon: 'narrate' as const,
+            hint: f.state === 'candidate' ? t('shell:palette.hit.state', { kind: t('common:nav.memory'), state: t('memory:votes.title') }) : t('common:nav.memory'),
+            run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
+          })),
+        ...index.deliveries
+          .flatMap((d) => d.artifacts.filter((a) => has(a.name)).map((a) => ({ d, a })))
+          .slice(0, MAX_HITS)
+          .map(({ d, a }) => ({ key: `file-${d.id}-${a.artifact_id}`, label: a.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: d.task_id } as NavTarget } })),
+      ]
+    : [];
+  const hits = found.map((h) => ({ ...h, group: t('shell:palette.found', { count: found.length }) }));
+  // What the query itself can become: her answer in the current topic, or a task she does in the background.
+  const directGroup = t('shell:palette.groups.direct');
+  const direct: PaletteItem[] = [
+    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'g-chat', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
+    { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...gated('personal_agent', plugins, () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
+  ];
+  return [...pages, ...hits, ...actions, ...direct];
+}
+
+/** A task's state as the tasks page's board names it. */
+function taskState(task: Task): string {
+  const t = i18next.t;
+  const eff = effectiveState(task);
+  if (task.status === 'needs_review') return t('tasks:board.wait.review');
+  if (eff === 'waiting') return t('tasks:rows.groups.wait');
+  if (eff === 'failed') return t('tasks:steps.failed');
+  if (eff === 'done') return t('common:status.completed');
+  if (eff === 'stopped') return t('common:status.stopped');
+  if (eff === 'idle') return t('common:status.idle');
+  return t('common:status.inProgress');
 }

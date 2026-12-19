@@ -120,12 +120,21 @@ export function joinPoint(ins: CanvasRect[], outs: CanvasRect[], dx = -44): Canv
   return { x, y };
 }
 
-/** Frame round its members: 14 on three sides, 34 on top for the title. */
-export function groupFrame(members: CanvasRect[]): CanvasRect {
-  const x = Math.min(...members.map((b) => b.x)) - 14;
-  const y = Math.min(...members.map((b) => b.y)) - 34;
-  const r = Math.max(...members.map((b) => b.x + b.w)) + 14;
-  const btm = Math.max(...members.map((b) => b.y + b.h)) + 14;
+/** Room round a frame's members, px: the top keeps the title clear. */
+export interface CanvasFramePad {
+  side: number;
+  top: number;
+  bottom: number;
+}
+
+/** tree: an area frame with its title inside; editor: a chain frame with a 20 px title strip on its top edge. */
+export const FRAME_PAD: Record<'tree' | 'editor', CanvasFramePad> = { tree: { side: 14, top: 34, bottom: 14 }, editor: { side: 12, top: 28, bottom: 16 } };
+
+export function groupFrame(members: CanvasRect[], pad: CanvasFramePad = FRAME_PAD.tree): CanvasRect {
+  const x = Math.min(...members.map((b) => b.x)) - pad.side;
+  const y = Math.min(...members.map((b) => b.y)) - pad.top;
+  const r = Math.max(...members.map((b) => b.x + b.w)) + pad.side;
+  const btm = Math.max(...members.map((b) => b.y + b.h)) + pad.bottom;
   return { x, y, w: r - x, h: btm - y };
 }
 
@@ -184,8 +193,6 @@ export interface CanvasWireGeom extends CanvasWireEnds {
   label?: string | undefined;
   d: string;
   mid: CanvasPoint;
-  /** An arrowhead where the wire meets a node (not a diamond). */
-  arrow: boolean;
 }
 
 export interface CanvasLayout {
@@ -257,16 +264,16 @@ export function wireGeom(w: ListedWire, r: Resolved): CanvasWireGeom | null {
   const a = endPoint(r, w.from, 'out');
   const b = endPoint(r, w.to, 'in');
   if (!a || !b) return null;
-  return { ...w, id: `${w.from}>${w.to}`, d: wirePath(a, b), mid: wireMid(a, b), arrow: !r.joins.has(w.to) };
+  return { ...w, id: `${w.from}>${w.to}`, d: wirePath(a, b), mid: wireMid(a, b) };
 }
 
 /** Full geometry for one render. */
-export function layout(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[] = [], wires: CanvasWireSpec[] = [], groups: CanvasGroupMembers[] = []): CanvasLayout {
+export function layout(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[] = [], wires: CanvasWireSpec[] = [], groups: CanvasGroupMembers[] = [], pad: CanvasFramePad = FRAME_PAD.tree): CanvasLayout {
   const r = resolve(nodes, joins);
   const frames = new Map<string, CanvasRect>();
   for (const g of groups) {
     const m = g.members.flatMap((id) => r.boxes.get(id) ?? []);
-    if (m.length > 0) frames.set(g.id, groupFrame(m));
+    if (m.length > 0) frames.set(g.id, groupFrame(m, pad));
   }
   return { boxes: r.boxes, joins: r.joins, wires: wireList(joins, wires, r).flatMap((w) => wireGeom(w, r) ?? []), frames };
 }

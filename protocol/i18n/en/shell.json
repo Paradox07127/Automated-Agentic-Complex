@@ -36,7 +36,8 @@
   "palette": {
     "groups": {
       "pages": "Pages",
-      "actions": "Actions"
+      "actions": "Actions",
+      "direct": "Do it now"
     },
     "mmdWords": "MMD dance video motion capture",
     "quickInput": {
@@ -89,8 +90,6 @@
     "assign": {
       "words": "task new assign dispatch create"
     },
-    "delivery_one": "Delivery │ {{count}} file",
-    "delivery_other": "Delivery │ {{count}} files",
     "placeholder": "Search tasks, memory, deliveries, or type an action…",
     "inputLabel": "Command",
     "loading": "Loading",
@@ -102,11 +101,31 @@
       "operatorTasks": "Operator tasks",
       "other": "other data"
     },
-    "select": "Select"
+    "select": "Select",
+    "found_one": "Found {{count}} item",
+    "found_other": "Found {{count}} items",
+    "hit": {
+      "state": "{{kind}} · {{state}}",
+      "chat_one": "{{kind}} · {{count}} message",
+      "chat_other": "{{kind}} · {{count}} messages",
+      "file": "Delivered file"
+    },
+    "ask": {
+      "label": "Ask the Operator: {{text}}",
+      "hint": "Sends to the current topic",
+      "fail": "Could not send: {{reason}}"
+    },
+    "dispatch": {
+      "label": "Assign a task: {{text}}",
+      "hint": "Runs in the background",
+      "done": "Task “{{title}}” assigned",
+      "fail": "Could not assign the task: {{reason}}"
+    }
   },
   "commandBar": {
     "nav": "Main navigation",
     "home": "Back to Home",
+    "up": "Back to {{to}}",
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",
     "help": "Help",

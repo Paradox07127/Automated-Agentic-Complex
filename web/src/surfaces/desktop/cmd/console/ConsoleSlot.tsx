@@ -7,8 +7,9 @@ import { usePlugins } from '../../../../shell/plugins';
 import { useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
+import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
-import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, WhiteCapsule, YellowKey } from '../../../../ui/game';
+import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf } from '../../bubble/doing';
 import { statusCells, useRecent, waitingOf } from './model';
@@ -108,8 +109,9 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
         doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
       <span className={styles.show}>
-        <WhiteCapsule size="sm" icon={hidden ? 'eye' : 'privacy'} label={t(hidden ? 'console.show' : 'console.hide')} disabled={switching}
-          onClick={() => void toggle(!hidden)} />
+        <Btn size="xs" icon={hidden ? 'eye' : 'privacy'} disabled={switching} onClick={() => void toggle(!hidden)}>
+          {t(hidden ? 'console.show' : 'console.hide')}
+        </Btn>
       </span>
     </div>
   );
@@ -146,8 +148,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
           <ErrBar message={t('console.configReadFailed')} detail={configError}
             actions={
               <>
-                <WhiteCapsule label={t('console.openSettings')} icon="settings" tone="accent" size="sm" onClick={() => go({ page: 'settings' })} />
-                {dev && <WhiteCapsule label={t('console.viewDiagnostics')} icon="radio" size="sm" onClick={() => go({ page: 'diag', item: 'agentd' })} />}
+                <Btn size="xs" icon="settings" onClick={() => go({ page: 'settings' })}>{t('console.openSettings')}</Btn>
+                {dev && <Btn size="xs" icon="radio" onClick={() => go({ page: 'diag', item: 'agentd' })}>{t('console.viewDiagnostics')}</Btn>}
               </>
             } />
           </div>
@@ -160,7 +162,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             )}
             <div className={styles.hero}>
               {card}
-              <YellowKey label={t('console.openMain')} icon="side" vertical autoFocus onClick={() => go({ page: 'home' })} />
+              <YellowKey label={t('console.openMain')} icon="side" autoFocus onClick={() => go({ page: 'home' })} />
             </div>
             {waiting && (
               <div data-sec="waiting">

@@ -16,8 +16,12 @@ export interface NoticeStripProps {
   word: string;
   /** After the word: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
-  /** The body text, three lines at most. */
-  text?: string;
+  /** The first line, bold; three lines at most. */
+  title?: string;
+  /** The second line, small and dimmer. */
+  sub?: string | undefined;
+  /** 新 on the plate's top right. */
+  tag?: string | undefined;
   /** Its one action (打开, 查看详情). */
   one?: ReactNode;
   /** ✕, on the top right corner, on hover only. */
@@ -29,12 +33,12 @@ export interface NoticeStripProps {
 }
 
 /**
- * A system event beside her (the game's pickup toast, commonitemtoastpanel): the kind's icon on a tile of its colour at the
- * left, the text and its one action beside it on a dark plate that fades toward the right, and under it the kind's word
- * and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
+ * A system event beside her (the game's pickup toast, commonitemtoastpanel): the kind's icon on a dark tile at the left,
+ * the bold line, a small dim line and its one action beside it on a dark plate that fades toward the right, and under it
+ * the kind's word and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
  * opens sideways from the left as the game's toast does (toastIn: the strip widens, then the text and the word flicker on).
  */
-export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, children }: NoticeStripProps) {
+export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.toastIn, ref, { autoplay: true });
   return (
@@ -43,14 +47,15 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
         <Icon name={icon ?? 'bell'} size={24} />
       </span>
       <div className={styles.body}>
-        {text && <p className={styles.text} data-g="text">{text}</p>}
+        {title && <p className={styles.text} data-g="text">{title}</p>}
+        {sub && <p className={styles.sub}>{sub}</p>}
         {children}
-        {one && <div className={styles.one}>{one}</div>}
       </div>
-      <p className={styles.foot}>
+      <div className={styles.foot}>
         <b data-g="label">{word}</b>
         {time && <span className={styles.time}>{time}</span>}
-      </p>
+        {one && <span className={styles.one}>{one}</span>}
+      </div>
       {timer && (
         <span
           key={timer.key}
@@ -61,6 +66,7 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
           style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
         />
       )}
+      {tag && <i className={styles.tag}>{tag}</i>}
       {close && <div className={styles.close}>{close}</div>}
     </div>
   );

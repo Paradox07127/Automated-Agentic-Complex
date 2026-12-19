@@ -45,7 +45,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
               {t('common:status.disabled')}
             </Pill>
           ) : (
-            <Switch size="compact" label={t('schedule.toggle', { title: s.title })} checked={s.enabled} onChange={onToggle} />
+            <Switch size="sm" label={t('schedule.toggle', { title: s.title })} checked={s.enabled} onChange={onToggle} />
           )}
         </div>
         <div className={styles.where}>

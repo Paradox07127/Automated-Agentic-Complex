@@ -20,7 +20,7 @@ test('外观 has one config.json key per row, in 显示, taken at once', () => {
   const rows: [string, string, [string, string][], string][] = [
     ['appTheme', 'app_theme', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']], 'system'],
     ['winBg', 'window_background', [['glass', '磨砂'], ['opaque', '不透明']], 'glass'],
-    ['reduceMotion', 'reduce_motion', [['system', '跟随系统'], ['on', '开启']], 'system'],
+    ['reduceMotion', 'reduce_motion', [['system', '跟随系统'], ['on', '开']], 'system'],
   ];
   for (const [id, key, options, value] of rows) {
     const row = rowById(id);

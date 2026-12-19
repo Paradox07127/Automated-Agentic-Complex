@@ -1,7 +1,7 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
-import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
-import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
+import { atS, CHARACTERS, DAY, hashParam, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
+import { BOARD_C1_TURNS, C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
 import type { MockResponse, MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 
@@ -55,6 +55,14 @@ const ROWS: WireConversation[] = [
   ...OTHER_CONVS,
 ].map((c) => ({ ...c, preview: previewOf(TURNS[c.id], c.preview) }));
 
+/** `board=1`: her list as the mockup draws it, 日常 with two topics and three archived; previews as the mockup cuts them. */
+const BOARD_ROWS: WireConversation[] = [
+  ...ROWS.filter((c) => c.character_id !== CHARACTER || c.archived),
+  { ...ROWS.find((c) => c.id === C1)!, title: '日常', pinned: false, turn_count: 33, updated_at: atS(14, 29, 46), preview: BOARD_C1_TURNS.at(-1)!.reply },
+  { ...MEETUP_CONV, preview: '去了可不能白去啊，你得给我出点主意…' },
+  { ...ROWS.find((c) => c.id === C4)!, preview: '主要耗时在阴影 pass，降一级阴影分辨…' },
+];
+
 /** history.py Conversations `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
 const asTurn = ({ conversation_id: _c, ...t }: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
 
@@ -80,6 +88,8 @@ interface ChatMockHooks {
   present: () => string;
   /** Starts her reply; the returned stop cancels it and tells whether it cut the reply short. */
   said?: (line: SaidLine) => (() => boolean) | undefined;
+  /** `board=1`: the mockup's list and 日常, with her not busy. */
+  board?: boolean;
 }
 
 /** One list's topics with each character's selected one (conversation_settings `active:<character_id>`). */
@@ -102,12 +112,12 @@ interface Run {
 }
 
 /** The chat routes over their own copy of the rows: writes stay until the bridge that made them goes. */
-export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
-  const full = pool(ROWS);
+export function chatRoutes({ present, said, board = false }: ChatMockHooks): MockRoute[] {
+  const full = pool(board ? BOARD_ROWS : ROWS);
   const sparse = pool([SPARSE_CONV]);
   // Only the list read carries `?demo=sparse`; the writes after it act on the list it showed.
   let current = full;
-  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries(TURNS).map(([id, t]) => [id, [...t]]));
+  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries({ ...TURNS, ...(board ? { [C1]: BOARD_C1_TURNS } : {}) }).map(([id, t]) => [id, [...t]]));
   const runs: Record<string, Run> = {};
   const find = (id: string | undefined) => {
     for (const p of [full, sparse]) {
@@ -116,8 +126,9 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     }
     return null;
   };
-  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id });
-  const busyFor = (p: Pool, character: string) => p === full && WIRE_CONVERSATIONS_BUSY && character === present();
+  // 主页's `demo=palette`: C1 as long as the mockup's ⌘K says.
+  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashParam('demo') === 'palette' ? { turn_count: 33 } : {}) });
+  const busyFor = (p: Pool, character: string) => p === full && !board && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;
   /** history.py Conversations `_create`: a new topic, selected for its owner. */
@@ -128,6 +139,18 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     p.actives[character] = row.id;
     turns[row.id] = [];
     return row;
+  };
+  /** The user's line and her reply in `row`, the reply streaming on the feed. */
+  const line = (row: WireConversation, text: string) => {
+    const n = lines++;
+    const line_id = (0x7a1e5c0b9d24 + n).toString(16);
+    const started = NOW / 1000 + 60 * n;
+    const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 };
+    const own = (turns[row.id] ??= []);
+    own.push(turn);
+    Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });
+    runs[row.id] = { run_id: line_id, generation: 43, turn, stop: said?.({ line_id, conversation_id: row.id, character_id: row.character_id }) };
+    return { line_id, generation: 43, run_id: line_id, runtime: 'codex' };
   };
   return [
     {
@@ -227,15 +250,19 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         if (row.archived) return err(409, 'archived');
         if (row.character_id !== present()) return ok(409, { error: 'character_not_present', character_id: row.character_id });
         if (p.actives[row.character_id] !== row.id) return err(409, 'conversation_not_active');
-        const n = lines++;
-        const line_id = (0x7a1e5c0b9d24 + n).toString(16);
-        const started = NOW / 1000 + 60 * n;
-        const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 };
-        const own = (turns[row.id] ??= []);
-        own.push(turn);
-        Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });
-        runs[row.id] = { run_id: line_id, generation: 43, turn, stop: said?.({ line_id, conversation_id: row.id, character_id: row.character_id }) };
-        return ok(202, { line_id, generation: 43, run_id: line_id, runtime: 'codex', ...(b.no_memory === true ? { runtime_reason: 'temporary_read_only' } : {}) });
+        return ok(202, { ...line(row, text), ...(b.no_memory === true ? { runtime_reason: 'temporary_read_only' } : {}) });
+      },
+    },
+    {
+      method: 'POST',
+      path: '/say',
+      // turns.py say(): the line goes to the active topic of the character on the desktop, opened when she has none.
+      handler: ({ body }) => {
+        const text = obj(body).text;
+        if (typeof text !== 'string' || text.trim() === '') return err(400, 'invalid_text');
+        const who = present();
+        const row = full.rows.find((c) => c.id === full.actives[who]) ?? open(full, who, '新对话');
+        return ok(202, line(row, text));
       },
     },
     {

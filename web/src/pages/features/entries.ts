@@ -1,7 +1,7 @@
 // What each plug-in adds elsewhere while it is on, as the pages, keys and menus that check its switch do; and its node's icon.
 import i18next, { tKey } from '../../i18n';
 import type { PluginId } from '../../shell/plugins';
-import type { IconName } from '../../ui';
+import type { FeatureIconName } from '../../ui/game';
 
 type Place = 'chat' | 'memory' | 'home' | 'tasks' | 'dailyReport' | 'operator' | 'settings' | 'dance' | 'palette' | 'ring' | 'dock' | 'quick' | 'hotkey' | 'topbar' | 'elsewhere';
 
@@ -34,27 +34,28 @@ export function entriesOf(id: string): Array<{ place: string; what: string }> {
   return (WHERE[id as PluginId] ?? []).map(([place, key]) => ({ place: placeText(place), what: tKey(`settings:featureBoard.entry.${id}.${key}`) }));
 }
 
-const ICON: Readonly<Record<PluginId, IconName>> = {
-  light_ai: 'g-chat',
-  voice: 'voice',
-  screen_awareness: 'look',
-  screen_reading: 'search',
-  daily_brief: 'history',
-  coding_sessions: 'file',
-  personal_agent: 'g-task',
-  harness_bridge: 'kernel',
-  computer_use: 'hand',
-  external_access: 'hub',
-  motion_generation: 'star',
-  motion_capture: 'play',
-  dance: 'radio',
-  card_game: 'grid',
-  screen_live: 'eye',
+/** Each plug-in's game icon on its node and its size there (the details' block draws it a third larger). */
+const ICON: Readonly<Record<PluginId, [FeatureIconName, number]>> = {
+  light_ai: ['sns_icon_chat', 24],
+  voice: ['icon_profile_voice', 34],
+  screen_awareness: ['icon_explore', 24],
+  screen_reading: ['icon_magnifier', 20],
+  daily_brief: ['btn_hubdata', 24],
+  coding_sessions: ['icon_dialogue', 24],
+  personal_agent: ['mission_icon', 24],
+  harness_bridge: ['btn_techtree', 24],
+  computer_use: ['icon_mouseinfo', 30],
+  external_access: ['charfomation_icon', 24],
+  motion_generation: ['icon_btn_lv3_rotation', 24],
+  motion_capture: ['icon_settings_video', 24],
+  dance: ['icon_jump_btn_character', 24],
+  card_game: ['game_tool_icon', 24],
+  screen_live: ['icon_common_live', 24],
 };
 
-export const iconOf = (id: string): IconName => ICON[id as PluginId] ?? 'tool';
+/** A plug-in the table does not know (the user's own) has the magnifier. */
+export const iconOf = (id: string): [FeatureIconName, number] => ICON[id as PluginId] ?? ['icon_magnifier', 20];
 
-/** The node's one line of what it does; the plug-in's name for one the table does not know. */
 export const effectOf = (id: string): string => (id in ICON ? tKey(`settings:featureBoard.effect.${id}`) : '');
 
 export const nameOf = (id: string): string => (id in ICON ? i18next.t(`plugins:${id as PluginId}`) : id);

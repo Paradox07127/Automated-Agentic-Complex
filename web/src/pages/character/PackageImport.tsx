@@ -89,7 +89,7 @@ function PackageDialog({ candidates, onInstall, onCancel }: PackageDialogProps) 
                 {replaceable(c) && (
                   <>
                     <span aria-hidden="true">{action}</span>
-                    <Switch size="compact" checked={replace[c.index] === true} label={t('packages.switch', { action, name })}
+                    <Switch size="sm" checked={replace[c.index] === true} label={t('packages.switch', { action, name })}
                       onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
                   </>
                 )}

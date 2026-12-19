@@ -4,27 +4,26 @@
    The root sets data-theme="dark". */
 .strip {
   --c: var(--ef-text-2);
-  --c-on: var(--ef-on-accent);
-  --plate: var(--ef-hud-band);
   position: relative;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  column-gap: var(--ef-sp-12);
+  column-gap: var(--ef-sp-10);
   align-items: center;
   box-sizing: border-box;
-  width: 320px;
+  width: max-content;
+  min-width: 250px;
+  max-width: 320px;
   max-height: var(--card-max, none);
-  padding: var(--ef-sp-6) var(--ef-sp-24) var(--ef-sp-6) var(--ef-sp-6);
-  border-radius: var(--ef-r-card) 0 0 var(--ef-r-card);
+  padding: var(--ef-sp-6) calc(var(--ef-sp-24) + var(--ef-sp-6)) var(--ef-sp-6) 0;
+  border-radius: var(--ef-r-10) 0 0 var(--ef-r-10);
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--plate) 82%, transparent),
-    color-mix(in srgb, var(--plate) 66%, transparent) 60%,
-    color-mix(in srgb, var(--plate) 45%, transparent)
+    color-mix(in srgb, var(--ef-k-gd) 62%, transparent),
+    color-mix(in srgb, var(--ef-k-gd) 40%, transparent) 60%,
+    transparent
   );
-  color: var(--ef-hud-bubble-text);
-  font: var(--ef-fw-regular) var(--ef-fs-text) / 21px var(--ef-font-sans);
-  text-shadow: var(--ef-hud-text-shadow);
+  color: var(--ef-bubble-her-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-small) var(--ef-font-sans);
   --bubble-t1: var(--ef-hud-bubble-text);
   --bubble-t2: var(--ef-hud-bubble-text-2);
   /* toastIn and toastOut (NoticeStrip.tsx) scale it from and to its left edge. */
@@ -33,7 +32,6 @@
 
 .strip[data-tone='remind'] {
   --c: var(--ef-mission-accent);
-  --c-on: var(--ef-g-btn-hover);
 }
 
 .strip[data-tone='done'] {
@@ -42,7 +40,6 @@
 
 .strip[data-tone='error'] {
   --c: var(--ef-danger-vivid);
-  --c-on: var(--ef-g-btn-hover);
 }
 
 .strip[data-tone='warn'] {
@@ -62,30 +59,31 @@
   grid-row: span 2;
   width: 44px;
   height: 44px;
-  border-radius: var(--ef-r-card) 0 0 var(--ef-r-card);
-  background: var(--c);
-  color: var(--c-on);
+  border-radius: var(--ef-r-10) 0 0 var(--ef-r-10);
+  background: var(--ef-k-bar);
+  color: var(--c);
 }
 
 .body {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-2);
   min-width: 0;
   min-height: 0;
 }
 
-/* The word and time under the text, on a rule that runs past them. */
+/* The word, the time and the one action under the plate, from its left end, on a rule that runs past them. */
 .foot {
-  grid-column: 2;
-  justify-self: start;
+  position: absolute;
+  top: 100%;
+  left: 0;
   display: flex;
   gap: var(--ef-sp-6);
+  align-items: center;
   margin: 0;
-  padding: 0 var(--ef-sp-48) 1px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--ef-hud-bubble-text) 50%, transparent);
-  color: color-mix(in srgb, var(--ef-hud-bubble-text) 85%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
+  padding: 0 var(--ef-sp-42) 0 0;
+  border-bottom: var(--ef-lw-hair) solid var(--ef-k-w50);
+  color: var(--ef-k-w80);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -105,15 +103,37 @@
 /* Three lines, then it scrolls: words and paths break only where they may, never cut with an ellipsis. */
 .text {
   flex: none;
-  max-height: 63px;
+  max-height: calc(3 * var(--ef-lh-small) * var(--ef-fs-body));
   margin: 0;
   overflow-y: auto;
-  font-weight: var(--ef-fw-semibold);
+  font-weight: var(--ef-fw-bold);
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
   line-break: strict;
   scrollbar-width: thin;
+}
+
+/* The small second line (the board's 11 px, rounded up for Chinese text). */
+.sub {
+  max-width: 220px;
+  margin: 0;
+  color: var(--ef-k-w70);
+  font-size: var(--ef-fs-12h);
+  line-height: 1.35;
+}
+
+/* 新: a small yellow capsule on the plate's top right. */
+.tag {
+  position: absolute;
+  top: var(--ef-sp-4);
+  right: calc(var(--ef-sp-24) + var(--ef-sp-4));
+  padding: 0 var(--ef-sp-6);
+  border-radius: var(--ef-r-8);
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-12h) / var(--ef-sp-14) var(--ef-font-sans);
+  font-style: normal;
 }
 
 /* A stack card shown in the strip (the voice hint, a failed avatar): its head and body, without a ground, a bar or a mark of its own. */
@@ -140,6 +160,11 @@
 .one {
   display: flex;
   flex: none;
+}
+
+.one::before {
+  content: '·';
+  margin-right: var(--ef-sp-6);
 }
 
 /* ✕ centred on the top right corner, over the time line, on hover or focus only; hidden, it is no region. */

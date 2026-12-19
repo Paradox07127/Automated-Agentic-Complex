@@ -41,12 +41,12 @@ function mount(hash: string, state: DesktopState) {
   render(hash.startsWith('#/bubble') ? <BubbleRoot /> : <DockRoot />);
 }
 
-describe('屏幕识读 off', () => {
+describe('让角色看屏幕 off', () => {
   it('her hover buttons keep 给角色看 greyed as 已关闭, before the state comes too', () => {
     const look = (s: DesktopState | null) => dockItems(s, null, null).find((i) => i.id === 'look');
     expect(dockItems(STATE, null, null).map((i) => i.id)).toEqual(['quickInput', 'talk', 'look']);
     // The wheel's and the hot key's 快速输入, by its name and its icon.
-    expect(dockItems(STATE, null, null)[0]).toMatchObject({ label: '快速输入', icon: 'bolt' });
+    expect(dockItems(STATE, null, null)[0]).toMatchObject({ label: '对角色说点什么', icon: 'bolt' });
     expect(look(STATE)?.off).toMatch(/^已关闭/);
     expect(look(null)?.off).toMatch(/^已关闭/);
     expect(look({ ...STATE, plugins: ['light_ai', 'screen_reading'] })?.off).toBeUndefined();
@@ -55,7 +55,7 @@ describe('屏幕识读 off', () => {
   it('the open hover buttons show 给角色看 disabled', async () => {
     mount('#/dock?still=1', { ...STATE, dock: { open: true, side: 'right', compact: false } });
     const group = await screen.findByRole('group', { name: '快捷操作栏' });
-    expect(within(group).getByRole('button', { name: '屏幕识读' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(group).getByRole('button', { name: '让角色看屏幕' }).getAttribute('aria-disabled')).toBe('true');
     expect(within(group).getAllByRole('button')).toHaveLength(3);
   });
 

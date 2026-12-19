@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { CharacterArt, Icon } from '../../ui';
+import { CharacterArt } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import styles from './HeadBar.module.css';
 
@@ -175,7 +175,7 @@ export function HeadBar(p: HeadBarProps) {
             }
           >
             <span className={styles.face}>
-              <CharacterArt src={h.head} kind="head" w={44} h={44} fallback={<Icon name="user" size={20} />} />
+              <CharacterArt src={h.head} kind="head" w={44} h={44} />
             </span>
             {h.target && <span className={styles.spin} aria-hidden="true" />}
             {h.using && (

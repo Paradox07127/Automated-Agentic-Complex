@@ -62,10 +62,10 @@ describe('⌘K keyboard selection', () => {
   it('names its keys as key caps under the list: ↑ ↓ select, ↩ open, Esc close', () => {
     mount();
     const legend = screen.getByRole('dialog').querySelector('[data-variant="bar"]')!;
-    expect([...legend.querySelectorAll('[data-item]')].map((item) => [[...item.querySelectorAll('kbd')].map((k) => k.textContent), item.textContent?.replace(/^[↑↓↩Esc]+/, '')])).toEqual([
+    expect([...legend.querySelectorAll('[data-item]')].map((item) => [[...item.querySelectorAll('kbd')].map((k) => k.textContent), item.textContent?.replace(/^[↑↓↩ESC]+/, '')])).toEqual([
       [['↑', '↓'], '选择'],
       [['↩'], '打开'],
-      [['Esc'], '关闭'],
+      [['ESC'], '关闭'],
     ]);
   });
 
@@ -86,7 +86,9 @@ describe('⌘K keyboard selection', () => {
       mount();
       const input = screen.getByRole('combobox', { name: '命令' });
       fireEvent.change(input, { target: { value: '快速输入' } });
+      // Down onto 直接做's first row and back up: the arrows picked 快速输入.
       fireEvent.keyDown(input, { key: 'ArrowDown' });
+      fireEvent.keyDown(input, { key: 'ArrowUp' });
       expect(screen.getByRole('option', { selected: true }).textContent).toMatch(/^快速输入/);
       await act(async () => release());
       await screen.findAllByRole('option', { name: /^快速输入 .*任务/ });

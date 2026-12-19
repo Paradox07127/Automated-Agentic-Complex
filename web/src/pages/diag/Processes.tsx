@@ -46,7 +46,7 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
           <>
             <GameSeg
               label={t('proc.curve')}
-              size="compact"
+              size="sm"
               value={metric}
               options={[
                 { value: 'cpu', label: 'CPU' },

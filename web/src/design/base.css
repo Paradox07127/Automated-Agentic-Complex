@@ -58,6 +58,8 @@ body {
   background: var(--ef-canvas);
   color: var(--ef-text-1);
   font: var(--ef-fw-medium) var(--ef-fs-body) / var(--ef-lh-body) var(--ef-font-sans);
+  /* The game's text is greyscale-smoothed (the board's .gs). */
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Native feel: no text selection, dragging or hand cursor outside fields and raw-output blocks. */

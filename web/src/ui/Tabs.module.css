@@ -212,25 +212,34 @@
   content: none;
 }
 
-/* Icon tabs (TabsPC): cells at least 76 px wide, 1 px apart with a 1x14 separator, the name under the icon; the
-   selected cell drops the yellow block (recipe tab-pc-selected, its own width, 56 from the bar top) and takes dark ink,
-   so the block never covers a neighbour's name. */
+/* Icon tabs (TabsPC): 78 x 50 cells 1 px apart on the hatched strip, the name under the icon; the selected cell drops the
+   yellow block (tab_slc_pc_03, 3 px past each side, 56 from the strip top) and takes dark ink. */
 .tab[data-icon],
 .tab[data-icon][aria-selected='true'] {
-  --sep-gap: 1px;
   flex-direction: column;
-  gap: 3px;
-  min-width: 76px;
+  gap: var(--ef-sp-1);
+  min-width: 78px;
   height: 50px;
-  margin: 0 0 0 1px;
-  padding: 0 13px;
-  border-radius: 1.5px;
-  color: var(--ef-text-1);
+  margin: 0 0 0 var(--ef-sp-1);
+  padding: 0 var(--ef-sp-6);
+  border-radius: 0;
+  background: var(--ef-kit-tab);
+  color: var(--ef-kit-tab-ink);
 }
 
+/* A new group: a wider gap with a rule in it. */
 .tab[data-icon][data-gap] {
-  --sep-gap: 17px;
-  margin-left: 17px;
+  margin-left: var(--ef-sp-17);
+}
+
+.tab[data-icon][data-gap] > .slc::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: -9px;
+  width: 1px;
+  height: 28px;
+  background: var(--ef-line-strong);
 }
 
 .tab[data-icon]::before,
@@ -238,28 +247,13 @@
   content: none !important;
 }
 
-.tab[data-icon] ~ .tab[data-icon] > .slc::before {
-  content: '';
-  position: absolute;
-  top: 18px;
-  left: calc(-1 * var(--sep-gap) / 2 - 0.5px);
-  width: 1px;
-  height: 14px;
-  background: var(--ef-tabpc-cell);
-}
-
-.tab[data-icon] ~ .tab[data-icon][data-gap] > .slc::before {
-  top: 11px;
-  height: 28px;
-  background: var(--ef-line-strong);
-}
-
 .tab[data-icon]:hover:not([aria-selected='true']) {
-  background: var(--ef-tabpc-cell);
+  background: var(--ef-kit-tab-hover);
 }
 
 .tab[data-icon][aria-selected='true'] {
   z-index: 1;
+  background: none;
   cursor: default;
 }
 
@@ -267,10 +261,9 @@
   --size-y: 56;
   position: absolute;
   top: 0;
-  right: 0;
-  left: 0;
+  right: -3px;
+  left: -3px;
   height: calc(var(--size-y) * 1px);
-  border-radius: 0 0 6px 6px;
   pointer-events: none;
 }
 
@@ -282,34 +275,32 @@
   content: none !important;
 }
 
-:global(html[data-theme='light']:not([data-art])) .tab[aria-selected='true'] > .slc {
-  box-shadow: inset 0 0 0 1px var(--ef-accent-text);
-}
-
 :global(html[data-art]) .tab[aria-selected='true'] > .slc {
-  border-radius: 0;
-  background: url('/art/common/tab-pc-selected.png') center / calc(100% + 2px) 58px no-repeat;
+  background: url('/art/common/tab-pc-selected.png') center / 100% 100% no-repeat;
 }
 
-/* With the game's sprites: tab_slc_pc_03, the yellow block with its contour lines, 3 px past each side. */
 :global(html[data-kit]) .tab[aria-selected='true'] > .slc {
-  right: -3px;
-  left: -3px;
-  border-radius: 0;
   background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
 
-/* With the game's sprites the icon strip lies on pc_tab_bg, the game's hatched strip fading out at both ends. */
-:global(html[data-kit]) .tabs:has(> .tab[data-icon]) {
+/* The icon strip: a faint plate under the game's hatch (tab_bg_1), 1 px past the last cell. */
+.tabs:has(> .tab[data-icon]) {
   position: relative;
+  padding-right: var(--ef-sp-1);
+  background: var(--ef-kit-tab-strip);
 }
 
 :global(html[data-kit]) .tabs:has(> .tab[data-icon])::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -1;
-  background: url('/game-ui/kit/pc_tab_bg.png') center / 100% 100% no-repeat;
+  background: var(--ef-kit-tab-hatch);
+  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
   pointer-events: none;
 }
 
@@ -334,25 +325,46 @@
   color: var(--ef-text-2);
 }
 
+/* The board's 11 px names sit at the 12 px floor for Chinese text. */
 .tab[data-icon] .name {
   position: relative;
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   letter-spacing: 0;
   white-space: nowrap;
   animation: none;
 }
 
-/* New-content mark: an orange diamond with a white edge at the cell's top right. */
+/* New-content mark: the orange red_dot with its glow over the cell's top-right corner; a diamond without the sprites. */
 .mark {
   position: absolute;
   z-index: 2;
-  top: 4px;
-  right: 4px;
+  top: -7px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 0 3px var(--ef-kit-dot-glow));
+}
+
+.mark::before {
+  content: '';
+  position: absolute;
+  top: 6.5px;
+  left: 6.5px;
   width: 9px;
   height: 9px;
   border: 1.5px solid var(--ef-new-mark-edge);
-  background: var(--ef-new-mark);
+  background: var(--ef-kit-dot);
   transform: rotate(45deg);
+}
+
+:global(html[data-kit]) .mark {
+  background: var(--ef-kit-dot);
+  -webkit-mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
+  mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
+}
+
+:global(html[data-kit]) .mark::before {
+  content: none;
 }
 
 /* Unapplied drafts: a small square, its word kept for screen readers. */

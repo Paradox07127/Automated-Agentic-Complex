@@ -3,13 +3,16 @@ import type { CanvasRect, CanvasTone } from './geometry';
 import { at, toneStyle } from './tone';
 import styles from './CanvasGroup.module.css';
 
-/** Group frame behind its member nodes: a title with a colour strip, a count at the top right; dashed for a group still to fill. */
+/**
+ * Group frame behind its member nodes. tree: a rounded area, a title with a colour strip and a count at the top right; dashed
+ * for a group still to fill. editor: a dashed chain frame, the title and the count side by side on its top edge.
+ */
 export interface CanvasGroupProps {
   id: string;
   /** Node ids inside; the frame is sized round them (groupFrame). */
   members: string[];
   title: ReactNode;
-  /** Top-right slot, e.g. 2/4. */
+  /** e.g. 2/4. */
   count?: ReactNode;
   /** Colour of the strip before the title; yellow when not given. */
   tone?: CanvasTone;
@@ -27,8 +30,16 @@ export function placeFrame(el: HTMLElement, r: CanvasRect) {
 export function CanvasGroup({ id, title, count, tone, dashed, frame }: CanvasGroupProps & { frame: CanvasRect }) {
   return (
     <div className={styles.group} data-group={id} data-dashed={dashed || undefined} style={{ transform: at(frame), width: frame.w, height: frame.h, ...toneStyle(tone) }}>
-      <span className={styles.title}>{title}</span>
-      {count != null && <span className={styles.count}>{count}</span>}
+      <span className={styles.head}>
+        <b className={styles.title} data-title="">
+          {title}
+        </b>
+        {count != null && (
+          <em className={styles.count} data-count="">
+            {count}
+          </em>
+        )}
+      </span>
     </div>
   );
 }

@@ -34,9 +34,9 @@ export interface SRowProps {
   tall?: boolean | undefined;
   /** 控件可折成第二行 */
   wrap?: boolean | undefined;
-  /** dark：浅色主题里也画深灰底板（深色面板里的行） */
+  /** dark：角色面板里的行（任一主题都是深色平底板、14.5 字） */
   tone?: 'dark' | undefined;
-  /** 选中（键盘或页面当前指着的行）：黄框 */
+  /** 选中（键盘或页面当前指着的行）：黄框；在 SRowFootScope 里指向的行也画黄框 */
   selected?: boolean | undefined;
   /** 禁用 */
   disabled?: boolean | undefined;

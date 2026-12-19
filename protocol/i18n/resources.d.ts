@@ -884,7 +884,8 @@ export interface Resources {
       "hideUi": "隐藏界面",
       "showUi": "显示界面",
       "manage": "角色管理",
-      "manageShort": "管理"
+      "manageShort": "管理",
+      "camera": "拖动转镜头 · 右键平移 · 滚轮缩放"
     },
     "expressions": {
       "emotion": {
@@ -998,10 +999,11 @@ export interface Resources {
       "preview": "桌面预览",
       "showAndPreview": "显示角色并预览",
       "speed": "播放速度",
-      "speedCaption": "速度",
       "mode": "播放方式",
       "once": "一次",
-      "loop": "循环"
+      "loop": "循环",
+      "selected": "选中<b>{{name}}</b>",
+      "noSel": "没有选中动作"
     },
     "shared": {
       "notRunning": "角色未运行",
@@ -1056,7 +1058,7 @@ export interface Resources {
     },
     "manage": {
       "all": "全部角色",
-      "total": "共占用 {{size}}",
+      "total": "共占用 <b>{{size}}</b>",
       "multi": "多选",
       "picked": "已选",
       "freed": "│ 释放 {{size}}",
@@ -1078,7 +1080,9 @@ export interface Resources {
       "removeOf": "卸载 {{name}}",
       "remove": "卸载…",
       "back": "返回总览",
-      "outfits_other": "外观 {{count}} 套"
+      "outfits_other": "外观 {{count}} 套",
+      "motions_other": "导入动作 {{count}} 个",
+      "installed": "{{date}} 装上"
     },
     "mods": {
       "adjusted": {
@@ -1121,7 +1125,6 @@ export interface Resources {
     },
     "motionTable": {
       "noPlay": "由行为触发 │ 不支持单独预览",
-      "new": "新",
       "media": {
         "face": "表情",
         "camera": "相机",
@@ -1141,9 +1144,24 @@ export interface Resources {
         "all": "全部",
         "own": "自带",
         "imported": "导入",
-        "generated": "生成"
+        "generated": "角色做的"
       },
-      "when": "触发时机"
+      "when": "触发时机",
+      "lasting": "持续",
+      "len": "{{s}} s",
+      "multi": "多选",
+      "import": "导入…",
+      "picked_other": "已选<b>{{count}}</b>个",
+      "pickAll": "全选",
+      "pickNone": "取消选择",
+      "pickFirst": "先勾选要删除的动作",
+      "removePicked": "删除所选",
+      "ownLocked": "自带动作不能删除",
+      "removeAsk": {
+        "title_other": "删除 {{count}} 个动作？",
+        "confirm": "删除",
+        "failed": "没删完：{{title}} 删除失败，{{reason}}"
+      }
     },
     "look": {
       "landed": {
@@ -1158,7 +1176,6 @@ export interface Resources {
       "removing": "删除外观尚未完成",
       "otherImport": "另一项导入尚未完成",
       "label": "角色外观",
-      "import": "导入外观…",
       "unreadable": "无法读取设置表：安装后的文件已被修改",
       "modsFailed": "读取模组设置失败",
       "deleting": "删除中…",
@@ -1167,24 +1184,20 @@ export interface Resources {
       "allShown": "已全部显示",
       "showAll": "全部显示",
       "importMod": "导入外观模组",
-      "pickFolder": "选择模组目录…",
-      "pickHint": "选择包含 mod.ini 的外观模组目录（仅导入至本地）",
-      "pickNote": "导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组开关」",
-      "pausePreview": "导入期间将暂停动作预览",
-      "reloadAfter": "完成后角色将重新加载",
       "removeTitle": "删除「{{name}}」",
       "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
-      "wardrobe": "衣柜",
+      "wardrobe": "角色的衣柜",
       "worn": "当前穿着：{{name}}",
       "switchCount_other": "{{count}} 个开关",
-      "actions": "外观操作"
+      "actions": "外观操作",
+      "wardrobeCount_other": "{{count}} 套",
+      "importKey": "导入外观模组…",
+      "importedOn": "{{date}} 导入"
     },
     "name": {
       "version": "版本",
       "size": "占用",
       "deskTitle": "当前在桌面展示的角色",
-      "profile": "角色档案",
-      "status": "当前状态",
       "records": "人事档案",
       "retryIn": "将在 {{seconds}} 秒后重试",
       "restart": "重启角色进程",
@@ -1198,7 +1211,16 @@ export interface Resources {
       "hidden": "角色已隐藏",
       "show": "显示角色",
       "pack": "角色包信息",
-      "recordsText": "档案全文"
+      "onDesk": "在桌面上",
+      "voice": "声线",
+      "voiceLine": "{{lang}} · {{voice}}",
+      "lang": {
+        "zh": "中文",
+        "en": "英文",
+        "ja": "日文"
+      },
+      "packMenu": "角色包操作",
+      "plateVoice": "{{label}} · {{voice}}"
     },
     "stage": {
       "retryPreview": "重试预览",
@@ -1427,6 +1449,10 @@ export interface Resources {
       "pluginOff": "开启语音功能后即可试听并调整声线。",
       "notes": "声线说明",
       "advancedDefault": "全部使用服务默认",
+      "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
+      "switchOn": "开",
+      "switchOff": "关",
+      "noChanges": "还没有改动",
       "advancedSet_other": "已自定义 {{count}} 项",
       "sec": {
         "sound": "声音",
@@ -1455,7 +1481,7 @@ export interface Resources {
     "profile": {
       "code": "代号",
       "gender": "性别",
-      "identity": "身份认证",
+      "identity": "所属",
       "birthday": "生日",
       "race": "种族"
     },
@@ -1471,6 +1497,7 @@ export interface Resources {
       },
       "empty": "不能为空",
       "phrase": "口头禅 {{n}}",
+      "line": "第 {{n}} 句",
       "when": "口头禅 {{n}} 使用场景",
       "add": "添加口头禅",
       "edit": "编辑「{{label}}」",
@@ -1670,7 +1697,7 @@ export interface Resources {
       "add": "导入角色"
     },
     "head": {
-      "speaking": "发言中"
+      "meta": "{{name}} · {{count}} 条"
     },
     "readBanner": {
       "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
@@ -1714,14 +1741,11 @@ export interface Resources {
       "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
       "resend": "重新发送",
       "discard": "放弃",
-      "sideHint": "当前任务执行中，新消息将由只读旁路通道回复",
       "cancelQuote": "取消引用",
       "attach": "附加",
       "message": "消息",
-      "placeholder": "向 {{name}} 发送消息…",
-      "typeFirst": "请先输入消息",
+      "placeholder": "发消息",
       "waitOperator": "角色执行结束后可发送",
-      "send": "发送",
       "noModel": "无可用模型",
       "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
       "setUp": "前往配置"
@@ -1761,14 +1785,13 @@ export interface Resources {
     "topics": {
       "label": "话题",
       "titleField": "话题名称",
-      "pinned": "置顶",
+      "home": "默认",
+      "homeNote": "桌面上和角色说的话都接在这里",
       "messages_other": "{{count}} 条消息",
       "contactTitle": "{{name}}，{{messages}}",
       "unread_other": "{{count}} 条未读",
       "busyNew": "角色执行中，结束后可新建",
       "new": "新话题",
-      "expand": "展开左栏",
-      "collapse": "折叠左栏",
       "search": "搜索话题",
       "whose": "{{name}}的话题",
       "archived": "已归档 {{n}}",
@@ -1792,7 +1815,8 @@ export interface Resources {
     },
     "stream": {
       "todayAt": "今天 {{time}}",
-      "incomplete": "实时输出曾中断，回复完成后将显示完整内容"
+      "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
+      "asks_other": "去任务页看 · 等你回答 {{count}} 件"
     },
     "examples": {
       "morning": "早上好呀",
@@ -1824,7 +1848,7 @@ export interface Resources {
       "user": "用户"
     },
     "memTags": {
-      "learned_other": "+ 新增记忆 <num>{{count}}</num> 条"
+      "learned_other": "新增记忆 {{count}} 条"
     },
     "menu": {
       "label": "消息操作",
@@ -1856,54 +1880,8 @@ export interface Resources {
       "duration": "耗时 {{time}}",
       "allowed": "已按本对话设置允许"
     },
-    "question": {
-      "approval": "审批",
-      "question": "提问",
-      "fromJob": "后台任务的请求",
-      "answered": "已回答",
-      "content": "请求内容",
-      "gone": "该请求已处理完成，或已随任务停止而失效",
-      "answeredWith": "已回答：{{answer}}",
-      "cancelReceipt": "已取消本次提问",
-      "undoWithin": "{{seconds}} 秒内可撤销",
-      "options": "选项",
-      "validUntil": "{{time}} 前有效",
-      "submit": "提交决定",
-      "pick": "请先选择「允许」或「拒绝」",
-      "cancel": "取消请求"
-    },
     "taskCard": {
-      "label": "任务 {{title}}，{{status}}，查看任务",
-      "view": "查看任务",
-      "current": "当前：{{step}}",
-      "lastStep": "最后步骤：{{step}}",
-      "delivery": "交付 v<num>{{version}}</num>"
-    },
-    "taskPanel": {
-      "title": "任务",
-      "turns": "完整对话轮次 ↗"
-    },
-    "runItems": {
-      "title": "工具调用",
-      "call": "工具调用",
-      "receipt": "{{name}}，{{status}}，查看工具回执",
-      "started": "开始",
-      "duration": "耗时",
-      "request": "调用",
-      "result": "结果",
-      "count_other": "{{count}} 次",
-      "notKept": "此轮未保留工具调用记录。",
-      "failed": "工具记录读取失败",
-      "none": "尚无工具调用记录。",
-      "refresh": "刷新工具记录",
-      "status": {
-        "started": "执行中",
-        "in_progress": "执行中",
-        "completed": "完成",
-        "failed": "失败",
-        "cancelled": "已取消",
-        "interrupted": "已中断"
-      }
+      "view": "查看任务"
     },
     "roster": {
       "failed": "读取角色列表失败：后台服务未响应",
@@ -1915,10 +1893,8 @@ export interface Resources {
       "failed": "{{what}}：{{reason}}",
       "stopFailed": "停止失败",
       "stopRequested": "已请求停止「{{title}}」",
-      "answerFailed": "回答未能送达",
       "resumeFailed": "未能继续执行",
       "resumed": "已继续执行",
-      "dismissFailed": "取消操作未能送达",
       "queueFailed": "未能派发任务",
       "queued": "已派发任务：{{title}}",
       "newFailed": "未能新建对话",
@@ -1941,20 +1917,7 @@ export interface Resources {
       "kernelReady": "内核已就绪",
       "mainKernelNotReady": "重新检测：主内核仍未就绪",
       "kernelNotReady": "重新检测：内核仍未就绪",
-      "acceptFailed": "未能接受",
-      "rejectFailed": "驳回未生效",
-      "accepted": "已接受 v{{version}}",
       "rejected": "已驳回 v{{version}}",
-      "rejectNoteFailed": "已驳回，补充要求未能送达",
-      "noteFailed": "补充要求未能送达",
-      "noteSent": "已提交补充要求",
-      "openFailed": "未能打开文件",
-      "opened": "已打开：{{name}}",
-      "markOpenedFailed": "未能记录已打开状态",
-      "revealFailed": "未能在文件管理器中显示",
-      "revealed": "已在 Finder 中显示：{{name}}",
-      "copyPathFailed": "未能复制路径",
-      "copiedPath": "已复制路径：{{path}}",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
       "voiceFailed": "未能启动语音输入"
@@ -2018,6 +1981,7 @@ export interface Resources {
       "history": "历史记录",
       "appearance": "外观",
       "motions": "动作",
+      "voice": "语音",
       "voiceStyle": "声线",
       "motionList": "动作表",
       "dance": "舞蹈",
@@ -2059,6 +2023,7 @@ export interface Resources {
       "reject": "驳回",
       "allowForThisChat": "本对话都允许",
       "stop": "停止",
+      "more": "更多",
       "pause": "暂停",
       "play": "播放",
       "assignTask": "派发任务",
@@ -2936,7 +2901,7 @@ export interface Resources {
         "noVoice": "当前角色未配置声线",
         "noApiVoice": "尚未指定 GPT-SoVITS 接口的声线",
         "noOpenaiVoice": "尚未选择 OpenAI 兼容接口的音色",
-        "noReference": "当前角色缺少参考音频，请在「角色 › 声线」中上传",
+        "noReference": "当前角色缺少参考音频，请在角色页「语音 › 声线」中上传",
         "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
         "pluginOff": "语音已关闭",
         "syncNoAddress": "口型同步接口未填写地址",
@@ -3559,7 +3524,7 @@ export interface Resources {
       "dangerRule": {
         "sudo": "以管理员身份运行",
         "pipe_to_shell": "将下载的内容直接交由终端执行",
-        "rm_recursive": "强制递归删除",
+        "rm_recursive": "会递归删除文件夹",
         "recursive_permissions": "递归修改权限或所有者",
         "disk": "直接写入或抹除磁盘",
         "find_delete": "批量查找并删除文件",
@@ -3865,7 +3830,7 @@ export interface Resources {
         "line": "发言"
       },
       "doing": {
-        "sit": "坐姿待机",
+        "sit": "坐着待机",
         "observe": "观察屏幕",
         "idle": "待机",
         "short_walk": "短距离移动",
@@ -4261,7 +4226,7 @@ export interface Resources {
         "3": "尚未配置可用模型：点击「前往配置」进入「设置 › AI 引擎」登录账号或填写密钥。"
       },
       "character": {
-        "1": "外观、动作、声线、人设与舞蹈均集中在此页，点击右侧纵栏即可切换查看。",
+        "1": "外观、动作、语音、设定与舞蹈均集中在此页，点击右侧纵栏即可切换查看。",
         "2": "点击此处浏览并切换全部角色；在弹窗「管理」中可导入、导出或卸载角色包。",
         "3": "可在「动作」或「舞蹈」面板预览与编排动作，日常也可通过桌面右键轮盘随时触发。"
       },
@@ -4383,7 +4348,7 @@ export interface Resources {
       "pendingMark": "存在待确认项",
       "pipelineTab": "管线",
       "viewTabs": "记忆视图",
-      "record": "记录",
+      "record": "自动记录",
       "resume": "继续记录",
       "cappedTitle": "可在「设置 › AI 引擎 › 用量上限」中调整",
       "capped": "因用量上限暂停",
@@ -4397,7 +4362,9 @@ export interface Resources {
         "light_ai": "AI 对话尚未开启。请在「功能」中开启，开启后即可记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
-      "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
+      "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。",
+      "recOn": "开",
+      "recOff": "关"
     },
     "toast": {
       "conflict": "已在其他位置更新，已重新读取",
@@ -4499,7 +4466,7 @@ export interface Resources {
     "plate": {
       "label": "档案：{{name}}",
       "noName": "尚未记录您的称呼",
-      "nameNote": "当前使用的称呼",
+      "nameNote": "角色这样称呼你",
       "noNameHint": "在对话中提及一次即可自动记录"
     },
     "power": {
@@ -4514,9 +4481,7 @@ export interface Resources {
       "new": "新"
     },
     "keys": {
-      "vote": "确认 / 修改 / 不记录",
       "select": "选择",
-      "tabs": "切换页签",
       "home": "返回主页"
     },
     "archive": {
@@ -4533,7 +4498,6 @@ export interface Resources {
       "all": "全部",
       "categories": "分类",
       "search": "搜索记忆",
-      "searchPlaceholder": "搜索记忆条目",
       "sort": "排序",
       "add": "新增",
       "detailLabel": "记忆详情"
@@ -4695,7 +4659,6 @@ export interface Resources {
       "ignored": "已忽略该条，将不再记录",
       "undoLate": "操作已提交，无法撤销",
       "undone": "已撤销，条目已恢复至待处理列表",
-      "tip": "系统推测与观察到的待定记忆会暂存于此，确认前不用于对话引用。点击「确认并记住」，或在 3 个不同日期均稳定观察到后将自动转入正式记忆。",
       "noneOpen": "当前无待确认记忆",
       "confirmAll": "全部确认",
       "result": {
@@ -4707,11 +4670,45 @@ export interface Resources {
       "editLabel": "修改内容",
       "actions": "待确认操作",
       "keep": "确认并记住",
-      "fix": "修改后记住",
       "deny": "不记录",
-      "fixNeedsEdit": "请先在右侧编辑内容后再保存",
-      "keepEdited": "内容已修改，请点击「修改后记住」保存",
-      "off": "记忆功能已关闭或后台服务未运行，当前无法操作"
+      "off": "记忆功能已关闭或后台服务未运行，当前无法操作",
+      "title": "等你确认",
+      "emptyText": "先在右边填上要记住的这一句",
+      "whereFrom": "角色是从这里知道的",
+      "said": "你在对话里说：「{{quote}}」",
+      "saw": "角色在{{when}}「{{title}}」时看到的。",
+      "newCount_other": "{{total}} 条里有 {{count}} 条是新的",
+      "from": {
+        "chat": {
+          "inferred": "从{{when}} 的对话里推断",
+          "seen": "从{{when}} 的对话里看到",
+          "said": "从{{when}} 的对话里记下"
+        },
+        "obs": {
+          "inferred": "从{{when}} 的观察里推断",
+          "seen": "从{{when}} 的观察里看到",
+          "said": "从{{when}} 的观察里记下"
+        },
+        "none": {
+          "inferred": "{{when}} 推断",
+          "seen": "{{when}} 观察所得",
+          "said": "{{when}} 记下"
+        }
+      },
+      "kind": {
+        "about": "档案",
+        "pref": "偏好",
+        "deal": "约定",
+        "exp": "经历",
+        "other": "线索"
+      },
+      "lead": {
+        "about": "角色打算记住这一条。确认后，角色以后会按它来认识你。",
+        "pref": "角色打算记住这一条。确认后，角色以后会照这个偏好来。",
+        "deal": "角色打算记住这一条。确认后，角色以后会照这条约定做。",
+        "exp": "角色打算记住这一条。确认后，角色以后聊到相关的事会想起它。",
+        "other": "角色打算记住这一条。确认后，角色以后做相关的事会参考它。"
+      }
     }
   };
   "menus": {
@@ -4767,7 +4764,6 @@ export interface Resources {
     }
   };
   "mmd": {
-    "listSep": "、",
     "page": {
       "tabLibrary": "舞蹈库",
       "tabMocap": "视频动捕",
@@ -4818,8 +4814,7 @@ export interface Resources {
       "music": "音乐",
       "noMusic": "缺少音乐",
       "lipSync": "口型",
-      "add": "加入演出列表",
-      "inList": "演出列表第 {{n}} 项"
+      "add": "加入演出列表"
     },
     "import": {
       "needBody": "请至少勾选一条身体动作",
@@ -4837,22 +4832,18 @@ export interface Resources {
       "unused": "未使用的文件"
     },
     "inspector": {
-      "offset": "偏移 {{value}} s",
-      "synced": "已同步",
+      "offset": "偏移 <b>{{value}} s</b>",
       "aria": "当前舞蹈",
-      "motion": "动作",
       "mapped": "<b>{{n}}</b> 种表情已映射",
-      "danceBlink": "沿用舞蹈眨眼动作",
+      "danceBlink": "沿用舞蹈眨眼",
       "autoBlink": "自动眨眼",
       "cuts": "<b>{{n}}</b> 次切镜",
       "fov": "视场角 {{from}}–{{to}}°",
-      "syncAria": "角色同步",
-      "unmapped": "未映射表情",
-      "unmappedList": "<num>{{n}}</num> 种：{{list}}",
       "opsAria": "舞蹈操作",
       "changeAudio": "更换音频",
       "rename": "重命名",
-      "readFailed": "读取舞蹈详情失败：{{reason}}"
+      "readFailed": "读取舞蹈详情失败：{{reason}}",
+      "remove": "删除…"
     },
     "setlist": {
       "noLoop": "不循环",
@@ -4866,7 +4857,6 @@ export interface Resources {
       "speedLabel": "连播速度",
       "speed": "速度",
       "sum": "{{n}} 项 │ 共 {{total}} s",
-      "playing": "桌面正在播放第 <num>{{n}}</num> 项",
       "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
       "tracks": "演出曲目",
       "earlier": "前移",
@@ -5009,7 +4999,9 @@ export interface Resources {
       "noChain": "角色包中不存在该动作链",
       "noClip": "角色包中不存在该动作片段",
       "required": "基础动作，不可关闭",
-      "note": "备注"
+      "note": "备注",
+      "sec": "{{n}} 秒",
+      "min": "{{n}} 分钟"
     },
     "settings": {
       "saveFailed": {
@@ -5088,7 +5080,7 @@ export interface Resources {
         "lie": "卧姿时",
         "boss": "Boss 姿态时"
       },
-      "after": "{{range}} 后",
+      "after": "{{range}}后",
       "every": "每 {{range}}"
     },
     "pool": {
@@ -5116,7 +5108,7 @@ export interface Resources {
         "wait": "等待",
         "react": "回应",
         "welcome_back": "欢迎回来",
-        "seat": "坐下"
+        "seat": "坐窗"
       },
       "event": {
         "character": {
@@ -5277,7 +5269,7 @@ export interface Resources {
         "rest": "休息",
         "unwired": "未接入动作图的片段"
       },
-      "more_other": "还有 {{count}} 项，可输入名称搜索",
+      "more_other": "还有 {{count}} 段，输入名字搜",
       "inspector": "检视",
       "trigger": "触发",
       "triggerLabel": "触发：{{name}}",
@@ -5301,7 +5293,7 @@ export interface Resources {
         "imported": "导入",
         "generated": "生成"
       },
-      "segOf": "第 {{n}} 段 │ 共 {{count}} 段 │ {{name}}",
+      "segOf": "第 {{n}} 段 · 共 {{count}} 段 · {{name}}",
       "segLabel": "{{name}}，{{role}}，{{length}}",
       "clip": "片段",
       "length": "长度",
@@ -5328,9 +5320,13 @@ export interface Resources {
       "via": "经过",
       "resident": "常驻",
       "gapLabel": "缺过渡，{{pose}}",
-      "gapDrop": "拖入过渡片段",
+      "gapDrop": {
+        "up": "拖一段起身过来",
+        "down": "拖一段坐下过来",
+        "other": "拖一段过渡过来"
+      },
       "backTo": "回到 {{name}}",
-      "hardSlot": "{{gap}} │ 存在跳切",
+      "hardSlot": "{{gap}} · 会硬切",
       "segs_other": "{{count}} 段",
       "legend": {
         "joined": "平滑衔接",
@@ -5364,6 +5360,93 @@ export interface Resources {
         "via": "过渡片段",
         "noVia": "无需过渡",
         "noViaHard": "无过渡片段（将直接跳切）"
+      },
+      "tierName": "空闲 · 第 {{n}} 档",
+      "tierWhen": "空闲 · {{when}}",
+      "restAs": {
+        "stand": "站着待机",
+        "sit": "坐着待机",
+        "floor": "坐地上待机"
+      },
+      "cut": {
+        "whole": "整段播完",
+        "loop": "一圈结束时可以走"
+      },
+      "frame_other": "动作链 · {{count}} 段",
+      "frameTimed_other": "动作链 · {{count}} 段 · 约 {{time}}",
+      "chainItem_other": "{{name}} · {{count}} 段",
+      "libLength": "{{n}}s",
+      "moreTrig_other": "还有 {{count}} 个",
+      "tl": {
+        "stage": "舞台预览",
+        "stageTag": "{{name}} · {{role}}",
+        "play": "播放",
+        "stop": "停下",
+        "loop": "循环播放",
+        "of": " / {{total}}",
+        "hold": "{{role}} · 保持 {{time}}",
+        "holdMid": "{{range}} 秒里取中间",
+        "clips": "片段",
+        "joints": "衔接",
+        "cut": "打断",
+        "note": "选中哪条链，时间轴就放哪条：从{{from}}进「{{name}}」，{{segs}}段播完回{{back}}。斜三角是混合，白竖线是可以离开的点。",
+        "speed": "预览按原速播放",
+        "count": {
+          "1": "一",
+          "2": "二",
+          "3": "三",
+          "4": "四",
+          "5": "五",
+          "6": "六",
+          "7": "七",
+          "8": "八",
+          "9": "九"
+        }
+      },
+      "band": {
+        "0": "未测",
+        "1": "顺",
+        "2": "可",
+        "3": "勉强",
+        "4": "会硬切"
+      },
+      "fromRole": "从「{{role}}」进来",
+      "fromBase": "从{{name}}进来",
+      "toRole": "接「{{role}}」",
+      "toBase": "回到{{name}}",
+      "cantRemove": "没有能改的触发在抽这条链，或者拿掉后那个触发就空了",
+      "gameFixed": "游戏自带，不能改",
+      "ownTunable": "你的片段，可以调",
+      "speed": "速度",
+      "arrange": "编排",
+      "arrangeOnly": "只改角色停多久",
+      "unitSec": "秒",
+      "unitLoop": "圈",
+      "by": "按",
+      "bySec": "秒数",
+      "byLoop": "圈数",
+      "drawnBy": "谁会触发这条链",
+      "gameNote": "游戏片段保留游戏自己的长度、速度和混合。这里只能改循环停多久、这条链被抽中的权重。",
+      "ownNote": "混合只在两边姿势本来就接得上时起作用；接不上的地方照样要补过渡，不会用混合糊过去。",
+      "previewOne": "单独预览",
+      "removeChain": "从图里拿掉",
+      "stanceShort": {
+        "stand": "站",
+        "sit": "坐",
+        "floor": "地",
+        "lie": "躺"
+      },
+      "startsAs": {
+        "stand": "站着开始",
+        "sit": "坐着开始",
+        "floor": "坐地上开始"
+      },
+      "when": {
+        "title": "什么时候",
+        "first": "第一次",
+        "then": "之后",
+        "noRepeat": "不重复",
+        "last_other": "最近 {{count}} 条"
       }
     }
   };
@@ -5570,7 +5653,8 @@ export interface Resources {
       "skipGuide": "跳过引导",
       "actions": "首次设置操作",
       "back": "上一步",
-      "stepOf": "第 {{n}} 步，共 {{total}} 步"
+      "stepOf": "第 {{n}} 步，共 {{total}} 步",
+      "home": "返回主页"
     },
     "skip": {
       "title": "跳过首次设置？",
@@ -5637,7 +5721,9 @@ export interface Resources {
       "none": "尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
       "importPack": "导入角色包",
       "rosterLabel": "角色名册",
-      "qualityDesc": "已根据本机显卡自动推荐，画面卡顿时可适当调低"
+      "quality": "画质",
+      "qualityTip": "卡顿时可以调低，之后也能在设置里改。",
+      "qualityAuto": "已按这台电脑的显卡选好"
     },
     "desk": {
       "unread": "尚未读取桌面状态",
@@ -5791,7 +5877,6 @@ export interface Resources {
       "nextDay": "后一日",
       "backLimit_other": "最多可回溯 {{count}} 天",
       "latestDay": "已是最新日期",
-      "today": "今日",
       "refreshFailed": "刷新失败",
       "lostUnauthorized": "后台服务拒绝访问",
       "lostNoResponse": "后台服务未响应",
@@ -6237,7 +6322,7 @@ export interface Resources {
         "open": "{{name}} {{value}}，{{to}}",
         "onDesk": "桌面陪伴时长",
         "none": "无记录",
-        "atComputer": "前台使用 {{time}}",
+        "atComputer": "前台使用",
         "scrOff": "屏幕感知已关闭，未记录使用时长",
         "said": "角色发言",
         "saidNote": "主动 {{self}} │ 回复 {{reply}}",
@@ -6256,7 +6341,9 @@ export interface Resources {
         "noAvg": "尚无历史对比数据",
         "activeAvg": "日均使用时长",
         "peak": "峰值 {{date}} │ {{value}}",
-        "daily": "日均 {{value}}"
+        "daily": "日均 {{value}}",
+        "errLast": "{{title}}出错",
+        "memPending_other": "{{count}} 条等你确认"
       },
       "side": {
         "label": "右栏内容",
@@ -6303,13 +6390,14 @@ export interface Resources {
         "avg": "虚线：前 7 日同时段均值",
         "off": "屏幕感知关着，未记录前台使用时段。",
         "hour": "时",
-        "minutes": "分钟"
+        "minutes": "分钟",
+        "lane": "这一天的事在每小时柱下的标记"
       },
       "quiet": {
         "band": "观察状态：暂停观察和会议免打扰的时段",
         "sum": {
-          "pause": "暂停观察 {{count}} 次 │ {{time}}",
-          "meeting": "会议免打扰 {{count}} 次 │ {{time}}"
+          "pause": "暂停观察 {{count}} 次 · {{time}}",
+          "meeting": "会议免打扰 {{count}} 次 · {{time}}"
         }
       },
       "masked": {
@@ -6341,25 +6429,6 @@ export interface Resources {
         "5": "五",
         "6": "六"
       },
-      "cat": {
-        "coding": "编程",
-        "terminal": "终端",
-        "assistant": "AI 助手",
-        "files": "文件",
-        "reading": "阅读",
-        "writing": "写作",
-        "spreadsheet": "表格与幻灯片",
-        "canvas": "设计与剪辑",
-        "remote_desktop": "远程桌面",
-        "chat": "聊天",
-        "meeting": "会议",
-        "media": "音乐",
-        "video": "视频",
-        "game": "游戏",
-        "browsing": "浏览网页",
-        "system": "系统工具",
-        "other": "其他"
-      },
       "cal": {
         "title": "对话日历 │ {{from}} – {{to}}",
         "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回复 {{reply}}",
@@ -6370,6 +6439,36 @@ export interface Resources {
         "more": "多",
         "day": "日期",
         "count": "对话次数"
+      },
+      "group": {
+        "work": "工作",
+        "comm": "沟通",
+        "fun": "娱乐",
+        "other": "其他"
+      },
+      "stateShort": {
+        "sit": "坐",
+        "sit_window": "坐窗口",
+        "stand": "站",
+        "walk": "走"
+      },
+      "dur": {
+        "h": "{{h}} 小时",
+        "hm": "{{h}} 小时 {{m}} 分",
+        "m": "{{m}} 分钟"
+      },
+      "why": {
+        "remind": "提醒",
+        "greet": "问候",
+        "chat": "闲聊",
+        "care": "关心",
+        "result": "报告结果"
+      },
+      "touch": {
+        "drag": "拖",
+        "wheel": "快捷轮盘",
+        "pat": "摸头",
+        "pinch": "捏脸"
       }
     },
     "events": {
@@ -6384,21 +6483,21 @@ export interface Resources {
         },
         "ask": {
           "approval": "待批准",
-          "question": "角色提问",
-          "review": "待复核"
+          "question": "角色问你",
+          "review": "完成任务"
         },
         "rem": "提醒",
         "talk": "对话",
         "her": "角色",
-        "you": "用户"
+        "you": "用户",
+        "mem": "新记住",
+        "away": "离开"
       },
       "note": {
-        "roleTask": "角色任务",
-        "agentTask": "智能体任务",
         "wait": {
-          "approve": "待批准",
-          "answer": "待回答",
-          "review": "待复核"
+          "approve": "等你批准",
+          "answer": "等你回答",
+          "review": "等你复核"
         },
         "reminded": "已提醒",
         "ahead": "未到时间",
@@ -6408,12 +6507,22 @@ export interface Resources {
           "reply": "回复消息",
           "miss": "主动发言 │ 未回复"
         },
-        "until": "至 {{time}}"
+        "until": "至 {{time}}",
+        "delivered": "交付 {{count}} 份{{kind}}",
+        "fileKind": {
+          "sheet": "表格",
+          "doc": "文档",
+          "image": "图片",
+          "file": "文件"
+        },
+        "confirm": "等你确认"
       },
       "quiet": {
         "pause": "暂停观察 {{time}}",
         "meeting": "会议免打扰 {{time}}"
-      }
+      },
+      "seat": "坐到窗口顶上",
+      "away": "离开电脑 {{time}}"
     }
   };
   "pipeline": {
@@ -6998,8 +7107,8 @@ export interface Resources {
   "settings": {
     "general": {
       "uiLang": {
-        "desc": "控制主窗口、桌面气泡与菜单的显示语言",
-        "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，角色亦将优先使用此语言。"
+        "desc": "菜单和按钮用的语言，改了立刻生效。",
+        "info": "跟随系统：使用系统首选语言里第一个本应用支持的语言，都不支持时用 English。「角色回复用的语言」为「跟随对话」且角色没有开着声线说话时，还没有对话也先用这种语言。"
       }
     },
     "listSep": "、",
@@ -7338,10 +7447,15 @@ export interface Resources {
       "agentdDown": "后台服务未运行",
       "restartNow": "立即重启后台服务",
       "applying": "正在应用",
-      "resetPage": "恢复本页默认（{{n}}）",
+      "resetPage": "恢复这一页的默认值",
       "saving": "正在保存更改",
       "regionDrafts": "未应用的改动",
-      "regionPage": "本页设置"
+      "regionPage": "本页设置",
+      "back": "返回",
+      "resetNone": "这一页已经是默认值",
+      "resetTitle": "恢复这一页的默认值？",
+      "resetCount_other": "将把 {{count}} 项设置恢复为默认值",
+      "resetDone": "已恢复这一页的默认值"
     },
     "bandRow": {
       "missingPerm": "{{perm}}未授予，前往系统权限",
@@ -7532,7 +7646,7 @@ export interface Resources {
     },
     "rows": {
       "mute": "角色语音输出",
-      "replyLang": "回复语言",
+      "replyLang": "角色回复用的语言",
       "quiet_hours": "免打扰时段",
       "k_ask": "允许角色通过提问卡向用户提问",
       "webAccess": "允许角色联网",
@@ -8042,13 +8156,13 @@ export interface Resources {
         "canvas": "画布",
         "list": "列表"
       },
-      "count": "已开启 {{on}}/{{total}}",
+      "count": "<n>{{on}}</n>/{{total}} 开着",
       "sections": {
         "chat": "对话与语音",
         "tasks": "任务与操作",
         "create": "创作与娱乐",
         "external": "外部接入",
-        "screen": "屏幕与简报",
+        "screen": "屏幕感知",
         "custom": "自定义插件"
       },
       "state": {
@@ -8063,23 +8177,22 @@ export interface Resources {
         "join": "任一前置开启即可"
       },
       "plugin": "插件",
-      "customEmpty": "还没有自己加的插件",
       "effect": {
         "light_ai": "与角色对话并记忆重要内容",
-        "voice": "语音回复，按住或点按说话",
-        "screen_awareness": "感知前台窗口，用于互动与简报",
-        "screen_reading": "按快捷键或悬停键识读当前屏幕",
-        "daily_brief": "按时自动生成日报与周报",
-        "coding_sessions": "跟进编程智能体任务与审批",
-        "personal_agent": "在后台执行长任务与定时计划",
-        "harness_bridge": "使用本机已安装的外部 AI 引擎",
-        "computer_use": "在授权窗口内代为点击与输入",
-        "external_access": "本机其他智能体接入对话",
+        "voice": "角色用语音说，你也能对角色说",
+        "screen_awareness": "了解你在用哪个窗口、在做什么",
+        "screen_reading": "按快捷键时读一次屏幕",
+        "daily_brief": "记下这一天角色做了什么、发生了什么",
+        "coding_sessions": "跟进你交给编程智能体的任务",
+        "personal_agent": "后台办较长的事，可定时",
+        "harness_bridge": "用本机已装的智能体当角色的内核",
+        "computer_use": "在你授权的窗口里替你点击和输入",
+        "external_access": "本机其他智能体能和角色对话",
         "motion_generation": "用一句话为角色生成新动作",
-        "motion_capture": "提取视频动作并应用到角色",
-        "card_game": "右键「玩法 › 打牌」进行 21 点对局",
-        "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
-        "screen_live": "实时共享屏幕，讲解或代操作"
+        "motion_capture": "把视频里的动作套到角色身上",
+        "card_game": "和角色打一局 21 点",
+        "dance": "导入 MMD 舞蹈，让角色跳",
+        "screen_live": "请角色讲解、引导或操作"
       },
       "needs": "需要",
       "drives": "带动",
@@ -8110,7 +8223,7 @@ export interface Resources {
         },
         "voice": {
           "mic": "输入框旁的麦克风键",
-          "pane": "「声线」面板（试听与调节）",
+          "pane": "「语音」面板（试听与调节）",
           "quick": "麦克风键（语音输入）",
           "dock": "「语音输入」键（按住或轻点说话）",
           "stop": "「停止语音」键",
@@ -8150,8 +8263,8 @@ export interface Resources {
           "palette": "「重新检测内核」"
         },
         "computer_use": {
-          "banner": "角色操作时的顶部「操作电脑」横幅（可随时接管）",
-          "none": "没有常驻按键，在对话、任务或实时协作里直接说即可"
+          "banner": "角色操作时出现「操作电脑」横幅",
+          "none": "没有常驻按钮，在对话或任务里让角色做"
         },
         "external_access": {
           "count": "待处理和提醒计数会包含外部来信",
@@ -8195,7 +8308,35 @@ export interface Resources {
         "keys": "{{name}}的快捷键",
         "records": "{{name}}的记录",
         "go": "在「功能」里设置"
+      },
+      "tagState": {
+        "lit": "开着",
+        "off": "关着",
+        "lock": "缺前提"
+      },
+      "hint": "拖节点换位置 · 拖空白处平移 · 滚轮缩放",
+      "permMissing": "{{perm}} · 未授权",
+      "listCount": "开着 {{on}} 项，关着 {{off}} 项",
+      "needOn": "要开：{{name}}",
+      "listOr": " 或 ",
+      "listDesc": {
+        "light_ai": "角色能和你对话、记住你说过的事，合适的时候主动搭话。",
+        "voice": "角色用声音说出回复，你按住快捷键对角色说话。",
+        "screen_awareness": "角色知道你在用哪个窗口、在做什么，用来主动搭话和写每日简报。",
+        "screen_reading": "按快捷键，让角色读一次当前屏幕、选中的文字或剪贴板。",
+        "coding_sessions": "角色读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
+        "daily_brief": "每天根据前一天角色看到的，写好日报和周报。",
+        "personal_agent": "让角色在后台办比较长的事，也可以定时办。",
+        "computer_use": "在你允许的窗口里，角色替你点击和输入。"
       }
+    },
+    "load": {
+      "gpu": "显卡负载",
+      "memory": "内存占用",
+      "high": "偏高",
+      "ok": "正常",
+      "reading": "读取中",
+      "unavailable": "读不到"
     }
   };
   "settingsGroups": {
@@ -8410,7 +8551,7 @@ export interface Resources {
       "restartFailed": "未能重启角色进程：角色渲染进程无响应",
       "saveFailed": "未能保存「{{label}}」",
       "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "resetFailed": "未能恢复本页默认设置",
+      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色进程未运行，修改将在重启角色进程后生效",
       "restartProcess": "重启角色进程"
@@ -8574,46 +8715,49 @@ export interface Resources {
         "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
-        "subtitle": "角色与气泡不会出现在录制或共享的画面中"
+        "subtitle": "角色和角色的气泡不会出现在录下的画面里",
+        "desc": "录屏或共享屏幕时，角色和角色的气泡不会出现在画面里。"
       },
       "appearance": "外观",
       "appTheme": {
-        "desc": "选择「跟随系统」时将自动匹配系统浅色/深色模式",
+        "desc": "跟随系统时，电脑切到深色，窗口也跟着变深。",
         "info": "统一作用于主窗口、桌面气泡与面板、菜单及系统对话框。"
       },
       "winBg": {
-        "desc": "磨砂模式可透出窗口下方桌面背景，不透明模式使用纯色背景",
+        "desc": "磨砂会透出窗口后面的桌面；不透明更省电，字也更清楚。",
         "infoWindows": "系统关闭「透明效果」或开启「高对比度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
         "infoMac": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
-        "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
+        "subtitle": "磨砂透出后面的桌面，不透明更省电"
       },
       "glassAlpha": {
-        "desc": "强度越高，底色遮盖程度越高，文字对比度越清晰",
+        "desc": "数值越大，窗口后面的桌面越模糊。",
         "info": "数值为窗口底色的遮盖强度（%）；面板与卡片背景不受此项影响。",
         "disabled": "窗口背景为不透明模式时不生效"
       },
       "reduceMotion": {
-        "desc": "开启后将关闭切页、展开及按键反馈等过渡动画",
-        "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。",
-        "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。",
-        "subtitle": "开启后将停用切页、展开与按键过渡动画"
+        "desc": "打开后，页面切换和按钮不再有位移动画。",
+        "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
+        "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
+        "subtitle": "页面切换和按钮不再有位移动画"
       },
       "uiZoom": {
-        "desc": "等比例缩放主窗口内的文字与控件尺寸",
+        "desc": "整个窗口里的字和按钮一起放大或缩小。",
         "info": "仅作用于主窗口；桌面上的角色、气泡与浮窗保持原有尺寸。"
       },
       "language": "语言",
       "replyLang": {
-        "desc": "控制角色回复、语音输出与语音识别所用的语言",
+        "desc": "跟随对话时，你用什么语言说，角色就用什么语言回。",
         "info": "跟随对话：角色启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按内核设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
         "subtitle": "跟随对话：角色将使用与您一致的语言回复"
       },
       "desktop": "桌面显示",
-      "switchTitleDesc": "切换角色时在所在屏幕中央短暂展示角色名称标题",
+      "switchTitleDesc": "换角色后，在桌面上播一小段带角色名字的进场动画。",
+      "switchTitleInfo": "切换角色时在所在屏幕中央短暂展示角色名称标题",
       "startup": "启动",
       "login": {
         "onWindows": "已在系统「启动应用」中启用开机自启",
-        "onMac": "已在系统「登录项」中允许自启"
+        "onMac": "已在系统「登录项」中允许自启",
+        "desc": "开机登录后，角色自己回到桌面上。"
       },
       "desktopShortcut": {
         "desc": "在桌面上添加或移除打开应用的图标",
@@ -9136,7 +9280,7 @@ export interface Resources {
       "muteInfo": "使用语音播放角色回复与主动发言。",
       "muted": "当前已静音",
       "volumeDesc": "统一调节所有角色的语音播报音量",
-      "volumeInfo": "静音状态下不播放语音。若单个角色音量偏大或偏小，可在「角色 › 声线」的响度补偿中单独微调。修改自下一句语音起生效。",
+      "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「语音 › 声线」的响度补偿里单独调整。改动从下一句起生效。",
       "proactiveSection": "主动交互"
     },
     "quiet": {
@@ -9214,7 +9358,7 @@ export interface Resources {
       "live_appearance": "桌面说明风格",
       "live_provider": "协作模型",
       "live_scope": "协作范围",
-      "launch_at_login": "登录后自动启动",
+      "launch_at_login": "登录电脑后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
       "stay_mode": "活动模式",
@@ -9233,8 +9377,8 @@ export interface Resources {
       "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
       "state_affects_behavior": "角色状态影响行为表现",
-      "hide_on_screen_capture": "屏幕录制或共享时隐藏",
-      "switch_title": "切换角色时显示标题动画",
+      "hide_on_screen_capture": "录屏或共享屏幕时把角色藏起来",
+      "switch_title": "换角色时显示名字动画",
       "interaction_preset": "主动交互频率",
       "render_quality": "画质总档",
       "render_aa": "画面增强",
@@ -9453,7 +9597,7 @@ export interface Resources {
       },
       "reduce_motion": {
         "system": "跟随系统",
-        "on": "开启"
+        "on": "开"
       },
       "notify": {
         "sound": "卡片与提示音",
@@ -9536,7 +9680,8 @@ export interface Resources {
     "palette": {
       "groups": {
         "pages": "页面",
-        "actions": "动作"
+        "actions": "动作",
+        "direct": "直接做"
       },
       "mmdWords": "MMD 舞蹈 视频动捕",
       "quickInput": {
@@ -9589,7 +9734,6 @@ export interface Resources {
       "assign": {
         "words": "task new assign 新建 派发 任务"
       },
-      "delivery_other": "交付 │ {{count}} 个产物",
       "placeholder": "搜索任务、记忆、交付，或输入动作…",
       "inputLabel": "命令",
       "loading": "正在加载",
@@ -9601,11 +9745,29 @@ export interface Resources {
         "operatorTasks": "角色任务",
         "other": "其他数据"
       },
-      "select": "选择"
+      "select": "选择",
+      "found_other": "找到 {{count}} 项",
+      "hit": {
+        "state": "{{kind}} · {{state}}",
+        "chat_other": "{{kind}} · {{count}} 条消息",
+        "file": "交付的文件"
+      },
+      "ask": {
+        "label": "问角色：{{text}}",
+        "hint": "发到当前话题",
+        "fail": "没能发出：{{reason}}"
+      },
+      "dispatch": {
+        "label": "派一个任务：{{text}}",
+        "hint": "后台去做",
+        "done": "已派出任务「{{title}}」",
+        "fail": "没能派出任务：{{reason}}"
+      }
     },
     "commandBar": {
       "nav": "主导航",
       "home": "回主页",
+      "up": "返回{{to}}",
       "scrollPrev": "向左滚动页签",
       "scrollNext": "向右滚动页签",
       "help": "帮助",
@@ -9717,12 +9879,15 @@ export interface Resources {
           "analyzeFolder": "请分析我拖入的文件夹，并生成一份摘要文件",
           "readPage": "请读取该网页并概括主要内容：{{url}}"
         }
-      }
+      },
+      "new": "新"
     },
     "confirm": {
       "label": "待批准：{{title}}",
       "more_other": "另有 {{count}} 项",
-      "fold": "收起"
+      "fold": "收起",
+      "runIn": "{{who}} 想在「{{where}}」里运行",
+      "secondsLeft": "{{s}} 秒"
     },
     "chip": {
       "ritual": {
@@ -9768,7 +9933,10 @@ export interface Resources {
       "openPanel": "协作栏",
       "talkHoldDraft": "听写中…松开预览",
       "talkTapDraft": "听写中…再次点击预览",
-      "actionFailed": "操作未完成：{{reason}}"
+      "actionFailed": "操作未完成：{{reason}}",
+      "say": "对角色说点什么",
+      "holdToTalk": "按住说话",
+      "lookScreen": "让角色看屏幕"
     },
     "camera": {
       "area": "镜头",
@@ -10015,23 +10183,19 @@ export interface Resources {
       "lookThese": "请查看这些内容",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
       "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
-      "placeholder": "输入想说的话…",
+      "placeholder": "对角色说点什么",
+      "replyPlaceholder": "回角色一句",
       "fieldLabel": "对 {{name}} 说的话",
-      "title": "对 {{name}} 说",
-      "openChat": "打开对话页",
-      "close": "关闭快速输入",
       "current_other": "当前 {{count}} 字",
       "kept": "已保留输入内容",
       "retrySend": "重试发送",
       "notAccepted": "后台服务未接收该消息",
       "attachWindow": "附上当前窗口",
       "end": "结束",
-      "noMemory": "无痕对话",
       "voiceLive": "录音中，点击发送",
       "voiceFailed": "语音输入失败：{{reason}}",
       "micDenied": "缺少麦克风权限，请在「设置 › 隐私与数据 › 系统权限」开启",
       "restartFailed": "重启后台服务失败：{{reason}}",
-      "typeFirst": "请输入消息后再发送",
       "sendMessage": "发送消息",
       "say": {
         "remember": "记住 {{text}}",
@@ -10116,6 +10280,12 @@ export interface Resources {
       "paused": "协作已暂停",
       "error": "协作中断，请检查设置",
       "focus": "打开协作栏"
+    },
+    "track": {
+      "tag": "角色在做",
+      "open": "在任务页打开：{{title}}",
+      "needOne": "等你回答一个问题",
+      "needMany": "等你回答 {{n}} 个问题"
     }
   };
   "tasks": {
@@ -10284,9 +10454,6 @@ export interface Resources {
     "rows": {
       "queuedSub": "等待当前前台任务结束后开始",
       "queued": "排队中",
-      "reviewTag": "v{{version}}",
-      "step": "第 {{n}} / {{total}} 步",
-      "runNote": "角色任务与派发智能体会话",
       "roleTask": "角色任务",
       "codeSession": "智能体会话",
       "outputs_other": "产物 {{count}}",
@@ -10306,12 +10473,21 @@ export interface Resources {
         "afterSession": "会话结束后触发",
         "nextNone": "下次 —"
       },
-      "track": "追踪中"
+      "track": "追踪中",
+      "groups": {
+        "wait": "等你处理",
+        "run": "角色在做"
+      },
+      "left": "还剩 {{time}}"
     },
     "board": {
-      "awaitingReview": "待复核",
       "toolRunning": "工具执行中 │ {{tool}}",
-      "idleFor": "空闲 │ {{time}}"
+      "idleFor": "空闲 │ {{time}}",
+      "wait": {
+        "approval": "等你批准",
+        "question": "等你回答",
+        "review": "等你复核"
+      }
     },
     "model": {
       "reviewSource": "角色任务 │ {{title}}"
@@ -10337,7 +10513,12 @@ export interface Resources {
       "title": "步骤",
       "failed": "执行失败",
       "pending": "未开始",
-      "doneCount_other": "{{count}} 步已完成"
+      "doneCount_other": "{{count}} 步已完成",
+      "join": "、",
+      "lead": "{{text}}，",
+      "at": "第 {{n}} 步，共 {{total}} 步",
+      "waitAnswer": "等你回答一个问题",
+      "waitApproval": "这一步等你批准"
     },
     "form": {
       "title": "标题",
@@ -10443,9 +10624,8 @@ export interface Resources {
     },
     "papers": {
       "review": {
-        "help": "接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
         "submitting": "正在提交",
-        "accept": "接受 v{{version}}",
+        "accept": "接受{{version}}",
         "collapse": "收起",
         "reject": "驳回",
         "rejectTitle": "驳回 v{{version}}"
@@ -10455,7 +10635,11 @@ export interface Resources {
         "pendingReview": "{{check}}，结果待复核",
         "noCheck": "无检查结果",
         "accept": "验收"
-      }
+      },
+      "numerals": "零一二三四五六七八九十",
+      "version": "第{{n}}版",
+      "waited": "等了 {{time}}",
+      "option": "{{label}}，{{description}}"
     },
     "verify": {
       "auto": "已自动检查",
@@ -10483,15 +10667,10 @@ export interface Resources {
     "detail": {
       "agent": "智能体",
       "whereCode": "{{agent}} │ 智能体会话",
-      "fromConv": "来自对话",
-      "convTitle": "「{{title}}」",
+      "fromConv": "来自对话「{{title}}」",
       "standalone": "独立任务",
       "exitCode": "{{check}} │ 退出码 {{code}}",
-      "ended": "<b>{{when}}</b> {{state}}",
-      "started": "<b>{{time}}</b> 开始",
       "notStarted": "尚未开始",
-      "total": "总耗时 <b>{{time}}</b>",
-      "elapsed": "已耗时 <b>{{time}}</b>",
       "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
       "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
       "queued": "排队中：等待当前前台任务结束后自动开始",
@@ -10513,7 +10692,10 @@ export interface Resources {
         "body": "角色收到以下补充说明后将据此调整执行。",
         "endedBody": "角色将结合以下补充说明，从中断位置继续执行该任务。"
       },
-      "sessionHere": "该会话即为当前任务"
+      "sessionHere": "该会话即为当前任务",
+      "startedUsed": "{{time}} 开始，已用 {{used}}",
+      "endedUsed": "{{when}} {{state}}，共用 {{used}}",
+      "endedAt": "{{when}} {{state}}"
     },
     "artifacts": {
       "check": {
@@ -10532,13 +10714,8 @@ export interface Resources {
       "copyPath": "复制路径",
       "revertTo": "恢复至 v{{version}}",
       "title": "产物",
-      "tip": {
-        "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
-        "plain": "{{check}}。点击打开文件；右键可复制路径。"
-      },
       "redacted": "该版本已撤回：标题、摘要及产物已隐藏",
       "unopened": "尚未打开",
-      "chain": "版本链",
       "revert": {
         "title": "确认将「{{name}}」恢复至 v{{version}}？",
         "cancel": "取消",
@@ -10546,7 +10723,11 @@ export interface Resources {
         "body": "将上一版本内容重新写入为 v{{next}}；原 v{{version}} 仍保留在版本历史中。"
       },
       "opened": "已打开",
-      "noFiles": "该版本不包含产物文件"
+      "noFiles": "该版本不包含产物文件",
+      "strip": "交付的东西",
+      "sub": "{{version}}，{{seen}} · 点格子打开",
+      "seenYes": "看过了",
+      "seenNo": "还没看过"
     },
     "session": {
       "busy": "会话正在执行当前轮次，请先停止后再归档或删除",
@@ -10950,7 +11131,8 @@ export interface Resources {
       "zoomOut": "缩小",
       "zoomIn": "放大",
       "arrange": "整理",
-      "fitAll": "查看全部"
+      "fitAll": "查看全部",
+      "fitGraph": "整图"
     },
     "btn": {
       "mouseOnly": "仅限鼠标点击"

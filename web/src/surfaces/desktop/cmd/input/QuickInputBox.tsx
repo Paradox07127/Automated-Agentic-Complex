@@ -3,23 +3,24 @@ import { useTranslation } from 'react-i18next';
 import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
-import { Btn, ErrBar, IconBtn, TextArea } from '../../../../ui';
-import { CloseKey, PowerState, type PowerStateProps } from '../../../../ui/game';
+import { Btn, ErrBar, IconBtn } from '../../../../ui';
+import { InputCapsule, PowerState, type PowerStateProps } from '../../../../ui/game';
 import styles from './QuickInputBox.module.css';
 import { MAX_SAY } from './selection';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
 
 /**
- * 快速输入: 420 wide, 1–4 rows; ⏎ sends, ⇧⏎ breaks the line, esc closes, ⌘J opens
- * 对话; none of the keys is shown. ⏎ while an input method is composing only picks the candidate. A failed send keeps the
- * text and turns the line red. 无痕对话 on draws the bubble's edge dashed.
- * Borrowed parts in the page's appearance: interaction-menu head, toast field;
- * the error bar stays dark in both.
+ * 快速输入: before anything is said one white capsule (420 wide) with 语音输入, 附上当前窗口 and ↩; in the 通讯窗 the small
+ * input with 结束 beside it. 1–4 rows; ⏎ sends, ⇧⏎ breaks the line, esc closes, ⌘J opens 对话. ⏎ while an input method is
+ * composing only picks the candidate. A failed send keeps the text and marks the capsule's left end red; the error bar
+ * stays dark in both themes.
  */
 export interface QuickInputBoxProps {
-  /** Character name for the head. */
+  /** Character name, in the placeholder and the field's name. */
   role: string;
+  /** capsule: nothing said yet; comm: the 通讯窗's input row. */
+  kind: 'capsule' | 'comm';
   text: string;
   onText: (t: string) => void;
   /** An instruction prefix: send once the user has entered a request. */
@@ -33,12 +34,10 @@ export interface QuickInputBoxProps {
   attach: boolean;
   /** 附上当前窗口 can't be turned on, as when a window is attached already. */
   attachDisabled?: boolean;
-  noMemory: boolean;
   /** Absent, as while 屏幕识读 is off, 附上当前窗口 does not show. */
   onAttach?: (on: boolean) => void;
   /** What it cannot reach, or what is turned off, before anything is sent, as 未接入 or 已关闭 over the input, which stays usable. */
   unlinked?: Pick<PowerStateProps, 'state' | 'title' | 'reason' | 'action'> | undefined;
-  onNoMemory: (on: boolean) => void;
   error: SayFailure | null;
   sending: boolean;
   autoFocus?: boolean;
@@ -69,7 +68,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   // agentd's say_text counts the text without its surrounding whitespace.
   const tooLong = [...p.text.trim()].length > MAX_SAY;
   const send = () => {
-    if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach, noMemory: p.noMemory });
+    if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach, noMemory: false });
   };
 
   useEffect(() => {
@@ -94,52 +93,55 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   };
 
   const err = p.error;
+  const comm = p.kind === 'comm';
   const field = (
-    <div className={styles.body} data-row="field">
-      <TextArea
-        hud
-        textareaRef={ta}
-        rows={rows}
-        value={p.text}
-        readOnly={p.sending}
-        placeholder={t('quickInput.placeholder')}
-        label={t('quickInput.fieldLabel', { name: p.role })}
-        onChange={p.onText}
-        onCompositionStart={() => {
-          composing.current = true;
-        }}
-        onCompositionEnd={(e) => {
-          composing.current = false;
-          endedAt.current = e.timeStamp;
-        }}
-        onKeyDown={onKey}
-      />
-      {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
-      {/* 附上当前窗口 is left out while a window is attached already. */}
-      {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
-      <span className={styles.end}>
-        <Btn variant="secondary" size="sm" tail="close" onClick={p.onClose}>{t('quickInput.end')}</Btn>
-      </span>
-    </div>
+    <InputCapsule
+      size={comm ? 'sm' : 'lg'}
+      textareaRef={ta}
+      rows={rows}
+      value={p.text}
+      readOnly={p.sending}
+      placeholder={comm ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
+      label={t('quickInput.fieldLabel', { name: p.role })}
+      failed={err != null}
+      onChange={p.onText}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        composing.current = false;
+        endedAt.current = e.timeStamp;
+      }}
+      onKeyDown={onKey}
+      keys={
+        comm ? null : (
+          <>
+            {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+            {/* 附上当前窗口 is left out while a window is attached already. */}
+            {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
+          </>
+        )
+      }
+      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || tooLong || p.sending, onSend: send }}
+    />
   );
   return (
-    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-nomem={p.noMemory || undefined} data-region="">
-      <div className={styles.head}>
-        <span className={styles.deco} aria-hidden="true" />
-        <span className={styles.title}>{t('quickInput.title', { name: p.role })}</span>
-        <span className={styles.esc}>
-          <IconBtn icon="g-chat" size="sm" label={t('quickInput.openChat')} onClick={p.onOpenChat} />
-          <CloseKey box={{ width: 22, height: 22 }} label={t('quickInput.close')} onClick={p.onClose} />
-        </span>
-      </div>
+    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
       {p.attachment}
-      {p.unlinked ? (
-        <PowerState hud mode="block" {...p.unlinked}>
-          {field}
-        </PowerState>
-      ) : (
-        field
-      )}
+      <div className={styles.row}>
+        {p.unlinked ? (
+          <PowerState hud mode="block" {...p.unlinked}>
+            {field}
+          </PowerState>
+        ) : (
+          field
+        )}
+        {comm && (
+          <Btn size="sm" tail="close" onClick={p.onClose}>
+            {t('quickInput.end')}
+          </Btn>
+        )}
+      </div>
       {tooLong && !err && (
         <div className={styles.err} data-theme="dark">
           <ErrBar tone="warning" message={tooLongText} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
@@ -158,14 +160,6 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           {err.reason === 'rejected' && <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('quickInput.notAccepted') })} detail={t('quickInput.kept')} />}
         </div>
       )}
-      <div className={styles.footer} data-row="send">
-        <IconBtn icon="ghost" size="sm" label={t('quickInput.noMemory')} pressed={p.noMemory} onClick={() => p.onNoMemory(!p.noMemory)} />
-        <span className={styles.send}>
-          <Btn variant="primary" icon="send" disabled={!said || tooLong} disabledReason={tooLong ? tooLongText : t('quickInput.typeFirst')} loading={p.sending} onClick={send}>
-            {t('quickInput.sendMessage')}
-          </Btn>
-        </span>
-      </div>
     </div>
   );
 }

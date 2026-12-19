@@ -85,7 +85,7 @@ describe('system events show in the notice strip', () => {
     vi.setSystemTime(NOW + 4 * 60_000);
     const b = mountBubble();
     await b.cards([REMINDER]);
-    const foot = [...strip()!.querySelectorAll('p')].at(-1)!;
+    const foot = strip()!.querySelector('[data-g="label"]')!.parentElement!;
     expect(foot.textContent).toBe('提醒5 分前');
     expect(foot.querySelector('svg')).toBeNull();
   });

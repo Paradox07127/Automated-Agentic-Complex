@@ -8,7 +8,8 @@
     "zoomOut": "缩小",
     "zoomIn": "放大",
     "arrange": "整理",
-    "fitAll": "查看全部"
+    "fitAll": "查看全部",
+    "fitGraph": "整图"
   },
   "btn": {
     "mouseOnly": "仅限鼠标点击"

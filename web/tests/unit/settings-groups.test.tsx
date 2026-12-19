@@ -272,7 +272,7 @@ describe('settings › 启动与关于', () => {
       </Harness>,
     );
     const row = container.querySelector('[data-row="login"]') as HTMLElement;
-    expect(within(row).getByRole('switch', { name: '登录后自动启动' })).toBeTruthy();
+    expect(within(row).getByRole('switch', { name: '登录电脑后自动启动' })).toBeTruthy();
     expect(within(row).queryByRole('button', { name: '去系统设置' })).toBeNull();
   });
 

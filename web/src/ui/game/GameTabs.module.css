@@ -1,17 +1,15 @@
-/* Game tab bar (charinfoprofiletab): light frosted cells with fine 135° hatching on the training room, the current one a
-   solid dark grey plate on either theme. */
+/* Text tabs inside a panel (charinfoprofiletab): equal light-grey hatched cells, the current one a dark plate with a yellow bar
+   before its name; a white rule under the strip with a 4 px yellow end. The same colours on either theme. */
 .root {
-  --gt-cell: rgb(236 236 235 / 62%);
   /* The Light overlay's ColorTint (charinfoprofiletabnew): white .502 hovered, #444 .502 pressed. */
-  --gt-light: #fff;
-  --gt-light-press: #444;
+  --gt-light: var(--ef-kit-ttab-on-ink);
+  --gt-light-press: var(--ef-kit-ttab-on);
   --gt-light-a: 0.502;
-  --gt-ink: #3a3a3a;
-  --gt-plate: #484848;
-  --gt-hatch: repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 6%) 4px 5px);
-  /* The rule under the bar: white on the dark app theme, the plate's grey on the light one (the training room itself is
-     always light). */
-  --gt-line: rgb(255 255 255 / 95%);
+  --gt-pad: var(--ef-sp-12);
+  --gt-gap: var(--ef-sp-10);
+  --gt-ic-on: var(--ef-sp-12);
+  --gt-tick-w: 30px;
+  --gt-tick-r: 6px;
 
   display: flex;
   flex-direction: column;
@@ -19,44 +17,72 @@
   container-type: inline-size;
 }
 
-/* The tab bar and, when tabs do not fit, the 「+N」 key at its right end. */
+.root[data-size='lg'] {
+  --gt-pad: var(--ef-sp-16);
+  --gt-gap: var(--ef-sp-12);
+  --gt-ic-on: var(--ef-sp-14);
+  --gt-tick-w: 44px;
+  --gt-tick-r: 10px;
+}
+
+/* The tab strip and, when tabs do not fit, the 「+N」 key at its right end. */
 .head {
   position: relative;
   display: flex;
   gap: var(--ef-sp-6);
 }
 
+/* Equal cells; a cell whose name needs more keeps its width and the others share the rest. */
 .bar {
-  display: flex;
+  position: relative;
+  display: grid;
   flex: 1;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: var(--ef-sp-2);
   min-width: 0;
-  height: 40px;
+  padding-bottom: var(--ef-sp-7);
 }
 
-/* Each tab at least its content's width, the bar's spare width shared out; a tab never squeezes its label. */
+/* The rule under the strip, its last 4 px yellow. */
+.bar::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--ef-kit-ttab-line) calc(100% - 4px), var(--ef-kit-ttab-line-end) 0);
+}
+
 .tab {
   position: relative;
   display: flex;
-  flex: 1 0 auto;
   align-items: center;
-  padding: 0 18px 0 0;
+  gap: var(--gt-gap);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--gt-pad);
   border: 0;
-  background: var(--gt-hatch), var(--gt-cell);
-  color: var(--gt-ink);
-  font: var(--ef-fw-medium) 16px / 1 var(--ef-font-sans);
+  background: var(--ef-kit-ttab);
+  color: var(--ef-kit-ttab-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%);
-  transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+.root[data-size='lg'] .tab {
+  font-size: var(--ef-fs-tab);
 }
 
 /* Light: under the icon and name, 100 ms linear each way. */
 .tab::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background-color: var(--gt-light);
   opacity: 0;
   pointer-events: none;
@@ -75,55 +101,56 @@
 }
 
 .tab:focus-visible {
-  outline: 2px solid var(--gt-ink);
+  outline: 2px solid var(--ef-kit-ttab-on);
   outline-offset: 2px;
 }
 
-.tab > :not(.plate, .micro) {
+.tab > :not(.plate, .hatch) {
   position: relative;
 }
 
-/* A barcode in the top-right corner. */
+/* The corner barcode (deco_num03), right-aligned and cut to 4 px; drawn as stripes without the game's sprites. */
 .tab::after {
   content: '';
   position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 30px;
+  top: 5px;
+  right: var(--gt-tick-r);
+  width: var(--gt-tick-w);
   height: 4px;
-  background: repeating-linear-gradient(90deg, currentcolor 0 1px, transparent 1px 3px, currentcolor 3px 5px, transparent 5px 6px);
-  opacity: 0.28;
+  background: repeating-linear-gradient(270deg, var(--ef-kit-ttab-tick) 0 1px, transparent 1px 3px, var(--ef-kit-ttab-tick) 3px 5px, transparent 5px 6px) right / 24px 100% no-repeat;
   pointer-events: none;
 }
 
-/* Sprite hatch (tab_bg_1), drawn only with the game's sprites; the plate covers it on the current tab. */
-.hatch {
-  display: none;
-}
-
-/* With the game's sprites: tab_bg_1's hatch in place of the drawn one, and deco_num03 for the corner barcode. */
-:global(html[data-kit]) .tab {
-  background: var(--gt-cell);
-}
-
-:global(html[data-kit]) .hatch {
-  position: absolute;
-  inset: 0;
-  display: block;
-  background: color-mix(in srgb, var(--gt-ink) 12%, transparent);
-  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
-  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
-  pointer-events: none;
+.tab[aria-selected='true']::after {
+  z-index: 1;
+  background-image: repeating-linear-gradient(270deg, var(--ef-kit-ttab-on-tick) 0 1px, transparent 1px 3px, var(--ef-kit-ttab-on-tick) 3px 5px, transparent 5px 6px);
 }
 
 :global(html[data-kit]) .tab::after {
-  top: 5px;
-  right: 10px;
-  width: 24px;
-  height: 6px;
-  background: currentColor;
+  background: var(--ef-kit-ttab-tick);
   -webkit-mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
   mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
+}
+
+:global(html[data-kit]) .tab[aria-selected='true']::after {
+  background: var(--ef-kit-ttab-on-tick);
+}
+
+/* The hatch (tab_bg_1 at 64 px); drawn as fine stripes without the game's sprites; the plate covers it on the current tab. */
+.hatch {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--ef-kit-ttab-hatch) 4px 5px);
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .hatch {
+  background: var(--ef-kit-ttab-hatch);
+  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
 }
 
 .tab[hidden],
@@ -132,6 +159,10 @@
 }
 
 /* Read at content width (GameTabs' fit): every tab and the 「+N」 key, none stretched. */
+.head[data-measure] .bar {
+  display: flex;
+}
+
 .head[data-measure] .tab {
   display: flex;
   flex: none;
@@ -145,6 +176,7 @@
   position: relative;
   display: flex;
   flex: none;
+  padding-bottom: var(--ef-sp-7);
 }
 
 /* 「+N ⌄」: a cell like the tabs, without the hatch. */
@@ -154,22 +186,20 @@
   gap: var(--ef-sp-6);
   padding: 0 var(--ef-sp-12);
   border: 0;
-  background: var(--gt-cell);
-  color: var(--gt-ink);
-  font: 700 var(--ef-fs-text) / 1 var(--ef-font-sans);
+  background: var(--ef-kit-ttab);
+  color: var(--ef-kit-ttab-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-text) / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%);
 }
 
 .more:hover,
 .more[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--gt-light) 80%, transparent);
+  background: color-mix(in srgb, var(--gt-light) 50%, var(--ef-kit-ttab));
 }
 
 .more:focus-visible {
-  outline: 2px solid var(--gt-ink);
+  outline: 2px solid var(--ef-kit-ttab-on);
   outline-offset: 2px;
 }
 
@@ -183,7 +213,7 @@
   flex-direction: column;
   min-width: 100%;
   padding: var(--ef-sp-4);
-  background: var(--gt-plate);
+  background: var(--ef-kit-ttab-on);
   border-radius: var(--ef-r-card);
   box-shadow: var(--ef-shadow-popup);
 }
@@ -198,7 +228,7 @@
   border-radius: var(--ef-r-card);
   background: none;
   color: var(--gt-light);
-  font: 600 var(--ef-fs-text) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -212,43 +242,36 @@
 /* The selected plate: solid dark grey. */
 .plate {
   position: absolute;
-  inset: 0;
-  background: var(--gt-plate);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--ef-kit-ttab-on);
 }
 
 .ic {
   display: grid;
   flex: none;
   place-items: center;
-  width: 42px;
-}
-
-/* Between the icon and the name: 1 px grey, 4 px yellow on the selected plate. */
-.div {
-  flex: none;
-  width: 1px;
-  height: 22px;
-  margin-right: var(--ef-sp-12);
-  background: rgb(38 38 38 / 25%);
+  width: 20px;
+  height: 20px;
 }
 
 .name {
   flex: none;
+  line-height: var(--ef-lh-caption);
 }
 
-/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink, a shade under the ink and
-   still 4.5:1 on the frosted cell. */
+/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink. */
 .tab[data-dormant]:not([aria-selected='true']) .name {
-  color: color-mix(in srgb, var(--gt-ink) 90%, var(--gt-light));
+  color: color-mix(in srgb, var(--ef-kit-ttab-ink) 80%, var(--gt-light));
 }
 
 /* The count sits at the cell's right end and turns yellow on the selected plate. */
 .n {
   flex: none;
   margin-left: auto;
-  padding-left: var(--ef-sp-8);
-  color: #555;
-  font: 600 var(--ef-fs-text) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -256,69 +279,43 @@
   flex: none;
   width: 7px;
   height: 7px;
-  margin-left: var(--ef-sp-8);
   border-radius: 50%;
   background: var(--ef-g-reddot);
 }
 
-.micro {
-  position: absolute;
-  top: 7px;
-  right: 10px;
-  line-height: 0;
-  opacity: 0.75;
-}
-
 .tab[aria-selected='true'] {
   background: transparent;
-  color: #fff;
-  box-shadow: var(--ef-shadow-key);
+  color: var(--ef-kit-ttab-on-ink);
+  box-shadow: var(--ef-shadow-kit-key);
+}
+
+.tab[aria-selected='true'] .ic {
+  margin-right: var(--gt-ic-on);
+}
+
+/* The yellow bar before the selected name, in the gap after the icon. */
+.tab[aria-selected='true'] .name::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: calc(-1 * (var(--gt-ic-on) + 1px));
+  width: 3px;
+  background: var(--ef-kit-ttab-bar);
 }
 
 .tab[aria-selected='true'] .n {
-  color: var(--ef-accent);
+  color: var(--ef-kit-ttab-bar);
 }
 
-.tab[aria-selected='true'] .div {
-  width: 4px;
-  background: var(--ef-accent);
-}
-
-:global(html[data-theme='light']) .root {
-  --gt-line: var(--gt-plate);
-}
-
-/* The rule under the bar, its last 4 px yellow. */
-.line {
-  height: 3px;
-  margin-top: var(--ef-sp-6);
-  background: linear-gradient(90deg, var(--gt-line) calc(100% - 4px), var(--ef-accent) 0);
-}
-
-@container (max-width: 560px) {
-  .bar {
-    height: 38px;
-  }
-
+@container (max-width: 420px) {
   .tab {
-    padding-right: var(--ef-sp-8);
-    font-size: var(--ef-fs-body);
+    --gt-pad: var(--ef-sp-8);
+    --gt-gap: var(--ef-sp-6);
+    --gt-ic-on: var(--ef-sp-8);
   }
 
-  .more {
-    font-size: var(--ef-fs-body);
-  }
-
-  .ic {
-    width: 34px;
-  }
-
-  .div {
-    height: 16px;
-    margin-right: var(--ef-sp-8);
-  }
-
-  .micro {
+  .tab::after {
     display: none;
   }
 }
@@ -329,13 +326,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab,
   .tab::before {
     transition: none;
   }
 }
 
-:global(.still) .tab,
 :global(.still) .tab::before {
   transition: none;
 }

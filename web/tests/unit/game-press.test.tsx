@@ -32,9 +32,9 @@ describe('selection clips', () => {
   const values = (r: Run, prop: string) => r.frames.map((k) => k[prop]);
 
   it('RailCell: the cell that loses current plays charMenuSelectOut on its white plate', () => {
-    const { container, rerender } = render(<RailCell label="动作" icon="play" current />);
+    const { container, rerender } = render(<RailCell label="动作" icon="icon_profile_barbell" current />);
     expect(runs).toEqual([]);
-    rerender(<RailCell label="动作" icon="play" />);
+    rerender(<RailCell label="动作" icon="icon_profile_barbell" />);
     const plate = container.querySelector('[data-g="plate"]');
     expect(plate).not.toBeNull();
     const shrink = runs.find((r) => r.el === plate && r.frames.some((k) => '--size-x' in k));

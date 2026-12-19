@@ -37,7 +37,7 @@ export function RejectBox({ mode = 'reject', kernelName, busy, onSubmit, onCance
         onChange={(e) => setNote(e.target.value)}
       />
       <div className={styles.foot}>
-        <Switch size="compact" checked={useCur} label={t('task.reject.useKernel')} onChange={setUseCur} />
+        <Switch size="sm" checked={useCur} label={t('task.reject.useKernel')} onChange={setUseCur} />
         <span className={styles.kernel}>{kernelName ? t('task.reject.useKernelNamed', { name: kernelName }) : t('task.reject.useKernel')}</span>
         <span className={styles.sp} />
         {mode === 'reject' && onCancel && (

@@ -1,7 +1,10 @@
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ChainEdit } from '../../../bridge';
+import { getBridge, type ChainEdit } from '../../../bridge';
+import { useLivePreview } from '../../../features/character/usePreview';
+import { Icon, IconBtn } from '../../../ui';
 import { baseLabel, type GraphIndex } from './chainPath';
-import type { MotionGraph } from './graph';
+import type { GraphSeg, MotionGraph } from './graph';
 import { endName } from './GraphNodes';
 import { junctions } from './joints';
 import type { GraphNode } from './layout';
@@ -9,6 +12,7 @@ import { secText, segTime } from './timing';
 import styles from './MotionGraph.module.css';
 
 export interface GraphTimelineProps {
+  character: string;
   g: MotionGraph;
   ix: GraphIndex;
   edits: ChainEdit[];
@@ -20,79 +24,211 @@ export interface GraphTimelineProps {
   picked: string | null;
   nameOf: (clip: string) => string;
   labelOf: (chain: string) => string;
+  /** The stage cannot play now: agentd is off or the character is switching. */
+  blocked: boolean;
 }
 
-interface Step {
+/** One stretch of the 片段 lane, in seconds from the start. */
+interface Block {
   id: string;
-  /** Before segment `at` for a missing transition; `at` itself for a segment. */
-  order: number;
+  at: number;
+  time: number;
+  /** null for the stance she waits in before and after the chain. */
+  seg: GraphSeg | null;
   role: string | null;
-  name: string;
-  /** Seconds it plays; null when the pack gives no length. */
-  time: number | null;
-  gap: boolean;
+  /** The blend into it, in seconds. */
+  blend: number;
+  gap: number | null;
+  /** The pack gives no length: drawn a second wide and labelled unknown. */
+  unknown: boolean;
 }
 
-/** Seconds a segment plays: a held loop its hold, else its length; null when the pack gives neither. */
-const playTime = (seg: Extract<GraphNode['ref'], { kind: 'seg' }>['seg']) => (seg.length_s == null && !(seg.loop && seg.hold_range_s) ? null : segTime(seg));
+const cm = (gap: number | null) => (gap == null ? null : `${Math.round(gap)} cm`);
+/** Where `t` seconds sits along a lane `span` seconds wide: a share the stylesheet turns into a position. */
+const at = (t: number, span: number): CSSProperties => ({ '--f': t / span }) as CSSProperties;
+const wide = (t: number, span: number): CSSProperties => ({ '--w': t / span }) as CSSProperties;
 
-/** 时间轴：选中的链从哪个姿态进、按顺序播哪些片段各多久、回到哪里。 */
-export function GraphTimeline({ g, ix, edits, nodes, chain, picked, nameOf, labelOf }: GraphTimelineProps) {
+/** 时间轴：左边舞台预览，右边选中的链按时间排开，三条轨：片段（混合斜三角、循环圈数）、衔接 cm、能不能打断（整段播完 / 一圈结束可走）。 */
+export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, nameOf, labelOf, blocked }: GraphTimelineProps) {
   const { t } = useTranslation('motions');
-  if (chain == null) {
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  useLivePreview(character ? stage : null, { character, action: undefined, blocked });
+  const [now, setNow] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [loop, setLoop] = useState(true);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => {
+    cancelAnimationFrame(frame.current);
+    setPlaying(false);
+    setNow(0);
+  }, [chain]);
+
+  const segs = chain ? nodes.flatMap((n) => (n.ref.kind === 'seg' && n.ref.chain === chain ? [n] : [])) : [];
+  const picked0 = nodes.find((n) => n.id === picked)?.ref;
+  const tag = picked0?.kind === 'seg' && picked0.chain === chain ? t('graph.tl.stageTag', { name: nameOf(picked0.seg.clip), role: picked0.role }) : chain ? labelOf(chain) : null;
+  const preview = (
+    <div ref={setStage} className={styles.pv} data-preview-stage="">
+      <span className={styles.pvLabel}>{t('graph.tl.stage')}</span>
+      {tag && <span className={styles.pvTag}>{tag}</span>}
+    </div>
+  );
+  if (chain == null || segs.length === 0) {
     return (
       <section className={styles.tl} aria-label={t('graph.timeline')} data-timeline="">
-        <p className={styles.tlNone}>{t('graph.playPick')}</p>
+        {preview}
+        <div className={styles.tlm}>
+          <p className={styles.tlNone}>{t('graph.playPick')}</p>
+        </div>
       </section>
     );
   }
-  const steps: Step[] = nodes
-    .flatMap((n): Step[] => {
-      const r = n.ref;
-      if (r.kind === 'seg' && r.chain === chain) return [{ id: n.id, order: r.index, role: r.role, name: nameOf(r.seg.clip), time: playTime(r.seg), gap: false }];
-      if (r.kind === 'gap' && r.chain === chain) return [{ id: n.id, order: r.index - 0.5, role: null, name: t('graph.gap'), time: null, gap: true }];
-      return [];
-    })
-    .sort((a, b) => a.order - b.order);
-  const timed = steps.filter((s) => !s.gap);
-  const total = timed.some((s) => s.time == null) ? t('graph.unknownTime') : secText(timed.reduce((n, s) => n + s.time!, 0));
-  const entry = junctions(g, ix, chain, edits).find((j) => j.where === 'entry');
+
+  const js = junctions(g, ix, chain, edits);
+  const entry = js.find((j) => j.where === 'entry');
+  const exit = js.find((j) => j.where === 'exit');
+  const inner = js.filter((j) => j.where === 'inner');
   const back = nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === chain)?.ref;
-  const rest = back?.kind === 'back' && back.back ? baseLabel(back.back.base) : t('strip.noBack');
-  const path = [...(entry ? [endName(entry.from, { ix, nameOf })] : []), labelOf(chain), rest];
+  const rest = back?.kind === 'back' && back.back ? back.back : null;
+  const blendOf = (b: number | null | undefined) => b ?? g.crossfade_s ?? 0.25;
+  const blocks: Block[] = [];
+  let clock = 0;
+  if (entry) {
+    const lead = blendOf(entry.blend);
+    blocks.push({ id: 'in', at: 0, time: lead, seg: null, role: null, blend: 0, gap: null, unknown: false });
+    clock = lead;
+  }
+  segs.forEach((n, i) => {
+    if (n.ref.kind !== 'seg') return;
+    const j = i === 0 ? entry : inner[i - 1];
+    const unknown = n.ref.seg.length_s == null && !(n.ref.seg.loop && n.ref.seg.hold_range_s);
+    const time = unknown ? 1 : segTime(n.ref.seg);
+    blocks.push({ id: n.id, at: clock, time, seg: n.ref.seg, role: n.ref.role, blend: i === 0 ? blendOf(j?.blend) : blendOf(n.ref.seg.blend_in_s ?? j?.blend), gap: j?.gap ?? null, unknown });
+    clock += time;
+  });
+  const total = clock;
+  if (rest) blocks.push({ id: 'out', at: clock, time: blendOf(exit?.blend), seg: null, role: null, blend: blendOf(exit?.blend), gap: exit?.gap ?? null, unknown: false });
+  const totalText = blocks.some((b) => b.unknown) ? t('graph.unknownTime') : secText(total);
+  const span = Math.max(1, Math.ceil(total + (rest ? 0.1 : 0)));
+  const ticks = Array.from({ length: span * 2 + 1 }, (_, i) => i / 2);
+  const from = entry ? endName(entry.from, { ix, nameOf }) : null;
+  const path = [...(from ? [from] : []), labelOf(chain), ...(rest ? [baseLabel(rest.base)] : [])];
+  const clips = [...(entry ? [entry.from] : []), ...segs.flatMap((n) => (n.ref.kind === 'seg' ? [n.ref.seg.clip] : [])), ...(rest ? [rest.base.clip] : [])];
+
+  const play = () => {
+    if (playing) {
+      cancelAnimationFrame(frame.current);
+      setPlaying(false);
+      return;
+    }
+    // The preview plays the path itself; the playhead only follows it.
+    void getBridge()
+      .avatar.preview.sequence({ clips, blend_s: clips.slice(1).map((_, i) => Math.min(2, blocks[i + 1]?.blend ?? 0)) })
+      .catch(() => {});
+    const start = performance.now() - now * 1000;
+    setPlaying(true);
+    const step = () => {
+      const s = (performance.now() - start) / 1000;
+      if (s >= total && !loop) {
+        setNow(total);
+        setPlaying(false);
+        return;
+      }
+      setNow(s % total);
+      frame.current = requestAnimationFrame(step);
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+
   return (
     <section className={styles.tl} aria-label={t('graph.timeline')} data-timeline="">
-      <div className={styles.tlHead}>
-        <span className={styles.tlPath} title={path.join(' › ')}>
-          {path.map((x, i) => (
-            <span key={i}>
-              {i > 0 && <em>›</em>}
-              {x}
+      {preview}
+      <div className={styles.tlm}>
+        <div className={styles.tlh}>
+          <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked} onClick={play} />
+          <IconBtn icon="sync" shape="disc" label={t('graph.tl.loop')} pressed={loop} onClick={() => setLoop(!loop)} />
+          <span className={styles.tlPath}>
+            {path.map((x, i) => (
+              <Fragment key={i}>
+                {i > 0 && <em>›</em>}
+                {x}
+              </Fragment>
+            ))}
+          </span>
+          <span className={styles.sp} />
+          <span className={styles.tlNum}>
+            {(Math.floor(now * 10) / 10).toFixed(1)}
+            <small>{t('graph.tl.of', { total: totalText })}</small>
+          </span>
+          <span className={styles.speed} title={t('graph.tl.speed')}>
+            1×
+          </span>
+        </div>
+        <div className={styles.rul}>
+          {ticks.map((s) => (
+            <span key={s} style={at(s, span)} data-half={s % 1 !== 0 || undefined}>
+              {s % 1 === 0 && <b>{s === span ? t('shared.sec', { n: s }) : s}</b>}
             </span>
           ))}
-        </span>
-        <span className={styles.tlTotal}>{total}</span>
+        </div>
+        <div className={styles.lane} data-lane="clips">
+          <span className={styles.laneLabel}>{t('graph.tl.clips')}</span>
+          {blocks.map((b) => {
+            const loopSeg = b.seg?.loop && b.seg.hold_range_s;
+            const cycles = loopSeg && b.seg!.length_s ? Array.from({ length: Math.max(0, Math.ceil(b.time / b.seg!.length_s) - 1) }, (_, i) => (i + 1) * b.seg!.length_s!) : [];
+            return (
+              <div key={b.id} className={styles.blk} data-base={!b.seg || undefined} data-loop={loopSeg || undefined} data-on={b.id === picked || undefined} style={{ ...at(b.at, span), ...wide(b.time, span) }}>
+                {b.seg && (
+                  <>
+                    {loopSeg ? t('graph.tl.hold', { role: b.role ?? '', time: secText(b.time) }) : b.role}
+                    <small>{loopSeg ? t('graph.tl.holdMid', { range: `${b.seg.hold_range_s![0]}–${b.seg.hold_range_s![1]}` }) : b.unknown ? t('graph.unknownTime') : secText(b.time)}</small>
+                  </>
+                )}
+                {cycles.map((c, i) => (
+                  <i key={c} className={styles.cyc} style={{ '--c': c / b.time } as CSSProperties}>
+                    <b>{i + 2}</b>
+                  </i>
+                ))}
+              </div>
+            );
+          })}
+          {blocks.slice(1).map((b) => (
+            <i key={b.id} className={styles.bl} style={{ ...at(b.at, span), ...wide(b.blend, span) }} />
+          ))}
+        </div>
+        <div className={styles.lane} data-lane="joints">
+          <span className={styles.laneLabel}>{t('graph.tl.joints')}</span>
+          {blocks.slice(1).map((b) => {
+            const x = cm(b.gap);
+            return (
+              x && (
+                <span key={b.id} className={styles.jt} style={at(b.at, span)}>
+                  {x}
+                </span>
+              )
+            );
+          })}
+        </div>
+        <div className={styles.lane} data-lane="cut">
+          <span className={styles.laneLabel}>{t('graph.tl.cut')}</span>
+          {blocks.map((b) => {
+            if (!b.seg) return null;
+            const once = !b.seg.loop;
+            const notches = !once && b.seg.length_s ? Array.from({ length: Math.floor(b.time / b.seg.length_s) }, (_, i) => ((i + 1) * b.seg!.length_s!) / b.time) : [];
+            return (
+              <div key={b.id} className={styles.cut} data-cut={once ? 'no' : 'yes'} style={{ ...at(b.at, span), ...wide(b.time, span) }}>
+                {once && <Icon name="lock" size={12} />}
+                {once ? t('graph.cut.whole') : t('graph.cut.loop')}
+                {notches.map((f) => (
+                  <i key={f} className={styles.nt} style={{ '--c': f } as CSSProperties} />
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <i className={styles.ph} style={at(now, span)} />
+        <p className={styles.tlf}>{t('graph.tl.note', { from: from ?? '', name: labelOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' })}</p>
       </div>
-      <ol className={styles.tlLane}>
-        {steps.map((s) => {
-          const time = s.gap ? '' : s.time == null ? t('graph.unknownTime') : secText(s.time);
-          return (
-            <li
-              key={s.id}
-              className={styles.tlStep}
-              data-step={s.gap ? 'gap' : 'seg'}
-              data-on={s.id === picked || undefined}
-              data-unknown={(!s.gap && s.time == null) || undefined}
-              style={{ flexGrow: s.time ?? 1 }}
-              title={[s.role, s.name, time].filter(Boolean).join(' ')}
-            >
-              {s.role && <b>{s.role}</b>}
-              {s.name}
-              {time && <small>{time}</small>}
-            </li>
-          );
-        })}
-      </ol>
     </section>
   );
 }

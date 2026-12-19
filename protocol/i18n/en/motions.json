@@ -11,7 +11,9 @@
     "noChain": "This motion chain isn’t in the Operator pack",
     "noClip": "This motion clip isn’t in the Operator pack",
     "required": "Base motion, can’t be turned off",
-    "note": "Note"
+    "note": "Note",
+    "sec": "{{n}} s",
+    "min": "{{n}} min"
   },
   "settings": {
     "saveFailed": {
@@ -93,7 +95,7 @@
       "lie": "While lying down",
       "boss": "In Boss stance"
     },
-    "after": "After {{range}}",
+    "after": "after {{range}}",
     "every": "Every {{range}}"
   },
   "pool": {
@@ -284,8 +286,8 @@
       "rest": "Rest",
       "unwired": "Unconnected clips in package"
     },
-    "more_other": "{{count}} more: type a name",
-    "more_one": "{{count}} more: type a name",
+    "more_other": "{{count}} more, type a name to search",
+    "more_one": "{{count}} more, type a name to search",
     "inspector": "Inspector",
     "trigger": "Trigger",
     "triggerLabel": "Trigger: {{name}}",
@@ -336,7 +338,11 @@
     "via": "Via",
     "resident": "Resident",
     "gapLabel": "Missing transition, {{pose}}",
-    "gapDrop": "Drag a transition here",
+    "gapDrop": {
+      "up": "Drag a stand-up here",
+      "down": "Drag a sit-down here",
+      "other": "Drag a transition here"
+    },
     "backTo": "Back to {{name}}",
     "hardSlot": "{{gap}} │ hard cut",
     "segs_other": "{{count}} parts",
@@ -376,6 +382,98 @@
       "via": "Transition clip",
       "noVia": "Not needed",
       "noViaHard": "None (jumps directly)"
+    },
+    "tierName": "Idle tier {{n}}",
+    "tierWhen": "Idle {{when}}",
+    "restAs": {
+      "stand": "Standing idle",
+      "sit": "Seated idle",
+      "floor": "Floor idle"
+    },
+    "cut": {
+      "whole": "Plays to the end",
+      "loop": "Can leave after a loop"
+    },
+    "frame_one": "Chain │ {{count}} part",
+    "frame_other": "Chain │ {{count}} parts",
+    "frameTimed_one": "Chain │ {{count}} part │ about {{time}}",
+    "frameTimed_other": "Chain │ {{count}} parts │ about {{time}}",
+    "chainItem_one": "{{name}} │ {{count}} part",
+    "chainItem_other": "{{name}} │ {{count}} parts",
+    "libLength": "{{n}}s",
+    "moreTrig_one": "{{count}} more",
+    "moreTrig_other": "{{count}} more",
+    "tl": {
+      "stage": "Stage preview",
+      "stageTag": "{{name}} │ {{role}}",
+      "play": "Play",
+      "stop": "Stop",
+      "loop": "Play in a loop",
+      "of": " / {{total}}",
+      "hold": "{{role}} │ hold {{time}}",
+      "holdMid": "Middle of {{range}} s",
+      "clips": "Clips",
+      "joints": "Joints",
+      "cut": "Interrupt",
+      "note": "The timeline plays the chain you select: in from {{from}} to \"{{name}}\", {{segs}} parts, then back to {{back}}. Slopes are blends; white lines are where she can leave.",
+      "speed": "The preview plays at normal speed",
+      "count": {
+        "1": "one",
+        "2": "two",
+        "3": "three",
+        "4": "four",
+        "5": "five",
+        "6": "six",
+        "7": "seven",
+        "8": "eight",
+        "9": "nine"
+      }
+    },
+    "band": {
+      "0": "Unmeasured",
+      "1": "Smooth",
+      "2": "Fair",
+      "3": "Rough",
+      "4": "Hard cut"
+    },
+    "fromRole": "In from \"{{role}}\"",
+    "fromBase": "In from {{name}}",
+    "toRole": "On to \"{{role}}\"",
+    "toBase": "Back to {{name}}",
+    "cantRemove": "No trigger you can change draws this chain, or it would be left empty",
+    "gameFixed": "From the game, fixed",
+    "ownTunable": "Your clip, adjustable",
+    "speed": "Speed",
+    "arrange": "Arrangement",
+    "arrangeOnly": "Only how long the character stays",
+    "unitSec": "s",
+    "unitLoop": "loops",
+    "by": "By",
+    "bySec": "Seconds",
+    "byLoop": "Loops",
+    "drawnBy": "What starts this chain",
+    "gameNote": "Game clips keep the game's own length, speed and blend. Here you can change only how long a loop stays and how often this chain is drawn.",
+    "ownNote": "A blend only helps where both poses already match; where they do not, add a transition. A blend does not hide the jump.",
+    "previewOne": "Preview alone",
+    "removeChain": "Remove from graph",
+    "stanceShort": {
+      "stand": "St",
+      "sit": "Si",
+      "floor": "Fl",
+      "lie": "Ly"
+    },
+    "startsAs": {
+      "stand": "Starts standing",
+      "sit": "Starts seated",
+      "floor": "Starts on the floor"
+    },
+    "when": {
+      "title": "When",
+      "first": "First",
+      "then": "After that",
+      "noRepeat": "No repeat",
+      "last_one": "Last {{count}}",
+      "last_other": "Last {{count}}"
     }
   }
 }

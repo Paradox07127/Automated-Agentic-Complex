@@ -23,7 +23,7 @@ function install() {
   return { bridge, facial: vi.spyOn(bridge.avatar.preview, 'facial') };
 }
 
-function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'generate' }) {
+function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'generate' | 'switches' }) {
   const [client] = useState(createQueryClient);
   return (
     <QueryClientProvider client={client}>
@@ -104,6 +104,16 @@ describe('动作 tabs', () => {
     rerender(<Op />);
     rerender(<Op motionView="generate" />);
     expect(screen.getByRole('region', { name: '生成试播' })).toBeTruthy();
+  });
+
+  it('a link to a switch (`?view=switches&row=`) opens 开关 with that row selected and when it plays on the foot line', async () => {
+    install();
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<Op motionView="switches" motionRow="whisper" />);
+    const pane = screen.getByRole('region', { name: '动作开关' });
+    expect(pane.querySelector('[data-motion-switch="whisper"]')?.hasAttribute('data-sel')).toBe(true);
+    expect(pane.querySelector('[data-motion-switch="nod"]')?.hasAttribute('data-sel')).toBe(false);
+    expect(pane.querySelector('[data-stub="SRowFoot"]')?.textContent).toBe('小声说会议模式下说话时压低声音、凑近一点。');
   });
 
   it('lets a held face go when the page goes', async () => {

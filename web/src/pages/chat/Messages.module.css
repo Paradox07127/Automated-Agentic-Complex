@@ -1,5 +1,5 @@
-/* Chat dialog rows: the shared bubbles, hers on the left and the user's on the right; tool calls, task and question cards
-   are plates set in under her bubbles; notices are the system band, a run's end the end line. */
+/* Chat dialog rows: the shared bubbles, hers on the left and the user's on the right; tool calls are plates set in under her
+   bubbles; notices are the system band, a run's end the end line. */
 @import './MessagesPart1.css';
 @import './MessagesPart2.css';
 

@@ -1,0 +1,41 @@
+/* Dossier card (.cr-doc): a #464644 card in white ink, its shadow straight down; the doc panel head on top. The list under
+   the rows (.cr-phr): 12 / 12 / 14 / 16 inside, 6 px between the capsules, its label at 14.5 px light grey. */
+.card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--ef-k-doc);
+  color: var(--ef-hud-ink);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+/* The head's folder: the game's icon_profile_record_2 where the kit is on, the folder glyph without it. */
+.folder {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+:global(html[data-kit]) .folder {
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/icon_profile_record_2.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_profile_record_2.png') center / contain no-repeat;
+}
+
+:global(html[data-kit]) .folder > svg {
+  visibility: hidden;
+}
+
+.list {
+  display: grid;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-14) var(--ef-sp-16);
+}
+
+.label {
+  margin-bottom: var(--ef-sp-2);
+  color: var(--ef-k-kv-key);
+  font: var(--ef-fw-regular) var(--ef-fs-14h) / 1.45 var(--ef-font-sans);
+}

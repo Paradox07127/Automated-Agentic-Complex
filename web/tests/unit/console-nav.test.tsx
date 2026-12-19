@@ -12,6 +12,7 @@ import { PAGES } from '../../src/surfaces/desktop/cmd/console/Tiles';
 import type { RuntimeSnapshot } from '../../src/bridge/protocol';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
+import { isDisabled } from './dom';
 
 // 控制台 on `stack.html#/console`, its own panel under the menu bar item.
 
@@ -289,7 +290,7 @@ describe('控制台 her card while she is hidden', () => {
     await flush(async () => fireEvent.click(hide));
     expect(await screen.findByText('未能隐藏角色，请重试')).toBeTruthy();
     await flush(async () => fireEvent.click(hide));
-    expect(hide.disabled).toBe(true);
+    expect(isDisabled(hide)).toBe(true);
     fireEvent.click(hide);
     expect(action.mock.calls).toEqual([['hide'], ['hide']]);
     await flush(async () => answer?.());
@@ -307,7 +308,7 @@ describe('控制台 her card while she is hidden', () => {
     await flush(async () => fireEvent.click(show));
     expect(await screen.findByText('未能显示角色，请重试')).toBeTruthy();
     await flush(async () => fireEvent.click(show));
-    expect(show.disabled).toBe(true);
+    expect(isDisabled(show)).toBe(true);
     fireEvent.click(show);
     expect(action.mock.calls).toEqual([['show'], ['show']]);
     await flush(async () => answer?.());

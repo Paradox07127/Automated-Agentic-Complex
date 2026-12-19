@@ -9,6 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
+import { isDisabled } from './dom';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -66,7 +67,7 @@ describe('导入 pane', () => {
   it('shows the stage chain while a motion import runs, with its stage and percent, and drops it when idle', async () => {
     const sink = pushes();
     await mount('&pane=motion');
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入动作…' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入…' })));
     const motion = (await screen.findByRole('button', { name: /^导入动作…/ })) as HTMLButtonElement;
     const run = () => screen.queryByRole('status', { name: '导入进度' });
     expect(run()).toBeNull();
@@ -74,7 +75,7 @@ describe('导入 pane', () => {
     expect(run()?.textContent).toContain('Dance');
     expect(run()?.textContent).toContain('导入动作 │ 重定向骨骼');
     expect(run()?.textContent).toContain('43%');
-    expect(motion.disabled).toBe(true);
+    expect(isDisabled(motion)).toBe(true);
     await act(async () => sink.push({ ...RUNNING, stage: 'sample', fraction: 0.1 }));
     await act(async () => sink.push({ ...RUNNING, stage: null, fraction: 0 }));
     expect(run()?.textContent).toContain('准备中');
@@ -100,13 +101,12 @@ describe('导入 pane', () => {
     expect(head().disabled).toBe(false);
   });
 
-  it('puts an outfit import on the progress card of the 外观 导入 pane', async () => {
+  it('puts an outfit import on the last cell of the 外观 wardrobe', async () => {
     const sink = pushes();
     await mount('&pane=look');
-    fireEvent.click(await screen.findByRole('button', { name: '导入外观…' }));
-    await screen.findByRole('heading', { name: '导入外观模组' });
+    await screen.findByRole('group', { name: '外观' });
     await act(async () => sink.push({ running: true, kind: 'outfit', title: 'SummerMod', stage: 'compose', fraction: 0.2 }));
-    expect(screen.getByRole('progressbar', { name: '正在载入 合成外观' }).closest('[data-import-progress]')?.textContent).toContain('SummerMod');
+    expect(document.querySelector('[data-stub="FitAdd"]')?.textContent).toBe('20%导入中…合成外观');
   });
 });
 

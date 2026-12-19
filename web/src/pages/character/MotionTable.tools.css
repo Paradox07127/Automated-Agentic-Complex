@@ -1,4 +1,4 @@
-/* 动作库 tools over the rows: the search capsule, the source filter, 导入动作… at the right end. */
+/* 动作库 tools over the rows: the search capsule taking the free width, the source filter, 多选 and 导入…; the 多选 bar in their place. */
 .bar {
   display: flex;
   flex: none;
@@ -7,14 +7,14 @@
   gap: var(--ef-sp-8);
 }
 
+/* In a narrow panel the search takes a line of its own and the rest wraps under it. */
 .q {
-  flex: 0 1 220px;
-  min-width: 132px;
+  flex: 1 1 132px;
+  min-width: 0;
 }
 
-.imp {
-  display: flex;
-  margin-left: auto;
+.multi {
+  flex: none;
 }
 
 /* 动作开关: the section chips, the rows scrolling under them, the foot line at the bottom of the pane. */
@@ -28,34 +28,23 @@
 
 .chips {
   flex: none;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .rules {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--ef-sp-12);
   min-height: 0;
+  margin-bottom: var(--ef-sp-8);
   overflow-y: auto;
-  padding-right: var(--ef-sp-6);
 }
 
 .grp {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-4);
 }
 
 .chg {
   display: inline-flex;
   flex: none;
-}
-
-/* 必需 stands where the switch would, as wide. */
-.req {
-  display: flex;
-  justify-content: center;
-  width: 120px;
 }

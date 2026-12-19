@@ -82,11 +82,18 @@ const opened = async (label: string) => {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: `编辑「${label}」` })));
   return screen.getByRole('textbox', { name: label });
 };
+/** Opens the ··· menu of a field (its row key) or of a catchphrase (its capsule). */
+const more = async (el: HTMLElement) => {
+  await act(async () => void fireEvent.click(within(el).getByRole('button', { name: '更多' })));
+};
 /** Picks 恢复角色包原文 in a field's ··· menu. */
-const restore = async (label: string) => {
-  await act(async () => void fireEvent.click(screen.getByRole('button', { name: `「${label}」的更多操作` })));
+const restore = async (key: string) => {
+  await more(row(key));
   await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '恢复角色包原文' })));
 };
+/** The catchphrase capsules, without 添加口头禅. */
+const capsules = () => [...row('catchphrases').querySelectorAll<HTMLElement>('[data-stub="PhraseRow"]:not([data-add])')];
+const phrases = () => capsules().map((c) => c.querySelector('b')?.textContent);
 
 afterEach(() => {
   cleanup();
@@ -118,9 +125,10 @@ describe('角色 › 设定', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(row('user_title').querySelector('[data-value="line"]')?.textContent).toBe('管理员');
     expect(row('identity').querySelector('[data-value="line"]')?.textContent).toBe('示例工业公司的外勤人员。');
-    expect(row('tone_rules').querySelector('[data-value="line"]')?.textContent).toBe('日常一到两句。\n不写动作旁白。');
+    // The rules read as one paragraph; the box to type in has one per line.
+    expect(row('tone_rules').querySelector('[data-value="line"]')?.textContent).toBe('日常一到两句。不写动作旁白。');
     expect(await opened('说话风格')).toHaveProperty('value', '日常一到两句。\n不写动作旁白。');
-    expect(within(row('identity')).queryByText('已修改')).toBeNull();
+    expect(within(row('identity')).queryByText('已改')).toBeNull();
   });
 
   it('saves a changed row on leaving it, with the overrides already saved', async () => {
@@ -138,15 +146,33 @@ describe('角色 › 设定', () => {
   it('marks an overridden field 已改, and 恢复角色包原文 in its ··· sends the overrides without it', async () => {
     await open({ identity: '自设的身份。', personality: '急躁。' });
     expect(row('personality').querySelector('[data-value]')?.textContent).toBe('急躁。');
-    expect(within(row('personality')).getByText('已修改')).toBeTruthy();
-    await restore('性格');
+    expect(within(row('personality')).getByText('已改')).toBeTruthy();
+    await restore('personality');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。' } } }]));
     await waitFor(() => expect(row('personality').querySelector('[data-value]')?.textContent).toBe('温和、认真。'));
   });
 
+  it('greys 恢复角色包原文 on a field still as her package wrote it, and sends nothing when it is pressed', async () => {
+    await open();
+    await more(row('identity'));
+    const item = screen.getByRole('menuitem', { name: '恢复角色包原文' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => void fireEvent.click(item));
+    expect(puts()).toEqual([]);
+  });
+
+  it('draws the field being typed in as the editing row, its ··· and 已改 out of the way', async () => {
+    await open({ personality: '急躁。' });
+    await opened('性格');
+    const doc = row('personality').querySelector('[data-stub="DocRow"]')!;
+    expect(doc.hasAttribute('data-editing')).toBe(true);
+    expect(within(row('personality')).queryByRole('button', { name: '更多' })).toBeNull();
+    expect(within(row('personality')).queryByText('已改')).toBeNull();
+  });
+
   it('clears the whole override when the last overridden field goes back to the package text', async () => {
     await open({ personality: '急躁。' });
-    await restore('性格');
+    await restore('personality');
     await waitFor(() => expect(puts()).toEqual([{ persona: null }]));
   });
 
@@ -165,37 +191,39 @@ describe('角色 › 设定', () => {
 
   it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
     await open();
-    const list = () => row('catchphrases');
-    const chip = within(list()).getByRole('listitem').querySelector<HTMLElement>('[data-stub="ValueChip"]')!;
-    expect([...chip.children].map((c) => c.textContent)).toEqual(['嗯！', '同意的时候。']);
-    expect(chip.title).toBe('编辑「口头禅 1」');
-    await act(async () => void fireEvent.click(chip));
-    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(capsules().map((c) => [...c.children].slice(0, 2).map((x) => x.textContent))).toEqual([['嗯！', '同意的时候。']]);
+    await more(capsules()[0]!);
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }] } } }));
-    await act(async () => void fireEvent.click(within(list()).getByRole('button', { name: '添加口头禅' })));
-    await edit(screen.getByRole('textbox', { name: '口头禅 2' }), '前辈');
-    await edit(screen.getByRole('textbox', { name: '口头禅 2 使用场景' }), '他答应以后。');
+    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
+    const phrase = screen.getByRole('textbox', { name: '口头禅 2' });
+    const when = screen.getByRole('textbox', { name: '口头禅 2 使用场景' });
+    // Moving from the phrase to its time keeps it open and saves nothing yet.
+    await act(async () => {
+      fireEvent.change(phrase, { target: { value: '前辈' } });
+      fireEvent.blur(phrase, { relatedTarget: when });
+    });
+    expect(puts()).toHaveLength(1);
+    await edit(when, '他答应以后。');
     await waitFor(() =>
       expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }, { phrase: '前辈', when: '他答应以后。' }] } } }),
     );
-    await act(async () => void fireEvent.click(within(list()).getByRole('button', { name: '「口头禅 1」的更多操作' })));
+    await more(capsules()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '删除口头禅 1' })));
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '前辈', when: '他答应以后。' }] } } }));
   });
 
-  it('keeps a phrase open while its save returns, so its 什么时候说 can be filled in and saved', async () => {
+  it('drops a phrase added and left empty, and sends nothing for it', async () => {
     await open();
-    const list = () => row('catchphrases');
-    await act(async () => void fireEvent.click(within(list()).getByRole('listitem').querySelector<HTMLElement>('[data-stub="ValueChip"]')!));
-    await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
-    await waitFor(() => expect(within(list()).getByText('已修改')).toBeTruthy());
-    await edit(screen.getByRole('textbox', { name: '口头禅 1 使用场景' }), '答应的时候。');
-    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '答应的时候。' }] } } }));
+    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
+    await act(async () => void fireEvent.blur(screen.getByRole('textbox', { name: '口头禅 2' })));
+    expect(phrases()).toEqual(['嗯！']);
+    expect(puts()).toEqual([]);
   });
 
   it('shows each character\'s own 口头禅 when switching back and forth between two with the same overrides', async () => {
-    const phrases: Record<string, string> = { si: '嗯！', jia: '走吧。' };
+    const said: Record<string, string> = { si: '嗯！', jia: '走吧。' };
     const routes: MockRoute[] = [
       {
         method: 'GET',
@@ -207,7 +235,7 @@ describe('角色 › 设定', () => {
             revision: 1,
             voice: null,
             motion: { driver: 'game', source: 'global' },
-            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: phrases[params.character_id!], when: '' }] }, source: 'package' },
+            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: said[params.character_id!], when: '' }] }, source: 'package' },
           },
         }),
       },
@@ -220,21 +248,20 @@ describe('角色 › 设定', () => {
         <Operator {...props} roster={roster} current={current} />
       </QueryClientProvider>
     );
-    const chips = () => [...row('catchphrases').querySelectorAll('[data-stub="ValueChip"]')].map((c) => c.firstElementChild?.textContent);
     const { rerender } = render(view('si'));
-    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+    await waitFor(() => expect(phrases()).toEqual(['嗯！']));
     rerender(view('jia'));
-    await waitFor(() => expect(chips()).toEqual(['走吧。']));
+    await waitFor(() => expect(phrases()).toEqual(['走吧。']));
     rerender(view('si'));
-    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+    await waitFor(() => expect(phrases()).toEqual(['嗯！']));
   });
 
-  it('shows the package 口头禅 after 恢复角色包原文 on the closed list', async () => {
+  it('shows the package 口头禅 after 恢复角色包原文 in a phrase\'s ···', async () => {
     await open({ catchphrases: [{ phrase: '自设。', when: '' }] });
-    const chips = () => [...row('catchphrases').querySelectorAll('[data-stub="ValueChip"]')].map((c) => c.firstElementChild?.textContent);
-    expect(chips()).toEqual(['自设。']);
-    await restore('口头禅');
-    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+    expect(phrases()).toEqual(['自设。']);
+    await more(capsules()[0]!);
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '恢复角色包原文' })));
+    await waitFor(() => expect(phrases()).toEqual(['嗯！']));
   });
 
   it('keeps a field open with the typed text when its save fails', async () => {
@@ -259,7 +286,6 @@ describe('角色 › 设定', () => {
     await open();
     const plate = document.querySelector<HTMLElement>('[data-nameplate-low]')!;
     expect(within(plate).getByText('示例乙')).toBeTruthy();
-    expect(within(plate).getByText('声线')).toBeTruthy();
-    expect(within(plate).getByText('默认')).toBeTruthy();
+    expect(within(plate).getByText('声线 · 默认')).toBeTruthy();
   });
 });

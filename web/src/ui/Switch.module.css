@@ -1,70 +1,63 @@
-/* Switch: GameSeg's setting skin (one drawing for both), 开 | 关 in two halves, the white pill knob over the chosen one
-   (on = 开, left). */
+/* Switch: GameSeg's drawing (the game's white segmented switch), 开 | 关 in two halves, the white block over the chosen one
+   (on = 开, left). The button is the track. */
 .sw {
-  --w: 200px;
-  --pad: 3px;
-  --knob-w: calc((var(--w) - 2 * var(--pad)) / 2);
   position: relative;
   flex: none;
-  width: var(--w);
-  height: 34px;
+  width: var(--w, 120px);
+  height: 25px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: none;
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-ui);
+  border-radius: var(--ef-r-seg);
+  background: var(--ef-kit-seg-track);
+  box-shadow: inset 0 0 0 1px var(--ef-kit-seg-edge);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
   cursor: pointer;
 }
 
-.sw[data-size='compact'] {
-  --w: 120px;
-  height: 28px;
+.sw[data-size='sm'] {
+  height: 24px;
+  background: var(--ef-kit-seg-track-sm);
+  font-size: var(--ef-fs-key-xs);
 }
 
-/* Row: GameSeg's row size, 120 x 25, the knob filling its half. */
-.sw[data-size='row'] {
-  --w: 120px;
-  --pad: 0px;
-  height: 25px;
+.sw[data-size='xs'] {
+  height: 22px;
+  font-size: var(--ef-fs-caption);
 }
 
 .sw:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-.track {
-  composes: skinTrack from './game/GameSeg.module.css';
-  position: absolute;
-  inset: 0;
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: var(--ef-sp-2);
 }
 
 /* Hovered, the track lightens; pressed, it dims (commontoggle_btn Highlighted / Pressed). */
 .light {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  border-radius: inherit;
   background-color: transparent;
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .sw:hover:not([aria-disabled]) .light {
-  background-color: color-mix(in srgb, var(--ef-seg-knob) 25%, transparent);
+  background-color: color-mix(in srgb, var(--ef-kit-seg-knob) 8%, transparent);
 }
 
 .sw:active:not([aria-disabled]) .light {
-  background-color: color-mix(in srgb, var(--ef-seg-track-text) 30%, transparent);
+  background-color: color-mix(in srgb, var(--ef-popup-text) 10%, transparent);
 }
 
 .knob {
-  composes: skinKnob from './game/GameSeg.module.css';
   position: absolute;
-  top: var(--pad);
-  bottom: var(--pad);
-  left: var(--pad);
-  width: var(--knob-w);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  border-radius: var(--ef-r-seg-knob);
+  background: var(--ef-kit-seg-knob);
+  box-shadow: var(--ef-shadow-kit-knob);
   --anchor-min-x: 1;
-  /* The knob is half the track, so 关 is one knob width right; % here is the knob's own width, which holds when --w is a %. */
+  /* % here is the knob's own width: 关 is one knob width right. */
   transform: translateX(calc(var(--anchor-min-x) * 100%));
 }
 
@@ -74,7 +67,7 @@
 
 .labels {
   position: absolute;
-  inset: var(--pad);
+  inset: 0;
   display: flex;
 }
 
@@ -84,7 +77,10 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  color: var(--ef-seg-track-text);
+  padding: 0 var(--ef-sp-10);
+  border-radius: var(--ef-r-seg-knob);
+  color: var(--ef-kit-seg-ink);
+  white-space: nowrap;
   transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
@@ -94,7 +90,7 @@
 
 .sw[aria-checked='false'] .side:last-child,
 .sw[aria-checked='true'] .side:first-child {
-  color: var(--ef-seg-knob-text);
+  color: var(--ef-kit-seg-knob-ink);
 }
 
 .sw[aria-disabled] {

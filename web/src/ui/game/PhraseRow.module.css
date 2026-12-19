@@ -1,0 +1,64 @@
+/* Catchphrase capsule (.cr-pp): 34 px, a 17 px radius, #f2f1ef with dark ink at 14 px, its shadow straight down; the trigger
+   after a hairline at 12 px grey, ⋯ in #555. The add row is clear with a 1.5 px 40 % white rim, its words centred. */
+.pp {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  width: 100%;
+  height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-16);
+  border: 0;
+  border-radius: var(--ef-r-17);
+  background: var(--ef-btn-light);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+  box-shadow: 0 3px 6px -2px var(--ef-k-b42);
+}
+
+.pp b {
+  font-weight: var(--ef-fw-medium);
+  white-space: nowrap;
+}
+
+.pp small {
+  margin-left: auto;
+  padding-left: var(--ef-sp-10);
+  border-left: var(--ef-lw-hair) solid var(--ef-k-b18);
+  color: var(--ef-k-pp-sub);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+.more {
+  display: flex;
+  flex: none;
+  margin-left: var(--ef-sp-2);
+  color: var(--ef-k-ink-555);
+}
+
+.pp[data-add] {
+  justify-content: center;
+  padding: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ef-k-w40);
+  color: var(--ef-k-w80);
+}
+
+.pp[data-add] > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pp:focus-visible,
+.pp > button:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+}

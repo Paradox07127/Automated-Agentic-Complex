@@ -20,7 +20,7 @@ export interface BoardCard {
 
 const toolOf = (t: Pick<Task, 'source' | 'target' | 'agent'>): CardTool => (t.source === 'role' ? 'role' : /codex/i.test(`${t.target ?? ''} ${t.agent ?? ''}`) ? 'codex' : 'claude');
 
-const WAIT_KEY = { approval: 'common:status.awaitingApproval', question: 'common:status.awaitingAnswer', review: 'tasks:board.awaitingReview' } as const;
+const WAIT_KEY = { approval: 'tasks:board.wait.approval', question: 'tasks:board.wait.question', review: 'tasks:board.wait.review' } as const;
 
 /** Which wait the card names when several are open. */
 const WAIT_RANK = { approval: 0, review: 1, question: 2 } as const;

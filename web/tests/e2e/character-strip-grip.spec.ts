@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The heads row sits in the shell's top bar between the crumb and the bar's right-hand keys. 只看模型 and 角色管理 sit bottom
+// The heads row sits in the shell's top bar between the crumb and the bar's right end. 只看模型 and 角色管理 sit bottom
 // left on 总览; in 只看模型 only its key there takes the pointer.
 
 /** What takes the pointer at (x, y): a key by its name, else 'under'. */
@@ -11,23 +11,23 @@ const hit = (page: Page, x: number, y: number) =>
   }, [x, y] as const);
 
 for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-  test(`${w}×${h}: the heads row sits in the top bar between the crumb and the right keys, as tall as the bar`, async ({ page }) => {
+  test(`${w}×${h}: the heads row sits in the top bar between the crumb and the bar's right end, as tall as the bar`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await page.goto('main.html#/character?still=1&demo=ok');
     const bar = page.getByRole('navigation', { name: '主导航' });
     const row = bar.getByRole('group', { name: '角色头像' });
     await expect(row).toBeVisible();
     const heads = (await row.boundingBox())!;
-    const crumb = (await bar.getByRole('button', { name: '角色', exact: true }).boundingBox())!;
-    const help = (await bar.getByRole('button', { name: '帮助' }).boundingBox())!;
+    // The crumb's first level is her name; the heads row has her head too.
+    const crumb = (await bar.getByRole('button', { name: '祀', exact: true }).first().boundingBox())!;
     const top = (await bar.boundingBox())!;
     expect(heads.x).toBeGreaterThanOrEqual(crumb.x + crumb.width);
-    expect(heads.x + heads.width).toBeLessThanOrEqual(help.x);
+    expect(heads.x + heads.width).toBeLessThanOrEqual(top.x + top.width);
     expect(heads.y).toBeGreaterThanOrEqual(top.y);
     expect(heads.y + heads.height).toBeLessThanOrEqual(top.y + top.height);
-    // The page under the bar starts at its top: no band left for the row; the rail stands 8 to 16 px into the room.
+    // The page under the bar starts at its top: no band left for the row; the rail stands 8 to 24 px into the room.
     const panel = page.getByRole('navigation', { name: '角色分区' });
-    expect((await panel.boundingBox())!.y).toBeLessThanOrEqual(top.y + top.height + 20);
+    expect((await panel.boundingBox())!.y).toBeLessThanOrEqual(top.y + top.height + 24);
   });
 }
 

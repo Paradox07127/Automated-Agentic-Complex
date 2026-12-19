@@ -18,14 +18,14 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 /** How long the stage says 桌面播放中 for a motion without a duration. */
 const UNTIMED_MS = 3000;
 
-/** Actions grouped by section in the host's order (unknown keys last), numbered across the table. */
+/** Actions grouped by section in the host's order (unknown keys last), each numbered by its place in the host's list. */
 export function groupMotions(actions: AvatarAction[]): MotionGroup[] {
   const keys = [...new Set(actions.map((a) => a.section ?? ''))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
-  let n = 0;
+  const at = new Map(actions.map((a, i) => [a, String(i + 1).padStart(2, '0')]));
   return keys.map((key) => ({
     key,
     name: SECTIONS[key]?.name ?? (key || i18next.t('character:sections.other')),
-    rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: String(++n).padStart(2, '0') })),
+    rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: at.get(a) ?? '' })),
   }));
 }
 

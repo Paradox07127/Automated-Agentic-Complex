@@ -1,4 +1,4 @@
-/* Square trigger; the tip is a tips panel: near-black rounded plate, white justified text. */
+/* Trigger: a 15 px ring with a bold i (.g-info); the tip is a tips panel: near-black rounded plate, white justified text. */
 .wrap {
   position: relative;
   display: inline-flex;
@@ -8,19 +8,20 @@
 .btn {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   padding: 0;
-  border: 1px solid var(--ef-line);
-  border-radius: 0;
-  background: var(--ef-chip);
-  color: var(--ef-text-2);
+  border: 1px solid var(--ef-kit-info-mark-rim);
+  border-radius: 50%;
+  background: none;
+  color: var(--ef-kit-info-mark);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  opacity: 0.8;
   cursor: help;
 }
 
 .btn:hover {
-  border-color: var(--ef-line-strong);
-  color: var(--ef-text-1);
+  opacity: 1;
 }
 
 .btn:focus-visible {

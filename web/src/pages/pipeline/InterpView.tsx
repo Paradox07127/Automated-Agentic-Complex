@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ACTIVITY_LABEL, formatClock, formatMs } from '../../domain';
 import { Btn, Menu, Pill } from '../../ui';
-import { DarkRow, GameTable, StatusLamp, WhiteCapsule, type GameTableRow } from '../../ui/game';
+import { DarkRow, GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import type { NowData, TaskGuess } from '../observe/data';
 import type { InterpRun } from './data';
 import { None, Panel, Reads } from './Detail';
@@ -83,7 +83,13 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
             <span className={styles.dim}>{t('interp.now.noTask')}</span>
           )
         }
-        end={guess && <WhiteCapsule label={t('interp.now.deny')} icon="close" onClick={() => onReject(guess)} />}
+        end={
+          guess && (
+            <Btn size="sm" icon="close" onClick={() => onReject(guess)}>
+              {t('interp.now.deny')}
+            </Btn>
+          )
+        }
       />
       <DarkRow
         lead={key(t('interp.now.ctx'))}
@@ -99,7 +105,13 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
             <span className={styles.dim}>{t('interp.now.noCtx')}</span>
           )
         }
-        end={clearable.length > 0 && <WhiteCapsule label={t('common:actions.clear')} icon="del" onClick={() => onClear(clearable.map((i) => i.type))} />}
+        end={
+          clearable.length > 0 && (
+            <Btn size="sm" icon="del" onClick={() => onClear(clearable.map((i) => i.type))}>
+              {t('common:actions.clear')}
+            </Btn>
+          )
+        }
       />
     </div>
   );

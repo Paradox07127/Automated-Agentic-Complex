@@ -175,7 +175,8 @@
     "hideUi": "Hide Interface",
     "showUi": "Show Interface",
     "manage": "Manage Operators",
-    "manageShort": "Manage"
+    "manageShort": "Manage",
+    "camera": "Drag to turn │ Right-drag to pan │ Scroll to zoom"
   },
   "expressions": {
     "emotion": {
@@ -290,10 +291,11 @@
     "preview": "Desktop Preview",
     "showAndPreview": "Show Operator & Preview",
     "speed": "Playback Speed",
-    "speedCaption": "Speed",
     "mode": "Play Mode",
     "once": "Once",
-    "loop": "Loop"
+    "loop": "Loop",
+    "selected": "Selected <b>{{name}}</b>",
+    "noSel": "No motion selected"
   },
   "shared": {
     "notRunning": "The Operator isn’t running",
@@ -352,7 +354,7 @@
   },
   "manage": {
     "all": "All Operators",
-    "total": "{{size}} in total",
+    "total": "<b>{{size}}</b> in total",
     "multi": "Select",
     "picked": "Selected",
     "freed": "│ Frees {{size}}",
@@ -375,7 +377,10 @@
     "remove": "Uninstall…",
     "back": "Back to Overview",
     "outfits_one": "{{count}} outfit",
-    "outfits_other": "{{count}} outfits"
+    "outfits_other": "{{count}} outfits",
+    "motions_one": "{{count}} imported motion",
+    "motions_other": "{{count}} imported motions",
+    "installed": "Installed {{date}}"
   },
   "mods": {
     "adjusted": {
@@ -418,7 +423,6 @@
   },
   "motionTable": {
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",
-    "new": "New",
     "media": {
       "face": "Face",
       "camera": "Camera",
@@ -438,9 +442,26 @@
       "all": "All",
       "own": "Built-in",
       "imported": "Imported",
-      "generated": "Generated"
+      "generated": "Made"
     },
-    "when": "Trigger timing"
+    "when": "Trigger timing",
+    "lasting": "Loop",
+    "len": "{{s}} s",
+    "multi": "Select",
+    "import": "Import…",
+    "picked_one": "<b>{{count}}</b> selected",
+    "picked_other": "<b>{{count}}</b> selected",
+    "pickAll": "Select all",
+    "pickNone": "Cancel",
+    "pickFirst": "Tick the motions to delete first",
+    "removePicked": "Delete selected",
+    "ownLocked": "Built-in motions can’t be deleted",
+    "removeAsk": {
+      "title_one": "Delete {{count}} motion?",
+      "title_other": "Delete {{count}} motions?",
+      "confirm": "Delete",
+      "failed": "Not all deleted: {{title}} failed, {{reason}}"
+    }
   },
   "look": {
     "landed": {
@@ -457,7 +478,6 @@
     "removing": "Deleting the appearance hasn’t finished yet",
     "otherImport": "Another import hasn’t finished yet",
     "label": "Operator appearance",
-    "import": "Import Appearance…",
     "unreadable": "Can’t read the settings table: the installed files have been changed",
     "modsFailed": "Couldn’t read the mod settings",
     "deleting": "Deleting…",
@@ -466,25 +486,22 @@
     "allShown": "All shown",
     "showAll": "Show All",
     "importMod": "Import Appearance Mod",
-    "pickFolder": "Choose Mod Folder…",
-    "pickHint": "Choose an appearance mod folder that contains mod.ini (imported on this computer only)",
-    "pickNote": "The appearance is applied when the import finishes; if it has switches, Mod Switches opens",
-    "pausePreview": "Motion preview pauses during the import",
-    "reloadAfter": "The Operator reloads when it’s done",
     "removeTitle": "Delete “{{name}}”",
     "removeNote": "Permanently deletes this appearance and its mod settings, restoring the Operator pack to its state before import. The Operator will reload afterward.",
-    "wardrobe": "Wardrobe",
+    "wardrobe": "Character's Wardrobe",
     "worn": "Wearing: {{name}}",
     "switchCount_one": "{{count}} switch",
     "switchCount_other": "{{count}} switches",
-    "actions": "Appearance actions"
+    "actions": "Appearance actions",
+    "wardrobeCount_one": "{{count}} outfit",
+    "wardrobeCount_other": "{{count}} outfits",
+    "importKey": "Import Appearance Mod…",
+    "importedOn": "Imported {{date}}"
   },
   "name": {
     "version": "Version",
     "size": "Size",
     "deskTitle": "The Operator shown on your desktop now",
-    "profile": "Operator profile",
-    "status": "Status",
     "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",
     "restart": "Restart Operator Process",
@@ -498,7 +515,16 @@
     "hidden": "Operator Hidden",
     "show": "Show Operator",
     "pack": "Operator Package",
-    "recordsText": "Full File"
+    "onDesk": "On the desktop",
+    "voice": "Voice",
+    "voiceLine": "{{lang}} │ {{voice}}",
+    "lang": {
+      "zh": "Chinese",
+      "en": "English",
+      "ja": "Japanese"
+    },
+    "packMenu": "Package actions",
+    "plateVoice": "{{label}} │ {{voice}}"
   },
   "stage": {
     "retryPreview": "Retry Preview",
@@ -574,13 +600,13 @@
       "work": "Work"
     },
     "line": {
-      "morning": "Good Morning",
-      "poke": "When Clicked",
-      "sitting": "Break Reminder",
-      "night": "Late Night",
-      "done": "Task Done",
-      "due": "Time Reminder",
-      "approve": "Needs Approval"
+      "morning": "Morning",
+      "poke": "Clicked",
+      "sitting": "Break",
+      "night": "Night",
+      "done": "Done",
+      "due": "Due",
+      "approve": "Approval"
     }
   },
   "page": {
@@ -737,6 +763,10 @@
     "pluginOff": "Turn on Voice to preview and adjust voice styles.",
     "notes": "Voice notes",
     "advancedDefault": "All service defaults",
+    "advancedSummary": "{{state}}",
+    "switchOn": "On",
+    "switchOff": "Off",
+    "noChanges": "Nothing changed yet",
     "advancedSet_one": "{{count}} customized",
     "advancedSet_other": "{{count}} customized",
     "sec": {
@@ -766,7 +796,7 @@
   "profile": {
     "code": "Code Name",
     "gender": "Gender",
-    "identity": "Identity",
+    "identity": "Affiliation",
     "birthday": "Birthday",
     "race": "Race"
   },
@@ -775,13 +805,14 @@
     "fields": {
       "user_title": "Addresses you as",
       "identity": "Identity",
-      "personality": "Personality",
+      "personality": "Traits",
       "relationship": "Relationship",
-      "tone_rules": "Speech style",
+      "tone_rules": "Speech",
       "catchphrases": "Catchphrases"
     },
     "empty": "Cannot be empty",
     "phrase": "Catchphrase {{n}}",
+    "line": "Line {{n}}",
     "when": "When to use catchphrase {{n}}",
     "add": "Add a catchphrase",
     "edit": "Edit “{{label}}”",

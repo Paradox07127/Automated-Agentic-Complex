@@ -158,7 +158,7 @@ describe('home disc', () => {
     const disc = screen.getByRole('region', { name: '待处理' });
     const count = within(disc).getByRole('button', { name: /^待处理 \d+ 项$/ });
     expect(Number(count.textContent!.match(/\d+/)![0])).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(disc.textContent).toContain('坐姿待机 │ 心情低落'));
+    await vi.waitFor(() => expect(disc.textContent).toContain('坐着待机 │ 心情低落'));
     expect(within(disc).queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('img', { name: /^今日运行/ })).toBeNull();
     fireEvent.click(count);
@@ -486,7 +486,7 @@ describe('home with the plug-ins at their defaults', () => {
     fireEvent.click(brief!);
     expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.daily_brief/);
     const disc = screen.getByRole('region', { name: '现在' });
-    await vi.waitFor(() => expect(disc.textContent).toBe('坐姿待机 │ 心情低落'));
+    await vi.waitFor(() => expect(disc.textContent).toBe('坐着待机 │ 心情低落'));
     expect(disc.querySelector('time')).toBeNull();
   });
 

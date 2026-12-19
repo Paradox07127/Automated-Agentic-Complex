@@ -1,10 +1,10 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToggleClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Switch.module.css';
 
-/** 布尔开关：与 GameSeg setting 同一套画法的圆角灰槽，开 | 关 两半，白旋钮停在选中的一半；role=switch，空格或回车切换。 */
+/** 布尔开关：与 GameSeg 同一套画法（游戏的白分段），开 | 关 两半，白块停在选中的一半（开在左）；role=switch，空格或回车切换。 */
 export interface SwitchProps {
   /** 是否打开 */
   checked: boolean;
@@ -14,13 +14,15 @@ export interface SwitchProps {
   disabled?: boolean;
   /** 禁用原因，悬停和读屏都能看到 */
   disabledReason?: string;
-  /** normal：设置行的 200×34；compact：表单和卡片里的 120×28；row：行内的 120×25（GameSeg 的 row 档） */
-  size?: 'normal' | 'compact' | 'row';
+  /** 高：md 25（默认）/ sm 24 / xs 22，同 GameSeg */
+  size?: 'md' | 'sm' | 'xs';
+  /** 宽 px，默认 120 */
+  width?: number;
   /** 切换 */
   onChange?: (checked: boolean) => void;
 }
 
-export function Switch({ checked, label, disabled, disabledReason, size = 'normal', onChange }: SwitchProps) {
+export function Switch({ checked, label, disabled, disabledReason, size = 'md', width, onChange }: SwitchProps) {
   const { t } = useTranslation('ui');
   const [on, setOn] = useControlled(checked, onChange);
   const reasonId = useId();
@@ -37,6 +39,7 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
       className={styles.sw}
       data-stub="Switch"
       data-size={size}
+      style={width ? ({ '--w': `${width}px` } as CSSProperties) : undefined}
       aria-checked={on}
       aria-label={label}
       aria-disabled={disabled || undefined}
@@ -53,12 +56,11 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
         if (e.key === ' ') e.preventDefault();
       }}
     >
-      <i className={styles.track} aria-hidden="true" />
       <i className={styles.light} aria-hidden="true" />
       <i className={styles.knob} data-part="knob" data-g="knob" aria-hidden="true" />
       <span className={styles.labels} aria-hidden="true">
-        <span className={styles.side} data-t={t('switch.on')} />
-        <span className={styles.side} data-t={t('switch.off')} />
+        <span className={styles.side} data-side="on" data-t={t('switch.on')} />
+        <span className={styles.side} data-side="off" data-t={t('switch.off')} />
       </span>
       {/* Inside the button: a page sizes a switch that is alone in its column, so it has no sibling. */}
       {disabled && disabledReason && (

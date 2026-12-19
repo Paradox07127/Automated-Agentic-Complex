@@ -1,66 +1,51 @@
-/* ▶ dark row (charinfoprofile voice row, .g-lrow): a darker lead cell, white text, controls on the right; its shadow falls straight down. */
+/* ▶ dark row (.g-lrow): a 34 px #595954 plate, a #3f3f3d lead with a white ▶, the name and its line on one line at 15 px,
+   the barcode at the right end; selected is a yellow frame and a yellow lead. The character panel's lists (kind) are 36 high
+   with the board's columns. The plate is dark in both themes; its shadow falls straight down. */
 .row {
-  /* The plate is dark in both themes. Its children read --dr-ink for text; white and black are theme-fixed stand-ins (no such token yet). */
-  --dr-ink: var(--ef-g-btn-hover);
-  --dr-black: var(--ef-popup-text);
-  --dr-row: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 92%, var(--dr-black)) 88%, transparent);
-  --dr-row-hover: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 95.5%, var(--dr-ink)) 92%, transparent);
-  --dr-row-sel: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 89%, var(--dr-ink)) 94%, transparent);
-  /* Pressed lightens the plate once more (the capsule cell's ColorTint, 100 ms linear). */
-  --dr-row-press: var(--dr-row-sel);
-  --dr-lead: color-mix(in srgb, color-mix(in srgb, var(--ef-g-label) 92%, var(--dr-black)) 94%, transparent);
+  /* Pages colour their own cells from the row's ink. */
+  --dr-ink: var(--ef-hud-ink);
+  --dr-row: var(--ef-k-lrow);
+  --dr-lead: var(--ef-k-lrow-lead);
+  --dr-gap: var(--ef-sp-14);
+  --dr-h: var(--ef-sp-34);
   --dr-miss: color-mix(in srgb, var(--ef-danger-vivid) 60%, var(--dr-ink));
   --dr-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-ink) 8%, transparent) 4px 5px);
   --dr-hatch-miss: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-miss) 28%, transparent) 4px 5.5px);
 
   position: relative;
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: var(--dr-gap);
   min-width: 0;
-  min-height: 52px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--dr-ink) 5%, transparent), transparent 40%), var(--dr-row);
+  min-height: var(--dr-h);
+  padding-right: var(--ef-sp-14);
+  background: var(--dr-row);
   color: var(--dr-ink);
-  font: 500 var(--ef-fs-title-2) / 1.3 var(--ef-font-sans);
-  backdrop-filter: blur(6px);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--dr-ink) 7%, transparent),
-    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent),
-    var(--ef-shadow-g-drop);
-  transition: background-color var(--ef-dur-g-btn) linear;
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
+  box-shadow: var(--ef-shadow-g-drop);
 }
 
 .row:hover {
-  --dr-row: var(--dr-row-hover);
+  background: linear-gradient(color-mix(in srgb, var(--dr-ink) 5%, transparent) 0 0), var(--dr-row);
 }
 
-.row:has(> button.hit:active) {
-  --dr-row: var(--dr-row-press);
-}
-
+/* Selected (.g-lrow.on): a lighter plate inside a 1 px yellow frame, the lead yellow with a dark ▶. */
 .row[data-selected] {
-  --dr-row: var(--dr-row-sel);
-
-  box-shadow:
-    inset 0 0 0 1px var(--ef-accent),
-    var(--ef-shadow-g-drop);
+  --dr-row: var(--ef-k-lrow-on);
+  --dr-lead: var(--ef-accent);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-accent);
 }
 
-/* Selected (.g-lrow.on): a yellow frame, a 4 px yellow left edge over the lead. */
-.row[data-selected]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  width: 4px;
-  background: var(--ef-accent);
+.row[data-selected] .lead {
+  color: var(--ef-bubble-me-text);
 }
 
 .hit {
   display: flex;
   flex: 1;
-  align-items: stretch;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--dr-gap);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -76,7 +61,7 @@ button.hit {
 }
 
 button.hit:focus-visible {
-  outline: 2px solid var(--ef-accent);
+  outline: var(--ef-lw-focus) solid var(--ef-accent);
   outline-offset: -2px;
 }
 
@@ -85,14 +70,23 @@ button.hit:focus-visible {
   display: grid;
   flex: none;
   place-items: center;
-  width: 52px;
+  width: var(--dr-h);
+  height: var(--dr-h);
   background: var(--dr-lead);
   color: var(--dr-ink);
 }
 
+.tri {
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-right: 0;
+  border-left: 8px solid currentColor;
+}
+
 .row[data-mark='auto'] .lead {
   background: var(--dr-hatch), var(--dr-lead);
-  color: color-mix(in srgb, var(--dr-ink) 60%, transparent);
+  color: var(--ef-k-w60);
 }
 
 .row[data-mark='missing'] .lead {
@@ -109,10 +103,7 @@ button.hit:focus-visible {
   box-shadow: inset 3px 0 0 var(--ef-g-reddot);
 }
 
-.row[data-mark='changed'] .lead {
-  color: var(--ef-accent);
-}
-
+.row[data-mark='changed'] .lead,
 .row[data-mark='ok'] .lead {
   color: var(--ef-accent);
 }
@@ -121,74 +112,46 @@ button.hit:focus-visible {
 .row[data-state='fail'] {
   box-shadow:
     inset 4px 0 0 var(--ef-danger),
-    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent),
     var(--ef-shadow-g-drop);
 }
 
-/* Busy: a yellow sweep over the body and a short bar under the lead. */
-.row[data-state='busy'] .body {
-  position: relative;
-}
-
-.row[data-state='busy'] .body::after {
-  content: '';
-  position: absolute;
-  inset: 0;
+/* Busy: a yellow sweep over the row and a short bar under the lead. */
+.row[data-state='busy'] .hit {
   background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--ef-accent) 16%, transparent) 48%, color-mix(in srgb, var(--ef-accent) 5%, transparent) 60%, transparent 70%);
-  pointer-events: none;
 }
 
 .row[data-state='busy'] .lead::after {
   content: '';
   position: absolute;
-  right: 14px;
-  bottom: 8px;
-  left: 14px;
+  right: 10px;
+  bottom: 6px;
+  left: 10px;
   height: 2px;
   background: linear-gradient(90deg, var(--ef-accent) 0 55%, color-mix(in srgb, var(--dr-ink) 20%, transparent) 55%);
-}
-
-.row[data-selected] .lead {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
 }
 
 .glyph {
   display: block;
 }
 
-.row[data-mark='play'] .glyph {
-  margin-left: var(--ef-sp-2);
-}
-
 .auto {
   display: grid;
   place-items: center;
-  gap: 3px;
+  gap: var(--ef-sp-2);
 }
 
-/* Breathing frame in the yellow lead (charMarkLoop drives its opacity). */
-.frame {
-  position: absolute;
-  inset: 7px;
-  border: 1px solid color-mix(in srgb, var(--ef-on-accent) 40%, transparent);
-}
-
-.body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  padding: var(--ef-sp-6) var(--ef-sp-12) var(--ef-sp-6) var(--ef-sp-16);
+.title,
+.sub,
+.label,
+.meta,
+.len {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .title {
-  overflow: hidden;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .row[data-mark='missing'] .title {
@@ -196,34 +159,59 @@ button.hit:focus-visible {
 }
 
 .sub {
-  overflow: hidden;
-  font-size: 12px;
-  color: color-mix(in srgb, var(--dr-ink) 62%, transparent);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  color: var(--ef-k-w60);
+  font-size: var(--ef-fs-caption);
 }
 
 .row[data-mark='missing'] .sub {
   color: var(--dr-miss);
 }
 
-/* The sub line with tags: the text gives way, the tags stay whole. */
-.subLine {
+/* subFirst: the kind above the name, two lines. */
+.stack {
   display: flex;
-  align-items: center;
-  gap: var(--ef-sp-6);
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-2);
   min-width: 0;
+  padding: var(--ef-sp-4) 0;
+  line-height: 1.3;
 }
 
-.subLine > .sub {
-  min-width: 0;
-}
-
-.tags {
+.tags,
+.chips {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--ef-sp-4);
+}
+
+.chips i {
+  height: 16px;
+  padding: 0 var(--ef-sp-6);
+  border-radius: var(--ef-r-8);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 16px var(--ef-font-sans);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.label {
+  flex: none;
+  color: var(--ef-k-w50);
+  font-size: var(--ef-fs-caption);
+}
+
+.tag,
+.meta,
+.len {
+  flex: none;
+}
+
+.len {
+  text-align: right;
+  font: var(--ef-fw-medium) var(--ef-fs-12h) / 1 var(--ef-font-num);
+  color: var(--ef-k-w80);
 }
 
 /* NEW at the top right: the game's new_bg tag (its point to the left) in yellow, dark letters. */
@@ -237,7 +225,7 @@ button.hit:focus-visible {
   padding-left: var(--ef-sp-4);
   background: var(--ef-accent);
   color: var(--ef-on-accent);
-  font: 800 9px / 16px var(--ef-font-num);
+  font: 800 var(--ef-fs-micro) / 16px var(--ef-font-num);
   letter-spacing: 0.04em;
   text-align: center;
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
@@ -263,20 +251,17 @@ button.hit:focus-visible {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
-  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-4);
+  gap: var(--ef-sp-10);
 }
 
-/* With the game's sprites a row without end controls ends in the game's barcode: deco_num03 over a strip of
-   pup_up_bg_deco08, white at 22%; the text keeps clear of it. */
-:global(html[data-kit]) .row:not(:has(> .end))::after {
+/* With the game's sprites a row without end controls ends in the barcode: deco_num03 over a strip of pup_up_bg_deco08,
+   white at 22 %, 58×14 at the right end (40 wide in the character lists, none in the dance list). */
+:global(html[data-kit]) .row:not([data-end])::after {
   content: '';
-  position: absolute;
-  top: calc(50% - 7px);
-  right: 14px;
+  flex: none;
   width: 58px;
   height: 14px;
-  background: color-mix(in srgb, var(--dr-ink) 22%, transparent);
+  background: var(--ef-k-w22);
   -webkit-mask:
     url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
     url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
@@ -284,15 +269,6 @@ button.hit:focus-visible {
     url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
     url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
   pointer-events: none;
-}
-
-:global(html[data-kit]) .row:not(:has(> .end)) .body {
-  padding-right: 84px;
-}
-
-/* A title holding marks that must stay whole ([data-keep]) keeps its room. */
-.row:not([data-compact]):has(.title [data-keep]) :is(.hit, .body) {
-  min-width: auto;
 }
 
 .vh {
@@ -304,35 +280,149 @@ button.hit:focus-visible {
   white-space: nowrap;
 }
 
-/* Compact (925 and alike): a 34 px lead, a lower row. */
-.row[data-compact] {
-  min-height: 40px;
+/* The character panel's lists (.cr-vrow, .cr-mrow, .cr-dl): 36 high, the name at 14.5 px medium. */
+.row[data-kind] {
+  --dr-h: 36px;
+  padding-right: var(--ef-sp-10);
+}
+
+.row[data-kind] .title {
+  flex: none;
+  font: var(--ef-fw-medium) var(--ef-fs-14h) / 1.45 var(--ef-font-sans);
+}
+
+:global(html[data-kit]) .row[data-kind]:not([data-end])::after {
+  width: 40px;
+}
+
+/* 语音: the name 72 wide, the line filling the row at 13 px, 已缓存 faint at the end. */
+.row[data-kind='voice'] .title {
+  width: 72px;
+}
+
+.row[data-kind='voice'] .sub {
+  flex: 1;
+  color: var(--ef-k-w72);
   font-size: var(--ef-fs-body);
 }
 
-.row[data-compact] .lead {
-  width: 34px;
+.row[data-kind='voice'][data-selected] .sub {
+  color: var(--dr-ink);
 }
 
-.row[data-compact] .glyph {
-  width: 14px;
-  height: 14px;
+/* 动作库: name 160, source tag 70, section 72, the chips in outline, the length 46 at the right. */
+.row[data-kind='motion'] {
+  --dr-gap: var(--ef-sp-12);
 }
 
-.row[data-compact] .body {
-  padding: var(--ef-sp-4) var(--ef-sp-8) var(--ef-sp-4) 10px;
+.row[data-kind='motion'] .title {
+  width: 160px;
 }
 
-.row[data-compact] .end {
+.row[data-kind='motion'] .tag {
+  width: 70px;
+}
+
+.row[data-kind='motion'] .meta {
+  width: 72px;
+  color: var(--ef-k-w62);
+  font-size: var(--ef-fs-12h);
+}
+
+.row[data-kind='motion'] .chips {
+  flex: 1;
+  min-width: 0;
+}
+
+.row[data-kind='motion'] .chips i {
+  border: var(--ef-lw-hair) solid var(--ef-k-w35);
+  color: var(--ef-k-w70);
+  line-height: 14px;
+}
+
+.row[data-kind='motion'] .len {
+  width: 46px;
+}
+
+/* 舞蹈库: name up to 170, filled chips (a missing one in outline), the length 34, no barcode. */
+.row[data-kind='dance'] {
+  --dr-gap: var(--ef-sp-10);
   padding-right: var(--ef-sp-8);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .row {
-    transition: none;
-  }
+.row[data-kind='dance'] .title {
+  flex: 0 1 auto;
+  max-width: 170px;
 }
 
-:global(.still) .row {
-  transition: none;
+.row[data-kind='dance'] .chips {
+  flex: 1;
+  min-width: 0;
+}
+
+.row[data-kind='dance'] .chips i {
+  background: var(--ef-k-w18);
+  color: var(--ef-k-w85);
+}
+
+.row[data-kind='dance'] .chips i[data-off] {
+  background: none;
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w40);
+  color: var(--ef-k-w55);
+}
+
+.row[data-kind='dance'] .len {
+  width: 34px;
+}
+
+:global(html[data-kit]) .row[data-kind='dance']::after {
+  content: none;
+}
+
+/* Compact (.cr-trk): a 30 px row, a 30 px #2a2a29 lead, the name at 13.5 px medium. */
+.row[data-compact] {
+  --dr-h: 30px;
+  --dr-row: var(--ef-k-trk);
+  --dr-lead: var(--ef-k-trk-lead);
+  --dr-gap: var(--ef-sp-10);
+  padding-right: var(--ef-sp-6);
+  font-size: var(--ef-fs-13h);
+}
+
+.row[data-compact] .title {
+  font-weight: var(--ef-fw-medium);
+}
+
+/* The dance list's end marks: its place in the setlist on a 24 px yellow square (.in), or a 24 px white round + (.add). */
+.queue,
+.add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.queue {
+  background: var(--ef-accent);
+  color: var(--ef-bubble-me-text);
+  font: 700 var(--ef-fs-body) / 1 var(--ef-font-num);
+}
+
+.add > button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-btn-light);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-17) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.add > button[aria-disabled='true'] {
+  background: var(--ef-kit-cap-off);
+  color: var(--ef-kit-cap-ink-off);
+  cursor: not-allowed;
 }

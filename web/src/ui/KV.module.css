@@ -47,8 +47,8 @@
   margin-left: var(--ef-sp-12);
 }
 
-/* Row look (.g-kv): a dark 34 px bar per item, a short dotted tick under the key, the value in a capsule at the right.
-   The bar is dark in both themes, so its ink is theme-fixed white. */
+/* Row look (.g-kv): a 34 px #424241 bar per item at 15 px, the key in light grey over a short barcode (deco_num03), the value
+   at the right end: a text value in a 20 px capsule of 25 % white, a control as it is; ··· after it. Dark in both themes. */
 .kv[data-look='row'] {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-6);
@@ -59,15 +59,18 @@
 }
 
 .kv[data-look='row'] .row {
-  --kv-ink: var(--ef-g-btn-hover);
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-12);
-  min-height: 34px;
-  padding: var(--ef-sp-4) var(--ef-sp-12);
-  background: var(--ef-g-wiki-sel);
-  color: var(--kv-ink);
+  min-height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-14);
+  background: var(--ef-k-kv);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
   box-shadow: var(--ef-shadow-g-drop);
+}
+
+:global([data-theme='light']) .kv[data-look='row'] .row {
+  padding-right: var(--ef-sp-10);
 }
 
 .kv[data-look='row'] .key {
@@ -75,30 +78,57 @@
   flex: none;
   max-width: 45%;
   padding: 0;
-  overflow: hidden;
   background: none;
-  color: color-mix(in srgb, var(--kv-ink) 85%, transparent);
-  font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-row) var(--ef-font-sans);
-  text-overflow: ellipsis;
+  color: var(--ef-k-kv-key);
+  font: inherit;
   white-space: nowrap;
+}
+
+.kv[data-look='row'] .row[data-off] .key {
+  color: var(--ef-k-w50);
 }
 
 .kv[data-look='row'] .key::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: -3px;
   left: 0;
-  width: 24px;
-  height: 2px;
-  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
-  opacity: 0.5;
+  width: 26px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--ef-k-w22) 0 2px, transparent 2px 4px);
+}
+
+:global(html[data-kit]) .kv[data-look='row'] .key::after {
+  background: var(--ef-k-w22);
+  -webkit-mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
+  mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
 }
 
 .kv[data-look='row'] .value {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   margin-left: auto;
-  padding: var(--ef-sp-2) var(--ef-sp-12);
-  border-radius: var(--ef-r-cap);
-  background: color-mix(in srgb, var(--kv-ink) 25%, transparent);
-  color: var(--kv-ink);
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   text-align: right;
+}
+
+/* A text value (.g-pill): 20 px, 16 px each side, 25 % white, 13 px. */
+.kv[data-look='row'] .value[data-pill] {
+  height: 20px;
+  padding: 0 var(--ef-sp-16);
+  border-radius: var(--ef-r-10);
+  background: var(--ef-k-w25);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* ··· 8 px after the value. */
+.more {
+  display: flex;
+  flex: none;
+  margin-left: var(--ef-sp-8);
 }

@@ -66,7 +66,7 @@ async function mount() {
 
 async function send(thread: HTMLElement, text: string, n: number) {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
   await waitFor(() => expect(thread.querySelector(`[data-live="line-${n}"]`)).toBeTruthy());
   return thread.querySelector<HTMLElement>(`[data-live="line-${n}"]`)!;
 }
@@ -125,7 +125,7 @@ describe('files on the chat composer', () => {
     const thread = await mount();
     await attach(thread);
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '汇总一下' } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(b.made).toHaveLength(1);

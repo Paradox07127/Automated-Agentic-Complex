@@ -3,7 +3,7 @@
     "live_appearance": "桌面说明风格",
     "live_provider": "协作模型",
     "live_scope": "协作范围",
-    "launch_at_login": "登录后自动启动",
+    "launch_at_login": "登录电脑后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
     "stay_mode": "活动模式",
@@ -22,8 +22,8 @@
     "cheek_pinch": "捏脸互动",
     "greet_on_resume": "唤醒或解锁时问候",
     "state_affects_behavior": "角色状态影响行为表现",
-    "hide_on_screen_capture": "屏幕录制或共享时隐藏",
-    "switch_title": "切换角色时显示标题动画",
+    "hide_on_screen_capture": "录屏或共享屏幕时把角色藏起来",
+    "switch_title": "换角色时显示名字动画",
     "interaction_preset": "主动交互频率",
     "render_quality": "画质总档",
     "render_aa": "画面增强",
@@ -242,7 +242,7 @@
     },
     "reduce_motion": {
       "system": "跟随系统",
-      "on": "开启"
+      "on": "开"
     },
     "notify": {
       "sound": "卡片与提示音",

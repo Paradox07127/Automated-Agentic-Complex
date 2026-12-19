@@ -5,15 +5,15 @@ import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, formatDuration, type Question, type Task } from '../../domain';
-import type { VisualStateKey } from '../../domain/states';
 import { verifyText } from '../../domain/errorText';
 import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
-import { Btn, Field, Fold, SecHead, Spinner, StatusTag } from '../../ui';
+import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
+import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
-import { Clock, Pin, Warn } from './Glyphs';
-import { askAnswer, AskPaper, DecideFail, isAsk, QuestionPaper, RejectPaper, waitsOf, type AskItem, type Verdict } from './Papers';
+import { Clock, Warn } from './Glyphs';
+import { askAnswer, AskPaper, DecideFail, isAsk, RejectPaper, StepQuestion, waitsOf, type AskItem, type Verdict } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -30,7 +30,6 @@ export interface TaskDetailProps {
   /** The role's name on the location line. */
   who: string;
   convTitle: (id: string) => string | null;
-  onGoChat: (id: string) => void;
   /** 补一句 from the bottom bar opens the note paper. */
   note: boolean;
   onNote: (open: boolean) => void;
@@ -43,7 +42,7 @@ export interface TaskDetailProps {
   onOpenTurn?: ((trace: string) => void) | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote, reject, onReject, focus, onOpenTurn }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, onReject, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
@@ -82,40 +81,48 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
             onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
           />,
         ]
-      : [<QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted?: boolean) => actions.answer(shown, ans, unmounted)} onCancel={() => void actions.cancelQuestion(shown)} />];
-  const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer'), papers } : null;
+      : [<StepQuestion key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />];
+  const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 
   // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
-  const tag: { state: VisualStateKey; text: string } = eff === 'waiting'
-    ? { state: 'waiting', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }
+  const tag: { tone: NonNullable<PillProps['tone']>; text: string } = eff === 'waiting'
+    ? { tone: 'attention', text: t(asks.length ? 'board.wait.approval' : review || codeReview ? 'board.wait.review' : questions.length ? 'board.wait.question' : 'common:status.pending') }
     : ended
-      ? { state: end.err ? 'failed' : end.shape === 'ok' ? 'done' : 'stopped', text: end.text }
+      ? { tone: end.err ? 'danger' : 'paper', text: end.text }
       : task.status === 'queued'
-        ? { state: 'queued', text: t('rows.queued') }
-        : { state: 'running', text: t('common:status.inProgress') };
+        ? { tone: 'paper', text: t('rows.queued') }
+        : { tone: 'mission', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
-  const convText = conv ? t('detail.convTitle', { title: convTitle(conv) ?? t('common:nav.chat') }) : '';
+  const from = conv ? t('detail.fromConv', { title: convTitle(conv) ?? t('common:nav.chat') }) : t('detail.standalone');
+  // Who and where, each a text of the line itself between rules (.t-det .meta).
   const where = code ? (
-    <span title={`${t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}${task.cwd ? ` │ ${task.cwd}` : ''}`}>
+    <>
       {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}
-      {task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
-    </span>
-  ) : (
-    <span title={`${who} │ ${conv ? `${t('detail.fromConv')} ${convText}` : t('detail.standalone')}`}>
-      {who} │{' '}
-      {conv ? (
+      {task.cwd && (
         <>
-          {t('detail.fromConv')}
-          <Btn size="sm" variant="text" onClick={() => onGoChat(conv)}>
-            {convText}
-          </Btn>
+          <i className={styles.rule} />
+          <span className="num" title={task.cwd}>
+            {task.cwd}
+          </span>
         </>
-      ) : (
-        t('detail.standalone')
       )}
+    </>
+  ) : (
+    <span className={styles.cut} title={`${who} │ ${from}`}>
+      {who}
+      <i className={styles.rule} />
+      {from}
     </span>
   );
   const endAt = stoppedAt ?? task.ended_at ?? (ended ? task.updated_at : null);
+  const when =
+    ended && endAt != null
+      ? task.started_at != null
+        ? t('detail.endedUsed', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text, used: formatDuration(endAt - task.started_at) })
+        : t('detail.endedAt', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text })
+      : task.started_at != null
+        ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration((endAt ?? desk.now) - task.started_at) })
+        : t('detail.notStarted');
   const v = task.verify ?? null;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
   const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
@@ -130,25 +137,14 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
           {code && session?.own && <SessionMenu sessionId={session.id} />}
         </div>
         <div className={styles.where}>
-          <Pin />
+          <KitGlyph name="location" size={13} height={18} />
           {where}
-          <span className={styles.when}>
-            {ended && endAt != null ? (
-              <Trans t={t} i18nKey="detail.ended" values={{ when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text }} components={{ b: <b /> }} />
-            ) : task.started_at != null ? (
-              <Trans t={t} i18nKey="detail.started" values={{ time: formatClock(task.started_at) }} components={{ b: <b /> }} />
-            ) : (
-              t('detail.notStarted')
-            )}
-            {task.started_at != null && (
-              <>
-                {' '}
-                <Trans t={t} i18nKey={ended ? 'detail.total' : 'detail.elapsed'} values={{ time: formatDuration((endAt ?? desk.now) - task.started_at) }} components={{ b: <b /> }} />
-              </>
-            )}
+          <i className={styles.rule} />
+          <span className={styles.when} title={when}>
+            {when}
           </span>
           <span className={styles.tag}>
-            <StatusTag state={tag.state} label={tag.text} />
+            <Pill tone={tag.tone}>{tag.text}</Pill>
           </span>
         </div>
       </div>

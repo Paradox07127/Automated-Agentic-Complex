@@ -74,7 +74,7 @@ describe('window attachment', () => {
   it('快速输入 with a window and nothing typed sends 看看这个窗口 with lookWindow, and 附上当前窗口 is not offered', async () => {
     const { bridge } = withCommands();
     const say = vi.spyOn(bridge.desktop, 'say');
-    render(<QuickInput role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: '附上当前窗口' })).toBeNull();
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
     expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, noMemory: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
@@ -83,7 +83,7 @@ describe('window attachment', () => {
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
     function Box() {
       const [attachment, setAttachment] = useState<typeof WINDOW | null>(WINDOW);
-      return <QuickInput role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onDrop={() => setAttachment(null)} onClose={() => {}} />;
+      return <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onDrop={() => setAttachment(null)} onClose={() => {}} />;
     }
     async function failOnce() {
       const { bridge } = withCommands();
@@ -103,13 +103,6 @@ describe('window attachment', () => {
       expect(say).toHaveBeenCalledTimes(2);
       expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
       expect(say.mock.calls[1]![0]).toMatchObject({ text: '这是什么' });
-    });
-
-    it('with 这一轮不记 turned on after the failure', async () => {
-      const say = await failOnce();
-      fireEvent.click(screen.getByRole('button', { name: /无痕对话/ }));
-      await recheck();
-      expect(say.mock.calls[1]![0]).toMatchObject({ text: '这是什么', noMemory: true, lookWindow: { windowId: 77, pid: 123 } });
     });
 
     it('not at all when ✕ took the window off while its runtime probe ran, and once for two clicks', async () => {
@@ -141,7 +134,7 @@ describe('QuickInput recheck', () => {
     vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: false, reason: 'kernel' });
     window.agenticComplex = bridge;
 
-    render(<QuickInput role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '试一下' } });
     await act(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重试发送' })));

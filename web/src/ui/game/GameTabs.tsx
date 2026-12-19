@@ -4,15 +4,14 @@ import '../../i18n';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { useControlled } from '../useControlled';
-import { MicroLabel } from './Marks';
+import { isKitGlyph, KitGlyph, type KitGlyphName } from './KitGlyph';
 import styles from './GameTabs.module.css';
 
 export interface GameTab {
   id: string;
   label: string;
-  icon: IconName;
-  /** 右上角的微型英文 */
-  micro?: string;
+  /** 线框图标名，或游戏图标的贴图名（角色页面板用游戏图标） */
+  icon: IconName | KitGlyphName;
   /** 标签后的数字角标 */
   count?: number;
   /** 有没保存或不是默认的改动：标签后一个橙点 */
@@ -21,9 +20,11 @@ export interface GameTab {
   dormant?: string | undefined;
 }
 
-/** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」，页签按内容宽铺满整条、字不压缩；未选浅灰半透明加细斜纹，选中深灰实底、竖分隔变成 4 px 黄条；条下一根白线（浅色主题深灰），最右 4 px 是黄的。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
+/** 面板内的文字页签（游戏 CharInfo 档案页）：每格「图标 标签」，各格等宽铺满整条、字不压缩、任何宽度都是本档字号；未选浅灰斜纹，右上一枚条码角标；选中深灰实底带影，标签前一道黄竖条；条下一根白线，最右 4 px 是黄的。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
 export interface GameTabsProps {
   tabs: GameTab[];
+  /** md：角色页右侧面板的 40 高、15 号字（默认）；lg：16 号字、格内边距更宽 */
+  size?: 'md' | 'lg';
   /** 当前页签 id */
   value: string;
   /** 读屏名称 */
@@ -51,7 +52,7 @@ function openTab(tab: Element | null | undefined) {
     playOnce(plate, [{ clipPath: SHUT, easing: EXIT }, { clipPath: FULL }], { duration: 200 });
     playOnce(plate, [{ opacity: 0, easing: FADE }, { opacity: 1 }], { duration: 100 });
   }
-  for (const el of tab?.querySelectorAll('[data-g="slcIcon"], [data-g="slcName"], [data-g="slcDiv"]') ?? []) playOnce(el, [{ opacity: 0, easing: FADE }, { opacity: 1 }], { duration: 167 });
+  for (const el of tab?.querySelectorAll('[data-g="slcIcon"], [data-g="slcName"]') ?? []) playOnce(el, [{ opacity: 0, easing: FADE }, { opacity: 1 }], { duration: 167 });
 }
 
 /** The left tab's plate shrinks back over its content and fades out at the end; null when calm. */
@@ -78,7 +79,7 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   return keep;
 }
 
-export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
+export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -183,7 +184,7 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
   };
 
   return (
-    <div className={styles.root} data-stub="GameTabs">
+    <div className={styles.root} data-stub="GameTabs" data-size={size}>
       <div ref={head} className={styles.head}>
         <div ref={bar} role="tablist" aria-label={label} className={styles.bar} onKeyDown={onKeyDown}>
           {tabs.map((t, i) => {
@@ -212,9 +213,8 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}
                 <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                  {t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />}
+                  {t.dormant ? <Icon name="lock" size={14} /> : <TabIcon name={t.icon} size={20} />}
                 </span>
-                <i className={styles.div} data-g={on ? 'slcDiv' : undefined} aria-hidden="true" />
                 <span className={styles.name} data-g={on ? 'slcName' : undefined}>
                   {t.label}
                 </span>
@@ -224,11 +224,6 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                   </span>
                 )}
                 {t.changed && <i className={styles.dot} aria-hidden="true" />}
-                {t.micro && (
-                  <span className={styles.micro}>
-                    <MicroLabel>{t.micro}</MicroLabel>
-                  </span>
-                )}
               </button>
             );
           })}
@@ -254,7 +249,7 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                     setCurrent(t.id);
                   }}
                 >
-                  <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
+                  <TabIcon name={t.dormant ? 'lock' : t.icon} size={16} />
                   {t.label}
                   {t.changed && <i className={styles.dot} aria-hidden="true" />}
                 </button>
@@ -263,7 +258,6 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
           )}
         </div>
       </div>
-      <div className={styles.line} aria-hidden="true" />
       {tabs.some((t) => t.changed) && (
         <span id={`${id}-chg`} hidden>
           {tr('hasChanges')}
@@ -271,4 +265,8 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
       )}
     </div>
   );
+}
+
+function TabIcon({ name, size }: { name: IconName | KitGlyphName; size: 16 | 20 }) {
+  return isKitGlyph(name) ? <KitGlyph name={name} size={size} /> : <Icon name={name} size={size} />;
 }

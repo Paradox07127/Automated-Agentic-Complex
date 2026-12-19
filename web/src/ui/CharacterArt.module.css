@@ -61,6 +61,22 @@
   object-position: 50% 0;
 }
 
-.fallback {
-  display: contents;
+/* No art: the board's empty thumbnail (.cr-fit .th) — a grey gradient — with the dossier mark (charinfo_icon) in 35 % white,
+   half the shorter side. */
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--ef-k-thumb-top), var(--ef-k-thumb-bottom));
+  clip-path: var(--poly);
+}
+
+:global(html[data-kit]) .empty::before {
+  content: '';
+  width: calc(var(--art-min, 40px) * 0.5);
+  height: calc(var(--art-min, 40px) * 0.5);
+  background: var(--ef-k-w35);
+  -webkit-mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
 }

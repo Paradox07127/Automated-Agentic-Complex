@@ -80,11 +80,11 @@ describe('DarkRow', () => {
     expect(container.ownerDocument.querySelector('[data-lead]')).not.toBeNull();
   });
 
-  it('tags sit on the sub line, after the sub text', () => {
+  it('tags follow the sub text on the row line (.g-lrow is one line)', () => {
     render(<DarkRow title="极乐净土" sub="3:42" tags={<Pill>MOD</Pill>} />);
-    const pill = screen.getByText('MOD');
-    const subLine = pill.closest('[data-sub]');
-    expect(subLine?.textContent).toBe('3:42MOD');
+    const sub = screen.getByText('3:42');
+    expect(sub.hasAttribute('data-sub')).toBe(true);
+    expect(sub.nextElementSibling?.textContent).toBe('MOD');
   });
 });
 

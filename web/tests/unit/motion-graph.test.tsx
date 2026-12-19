@@ -162,9 +162,10 @@ describe('动作编排 · 拖进画布', () => {
   it('refuses a clip the chain already plays, and adds no edit', async () => {
     await mount();
     await toView('思考');
-    await dropOn('ponder_loop', node(/^ponder_end，/));
+    // The library lists a chain once, by its first clip.
+    await dropOn('ponder_start', node(/^ponder_end，/));
     expect(unsaved()).toBe('');
-    expect(toast).toHaveBeenLastCalledWith('「ponder_loop」已存在于当前动作链中', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('「ponder_start」已存在于当前动作链中', { severity: 'warning' });
   });
 
   it('refuses a chain that starts in another posture than the trigger plays in', async () => {
@@ -233,16 +234,17 @@ describe('动作编排 · 基础姿态', () => {
 
 describe('动作编排 · 时间轴', () => {
   const timeline = () => screen.getByRole('region', { name: '时间轴' });
-  const steps = () => [...timeline().querySelectorAll('li')].map((li) => li.textContent);
+  const steps = () => [...timeline().querySelectorAll<HTMLElement>('[data-lane="clips"] > div')].filter((b) => !b.dataset.base).map((b) => b.textContent);
 
   it('lists the selected chain’s clips in play order with how long each plays, and the whole', async () => {
     await mount();
     await toView('思考');
     expect(timeline().textContent).toContain('请先在图中选择一条动作链');
     await click(node(/^ponder_loop，/));
-    expect(steps()).toEqual(['起ponder_start1.5 s', '循环ponder_loop2 s', '收ponder_end1.1 s']);
+    expect(steps()).toEqual(['起1.5 秒', '循环 · 保持 2 秒2–2 秒里取中间', '收1.1 秒']);
     expect(timeline().textContent).toContain('对话站姿›ponder_start›对话站姿');
-    expect(timeline().textContent).toContain('4.6 s');
+    // The chain's 4.6 s after the 0.4 s blend in from the stance.
+    expect(timeline().textContent).toContain('/ 5 秒');
   });
 
   it('says a clip without a length is unknown rather than giving it a number', async () => {
@@ -253,8 +255,8 @@ describe('动作编排 · 时间轴', () => {
       await mount();
       await toView('思考');
       await click(node(/^ponder_end，/));
-      expect(steps()[2]).toBe('收ponder_end未知');
-      expect(timeline().textContent).not.toContain('4.6 s');
+      expect(steps()[2]).toBe('收未知');
+      expect(timeline().textContent).toContain('/ 未知');
     } finally {
       seg.length_s = was;
     }
@@ -274,15 +276,20 @@ describe('动作编排 · 触发的名字', () => {
 describe('动作编排 · 片段库', () => {
   it('filters by kind and by name, and has no MMD dance', async () => {
     await mount();
+    // A clip group lists three until a search narrows it.
+    await act(async () => void fireEvent.change(within(library()).getByRole('textbox', { name: '搜索片段或触发' }), { target: { value: 'stand' } }));
     expect(libItems()).toContain(STAND_UP);
     expect(libItems()).not.toContain('imported_vmd_dance_a');
     expect(library().textContent).not.toContain('舞蹈甲');
+    await act(async () => void fireEvent.change(within(library()).getByRole('textbox', { name: '搜索片段或触发' }), { target: { value: '' } }));
     await click(within(library()).getByRole('radio', { name: '触发' }));
     expect(libItems().length).toBeGreaterThan(0);
     expect(libItems().every((x) => x!.startsWith('pool:'))).toBe(true);
     await click(within(library()).getByRole('radio', { name: '全部' }));
     await act(async () => void fireEvent.change(within(library()).getByRole('textbox', { name: '搜索片段或触发' }), { target: { value: 'ponder' } }));
-    expect(libItems()).toEqual(['ponder_start', 'ponder_loop', 'ponder_end']);
+    // A chain is listed once, by its first clip, with its segment count.
+    expect(libItems()).toEqual(['ponder_start']);
+    expect(library().textContent).toContain('ponder_start · 3 段');
   });
 });
 
@@ -355,6 +362,7 @@ describe('动作编排 · 检查', () => {
     await mount();
     await toView('坐下与座位');
     await click(nodes().find((n) => n.dataset.shape === 'gap')!);
+    await act(async () => void fireEvent.change(within(library()).getByRole('textbox', { name: '搜索片段或触发' }), { target: { value: 'stand_up' } }));
     await click(library().querySelector(`[data-lib-item="${STAND_UP}"]`)!);
     expect(nodes().some((n) => n.dataset.shape === 'gap')).toBe(false);
     expect(unsaved()).toContain('未保存 1 处');
@@ -367,7 +375,7 @@ describe('动作编排 · 检查', () => {
 });
 
 describe('动作编排 · 入口', () => {
-  it('is a tab of 动作 outside 开发者模式 and opens the editor over the whole page', async () => {
+  it('is a key at the end of the 动作 tab bar outside 开发者模式 and opens the editor over the whole page', async () => {
     setDevMode(false);
     const root = createRootRoute({ component: CharacterPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=motion'] }) });
@@ -377,8 +385,8 @@ describe('动作编排 · 入口', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const tabs = await screen.findByRole('tablist', { name: '角色页签' });
-    await click(within(tabs).getByRole('tab', { name: /动作编排/ }));
+    await screen.findByRole('tablist', { name: '角色页签' });
+    await click(screen.getByRole('button', { name: '动作编排' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).get('pane')).toBe('chain'));
     expect(await screen.findByRole('group', { name: '动作图' })).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: '角色页签' })).toBeNull();

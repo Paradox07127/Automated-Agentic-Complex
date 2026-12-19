@@ -87,13 +87,13 @@ describe('角色页 · 模组设置', () => {
     expect(within(mods()).queryByRole('button', { name: '配色' })).toBeNull();
   });
 
-  it('opens 模组开关 from the worn imported appearance\'s key in the foot bar, where 导入外观… is the one yellow key', async () => {
+  it('opens 模组开关 from the worn imported appearance\'s key on its plate, with no yellow key on 服装 (the mockup has none)', async () => {
     await bridge.avatar.setAppearance('imported_summer');
     render(<Op />, { wrapper: WithQuery });
     const detail = await screen.findByRole('region', { name: '当前穿着：夏装' });
     await waitFor(() => expect(detail.textContent).toContain('2 个开关'));
     const look = screen.getByRole('region', { name: '角色外观' });
-    expect([...look.querySelectorAll('[data-stub="Btn"][data-variant="primary"]')].map((b) => b.textContent)).toEqual(['导入外观…']);
+    expect([...look.querySelectorAll('[data-stub="Btn"][data-variant="primary"]')]).toEqual([]);
     fireEvent.click(within(look).getByRole('button', { name: /^模组开关/ }));
     expect(screen.getByRole('tab', { name: '模组开关' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
@@ -441,9 +441,9 @@ describe('角色页 · 模组设置表读不了', () => {
     const looks = await screen.findByRole('group', { name: '外观' });
     // The worn one says why in its detail; each imported cell carries the pending mark, an original one none.
     await waitFor(() => expect(within(screen.getByRole('region', { name: '当前穿着：野外装' })).getByText('无法读取设置表：安装后的文件已被修改')).toBeTruthy());
-    expect(looks.querySelectorAll('[data-imported] [data-pend]')).toHaveLength(2);
+    expect(looks.querySelectorAll('[data-imported] [role="img"][aria-label="有待处理"]')).toHaveLength(2);
     expect(screen.queryByRole('tab', { name: '模组开关' })).toBeNull();
-    expect(within(looks).getByRole('button', { name: /日常/ }).hasAttribute('data-pend')).toBe(false);
+    expect(within(looks).getByRole('button', { name: /日常/ }).querySelector('[role="img"][aria-label="有待处理"]')).toBeNull();
   });
 
   it('keeps the 模组 tab with only a read-failed bar when agentd fails otherwise', async () => {

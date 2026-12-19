@@ -1,43 +1,15 @@
 /* 角色管理: the list over the training room's left half; the rows scroll inside it, the stage stays beside it. */
 .manage {
   position: absolute;
-  top: var(--ef-sp-20);
+  top: var(--ef-sp-14);
   bottom: var(--ef-sp-20);
-  left: var(--ef-sp-24);
+  left: calc(var(--ef-sp-24) + var(--ef-sp-7));
   z-index: 4;
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-8);
-  width: min(720px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-24)));
+  gap: var(--ef-sp-10);
+  width: min(740px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-24)));
   color: var(--ef-g-label);
-}
-
-/* Heading: the round back key, the title, a rule to the total, then 多选 and the import keys at the right end. */
-.hd {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-height: 32px;
-}
-
-.hd h2 {
-  margin: 0;
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.2 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.hd > i {
-  flex: 1;
-  min-width: var(--ef-sp-24);
-  height: 1px;
-  background: var(--ef-rowplate-ic);
-}
-
-.total {
-  font-size: var(--ef-fs-caption);
-  white-space: nowrap;
 }
 
 /* The multi-select bar: what is chosen and what goes, then its keys. */
@@ -84,7 +56,7 @@
 .rows {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-6);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -94,229 +66,9 @@
   list-style: none;
 }
 
-/* One dark row per package. */
-.row {
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  min-height: 64px;
-  background: var(--ef-g-frost);
-  color: var(--ef-hud-ink);
-}
-
-.row:hover,
-.row:focus-within {
-  background: color-mix(in srgb, var(--ef-g-frost) 88%, var(--ef-hud-ink));
-}
-
-.row[data-picked] {
-  box-shadow: inset 0 0 0 1px var(--ef-accent);
-}
-
-/* Head and name: a switch to her, as the heads row does. */
-.who {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: stretch;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.who[disabled] {
-  cursor: default;
-}
-
-.who:not([disabled]):hover .nm b {
-  color: var(--ef-accent);
-}
-
-.who:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
-.who[data-target] {
-  outline: 2px dashed var(--ef-accent);
-  outline-offset: -2px;
-}
-
-/* The head art fills a square cell, as the game's operator list; the current one has the formation mark at its top right. */
-.face {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 64px;
-  background: var(--ef-hud-row-head);
-  color: var(--ef-text-2);
-}
-
-.face[data-bad] {
-  color: var(--ef-warn-text);
-}
-
-.face > :first-child {
-  width: 64px;
-  height: 64px;
-  overflow: hidden;
-}
-
-.face[data-bad] > :first-child {
-  width: auto;
-  height: auto;
-}
-
-.face img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.who,
-.pick {
-  position: relative;
-}
-
-.cur {
-  position: absolute;
-  top: 0;
-  left: 48px;
-  width: 16px;
-  height: 16px;
-  background: var(--ef-mission-accent);
-  box-shadow: inset 0 0 0 4px var(--ef-mission-accent), inset 0 0 0 16px var(--ef-on-mission-accent);
-}
-
-/* Multi-select: the checkbox column comes before the head. */
-.pick .cur {
-  left: 88px;
-}
-
-/* Version, then what the package holds. */
-.ver {
-  min-width: 56px;
-  font-family: var(--ef-font-num);
-  font-size: var(--ef-fs-body);
-  white-space: nowrap;
-}
-
-.own {
-  flex: 1;
-  min-width: 0;
-  color: var(--ef-hud-text-2);
-  font-size: var(--ef-fs-caption);
-  overflow-wrap: anywhere;
-}
-
-.nm {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--ef-sp-2);
-  width: 150px;
-  min-width: 0;
-  padding: var(--ef-sp-6) 0 var(--ef-sp-6) var(--ef-sp-12);
-}
-
-.nm b {
-  font-size: var(--ef-fs-title-2);
-  font-weight: var(--ef-fw-semibold);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.nm em {
-  color: var(--ef-text-2);
-  font-size: var(--ef-fs-eyebrow);
-  font-style: normal;
-  letter-spacing: 0.06em;
-  overflow-wrap: anywhere;
-}
-
-.in {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--ef-sp-8) var(--ef-sp-12);
-  min-width: 0;
-  padding: var(--ef-sp-6) var(--ef-sp-12);
-}
-
-.tags {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-6);
-}
-
-/* 导出 and 卸载… at the row's end: shown under the pointer or the keyboard, and while greyed (as 外观's 删除…). */
-.acts {
-  display: inline-flex;
-  gap: var(--ef-sp-6);
-}
-
-.row:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
-  opacity: 0;
-}
-
-.size {
-  min-width: 64px;
-  color: var(--ef-hud-text-2);
-  font-size: var(--ef-fs-caption);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* Multi-select: the whole row is the checkbox's label. */
-.pick {
-  display: flex;
-  flex: 1;
-  align-items: stretch;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.box {
-  display: flex;
-  flex: none;
-  align-items: center;
-  width: 40px;
-  margin: 0;
-  background: var(--ef-hud-solid);
-  cursor: pointer;
-  appearance: none;
-}
-
-.box::before {
-  content: '';
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin: auto;
-  border-radius: 15%;
-  box-shadow: inset 0 0 0 2px var(--ef-text-3);
-}
-
-.box:checked::before {
-  background: var(--ef-accent);
-  box-shadow: inset 0 0 0 2px var(--ef-g-state-ink);
-}
-
-.box:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-}
-
-.pick .in {
-  justify-content: flex-start;
+/* Multi-select: the boxes sit left of the rows. */
+.rows[data-multi] {
+  padding-left: var(--ef-sp-26);
 }
 
 @container op (max-width: 1100px) {
@@ -325,10 +77,6 @@
     bottom: var(--ef-sp-12);
     left: var(--ef-sp-12);
     width: min(520px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-12)));
-  }
-
-  .nm {
-    width: 120px;
   }
 }
 

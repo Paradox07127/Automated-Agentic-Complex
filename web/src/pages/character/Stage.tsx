@@ -6,11 +6,12 @@ import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import { ErrorNotice } from '../../features/error';
 import { Btn, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
-import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
-import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type VoiceBinding } from './NameBlock';
+import { Diamond, LoadBar, PowerState } from '../../ui/game';
+import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type PackActions, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
 import { ViewCube } from '../../features/character/ViewCube';
+import { useDevMode } from '../../shell/devMode';
 import type { SwitchState } from './useSwitch';
 import styles from './Stage.module.css';
 
@@ -33,9 +34,11 @@ export interface StageProps {
   facts?: NameFacts | undefined;
   /** Opens 设定; absent draws no 设定 key. */
   onPersona?: (() => void) | undefined;
+  /** The ··· of 这个角色包 on 总览; absent draws none. */
+  pack?: PackActions | undefined;
   /** Where the stage stands: right of the name on 总览, left of the panel on a detail page, beside the 拍照 panel; absent is a detail page. */
   mode?: StageMode;
-  /** Draws the 视角方块 at the top right. */
+  /** Draws the 视角方块 at the top right, in 开发者模式 only. */
   cube?: boolean;
   activity: string | null;
   offline: boolean;
@@ -82,6 +85,7 @@ export function StageSkel() {
 /** The live preview stage on the training room floor. On 总览 the name block and the state rows (not running, a switch) stand beside it; on a detail page one status line stands in the slot under it, outside the rect the live preview covers. */
 export function Stage(p: StageProps) {
   const { t } = useTranslation('character');
+  const dev = useDevMode();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const blocked = p.offline || p.sw.phase !== 'idle' || p.switching === true;
@@ -117,7 +121,9 @@ export function Stage(p: StageProps) {
           text: (
             <>
               {preview.message}
-              <WhiteCapsule label={t('stage.retryPreview')} icon="refresh" tone="accent" size="sm" onClick={preview.retry} />
+              <Btn size="xs" icon="refresh" onClick={preview.retry}>
+                {t('stage.retryPreview')}
+              </Btn>
             </>
           ),
           tone: 'warn',
@@ -128,7 +134,6 @@ export function Stage(p: StageProps) {
       {/* Under every part of the scene: the drag, wheel and pinch on her go to the inspection camera. */}
       {p.characterId && <div ref={setGrip} className={styles.grip} data-inspect="" />}
       <div ref={setEl} className={styles.stage} data-off={p.offline || undefined} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
-        {overview && <span className={styles.ticks} aria-hidden="true"><i /><i /><i /><i /></span>}
         {load && (
           <div className={styles.load}>
             <LoadBar fraction={load.fraction} name={p.name} onDone={load.onDone} />
@@ -148,7 +153,7 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {p.cube && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
+        {p.cube && dev && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
         {p.characterId && inspect.moved && !p.bare && <ResetKey onClick={inspect.reset} />}
       </div>
       {mode === 'detail' ? (
@@ -163,7 +168,7 @@ export function Stage(p: StageProps) {
       ) : (
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} onPersona={p.onPersona} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} facts={p.facts} onPersona={p.onPersona} pack={p.pack} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}

@@ -11,31 +11,28 @@ import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { Btn, ErrBar, Skel } from '../../ui';
-import { emptyLocal, type TasksLocal } from '../tasks/model';
+import { MoreMenu, SnsHead, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
-import { ChatBar } from './ChatBar';
+import { PageHeaderSlot } from '../../shell/headerSlot';
 import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard } from './ConvDialogs';
 import { ConvList, sameDay, whenOf } from './ConvList';
-import { DlgHead, type HeadState } from './DlgHead';
 import { LiveTail } from './LiveTail';
 import { manageItems } from './manage';
 import { Examples, MessageList } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
-import { initialRp, type Rp } from './RightPanel';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { tabMenu } from './tabMenu';
-import { TaskColumn } from './TaskColumn';
 import { clock, demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, useLookOff, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useChatReceipts, useChatTaskView } from './useChatTaskView';
+import { frontTask } from './frontTask';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
-import { useFold, useSwapAsk } from './useFrame';
+import { useSwapAsk } from './useFrame';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
@@ -85,15 +82,9 @@ export function ChatPage() {
   const lookOff = useLookOff(live);
   const traceRows = useTraceRows(live, src);
   const facts = useTurnFacts(live, src);
-  const [local, setLocal] = useState<TasksLocal>(emptyLocal);
-  const [answered, setAnswered] = useState<Record<string, string>>({});
-  const [cancelled, setCancelled] = useState<Record<string, boolean>>({});
-  const [busyDecide, setBusyDecide] = useState(false);
-  const [rp, setRp] = useState<Rp>(() => initialRp(demo));
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const { folded, toggle, open } = useFold();
   const { swapAsk, ask, answer } = useSwapAsk(charList, present);
   const push = useToast();
   const scroller = useRef<HTMLDivElement>(null);
@@ -119,20 +110,16 @@ export function ChatPage() {
   useEffect(() => {
     setPicked(q.get('conv'));
     setAim(q.get('turn'));
-    setLocal(emptyLocal());
-    setAnswered({});
-    setCancelled({});
     setStopAsk(null);
-    setRp(initialRp(demo));
   }, [q, demo]);
 
-  const { view, convTasks, task, run, livePlan, headerRun, defaultTask } = useChatTaskView(tasksQ.data, local, conv, feed.plans, rp?.taskId ?? null);
+  const { task: defaultTask, run: headerRun } = frontTask(tasksQ.data, conv);
   const activeTurn = tasksQ.data?.activeTurn;
-  const receipt = useChatReceipts(tasksQ.data, () => refetchTasks());
   const topBusy = convs.data?.busy ?? false;
   const owner = tasksQ.data?.runConversation ?? {};
-  const requests: Question[] = (tasksQ.data?.base.questions ?? []).filter((r) => (r.conversation_id ?? owner[r.run_id ?? '']) === conv);
-  const messages = chatStream(turns.messages, convTasks, requests, feed.allowedTools);
+  // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
+  const requests: Question[] = (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv);
+  const messages = chatStream(turns.messages, requests, feed.allowedTools);
   const replies = feed.replies.filter((r) => (r.conversation_id === slot || r.opened === slot) && !turns.turnIds.has(r.line_id));
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
@@ -140,7 +127,6 @@ export function ChatPage() {
   const stopRun = turnRun ?? headerRun;
   const stopTask = stopRun?.run_id === headerRun?.run_id ? defaultTask : null;
   const { selected, kernel } = kernelState(runtime.data);
-  const findRequest = (id: string) => requests.find((r) => r.id === id);
 
   const wire: WireTurn[] = [...(turns.query.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
   const rowOf = (turnId: string | null | undefined) => (turnId ? (traceRows.data?.get(turnId) ?? null) : null);
@@ -170,23 +156,13 @@ export function ChatPage() {
     character,
     present,
     askSwap: (text) => (who ? ask(who, text) : Promise.resolve(false)),
-    task,
-    run,
-    view,
     busy: tasksQ.data?.frontRunning ?? false,
-    setLocal,
-    setAnswered,
-    setCancelled,
     setFailed,
     dropFailed,
     setSending,
-    setBusyDecide,
     setNotice,
     select: setPicked,
-    editTitle: (id) => {
-      open();
-      setRenaming(id);
-    },
+    editTitle: setRenaming,
     addReply: feed.add,
     settleReply: feed.settle,
     reload: {
@@ -207,7 +183,6 @@ export function ChatPage() {
     setPickedChar(id);
     setPicked(null);
     setAim(null);
-    setRp(null);
     setRenaming(null);
   };
   const working = topBusy || (tasksQ.data?.frontRunning ?? false);
@@ -221,20 +196,20 @@ export function ChatPage() {
   const openTopic = useTopicOpen(topBusy, actions.activate, (c) => {
     setPicked(c.id);
     setAim(null);
-    setRp(null);
   });
 
-  const headState: HeadState = speaking ? 'speaking' : requests.some((r) => !answered[r.id] && !cancelled[r.id]) ? 'waiting' : turnRun != null || headerRun != null ? 'thinking' : 'idle';
-  const deliveries = task && view ? view.deliveries.filter((d) => d.task_id === task.id) : [];
-  const delivery = [...deliveries].sort((a, b) => b.version - a.version)[0] ?? null;
-  const canTask = task != null && view != null && state == null;
   const empty = state === 'empty' || (convs.data != null && list.length === 0);
   const topicShown = current != null && !empty && state == null;
   const stopsRun = topicShown && stopRun != null && conv != null;
   const stopsSpeech = topicShown && speaking;
-  const openTask = (taskId?: string) => {
-    const id = taskId ?? defaultTask?.id;
-    if (id) setRp({ taskId: id });
+  const openTask = () => navigate(defaultTask ? { page: 'tasks', sel: defaultTask.id } : { page: 'tasks' });
+  const onStop = () => {
+    if (stopsSpeech) void stopSpeech();
+    if (!stopsRun || !stopRun || !conv) return;
+    const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
+    // The reply being generated stops at once; a task or background job asks first.
+    if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
+    else setStopAsk(ask);
   };
 
   const retryLoad = () => {
@@ -282,35 +257,20 @@ export function ChatPage() {
             </Btn>
           </div>
         ) : (
-          firstAt != null && <div className={styles.older}>{sameDay(firstAt, now) ? t('stream.todayAt', { time: whenOf(firstAt, now) }) : whenOf(firstAt, now)}</div>
+          firstAt != null && <TimeMark>{sameDay(firstAt, now) ? t('stream.todayAt', { time: whenOf(firstAt, now) }) : whenOf(firstAt, now)}</TimeMark>
         )}
         <MessageList
           messages={messages}
-          view={view}
-          frontRun={headerRun}
           roleName={roleName}
           requests={requests}
           roleId={character}
           names={chars.data?.names ?? {}}
           {...headUrl}
           now={now}
-          answered={answered}
-          cancelled={cancelled}
-          stopped={local.stopped}
           frontTitle={headerRun ? (defaultTask?.title ?? null) : null}
           memsOf={memsOf}
           failureOf={failureOf}
-          openTaskId={rp != null ? (task?.id ?? null) : null}
-          onOpenDrawer={openTask}
-          onReceipt={receipt}
-          onAnswer={(id, a) => {
-            const r = findRequest(id);
-            return r ? actions.answer(r, a) : undefined;
-          }}
-          onCancelQuestion={(id) => {
-            const r = findRequest(id);
-            if (r) void actions.dismiss(r);
-          }}
+          onFront={openTask}
           onQueueSide={(t) => void actions.queueSide(t)} queueOff={queueOff}
           selectedTurn={aim}
           {...(history ? {} : { onQuote: quoteLine })}
@@ -321,42 +281,9 @@ export function ChatPage() {
       </>
     );
 
-  const right =
-    rp && current && !empty && canTask && task && view ? (
-      <TaskColumn
-        task={task}
-        view={view}
-        now={now}
-        delivery={delivery}
-        deliveries={deliveries}
-        activeRun={run}
-        livePlan={livePlan != null}
-        demo={demo}
-        kernelName={selected?.name}
-        busy={busyDecide}
-        onClose={() => setRp(null)}
-        onAction={(a) => void actions.onDrawer(a)}
-        onReceipt={receipt}
-      />
-    ) : null;
-
   return (
-    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined} data-rp={right ? '' : undefined} data-fold={folded || undefined}>
-      <ChatBar
-        tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />}
-        {...(stopsRun || stopsSpeech
-          ? {
-              onStop: () => {
-                if (stopsSpeech) void stopSpeech();
-                if (!stopsRun || !stopRun || !conv) return;
-                const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
-                // The reply being generated stops at once; a task or background job asks first.
-                if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
-                else setStopAsk(ask);
-              },
-            }
-          : {})}
-      />
+    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined}>
+      <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}
         {state === 'loading' ? (
@@ -370,8 +297,6 @@ export function ChatPage() {
             selected={current?.id ?? null}
             busy={topBusy}
             now={now}
-            folded={folded}
-            onFold={toggle}
             onSelect={openTopic}
             onNew={() => void actions.newConversation()}
             manageItems={manage}
@@ -388,7 +313,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <DlgHead title={current.title} state={headState} menu={manage(current)} />}
+        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manage(current)]} />} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
@@ -402,11 +327,9 @@ export function ChatPage() {
         {writable && (
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
-              roleName={roleName} modelError={modelError}
+              modelError={modelError}
               history={history}
               busy={waiting}
-              sideHint={(tasksQ.data?.frontRunning ?? false) && !right && !waiting}
-              quietSend={right != null}
               kernel={kernel}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff.data ?? null}
@@ -425,7 +348,6 @@ export function ChatPage() {
           </div>
         )}
       </section>
-      {right}
       <StopConfirm
         open={stopAsk != null}
         target={stopAsk?.title ?? ''}

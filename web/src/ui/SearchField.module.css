@@ -62,16 +62,51 @@
   display: none;
 }
 
-/* Capsule look (the game's input capsule): 30 high, round, no rim, a light face, the key shadow straight below. */
+/* Bar look (the memory page's .w-srch): 24 high, 8 px in, 70 % white in a dark grey rim, 12.5 px words, the glass 6 px
+   before them; on the dark ground a 7 % white face in a 35 % white rim. */
+.field[data-look='bar'] {
+  --sf-face: var(--ef-k-w70);
+  --sf-rim: var(--ef-k-grey5b);
+  --sf-ink: var(--ef-k-ink-555);
+
+  gap: var(--ef-sp-6);
+  height: var(--ef-h-sm);
+  padding: 0 var(--ef-sp-4) 0 var(--ef-sp-8);
+  border-color: var(--sf-rim);
+  background: var(--sf-face);
+  color: var(--sf-ink);
+}
+
+:global([data-theme='dark']) .field[data-look='bar'] {
+  --sf-face: var(--ef-k-w07);
+  --sf-rim: var(--ef-k-w35);
+  --sf-ink: var(--ef-k-w55);
+}
+
+.field[data-look='bar']:hover,
+.field[data-look='bar']:focus-within {
+  border-color: var(--sf-rim);
+}
+
+.field[data-look='bar'] .input {
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
+}
+
+.field[data-look='bar'] .input::placeholder {
+  color: var(--sf-ink);
+}
+
+/* Capsule look (the game's search capsule): 27 high, no rim, a light face, the key shadow straight below, a grey glass. */
 .field[data-look='capsule'],
 .field[data-look='capsule']:hover {
-  height: 30px;
-  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-16);
+  gap: var(--ef-sp-6);
+  height: var(--ef-h-key-sm);
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-12);
   border: 0;
-  border-radius: 999px;
-  background: var(--ef-btn-light);
-  color: var(--ef-paper-text-2);
-  box-shadow: var(--ef-shadow-key);
+  border-radius: var(--ef-r-input);
+  background: var(--ef-kit-input);
+  color: var(--ef-kit-input-icon);
+  box-shadow: var(--ef-shadow-kit-key);
 }
 
 .field[data-look='capsule']:focus-within {
@@ -79,26 +114,31 @@
   border: 0;
   box-shadow:
     0 0 0 2px var(--ef-focus),
-    var(--ef-shadow-key);
+    var(--ef-shadow-kit-key);
 }
 
 .field[data-look='capsule'] .input {
-  color: var(--ef-field-text);
-  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  color: var(--ef-kit-input-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
 }
 
 .field[data-look='capsule'] .input::placeholder {
-  color: var(--ef-paper-text-2);
+  color: var(--ef-kit-input-hint);
+}
+
+:global(html[data-kit]) .field[data-look='capsule'] .mag {
+  width: 14px;
+  height: 14px;
 }
 
 .field[data-look='capsule'] .clear {
   border-radius: 50%;
-  color: var(--ef-paper-text-2);
+  color: var(--ef-kit-input-icon);
 }
 
 .field[data-look='capsule'] .clear:hover {
-  background: var(--ef-dropdown-field);
-  color: var(--ef-field-text);
+  background: var(--ef-kit-drop);
+  color: var(--ef-kit-input-ink);
 }
 
 .keys {

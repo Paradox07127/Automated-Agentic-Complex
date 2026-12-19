@@ -5,7 +5,7 @@ import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { Bubble } from '../../ui/game';
+import { ChatLine } from '../../ui/game';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
@@ -17,7 +17,7 @@ export interface LiveTailProps extends MessageMenuProps {
   /** Lines sent from here whose turn is not in `/turns` yet. */
   replies: LiveReply[];
   roleName: string;
-  /** Her head picture beside her live replies; without it the first character of `roleName`. */
+  /** Her head picture beside her live replies; without it a grey square. */
   headUrl?: string | undefined;
   frontTitle: string | null;
   /** The feed lost events while a reply was coming in. */
@@ -33,19 +33,19 @@ export interface LiveTailProps extends MessageMenuProps {
 }
 
 /** Typing bubble before her first character: three dots in her thinking bubble; the words stay for screen readers. */
-function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | undefined }) {
+function Thinking({ headUrl }: { headUrl: string | undefined }) {
   const { t } = useTranslation('common');
   const row = useRowIn<HTMLDivElement>(true);
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
-      <Bubble kind="think" head={headUrl} name={roleName}>
+      <ChatLine kind="think" head={headUrl}>
         <span className={styles.typing}>
           <i aria-hidden="true" />
           <i aria-hidden="true" />
           <i aria-hidden="true" />
           <span className={styles.sr}>{t('status.thinking')}</span>
         </span>
-      </Bubble>
+      </ChatLine>
     </div>
   );
 }
@@ -72,7 +72,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             ) : (
               !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} {...menu} />
             )}
-            {thinking && <Thinking roleName={roleName} headUrl={headUrl} />}
+            {thinking && <Thinking headUrl={headUrl} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
             {failed && (
               <p className={styles.note}>

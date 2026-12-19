@@ -41,7 +41,7 @@ describe(' 诊断 · 行为决策', () => {
     behavior();
     const plate = await screen.findByRole('region', { name: '角色当前状态' });
     await waitFor(() => expect(plate.textContent).toContain('低落'));
-    expect(plate.textContent).toContain('坐姿待机');
+    expect(plate.textContent).toContain('坐着待机');
     expect(plate.textContent).toContain('状态影响行为 开');
     const chart = screen.getByRole('region', { name: '精力与心情 │ 行为决策' });
     expect(within(chart).getByRole('img', { name: /^精力和心情曲线，下方为同一时间轴上的行为决策/ })).toBeTruthy();

@@ -1,4 +1,4 @@
-// 声线 › 参数 under Breeze: a character's reference clips (her package's, then the user's), which one is used, uploading and
+// 语音 › 声线 under Breeze: a character's reference clips (her package's, then the user's), which one is used, uploading and
 // deleting the user's, and her own Breeze parameters. Each change is saved at once; the next line takes it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -451,7 +451,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
             onToggle={setInstructionsOpen}
             right={
               <GameSeg
-                size="row"
                 label={t('breeze.instructions')}
                 value={table}
                 options={(['zh', 'en'] as const).map((l) => ({ value: l, label: t(`breeze.instructionLang.${l}`) }))}

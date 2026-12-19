@@ -34,7 +34,7 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
       <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
         <span className={styles.charIn}>
           <span className={styles.charHead} aria-hidden="true">
-            <CharacterArt src={head ?? undefined} kind="head" w={size} h={size} fallback={<Icon name="user" size={24} />} />
+            <CharacterArt src={head ?? undefined} kind="head" w={size} h={size} />
           </span>
           <span className={styles.charText}>
             <b className={styles.charName} title={name}>{name}</b>

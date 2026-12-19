@@ -1,0 +1,53 @@
+/* Stat panel (.y-p): a #2c2c2b plate at 95 %, padding 12/16, its shadow straight down; a 10 px white corner at the top
+   left, deco_icon07 (24×9, 30 % white) at the bottom right; the head 22 tall, 10 below it, six dots after its title. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-16);
+  background: color-mix(in srgb, var(--ef-k-doc-head) 95%, transparent);
+  color: var(--ef-g-btn-hover);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.panel::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--ef-k-w55);
+  border-left: 2px solid var(--ef-k-w55);
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .panel::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  width: 24px;
+  height: 9px;
+  background: var(--ef-k-w35);
+  -webkit-mask: url('/game-ui/kit/deco_icon07.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/deco_icon07.png') center / contain no-repeat;
+  pointer-events: none;
+}
+
+.head {
+  flex: none;
+  margin-bottom: var(--ef-sp-10);
+}
+
+.head h3::after {
+  content: '';
+  display: inline-block;
+  width: 26px;
+  height: 2px;
+  margin-left: var(--ef-sp-14);
+  vertical-align: middle;
+  background: radial-gradient(circle, var(--ef-k-w50) 1px, transparent 1.2px) 0 0 / 4px 2px repeat-x;
+}

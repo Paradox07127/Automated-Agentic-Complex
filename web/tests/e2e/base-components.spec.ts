@@ -8,16 +8,18 @@ const open = async (page: Page, c: string, d: string, extra = '') => {
   await expect(page.locator(`[data-demo="${c}-${d}"]`)).toBeVisible();
 };
 
-test('SRow: in a 420 px card the control column gives way so the title stays readable; a wide row keeps the 330 column', async ({ page }) => {
+test('SRow: in a 420 px card the control column gives way so the title stays readable; a wide row gives the control its own width', async ({ page }) => {
   await open(page, 'SRow', 'selected');
   const row = page.locator('[data-demo="SRow-selected"] [data-stub="SRow"]');
   const measure = () =>
     row.evaluate((el) => ({
       title: el.querySelector('[id$="-title"]')!.getBoundingClientRect().width,
       ctl: (el.children[1] as HTMLElement).getBoundingClientRect().width,
+      own: (el.children[1]!.firstElementChild as HTMLElement).getBoundingClientRect().width,
     }));
   await row.evaluate((el) => (el.style.width = '900px'));
-  expect((await measure()).ctl).toBe(330);
+  const wide = await measure();
+  expect(wide.ctl).toBe(wide.own);
   await row.evaluate((el) => (el.style.width = '420px'));
   expect((await measure()).title).toBeGreaterThanOrEqual(140);
 });

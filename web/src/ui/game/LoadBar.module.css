@@ -247,31 +247,37 @@
   background: color-mix(in srgb, var(--ef-g-tick) 72%, transparent);
 }
 
-/* With the game's sprites: the meter sits on bg_common_deco_baseplate (a faint plate between two bracket ends, nine-sliced
-   1 / 78 / 1 / 78 at half size), tinted the meter's ink; the fill runs inside the brackets. */
+/* With the game's sprites: the meter is bg_common_deco_baseplate stretched to the bar (a faint plate between two bracket
+   ends), the fill a solid bar inside the brackets: yellow, green when the reading is in its normal range. */
 :global(html[data-kit]) .port {
   height: 11px;
   margin: 0;
-  padding: 2px 7px;
+  padding: var(--ef-sp-2) var(--ef-sp-7);
   background: none;
 }
 
 :global(html[data-kit]) .port::before {
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: auto;
   height: auto;
   border-radius: 0;
-  background: var(--ef-text-1);
-  -webkit-mask-box-image: url('/game-ui/kit/bg_common_deco_baseplate.png') 1 78 1 78 fill / 0.5px 39px 0.5px 39px;
-  mask-border: url('/game-ui/kit/bg_common_deco_baseplate.png') 1 78 1 78 fill / 0.5px 39px 0.5px 39px;
-}
-
-:global(html[data-kit]) .port[data-tone='dark']::before {
-  background: var(--ef-g-tick);
+  background: url('/game-ui/kit/bg_common_deco_baseplate.png') center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .port::after {
   content: none;
+}
+
+:global(html[data-kit]) .portFill,
+:global(html[data-kit]) .port[data-tone='dark']:not([data-full]) .portFill {
+  background: var(--ef-kit-load-fill);
+}
+
+:global(html[data-kit]) .port[data-ok] .portFill {
+  background: var(--ef-kit-load-ok);
 }
 
 /* The fill's share is of the content box inside the 7 px padding, the tick's left of the padding box. */

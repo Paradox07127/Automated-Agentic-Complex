@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// 对话: character tabs in the header, her topics │ stream │ task column.
+// 对话: character tabs in the header, her topics │ stream.
 
 test('ok: character tabs, her topics with their last line, management by right click, and the composer', async ({ page }) => {
   const errors = collectErrors(page);
@@ -22,7 +22,9 @@ test('ok: character tabs, her topics with their last line, management by right c
   await expect(thread.getByRole('button', { name: /打开轮次详情$/ })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '消息' })).toBeVisible();
   await expect(page.getByRole('button', { name: '附加' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '管理「周报整理」' }).click();
+  await expect(page.getByRole('menuitem', { name: '停止', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -40,15 +42,16 @@ test('Q and E step through the character tabs and the thread follows her topic',
   expect(errors).toEqual([]);
 });
 
-test('the topic column starts folded at 925 px and unfolds on demand', async ({ page }) => {
+test('at 925 px the topic column keeps its search and has no fold key', async ({ page }) => {
   await page.setViewportSize({ width: 925, height: 515 });
   await page.goto('main.html#/chat?plugins=all&still=1');
   const nav = page.getByRole('navigation', { name: '话题' });
-  await expect(nav.getByRole('button', { name: '展开左栏' })).toBeVisible();
-  const folded = (await nav.locator('xpath=..').boundingBox())!.width;
-  await nav.getByRole('button', { name: '展开左栏' }).click();
   await expect(nav.getByRole('textbox', { name: '搜索话题' })).toBeVisible();
-  expect((await nav.locator('xpath=..').boundingBox())!.width).toBeGreaterThan(folded);
+  await expect(nav.getByRole('button', { name: /左栏$/ })).toHaveCount(0);
+  // A long last line ends in an ellipsis inside the row; the row stays inside the column.
+  const box = (await nav.boundingBox())!;
+  const row = (await nav.getByRole('button', { name: /HostLink 断线排查/ }).boundingBox())!;
+  expect(row.x + row.width).toBeLessThanOrEqual(box.x + box.width + 1);
 });
 
 test('error: the failure shows once, in the message area, and the input box stays', async ({ page }) => {
@@ -61,21 +64,15 @@ test('error: the failure shows once, in the message area, and the input box stay
   await expect(thread.getByRole('textbox')).toBeVisible();
 });
 
-test('1024: an open question opens the stream at its card; its question line is on the first screen', async ({ page }) => {
+test('1024: an open question is one line in the stream that opens the tasks page', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.goto('main.html#/chat?plugins=all&still=1');
-  const card = page.locator('[data-pending]').first();
-  await expect(card).toBeVisible();
-  const gap = () =>
-    card.evaluate((c) => {
-      let el = c.parentElement;
-      while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
-      return c.getBoundingClientRect().top - (el?.getBoundingClientRect().top ?? 0);
-    });
-  // At the top, or as near as the stream's end lets it scroll.
-  await expect.poll(gap).toBeGreaterThanOrEqual(0);
-  await expect.poll(gap).toBeLessThan(120);
-  await expect(page.getByText('周报里要不要包含外部会话的提交？')).toBeInViewport();
+  const thread = page.getByRole('region', { name: '消息' });
+  const line = thread.getByRole('button', { name: /去任务页看 · 等你回答 1 件/ });
+  await expect(line).toBeVisible();
+  await expect(thread.getByText('周报里要不要包含外部会话的提交？')).toHaveCount(0);
+  await line.click();
+  await expect(page).toHaveURL(/#\/tasks\?sel=job/);
 });
 
 test('without an open question the stream stays at the bottom after late content (turn tags, cards) settles', async ({ page }) => {
@@ -113,16 +110,6 @@ test('chat default: the command bar is visible, no right column, the stream span
   expect(errors).toEqual([]);
 });
 
-test('chat default: the inline task opens the 任务 tab in the right column, its 关闭 key closes it', async ({ page }) => {
-  await page.goto('main.html#/chat?plugins=all&still=1');
-  await page.getByRole('button', { name: /^任务 整理本周提交周报/ }).click();
-  const col = page.getByRole('complementary', { name: '任务', exact: true });
-  await expect(col).toBeVisible();
-  await expect(col.getByRole('heading', { name: '整理本周提交周报' })).toHaveCount(1);
-  await col.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect(col).toHaveCount(0);
-});
-
 // The user's bubble must stand out from the dialog plate, and its text must read on it.
 test('chat light: the user line bubble reads against the stream', async ({ page }) => {
   await page.goto('main.html#/chat?plugins=all&still=1&theme=light');
@@ -151,17 +138,16 @@ test('chat light: the user line bubble reads against the stream', async ({ page 
   expect(s.plate).toBeGreaterThanOrEqual(3);
 });
 
-test('1024 ja: a topic search hint wider than its field ends in an ellipsis', async ({ page }) => {
+// The ja hint fits the field now, so this checks the styles that cut a wider one with an ellipsis.
+test('1024 ja: the topic search field cuts a hint wider than itself with an ellipsis', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 640 });
   await page.goto('main.html#/chat?plugins=all&still=1&lang=ja');
   const input = page.getByRole('navigation', { name: 'トピック' }).getByRole('textbox');
   await expect(input).toBeVisible();
   const m = await input.evaluate((el: HTMLInputElement) => {
     const s = getComputedStyle(el);
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    return { hint: ctx.measureText(el.placeholder).width, room: el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), cut: s.textOverflow };
+    return { cut: s.textOverflow, overflow: s.overflowX };
   });
-  expect(m.hint).toBeGreaterThan(m.room);
   expect(m.cut).toBe('ellipsis');
+  expect(m.overflow).not.toBe('visible');
 });

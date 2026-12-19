@@ -1,8 +1,8 @@
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { Bubble } from '../../ui/game';
+import { ChatLine } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
@@ -30,7 +30,7 @@ export interface TextMessageProps extends MessageMenuProps {
   mems?: TiMem[];
   /** The memories it added: 「新增记忆 n 条」 below it. */
   learned?: TiMem[];
-  /** Her head picture; without it her head shows the first character of `roleName`. */
+  /** Her head picture; without it a grey square. */
   headUrl?: string | undefined;
   /** First of consecutive messages by this speaker: the head and the bubble's turned-out corner. */
   first?: boolean;
@@ -59,7 +59,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
-      <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={mine ? undefined : roleName} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
         {ended && (
           <p className={styles.ended}>
@@ -72,11 +72,11 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
           </p>
         )}
         {failure?.detail && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
-      </Bubble>
+      </ChatLine>
       {!mine && learned.length > 0 && (
         <span className={styles.foot}>
-          <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
-            <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
+          <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
+            {t('memTags.learned', { count: learned.length })}
           </Btn>
         </span>
       )}

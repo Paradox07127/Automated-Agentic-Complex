@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { Icon } from '../Icon';
 import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
@@ -7,6 +8,7 @@ import { CanvasNode, type CanvasNodeProps } from './CanvasNode';
 import { CanvasWireHits, CanvasWires, slotAt } from './CanvasWires';
 import { CanvasZoomBar } from './CanvasZoomBar';
 import {
+  FRAME_PAD,
   fitView,
   groupFrame,
   hotWires,
@@ -18,6 +20,7 @@ import {
   wireGeom,
   wirePath,
   zoomAt,
+  type CanvasFramePad,
   type CanvasJoinEnds,
   type CanvasLayout,
   type CanvasPoint,
@@ -45,12 +48,14 @@ export interface CanvasJoinSpec extends CanvasJoinEnds {
   label: string;
 }
 
-/** A legend entry: a wire sample, the join diamond, or a port colour. */
+/** A legend entry: a wire sample, the join diamond, a trigger's square port, the lock mark, or a port colour. */
 export interface CanvasLegendItem {
-  mark: CanvasWireState | 'join' | CanvasTone;
+  mark: CanvasWireState | 'join' | 'trigger' | 'lock' | CanvasTone;
   /** Colour of a lit wire sample, as on the wires it stands for. */
   tone?: CanvasTone;
   label: string;
+  /** A short rule before this entry: it starts a new set. */
+  sep?: boolean;
 }
 
 /** Free canvas of nodes, wires, any-one joins and group frames; pan, zoom, drag. Positions and the view belong to the caller. */
@@ -77,19 +82,24 @@ export interface CanvasProps {
   onDropItem?: (point: CanvasPoint, data: DataTransfer) => void;
   /** New positions: one node at the end of a drag or per arrow key, every node on 整理. Without it the canvas keeps them. */
   onMove?: (moves: Record<string, CanvasPoint>) => void;
-  /** Default positions, for 整理. */
-  arrange: () => Record<string, CanvasPoint>;
+  /** Default positions, for 整理; without it there is no 整理. */
+  arrange?: () => Record<string, CanvasPoint>;
   /** A wire dragged out of a port: its port `node:port`, the port it was dropped on (or null) and the drop point (world). */
   onConnect?: (from: string, to: string | null, at: CanvasPoint) => void;
   legend?: CanvasLegendItem[];
   /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
   ground?: 'dots' | 'hatch';
+  /**
+   * tree (default): rounded group areas, a legend capsule and a zoom bar under the minimap at the bottom right. editor:
+   * dashed chain frames, the zoom as chips at the top left, a flat legend bar, the minimap alone at the bottom right.
+   */
+  look?: 'tree' | 'editor';
 }
 
 const HOME: CanvasView = { x: 0, y: 0, zoom: 1 };
 /** One empty default for wires, joins and groups, so the layout memos keep their deps across renders. */
 const NONE: never[] = [];
-const WIRE_MARKS = new Set(['lit', 'off', 'missing', 'hard', 'join']);
+const SHAPE_MARKS = new Set(['lit', 'off', 'missing', 'hard', 'join', 'trigger']);
 const STEP = 8;
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
 /** A wheel or pinch burst ends after this many ms without an event. */
@@ -104,14 +114,21 @@ const LEGEND_GAP = 16;
 
 function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
-    <div ref={box} className={styles.legend} data-dock="">
+    <div ref={box} className={styles.legend} data-dock="" data-legend="">
       {items.map((it) => {
-        const wire = WIRE_MARKS.has(it.mark);
+        const shape = SHAPE_MARKS.has(it.mark);
         return (
-          <span key={it.label} className={styles.entry}>
-            <i className={styles.mark} data-mark={wire ? it.mark : 'tone'} data-tone={wire ? it.tone : undefined} style={toneStyle(wire ? it.tone : (it.mark as CanvasTone))} />
-            {it.label}
-          </span>
+          <Fragment key={it.label}>
+            {it.sep && <i className={styles.sep} data-sep="" />}
+            <span className={styles.entry}>
+              {it.mark === 'lock' ? (
+                <Icon name="lock" size={12} />
+              ) : (
+                <i className={styles.mark} data-mark={shape ? it.mark : 'tone'} data-tone={shape ? it.tone : undefined} style={toneStyle(shape ? it.tone : (it.mark as CanvasTone))} />
+              )}
+              {it.label}
+            </span>
+          </Fragment>
         );
       })}
     </div>
@@ -122,7 +139,7 @@ function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivEle
  * Writes one dragged node's position onto it and onto the joins, wires and frames that move with it, straight to the DOM:
  * a drag frame re-renders nothing. `null` puts back the rendered geometry.
  */
-function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins: CanvasJoinEnds[], groups: CanvasGroupProps[], geo: CanvasLayout) {
+function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins: CanvasJoinEnds[], groups: CanvasGroupProps[], geo: CanvasLayout, pad: CanvasFramePad) {
   const rel = related(id, geo.wires, joins, groups);
   const all = (attr: string, keep: Set<string>) => [...world.querySelectorAll<HTMLElement>(`[${attr}]`)].filter((e) => keep.has(e.getAttribute(attr) ?? ''));
   const node = all('data-node', new Set([id]))[0];
@@ -150,7 +167,7 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
     for (const el of groupEls) {
       const g = groups.find((x) => x.id === el.dataset.group);
       const m = g?.members.flatMap((k) => r.boxes.get(k) ?? []) ?? [];
-      if (m.length > 0) placeFrame(el, groupFrame(m));
+      if (m.length > 0) placeFrame(el, groupFrame(m, pad));
     }
   };
 }
@@ -174,6 +191,7 @@ export function Canvas({
   onConnect,
   legend,
   ground,
+  look = 'tree',
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -215,7 +233,8 @@ export function Canvas({
 
   const placed = useMemo(() => (onMove ? nodes : nodes.map((n) => (own[n.id] ? { ...n, ...own[n.id] } : n))), [nodes, own, onMove]);
   const move = (m: Record<string, CanvasPoint>) => (onMove ? onMove(m) : setOwn((o) => ({ ...o, ...m })));
-  const geo = useMemo(() => layout(placed, joins, wires, groups), [placed, joins, wires, groups]);
+  const pad = FRAME_PAD[look];
+  const geo = useMemo(() => layout(placed, joins, wires, groups, pad), [placed, joins, wires, groups, pad]);
   const hot = useMemo(() => hotWires(geo.wires, joins, sel), [geo, joins, sel]);
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
   const everything = () => [...placed, ...geo.frames.values()];
@@ -312,7 +331,7 @@ export function Canvas({
       if (Math.hypot(dx, dy) < 3) return;
       d.moved = true;
       if (d.kind === 'pan') setPanning(true);
-      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, placed, joins, groups, geo);
+      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, placed, joins, groups, geo, pad);
     }
     if (d.kind === 'node') {
       const z = liveRef.current.zoom;
@@ -433,6 +452,8 @@ export function Canvas({
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
   };
 
+  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={arrange && (() => move(arrange()))} onFit={() => commitView(fitAll())} />;
+
   const world = useMemo(
     () => (
       <>
@@ -464,6 +485,7 @@ export function Canvas({
       ref={root}
       className={styles.root}
       data-stub="Canvas"
+      data-look={look}
       data-cut="pan"
       data-panning={panning || undefined}
       data-drop={dropping || undefined}
@@ -486,9 +508,14 @@ export function Canvas({
         {world}
       </div>
       {legend && legend.length > 0 && <Legend items={legend} box={legendRef} />}
+      {look === 'editor' && (
+        <div className={styles.ctl} data-dock="">
+          {zoomBar}
+        </div>
+      )}
       <div className={styles.dock} data-dock="">
-        <CanvasMinimap items={placed} view={shown} size={size} />
-        <CanvasZoomBar zoom={shown.zoom} onZoom={zoomStep} onArrange={() => move(arrange())} onFit={() => commitView(fitAll())} />
+        <CanvasMinimap look={look} items={placed} view={shown} size={size} selected={sel} />
+        {look === 'tree' && zoomBar}
       </div>
     </div>
   );

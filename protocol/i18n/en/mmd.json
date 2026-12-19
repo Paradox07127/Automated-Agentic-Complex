@@ -1,5 +1,4 @@
 {
-  "listSep": ", ",
   "page": {
     "tabLibrary": "Dance Library",
     "tabMocap": "Video Motion Capture",
@@ -50,8 +49,7 @@
     "music": "Music",
     "noMusic": "No Music",
     "lipSync": "Lip Sync",
-    "add": "Add to Setlist",
-    "inList": "No. {{n}} in the setlist"
+    "add": "Add to Setlist"
   },
   "import": {
     "needBody": "Select at least one body motion",
@@ -69,22 +67,18 @@
     "unused": "Unused Files"
   },
   "inspector": {
-    "offset": "Offset {{value}} s",
-    "synced": "Synced",
+    "offset": "Offset <b>{{value}} s</b>",
     "aria": "Current Dance",
-    "motion": "Motion",
     "mapped": "<b>{{n}}</b> expressions mapped",
     "danceBlink": "Uses the dance’s blinks",
     "autoBlink": "Auto blink",
     "cuts": "<b>{{n}}</b> camera cuts",
     "fov": "FOV {{from}}–{{to}}°",
-    "syncAria": "Operator Sync",
-    "unmapped": "Unmapped Expressions",
-    "unmappedList": "<num>{{n}}</num>: {{list}}",
     "opsAria": "Dance Actions",
     "changeAudio": "Change Audio",
     "rename": "Rename",
-    "readFailed": "Couldn’t read the dance details: {{reason}}"
+    "readFailed": "Couldn’t read the dance details: {{reason}}",
+    "remove": "Delete…"
   },
   "setlist": {
     "noLoop": "No Repeat",
@@ -98,7 +92,6 @@
     "speedLabel": "Playback Speed",
     "speed": "Speed",
     "sum": "{{n}} items │ {{total}} s total",
-    "playing": "Desktop is playing item <num>{{n}}</num>",
     "empty": "The list is empty: click ＋ next to a synced dance in the library to add it",
     "tracks": "Setlist Tracks",
     "earlier": "Move Earlier",

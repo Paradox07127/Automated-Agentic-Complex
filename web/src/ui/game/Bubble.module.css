@@ -17,6 +17,7 @@
   height: calc(var(--ef-h-xl) - var(--ef-sp-2));
 }
 
+/* Head (.g-av): a 38 px round head, #888 under the art, a 2 px 85 % white ring and its shadow straight down. */
 .face {
   display: grid;
   place-items: center;
@@ -24,10 +25,12 @@
   height: 100%;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--ef-surface-3);
-  box-shadow: 0 0 0 var(--ef-lw-focus) var(--ef-g-sns-sel-frame);
+  background: var(--ef-k-grey88);
+  box-shadow:
+    0 0 0 var(--ef-lw-focus) var(--ef-k-w85),
+    0 2px 4px var(--ef-k-b50);
   color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
 }
 
 .face img {
@@ -40,11 +43,11 @@
 .bub {
   min-width: 0;
   max-width: 72%;
-  padding: var(--ef-sp-8) var(--ef-sp-16);
+  padding: var(--ef-sp-7) var(--ef-sp-16) var(--ef-sp-8) var(--ef-sp-18);
   border-radius: var(--ef-r-2) var(--ef-r-bubble) var(--ef-r-bubble);
   background: var(--ef-plate-top);
   color: var(--ef-text-1);
-  font: var(--ef-t-text);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.5 var(--ef-font-sans);
   overflow-wrap: anywhere;
 }
 
@@ -66,18 +69,19 @@
   color: var(--ef-text-2);
 }
 
-/* With the game's sprites: the SNS nine-slice bubbles (sliced as kit.json gives, drawn at half scale), hers dark grey with
-   the turned-out corner by the head, the user's dotted white. */
+/* With the game's sprites (.g-bub): the SNS nine-slice bubbles at half scale, hers dark grey with the turned-out corner by
+   the head, the user's dotted white; a soft shadow straight down. */
 :global(html[data-kit]) .msg:is([data-kind='her'], [data-kind='me']) .bub {
   border: 0 solid transparent;
   border-radius: 0;
   background: none;
-  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat.png') 36 37 28 42 fill / 18px 18.5px 14px 21px / 6px 3px 4px 3px;
+  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat.png') 32 30 30 34 fill / 16px 15px 15px 17px / 6px 3px 4px 3px;
   color: var(--ef-bubble-her-text);
+  filter: drop-shadow(0 2px 3px var(--ef-k-b30));
 }
 
 :global(html[data-kit]) .msg[data-kind='me'] .bub {
-  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat_04.png') 36 40 32 42 fill / 18px 20px 16px 21px / 6px 3px 4px 3px;
+  border-image-source: url('/game-ui/kit/bg_snscontenttextorpic_chat_04.png');
   color: var(--ef-bubble-me-text);
 }
 
@@ -87,8 +91,4 @@
   filter: brightness(0.9) drop-shadow(0 2px 3px color-mix(in srgb, var(--ef-popup-text) 28%, transparent));
 }
 
-/* With the game's sprites the heads are square, framed by a thin light line. */
-:global(html[data-kit]) .face {
-  border-radius: var(--ef-r-2);
-  box-shadow: 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-g-btn-hover) 50%, transparent);
-}
+

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromInteraction, type StackCard } from '../../src/domain';
 import { ApprovalCard, approvalView } from '../../src/features/approval';
 import { NOW, WIRE_INTERACTION_APPROVAL } from '../../src/mock/fixtures';
-import { QuestionCard } from '../../src/pages/chat/QuestionCard';
 import { ToolRow } from '../../src/pages/chat/ToolRow';
 
 // Role approval offer, action encoding and both card surfaces.
@@ -33,17 +32,6 @@ describe('conversation tool allowance', () => {
         expect(decide).toHaveBeenCalledWith('allow_session', undefined);
         expect(view().action('allow_session')).toMatchObject({ type: 'answer', answers: { decision: ['本对话都允许'] } });
       } else expect(view(offered, dangerous).action('allow_session')).toBeNull();
-      cleanup();
-    }
-  });
-
-  it('inline chat approval sends the session answer and hides it for danger', () => {
-    const answer = vi.fn();
-    for (const dangerous of [false, true]) {
-      render(<QuestionCard at={NOW} question={question(true, dangerous)} roleName="角色" now={NOW} answered={null} onAnswer={answer} onCancel={() => {}} />);
-      const button = screen.queryByRole('button', { name: '本对话都允许' });
-      expect(Boolean(button)).toBe(!dangerous);
-      if (button) { fireEvent.click(button); expect(answer).toHaveBeenCalledWith({ decision: ['allow_session'] }); }
       cleanup();
     }
   });

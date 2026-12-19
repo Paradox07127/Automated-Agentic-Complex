@@ -68,14 +68,6 @@
   color: var(--ef-text-1);
 }
 
-.band [data-stub='InfoTip'] > button::after {
-  content: 'i';
-}
-
-.band [data-stub='InfoTip'] svg {
-  display: none;
-}
-
 .mark {
   flex: none;
   padding: 0 5px;

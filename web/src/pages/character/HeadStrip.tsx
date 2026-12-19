@@ -54,12 +54,17 @@ export function headState(c: CharacterEntry, p: Omit<HeadStripProps, 'listRef'>,
   };
 }
 
+/** Why a package's export and uninstall wait now: a switch, an import or the roster read again; null while they can run. */
+export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rereading'>, t: (key: 'heads.switching' | 'heads.importing' | 'page.rereading') => string): string | null {
+  return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
+}
+
 /** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载；末尾「+」导入角色包。 */
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const of = menu ? p.roster.find((c) => c.id === menu.id) : undefined;
-  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
+  const busy = packBusy(p, t);
   const items = (c: CharacterEntry): MenuItem[] => {
     const h = headState(c, p, t);
     return [
@@ -90,7 +95,7 @@ export function HeadStrip(p: HeadStripProps) {
   );
 }
 
-/** 总览左下两个键（游戏原件）：三角「全部角色」（向上弹出头像矩阵，点头像换人，标题行「管理」打开角色管理页）和放大镜「隐藏界面」（只留她和舞台，镜头回正面）。只看她时左上一个返回圆键、左下她的名字，Esc 也回来。 */
+/** 总览左下两个键（游戏原件）：三角「全部角色」（向上弹出头像矩阵，点头像换人，标题行「管理」打开角色管理页）和放大镜「隐藏界面」（只留她和舞台，镜头回正面），旁边一行怎么转镜头。只看她时左上一个返回圆键、左下她的名字，Esc 也回来。 */
 export function CharKeys(p: CharKeysProps) {
   const { t } = useTranslation('character');
   const [open, setOpen] = useState(false);
@@ -148,6 +153,7 @@ export function CharKeys(p: CharKeysProps) {
       <span className={styles.pv}>
         <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare(true))} />
       </span>
+      <span className={styles.hint}>{t('keys.camera')}</span>
       {open && (
         <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
           <div className={pop.hd}>
@@ -172,7 +178,7 @@ export function CharKeys(p: CharKeysProps) {
                   onClick={() => (setOpen(false), !h.on && p.onPick(c))}
                 >
                   <span className={pop.art} aria-hidden="true">
-                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} kind="head" w={84} h={84} fallback={<Icon name="user" size={32} />} />}
+                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} kind="head" w={84} h={84} />}
                   </span>
                   <span className={pop.name}>{c.name}</span>
                 </button>

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
-import { Bubble } from '../../ui/game';
+import { ChatLine } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
@@ -18,7 +18,7 @@ export interface SideMessageProps extends MessageMenuProps {
   onQueue: () => void;
   /** Why 派发任务 is off (her character is not on the desktop), else null. */
   queueOff?: string | null;
-  /** Her head picture; without it the first character of `roleName`. */
+  /** Her head picture; without it a grey square. */
   headUrl?: string | undefined;
   /** First of consecutive messages by this speaker. */
   first?: boolean;
@@ -43,9 +43,9 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
           </Btn>
         )}
       </span>
-      <Bubble head={headUrl} name={roleName} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <ChatLine head={headUrl} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         <MessageText text={text} streaming={streaming} />
-      </Bubble>
+      </ChatLine>
       <div className={`${styles.foot} ${styles.actions}`}>
         <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
           {t('common:actions.assignTask')}

@@ -15,7 +15,7 @@
     "add": "导入角色"
   },
   "head": {
-    "speaking": "发言中"
+    "meta": "{{name}} · {{count}} 条"
   },
   "readBanner": {
     "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
@@ -59,14 +59,11 @@
     "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
     "resend": "重新发送",
     "discard": "放弃",
-    "sideHint": "当前任务执行中，新消息将由只读旁路通道回复",
     "cancelQuote": "取消引用",
     "attach": "附加",
     "message": "消息",
-    "placeholder": "向 {{name}} 发送消息…",
-    "typeFirst": "请先输入消息",
+    "placeholder": "发消息",
     "waitOperator": "角色执行结束后可发送",
-    "send": "发送",
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "setUp": "前往配置"
@@ -106,14 +103,13 @@
   "topics": {
     "label": "话题",
     "titleField": "话题名称",
-    "pinned": "置顶",
+    "home": "默认",
+    "homeNote": "桌面上和角色说的话都接在这里",
     "messages_other": "{{count}} 条消息",
     "contactTitle": "{{name}}，{{messages}}",
     "unread_other": "{{count}} 条未读",
     "busyNew": "角色执行中，结束后可新建",
     "new": "新话题",
-    "expand": "展开左栏",
-    "collapse": "折叠左栏",
     "search": "搜索话题",
     "whose": "{{name}}的话题",
     "archived": "已归档 {{n}}",
@@ -137,7 +133,8 @@
   },
   "stream": {
     "todayAt": "今天 {{time}}",
-    "incomplete": "实时输出曾中断，回复完成后将显示完整内容"
+    "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
+    "asks_other": "去任务页看 · 等你回答 {{count}} 件"
   },
   "examples": {
     "morning": "早上好呀",
@@ -169,7 +166,7 @@
     "user": "用户"
   },
   "memTags": {
-    "learned_other": "+ 新增记忆 <num>{{count}}</num> 条"
+    "learned_other": "新增记忆 {{count}} 条"
   },
   "menu": {
     "label": "消息操作",
@@ -201,54 +198,8 @@
     "duration": "耗时 {{time}}",
     "allowed": "已按本对话设置允许"
   },
-  "question": {
-    "approval": "审批",
-    "question": "提问",
-    "fromJob": "后台任务的请求",
-    "answered": "已回答",
-    "content": "请求内容",
-    "gone": "该请求已处理完成，或已随任务停止而失效",
-    "answeredWith": "已回答：{{answer}}",
-    "cancelReceipt": "已取消本次提问",
-    "undoWithin": "{{seconds}} 秒内可撤销",
-    "options": "选项",
-    "validUntil": "{{time}} 前有效",
-    "submit": "提交决定",
-    "pick": "请先选择「允许」或「拒绝」",
-    "cancel": "取消请求"
-  },
   "taskCard": {
-    "label": "任务 {{title}}，{{status}}，查看任务",
-    "view": "查看任务",
-    "current": "当前：{{step}}",
-    "lastStep": "最后步骤：{{step}}",
-    "delivery": "交付 v<num>{{version}}</num>"
-  },
-  "taskPanel": {
-    "title": "任务",
-    "turns": "完整对话轮次 ↗"
-  },
-  "runItems": {
-    "title": "工具调用",
-    "call": "工具调用",
-    "receipt": "{{name}}，{{status}}，查看工具回执",
-    "started": "开始",
-    "duration": "耗时",
-    "request": "调用",
-    "result": "结果",
-    "count_other": "{{count}} 次",
-    "notKept": "此轮未保留工具调用记录。",
-    "failed": "工具记录读取失败",
-    "none": "尚无工具调用记录。",
-    "refresh": "刷新工具记录",
-    "status": {
-      "started": "执行中",
-      "in_progress": "执行中",
-      "completed": "完成",
-      "failed": "失败",
-      "cancelled": "已取消",
-      "interrupted": "已中断"
-    }
+    "view": "查看任务"
   },
   "roster": {
     "failed": "读取角色列表失败：后台服务未响应",
@@ -260,10 +211,8 @@
     "failed": "{{what}}：{{reason}}",
     "stopFailed": "停止失败",
     "stopRequested": "已请求停止「{{title}}」",
-    "answerFailed": "回答未能送达",
     "resumeFailed": "未能继续执行",
     "resumed": "已继续执行",
-    "dismissFailed": "取消操作未能送达",
     "queueFailed": "未能派发任务",
     "queued": "已派发任务：{{title}}",
     "newFailed": "未能新建对话",
@@ -286,20 +235,7 @@
     "kernelReady": "内核已就绪",
     "mainKernelNotReady": "重新检测：主内核仍未就绪",
     "kernelNotReady": "重新检测：内核仍未就绪",
-    "acceptFailed": "未能接受",
-    "rejectFailed": "驳回未生效",
-    "accepted": "已接受 v{{version}}",
     "rejected": "已驳回 v{{version}}",
-    "rejectNoteFailed": "已驳回，补充要求未能送达",
-    "noteFailed": "补充要求未能送达",
-    "noteSent": "已提交补充要求",
-    "openFailed": "未能打开文件",
-    "opened": "已打开：{{name}}",
-    "markOpenedFailed": "未能记录已打开状态",
-    "revealFailed": "未能在文件管理器中显示",
-    "revealed": "已在 Finder 中显示：{{name}}",
-    "copyPathFailed": "未能复制路径",
-    "copiedPath": "已复制路径：{{path}}",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",
     "voiceFailed": "未能启动语音输入"

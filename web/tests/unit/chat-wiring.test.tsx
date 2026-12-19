@@ -1,22 +1,18 @@
 import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import type { WireRunItem, WireTurn } from '../../src/domain';
+import type { WireTurn } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_CONVERSATIONS, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_TASK_ROWS, WIRE_TURNS } from '../../src/mock/fixtures';
-import { C1, C2, Q1, Q_APPROVAL, T1 } from '../../src/mock/fixtures/ids';
+import { NOW, WIRE_CONVERSATIONS, WIRE_TURNS } from '../../src/mock/fixtures';
+import { C1, C2, Q1 } from '../../src/mock/fixtures/ids';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { reasonOf } from '../../src/pages/chat/reasons';
 import { ChatPage } from '../../src/pages/chat/Page';
-import type { ChatTasks } from '../../src/pages/chat/useChatData';
-import { useChatReceipts } from '../../src/pages/chat/useChatTaskView';
 import { chatStream } from '../../src/pages/chat/stream';
-import { navRoute } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -117,15 +113,15 @@ describe('chat reads', () => {
     await mount();
     const nav = topics();
     expect(await within(nav).findByText('周报整理')).toBeTruthy();
-    // The pinned topic's capsule, where the others have their last time, says 执行中 while its turn runs.
-    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*执行中$/);
+    // Her active topic is the default one: it says where her desktop lines go, where the others have their last line and time.
+    expect(rowOf('周报整理').textContent).toBe('周报整理桌面上和角色说的话都接在这里默认');
     expect(rowOf('HostLink 断线排查').textContent).toMatch(/^HostLink 断线排查日志里 11:38 心跳连续 3 次超时，之后重连成功。.*11:40$/);
     expect(within(nav).getByRole('button', { name: '已归档 3' })).toBeTruthy();
     const thread = screen.getByRole('region', { name: '消息' });
     expect(await within(thread).findByText(/改好了：Companion 58 条/)).toBeTruthy();
-    // The pending question (14:27) sits in the stream at its creation time, before the 14:29 turn.
-    const kinds = [...thread.querySelectorAll<HTMLElement>('[data-kind]:not([data-stub="Bubble"])')].map((n) => n.dataset.kind).filter((k) => k !== 'undefined');
-    expect(kinds.slice(-3)).toEqual(['question', 'me', 'ai']);
+    // The line for the pending question (14:27) sits in the stream at its creation time, before the 14:29 turn.
+    const kinds = [...thread.querySelectorAll<HTMLElement>('[data-kind]:not([data-stub])')].map((n) => n.dataset.kind).filter((k) => k !== 'undefined');
+    expect(kinds.slice(-3)).toEqual(['asks', 'me', 'ai']);
   });
 
   it('shows a turn end state, a spoken source and another character by name', async () => {
@@ -157,43 +153,6 @@ describe('chat reads', () => {
     await waitFor(() => expect(within(thread).queryByRole('button', { name: '加载更早的消息' })).toBeNull());
   });
 
-  it('shows the plan from the run plan item, then from plan events', async () => {
-    const steps = [
-      { text: '读取提交记录', status: 'completed' },
-      { text: '按项目重写为 v2', status: 'completed' },
-      { text: '生成提交统计表', status: 'in_progress' },
-    ];
-    const item: WireRunItem = { run_id: 'run-8d03', item_id: 'run-8d03:plan', seq: 3, kind: 'plan', phase: null, status: 'in_progress', name: null, summary: null, text: '', parent_item_id: null, created_at: 0, updated_at: 0, steps };
-    const b = bridge([{ method: 'GET', path: '/agent/runs/:id/items', handler: () => ({ status: 200, body: { items: [item] } }) }]);
-    const thread = await mount();
-    const inline = () => thread.querySelector<HTMLElement>('[data-kind="task"]')?.textContent;
-    await waitFor(() => expect(inline()).toMatch(/2\/3/));
-    expect(b.of('GET', '/agent/runs/run-8d03/items')).toHaveLength(1);
-    b.emit('plan', { run_id: 'run-8d03', conversation_id: C1, revision: 4, title: '周报', steps: [...steps.slice(0, 2), { text: '生成提交统计表', status: 'completed' }, { text: '自检', status: 'pending' }], status: 'in_progress', at: 0 });
-    await waitFor(() => expect(inline()).toMatch(/3\/4/));
-  });
-
-  it('opens the clicked historical task instead of the conversation’s active task', async () => {
-    const active = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!;
-    const old = { ...active, canonical_task_id: 'character-old-qa', title: '较早的文稿校对', run_id: 'run-old-qa', state: 'succeeded', delivery: null, created_at: active.created_at - 10 };
-    const b = bridge([{ method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: [active, old], next_cursor: null } }) }]);
-    const thread = await mount();
-    fireEvent.click(await within(thread).findByRole('button', { name: /任务 较早的文稿校对/ }));
-    const drawer = await screen.findByRole('complementary', { name: '任务' });
-    expect(within(drawer).getByRole('heading', { name: '较早的文稿校对' })).toBeTruthy();
-    expect(within(drawer).queryByRole('heading', { name: active.title })).toBeNull();
-    expect(b.of('GET', '/agent/runs/run-old-qa/items').length).toBeGreaterThan(0);
-  });
-
-  it('在任务中打开 in the task column opens the tasks page on that task', async () => {
-    const old = { ...WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!, canonical_task_id: 'character-old-qa', title: '较早的文稿校对', run_id: 'run-old-qa', state: 'succeeded', delivery: null };
-    bridge([{ method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: [old], next_cursor: null } }) }]);
-    const thread = await mount();
-    fireEvent.click(await within(thread).findByRole('button', { name: /任务 较早的文稿校对/ }));
-    fireEvent.click(within(await screen.findByRole('complementary', { name: '任务' })).getByRole('button', { name: '在任务中打开' }));
-    expect(window.location.hash).toBe(`#${navRoute({ page: 'tasks', sel: 'character-old-qa' })}`);
-  });
-
   it('refreshes tasks after background lifecycle updates and turns after unowned final notices', async () => {
     const b = bridge();
     const thread = await mount();
@@ -211,7 +170,7 @@ describe('chat reads', () => {
 
 const send = async (thread: HTMLElement, text: string) => {
   fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-  fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+  fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
 };
 
 const pick = (title: string) => fireEvent.click(within(topics()).getByText(title));
@@ -229,25 +188,6 @@ describe('chat review fixes', () => {
     expect(within(thread).queryByText('统计表好了吗？')).toBeNull();
     pick('周报整理');
     await waitFor(() => expect(thread.querySelector('[data-live]')).toBeTruthy());
-  });
-
-  it('an approval sends only the chosen option as its decision; no free text', async () => {
-    const approval = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, run_id: 'run-8d03' };
-    const b = bridge([{ method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [approval] } }) }]);
-    const thread = await mount();
-    const card = await waitFor(() => {
-      const n = thread.querySelector<HTMLElement>('[data-kind="question"]');
-      expect(n && within(n).queryByRole('option', { name: '允许' })).toBeTruthy();
-      return n!;
-    });
-    expect(within(card).queryByRole('textbox')).toBeNull();
-    const submit = within(card).getByRole('button', { name: '提交决定' });
-    expect(submit.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(submit);
-    fireEvent.click(within(card).getByRole('option', { name: '允许' }));
-    fireEvent.click(within(card).getByRole('button', { name: '提交决定' }));
-    await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q_APPROVAL}/answer`)).toHaveLength(1));
-    expect(b.of('POST', `/agent/interactions/${Q_APPROVAL}/answer`)[0]!.body).toEqual({ expected_version: approval.revision, answers: { decision: ['允许'] } });
   });
 
   it('says why agentd refused an approval answer', () => {
@@ -304,7 +244,7 @@ describe('chat writes', () => {
     const thread = await mount();
     await within(thread).findByText('按项目分组，不要按日期。');
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '统计表好了吗？' } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C1}/messages`)[0]!.body).toEqual({ text: '统计表好了吗？' });
     const side = await waitFor(() => {
@@ -327,7 +267,7 @@ describe('chat writes', () => {
     const thread = await mount();
     await within(thread).findByText('按项目分组，不要按日期。');
     fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: text } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     return thread;
   };
 
@@ -383,25 +323,6 @@ describe('chat writes', () => {
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 
-  it('answers a question with {expected_version, answers} keyed by question id', async () => {
-    const b = bridge();
-    const thread = await mount();
-    const card = await waitFor(() => {
-      const n = thread.querySelector<HTMLElement>('[data-kind="question"]');
-      expect(n?.querySelector('[data-stub="QuestionBox"]')).toBeTruthy();
-      return n!;
-    });
-    fireEvent.click(within(card).getByRole('option', { name: '包含' }));
-    expect(within(card).getByRole('button', { name: '撤销' })).toBeTruthy();
-    expect(b.of('POST', `/agent/interactions/${Q1}/answer`)).toHaveLength(0);
-    // Leaving the page sends a held answer at once, without its 5 s.
-    window.dispatchEvent(new Event('pagehide'));
-    await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/answer`)).toHaveLength(1));
-    const q1 = WIRE_INTERACTIONS.find((q) => q.request_id === Q1)!;
-    expect(b.of('POST', `/agent/interactions/${Q1}/answer`)[0]!.body).toEqual({ expected_version: q1.revision, answers: { scope: ['包含'] } });
-    expect(await within(card).findByText('已回答：包含')).toBeTruthy();
-  });
-
   it('with no topic yet the input is there; the first line opens a topic and goes to it', async () => {
     const made = { ...WIRE_CONVERSATIONS.find((c) => c.id === C1)!, id: 'conv-new', title: '', active: true, pinned: false, archived: false };
     let rows: (typeof WIRE_CONVERSATIONS)[number][] = [];
@@ -414,7 +335,7 @@ describe('chat writes', () => {
     const thread = await mount();
     fireEvent.click(await within(thread).findByRole('button', { name: '帮我想想晚饭吃什么' }));
     expect(within(thread).queryByRole('button', { name: /新建对话/ })).toBeNull();
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     await waitFor(() => expect(b.of('POST', '/conversations/conv-new/messages')).toHaveLength(1));
     expect(b.calls.filter((c) => c.method === 'POST' && c.path === '/conversations')).toHaveLength(1);
     expect(b.of('POST', '/conversations/conv-new/messages')[0]!.body).toEqual({ text: '帮我想想晚饭吃什么' });
@@ -431,7 +352,10 @@ describe('chat writes', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     await within(topics()).findByText('HostLink 心跳');
     menu('HostLink 心跳', '置顶');
-    await waitFor(() => expect(rowOf('HostLink 心跳').textContent).toMatch(/置顶$/));
+    await waitFor(() => expect(b.of('PUT', `/conversations/${C2}`)).toHaveLength(2));
+    fireEvent.contextMenu(rowOf('HostLink 心跳'), { clientX: 40, clientY: 60 });
+    expect(await within(screen.getByRole('menu')).findByRole('menuitem', { name: '取消置顶' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
     menu('HostLink 心跳', '归档');
     await waitFor(() => expect(b.of('PUT', `/conversations/${C2}`)).toHaveLength(3));
     // agentd counts the revision up on every write.
@@ -456,7 +380,7 @@ describe('chat writes', () => {
     const thread = await mount(`&demo=history&conv=${C2}`);
     await within(thread).findByText(/超时阈值是 1.5 s/);
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), { target: { value: '继续查' } });
-    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C2}/activate`)[0]!.body).toEqual({ expected_version: c2.revision });
     // agentd refuses the line until the topic is active, then takes it.
@@ -480,34 +404,20 @@ describe('chat writes', () => {
 });
 
 describe('chat actions', () => {
-  const t1 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!;
-
-  /** agentd's task decision and resume routes; the task page's mock registers them. */
-  const decided: MockRoute[] = ['/agent/tasks/:id/accept', '/agent/tasks/:id/reject', '/agent/jobs/:id/resume'].map((path) => ({ method: 'POST', path, handler: () => ({ status: 200, body: {} }) }));
-
   async function actionsWith(over: Partial<ChatDeps> = {}, routes: MockRoute[] = []) {
-    const b = bridge([...decided, ...routes]);
+    const b = bridge(routes);
     const pushes: string[] = [];
-    const { fromConversation, fromTaskRow, fromDelivery } = await import('../../src/domain');
-    const task = fromTaskRow(t1);
-    const delivery = fromDelivery(t1.delivery!);
+    const { fromConversation } = await import('../../src/domain');
     const deps: ChatDeps = {
       conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW),
       character: 'si',
       present: 'si',
       askSwap: async () => true,
       shown: () => null,
-      task,
-      run: null,
-      view: { tasks: [task], deliveries: [delivery], pending: [], activeRuns: {}, sessions: [], ctx: { activeRuns: {}, sessions: [], pending: [] }, effective: {}, stopped: {}, waiting: { tasks: 0, items: 0 }, goals: [] },
       busy: false,
-      setLocal: () => {},
-      setAnswered: () => {},
-      setCancelled: () => {},
       setFailed: () => {},
       dropFailed: () => {},
       setSending: () => {},
-      setBusyDecide: () => {},
       setNotice: () => {},
       select: () => {},
       editTitle: () => {},
@@ -518,92 +428,13 @@ describe('chat actions', () => {
       failSend: false,
       ...over,
     };
-    return { b, a: createChatActions(deps), deliveryBody: { expected_revision: delivery.revision, generation: delivery.generation, delivery_id: delivery.id }, pushes };
+    return { b, a: createChatActions(deps), pushes };
   }
-
-  it('accepts and rejects through /agent/tasks/{cid}; a reject note resumes the job', async () => {
-    const { b, a, deliveryBody } = await actionsWith();
-    await a.onDrawer({ kind: 'accept', deliveryId: deliveryBody.delivery_id });
-    await a.onDrawer({ kind: 'reject', deliveryId: deliveryBody.delivery_id, note: '加上外部会话', useCurrentKernel: true });
-    expect(b.of('POST', `/agent/tasks/${T1}/accept`)[0]!.body).toEqual(deliveryBody);
-    expect(b.of('POST', `/agent/tasks/${T1}/reject`)[0]!.body).toEqual(deliveryBody);
-    expect(b.of('POST', `/agent/jobs/${t1.job_id}/resume`)[0]!.body).toEqual({ text: '加上外部会话', use_current_backend: true });
-  });
-
-  it('a superseded delivery\'s 查看最新 opens the tasks page on the task', async () => {
-    const { a } = await actionsWith();
-    await a.onDrawer({ kind: 'open_latest' });
-    expect(window.location.hash).toBe(`#${navRoute({ page: 'tasks', sel: T1 })}`);
-  });
 
   it('queues a side answer as POST /agent/jobs {title, text}', async () => {
     const { b, a } = await actionsWith();
     await a.queueSide('顺便查下 HostLink 断线是哪次提交引入的？');
     expect(b.of('POST', '/agent/jobs')[0]!.body).toEqual({ title: '顺便查下 HostLink 断线…', text: '顺便查下 HostLink 断线是哪次提交引入的？' });
-  });
-
-  it('dismisses a question with {expected_version}', async () => {
-    const { b, a } = await actionsWith();
-    const { fromInteraction } = await import('../../src/domain');
-    const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
-    await a.dismiss(q);
-    expect(b.of('POST', `/agent/interactions/${Q1}/dismiss`)[0]!.body).toEqual({ expected_version: q.revision });
-  });
-
-  it('an answer saved with resume_required offers 继续, which posts the continue with the revision agentd lists', async () => {
-    const actions: Array<{ label: string; onClick?: () => void }> = [];
-    const { fromInteraction } = await import('../../src/domain');
-    const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
-    const { b, a, pushes } = await actionsWith({ push: (m, o) => void (pushes.push(m), o?.action && actions.push(o.action)) }, [
-      { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision: 3, resume_required: true } }) },
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision: 3 }] } }) },
-      { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ({ status: 202, body: {} }) },
-    ]);
-    await a.answer(q, { scope: ['包含'] });
-    expect(actions.map((x) => x.label)).toEqual(['继续']);
-    actions[0]!.onClick?.();
-    await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/continue`).map((c) => c.body)).toEqual([{ expected_version: 3 }]));
-  });
-
-  it('a second 继续 after a busy one sends the revision agentd moved on to', async () => {
-    const actions: Array<{ label: string; onClick?: () => void }> = [];
-    const { fromInteraction } = await import('../../src/domain');
-    const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
-    // A busy continue claims the answer (+1) and settles it back to answered (+1).
-    let revision = 3;
-    const { b, a, pushes } = await actionsWith({ push: (m, o) => void (pushes.push(m), o?.action && actions.push(o.action)) }, [
-      { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision, resume_required: true } }) },
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision }] } }) },
-      {
-        method: 'POST',
-        path: '/agent/interactions/:id/continue',
-        handler: () => {
-          if (revision > 3) return { status: 202, body: {} };
-          revision += 2;
-          return { status: 409, body: { error: 'character_busy' } };
-        },
-      },
-    ]);
-    await a.answer(q, { scope: ['包含'] });
-    actions[0]!.onClick?.();
-    await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/continue`)).toHaveLength(1));
-    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行'))).toBe(true));
-    actions[0]!.onClick?.();
-    await waitFor(() => expect(b.of('POST', `/agent/interactions/${Q1}/continue`).map((c) => c.body)).toEqual([{ expected_version: 3 }, { expected_version: 5 }]));
-  });
-
-  it('a 继续 refused with 503 and the runtime says why the kernel is not ready and where to fix it', async () => {
-    const actions: Array<{ label: string; onClick?: () => void }> = [];
-    const { fromInteraction } = await import('../../src/domain');
-    const q = fromInteraction(WIRE_INTERACTIONS[0]!, NOW);
-    const { a, pushes } = await actionsWith({ push: (m, o) => void (pushes.push(m), o?.action && actions.push(o.action)) }, [
-      { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision: 3, resume_required: true } }) },
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision: 3 }] } }) },
-      { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ({ status: 503, body: { error: 'native_login_required', runtime: 'codex' } }) },
-    ]);
-    await a.answer(q, { scope: ['包含'] });
-    actions[0]!.onClick?.();
-    await waitFor(() => expect(pushes.some((m) => m.startsWith('未能继续执行') && m.includes('当前内核尚未登录') && m.includes('「设置 › AI 引擎」'))).toBe(true));
   });
 
   it('a job start refused with 503 and the runtime says why the kernel is not ready and where to fix it', async () => {
@@ -661,54 +492,16 @@ describe('chat actions', () => {
   });
 });
 
-describe('chat delivery receipts', () => {
-  const wire = { ...WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!.delivery!, revision: 3, presented_at: null, viewed_at: null };
-
-  /** The receipt hook over a cache holding `wire` in C1; the presented POST waits for `answer`. */
-  async function receipts() {
-    const { fromDelivery } = await import('../../src/domain');
-    let answer: ((revision: number) => void) | null = null;
-    bridge([{ method: 'POST', path: '/agent/deliveries/:id/presented', handler: () => new Promise((r) => (answer = (revision) => r({ status: 200, body: { delivery: { ...wire, revision, presented_at: NOW / 1000 } } }))) }]);
-    const qc = createQueryClient();
-    const data = { base: { tasks: [], deliveries: [fromDelivery(wire)], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, runConversation: {}, frontRunning: false } as ChatTasks;
-    qc.setQueryData(['chat-tasks', C1], data);
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-    const hook = renderHook(({ conv }) => useChatReceipts(qc.getQueryData<ChatTasks>(['chat-tasks', conv]), () => {}), { wrapper, initialProps: { conv: C1 } });
-    const cached = () => qc.getQueryData<ChatTasks>(['chat-tasks', C1])!.base.deliveries[0]!;
-    const asked = () => waitFor(() => expect(answer).not.toBeNull());
-    return { qc, data, hook, cached, asked, answer: (revision: number) => act(async () => answer?.(revision)) };
-  }
-
-  it('a late receipt reply does not undo a newer redacted revision', async () => {
-    const r = await receipts();
-    r.hook.result.current(wire.delivery_id, 'presented');
-    await r.asked();
-    r.qc.setQueryData<ChatTasks>(['chat-tasks', C1], { ...r.data, base: { ...r.data.base, deliveries: [{ ...r.data.base.deliveries[0]!, revision: 5, redacted: true }] } });
-    await r.answer(4);
-    expect(r.cached()).toMatchObject({ revision: 5, redacted: true });
-  });
-
-  it('a reply that lands after a topic switch patches the topic the delivery is in', async () => {
-    const r = await receipts();
-    r.hook.result.current(wire.delivery_id, 'presented');
-    r.hook.rerender({ conv: C2 });
-    await r.asked();
-    await r.answer(4);
-    await waitFor(() => expect(r.cached().revision).toBe(4));
-  });
-});
-
 describe('chat stream', () => {
-  it('places role tasks and requests at their creation time among the turns', () => {
+  it('places the waiting requests at their time among the turns, and no task', () => {
     const msgs = chatStream(
       [
         { kind: 'me', at: 10, text: 'a' },
         { kind: 'ai', at: 20, text: 'b', turn_ms: 10 },
         { kind: 'me', at: 30, text: 'c' },
       ],
-      [{ id: T1, created_at: 15 } as never],
-      [{ id: Q1, since: 40 } as never],
+      [{ id: Q1, since: 15 } as never, { id: 'q2', since: 40 } as never],
     );
-    expect(msgs.map((m) => m.kind)).toEqual(['me', 'task', 'ai', 'me', 'question']);
+    expect(msgs.map((m) => m.kind)).toEqual(['me', 'question', 'ai', 'me', 'question']);
   });
 });

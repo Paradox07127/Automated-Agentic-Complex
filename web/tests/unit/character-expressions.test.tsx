@@ -143,7 +143,7 @@ describe('生成', () => {
     await act(async () => answers[1]!({ ok: true, id: 'gm-b', seconds: 3 }));
     await act(async () => answers[0]!({ ok: true, id: 'gm-a', seconds: 4 }));
     expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('3.0 秒');
-    expect(pick.mock.calls).toEqual([[{ id: 'gm-b', seconds: 3 }]]);
+    expect(pick.mock.calls).toEqual([[{ id: 'gm-b', seconds: 3, prompt: '挥手' }]]);
   });
 
   it('a clip that lands after the character changed is neither picked nor played', async () => {
@@ -186,7 +186,7 @@ describe('生成', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('4.0 秒');
     expect(play.mock.calls).toEqual([['gm-0123456789abcdef']]);
-    expect(pick).toHaveBeenLastCalledWith({ id: 'gm-0123456789abcdef', seconds: 4 });
+    expect(pick).toHaveBeenLastCalledWith({ id: 'gm-0123456789abcdef', seconds: 4, prompt: '开心地挥手' });
     expect(screen.queryByRole('button', { name: /播放/ })).toBeNull();
     generate.mockResolvedValue({ ok: true, id: 'gm-fedcba9876543210', seconds: 3 });
     await click(screen.getByRole('button', { name: /重新生成/ }));

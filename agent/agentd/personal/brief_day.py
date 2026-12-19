@@ -19,6 +19,7 @@ NEED = {'done': ('agent', 'code'), 'err': (), 'turn': (), 'line': (), 'fg': ('sc
         'code': ('code',), 'shot': ('shot',), 'mask': ('scr', 'shot'), 'rem': ()}
 STANCES = ('sit', 'sit_window', 'stand', 'walk')  # Spatial.stance
 PLACES = 12  # her.places rows
+AWAY_LISTED = 30 * 60  # seconds away from the computer before a span is listed in focus.away
 CLIPS = 10  # clip rows of her.clips and of a range
 RANGE_DAYS = 31  # the most days GET /brief/range reads
 
@@ -50,7 +51,7 @@ def _motion_names(server):
 
 
 def _focus(server, enabled, sites_allowed, since, start, end, add):
-    focus = {'enabled': enabled, 'away_min': 0, 'longest': None, 'pauses': [], 'apps': [], 'sites': []}
+    focus = {'enabled': enabled, 'away_min': 0, 'longest': None, 'pauses': [], 'apps': [], 'sites': [], 'away': []}
     if not enabled:
         return focus
     pauses = ((max(a, start), min(b, end)) for a, b in server._pauses + server._meetings)
@@ -58,18 +59,21 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
     attention = server.attention
     if attention is None:
         return focus
-    active = []
+    active, away = [], []
     for a, b, status in attention.afk_runs(since, end):
         if status == 'not-afk' and b > max(a, start):
             active.append((max(start, a), b))
         elif status == 'afk':
             focus['away_min'] += max(0, b - max(a, start)) / 60
+            if b > max(a, start):
+                away.append((max(a, start), b))
         while a < b:
             local = datetime.fromtimestamp(a)
             boundary = a + 3600 - local.minute * 60 - local.second - local.microsecond / 1e6
             stop = min(b, boundary)
             add('fg', a, (stop - a) / 60 if status == 'not-afk' else 0)
             a = stop
+    focus['away'] = [[a, b] for a, b in _union(away) if b - a >= AWAY_LISTED]
     active = _union(active)
     if not active:
         return focus
@@ -327,7 +331,8 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
     seen = {'places': [{'type': kind, 'target': target, 'variant': variant, 'count': count}
                        for (kind, target, variant), count in places.most_common(PLACES)],
             'quiet': [{'kind': key, 'start': a, 'end': b} for key, a, b in sorted(spans, key=lambda s: s[1]) if b > a],
-            'masked': [{'key': key, 'count': count} for key, count in masked.most_common()]}
+            'masked': [{'key': key, 'count': count} for key, count in masked.most_common()],
+            'seats': [{'start': a, 'end': b} for a, b in _union(seat_spans)]}
     return motions, desk, seen
 
 
@@ -482,6 +487,9 @@ def brief_day(server, day: date, now: float):
         if items[key]['enabled']:
             for at, in rows(query, (since, stop)):
                 add(key, at)
+    memories = [{'at': at, 'text': text, 'pending': state == 'candidate'} for at, text, state in rows(
+        "SELECT recorded_at,text,state FROM facts WHERE version=1 AND state IN ('active','candidate')"
+        ' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at,id', (start, stop))]
     reminders = [{'title': title, 'due_at': at, 'state': state} for title, at, state in rows(
         "SELECT text,due_at,state FROM commitments WHERE state!='cancelled' AND due_at>=? AND due_at<?"
         ' ORDER BY due_at,id', (start, tomorrow))] if items['rem']['enabled'] else []
@@ -517,10 +525,11 @@ def brief_day(server, day: date, now: float):
            'why': _counts(reasons), 'motions': _counts(motions, 6, names),
            'desk': [desk[key] for key in ('window_top', 'edge', 'give_way', 'greet') if key in desk], 'tools': tools,
            'mood': [list(row) for row in mood], 'on_desk_min': on_desk,
-           'places': seen['places'], 'clips': clips, 'states': stances, 'state_hours': stance_hours}
+           'places': seen['places'], 'clips': clips, 'states': stances, 'state_hours': stance_hours,
+           'seats': seen['seats']}
     return {'date': day.isoformat(), 'partial': day == date.fromtimestamp(now), 'switches': switches,
             'items': items, 'focus': focus, 'her': her, 'errors': [e for e in errors if e['at'] >= start],
-            'masked': seen['masked'], 'reminders': reminders}
+            'masked': seen['masked'], 'reminders': reminders, 'memories': memories}
 
 
 def brief_range(server, first: date, last: date, now: float):

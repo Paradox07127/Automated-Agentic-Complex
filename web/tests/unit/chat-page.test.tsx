@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
@@ -12,7 +12,6 @@ import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { useBottomPin } from '../../src/pages/chat/useBottomPin';
-import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -43,15 +42,15 @@ describe('chat page', () => {
     const thread = await mount('&demo=full');
     const nav = screen.getByRole('navigation', { name: '话题' });
     const metal = (await within(nav).findByText('Metal 帧率调优')).closest<HTMLElement>('[data-topic]')!;
-    expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10月27日$/);
-    const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
+    expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10-27$/);
+    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
     const reply = tag.closest<HTMLElement>('[data-kind="ai"]')!;
     expect(within(reply).queryByRole('button', { name: /引用/ })).toBeNull();
   });
 
   it('the memories a reply used open from its right-click menu', async () => {
     const thread = await mount('&demo=full');
-    const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
+    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
     fireEvent.contextMenu(tag.closest<HTMLElement>('[data-kind="ai"]')!.querySelector('[data-bub]')!, { clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByRole('menuitem', { name: '查看引用的 2 条记忆' }));
     expect(window.location.hash).toContain('/memory?view=about&sel=');
@@ -59,19 +58,19 @@ describe('chat page', () => {
 
   it('a reply’s right-click menu opens its turn in 诊断 › 对话轮次', async () => {
     const thread = await mount('&demo=full');
-    const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
+    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
     fireEvent.contextMenu(tag.closest<HTMLElement>('[data-kind="ai"]')!.querySelector('[data-first]')!.closest('div')!.querySelector('p, div')!, { clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByRole('menuitem', { name: '在诊断中查看此轮' }));
     expect(window.location.hash).toMatch(/\/diag\?tab=turns&turn=tr7/);
   });
 
-  it('at 900px the task opens as an overlay that Esc closes', async () => {
-    stubMatchMedia(new Set(['(max-width: 1099px)', '(max-width: 1000px)']));
+  it('holds no task card or question card: one line counts the waiting questions and opens the tasks page', async () => {
     const thread = await mount('&demo=full');
-    fireEvent.click(await within(thread).findByRole('button', { name: /^任务 整理本周提交周报/ }));
-    expect(await screen.findByRole('dialog', { name: '任务' })).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '任务' })).toBeNull();
+    const line = await within(thread).findByRole('button', { name: /去任务页看 · 等你回答 1 件/ });
+    expect(within(thread).queryByText('周报里要不要包含外部会话的提交？')).toBeNull();
+    expect(within(thread).queryByRole('button', { name: /^任务 / })).toBeNull();
+    fireEvent.click(line);
+    expect(window.location.hash).toMatch(/#\/tasks\?sel=job/);
   });
 
   it('error: the failure shows once, in the message area, and the input box stays', async () => {
@@ -82,38 +81,35 @@ describe('chat page', () => {
     expect(within(thread).getByRole('textbox')).toBeTruthy();
   });
 
-  it('an open question opens the stream at its card, not at the bottom', async () => {
-    const thread = await mount();
-    await waitFor(() => expect(thread.querySelectorAll('[data-pending]').length).toBeGreaterThan(0));
+  it('opens the stream at the bottom', () => {
     const el = document.createElement('div');
-    const card = document.createElement('div');
-    card.setAttribute('data-pending', 'true');
-    el.append(document.createElement('p'), card);
     let top = 0;
     Object.defineProperty(el, 'scrollTop', { get: () => top, set: (v: number) => (top = v) });
     Object.defineProperty(el, 'scrollHeight', { value: 2000 });
-    el.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
-    card.getBoundingClientRect = () => ({ top: 700 }) as DOMRect;
-    renderHook(() => useBottomPin({ current: el }, true, []));
-    expect(top).toBe(592);
-    card.removeAttribute('data-pending');
     renderHook(() => useBottomPin({ current: el }, true, []));
     expect(top).toBe(2000);
   });
 });
 
+/** 停止 sits in the topic's ··· menu on the title strip, the header has no key of its own. */
+async function stopFromMenu() {
+  expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '停止' }));
+}
+
 describe('chat: 停止 while she speaks', () => {
-  it('the one 停止 in the header also stops her voice', async () => {
+  it('停止 in the topic menu also stops her voice', async () => {
     const base = createFakeBridge({ surface: 'main', still: true });
     const subs = new Set<Parameters<typeof base.avatar.onState>[0]>();
     const push = (speaking: boolean) => void base.avatar.state().then((s) => subs.forEach((cb) => cb({ ...s, characterId: null, speaking })));
     const stopSpeech = vi.fn(async () => push(false));
     window.agenticComplex = { ...base, avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } };
     await mount();
-    await screen.findByRole('button', { name: '停止' });
+    await screen.findByRole('button', { name: /^管理「/ });
     push(true);
-    await screen.findByText('发言中');
-    fireEvent.click(screen.getByRole('button', { name: '停止' }));
+    await act(async () => {});
+    await stopFromMenu();
     expect(stopSpeech).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
   });
@@ -134,7 +130,7 @@ describe('chat: 停止', () => {
     return posts;
   }
   const idleList: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
-  const stop = async () => fireEvent.click(await screen.findByRole('button', { name: '停止' }));
+  const stop = stopFromMenu;
   const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
 
   it('stops a topic whose only run is a background job through the job’s own cancel', async () => {
@@ -156,7 +152,7 @@ describe('chat: 停止', () => {
     const posts = recording([{ method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-x', generation: 2, run_id: 'line-x' } }) }]);
     const thread = await mount();
     fireEvent.change(await within(thread).findByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
-    fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
     await stop();
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(posts.filter((p) => p.path === `/conversations/${C1}/cancel`).map((p) => p.body)).toEqual([{ run_id: 'line-x', generation: 2 }]));

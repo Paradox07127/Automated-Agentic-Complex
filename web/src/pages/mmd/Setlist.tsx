@@ -1,9 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MotionPlaylist } from '../../bridge';
-import { gameClips } from '../../design/gameClips.generated';
 import { Btn, SecHead } from '../../ui';
-import { useGameClip } from '../../ui/fx';
 import { DarkRow, GameSeg } from '../../ui/game';
 import { length, ReadError } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
@@ -36,23 +34,7 @@ export interface SetlistProps {
   blocked: string | null;
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
-/** The playing card's frame and line breathe (snsCellSelectLoop). */
-function Playing() {
-  const ref = useRef<HTMLSpanElement>(null);
-  useGameClip(gameClips.snsCellSelectLoop, ref, { autoplay: true });
-  return (
-    <span ref={ref} className={styles.eq} aria-hidden="true">
-      <i data-g="selLine" />
-      <i data-g="selLine" />
-      <i data-g="selLine" />
-      <i data-g="selLine" />
-    </span>
-  );
-}
-
-/** 演出列表：舞蹈库下面角色的一节。标题带项数和总长；循环、速度两个分段和「连播 / 停止」一个白键在一行；下面是排好的曲目行，拖动或 ◀ ▶ 排序、移出，桌面正在播的一项序号格变黄。 */
+/** 演出列表（.cr-set）：舞蹈库下面角色的一节。标题带项数和总长；循环、速度两个分段和「连播 / 停止」一个白键在一行；下面是排好的曲目行（.cr-trk），拖动或 ◀ ▶ 排序、移出，桌面正在播的一项黄框、序号格变黄。 */
 export function Setlist({ who, cards, list, blocked }: SetlistProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drag, setDrag] = useState<number | null>(null);
@@ -81,25 +63,16 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
 
   return (
     <section className={styles.band} aria-label={t('setlist.aria')} data-playlist="">
-      <SecHead
-        title={t('setlist.titleOf', { name: who })}
-        count={t('setlist.sum', { n: items.length, total: total.toFixed(1) })}
-        right={
-          now.playing &&
-          now.index != null && (
-            <span className={styles.now} role="status">
-              <Trans t={t} i18nKey="setlist.playing" values={{ n: now.index + 1 }} components={{ num: <span className="num" /> }} />
-            </span>
-          )
-        }
-      />
+      <div className={styles.hd}>
+        <SecHead title={t('setlist.titleOf', { name: who })} count={t('setlist.sum', { n: items.length, total: Number(total.toFixed(1)) })} variant="panel" hue="ink" />
+      </div>
       <div className={styles.ctl}>
         <span className={styles.lab}>{t('setlist.loop')}</span>
-        <GameSeg size="row" label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
+        <GameSeg size="sm" width={156} label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
         <span className={styles.lab}>{t('setlist.speed')}</span>
-        <GameSeg size="row" label={t('setlist.speedLabel')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
+        <GameSeg size="sm" width={132} label={t('setlist.speedLabel')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
         <span className={styles.key}>
-          <Btn size="sm" icon={now.playing ? 'stop' : 'play'} disabled={off != null || (!now.playing && items.length === 0)} disabledReason={off ?? t('setlist.addFirst')} onClick={list.toggle}>
+          <Btn size="sm" disabled={off != null || (!now.playing && items.length === 0)} disabledReason={off ?? t('setlist.addFirst')} onClick={list.toggle}>
             {now.playing ? t('common:actions.stop') : t('setlist.playAll')}
           </Btn>
         </span>
@@ -136,23 +109,20 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
                 <DarkRow
                   compact
                   selected={on}
-                  lead={<span className={styles.no}>{two(i + 1)}</span>}
+                  lead={<span className={styles.no}>{i + 1}</span>}
                   title={<span className={styles.nm} title={c.title}>{c.title}</span>}
                   end={
                     <>
-                      {on && <Playing />}
                       {c.durationS != null && <span className={styles.d}>{length(c.durationS)}</span>}
-                      <span className={styles.mv}>
-                        <Btn variant="text" size="sm" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
-                          ◀
-                        </Btn>
-                        <Btn variant="text" size="sm" dense label={t('setlist.later')} disabled={off != null || i === items.length - 1} disabledReason={off ?? t('setlist.last')} onClick={() => list.move(i, 1)}>
-                          ▶
-                        </Btn>
-                        <Btn variant="text" size="sm" dense disabled={off != null} disabledReason={off ?? ''} onClick={() => list.put(items.filter((x) => x !== c.id))}>
-                          {t('setlist.takeOut')}
-                        </Btn>
-                      </span>
+                      <Btn variant="text" size="mini" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
+                        ◀
+                      </Btn>
+                      <Btn variant="text" size="mini" dense label={t('setlist.later')} disabled={off != null || i === items.length - 1} disabledReason={off ?? t('setlist.last')} onClick={() => list.move(i, 1)}>
+                        ▶
+                      </Btn>
+                      <Btn variant="text" size="mini" disabled={off != null} disabledReason={off ?? ''} onClick={() => list.put(items.filter((x) => x !== c.id))}>
+                        {t('setlist.takeOut')}
+                      </Btn>
                     </>
                   }
                 />

@@ -75,7 +75,7 @@ const tab = (name: string) => within(screen.getByRole('tablist', { name: '角色
 const topics = () => screen.getByRole('navigation', { name: '话题' });
 const box = (thread: HTMLElement) => within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
 const type = (thread: HTMLElement, text: string) => fireEvent.change(box(thread), { target: { value: text } });
-const press = (thread: HTMLElement) => fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
+const press = (thread: HTMLElement) => fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
 const flag = (thread: HTMLElement, name: string) => {
   fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
   fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
@@ -206,15 +206,16 @@ describe('opening topics', () => {
     expect(order).toEqual([`/conversations/${C2}/activate`, `/conversations/${C1}/activate`]);
   });
 
-  it('opening another topic makes it the default one, marked only as the open row', async () => {
+  it('opening another topic makes it the default one: it moves up with 默认 and is the open row', async () => {
     const b = bridge(topicServer(C1).routes);
     await mount();
     fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
     await waitFor(() => expect(b.of('GET', '/conversations?character=si').length).toBeGreaterThan(1));
     const rows = [...topics().querySelectorAll<HTMLElement>('[data-topic]')];
+    await waitFor(() => expect(topics().querySelector<HTMLElement>('[data-topic]')?.dataset.topic).toBe(C2));
     expect(rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.dataset.topic)).toEqual([C2]);
-    expect(rows.filter((row) => row.textContent?.includes('默认'))).toEqual([]);
+    expect([...topics().querySelectorAll<HTMLElement>('[data-topic]')].filter((row) => row.textContent?.includes('默认')).map((row) => row.dataset.topic)).toEqual([C2]);
   });
 });
 
@@ -270,11 +271,14 @@ describe('a line to a topic that is not active', () => {
     expect(b.of('POST', `/conversations/${C1}/activate`)).toHaveLength(1);
   });
 
-  it('while she works, an inactive topic keeps its draft and holds 发送', async () => {
-    bridge(topicServer(C1, true).routes);
+  it('while she works, an inactive topic keeps its draft, sends nothing and says to wait', async () => {
+    const b = bridge(topicServer(C1, true).routes);
     const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
     type(thread, '继续查一下');
-    expect(within(thread).getByRole('button', { name: '发送' }).getAttribute('aria-disabled')).toBe('true');
+    press(thread);
+    expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(0);
+    expect(box(thread).value).toBe('继续查一下');
+    expect(box(thread).placeholder).toBe('角色执行结束后可发送');
   });
 });
 
@@ -365,17 +369,10 @@ describe('deliver', () => {
       present: 'si',
       askSwap: async () => true,
       shown: () => C1,
-      task: null,
-      run: null,
-      view: null,
       busy: false,
-      setLocal: () => {},
-      setAnswered: () => {},
-      setCancelled: () => {},
       setFailed: (f) => void failed.push(f),
       dropFailed: () => {},
       setSending: () => {},
-      setBusyDecide: () => {},
       setNotice: () => {},
       select: () => {},
       editTitle: () => {},

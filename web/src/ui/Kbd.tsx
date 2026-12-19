@@ -10,7 +10,7 @@ export interface KbdItem {
   more?: boolean;
 }
 
-/** 键帽：最小 18×18，深底浅边、圆角 3，DIN 11。variant="bar" 是一条键位说明（底栏左区、面板脚注）：每条的键连成一段，条与条之间空 14。 */
+/** 键帽：最小 18×18，深底浅边、圆角 3，11 号粗体大写（lg 20 高）。variant="bar" 是一条键位说明（底栏左区、面板脚注）：每条的键连成一段，条与条之间空 14。 */
 export interface KbdProps {
   /** 按键文字（单个键帽） */
   children?: string;

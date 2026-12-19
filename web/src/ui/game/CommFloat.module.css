@@ -1,0 +1,129 @@
+/* The scene comm float (.d-comm): 306 wide, dark at 90 % with a 1 px white rim, four 12 px corners, the shadow straight
+   down. Without the game sprites the cyan block keeps its dot grid and loses the radio icon. */
+.win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 306px;
+  max-height: var(--card-max, none);
+  border-radius: var(--ef-r-window);
+  background: var(--ef-hud-bubble);
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-k-w50),
+    var(--ef-shadow-g-drop);
+  color: var(--ef-bubble-her-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-small) var(--ef-font-sans);
+}
+
+.win[data-wide] {
+  width: 560px;
+}
+
+/* The title band: her name at the left moves the window; the cyan dot block with the radio icon at the right end. */
+.hd {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  height: 30px;
+  overflow: hidden;
+  padding-left: var(--ef-sp-12);
+  border-radius: var(--ef-r-window) var(--ef-r-window) 0 0;
+  background: var(--ef-k-conv-on);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.radio {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 96px;
+  height: 30px;
+  background:
+    radial-gradient(circle at 2px 2px, var(--ef-k-gd) 1px, transparent 1.4px) 0 0 / 5px 5px,
+    var(--ef-g-prts-blue);
+}
+
+:global(html[data-kit]) .radio {
+  background:
+    url('/game-ui/kit/icon_radio01.png') right 34px center / 10px 16px no-repeat,
+    radial-gradient(circle at 2px 2px, var(--ef-k-gd) 1px, transparent 1.4px) 0 0 / 5px 5px,
+    var(--ef-g-prts-blue);
+}
+
+/* While she speaks the radio icon blinks. */
+.radio[data-speaking] {
+  animation: cf-talk 900ms steps(2, jump-none) infinite;
+}
+
+@keyframes cf-talk {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+
+/* The messages: a 30 px head, 8 between head and bubble and between rows, 13 px bubbles at most 220 wide. */
+.bd {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-4);
+}
+
+.bd :global([data-stub='Bubble']) {
+  gap: var(--ef-sp-8);
+}
+
+.bd :global([data-head-slot]) {
+  width: 30px;
+  height: 30px;
+}
+
+.bd :global([data-head]) {
+  box-shadow: 0 0 0 1.5px var(--ef-k-w80);
+}
+
+.bd :global([data-bub]) {
+  max-width: 220px;
+  padding: var(--ef-sp-6) var(--ef-sp-13) var(--ef-sp-7) calc(var(--ef-sp-14) + var(--ef-sp-1));
+  font-size: var(--ef-fs-body);
+}
+
+.sep {
+  flex: none;
+  height: 1px;
+  margin: var(--ef-sp-6) var(--ef-sp-12) 0;
+  background: var(--ef-k-w50);
+}
+
+.ft {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  justify-content: center;
+  padding: var(--ef-sp-10) var(--ef-sp-12) var(--ef-sp-12);
+}
+
+/* The close key rides the top right corner, half out. */
+.cls {
+  position: absolute;
+  z-index: 2;
+  top: -11px;
+  right: -11px;
+  display: grid;
+}
+
+:global(.still) .radio {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radio[data-speaking] {
+    animation: none;
+  }
+}

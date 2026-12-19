@@ -1,29 +1,40 @@
-/* The foot bar's row in the page grid, under the list and the detail. */
+/* The page foot (.a-foot): under the list and the detail, its keys 38 high on the page itself, 12 apart; the secondary and
+   yellow keys at the right, on a second line when the window is too narrow for one. */
 .bot {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin: var(--ef-sp-8) 0 var(--ef-sp-16);
-}
-
-.left {
   display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8) var(--ef-sp-12);
   min-width: 0;
-}
-
-.left > :first-child {
-  flex: none;
+  margin: var(--ef-sp-18) 0 var(--ef-sp-20) var(--list-inset);
 }
 
 .tip {
   min-width: 0;
   overflow: hidden;
+  color: var(--ef-k-w60);
+  font: var(--ef-t-meta);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* Key hints only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */
-:global(html:not([data-keys])) .bot kbd {
+.right {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ef-sp-8) var(--ef-sp-12);
+  max-width: 100%;
+  margin-left: auto;
+}
+
+/* Key hints on the keys only while ⌘ or Ctrl is held (Layout sets html[data-keys]); their slot goes too, gap and all. */
+:global(html:not([data-keys])) .bot [data-stub='Btn'] :has(> kbd) {
   display: none;
+}
+
+:global([data-theme='light']) .tip {
+  color: var(--ef-k-b60);
 }

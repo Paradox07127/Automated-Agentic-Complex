@@ -47,13 +47,6 @@ describe('每日简报 · 日 figures', () => {
     expect(block('已完成任务').textContent).toContain('较昨日');
   });
 
-  it('counts a climb onto a window top as sitting on the window', async () => {
-    const day = await read(today());
-    draw({ ...day, her: { ...day.her, places: [{ type: 'climb_window_top', target: 'window', variant: null, count: 2 }] } });
-    const row = screen.getByTitle('停驻窗顶').parentElement!;
-    expect(row.textContent).toContain('2 次');
-  });
-
   it('shows a voice total under a minute in seconds', async () => {
     const day = await read(today());
     draw({ ...day, items: { ...day.items, voice: { ...day.items.voice, enabled: true, today: 20 } } });
@@ -116,7 +109,7 @@ describe('这一天发生的事', () => {
   it('marks a dangerous approval', async () => {
     const day = await read(today());
     const { container } = draw(day, { events: events(day, { pending: [approval({ dangerous: true })] }) });
-    const row = container.querySelector('[data-kind="ask"]')!;
+    const row = [...container.querySelectorAll('[data-kind="ask"]')].find((r) => r.querySelector('button'))!;
     expect(row.getAttribute('data-tone')).toBe('err');
     expect(row.querySelector('button')!.getAttribute('aria-label')).toContain('危险');
   });

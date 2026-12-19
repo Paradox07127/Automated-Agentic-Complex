@@ -1,47 +1,47 @@
 import type { GameSegProps } from './GameSeg';
 
+const ON_OFF = [
+  { value: 'on', label: '开' },
+  { value: 'off', label: '关' },
+];
+const SPEED = [
+  { value: '0.5', label: '0.5×' },
+  { value: '1', label: '1×' },
+  { value: '2', label: '2×' },
+];
+
 export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
+  { name: 'row', props: { label: '使用电池供电时降低帧率', value: 'on', options: ON_OFF } },
   {
-    name: 'speed',
+    name: 'row-three',
     props: {
-      label: '速度',
-      caption: '速度',
-      micro: 'Speed',
-      value: '1',
+      label: '界面主题',
+      value: 'system',
       options: [
-        { value: '0.5', label: '0.5×' },
-        { value: '1', label: '1×' },
-        { value: '2', label: '2×' },
+        { value: 'system', label: '跟随系统' },
+        { value: 'light', label: '浅色' },
+        { value: 'dark', label: '深色' },
       ],
     },
   },
   {
-    name: 'mode',
+    name: 'row-sm',
     props: {
-      label: '播放方式',
-      caption: '播放方式',
-      micro: 'Mode',
-      value: 'once',
+      label: '循环',
+      size: 'sm',
+      width: 156,
+      value: 'all',
       options: [
-        { value: 'once', label: '一次' },
-        { value: 'loop', label: '循环' },
+        { value: 'none', label: '不循环' },
+        { value: 'one', label: '单曲' },
+        { value: 'all', label: '全部' },
       ],
     },
   },
-  {
-    name: 'default-compact',
-    props: {
-      label: '速度',
-      size: 'compact',
-      value: '2',
-      defaultValue: '1',
-      options: [
-        { value: '0.5', label: '0.5×' },
-        { value: '1', label: '1×' },
-        { value: '2', label: '2×' },
-      ],
-    },
-  },
+  { name: 'row-xs', props: { label: '播放方式', size: 'xs', width: 100, value: 'once', options: [{ value: 'once', label: '一次' }, { value: 'loop', label: '循环' }] } },
+  { name: 'row-paper', props: { label: '同名时', tone: 'paper', width: 150, value: 'over', options: [{ value: 'over', label: '覆盖' }, { value: 'skip', label: '跳过' }] } },
+  { name: 'speed', props: { label: '速度', caption: '速度', micro: 'Speed', size: 'sm', width: 132, value: '1', options: SPEED } },
+  { name: 'default-dot', props: { label: '速度', size: 'sm', width: 132, value: '2', defaultValue: '1', options: SPEED } },
   {
     name: 'option-reason',
     props: {
@@ -53,35 +53,8 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
       ],
     },
   },
-  { name: 'locked', props: { label: '站立待机', value: 'on', disabled: true, options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
-  {
-    name: 'setting',
-    props: {
-      label: '说话方式',
-      variant: 'setting',
-      value: 'voice',
-      options: [
-        { value: 'voice', label: '出声' },
-        { value: 'text', label: '只显示文字' },
-        { value: 'off', label: '不回答', disabled: true, title: '后台服务未运行' },
-      ],
-    },
-  },
-  { name: 'row', props: { label: '使用电池供电时降低帧率', size: 'row', value: 'on', options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
-  {
-    name: 'row-three',
-    props: {
-      label: '画质总档',
-      size: 'row',
-      value: 'mid',
-      options: [
-        { value: 'low', label: '流畅' },
-        { value: 'mid', label: '均衡' },
-        { value: 'high', label: '高清（默认）' },
-      ],
-    },
-  },
-  { name: 'setting-short', props: { label: '主动开口', variant: 'setting', size: 'compact', value: 'on', options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
+  { name: 'locked', props: { label: '站立待机', value: 'on', disabled: true, options: ON_OFF } },
+  { name: 'auto', props: { label: '视图', width: 'auto', value: 'canvas', options: [{ value: 'canvas', label: '画布' }, { value: 'list', label: '列表' }] } },
   {
     name: 'page-tabs',
     props: {

@@ -1,11 +1,10 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { ErrorNotice } from '../../features/error';
-import { Btn, Fold, KV } from '../../ui';
-import { PanelHead } from '../../ui/game';
-import { DeskTag } from './DeskTag';
+import { Btn, type MenuItem } from '../../ui';
+import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
 import { sizeText } from './Manage';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
@@ -13,6 +12,10 @@ import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
 import rows from './StateRows.module.css';
+
+/** The voice languages 这个角色包 names in words; another shows its code. */
+type Lang = 'zh' | 'en' | 'ja';
+const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);
 
 export interface VoiceBinding {
   voiceId: string;
@@ -47,7 +50,16 @@ export interface NameFacts {
   profile?: PackageProfile | null | undefined;
 }
 
-const chips = (name: string, fields: ProfileField[]) =>
+/** What the ··· of 这个角色包 does with her package; an absent one is not in the menu. */
+export interface PackActions {
+  onExport?: (() => void) | undefined;
+  onRemove?: (() => void) | undefined;
+  onManage: () => void;
+  /** Why export and uninstall wait (a switch, an import, the roster read again); null while they can run. */
+  busy: string | null;
+}
+
+const cells = (name: string, fields: ProfileField[]) =>
   PROFILE_CHIPS.flatMap((label) => {
     const f = fields.find((x) => x.label === label);
     return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];
@@ -65,104 +77,59 @@ export interface NameBlockProps {
   facts?: NameFacts | undefined;
   /** Opens 设定; absent draws no 设定 key. */
   onPersona?: (() => void) | undefined;
+  /** The ··· of 这个角色包; absent draws none. */
+  pack?: PackActions | undefined;
 }
 
-/** A text's width in ems of the bold face: a CJK or full-width character one, a space 0.3, anything else 0.62, each with the 0.02 em letter spacing. */
-const ems = (text: string) => [...text].reduce((w, c) => w + 0.02 + (/[⺀-鿿豈-﫿＀-￯]/.test(c) ? 1 : c === ' ' ? 0.3 : 0.62), 0);
-/** A profile value longer than this many characters gives up its room to the others and ends in an ellipsis. */
-const LONG_VALUE = 4;
-/** A Latin name longer than this many characters goes on its own line under 在桌面. */
-const EN_INLINE = 12;
-
-/** 名字块（游戏 CharInfo 名字栏）：深色大名字、「在桌面」签和拉丁名，「在做」标签板；下面两块带面板头的块：「这个角色包」（外观、声线、版本、占用）和「人事档案」（档案格一格一项，档案全文默认收起），最后是「设定」。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
+/** 名字块（游戏 CharInfo 名字栏）：图标、名字和拉丁代号一行；「在桌面上」「在做」两枚方签；「这个角色包」细条（··· 是导出、卸载、角色管理）下两列键值；「人事档案」细条下一行档案格；最后是「设定」。 */
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
-  const items = chips(p.name, f?.profile?.fields ?? []);
+  const items = cells(p.name, f?.profile?.fields ?? []);
+  const tags = [
+    ...(p.active ? [{ label: t('name.onDesk'), on: true, title: t('name.deskTitle') }] : []),
+    ...(!p.offline && p.activity ? [{ label: p.activity }] : []),
+  ];
+  const lang = (code: string) => (LANGS.has(code) ? t(`name.lang.${code as Lang}`) : code.toUpperCase());
   const lines = [
     ...(f?.look ? [{ key: t('common:nav.appearance'), value: f.look }] : []),
-    ...(p.voice
-      ? [
-          {
-            key: t('common:nav.voiceStyle'),
-            value: (
-              <span className={styles.voice} title={`${p.voice.voiceId} │ ${p.voice.language.toUpperCase()}`}>
-                <span className={styles.vid}>{p.voice.voiceId}</span>
-                <span className={styles.lang}>{p.voice.language.toUpperCase()}</span>
-              </span>
-            ),
-          },
-        ]
-      : []),
-    ...(f?.version ? [{ key: t('name.version'), value: f.version }] : []),
-    ...(f?.bytes !== undefined ? [{ key: t('name.size'), value: sizeText(f.bytes) }] : []),
+    ...(p.voice ? [{ key: t('name.voice'), value: t('name.voiceLine', { lang: lang(p.voice.language), voice: p.voice.voiceId }) }] : []),
+    ...(f?.version ? [{ key: t('name.version'), value: f.version, num: true }] : []),
+    ...(f?.bytes !== undefined ? [{ key: t('name.size'), value: sizeText(f.bytes), num: true }] : []),
   ];
-  const records = f?.profile?.records ?? [];
+  const pack = p.pack;
+  const menu: MenuItem[] = pack
+    ? [
+        ...(pack.onExport ? [{ kind: 'item' as const, label: t('manage.export'), disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onExport }] : []),
+        ...(pack.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onRemove }] : []),
+        { kind: 'item', label: t('keys.manage'), onSelect: pack.onManage },
+      ]
+    : [];
   return (
-    <div className={styles.block} data-nameplate="" data-g="root" style={{ '--nb-len': ems(p.name).toFixed(2) } as CSSProperties}>
-      <div className={styles.plate} data-g="nameplate">
-        <span className={styles.names}>
-          <b className={styles.name}>{p.name}</b>
-          {(p.active || p.en) && (
-            <span className={styles.row} data-wrap={(p.en && p.en.length > EN_INLINE) || undefined}>
-              {p.active && <DeskTag />}
-              {p.active && p.en && <i className={styles.rule} aria-hidden="true" />}
-              {p.en && <span className={styles.en}>{p.en}</span>}
-            </span>
-          )}
-        </span>
+    <div className={styles.block} data-nameplate="" data-g="root">
+      <div data-g="nameplate">
+        <FactName name={p.name} code={p.en} />
       </div>
-      {!p.offline && p.activity && (
+      {tags.length > 0 && (
         <div className={styles.tags} data-g="tags">
-          <span className={styles.tag}>
-            <span className={styles.tagK}>{t('name.status')}</span>
-            <span className={styles.tagV} title={p.activity}>
-              {p.activity}
-            </span>
-          </span>
+          <FactTags items={tags} />
         </div>
       )}
       {lines.length > 0 && (
         <section className={styles.sec} aria-label={t('name.pack')}>
-          <div data-theme="dark">
-            <PanelHead title={t('name.pack')} />
-          </div>
-          <KV items={lines} />
+          <PanelHead look="bar" title={t('name.pack')} right={pack && <MoreMenu label={t('name.packMenu')} items={menu} />} />
+          <FactPairs items={lines} />
         </section>
       )}
-      {(items.length > 0 || records.length > 0) && (
-        <section className={`${styles.sec} ${styles.records}`} aria-label={t('name.records')}>
-          <div data-theme="dark">
-            <PanelHead title={t('name.records')} />
-          </div>
-          {items.length > 0 && (
-            <ul className={styles.chips} aria-label={t('name.profile')}>
-              {items.map((c) => (
-                <li key={c.label} data-long={c.value.length > LONG_VALUE || undefined}>
-                  <span className={styles.k} title={t(`profile.${PROFILE_KEYS[c.label]}`)}>
-                    {t(`profile.${PROFILE_KEYS[c.label]}`)}
-                  </span>
-                  <b className={styles.v} title={c.value}>
-                    {c.value}
-                  </b>
-                </li>
-              ))}
-            </ul>
-          )}
-          {records.length > 0 && (
-            <Fold label={t('name.recordsText')}>
-              <div className={styles.recBody}>
-                {records.map((r, i) => (
-                  <p key={i}>{r}</p>
-                ))}
-              </div>
-            </Fold>
-          )}
+      {items.length > 0 && (
+        <section className={styles.sec} aria-label={t('name.records')}>
+          <PanelHead look="bar" title={t('name.records')} />
+          <FactCells items={items.map((c) => ({ label: t(`profile.${PROFILE_KEYS[c.label]}`), value: c.value }))} />
         </section>
       )}
       {p.onPersona && (
         <div className={styles.persona}>
-          <Btn variant="ghost" size="sm" go onClick={p.onPersona}>
+          <Btn variant="ghost" size="sm" tail="chev" onClick={p.onPersona}>
             {t('persona.title')}
           </Btn>
         </div>

@@ -11,6 +11,7 @@ import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { setDevMode } from '../../src/shell/devMode';
 import { setPlugins } from '../../src/shell/plugins';
 
 const noop = () => {};
@@ -86,6 +87,8 @@ const PROFILE: WireVoiceProfile = { id: '', variant: 'v5turbo', postprocess: 'fi
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
+/** Whether the line's clip plays now (its row keeps the yellow frame after it ends: aria-pressed is the line last pressed). */
+const playing = (label: string) => line(label).closest('[data-line]')!.hasAttribute('data-playing');
 const toCfg = async () => {
   await screen.findByRole('list', { name: '语音记录' });
   await act(async () => void fireEvent.click(tab('声线')));
@@ -103,12 +106,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('声线 on the rail', () => {
+describe('语音 on the rail', () => {
   it('sits after 动作, before 设定 and the 舞蹈 cell, and is the current item on the voice pane', async () => {
     await open();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
     const cells = within(rail).getAllByRole('button');
-    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|声线|设定|舞蹈|MMD/)?.[0])).toEqual(['总览', '外观', '动作', '声线', '设定', '舞蹈']);
+    expect(cells.map((b) => b.textContent?.match(/总览|外观|动作|语音|设定|舞蹈|MMD/)?.[0])).toEqual(['总览', '外观', '动作', '语音', '设定', '舞蹈']);
     expect(cells[3]?.getAttribute('aria-current')).toBe('page');
     expect(document.querySelector('[data-view="operator"]')?.getAttribute('data-panel')).toBe('wide');
   });
@@ -119,13 +122,12 @@ describe('声线 tabs', () => {
     await open();
     await screen.findByRole('list', { name: '语音记录' });
     expect(tab('语音记录').getAttribute('aria-selected')).toBe('true');
-    // The rail's 声线 is not repeated by a tab.
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['语音记录', '声线']);
-    expect(line('早安').textContent).toContain('早上好。今天的日程我已经帮你理过一遍了。');
+    expect(line('早安').textContent).toContain('早上好。今天的日程我已经过一遍了。');
     expect(line('需要批准')).toBeTruthy();
     await toCfg();
     expect(tab('声线').getAttribute('aria-selected')).toBe('true');
-    // 声音 and 风格 each share one plate on the window's theme, split by rules, not a plate each.
+    // 声音 and 风格 each share one dark plate on either theme, split by rules, not a plate each.
     for (const names of [['接口', '声线包', '参考音频'], ['档位', '尾音处理', '响度补偿']]) {
       const rows = names.map((name) => screen.getByRole('group', { name }));
       const plate = rows[0]!.parentElement!;
@@ -138,7 +140,7 @@ describe('声线 tabs', () => {
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
     const seg = screen.getByRole('radiogroup', { name: '档位' });
     expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速 turbo', '细腻 dev']);
-    expect(screen.getByRole('switch', { name: '尾音处理' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(screen.getByRole('radiogroup', { name: '尾音处理' })).getByRole('radio', { name: '开' }).getAttribute('aria-checked')).toBe('true');
     // 高级参数 opens on demand.
     expect(screen.queryByRole('slider', { name: '随机性' })).toBeNull();
     await act(async () => void fireEvent.click(tab('语音记录')));
@@ -150,25 +152,25 @@ describe('试听', () => {
   it('synthesizes a clicked line with the draft tuning and plays it once, then from the cache', async () => {
     await open();
     await toCfg();
-    await act(async () => void fireEvent.click(screen.getByRole('switch', { name: '尾音处理' })));
+    await act(async () => void fireEvent.click(within(screen.getByRole('radiogroup', { name: '尾音处理' })).getByRole('radio', { name: '关' })));
     await act(async () => void fireEvent.click(tab('语音记录')));
     // A draft: 已保存 / 改动后 picks the tuning to listen with.
     expect(within(screen.getByRole('radiogroup', { name: '试听使用' })).getByRole('radio', { name: '改动后' }).getAttribute('aria-checked')).toBe('true');
     await act(async () => void fireEvent.click(line('早安')));
-    await waitFor(() => expect(line('早安').getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(playing('早安')).toBe(true));
     const asked = sent('POST', '/voice/preview') as Array<{ character: string; text: string; tuning: WireVoiceTuning }>;
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ character: 'si', text: '早上好。今天的日程我已经帮你理过一遍了。', tuning: { postprocess: 'none', profile: null } });
-    expect(screen.getByRole('status').textContent).toContain('首音 0.31 s');
-    expect(screen.getByRole('status').textContent).toContain('RTF 0.21');
+    expect(asked[0]).toMatchObject({ character: 'si', text: '早上好。今天的日程我已经过一遍了。', tuning: { postprocess: 'none', profile: null } });
     expect(within(line('早安')).getByText('已缓存')).toBeTruthy();
-    // Another line stops the first.
+    // Another line stops the first and takes the yellow frame.
     await act(async () => void fireEvent.click(line('被点击')));
-    await waitFor(() => expect(line('被点击').getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(playing('被点击')).toBe(true));
+    expect(playing('早安')).toBe(false);
     expect(line('早安').getAttribute('aria-pressed')).toBe('false');
+    expect(line('被点击').getAttribute('aria-pressed')).toBe('true');
     // Back to 早安: played from the cache, no second request.
     await act(async () => void fireEvent.click(line('早安')));
-    expect(line('早安').getAttribute('aria-pressed')).toBe('true');
+    expect(playing('早安')).toBe(true);
     expect(sent('POST', '/voice/preview')).toHaveLength(2);
     // 已保存 listens with the saved tuning.
     await act(async () => void fireEvent.click(within(screen.getByRole('radiogroup', { name: '试听使用' })).getByRole('radio', { name: '已保存' })));
@@ -184,7 +186,41 @@ describe('试听', () => {
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('试听失败：请求超时', { severity: 'danger' }));
-    expect(line('早安').getAttribute('aria-pressed')).toBe('false');
+    expect(playing('早安')).toBe(false);
+  });
+
+  it('keeps the yellow frame on the line last played after its clip ends', async () => {
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('被点击')));
+    await waitFor(() => expect(playing('被点击')).toBe(true));
+    await act(async () => void (played.at(-1)!.source as unknown as { onended: () => void }).onended());
+    expect(playing('被点击')).toBe(false);
+    expect(line('被点击').getAttribute('aria-pressed')).toBe('true');
+    expect(line('被点击').closest('[data-stub="DarkRow"]')!.hasAttribute('data-selected')).toBe(true);
+  });
+
+  it('puts the cursor in the box when 试听 is pressed with nothing typed, and asks for nothing', async () => {
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    const button = screen.getByRole('button', { name: '试听' });
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    await act(async () => void fireEvent.click(button));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '试听台词' }));
+    expect(sent('POST', '/voice/preview')).toEqual([]);
+  });
+
+  it('shows the last synthesis\' timing in developer mode only', async () => {
+    setDevMode(false);
+    onTestFinished(() => localStorage.removeItem('ef.devMode'));
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    expect(screen.queryByRole('status')).toBeNull();
+    await act(async () => setDevMode(true));
+    expect(screen.getByRole('status').textContent).toContain('首音 0.31 s');
+    expect(screen.getByRole('status').textContent).toContain('RTF 0.21');
   });
 });
 
@@ -224,6 +260,8 @@ describe('声线 draft', () => {
     await screen.findByRole('list', { name: '语音记录' });
     expect(line('早安').textContent).toContain('おはよう');
     await toCfg();
+    // 恢复默认 sits under the rows of 高级参数.
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^高级参数/ })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '恢复默认' })));
     // Only temperature was set among the advanced parameters.
     expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('1');

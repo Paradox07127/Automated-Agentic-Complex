@@ -24,7 +24,7 @@ export function mountDetailIn(view: TasksView, task: Task, props: Partial<TaskDe
   const client = createQueryClient();
   const r = render(
     <QueryClientProvider client={client}>
-      <TaskDetail task={task} desk={desk} who="示例甲" convTitle={() => null} onGoChat={() => {}} note={false} onNote={() => {}} reject={false} onReject={() => {}} {...props} />
+      <TaskDetail task={task} desk={desk} who="示例甲" convTitle={() => null} note={false} onNote={() => {}} reject={false} onReject={() => {}} {...props} />
     </QueryClientProvider>,
   );
   return { ...r, deps };

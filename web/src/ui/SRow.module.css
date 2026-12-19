@@ -1,89 +1,69 @@
-/* SettingItemCell/Content: an r3 plate, a 1 px rim; stripes at the left end and a contour fading out to the right; label 34 px in, controls in a right column
-   --cw wide that gives way in a narrow card, down to keeping 140 px for the title. */
+/* Settings row (.g-row): a grey plate at 42 % with a 1 px white rim, the game's contour 131 px in and its hatch block at the
+   left end; the title 34 px in at 15 px regular, the controls at their own width on the right (a page may fix the column
+   with --cw). In a light page the plate takes the theme's tokens; tone="dark" is the character panel's row (.cr .g-row). */
 .row {
+  --sr-plate: var(--ef-k-row);
+  --sr-rim: var(--ef-k-row-rim);
+  --sr-ink: var(--ef-hud-ink);
+  --sr-ink-2: var(--ef-k-w62);
+  --sr-deco: var(--ef-hud-ink);
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(min(140px, 100%), 1fr) minmax(0, var(--cw, 330px));
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--cw, max-content));
   align-items: center;
-  column-gap: var(--ef-sp-20);
-  min-height: 48px;
-  margin-bottom: var(--ef-sp-6);
-  padding: 7px 22px 7px 34px;
-  border-radius: 3px;
-  background: var(--ef-plate-top);
-  box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
-  transition: background 83ms;
+  column-gap: var(--ef-sp-12);
+  min-height: var(--ef-h-xl);
+  margin-bottom: var(--ef-sp-2);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-34);
+  background: var(--sr-plate);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--sr-rim);
+  color: var(--sr-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
 }
 
-.row:hover {
-  background: linear-gradient(var(--ef-overlay-hover) 0 0), var(--ef-plate-top);
+:global([data-theme='light']) .row:not([data-theme='dark']) {
+  --sr-plate: var(--ef-plate-top);
+  --sr-rim: var(--ef-slab-rim);
+  --sr-ink: var(--ef-text-1);
+  --sr-ink-2: var(--ef-text-2);
+  --sr-deco: var(--ef-text-1);
 }
 
-/* settings-row-texture: 127 px of diagonal stripes at the left end, at most a row high on a taller block. */
-.row::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: var(--ef-sp-2) auto var(--ef-sp-2) var(--ef-sp-2);
-  width: 96px;
-  max-height: 60px;
-  border-radius: 2px 0 0 2px;
-  background: repeating-linear-gradient(-45deg, var(--ef-contour) 0 1.2px, transparent 1.2px 4px);
-  -webkit-mask: linear-gradient(90deg, #000 10%, transparent);
-  mask: linear-gradient(90deg, #000 10%, transparent);
-  opacity: 0.7;
-  pointer-events: none;
+/* The character panel's row: a darker flat plate, 14.5 px titles, a 12 px right end. */
+.row[data-theme='dark'] {
+  --sr-plate: var(--ef-k-row-char);
+  padding-right: var(--ef-sp-12);
+  font-size: var(--ef-fs-14h);
 }
 
-/* settings-row-contour: the contour lines in the text colour, moved to the left since the controls take the right; a block taller
-   than a row keeps them at row size in its top band instead of stretching them. */
-.row::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: 2px;
-  bottom: 2px;
-  left: 20px;
-  width: 360px;
-  max-width: 60%;
-  background: var(--ef-text-1);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='60' fill='none' stroke='%23000' stroke-opacity='.22' stroke-width='.8'%3E%3Cpath d='M0 46c30-4 44-24 78-22s40 22 74 18 44-30 80-28 46 16 80 10 30-12 48-12'/%3E%3Cpath d='M0 52c34-4 48-20 80-18s42 20 74 16 46-28 82-26 44 14 78 8 32-10 46-10'/%3E%3Cpath d='M0 58c36-2 52-16 84-14s44 18 74 14 48-24 84-22 42 12 74 6 34-8 44-8'/%3E%3Cpath d='M24 0c6 10 22 14 34 8s24-6 30 4'/%3E%3Cpath d='M30 0c6 6 18 8 26 4s20-2 24 6'/%3E%3Cpath d='M190 60c4-10 20-14 32-10s22 2 30-6'/%3E%3C/svg%3E") left top / 360px min(100%, 60px) no-repeat, linear-gradient(90deg, #000 30%, transparent);
-  -webkit-mask-composite: source-in;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='60' fill='none' stroke='%23000' stroke-opacity='.22' stroke-width='.8'%3E%3Cpath d='M0 46c30-4 44-24 78-22s40 22 74 18 44-30 80-28 46 16 80 10 30-12 48-12'/%3E%3Cpath d='M0 52c34-4 48-20 80-18s42 20 74 16 46-28 82-26 44 14 78 8 32-10 46-10'/%3E%3Cpath d='M0 58c36-2 52-16 84-14s44 18 74 14 48-24 84-22 42 12 74 6 34-8 44-8'/%3E%3Cpath d='M24 0c6 10 22 14 34 8s24-6 30 4'/%3E%3Cpath d='M30 0c6 6 18 8 26 4s20-2 24 6'/%3E%3Cpath d='M190 60c4-10 20-14 32-10s22 2 30-6'/%3E%3C/svg%3E") left top / 360px min(100%, 60px) no-repeat, linear-gradient(90deg, #000 30%, transparent);
-  mask-composite: intersect;
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-:global([data-theme='light']) .row::after {
-  opacity: 0.4;
-}
-
-/* With the game's sprites: deco_settings_bg_contour 131 px in at half scale, white at 15%; a row at the page-foot pitch
-   also takes deco_settings_texture's stripes at its left end, white at 10%. */
+/* With the game's sprites: deco_settings_bg_contour 131 px in at 235×46, white at 15 %; deco_settings_texture's stripes in
+   a 56 px block at the left end, white at 10 %. */
 :global(html[data-kit]) .row::after {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: auto;
-  right: 0;
-  max-width: none;
-  background: var(--ef-text-1);
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 236px 48px no-repeat;
-  mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 236px 48px no-repeat;
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--sr-deco);
+  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 235px 46px no-repeat;
+  mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 235px 46px no-repeat;
   opacity: 0.15;
+  pointer-events: none;
 }
 
-:global(html[data-kit]) .row[data-foot]::before {
-  inset: 1px auto 1px 1px;
+:global(html[data-kit]) .row::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
   width: 56px;
-  max-height: none;
-  border-radius: 2px 0 0 2px;
-  background: var(--ef-text-1);
+  background: var(--sr-deco);
   -webkit-mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
   mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
   opacity: 0.1;
+  pointer-events: none;
 }
 
 /* A page can set --sub-indent for its narrow layout. */
@@ -91,8 +71,9 @@
   margin-left: var(--sub-indent, var(--ef-sp-24));
 }
 
-.row[data-sub]::before {
-  width: 60px;
+/* A row with a line under its title is 48 high (.g-row.tall). */
+.row:has(> .lab > .st) {
+  min-height: var(--ef-sp-48);
 }
 
 .row[data-tall] {
@@ -103,7 +84,6 @@
 
 .lab {
   display: grid;
-  gap: 1px;
   min-width: 0;
 }
 
@@ -111,10 +91,8 @@
 .tt {
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-6);
   min-width: 0;
-  height: 22px;
-  font: 500 var(--ef-fs-title-2)/22px var(--ef-font-sans);
 }
 
 .tt > span:first-child {
@@ -124,7 +102,7 @@
 }
 
 .row[aria-disabled='true'] .tt > span:first-child {
-  color: var(--ef-text-2);
+  color: var(--sr-ink-2);
 }
 
 .vh {
@@ -139,11 +117,14 @@
 .d,
 .st {
   overflow: hidden;
-  color: var(--ef-text-2);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--sr-ink-2);
+  font-size: var(--ef-fs-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.st {
+  margin-top: calc(-1 * var(--ef-sp-1));
 }
 
 /* Only the colour changes with the tone, so a switch that turns the warning on or off leaves the row's height alone. */
@@ -155,54 +136,26 @@
   color: var(--ef-danger-text);
 }
 
-/* Dark plate (tone="dark"): the row carries data-theme="dark", so its tokens and its controls read dark in a light page;
-   the see-through dark face is laid on the dark base. */
-.row[data-theme='dark'] {
-  background: linear-gradient(var(--ef-plate-top) 0 0), var(--ef-base);
-  color: var(--ef-text-1);
-}
-
-.row[data-theme='dark']:hover {
-  background: linear-gradient(var(--ef-overlay-hover) 0 0), linear-gradient(var(--ef-plate-top) 0 0), var(--ef-base);
-}
-
-:global([data-theme='light']) .row[data-theme='dark']::after {
-  opacity: 0.55;
-}
-
-/* Selected (deco settings cell .sel): a yellow 1 px frame in place of the rim. */
-.row[data-sel] {
-  box-shadow: inset 0 0 0 1px var(--ef-accent), inset 0 1px 0 var(--ef-plate-top);
-}
-
-/* Inside SRowFootScope the description lives at the page foot: the row keeps the game's 40 px at a 42 px pitch. */
-.row[data-foot] {
-  min-height: var(--ef-h-xl);
-  margin-bottom: var(--ef-sp-2);
-  padding-top: var(--ef-sp-4);
-  padding-bottom: var(--ef-sp-4);
-}
-
-/* A 34 px control (segments, switch) fits the 40 px row with 3 px above and below. */
-.row[data-foot]:not([data-tall]) {
-  padding-top: 3px;
-  padding-bottom: 3px;
+/* Selected, or pointed at inside a foot scope (.g-row.sel): a yellow 1 px frame in place of the rim. */
+.row[data-sel],
+.row[data-foot]:hover {
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-row-sel);
 }
 
 .scope {
   display: contents;
 }
 
-/* The foot line (settings .s-desc): a yellow left rule, the row's title, then its description on one line. */
+/* The foot line (.s-desc): a yellow left rule, the row's title in bold, then its description on one line; white on the dark
+   ground, the theme's inks on the light one (FootBar sets the dark ground's inks on either theme). */
 .foot {
   flex: 1;
   min-width: 0;
-  min-height: 18px;
   margin: 0;
-  padding-left: var(--ef-sp-8);
+  padding-left: var(--ef-sp-10);
   overflow: hidden;
-  border-left: 2px solid var(--ef-accent);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
+  border-left: var(--ef-lw-focus) solid var(--ef-accent);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -213,15 +166,15 @@
 }
 
 .foot b {
-  margin-right: var(--ef-sp-8);
-  font-weight: var(--ef-fw-medium);
+  margin-right: var(--ef-sp-10);
+  color: var(--ef-foot-title);
 }
 
 .foot span {
-  color: color-mix(in srgb, currentColor 82%, transparent);
+  color: var(--ef-foot-desc);
 }
 
-/* The foot sits on a dark bar in both themes, so the tones are the theme-fixed vivid ones. */
+/* The tones are the theme-fixed vivid ones. */
 .foot[data-tone='attention'] span {
   color: var(--ef-accent);
 }
@@ -246,7 +199,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-12);
   min-width: 0;
 }
 
@@ -263,7 +216,7 @@
 .ctl > [data-stub='Select'] {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: var(--cw, 330px);
+  max-width: var(--cw, none);
 }
 
 .extra {
@@ -276,42 +229,8 @@
   z-index: 5;
 }
 
-/* ⓘ: a 16 px ring with a written i (the shared icon is a ring of its own), the description that does not fit the one line. */
-.tt [data-stub='InfoTip'] > button {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  box-shadow: inset 0 0 0 1.25px var(--ef-text-2);
-  color: var(--ef-text-2);
-  font: 600 11px/1 var(--ef-font-num);
-}
-
-.tt [data-stub='InfoTip'] > button:hover {
-  box-shadow: inset 0 0 0 1.25px var(--ef-text-1);
-  color: var(--ef-text-1);
-}
-
-.tt [data-stub='InfoTip'] > button::after {
-  content: 'i';
-}
-
-.tt [data-stub='InfoTip'] svg {
-  display: none;
-}
-
-/* The settings page's narrow layout. */
+/* The settings page's narrow layout keeps hardware recommendations and explicit sharing information visible. */
 @container setp (max-width: 1040px) {
-  .row {
-    column-gap: var(--ef-sp-12);
-    min-height: 44px;
-    padding: var(--ef-sp-6) 14px var(--ef-sp-6) 22px;
-  }
-
-  /* Keep hardware recommendations and explicit sharing information visible at the minimum width. */
   .row:not([data-keep-description]):not(:is([data-row='rnd.quality'], [data-row='rnd.scale'], [data-row='rnd.detail'], [data-row='rnd.texLimit'], [data-row='rnd.lights'], [data-row='rnd.selfShadow'], [data-row='rnd.bloom'], [data-row='rnd.particles'])) .d:not([data-tone]) {
     display: none;
   }

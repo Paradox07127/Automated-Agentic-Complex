@@ -32,7 +32,7 @@ test('ok: roster, stage and the motion table with two unsaved switches; no state
   await expect(page.getByRole('button', { name: '全部角色' })).toHaveCount(0);
   // The selected motion is its row; the stage has no 当前动作 band.
   await expect(page.locator('[data-motion="nod"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('grid', { name: '全部动作' })).toContainText('移动与姿态');
+  await expect(page.getByRole('grid', { name: '全部动作' })).toContainText('动作展示');
   await expect(page.getByRole('region', { name: '状态与行为决策' })).toHaveCount(0);
   await expect(page.getByText(/已修改\s*2\s*项/)).toBeVisible();
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeVisible();
@@ -104,22 +104,20 @@ test('900: 服装 and 分层 head their rows, and the 角色大小 row keeps sli
   await heads('分层', pane.getByRole('group', { name: '服装分层' }));
 });
 
-test('character motions: group heads stay inside the table, a behavior-only row has a disabled preview mark, a missing duration reads —', async ({ page }) => {
+test('character motions: rows stay inside the table, a behavior-only motion is not listed, a missing duration reads 持续', async ({ page }) => {
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/character?still=1&pane=motion');
   const grid = page.getByRole('grid', { name: '全部动作' });
-  await expect(grid.locator('[data-motion="walk"]')).toBeVisible();
+  await expect(grid.locator('[data-motion="nod"]')).toBeVisible();
   const outside = await grid.evaluate((g) => {
     const right = g.getBoundingClientRect().right;
-    return [...g.querySelectorAll('[role="rowgroup"] > :first-child *')].filter((c) => c.getBoundingClientRect().right > right + 0.5).map((c) => c.textContent);
+    return [...g.querySelectorAll('[data-motion] *')].filter((c) => c.getBoundingClientRect().right > right + 0.5).map((c) => c.textContent);
   });
   expect(outside).toEqual([]);
+  // 走动 plays only from her behaviour: it is in 开关, not in 动作库.
+  await expect(grid.locator('[data-motion="walk"]')).toHaveCount(0);
   await expect(grid).not.toContainText('不支持单独预览');
-  // A behavior-only row has the AUTO lead and says why on hover.
-  await expect(grid.locator('[data-motion="walk"]')).toHaveAttribute('title', /不支持单独预览/);
-  await expect(grid.locator('[data-motion="walk"] [data-mark="auto"]')).toBeVisible();
-  await expect(grid.locator('[data-motion="nod"]')).not.toHaveAttribute('title', /不支持单独预览/);
-  for (const id of ['drag', 'idle', 'walk']) await expect(grid.locator(`[data-motion="${id}"]`)).toContainText('—');
+  for (const id of ['drag', 'idle']) await expect(grid.locator(`[data-motion="${id}"]`)).toContainText('持续');
 });
 
 test('the motion table in a short wide window keeps name, source and length in its compact rows', async ({ page }) => {

@@ -1,8 +1,8 @@
-/* The search capsule's width in the top bar, narrower as the window narrows so the group tabs keep their room. */
+/* The search capsule's width in the top bar (.s-srch), narrower as the window narrows so the group tabs keep their room. */
 .search {
   display: flex;
   flex: none;
-  width: 220px;
+  width: 190px;
 }
 
 @media (max-width: 1180px) {

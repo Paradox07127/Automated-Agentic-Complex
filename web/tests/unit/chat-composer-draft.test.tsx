@@ -15,7 +15,6 @@ afterEach(() => {
 });
 
 const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
-  roleName: '示例甲',
   history: false,
   busy: false,
   kernel: null,
@@ -30,7 +29,8 @@ const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
 
 const box = () => screen.getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
-const sendBtn = () => screen.getByRole('button', { name: '发送' });
+/** Enter in the box: the composer has no send key. */
+const send = () => fireEvent.keyDown(box(), { key: 'Enter' });
 const pickFrom = (picks: Array<() => Promise<PickedHandle | null>>, routes: MockRoute[] = []) => {
   const base = createFakeBridge({ surface: 'main', still: true, routes });
   const pickFile = vi.fn(async () => picks.shift()!());
@@ -57,12 +57,12 @@ describe('composer keeps the draft until the line is taken', () => {
     await screen.findByText('销量.csv');
     flag('附带当前屏幕识读');
     type('汇总一下');
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(box().value).toBe('汇总一下');
     expect(screen.getByText('销量.csv')).toBeTruthy();
     expect(screen.getByRole('button', { name: '移除屏幕识读' })).toBeTruthy();
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
     expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
     expect(onSend.mock.calls[0]![1]).toEqual({ look: true, no_memory: false, files: [{ handle: 'h-1', displayName: '销量.csv' }] });
@@ -77,9 +77,9 @@ describe('composer keeps the draft until the line is taken', () => {
     render(<Composer {...props({ onSend, topicId: 'keep-b' })} />);
     flag('此轮不记录');
     type('只说一次');
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
     expect(onSend.mock.calls[1]![1]).toEqual({ look: false, no_memory: true });
   });
@@ -90,7 +90,7 @@ describe('composer keeps the draft until the line is taken', () => {
     attach();
     await screen.findByText('销量.csv');
     type('汇总一下');
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(screen.queryByText('销量.csv')).toBeNull());
     expect(box().value).toBe('汇总一下');
   });
@@ -100,7 +100,7 @@ describe('composer keeps the draft until the line is taken', () => {
     const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
     const { rerender } = render(<Composer {...props({ onSend, topicId: 'late-a' })} />);
     type('给 A');
-    fireEvent.click(sendBtn());
+    send();
     rerender(<Composer {...props({ onSend, topicId: 'late-b' })} />);
     type('给 B 的新草稿');
     await act(async () => finish('sent'));
@@ -114,8 +114,8 @@ describe('composer keeps the draft until the line is taken', () => {
     const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
     render(<Composer {...props({ onSend, topicId: 'twice' })} />);
     type('一次');
-    fireEvent.click(sendBtn());
-    fireEvent.click(sendBtn());
+    send();
+    send();
     expect(onSend).toHaveBeenCalledTimes(1);
     await act(async () => finish('sent'));
   });
@@ -125,32 +125,31 @@ describe('composer keeps the draft until the line is taken', () => {
     const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
     const { rerender } = render(<Composer {...props({ onSend, topicId: 'own-a' })} />);
     type('给 A');
-    fireEvent.click(sendBtn());
+    send();
     rerender(<Composer {...props({ onSend, topicId: 'own-b' })} />);
     type('给 B');
-    fireEvent.click(sendBtn());
+    send();
     expect(onSend).toHaveBeenCalledTimes(2);
     await act(async () => finish('sent'));
   });
 
-  it('sending=true makes the send button do nothing', () => {
+  it('sending=true makes Enter do nothing', () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend, sending: true, topicId: 'busy' })} />);
     type('在吗');
-    fireEvent.click(sendBtn());
+    send();
     expect(onSend).not.toHaveBeenCalled();
-    expect(sendBtn().getAttribute('aria-disabled')).toBe('true');
   });
 
   it('text over 8000 characters is stopped here, with its reason', () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend, topicId: 'long' })} />);
     type('长'.repeat(8001));
-    fireEvent.click(sendBtn());
+    send();
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByText(/8000/)).toBeTruthy();
     type('长'.repeat(8000));
-    fireEvent.click(sendBtn());
+    send();
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
@@ -159,10 +158,10 @@ describe('composer keeps the draft until the line is taken', () => {
     const onClearQuote = vi.fn();
     render(<Composer {...props({ onSend: async () => answers.shift()!, onClearQuote, topicId: 'quote2', quote: { text: 'x', turn_id: 'tr7', part: 'user' } })} />);
     type('好的');
-    fireEvent.click(sendBtn());
+    send();
     await act(async () => {});
     expect(onClearQuote).not.toHaveBeenCalled();
-    fireEvent.click(sendBtn());
+    send();
     await waitFor(() => expect(onClearQuote).toHaveBeenCalledTimes(1));
   });
 });
@@ -297,13 +296,13 @@ describe('injected text and drops are used once, by the topic they name', () => 
 });
 
 describe('the main kernel does not gate the input', () => {
-  it('a kernel that is not ready leaves the box and 发送 working and shows only the notice', async () => {
+  it('a kernel that is not ready leaves the box and Enter working and shows only the notice', async () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend, topicId: 'kernel', kernel: { id: 'codex', name: 'Codex', available: false, reason: null } as ComposerProps['kernel'] })} />);
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(box().disabled).toBe(false);
     type('早上好');
-    fireEvent.click(sendBtn());
+    send();
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
@@ -330,7 +329,7 @@ describe('the main kernel does not gate the input', () => {
       type('你好，再补充一句');
       await act(async () => void vi.advanceTimersByTime(650));
       expect(prewarms).toBe(1);
-      await act(async () => void fireEvent.click(sendBtn()));
+      await act(async () => void send());
       type('下一轮');
       await act(async () => void vi.advanceTimersByTime(650));
       expect(prewarms).toBe(2);

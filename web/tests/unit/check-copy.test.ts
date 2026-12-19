@@ -30,14 +30,14 @@ describe('check-copy JSX text extraction', () => {
 
 describe('check-copy old wording', () => {
   it('lists visible strings that use a replaced word, not comments', () => {
-    expect(oldWordHits('x.tsx', "const a = <p>等你批准</p>;\n// 就地输入\nconst b = '看一下';\n")).toEqual(['1  [等你]  等你批准', '3  [看一下]  看一下']);
+    expect(oldWordHits('x.tsx', "const a = <p>需要你批准</p>;\n// 就地输入\nconst b = '看一下';\n")).toEqual(['1  [需要你]  需要你批准', '3  [看一下]  看一下']);
   });
 
   it('fails the check on a replaced word', () => {
     const base = mkdtempSync(join(tmpdir(), 'check-copy-')), root = join(base, 'web');
     for (const d of ['src/pages/p', 'src/features', 'src/surfaces', 'src/ui', 'src/charts']) mkdirSync(join(root, d), { recursive: true });
     mkdirSync(join(base, 'protocol/i18n/zh-Hans'), { recursive: true });
-    writeFileSync(join(root, 'src/pages/p/A.tsx'), 'export const A = () => <p>等你回答</p>;\n');
+    writeFileSync(join(root, 'src/pages/p/A.tsx'), 'export const A = () => <p>需要你回答</p>;\n');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -51,7 +51,7 @@ describe('check-copy old wording', () => {
 
 describe('check-copy display text', () => {
   it('checks zh-Hans tables by every rule and the others by the language-neutral ones', () => {
-    expect(resourceHits('zh-Hans', { a: { b: '暂无数据' }, c: '等你批准' })).toEqual(['a.b  [暂无]  暂无数据', 'c  [等你]  等你批准']);
+    expect(resourceHits('zh-Hans', { a: { b: '暂无数据' }, c: '需要你批准' })).toEqual(['a.b  [暂无]  暂无数据', 'c  [需要你]  需要你批准']);
     expect(resourceHits('en', { a: 'NOW // later', b: 'Needs you' })).toEqual(['a  [//]  NOW // later']);
   });
 

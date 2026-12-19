@@ -55,21 +55,21 @@ describe('tasks list: shared rows by category', () => {
 });
 
 describe('tasks foot bar: one yellow key, the decision the task waits on', () => {
-  it('a version to review alone puts 接受 v2 as the yellow key beside 驳回; with her question open nothing in the bar is yellow', () => {
+  it('a version to review puts 接受第二版 as the yellow key beside 驳回, and keeps it yellow while her question is open', () => {
     const onReject = vi.fn();
     foot(view({ questions: [] }), T1, { onReject });
     const bar = document.querySelector('[data-tasks-bar]') as HTMLElement;
-    expect(bar.querySelector('[data-stub="FootBar"]')).not.toBeNull();
-    const keys = bar.querySelectorAll('[data-stub="YellowKey"]');
+    const keys = bar.querySelectorAll('[data-stub="Btn"][data-variant="primary"]');
     expect(keys).toHaveLength(1);
-    expect(keys[0]!.textContent).toContain('接受 v2');
+    expect(keys[0]!.textContent).toContain('接受第二版');
     fireEvent.click(within(bar).getByRole('button', { name: '驳回' }));
     expect(onReject).toHaveBeenCalled();
     cleanup();
     foot(view(), T1);
     const asked = document.querySelector('[data-tasks-bar]') as HTMLElement;
-    expect(asked.querySelectorAll('[data-stub="YellowKey"], [data-variant="primary"]')).toHaveLength(0);
-    expect(within(asked).getByRole('button', { name: '接受 v2' })).toBeTruthy();
+    const yellow = asked.querySelectorAll('[data-variant="primary"]');
+    expect(yellow).toHaveLength(1);
+    expect(yellow[0]!.textContent).toContain('接受第二版');
   });
 
   it('驳回 opens the note box in the detail, and 收起 closes it', () => {

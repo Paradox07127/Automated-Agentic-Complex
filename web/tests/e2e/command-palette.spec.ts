@@ -14,12 +14,13 @@ async function palette(page: Page, query: string) {
   return options;
 }
 
-test('⌘K 「周报」 finds tasks, memory and deliveries and lands on sel=', async ({ page }) => {
+test('⌘K 「周报」 finds tasks, memory and deliveries, offers 直接做, and lands on sel=', async ({ page }) => {
   const errors = collectErrors(page);
   const options = await palette(page, '周报');
   const list = page.locator('#ef-cmd-list');
-  await expect(list).toContainText('搜索');
-  await expect(options.filter({ hasText: '交付' }).first()).toBeVisible();
+  await expect(list).toContainText(/找到 \d+ 项/);
+  await expect(list).toContainText('直接做');
+  await expect(options.filter({ hasText: '交付的文件' }).first()).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/tasks\?.*sel=(job|task)%3A[\w-]+/);
   await expect(page.getByRole('region', { name: '详情' }).getByRole('heading', { level: 2 })).toBeVisible();

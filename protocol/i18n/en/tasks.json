@@ -168,9 +168,6 @@
   "rows": {
     "queuedSub": "Starts when the current foreground task ends",
     "queued": "Queued",
-    "reviewTag": "v{{version}}",
-    "step": "Step {{n}} / {{total}}",
-    "runNote": "Operator tasks and assigned agent sessions",
     "roleTask": "Operator Task",
     "codeSession": "Agent Session",
     "outputs_one": "{{count}} output",
@@ -191,12 +188,21 @@
       "afterSession": "Runs after a session ends",
       "nextNone": "Next —"
     },
-    "track": "Tracking"
+    "track": "Tracking",
+    "groups": {
+      "wait": "Waiting on you",
+      "run": "Character is on it"
+    },
+    "left": "{{time}} left"
   },
   "board": {
-    "awaitingReview": "To Review",
     "toolRunning": "Running Tool │ {{tool}}",
-    "idleFor": "Idle │ {{time}}"
+    "idleFor": "Idle │ {{time}}",
+    "wait": {
+      "approval": "Waiting for your approval",
+      "question": "Waiting for your answer",
+      "review": "Waiting for your review"
+    }
   },
   "model": {
     "reviewSource": "Operator Task │ {{title}}"
@@ -223,7 +229,12 @@
     "failed": "Failed",
     "pending": "Not Started",
     "doneCount_one": "{{count}} step done",
-    "doneCount_other": "{{count}} steps done"
+    "doneCount_other": "{{count}} steps done",
+    "join": ", ",
+    "lead": "{{text}} — ",
+    "at": "Step {{n}} of {{total}}",
+    "waitAnswer": "waiting for your answer to a question",
+    "waitApproval": "waiting for your approval of this step"
   },
   "form": {
     "title": "Title",
@@ -329,9 +340,8 @@
   },
   "papers": {
     "review": {
-      "help": "Accept to complete the task, or reject with what to change for a new version.",
       "submitting": "Submitting",
-      "accept": "Accept v{{version}}",
+      "accept": "Accept {{version}}",
       "collapse": "Hide",
       "reject": "Reject",
       "rejectTitle": "Reject v{{version}}"
@@ -341,7 +351,11 @@
       "pendingReview": "{{check}}; the result needs your review",
       "noCheck": "No check results",
       "accept": "Accept"
-    }
+    },
+    "numerals": "0123456789",
+    "version": "version {{n}}",
+    "waited": "Waited {{time}}",
+    "option": "{{label}}, {{description}}"
   },
   "verify": {
     "auto": "Checked automatically",
@@ -369,15 +383,10 @@
   "detail": {
     "agent": "Agent",
     "whereCode": "{{agent}} │ Agent Session",
-    "fromConv": "From chat",
-    "convTitle": "“{{title}}”",
+    "fromConv": "From the chat “{{title}}”",
     "standalone": "Standalone task",
     "exitCode": "{{check}} │ Exit code {{code}}",
-    "ended": "<b>{{when}}</b> {{state}}",
-    "started": "Started <b>{{time}}</b>",
     "notStarted": "Not started yet",
-    "total": "Total time <b>{{time}}</b>",
-    "elapsed": "Elapsed <b>{{time}}</b>",
     "stopped": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; this task can’t continue",
     "interrupted": "Interrupted when the Background Service restarted │ <num>{{time}}</num>",
     "queued": "Queued: starts on its own when the current foreground task ends",
@@ -399,7 +408,10 @@
       "body": "The Operator adjusts the task to the notes below.",
       "endedBody": "The Operator continues the task from where it stopped, following the notes below."
     },
-    "sessionHere": "This task is that session"
+    "sessionHere": "This task is that session",
+    "startedUsed": "Started {{time}}, {{used}} so far",
+    "endedUsed": "{{when}} {{state}}, took {{used}}",
+    "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
     "check": {
@@ -418,13 +430,8 @@
     "copyPath": "Copy Path",
     "revertTo": "Restore v{{version}}",
     "title": "Outputs",
-    "tip": {
-      "reveal": "{{check}}. Click to open a file; right-click to show it {{where}} or copy its path.",
-      "plain": "{{check}}. Click to open a file; right-click to copy its path."
-    },
     "redacted": "This version was withdrawn: its title, summary and outputs are hidden",
     "unopened": "Not opened yet",
-    "chain": "Version history",
     "revert": {
       "title": "Restore “{{name}}” to v{{version}}?",
       "cancel": "Cancel",
@@ -432,7 +439,11 @@
       "body": "The previous version will be written back as v{{next}}; v{{version}} remains in version history."
     },
     "opened": "Opened",
-    "noFiles": "No output files in this version"
+    "noFiles": "No output files in this version",
+    "strip": "What it delivered",
+    "sub": "{{version}}, {{seen}} │ click a cell to open it",
+    "seenYes": "already opened",
+    "seenNo": "not opened yet"
   },
   "session": {
     "busy": "The session is busy with its current turn; stop it before archiving or deleting",

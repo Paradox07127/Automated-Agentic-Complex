@@ -112,8 +112,9 @@ describe('memory owner › page', () => {
           <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) })} />
         </QueryClientProvider>,
       );
-      // 待确认 brings its own foot bar once the rows are read; open 管理 after that.
+      // 管理 sits in 全部's bottom bar; 待确认 keeps only its own keys at the foot.
       await waitFor(() => expect(document.querySelectorAll('[data-fact], [data-ask]').length).toBeGreaterThan(0), { timeout: 3000 });
+      if (document.querySelector('[data-ask]')) fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
       fireEvent.click(await screen.findByRole('button', { name: /^管理/ }));
       fireEvent.click(await screen.findByRole('menuitem', { name: label })); // the name carries a reason while it is off
       await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ path, suggestedName: '记忆.json' }));

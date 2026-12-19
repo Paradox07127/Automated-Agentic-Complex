@@ -2,14 +2,14 @@
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  type ArtKind, artReference, characterEntry, decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
+  type ArtKind, artReference, characterEntry, decodePlaylist, importCounts, type ImportCounts, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { silentSource } from '../../common/feed.ts';
@@ -249,7 +249,7 @@ function libraryDir(ctx: OpsContext): string {
 /** The current character's appearances and the layers of the one she wears, as the renderer
  *  reported them, an imported appearance with the warnings of its import report in `pkg`, each drawn one with its picture's
  *  `thumb`; nothing while it shows another character. */
-function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<string, unknown> {
+function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackage): Record<string, unknown> {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
   const worn = avatar.currentAppearance;
@@ -258,9 +258,28 @@ function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<str
   const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
   const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })),
     hiddenLayers: avatar.hiddenLayers, modSettings: ctx.looks?.modSettings(id) ?? {} }) ?? {};
+  const imported = importTimes(root, id);
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind !== undefined ? { kind: a.kind } : {}),
-    ...(a.kind === 'imported' ? { warnings: importWarnings(pkg, a.id) } : {}), ...(thumbs[a.id] !== undefined ? { thumb: thumbs[a.id] } : {}) }));
+    ...(a.kind === 'imported' ? { warnings: importWarnings(pkg, a.id) } : {}), ...(thumbs[a.id] !== undefined ? { thumb: thumbs[a.id] } : {}),
+    ...(a.kind === 'imported' && imported.has(a.id) ? { importedAt: imported.get(a.id) } : {}) }));
   return { appearances, ...(layers.length > 0 ? { layers } : {}) };
+}
+
+/** When each live outfit import of `id` in the library at `root` was made (outfit_tool's imports.json `created_at`), by appearance; none when the record cannot be read. */
+function importTimes(root: string, id: string): Map<string, number> {
+  let rows: unknown;
+  try {
+    rows = (JSON.parse(readFileSync(join(root, 'user', id, 'imports', 'outfit', 'imports.json'), 'utf8')) as { imports?: unknown }).imports;
+  } catch {
+    return new Map();
+  }
+  const times = new Map<string, number>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObject(r) || r.removed_at != null || typeof r.appearance !== 'string' || typeof r.created_at !== 'string') continue;
+    const at = Date.parse(r.created_at);
+    if (!Number.isNaN(at)) times.set(r.appearance, at);
+  }
+  return times;
 }
 
 /** `warnings` of import_outfit's report on appearance `id` in `pkg`; none when the report cannot be read. */
@@ -278,6 +297,32 @@ function importWarnings(pkg: CharacterPackage, id: string): string[] {
 function artEntry(pkg: CharacterPackage, definition: Record<string, unknown>, kind: ArtKind): string | null {
   const ref = artReference(definition, kind);
   return ref !== null && pkg.has(ref.file) ? ref.file : null;
+}
+
+/** The package file's modification time in ms: character_library.py `_place` writes it once, at install; none when unreadable. */
+function installedAt(root: string, entry: CatalogEntry): { installedAt?: number } {
+  const st = statSync(join(root, ...entry.package.split('/')), { throwIfNoEntry: false });
+  return st === undefined ? {} : { installedAt: Math.floor(st.mtimeMs) };
+}
+
+/** `imports`: her live outfit and motion imports in the library at `root` (importCounts); none when a record cannot be read. */
+function importsOf(root: string, id: string, pkg: CharacterPackage): { imports?: ImportCounts } {
+  const doc = (...parts: string[]): unknown => {
+    const file = join(root, ...parts);
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+  };
+  // An MMD dance's action is mmd_<identity>, its report provenance/vmd-<identity>.json (import_vmd.py).
+  const baked = (action: string) => {
+    const report = `provenance/vmd-${action.slice('mmd_'.length)}.json`;
+    return action.startsWith('mmd_') && pkg.has(report) && readEntryJson(pkg, report).action === action;
+  };
+  try {
+    const counts = importCounts(doc('user', id, 'imports', 'outfit', 'imports.json'), doc('user', id, 'imports', 'motion', 'imports.json'),
+      doc('mmd-library', 'index.json'), baked);
+    return counts === null ? {} : { imports: counts };
+  } catch {
+    return {};
+  }
 }
 
 /** The bytes behind `characters/<id>/<kind>.png`, read from her package; null for an unknown id or a missing or refused entry. */
@@ -719,7 +764,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           try {
             listed = characterEntry(readCatalogEntry(doc.root, entry).json, entry.id, false);
           } catch { /* the unrecoverable label is still named by the catalog ID */ }
-          return { ...listed, damaged: true };
+          return { ...listed, ...installedAt(doc.root, entry), damaged: true };
         };
         return doc.entries.map((entry) => {
           if (damaged.get(entry.id)?.package === entry.package) return damagedEntry(entry);
@@ -743,8 +788,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             stage = hasStage(pkg, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
           const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            bytes: pkg.bytes() };
-          return active ? { ...listed, ...looksOf(ctx, entry.id, pkg) } : listed;
+            bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg) };
+          return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
         });
       } catch (e) {
         throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));

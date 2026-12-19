@@ -1,20 +1,20 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { portsOf, type CanvasNodeBox, type CanvasPort } from './geometry';
 import { at, toneStyle } from './tone';
 import styles from './CanvasNode.module.css';
 
 /**
- * card: a plate; trigger: a capsule, square on the left, round on the right; add: a dashed cell that is pressed, not
- * selected or dragged, and has no ports; gap: a red dashed box that stands for something missing on a path, which a wire
- * dropped anywhere on it connects to (its first input).
+ * card: a plate; trigger: a capsule, square on the left, round on the right; pill: a capsule round at both ends; add: a
+ * dashed cell that is pressed, not selected or dragged, and has no ports; gap: a red dashed box that stands for something
+ * missing on a path, which a wire dropped anywhere on it connects to (its first input).
  */
-export type CanvasNodeShape = 'card' | 'trigger' | 'add' | 'gap';
+export type CanvasNodeShape = 'card' | 'trigger' | 'pill' | 'add' | 'gap';
 
 /** A node on the canvas: a button at world position x, y of size w × h; the caller draws what is inside. */
 export interface CanvasNodeProps extends CanvasNodeBox {
   /** Accessible name. */
   label: string;
-  /** lit (on), off (grey), lock (a prerequisite is missing); off when not given. */
+  /** lit (on; a pill's ring turns yellow), off (grey), lock (a prerequisite is missing); off when not given. */
   state?: CanvasNodeBox['state'];
   /** card when not given. */
   shape?: CanvasNodeShape;
@@ -55,7 +55,7 @@ export function CanvasNode({ id, x, y, w, h, ports, state = 'off', shape = 'card
       data-shape={shape}
       aria-label={label}
       aria-pressed={shape === 'add' ? undefined : !!selected}
-      style={{ transform: at({ x, y }), width: w, height: h }}
+      style={{ transform: at({ x, y }), width: w, height: h, '--nh': `${h}px` } as CSSProperties}
     >
       <Ports side="in" list={p.in} linkable={linkable} />
       {children}

@@ -171,7 +171,8 @@
     "hideUi": "隐藏界面",
     "showUi": "显示界面",
     "manage": "角色管理",
-    "manageShort": "管理"
+    "manageShort": "管理",
+    "camera": "拖动转镜头 · 右键平移 · 滚轮缩放"
   },
   "expressions": {
     "emotion": {
@@ -285,10 +286,11 @@
     "preview": "桌面预览",
     "showAndPreview": "显示角色并预览",
     "speed": "播放速度",
-    "speedCaption": "速度",
     "mode": "播放方式",
     "once": "一次",
-    "loop": "循环"
+    "loop": "循环",
+    "selected": "选中<b>{{name}}</b>",
+    "noSel": "没有选中动作"
   },
   "shared": {
     "notRunning": "角色未运行",
@@ -343,7 +345,7 @@
   },
   "manage": {
     "all": "全部角色",
-    "total": "共占用 {{size}}",
+    "total": "共占用 <b>{{size}}</b>",
     "multi": "多选",
     "picked": "已选",
     "freed": "│ 释放 {{size}}",
@@ -365,7 +367,9 @@
     "removeOf": "卸载 {{name}}",
     "remove": "卸载…",
     "back": "返回总览",
-    "outfits_other": "外观 {{count}} 套"
+    "outfits_other": "外观 {{count}} 套",
+    "motions_other": "导入动作 {{count}} 个",
+    "installed": "{{date}} 装上"
   },
   "mods": {
     "adjusted": {
@@ -408,7 +412,6 @@
   },
   "motionTable": {
     "noPlay": "由行为触发 │ 不支持单独预览",
-    "new": "新",
     "media": {
       "face": "表情",
       "camera": "相机",
@@ -428,9 +431,24 @@
       "all": "全部",
       "own": "自带",
       "imported": "导入",
-      "generated": "生成"
+      "generated": "角色做的"
     },
-    "when": "触发时机"
+    "when": "触发时机",
+    "lasting": "持续",
+    "len": "{{s}} s",
+    "multi": "多选",
+    "import": "导入…",
+    "picked_other": "已选<b>{{count}}</b>个",
+    "pickAll": "全选",
+    "pickNone": "取消选择",
+    "pickFirst": "先勾选要删除的动作",
+    "removePicked": "删除所选",
+    "ownLocked": "自带动作不能删除",
+    "removeAsk": {
+      "title_other": "删除 {{count}} 个动作？",
+      "confirm": "删除",
+      "failed": "没删完：{{title}} 删除失败，{{reason}}"
+    }
   },
   "look": {
     "landed": {
@@ -445,7 +463,6 @@
     "removing": "删除外观尚未完成",
     "otherImport": "另一项导入尚未完成",
     "label": "角色外观",
-    "import": "导入外观…",
     "unreadable": "无法读取设置表：安装后的文件已被修改",
     "modsFailed": "读取模组设置失败",
     "deleting": "删除中…",
@@ -454,24 +471,20 @@
     "allShown": "已全部显示",
     "showAll": "全部显示",
     "importMod": "导入外观模组",
-    "pickFolder": "选择模组目录…",
-    "pickHint": "选择包含 mod.ini 的外观模组目录（仅导入至本地）",
-    "pickNote": "导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组开关」",
-    "pausePreview": "导入期间将暂停动作预览",
-    "reloadAfter": "完成后角色将重新加载",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
-    "wardrobe": "衣柜",
+    "wardrobe": "角色的衣柜",
     "worn": "当前穿着：{{name}}",
     "switchCount_other": "{{count}} 个开关",
-    "actions": "外观操作"
+    "actions": "外观操作",
+    "wardrobeCount_other": "{{count}} 套",
+    "importKey": "导入外观模组…",
+    "importedOn": "{{date}} 导入"
   },
   "name": {
     "version": "版本",
     "size": "占用",
     "deskTitle": "当前在桌面展示的角色",
-    "profile": "角色档案",
-    "status": "当前状态",
     "records": "人事档案",
     "retryIn": "将在 {{seconds}} 秒后重试",
     "restart": "重启角色进程",
@@ -485,7 +498,16 @@
     "hidden": "角色已隐藏",
     "show": "显示角色",
     "pack": "角色包信息",
-    "recordsText": "档案全文"
+    "onDesk": "在桌面上",
+    "voice": "声线",
+    "voiceLine": "{{lang}} · {{voice}}",
+    "lang": {
+      "zh": "中文",
+      "en": "英文",
+      "ja": "日文"
+    },
+    "packMenu": "角色包操作",
+    "plateVoice": "{{label}} · {{voice}}"
   },
   "stage": {
     "retryPreview": "重试预览",
@@ -714,6 +736,10 @@
     "pluginOff": "开启语音功能后即可试听并调整声线。",
     "notes": "声线说明",
     "advancedDefault": "全部使用服务默认",
+    "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
+    "switchOn": "开",
+    "switchOff": "关",
+    "noChanges": "还没有改动",
     "advancedSet_other": "已自定义 {{count}} 项",
     "sec": {
       "sound": "声音",
@@ -742,7 +768,7 @@
   "profile": {
     "code": "代号",
     "gender": "性别",
-    "identity": "身份认证",
+    "identity": "所属",
     "birthday": "生日",
     "race": "种族"
   },
@@ -758,6 +784,7 @@
     },
     "empty": "不能为空",
     "phrase": "口头禅 {{n}}",
+    "line": "第 {{n}} 句",
     "when": "口头禅 {{n}} 使用场景",
     "add": "添加口头禅",
     "edit": "编辑「{{label}}」",

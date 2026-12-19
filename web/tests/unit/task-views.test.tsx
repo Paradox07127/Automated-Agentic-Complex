@@ -19,7 +19,7 @@ const v2 = pick(DELIVERIES, DLV_T1_V2);
 describe('delivery views', () => {
   it('counts opened artifacts instead of saying "viewed"', () => {
     render(<ArtifactList artifacts={v2.artifacts} canReveal />);
-    expect(screen.getByText(/打开过/).textContent).toBe('产物 0/2 打开过');
+    expect(screen.getByText(/打开过/).textContent).toBe('产物 1/2 打开过');
     // Reveal sits in each row's ⋯ menu.
     const more = screen.getAllByRole('button', { name: /^更多操作：/ });
     expect(more).toHaveLength(2);

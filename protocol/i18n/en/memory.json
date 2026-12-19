@@ -13,7 +13,7 @@
     "pendingMark": "Pending confirmation",
     "pipelineTab": "Pipeline",
     "viewTabs": "Memory views",
-    "record": "Recording",
+    "record": "Auto Record",
     "resume": "Resume recording",
     "cappedTitle": "Adjust it in Settings › AI Engine › Usage Limit",
     "capped": "Paused by usage limit",
@@ -27,7 +27,9 @@
       "light_ai": "AI Chat isn’t on yet. Turn it on in Features to record and organize personal memories."
     },
     "unlinkedTitle": "Background Service",
-    "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover."
+    "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover.",
+    "recOn": "On",
+    "recOff": "Off"
   },
   "toast": {
     "conflict": "it was updated elsewhere and has been read again",
@@ -131,7 +133,7 @@
   "plate": {
     "label": "Profile: {{name}}",
     "noName": "Your name isn’t recorded yet",
-    "nameNote": "Name in use",
+    "nameNote": "What the character calls you",
     "noNameHint": "Mention it once in a chat to record it"
   },
   "power": {
@@ -146,9 +148,7 @@
     "new": "New"
   },
   "keys": {
-    "vote": "Confirm / Edit / Don’t Keep",
     "select": "Select",
-    "tabs": "Switch Tab",
     "home": "Home"
   },
   "archive": {
@@ -166,7 +166,6 @@
     "all": "All",
     "categories": "Categories",
     "search": "Search memories",
-    "searchPlaceholder": "Search memory entries",
     "sort": "Sort",
     "add": "Add",
     "detailLabel": "Memory details"
@@ -335,7 +334,6 @@
     "ignored": "Ignored; it won’t be recorded",
     "undoLate": "Already sent; it can’t be undone",
     "undone": "Undone; the item is back in Pending",
-    "tip": "Pending memories the system inferred or observed wait here and aren’t used in chats until confirmed. Click “Confirm & Remember”, or they become memories after being observed steadily on 3 different days.",
     "noneOpen": "No memories pending confirmation",
     "confirmAll": "Confirm All",
     "result": {
@@ -345,12 +343,47 @@
     },
     "cardLabel": "Pending memory: {{text}}",
     "editLabel": "Edited content",
-    "actions": "Pending actions",
+    "actions": "Actions to confirm",
     "keep": "Confirm & Remember",
-    "fix": "Remember Edited",
     "deny": "Don’t Keep",
-    "fixNeedsEdit": "Edit the content on the right before saving",
-    "keepEdited": "Content edited; click “Remember Edited” to save",
-    "off": "Memory is off or the background service isn’t running"
+    "off": "Memory is off or the background service isn’t running",
+    "title": "To Confirm",
+    "emptyText": "Type the sentence to remember on the right first",
+    "whereFrom": "Where the character learned it",
+    "said": "You said in a chat: “{{quote}}”",
+    "saw": "The character saw it during “{{title}}”, {{when}}.",
+    "newCount_one": "{{count}} of {{total}} is new",
+    "newCount_other": "{{count}} of {{total}} are new",
+    "from": {
+      "chat": {
+        "inferred": "Inferred from a chat, {{when}}",
+        "seen": "Seen in a chat, {{when}}",
+        "said": "Noted from a chat, {{when}}"
+      },
+      "obs": {
+        "inferred": "Inferred from what was seen, {{when}}",
+        "seen": "Seen on screen, {{when}}",
+        "said": "Noted from what was seen, {{when}}"
+      },
+      "none": {
+        "inferred": "Inferred {{when}}",
+        "seen": "Seen {{when}}",
+        "said": "Noted {{when}}"
+      }
+    },
+    "kind": {
+      "about": "You",
+      "pref": "Pref",
+      "deal": "Deal",
+      "exp": "Past",
+      "other": "Clue"
+    },
+    "lead": {
+      "about": "The character wants to remember this. Once confirmed, the character will know you by it.",
+      "pref": "The character wants to remember this. Once confirmed, the character will follow this preference.",
+      "deal": "The character wants to remember this. Once confirmed, the character will keep this agreement.",
+      "exp": "The character wants to remember this. Once confirmed, the character will recall it when it comes up.",
+      "other": "The character wants to remember this. Once confirmed, the character will use it in related work."
+    }
   }
 }

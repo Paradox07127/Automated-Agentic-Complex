@@ -1,14 +1,15 @@
-// 产物 as the mission's reward strip at the bottom of the detail: one item cell per file with its version in the corner and a
-// check-coloured bar, bright until opened; the pointed-at file's name and state beside them; the delivered versions to switch
-// between above. A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
-import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+// 产物 as the mission's reward strip at the bottom of the detail (交付的东西): one item cell per file of the latest version
+// with its version in the corner, bright until opened; the pointed-at file's name and how far you got with it beside them.
+// A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
 import { formatClock, type Artifact, type Delivery } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, ContextMenu, Dialog, Icon, InfoTip, type MenuItem } from '../../ui';
-import { GameSeg } from '../../ui/game';
+import { Btn, ContextMenu, Dialog, type MenuItem } from '../../ui';
+import { ItemSlot, KitGlyph } from '../../ui/game';
 import type { NativeOff } from './actions';
+import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
 export interface ArtifactsProps {
@@ -23,7 +24,6 @@ export interface ArtifactsProps {
 
 const check = (a: Artifact) =>
   i18next.t(a.validation ? (a.validation.ok ? 'tasks:artifacts.check.passed' : 'tasks:artifacts.check.failed') : a.self_checked ? 'tasks:artifacts.check.self' : 'tasks:artifacts.check.none');
-const bar = (a: Artifact) => (a.validation ? (a.validation.ok ? 'var(--ef-mission-accent)' : 'var(--ef-danger-vivid)') : 'var(--ef-g-lock)');
 const verdict = (d: Delivery) =>
   d.state === 'accepted'
     ? d.decided_at ? i18next.t('tasks:artifacts.verdict.acceptedAt', { time: formatClock(d.decided_at) }) : i18next.t('tasks:artifacts.verdict.accepted')
@@ -37,12 +37,10 @@ interface MenuAt {
 
 export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const sorted = [...deliveries].sort((a, b) => a.version - b.version);
-  const [shown, setShown] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [revert, setRevert] = useState<Artifact | null>(null);
-  const d = sorted.find((x) => x.id === shown) ?? sorted.at(-1);
+  const d = [...deliveries].sort((a, b) => a.version - b.version).at(-1);
   if (!d) return null;
   const where = t('shell:platform.mac.fileManager');
   const openOff = nativeOff.artifact;
@@ -63,17 +61,10 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
   ];
   const checked = d.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
   const seen = (a: Artifact) => t(a.opened ? 'artifacts.opened' : 'artifacts.unopened');
+  const tip = (a: Artifact) => [a.path, `v${d.version} ${verdict(d)}`, check(a), checked, seen(a)].join(' │ ');
   return (
     <section className={styles.rw} aria-label={t('artifacts.title')}>
-      <div className={styles.lab}>
-        <span>{t('artifacts.title')}</span>
-        <InfoTip>{canReveal ? revealText(t('artifacts.tip.reveal', { check: checked, where })) : t('artifacts.tip.plain', { check: checked })}</InfoTip>
-        {sorted.length > 1 && (
-          <span className={styles.chain}>
-            <GameSeg label={t('artifacts.chain')} value={d.id} options={sorted.map((x) => ({ value: x.id, label: `v${x.version} ${verdict(x)}` }))} onChange={setShown} />
-          </span>
-        )}
-      </div>
+      <div className={styles.lab}>{t('artifacts.strip')}</div>
       <div className={styles.bar}>
         {d.redacted ? (
           <p className={styles.gone} role="status">
@@ -87,11 +78,10 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
                   key={a.absolute_path}
                   type="button"
                   className={styles.item}
-                  style={{ '--q': bar(a) } as CSSProperties}
                   data-seen={a.opened ? '' : undefined}
                   data-off={openOff ? '' : undefined}
                   aria-label={`${a.name} v${a.version}`}
-                  title={openOff ? `${a.path} │ ${openOff}` : `${a.path} │ ${check(a)} │ ${seen(a)}`}
+                  title={openOff ? `${a.path} │ ${openOff}` : tip(a)}
                   onClick={() => !openOff && onOpen(a.absolute_path)}
                   onPointerEnter={() => setHot(a.absolute_path)}
                   onPointerLeave={() => setHot(null)}
@@ -108,16 +98,13 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
                     }
                   }}
                 >
-                  <Icon name={/\.(csv|json)$/i.test(a.name) ? 'grid' : 'file'} size={24} />
-                  <small className="num" data-ver="">
-                    v{a.version}
-                  </small>
+                  <ItemSlot icon={<KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />} version={`v${a.version}`} seen={a.opened} bad={a.validation?.ok === false} />
                 </button>
               ))}
             </div>
-            <span className={styles.nm}>
-              {named ? <b title={named.path}>{named.name}</b> : <b>{t('artifacts.noFiles')}</b>}
-              <span>{[`v${d.version} ${verdict(d)}`, ...(named ? [check(named), seen(named)] : [])].join(' │ ')}</span>
+            <span className={styles.nm} title={named ? tip(named) : undefined}>
+              <b>{named ? named.name : t('artifacts.noFiles')}</b>
+              {named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : `${versionWord(d.version)} ${verdict(d)}`}
             </span>
           </>
         )}

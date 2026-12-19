@@ -147,7 +147,7 @@ export function LiveScreen() {
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
-        control={<GameSeg variant="setting" label={labelOf('liveModel')} value={selected}
+        control={<GameSeg label={labelOf('liveModel')} value={selected}
           options={native?.rows.liveModel?.options ?? []} disabled={active || ro || testing || writing || !enabled || !native}
           onChange={async value => {
             setWriting(true);
@@ -155,7 +155,7 @@ export function LiveScreen() {
           }} />} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
-        control={<GameSeg variant="setting" label={labelOf('liveAppearance')} value={appearance}
+        control={<GameSeg label={labelOf('liveAppearance')} value={appearance}
           options={native?.rows.liveAppearance?.options ?? []} disabled={active || ro || writing || !enabled || !native}
           onChange={async value => {
             setWriting(true);
@@ -167,18 +167,18 @@ export function LiveScreen() {
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
-        control={<GameSeg variant="setting" label={labelOf('liveScope')} value={scope}
+        control={<GameSeg label={labelOf('liveScope')} value={scope}
           options={native?.rows.liveScope?.options ?? []} disabled={ro || writing || !enabled || !native}
           onChange={async value => {
             setWriting(true);
             try { await model.set('liveScope', value); } finally { setWriting(false); }
           }} />} />
       <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
-        control={<GameSeg variant="setting" label={t('liveScreen.transfer')} value={format}
+        control={<GameSeg label={t('liveScreen.transfer')} value={format}
           options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}
           disabled={active || ro || !enabled} onChange={setFormat} />} />
       <SRow data-keep-description id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
-        control={<GameSeg variant="setting" label={t('liveScreen.rate')} value={fps}
+        control={<GameSeg label={t('liveScreen.rate')} value={fps}
           options={[{ value: '30', label: '30 FPS' }, { value: '60', label: '60 FPS' }]}
           disabled={active || ro || !enabled} onChange={setFps} />} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}

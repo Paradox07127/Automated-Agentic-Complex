@@ -131,12 +131,11 @@
   margin-bottom: 8px;
 }
 
-/* 01 角色 without a content frame: the roster fills the column's height, its cells standing figures as tall as the rest of it
-   (the game's operator overview stands her about 80 % of the screen high). */
+/* 01 角色 without a content frame: the roster fills the column's height above the quality row. */
 .roll {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-16);
   min-width: 0;
   min-height: 0;
 }
@@ -145,24 +144,23 @@
 .roster {
   display: flex;
   flex: 1;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-10);
   min-height: 0;
   overflow: auto hidden;
   scrollbar-width: thin;
 }
 
+/* A card cut from her head art (.o-card): grey until pointed at, the picked one in full colour with a yellow rim and corner. */
 .rc {
   all: unset;
   position: relative;
-  display: flex;
   flex: 1 1 0;
-  flex-direction: column;
   min-width: 120px;
   max-width: 260px;
   min-height: 0;
   overflow: hidden;
-  background: var(--ef-plate-top);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 30%, transparent);
+  background: var(--ef-rule);
+  box-shadow: inset 0 0 0 1px var(--ef-k-w28), var(--ef-shadow-g-drop);
   cursor: pointer;
 }
 
@@ -184,56 +182,55 @@
   height: 100%;
 }
 
-/* The cells not picked stand in grey until pointed at; the picked one in full colour. */
-.rc:not([aria-checked='true'], [data-add]) .art {
+/* The dark fade under the name, over the art. */
+.rc:not([data-add])::before {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 130px;
+  background: linear-gradient(transparent, var(--ef-hud-wipe));
+  content: '';
+}
+
+.rc:not([aria-checked='true'], [data-add]) .art > [data-stub='CharacterArt'] {
   filter: grayscale(0.7) brightness(0.7);
 }
 
-.rc:not([aria-checked='true'], [data-add]):hover .art {
+.rc:not([aria-checked='true'], [data-add]):hover .art > [data-stub='CharacterArt'] {
   filter: none;
 }
 
-.drawn {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Name and code name on the figure's lower edge, over a dark fade so they read on any art. */
-.foot {
-  position: relative;
-  display: grid;
-  gap: var(--ef-sp-2);
-  justify-items: start;
-  margin-top: auto;
-  padding: var(--ef-sp-48) var(--ef-sp-12) var(--ef-sp-12);
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ef-g-state-ink) 85%, transparent));
-}
-
 .nm {
-  max-width: 100%;
+  position: absolute;
+  right: var(--ef-sp-12);
+  bottom: var(--ef-sp-26);
+  left: var(--ef-sp-12);
   overflow: hidden;
-  color: color-mix(in srgb, var(--ef-g-btn-hover) 78%, transparent);
-  font: 500 var(--ef-fs-title-1) / 1.33 var(--ef-font-sans);
+  z-index: 2;
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-20) / 1.33 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .en {
-  max-width: 100%;
+  position: absolute;
+  right: var(--ef-sp-12);
+  bottom: var(--ef-sp-10);
+  left: var(--ef-sp-12);
   overflow: hidden;
-  color: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
+  z-index: 2;
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-bold) var(--ef-fs-mark) / 1 var(--ef-font-num);
+  letter-spacing: 0.16em;
   white-space: nowrap;
-}
-
-.rc[aria-checked='true'] .nm {
-  color: var(--ef-g-btn-hover);
 }
 
 /* The rim drawn over the art, which would cover the cell's own. */
 .rc[aria-checked='true']::after {
   content: '';
   position: absolute;
+  z-index: 2;
   inset: 0;
   box-shadow: inset 0 0 0 2px var(--ef-accent);
   pointer-events: none;
@@ -242,7 +239,7 @@
 /* The yellow corner with its check at the picked cell's top right. */
 .chk {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: 0;
   right: 0;
   display: flex;
@@ -258,32 +255,35 @@
 
 .rc[data-add] {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--ef-sp-6);
-  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
-  color: var(--ef-text-2);
+  place-items: center;
+  background: var(--ef-k-w06);
+  box-shadow: inset 0 0 0 1px var(--ef-k-w28), var(--ef-shadow-g-drop);
+  color: var(--ef-k-w70);
 }
 
 .rc[data-add]:hover:enabled {
-  color: var(--ef-text-1);
+  color: var(--ef-hud-ink);
 }
 
 .rc[data-add]:disabled {
   cursor: default;
 }
 
-.plus {
-  font: 300 30px / 1 var(--ef-font-num);
-}
-
 /* Longer than zh's one line: wraps centered, six CJK characters a line, at Japanese phrase breaks where it can. */
 .addTx {
   max-width: 6.5em;
-  font-size: 13px;
+  font-size: var(--ef-fs-body);
+  font-weight: var(--ef-fw-regular);
   text-align: center;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
+}
+
+/* The quality row's reading: what picked the level, before the pick. */
+.auto {
+  margin-right: var(--ef-sp-12);
+  color: var(--ef-k-w72);
+  font-size: var(--ef-fs-body);
 }
 
 /* 完成: her figure under the step head. */
@@ -426,10 +426,6 @@
 
   .rc {
     min-width: 104px;
-  }
-
-  .foot {
-    padding: var(--ef-sp-24) var(--ef-sp-8) var(--ef-sp-8);
   }
 
   .nm {

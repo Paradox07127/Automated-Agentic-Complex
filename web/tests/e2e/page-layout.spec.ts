@@ -18,7 +18,7 @@ for (const [w, h] of [
     await page.setViewportSize({ width: w, height: h });
     await open(page, '/character');
     await page.getByRole('navigation', { name: '角色分区' }).getByRole('button', { name: /动作/ }).click();
-    const bar = await box(page.locator('[data-view="operator"] [data-stub="ActionBar"]').first());
+    const bar = await box(page.locator('[data-view="operator"] [data-stub="DeckBar"]').first());
     const cells = await page.locator('nav[aria-label="角色分区"] button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().bottom));
     expect(cells.length).toBeGreaterThan(0);
     for (const b of cells) expect(b, 'rail cell bottom <= bar top').toBeLessThanOrEqual(bar.y + 0.5);

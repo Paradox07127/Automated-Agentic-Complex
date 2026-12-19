@@ -1,6 +1,11 @@
-/* Page foot bar (character .cr-foot): a 40 px dark band, the hint taking the free width, the buttons at the right. It fills
-   the width it is given, in a flex row too; when the buttons leave the hint too little room they wrap to a second line. */
+/* Page foot bar (character .cr-foot): a 40 px dark band on either theme, the hint taking the free width, the buttons at the
+   right. It fills the width it is given, in a flex row too; when the buttons leave the hint too little room they wrap to a
+   second line. The foot line and key legend inside keep their dark-ground inks (.s-desc, .a-hint). */
 .bar {
+  --ef-foot-title: var(--ef-hud-ink);
+  --ef-foot-desc: var(--ef-k-w82);
+  --ef-kbd-legend: var(--ef-k-w70);
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -9,7 +14,7 @@
   min-width: 0;
   min-height: var(--ef-h-xl);
   padding: var(--ef-sp-4) var(--ef-sp-8) var(--ef-sp-4) var(--ef-sp-12);
-  background: var(--ef-hud-toast);
+  background: var(--ef-k-foot);
   color: var(--ef-hud-ink);
 }
 
@@ -23,9 +28,9 @@
   white-space: nowrap;
 }
 
-/* The settings foot line keeps its own colours inside the hint. */
+/* .cr-foot .s-desc: the foot line 8 px after its rule. */
 .hint > [data-stub='SRowFoot'] {
-  color: var(--ef-hud-ink);
+  padding-left: var(--ef-sp-8);
 }
 
 .actions {
@@ -37,4 +42,24 @@
   gap: var(--ef-sp-8);
   max-width: 100%;
   margin-left: auto;
+}
+
+/* Desk play bar (.cr-desk): 46 high on #1c1c1c at 82 %, 12 in on the left and 6 on the right, the controls 10 apart in
+   one line and the buttons pushed to the right end. */
+.bar[data-look='desk'] {
+  flex-wrap: nowrap;
+  gap: var(--ef-sp-10);
+  min-height: 46px;
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-12);
+  background: var(--ef-k-desk);
+}
+
+.bar[data-look='desk'] .hint {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  min-width: 0;
+  color: inherit;
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }

@@ -3,6 +3,8 @@ import type { Demo } from '../../shell/types';
 // Every state below must open by URL and look right.
 export const demos: Demo[] = [
   { name: 'default', params: { plugins: 'all', perms: 'granted:all' } }, // 每张功能卡都开着、可用
+  { name: 'board', params: { plugins: 'light_ai,voice,personal_agent,screen_reading,-dance', perms: 'denied:accessibility', item: 'plugins.computer_use' } }, // 样机：4 项开着，选中电脑操作
+  { name: 'board-list', params: { view: 'list', plugins: 'light_ai,screen_awareness,screen_reading,coding_sessions,daily_brief,personal_agent,-voice,-dance' } }, // 样机的列表：语音、电脑操作关着
   { name: 'light', params: { plugins: 'all', perms: 'granted:all', theme: 'light' } }, // 亮色主题
   { name: 'prereq', params: { plugins: 'daily_brief,computer_use' } }, // 每日简报缺前置：屏幕感知未开启，点它落到那张卡
   { name: 'perm', params: { plugins: 'all', perms: 'denied:screenRecording,accessibility' } }, // 缺权限：去授权

@@ -146,8 +146,10 @@ describe('settings rows of a plug-in', () => {
     const nav = screen.getByRole('tablist', { name: '设置分组' });
     expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
     cleanup();
+    // 功能's list holds no rows: a card's rows are in its details on the canvas.
     await mount('&group=perm');
-    expect(await screen.findByText(/^开启后可设置：窗口文本/)).toBeTruthy();
+    await screen.findByRole('switch', { name: '屏幕感知' });
+    expect(document.querySelector('[data-row="wintext"]')).toBeNull();
   });
 
   it('keep developer rows out of 开发者模式 off', async () => {
@@ -222,7 +224,7 @@ describe('settings › the plug-in bands', () => {
     await screen.findByRole('switch', { name: 'AI 对话' });
     const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
     expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
-      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '实时桌面协作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕', '舞蹈',
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报', '派发任务与定时任务', '电脑操作', '实时桌面协作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕', '舞蹈',
     ]);
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => ['对话与语音', '角色能看到的', '角色能做的', '创作'].includes(n!))).toEqual([
       '对话与语音', '角色能看到的', '角色能做的', '创作',
@@ -237,8 +239,8 @@ describe('settings › the plug-in bands', () => {
     vi.spyOn(perms, 'status').mockResolvedValue({ ...(await perms.status()), accessibility: 'denied' });
     await mount('&group=perm');
     await screen.findAllByRole('switch');
-    expect(await within(band('screen_awareness')).findByRole('button', { name: '辅助功能 去授权 ›' })).toBeTruthy();
-    expect(within(band('screen_awareness')).getByText('屏幕录制 ✓')).toBeTruthy();
+    expect(await within(band('screen_awareness')).findByRole('button', { name: '辅助功能 · 未授权' })).toBeTruthy();
+    expect(within(band('screen_awareness')).getByText('屏幕录制').dataset.tone).toBe('ok');
     expect(within(band('daily_brief')).queryByText(/辅助功能|屏幕录制/)).toBeNull();
   });
 
@@ -246,7 +248,7 @@ describe('settings › the plug-in bands', () => {
     const save = vi.spyOn(getBridge().settings, 'save');
     await mount('&group=perm');
     await screen.findAllByRole('switch');
-    const sw = within(band('daily_brief')).getByRole('switch', { name: '每日简报功能' });
+    const sw = within(band('daily_brief')).getByRole('switch', { name: '每日简报' });
     expect(getPlugins().daily_brief).toBe(false);
     await act(async () => fireEvent.click(sw));
     expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true });

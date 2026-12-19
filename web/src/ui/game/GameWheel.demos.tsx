@@ -46,7 +46,20 @@ const POSES: GameWheelItem[] = [
   { id: 'lie', label: '躺', icon: 'pin', off: '这个角色没有这个姿态的原作动作' },
 ];
 
+// The desktop ring's first level as the board draws it.
+const RING: GameWheelItem[] = [
+  { id: 'actions', label: '动作', icon: 'play', deeper: true },
+  { id: 'quiet', label: '免打扰', icon: 'moon', desc: '30 分钟里不主动说话' },
+  { id: 'view', label: '展示', icon: 'look', deeper: true },
+  { id: 'hide', label: '隐藏', icon: 'eye', desc: '先藏起来，再叫出来' },
+  { id: 'place', label: '位置与大小', icon: 'tune', desc: '拖动、缩放、放回原位' },
+  { id: 'chat', label: '打开对话', icon: 'file', desc: '主窗口打开对话' },
+  { id: 'gift', label: '送礼物', icon: 'redeem', desc: '看角色收礼的动作' },
+  { id: 'more', label: '更多功能', icon: 'grid', desc: '打开全部功能' },
+];
+
 export const GameWheelDemos: Array<{ name: string; props: GameWheelProps }> = [
+  { name: 'ring', props: { items: RING, center: { en: 'AGENTIC COMPLEX', name: '祀', desc: '待命' }, onRun: noop, onClose: noop } },
   { name: 'idle', props: { items: ITEMS, center: CENTER, onRun: noop, onClose: noop } },
   {
     name: 'playing',

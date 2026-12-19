@@ -1,15 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-// 功能's canvas (fake bridge): 自定义插件 with no plug-in of the user's own says so in its frame and takes no focus.
+// 功能's canvas (fake bridge): 自定义插件 shows only once the user has a plug-in of their own (importing one has no backend yet).
 
-test('自定义插件 with nothing in it shows one sentence that takes no focus', async ({ page }) => {
+test('自定义插件 is not on the canvas while the user has no plug-in of their own', async ({ page }) => {
   await page.goto('main.html#/features?plugins=all&still=1');
-  await expect(page.getByText('还没有自己加的插件')).toBeVisible();
-  const focused = await page.locator('[data-node="custom-empty"]').evaluate((el: HTMLElement) => {
-    el.focus();
-    return document.activeElement === el;
-  });
-  expect(focused).toBe(false);
+  await expect(page.locator('[data-world] [data-group]').first()).toBeVisible();
+  await expect(page.locator('[data-world] [data-group="custom"]')).toHaveCount(0);
+  await expect(page.getByText('自定义插件')).toHaveCount(0);
 });
 
 for (const [w, h] of [[900, 600], [1280, 800]] as const) {
@@ -20,7 +17,7 @@ for (const [w, h] of [[900, 600], [1280, 800]] as const) {
     await expect(page.locator('[data-world] [data-group]').first()).toBeVisible();
     const box = (await canvas.boundingBox())!;
     const frames = await page.locator('[data-world] [data-group]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-group'), e.getBoundingClientRect().toJSON()] as const));
-    expect(frames.length).toBe(6);
+    expect(frames.length).toBe(5);
     for (const [id, r] of frames) {
       expect.soft(r.left, `${id} left`).toBeGreaterThanOrEqual(box.x);
       expect.soft(r.top, `${id} top`).toBeGreaterThanOrEqual(box.y);

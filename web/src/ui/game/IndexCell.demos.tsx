@@ -6,6 +6,8 @@ import type { IndexCellProps } from './IndexCell';
 const FIT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 128"><rect width="150" height="128" fill="#6a6a68"/><circle cx="75" cy="38" r="18" fill="#c9c9c6"/><path d="M45 128q4-58 30-62t30 62z" fill="#c9c9c6"/></svg>')}`;
 
 export const IndexCellDemos: Array<{ name: string; props: IndexCellProps }> = [
+  { name: 'kit-rest', props: { label: '偏好', count: 6 } },
+  { name: 'kit-on', props: { label: '待确认', count: 3, pressed: true } },
   { name: 'rest', props: { icon: <Icon name="g-memory" size={20} />, label: '全部记忆', count: 128 } },
   { name: 'pressed', props: { icon: <Icon name="g-memory" size={20} />, label: '全部记忆', count: 128, pressed: true } },
   { name: 'pending', props: { icon: <Icon name="bell" size={20} />, label: '待确认', count: 3, pending: true } },

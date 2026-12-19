@@ -25,6 +25,8 @@ interface Seed {
   candidate?: boolean;
   /** The character it is private to; absent: shared. */
   owner?: string;
+  /** A candidate first recorded this many days before today and seen again since; absent: first seen today. */
+  since?: number;
 }
 
 const S = (ms: number) => ms / 1000;
@@ -117,7 +119,7 @@ function wire(s: Seed): WireFact {
   };
 }
 
-const recordedCandidate = (s: Seed) => ('chat' in s.origin ? day(...(s.origin.chat.slice(0, 4) as [number, number, number, number])) : at(11, 30));
+const recordedCandidate = (s: Seed) => ('chat' in s.origin ? day(...(s.origin.chat.slice(0, 4) as [number, number, number, number])) : at(11, 30) - (s.since ?? 0) * DAY);
 
 const chat = (m: number, d: number, h: number, min: number, quote: string): Origin => ({ chat: [m, d, h, min, quote] });
 
@@ -142,7 +144,7 @@ const SEEDS: Seed[] = [
   { key: 'o2', kind: 'agreement', text: '约好：周五下班前一起收个尾', src: 'confirmed_by_user', upd: 3, uses: 1, n14: 1, idle: 2, origin: chat(10, 26, 18, 5, '周五下班前我们一起收个尾。'), owner: CHARACTER },
   { key: 'c1', kind: 'agreement', text: '周报按项目分组，不按日期', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: chat(10, 29, 14, 22, '按项目分组，不要按日期。'), candidate: true },
   { key: 'c2', kind: 'preference', text: '写代码时减少主动发言', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true },
-  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true },
+  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true, since: 1 },
 ];
 
 const SPARSE_KEYS = ['a1', 'a3', 'p1', 'p2', 'g1', 'x1'];

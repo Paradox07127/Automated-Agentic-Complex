@@ -878,10 +878,10 @@ describe("tasks: an external coding session's approval", () => {
     for (const sel of [A1, T5]) {
       const { bridge } = install();
       mountPage(bridge, `&sel=${encodeURIComponent(sel)}`);
-      const wait = await screen.findByRole('group', { name: '待处理' });
+      const wait = await screen.findByRole('group', { name: '等你处理' });
       await waitFor(() => expect(wait.querySelector(`[data-row="${A1}"]`)?.getAttribute('aria-pressed')).toBe('true'));
       await waitFor(() => expect(document.querySelector('[data-stub="ApprovalCard"]')).not.toBeNull());
-      expect(document.querySelector('[data-stub="ApprovalCard"]')?.textContent).toContain('命中危险规则：强制递归删除');
+      expect(document.querySelector('[data-stub="ApprovalCard"]')?.textContent).toContain('命中危险规则：会递归删除文件夹');
       expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
       cleanup();
     }
@@ -923,23 +923,21 @@ describe('tasks: a decided approval moves the selection', () => {
             : null,
     );
     mountPage(bridge, `&tab=run&sel=${T8}`);
-    const wait = await screen.findByRole('group', { name: '待处理' });
+    const wait = await screen.findByRole('group', { name: '等你处理' });
     await waitFor(() => expect([...wait.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual([T8, T2, A1, Q1]));
     expect(wait.querySelector(`[data-row="${T8}"]`)?.getAttribute('aria-pressed')).toBe('true');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '批准' })));
     await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-pressed')).toBe('true'));
   });
 
-  it('an answer still held when its paper goes away is only sent: no selection moves', async () => {
+  it('a pick on the question under her step sends the answer at once, with no undo hold', async () => {
     const q = pick(QUESTIONS, Q1);
     const { calls } = install();
     const v = view();
-    const { deps: d, unmount } = mountDetailIn(v, pick(v.tasks, T1));
-    fireEvent.click(screen.getByRole('option', { name: '包含' }));
-    await act(async () => unmount());
+    const { deps: d } = mountDetailIn(v, pick(v.tasks, T1));
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: '包含' })));
     await waitFor(() => expect(d.reload).toHaveBeenCalled());
     expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]);
-    expect(d.select).not.toHaveBeenCalled();
   });
 
   it('an answer sent from the shown paper moves on to the next waiting task', async () => {

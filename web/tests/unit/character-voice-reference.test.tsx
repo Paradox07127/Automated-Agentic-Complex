@@ -75,6 +75,8 @@ function open(tuning: WireVoiceTuning = UNSET_TUNING) {
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
+/** Whether the line's clip plays now. */
+const playing = (label: string) => line(label).closest('[data-line]')!.hasAttribute('data-playing');
 const playReference = async () => {
   await click(tab('声线'));
   await click(await screen.findByRole('button', { name: '播放参考音频' }));
@@ -99,24 +101,24 @@ describe('参考音频 answering late', () => {
     await screen.findByRole('list', { name: '语音记录' });
     await playReference();
     await click(line('早安'));
-    await waitFor(() => expect(line('早安').getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(playing('早安')).toBe(true));
     expect(answers).toHaveLength(1);
     await act(async () => answers[0]!());
-    expect(line('早安').getAttribute('aria-pressed')).toBe('true');
+    expect(playing('早安')).toBe(true);
   });
 
   it('does not stop a line played from the cache after it was asked for', async () => {
     open();
     await screen.findByRole('list', { name: '语音记录' });
     await click(line('早安'));
-    await waitFor(() => expect(line('早安').getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(playing('早安')).toBe(true));
     await click(line('早安'));
-    expect(line('早安').getAttribute('aria-pressed')).toBe('false');
+    expect(playing('早安')).toBe(false);
     await playReference();
     await click(line('早安'));
-    expect(line('早安').getAttribute('aria-pressed')).toBe('true');
+    expect(playing('早安')).toBe(true);
     await act(async () => answers[0]!());
-    expect(line('早安').getAttribute('aria-pressed')).toBe('true');
+    expect(playing('早安')).toBe(true);
   });
 });
 
@@ -124,6 +126,7 @@ describe('高级参数 恢复默认', () => {
   it('sets back only the advanced parameters', async () => {
     open({ ...UNSET_TUNING, profile: '', temperature: 0.9 });
     await click(await screen.findByRole('tab', { name: /声线/ }));
+    await click(await screen.findByRole('button', { name: /^高级参数/ }));
     await click(await screen.findByRole('button', { name: '恢复默认' }));
     await click(screen.getByRole('button', { name: '应用' }));
     await waitFor(() => expect(saves).toEqual([{ ...UNSET_TUNING, profile: '' }]));
@@ -132,6 +135,7 @@ describe('高级参数 恢复默认', () => {
   it('waits while no advanced parameter is set', async () => {
     open({ ...UNSET_TUNING, profile: '', loudness_db: 3 });
     await click(await screen.findByRole('tab', { name: /声线/ }));
+    await click(await screen.findByRole('button', { name: /^高级参数/ }));
     expect((await screen.findByRole('button', { name: '恢复默认' })).getAttribute('aria-disabled')).toBe('true');
   });
 });

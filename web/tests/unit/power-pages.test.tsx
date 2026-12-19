@@ -131,7 +131,8 @@ describe('角色 · 未接入', () => {
     const panel = await screen.findByRole('region', { name: '动作库' });
     expect(power(panel.firstElementChild)?.dataset.state).toBe('unlinked');
     expect(screen.queryByText(/桌面角色没有接入/)).toBeNull();
-    expect(screen.getByRole('tab', { name: /编排/ })).toBeTruthy();
+    // 动作编排 stays on its key, off, saying why.
+    expect(screen.getByRole('button', { name: /编排/ }).getAttribute('aria-description')).toContain('未接入角色渲染进程');
     cleanup();
     await mount('character', CharacterPage, '&pane=import');
     expect(power(await screen.findByRole('button', { name: /导入动作/ }))?.dataset.state).toBe('unlinked');

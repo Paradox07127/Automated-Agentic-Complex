@@ -4,6 +4,7 @@ import { getBridge } from '../../bridge';
 import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { navRoute } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
@@ -20,6 +21,7 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
+import { TaskTrack } from './TaskTrack';
 import styles from './ChipRoot.module.css';
 
 /** A primary mark's hit (its disc is 40 px) and her face's slot. */
@@ -87,6 +89,7 @@ export function ChipRoot() {
   const state = useDesktopState();
   const presence = usePresence();
   const view = readPresence(presence);
+  const plugins = usePlugins();
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const ritual = useRitual(null, view.ritual);
@@ -300,6 +303,7 @@ export function ChipRoot() {
           )}
         </div>
       )}
+      {shown && <TaskTrack view={view} on={plugins.personal_agent} />}
     </div>
   );
 }

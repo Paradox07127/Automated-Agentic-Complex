@@ -1,6 +1,7 @@
 import type { BubbleProps } from './Bubble';
 
 export const BubbleDemos: Array<{ name: string; props: BubbleProps }> = [
+  { name: 'kit', props: { name: '祀', children: '我看了你的终端，构建失败在第 42 行。' } },
   { name: 'her', props: { name: '祀', children: '我看了你的终端，构建失败在第 42 行。' } },
   { name: 'her-next', props: { name: '祀', first: false, children: 'tokens.css 少了一个分号，后面的变量全被吞掉了。' } },
   { name: 'me', props: { kind: 'me', children: '帮我补上吧' } },

@@ -31,7 +31,7 @@ export interface GameWheelCenter {
   desc: string;
 }
 
-/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的暗晕（浅色桌面上外圈的白字也读得清）上一块暗盘、外环带缺口、扇区细框、刻度菱点，有游戏贴图时两道环换成快捷轮盘的环贴图；打开时各格从中心依次弹出；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），这一格放大、名字下长出黄线、编号变黄，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了，盘和中心留着，外圈的格转出、新的一圈转入），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
+/** 桌面轮盘：从中心往外渐淡的暗晕（浅色桌面上外圈的白字也读得清）上，中间一块 170 px 黑盘写英文微标、名字、细线和状态，外面两道环（有游戏贴图时是快捷轮盘的环贴图），八项图标带名字和编号直接浮在环外；打开时各格从中心依次弹出；指着的格放大、名字下长出黄线、编号变黄，环上一枚黄箭头指过去，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了，盘和中心留着，外圈的格转出、新的一圈转入），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
 export interface GameWheelProps {
   items: readonly (GameWheelItem | null)[];
   /** 中心空闲时：AGENTIC COMPLEX / 她的名字 / 待命 */
@@ -53,15 +53,14 @@ export interface GameWheelProps {
   onClose: () => void;
 }
 
-/** Radii from generalabilitypanel_pc at half size. */
-const R = { shade: 215, line: 99, bg: 117, frame: 96.5, arrow: 108, icon: 133, cancel: 30, cancelRing: 60, wedgeIn: 90, wedgeOut: 208, key: 178 } as const;
-/** Shade alpha by radius share: 0.7 under the disc (117/215 = .54), still about half at the names (~.75) so white names
- *  read over a light desktop, gone at the edge. */
-const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.72], [0.5, 0.7], [0.6, 0.64], [0.7, 0.54], [0.8, 0.36], [0.9, 0.14], [1, 0]];
-/** Half the pointed slot's key in radians: 0.36 of the slot's 0.39 leaves a thin gap to the next slot. */
-const KEY_HALF = 0.36;
-/** How far the wheel reaches from its centre (icons and their names), plus the edge kept clear. */
-const EXTENT = R.key + 8;
+/** Radii of the desktop ring: the shade fades out at 261, the line ring, the yellow arrow's centre, the slots' centres,
+ *  the cancel circle and its red ring. */
+const R = { shade: 261, line: 99, arrow: 122, icon: 178, cancel: 30, cancelRing: 60 } as const;
+/** Shade alpha by radius share: 0.7 under the disc and its rings, about a fifth at the names so white names still read over
+ *  a light desktop, gone at the edge. */
+const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.48, 0.7], [0.68, 0.42], [0.85, 0.22], [1, 0]];
+/** How far the wheel reaches from its centre: half a slot past the slots' circle. */
+const EXTENT = R.icon + 48;
 /** The outgoing level's slots stay this long while they turn out (GameWheel.module.css `gw-out`). */
 const SWAP_MS = 200;
 /** Room under the wheel for the key help line. */
@@ -292,24 +291,6 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
       <WheelIn>
         <svg className={styles.svg} viewBox="0 0 520 520" width="520" height="520" aria-hidden="true">
           <defs>
-            <filter id={`${uid}g`} x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="1.6" />
-              <feMerge>
-                <feMergeNode />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-            <radialGradient id={`${uid}w`} cx="0" cy="0" r={R.wedgeOut} gradientUnits="userSpaceOnUse">
-              <stop offset=".43" stopColor="#fff" stopOpacity=".55" />
-              <stop offset=".7" stopColor="#fff" stopOpacity=".16" />
-              <stop offset="1" stopColor="#fff" stopOpacity="0" />
-            </radialGradient>
-            {/* Fine grain for the key's frosted face. */}
-            <filter id={`${uid}n`}>
-              <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch" />
-              <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .45 0 0 0 -.18" />
-              <feComposite in2="SourceGraphic" operator="in" />
-            </filter>
             {/* Even under the disc, then easing out to nothing past the names: no edge to see. */}
             <radialGradient id={`${uid}s`}>
               {SHADE.map(([o, a]) => (
@@ -318,39 +299,16 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
             </radialGradient>
           </defs>
           <g transform={`translate(${HALF} ${HALF})`}>
-            {/* The shade and the dark disc sit low and right of the centre: the game lights from above left. */}
-            <circle cx="3" cy="10" r={R.shade} fill={`url(#${uid}s)`} />
-            <circle cy="9.5" r={R.bg} className={styles.disc} data-g="roundBg" />
-            {typeof sel === 'number' && (
-              <g key={sel} className={styles.selIn} data-sel-slot={sel}>
-                {/* The pointed slot's key: its sector from the disc's inner ring past its name, frosted, rimmed all round. */}
-                {(() => {
-                  const [a0, a1] = [ang(sel) - KEY_HALF, ang(sel) + KEY_HALF];
-                  const d = `M${pt(R.key, a0)}A${R.key} ${R.key} 0 0 1 ${pt(R.key, a1)}L${pt(R.wedgeIn, a1)}A${R.wedgeIn} ${R.wedgeIn} 0 0 0 ${pt(R.wedgeIn, a0)}Z`;
-                  return (
-                    <>
-                      <path d={d} className={styles.key} />
-                      <path d={d} fill={`url(#${uid}w)`} className={styles.keySheen} />
-                      <path d={d} filter={`url(#${uid}n)`} />
-                      <path d={d} className={styles.keyRim} />
-                    </>
-                  );
-                })()}
-                <path d={arc(R.line + 1, ang(sel) - 0.351, ang(sel) + 0.351)} className={styles.lit} filter={`url(#${uid}g)`} />
-                <path d={`M${pt(R.arrow + 8, ang(sel))}L${pt(R.arrow, ang(sel) - 0.065)}L${pt(R.arrow, ang(sel) + 0.065)}Z`} className={styles.arrow} />
-              </g>
-            )}
-            {/* The outer line with its gap at the top right, and a short second line beside the gap. */}
+            <circle r={R.shade} fill={`url(#${uid}s)`} />
+            {/* The ring without the game's sprites: the outer line with its gap at the top right, a short second line beside it. */}
             <path d={arc(R.line, -Math.PI / 2 + 0.52, (3 * Math.PI) / 2 + 0.12)} className={styles.line} data-g="mainCycle" />
             <path d={arc(R.line + 6, -1.05, -0.62)} className={styles.lineThin} />
-            {items.slice(0, n).map((it, i) =>
-              it ? (
-                <g key={i}>
-                  <path d={arc(R.frame - 3, ang(i) - 0.332, ang(i) + 0.332)} className={styles.frame} data-on={sel === i || undefined} />
-                  <path d={arc(R.frame - 8, ang(i) - 0.282, ang(i) + 0.282)} className={styles.frameGlow} filter={`url(#${uid}g)`} data-g="blurDeco" />
-                  <rect x="-3" y="-3" width="6" height="6" className={styles.tick} transform={`translate(${pt(R.bg - 8, ang(i) + Math.PI / 8)}) rotate(45)`} />
-                </g>
-              ) : null,
+            {typeof sel === 'number' && (
+              <path
+                key={sel}
+                d={`M${pt(R.arrow + 7, ang(sel))}L${pt(R.arrow - 7, ang(sel) - 0.07)}L${pt(R.arrow - 7, ang(sel) + 0.07)}Z`}
+                className={`${styles.arrow} ${styles.selIn}`}
+              />
             )}
             <circle r={R.cancel} className={styles.cancel} data-on={sel === 'cancel' || undefined} />
             {sel === 'cancel' && <circle r={R.cancelRing} className={styles.cancelRing} />}
@@ -358,6 +316,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
         </svg>
         <i className={styles.ringOut} aria-hidden="true" />
         <i className={styles.ringIn} aria-hidden="true" />
+        {typeof sel === 'number' && <i key={sel} className={`${styles.arrowKit} ${styles.selIn}`} style={{ '--a': `${sel * 45}deg` } as CSSProperties} aria-hidden="true" />}
         {leaving && (
           <div key={`out ${leaving.level ?? ''}`} className={styles.slots} data-turn="out" aria-hidden="true">
             {leaving.items.slice(0, SLOTS).map((it, i) => (it ? <WheelSlot key={i} item={it} index={i} sel={false} gone /> : null))}
@@ -386,8 +345,8 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
 }
 
 /** The wheel's content, with the whole quickmenuIn as it opens, started before the first paint so the wheel does not
- *  show at rest first: the content turns in from 40° and grows from .9 with a flicker, the disc, its line and the frame
- *  glow light up, and the centre lifts. */
+ *  show at rest first: the content turns in from 40° and grows from .9 with a flicker, the line ring lights up, and the
+ *  centre lifts. */
 function WheelIn({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const clip = useGameClip(gameClips.quickmenuIn, ref);
@@ -415,7 +374,7 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
       data-on={it.on || undefined}
       style={{
         left: HALF + R.icon * Math.cos(ang(i)),
-        top: HALF + R.icon * Math.sin(ang(i)) - 16,
+        top: HALF + R.icon * Math.sin(ang(i)),
         '--from': `${(-R.icon * Math.cos(ang(i))).toFixed(1)}px ${(-R.icon * Math.sin(ang(i))).toFixed(1)}px`,
         '--k': i,
       } as CSSProperties}

@@ -1,4 +1,4 @@
-/* Cells hidden past an end of the command bar's tab plate: an arrow over that end's padding, laid on the plate
+/* Cells hidden past an end of the top's tab plate: an arrow over that end's padding, laid on the plate
    (a negative margin of its width plus the bar's gap) so the plate keeps its place. */
 .more {
   position: relative;
@@ -13,8 +13,8 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  background-color: var(--ef-canvas);
-  color: var(--ef-canvas-fg);
+  background-color: var(--ef-base);
+  color: var(--ef-base-fg);
   cursor: pointer;
 }
 

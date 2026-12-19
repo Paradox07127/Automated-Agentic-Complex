@@ -19,8 +19,6 @@ const props = (over: Partial<ConvListProps> = {}): ConvListProps => ({
   selected: 'a',
   busy: false,
   now: NOW,
-  folded: false,
-  onFold: () => {},
   onSelect: () => {},
   onNew: () => {},
   manageItems: () => [],
@@ -62,20 +60,23 @@ describe('her contact line and the topic rows', () => {
     expect([...document.querySelectorAll<HTMLElement>('[data-topic]:has([data-unread])')].map((row) => row.dataset.topic)).toEqual(['b']);
   });
 
-  it('the open topic is the default one and wears one mark: the selection, no 默认 tag', () => {
-    render(<ConvList {...props({ selected: 'b' })} />);
+  it('the topic her desktop lines go to comes first with 默认 and says so; the others sit under 话题 n', () => {
+    render(<ConvList {...props({ conversations: [conv('b', '十月开销', { pinned: true }), conv('a', '周报整理', { active: true })], selected: 'b' })} />);
     const rows = [...document.querySelectorAll<HTMLElement>('[data-topic]')];
+    expect(rows.map((row) => row.dataset.topic)).toEqual(['a', 'b']);
+    expect(rows[0]!.textContent).toContain('默认');
+    expect(rows[0]!.textContent).toContain('桌面上和角色说的话都接在这里');
+    expect(rows.filter((row) => row.textContent?.includes('默认')).map((row) => row.dataset.topic)).toEqual(['a']);
     expect(rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.dataset.topic)).toEqual(['b']);
-    expect(rows.filter((row) => row.textContent?.includes('默认'))).toEqual([]);
+    expect(screen.getByText('话题').parentElement?.textContent).toBe('话题1');
   });
 
-  it('a pinned topic with a running turn says 执行中; a pinned idle one says 置顶', () => {
-    const chip = (id: string) => document.querySelector<HTMLElement>(`[data-topic="${id}"] [data-tone]`);
-    render(<ConvList {...props({ busy: true, conversations: [conv('a', '周报整理', { active: true, pinned: true }), conv('b', '十月开销', { pinned: true })] })} />);
-    expect(chip('a')?.dataset.tone).toBe('live');
-    expect(chip('a')?.textContent).toBe('执行中');
-    expect(chip('b')?.dataset.tone).toBe('pin');
-    expect(chip('b')?.textContent).toBe('置顶');
+  it('a topic row ends with its time, pinned or not, and no 置顶 or 执行中 mark', () => {
+    render(<ConvList {...props({ busy: true, conversations: [conv('a', '周报整理', { active: true, pinned: true }), conv('b', '十月开销', { pinned: true, updated_at: NOW - 3 * 86_400_000 })] })} />);
+    const b = document.querySelector<HTMLElement>('[data-topic="b"]')!;
+    const d = new Date(NOW - 3 * 86_400_000);
+    expect(b.textContent).toContain(`${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    expect(document.body.textContent).not.toMatch(/置顶|执行中/);
   });
 
   it('a topic\'s menu has no 设为默认: opening the topic is that', () => {

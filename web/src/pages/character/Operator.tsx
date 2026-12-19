@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
@@ -8,13 +9,13 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
-import { PowerState, type GameTab } from '../../ui/game';
+import { ChainKey, PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
-import { CharKeys, HeadStrip } from './HeadStrip';
+import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
 import { ImportPane } from './ImportPane';
-import { doing } from '../../features/character/labels';
+import { doing, motionImportReason } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
@@ -74,8 +75,8 @@ export interface OperatorProps {
   pane?: Pane;
   /** A link's motion (`?row=`, an action id): selected and scrolled to when the page opens. */
   motionRow?: string;
-  /** A link's motion tab (`?view=generate`): opened when the page opens and when a new link lands. */
-  motionView?: 'generate';
+  /** A link's motion tab (`?view=generate|switches`): opened when the page opens and when a new link lands; with `?row=`, 开关 selects that motion's row. */
+  motionView?: 'generate' | 'switches';
   charState: CharacterState | null;
   /** Unsaved switches a demo opens with. */
   seed?: Record<string, boolean>;
@@ -122,7 +123,7 @@ export function Operator(p: OperatorProps) {
     setLanded(p.motionRow);
     if (p.motionRow) {
       setSel(p.motionRow);
-      setMotionTab('motion');
+      if (!p.motionView) setMotionTab('motion');
     }
   }
   const [speed, setSpeed] = useState('1');
@@ -138,7 +139,7 @@ export function Operator(p: OperatorProps) {
   }>();
   const previewRequest = useRef(0);
   // 生成's pick for 桌面预览, the character's own; `herPlays` counts the desktop plays, after each the list reads again.
-  const [herPick, setHerPick] = useState<{ character: string; id: string; seconds: number } | null>(null);
+  const [herPick, setHerPick] = useState<{ character: string; id: string; seconds: number; prompt: string } | null>(null);
   const [herPlays, setHerPlays] = useState(0);
   const transport = useActionTransport(p.toast);
   const m = useMotions({
@@ -163,9 +164,8 @@ export function Operator(p: OperatorProps) {
   const held = useRef(false);
   held.current = facial.id != null;
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed(t('expressions.stop'), p.toast))), []);
-  // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
-  const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
-  const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'persona' ? 'persona' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
+  // 导入 (motions) sits under 动作.
+  const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'persona' ? 'persona' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
@@ -223,9 +223,8 @@ export function Operator(p: OperatorProps) {
   const overview = mode === 'overview';
   // Only 总览 has 只看模型 (a detail pane has nothing but the panel to hide).
   const isBare = bare && pane === 'overview';
-  // 设定 takes the narrow panel, every other detail pane the wide one.
-  const panel = overview ? undefined : pane === 'persona' ? 'narrow' : 'wide';
-  // 设定 and 声线 are the game's file pages: her name plate stands at the lower left.
+  const panel = overview ? undefined : 'wide';
+  // 设定 and 语音 are the game's file pages: her name plate stands at the lower left.
   const plate = pane === 'persona' || pane === 'voice';
   const voice = useVoiceBinding(p.current, overview || plate);
   const profile = useCharacterProfile(p.current, overview);
@@ -270,38 +269,67 @@ export function Operator(p: OperatorProps) {
   const tabs: GameTab[] =
     at === 'look'
       ? [
-          { id: 'look', label: t('operator.tab.outfits'), icon: 'look' },
-          ...(layers.length > 0 ? [{ id: 'show', label: t('operator.tab.show'), icon: 'eye' as const }] : []),
-          ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'tune' as const }] : []),
+          { id: 'look', label: t('operator.tab.outfits'), icon: 'backpack_icon' },
+          ...(layers.length > 0 ? [{ id: 'show', label: t('operator.tab.show'), icon: 'icon_hide' as const }] : []),
+          ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'ui_main_menu_option_btn' as const }] : []),
         ]
       : [
-          { id: 'motion', label: t('operator.tab.library'), icon: 'play' },
-          { id: 'switches', label: t('operator.tab.switches'), icon: 'tune' },
-          { id: 'expression', label: t('common:nav.expressions'), icon: 'user' },
-          { id: 'generate', label: t('common:nav.generate'), icon: 'bolt', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
-          // 动作编排 opens over the whole page (Page.tsx); it needs the avatar host.
-          { id: 'chain', label: t('operator.tab.chain'), icon: 'hub', dormant: canAvatar ? undefined : t('operator.noAvatar.dev') },
+          { id: 'motion', label: t('operator.tab.library'), icon: 'icon_profile_barbell' },
+          { id: 'switches', label: t('operator.tab.switches'), icon: 'ui_main_menu_option_btn' },
+          { id: 'expression', label: t('common:nav.expressions'), icon: 'icon_sns_chat_emoticon' },
+          { id: 'generate', label: t('common:nav.generate'), icon: 'icon_explore', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
-  // 导入 is a key beside its list now, not a tab; the rail keeps lighting the item it was opened from.
-  const openImport = (of: 'look' | 'motion') => {
-    setImportOf(of);
-    go({ pane: 'import' });
-  };
+  // 导入 is a key beside its list now, not a tab.
+  const openImport = () => go({ pane: 'import' });
   const onTab = (id: string) => {
     if (at === 'look') {
       setLookTab(id as LookTab);
       if (pane !== 'look') go({ pane: 'look' });
-    } else if (id === 'chain') {
-      // 动作编排 takes the whole page: unsaved switches would go with this one.
-      const open = () => go({ pane: 'chain' });
-      if (changes.length === 0 || !p.ask) open();
-      else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: changes.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
     } else {
       setMotionTab(id as MotionTab);
       if (pane !== 'motion') go({ pane: 'motion' });
     }
   };
+
+  // 动作编排 opens over the whole page (Page.tsx) and needs the avatar host: unsaved switches would go with this one.
+  const openChain = () => {
+    const open = () => go({ pane: 'chain' });
+    if (changes.length === 0 || !p.ask) open();
+    else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: changes.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
+  };
+  const chain = pane === 'motion';
+  // The tab bar leaves the 动作编排 key's width at its right end (Operator.module.css).
+  const chainRef = useRef<HTMLDivElement>(null);
+  const [chainW, setChainW] = useState(0);
+  // 「删除所选」 in 多选: after the page's confirm, one remove after another (each restarts her), then the lists read again.
+  const qc = useQueryClient();
+  const [removing, setRemoving] = useState(false);
+  const removeMotions = (ids: string[]) => {
+    const character = p.current;
+    const run = async () => {
+      setRemoving(true);
+      for (const id of ids) {
+        const r = await getBridge()
+          .character.removeMotion(character, id)
+          .catch((e: unknown) => ({ ok: false as const, reason: (e as { code?: string } | null)?.code ?? '', detail: undefined }));
+        if (!r.ok) {
+          const title = p.library?.byId[id]?.title ?? id;
+          p.toast(t('motionTable.removeAsk.failed', { title, reason: motionImportReason(r.reason, r.detail) }), { severity: 'danger' });
+          break;
+        }
+      }
+      setRemoving(false);
+      p.library?.refetch();
+      p.onRetryMotions();
+      void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
+      void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
+    };
+    const start = () => void run();
+    if (!p.ask) return start();
+    p.ask({ title: t('motionTable.removeAsk.title', { count: ids.length }), note: t('importPane.removeNote'), danger: true, confirmLabel: t('motionTable.removeAsk.confirm'), onConfirm: start });
+  };
+  const library = p.library && removing ? { ...p.library, busy: true } : p.library;
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
   const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
@@ -332,8 +360,9 @@ export function Operator(p: OperatorProps) {
       }}
       offline={p.offline}
       lock={switching}
-      {...(p.library ? { library: p.library } : {})}
-      onImport={() => openImport('motion')}
+      {...(library ? { library } : {})}
+      onImport={openImport}
+      onRemove={removeMotions}
     />
   );
   const switchRows = p.motionsError ? (
@@ -341,7 +370,7 @@ export function Operator(p: OperatorProps) {
   ) : p.actions == null ? (
     <Skel rows={8} />
   ) : (
-    <MotionSwitches groups={groups} value={m.value} changed={m.changed} onToggle={dev ? m.toggle : m.apply} offline={p.offline} lock={switching} />
+    <MotionSwitches groups={groups} value={m.value} changed={m.changed} onToggle={dev ? m.toggle : m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
   );
 
   // What the section draws besides the stage and the rail; the sequencer keeps the leaving one until its out clip and the wait end.
@@ -388,9 +417,9 @@ export function Operator(p: OperatorProps) {
                 />,
               )}
             </section>
-          ) : pane === 'motion' ? null : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
+          ) : pane === 'motion' ? null : pane === 'look' ? (
             <LookPane
-              tab={pane === 'import' ? 'import' : lt}
+              tab={lt}
               character={p.current}
               appearances={appearances}
               lookId={lookId}
@@ -412,7 +441,6 @@ export function Operator(p: OperatorProps) {
               }}
               importing={importState}
               toast={p.toast}
-              onImport={() => openImport('look')}
               onMods={() => setLookTab('mod')}
             />
           ) : (
@@ -426,6 +454,8 @@ export function Operator(p: OperatorProps) {
       commit: deck && (onGenerate ? (
         <Commit
           {...saves}
+          simple
+          now={her?.prompt ?? null}
           speed="1"
           onSpeed={setSpeed}
           oneSpeed
@@ -442,6 +472,7 @@ export function Operator(p: OperatorProps) {
       ) : (
         <Commit
           {...saves}
+          now={pane === 'motion' && motionTab === 'motion' ? (motion?.label ?? null) : null}
           speed={oneSpeed ? '1' : speed}
           onSpeed={setSpeed}
           oneSpeed={oneSpeed}
@@ -461,6 +492,16 @@ export function Operator(p: OperatorProps) {
     },
     opRef,
   );
+  useLayoutEffect(() => {
+    const el = chainRef.current;
+    if (!el) return;
+    const fit = () => setChainW(el.offsetWidth);
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+    // The key mounts only once the parts show (view.parts), which can come after the pane switch.
+  }, [chain, view.parts]);
   const s = view.scene;
   useSceneReport(opRef, s.deck, p.onScene);
   const packageRun = importState.running && importState.kind === 'package' ? importState : null;
@@ -476,7 +517,19 @@ export function Operator(p: OperatorProps) {
   };
 
   return (
-    <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-drawer={drawer.open ? undefined : 'closed'} data-theme="light">
+    <div
+      ref={opRef}
+      className={styles.op}
+      data-view="operator"
+      data-mode={s.mode}
+      data-panel={s.panel}
+      data-bare={isBare || undefined}
+      data-deck={s.deck || undefined}
+      data-chain={(view.parts && chain) || undefined}
+      data-drawer={drawer.open ? undefined : 'closed'}
+      data-theme="light"
+      style={{ '--chain-w': `${chainW}px` } as CSSProperties}
+    >
       <PageHeaderSlot
         tabs={<HeadStrip {...who} listRef={listRef} onImport={p.onImportPackage && (() => p.onImportPackage?.())} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
       />
@@ -498,6 +551,12 @@ export function Operator(p: OperatorProps) {
           voice={voice}
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
           onPersona={() => go({ pane: 'persona' })}
+          pack={{
+            onExport: ch && p.onExportPackage ? () => p.onExportPackage?.(ch) : undefined,
+            onRemove: ch && p.onRemovePackage ? () => p.onRemovePackage?.([ch]) : undefined,
+            onManage: () => go({ pane: 'manage' }),
+            busy: packBusy(who, t),
+          }}
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}
@@ -519,6 +578,11 @@ export function Operator(p: OperatorProps) {
       </div>
       {view.parts && plate && ch && <NamePlate name={ch.name} voice={voice?.voiceId ?? t('voice.defaultProfile')} />}
       {view.parts && s.right}
+      {view.parts && chain && (
+        <div ref={chainRef} className={styles.chain}>
+          <ChainKey label={t('operator.tab.chain')} onClick={openChain} disabledReason={canAvatar ? undefined : t('operator.noAvatar.dev')} />
+        </div>
+      )}
       <Rail
         value={at}
         sub={pane === 'import' || manage}

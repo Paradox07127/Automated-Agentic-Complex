@@ -72,29 +72,25 @@
   color: var(--ef-g-watch-ink);
 }
 
-/* With the game's sprites: btn_common_return_shadeless (a white disc, the arrow cut out) tinted the face colour. */
-:global(html[data-kit]) .key[data-kind='back']::before {
-  content: '';
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-  background: currentColor;
-  -webkit-mask: url('/game-ui/kit/btn_common_return_shadeless.png') center / 100% 100% no-repeat;
-  mask: url('/game-ui/kit/btn_common_return_shadeless.png') center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .key[data-kind='back'] > * {
-  display: none;
-}
-
-/* With the game's sprites: the ✕ key is close_btn_bg itself (white disc, dark ✕, its own soft shadow). */
-:global(html[data-kit]) .key[data-kind='close'] {
+/* With the game's sprites (board .g-round): the back key is btn_common_return_shadeless over a 36 px dark disc, the ✕
+   key close_btn_bg itself; both square boxes with no ring of their own. */
+:global(html[data-kit]) .key {
   border: 0;
-  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+  border-radius: 0;
   box-shadow: none;
 }
 
-:global(html[data-kit]) .key[data-kind='close']::before,
-:global(html[data-kit]) .key[data-kind='close'] > * {
+:global(html[data-kit]) .key::before,
+:global(html[data-kit]) .key > * {
   display: none;
+}
+
+:global(html[data-kit]) .key[data-kind='back'] {
+  background:
+    url('/game-ui/kit/btn_common_return_shadeless.png') center / 100% 100% no-repeat,
+    radial-gradient(circle, var(--ef-kit-round-disc) 62%, transparent 64%) center / 90% 90% no-repeat;
+}
+
+:global(html[data-kit]) .key[data-kind='close'] {
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
 }

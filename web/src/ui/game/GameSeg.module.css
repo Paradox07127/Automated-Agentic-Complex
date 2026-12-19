@@ -1,10 +1,14 @@
-/* Game segmented switch (common toggle): a dark capsule track, the chosen option under a sliding white capsule. */
+/* The game's white segmented switch (board .g-seg), also drawn by Switch: a see-through grey rounded track with a dark
+   hairline, every option an equal column, the chosen one under a white block casting straight down. */
 .seg {
-  --gs-track: rgb(0 0 0 / 40%);
-  --gs-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 8%) 4px 5px);
+  --gs-track: var(--ef-kit-seg-track);
+  --gs-knob: var(--ef-kit-seg-knob);
+  --gs-knob-ink: var(--ef-kit-seg-knob-ink);
+  --gs-ink: var(--ef-kit-seg-ink);
+  --gs-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--ef-g-btn-hover) 8%, transparent) 4px 5px);
   /* SelectedLight (commontoggle_btn): a white plate at .298 × the clip's alpha, .25 hovered, .1 at rgb .651 pressed. */
-  --gs-light: #fff;
-  --gs-light-press: rgb(166 166 166);
+  --gs-light: var(--ef-g-btn-hover);
+  --gs-light-press: var(--ef-g-btn-light-press);
   --gs-lit: 0.0745;
   --gs-lit-press: 0.0298;
 
@@ -12,37 +16,40 @@
   flex: none;
   justify-items: start;
   gap: var(--ef-sp-4);
-  color: #fff;
 }
 
-/* On a light page the game's 40% black track turns mid grey and its white labels drop to about 1.7:1. */
-:global([data-theme='light']) .seg:not(:global([data-theme='dark']) .seg) {
-  --gs-track: rgb(0 0 0 / 80%);
+/* On paper and light plates: a dark see-through track, the chosen block dark with white words. */
+.seg[data-tone='paper'] {
+  --gs-track: var(--ef-kit-seg-paper-track);
+  --gs-knob: var(--ef-kit-seg-paper-knob);
+  --gs-knob-ink: var(--ef-kit-seg-paper-knob-ink);
+  --gs-ink: var(--ef-kit-seg-paper-ink);
 }
 
-:global([data-theme='light']) .seg[data-variant='plain']:not(:global([data-theme='dark']) .seg) .cap {
-  color: var(--ef-text-2);
+/* On a page's top bar (the memory page's 自动记录): the track 28 % black, the white block as usual. */
+.seg[data-tone='bar'] {
+  --gs-track: var(--ef-k-b28);
 }
 
 .cap {
   display: flex;
   align-items: baseline;
   gap: var(--ef-sp-6);
-  font: 500 12px / 1 var(--ef-font-sans);
-  color: rgb(255 255 255 / 60%);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  color: var(--ef-text-2);
   white-space: nowrap;
 }
 
 .track {
   position: relative;
-  display: inline-grid;
+  display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  height: 26px;
-  padding: 0 5px;
+  height: 25px;
+  border-radius: var(--ef-r-seg);
   background: var(--gs-track);
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+  box-shadow: inset 0 0 0 1px var(--ef-kit-seg-edge);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }
 
 @keyframes gs-hover {
@@ -55,7 +62,7 @@
   }
 }
 
-/* Over the knob, under the labels. Highlighted replays from its first frame when the press ends; Pressed is a 100 ms fade. */
+/* Over the block, under the labels. Highlighted replays from its first frame when the press ends; Pressed is a 100 ms fade. */
 .track::after {
   content: '';
   position: absolute;
@@ -79,18 +86,16 @@
   opacity: var(--gs-lit-press);
 }
 
+/* The white block fills the chosen column and slides 200 ms to another. */
 .knob {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: calc(5px + var(--i) * (100% - 10px) / var(--n));
-  width: calc((100% - 10px) / var(--n));
-  /* The watch key's face: white on top, darkening downwards, a light rim over a dark seam at the foot. */
-  background: linear-gradient(180deg, var(--ef-g-btn-hover), var(--ef-g-btn-face) 55%, color-mix(in srgb, var(--ef-g-btn-face) 88%, var(--ef-g-icon)));
-  box-shadow:
-    inset 0 2px 0 var(--ef-g-btn-hover),
-    inset 0 -2px 0 color-mix(in srgb, var(--ef-popup-text) 32%, transparent);
-  border-radius: 999px;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--i) * 100% / var(--n));
+  width: calc(100% / var(--n));
+  border-radius: var(--ef-r-seg-knob);
+  background: var(--gs-knob);
+  box-shadow: var(--ef-shadow-kit-knob);
   transition: left 200ms var(--ef-ease-g-enter);
 }
 
@@ -101,41 +106,29 @@
   align-items: center;
   justify-content: center;
   gap: var(--ef-sp-4);
-  min-width: 44px;
-  padding: 0 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--ef-sp-10);
   border: 0;
+  border-radius: var(--ef-r-seg-knob);
   background: none;
-  color: rgb(255 255 255 / 62%);
-  font: 600 12px / 1 var(--ef-font-ui);
+  color: var(--gs-ink);
+  font: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.opt + .opt::before {
-  content: '';
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: 1px;
-  background: rgb(255 255 255 / 18%);
-}
-
-.opt[aria-checked='true']::before,
-.opt[aria-checked='true'] + .opt::before {
-  display: none;
+  transition: color 200ms linear;
 }
 
 .opt[aria-checked='true'] {
-  color: #1a1a1a;
+  color: var(--gs-knob-ink);
 }
 
 /* The default option: a small dot under its label. */
 .opt[data-default]::after {
   content: '';
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: calc(50% - 1.5px);
   width: 3px;
   height: 3px;
@@ -147,21 +140,17 @@
   flex: none;
 }
 
-.opt:hover:not(:disabled, [aria-checked='true']) {
-  color: #fff;
-}
-
 .opt:disabled {
   cursor: default;
 }
 
 .opt:disabled:not([aria-checked='true']) {
-  color: rgb(255 255 255 / 30%);
+  opacity: 0.5;
 }
 
 .opt:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -3px;
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: calc(-1 * var(--ef-lw-focus));
 }
 
 .seg[aria-disabled='true'] .track {
@@ -169,33 +158,28 @@
   opacity: 0.5;
 }
 
-.seg[aria-disabled='true'] .knob {
-  background: #5a5a5a;
-  box-shadow: none;
+/* sm: the control lines inside panels (24 high, 12.5 px words); xs: table heads and narrow rows (22 high, 12 px). */
+.seg[data-size='sm']:not([data-tone]) {
+  --gs-track: var(--ef-kit-seg-track-sm);
 }
 
-.seg[aria-disabled='true'] .opt[aria-checked='true'] {
-  color: rgb(255 255 255 / 70%);
+.seg[data-size='sm'] .track {
+  height: 24px;
+  font-size: var(--ef-fs-key-xs);
 }
 
-/* Compact (925 and alike): a lower, narrower track. */
-.seg[data-size='compact'] .track {
-  height: 22px;
-  padding: 0 var(--ef-sp-4);
-}
-
-.seg[data-size='compact'] .opt {
-  min-width: 32px;
+.seg[data-size='sm'] .opt {
   padding: 0 var(--ef-sp-6);
 }
 
-.seg[data-size='compact'] .knob {
-  left: calc(4px + var(--i) * (100% - 8px) / var(--n));
-  width: calc((100% - 8px) / var(--n));
+.seg[data-size='xs'] .track {
+  height: 22px;
+  font-size: var(--ef-fs-caption);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .knob {
+  .knob,
+  .opt {
     transition: none;
   }
 
@@ -208,130 +192,4 @@
 :global(.still) .track::after {
   transition: none;
   animation: none;
-}
-
-/* The setting skin, the one drawing of the white segmented switch (GameSeg setting and row, Switch): a grey pill track
-   with a dark hairline, a white pill knob casting straight down. */
-.skinTrack {
-  border-radius: 999px;
-  background: var(--ef-seg-track);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
-}
-
-.skinKnob {
-  border-radius: 999px;
-  background: var(--ef-seg-knob);
-  box-shadow: var(--ef-shadow-knob);
-}
-
-/* Settings row (ToggleSetting): a 34 high track up to --cw wide, the chosen option under the knob sliding 200 ms; the
-   other options' text at .78. No caption dots, no yellow foot. */
-.seg[data-variant='setting'] {
-  display: grid;
-  justify-items: stretch;
-  width: 100%;
-  max-width: var(--cw, 330px);
-  color: var(--ef-seg-track-text);
-}
-
-.seg[data-variant='setting'] .track {
-  height: 34px;
-  padding: 3px;
-  clip-path: none;
-}
-
-.seg[data-variant='setting'] .track::after {
-  border-radius: 999px;
-}
-
-.seg[data-variant='setting'] .knob {
-  top: 3px;
-  bottom: 3px;
-  left: calc(3px + var(--i) * (100% - 6px) / var(--n));
-  width: calc((100% - 6px) / var(--n));
-  clip-path: none;
-}
-
-.seg[data-variant='setting'] .opt::before,
-.seg[data-variant='setting'] .opt[data-default]::after {
-  display: none;
-}
-
-.seg[data-variant='setting'] .opt {
-  min-width: 0;
-  padding: 0 var(--ef-sp-6);
-  overflow: hidden;
-  color: var(--ef-seg-track-text);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
-  text-overflow: ellipsis;
-}
-
-.seg[data-variant='setting'] .opt[aria-checked='true'] {
-  color: var(--ef-seg-knob-text);
-}
-
-.seg[data-variant='setting'] .opt:hover:not(:disabled, [aria-checked='true']) {
-  color: var(--ef-seg-track-text);
-}
-
-.seg[data-variant='setting'] .opt:disabled:not([aria-checked='true']) {
-  color: var(--ef-seg-track-text);
-  opacity: 0.5;
-}
-
-.seg[data-variant='setting'] .opt:focus-visible {
-  border-radius: 999px;
-  outline-offset: 2px;
-}
-
-.seg[data-variant='setting'][aria-disabled='true'] .track {
-  background: var(--ef-seg-track);
-  opacity: 0.45;
-}
-
-.seg[data-variant='setting'][aria-disabled='true'] .knob {
-  background: var(--ef-seg-knob);
-}
-
-.seg[data-variant='setting'][data-size='compact'] {
-  width: 200px;
-}
-
-.seg[data-variant='setting'][data-size='compact'] .track {
-  height: 34px;
-  padding: 3px;
-}
-
-.seg[data-variant='setting'][data-size='compact'] .opt {
-  min-width: 0;
-}
-
-.seg[data-variant='setting'][data-size='compact'] .knob {
-  left: calc(3px + var(--i) * (100% - 6px) / var(--n));
-  width: calc((100% - 6px) / var(--n));
-}
-
-/* Row: the setting skin inline in a row, 25 high and at least 120 wide, every option as wide as the widest; the knob
-   fills its option. */
-.seg[data-size='row'] {
-  display: inline-grid;
-  justify-items: start;
-  width: auto;
-}
-
-.seg[data-size='row'] .track {
-  min-width: 120px;
-  height: 25px;
-  padding: 0;
-}
-
-.seg[data-size='row'] .knob {
-  top: 0;
-  bottom: 0;
-  left: calc(var(--i) * 100% / var(--n));
-  width: calc(100% / var(--n));
-}
-
-.seg[data-size='row'] .opt {
-  padding: 0 10px;
 }

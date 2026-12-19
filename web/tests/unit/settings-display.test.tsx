@@ -33,8 +33,8 @@ async function mount(search: string, page = SettingsPage) {
 describe('设置 › 通用', () => {
   it('holds the recording and switch-title switches', async () => {
     await mount('&group=general');
-    expect(await screen.findByRole('switch', { name: '屏幕录制或共享时隐藏' })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: '切换角色时显示标题动画' })).toBeTruthy();
+    expect(await screen.findByRole('switch', { name: '录屏或共享屏幕时把角色藏起来' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '换角色时显示名字动画' })).toBeTruthy();
   });
 });
 
@@ -47,7 +47,8 @@ describe('settings ⓘ', () => {
     expect(bands.length).toBeGreaterThan(0);
     for (const b of bands) {
       const tip = b.querySelector('[role="tooltip"]')?.textContent ?? '';
-      const line = b.querySelector('h4')?.nextElementSibling;
+      // The line under the head row (name, ⓘ, switch).
+      const line = b.querySelector('h4')?.parentElement?.nextElementSibling;
       expect(line?.querySelector('b'), b.getAttribute('data-row') ?? '').toBeNull();
       expect(line?.textContent, b.getAttribute('data-row') ?? '').toMatch(/^[^│]+。$/);
       expect(tip.length, b.getAttribute('data-row') ?? '').toBeGreaterThan((line?.textContent ?? '').length);

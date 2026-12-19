@@ -9,6 +9,8 @@ const list = (n: number) => (
 );
 
 export const FoldDemos: Array<{ name: string; props: FoldProps }> = [
+  // The voice panel's 高级参数 fold (.cr-fold), collapsed as in the mock.
+  { name: 'char-voice', props: { label: '高级参数', summary: '随机性、候选数、采样步数、引导强度，都是服务默认', rows: 4, children: list(4) } },
   { name: 'closed', props: { label: '做完了', count: 6, summary: '最近：生成 Metal 渲染基准报告 11:02', rows: 6, children: list(6) } },
   { name: 'auto-open', props: { label: '出错的', count: 4, autoOpen: true, rows: 4, children: list(4) } },
   { name: 'flat', props: { label: '提醒', count: 2, rows: 2, children: list(2) } },

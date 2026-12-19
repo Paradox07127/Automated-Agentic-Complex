@@ -1,30 +1,31 @@
-/* 待确认 as the game mailbox: the rows on the left, the selected row's detail on the right; the keys are in the foot bar. */
-.inbox {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.15fr);
-  gap: var(--ef-sp-16);
-  min-width: 0;
-  min-height: 0;
-  padding: var(--ef-sp-16) var(--ef-page-pad) var(--ef-sp-12) 10px;
-}
-
+/* 待确认 as the game mailbox: the rows in the middle column, the selected row's mail at the right, the keys at the page's foot. */
 .list {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.rows {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-4);
   align-content: start;
-  padding: 0 var(--ef-sp-4) var(--ef-sp-12) 0;
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--ef-sp-16) + var(--view-tabs, 0%)) var(--ef-sp-12) 0 calc(var(--ef-sp-12) + var(--ef-sp-1));
   overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ef-text-3) transparent;
+  scrollbar-width: none;
+}
+
+/* The second .vline, at the column's right edge. */
+.list::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--ef-sp-16) + var(--view-tabs, 0%));
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--ef-k-b30) 8%, var(--ef-k-b30) 92%, transparent);
+  pointer-events: none;
+}
+
+:global([data-theme='dark']) .list::after {
+  background: linear-gradient(180deg, transparent, var(--ef-k-w35) 8%, var(--ef-k-w35) 92%, transparent);
 }
 
 .ask {
@@ -55,6 +56,33 @@
   display: grid;
   min-width: 0;
   min-height: 0;
+  padding: calc(var(--ef-sp-16) + var(--view-tabs, 0%)) calc(var(--ef-sp-26) + var(--ef-sp-5)) 0 var(--ef-sp-12);
+}
+
+/* The page's foot (.a-foot): 全部确认 and the count at the left, 不用记 and 确认并记住 at the right, 20 px off the bottom. */
+.foot {
+  position: absolute;
+  right: calc(var(--ef-sp-26) + var(--ef-sp-5));
+  bottom: var(--ef-sp-20);
+  left: calc(var(--ef-sp-26) + var(--ef-sp-5));
+  z-index: 5;
+  display: flex;
+  gap: var(--ef-sp-12);
+  align-items: center;
+}
+
+.sp {
+  flex: 1;
+}
+
+.count {
+  color: var(--ef-k-b50);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+:global([data-theme='dark']) .count {
+  color: var(--ef-text-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -69,14 +97,7 @@
 }
 
 @media (max-width: 1199px) {
-  .inbox {
-    grid-template-columns: minmax(220px, 1fr) minmax(0, 1fr);
-    gap: var(--ef-sp-12);
-  }
-}
-
-@media (max-height: 620px) {
-  .inbox {
-    padding-top: 10px;
+  .det {
+    padding-right: var(--ef-page-pad);
   }
 }

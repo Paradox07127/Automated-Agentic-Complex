@@ -7,7 +7,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { FootBar, PageMark, RoundKey, StatusLamp, YellowKey } from '../../ui/game';
+import { FootBar, PageMark, RoundKey, StatusLamp } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
@@ -17,7 +17,6 @@ import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
 import { StepVoice } from './StepVoice';
-import { stepMarks } from './marks';
 import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useGuideVoice } from './useGuideVoice';
 import { useOnboarding, type Onboarding } from './useOnboarding';
@@ -69,7 +68,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const voiceOn = g.talks && plugins.voice;
   const v = useGuideVoice(g, voiceOn, o.current?.voice === true);
   const chatReady = !g.talks || g.configured || g.test.state === 'ok';
-  const marks = s ? stepMarks(s, { chat: !chatReady, voice: voiceOn && missing.length > 0 }) : null;
   const canNext = step === 1 ? roster > 0 : step === 2 ? chatReady : step === 3;
   const live = !!s && !s.done;
 
@@ -150,36 +148,46 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   if (live && step < 4)
     right = (
       <Primary>
-        <YellowKey label={t('common:actions.next')} micro="Next" icon="chev" busy={o.busy === 'advance'} onClick={() => advance(!canNext)} />
+        <Btn variant="primary" size="lg" loading={o.busy === 'advance'} onClick={() => advance(!canNext)}>
+          {t('common:actions.next')}
+        </Btn>
       </Primary>
     );
   // 完成 is the one way out: it closes the guide onto the main window.
   if (live && step === 4)
     right = (
       <Primary>
-        <YellowKey label={t('common:actions.finish')} micro="Done" icon="check" busy={o.busy === 'complete'} onClick={() => complete('home')} />
+        <Btn variant="primary" size="lg" loading={o.busy === 'complete'} onClick={() => complete('home')}>
+          {t('common:actions.finish')}
+        </Btn>
       </Primary>
     );
   const error = o.opError ?? s?.completionError ?? null;
   const lamp = backendIndicator(g.backendStatus);
 
   return (
-    <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
+    <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
       <div className={page.page}>
         <div className={styles.win}>
-          <header className={styles.cmd} data-theme="dark">
-            <span className={styles.brand}>
-              {live && step > 1 && <RoundKey kind="back" size={32} label={t('page.back')} onClick={back} />}
-              <b>{t('common:nav.firstTimeSetup')}</b>
+          <header className={styles.top}>
+            <span className={styles.lead}>
+              {/* On 角色 the key leaves the guide for 主页, asking first as 跳过引导 does. */}
+              {live && <RoundKey kind="back" label={step > 1 ? t('page.back') : t('page.home')} onClick={step > 1 ? back : askSkip} />}
+              <b className={styles.title}>
+                <span className={styles.mark} aria-hidden="true">
+                  //
+                </span>
+                {t('common:nav.firstTimeSetup')}
+              </b>
             </span>
-            <nav className={styles.plate} aria-label={t('page.steps')}>
-              {marks && (
+            <nav className={styles.tabs} aria-label={t('page.steps')}>
+              {s && (
                 <Tabs
                   variant="steps"
                   label={t('page.steps')}
                   value={String(step)}
                   onChange={onTab}
-                  tabs={STEP_IDS.map((n) => ({ id: String(n), label: stepLabel(n), icon: STEPS[n].icon, step: marks[n], ariaLabel: `${pad2(n)} ${stepLabel(n)}` }))}
+                  tabs={STEP_IDS.map((n) => ({ id: String(n), label: stepLabel(n), icon: STEPS[n].icon, ariaLabel: `${pad2(n)} ${stepLabel(n)}` }))}
                 />
               )}
             </nav>
@@ -192,7 +200,6 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               )}
             </span>
           </header>
-          <i className={styles.rule} aria-hidden="true" />
           <div className={styles.stage}>
             <PageMark />
             <div key={at} ref={media} className={styles.view}>
@@ -206,7 +213,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               hint={
                 <span className={styles.left}>
                   {step !== 4 && (
-                    <Btn variant="text" disabled={!live} onClick={askSkip}>
+                    <Btn variant="text" size="sm" disabled={!live} onClick={askSkip}>
                       {t('page.skipGuide')}
                     </Btn>
                   )}

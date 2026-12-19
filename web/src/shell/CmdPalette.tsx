@@ -15,6 +15,7 @@ import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
+import { isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
@@ -139,11 +140,32 @@ export async function stopTask(task: Task) {
   }
 }
 
+/** 问角色：the query as the user's line in her current topic, then 对话 to read her answer. */
+async function ask(text: string) {
+  try {
+    await post('/say', { text });
+    navigate({ page: 'chat' });
+  } catch (e) {
+    toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger' });
+  }
+}
+
+/** 派一个任务：the query as a background job, as 任务 › 新建 sends one; the notice opens it. */
+async function dispatch(text: string) {
+  try {
+    const { job_id } = await post<{ job_id: string }>('/agent/jobs', { title: text, text });
+    toast(i18next.t('shell:palette.dispatch.done', { title: text }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
+  } catch (e) {
+    toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger' });
+  }
+}
+
 /** The name of an index path that did not answer. */
 function missingLabel(path: string): string {
   if (path === '/agent/tasks') return i18next.t('shell:palette.missingSource.agentTasks');
   if (path === '/tasks') return i18next.t('shell:palette.missingSource.operatorTasks');
   if (path === '/memory') return i18next.t('common:nav.memory');
+  if (path === '/conversations') return i18next.t('common:nav.chat');
   if (path === '/sessions') return i18next.t('plugins:coding_sessions');
   return i18next.t('shell:palette.missingSource.other');
 }
@@ -188,6 +210,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
   const searching = query.trim() !== '';
+  const counted = new Set<string>([t('palette.groups.pages'), t('palette.groups.actions')]);
 
   const run = (item: PaletteItem) => {
     const r = item.run;
@@ -202,6 +225,8 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'onboarding') void onboarding();
+    else if (r.kind === 'ask') void ask(r.text);
+    else if (r.kind === 'dispatch') void dispatch(r.text);
     else void recheck(qc);
   };
 
@@ -215,7 +240,8 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
       document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const hit = hits[sel];
+      // ⌘↩ asks her whatever row is picked.
+      const hit = e.metaKey || e.ctrlKey ? hits.find((h) => h.key === 'ask') : hits[sel];
       if (hit) run(hit);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -260,36 +286,28 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         />
       </label>
       <div className={styles.list} role="listbox" id="ef-cmd-list">
-        {hits.length === 0 && (searching && data.isPending ? <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p> : <Empty inline title={t('palette.empty')} />)}
+        {searching && data.isPending && <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p>}
+        {hits.length === 0 && <Empty inline title={t('palette.empty')} />}
         {hits.map((h, i) => (
           <Fragment key={h.key}>
             {h.group !== hits[i - 1]?.group && (
               <div className={styles.group} data-group={h.group}>
                 {h.group}
-                <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>
+                {/* The search hits' heading counts them itself; 直接做 has its two rows. */}
+                {counted.has(h.group) && <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>}
               </div>
             )}
-            {/* The selected row is the wiki's dark plate, so its content reads dark-theme tokens. */}
-            <button
-              type="button"
-              role="option"
+            <PalRow
               id={optionId(i)}
-              aria-selected={i === sel}
-              aria-disabled={h.run.kind === 'off' || undefined}
-              data-theme={i === sel ? 'dark' : undefined}
-              className={styles.option}
-              onMouseEnter={() => setSelKey(h.key)}
-              onClick={() => run(h)}
-            >
-              {(h.key.startsWith('page-') || h.key.startsWith('place-')) && (
-                <span className={styles.icon} aria-hidden="true">
-                  {h.icon && <Icon name={h.icon} size={16} />}
-                </span>
-              )}
-              <span className={styles.label}>{h.label}</span>
-              {h.hint && <span className={styles.hint}>{h.hint}</span>}
-              <span className={styles.keys}>{h.shortcut && <Kbd>{keyText(h.shortcut)}</Kbd>}</span>
-            </button>
+              selected={i === sel}
+              disabled={h.run.kind === 'off'}
+              icon={h.icon && (isKitGlyph(h.icon) ? <KitGlyph name={h.icon} size={18} /> : <Icon name={h.icon} size={16} />)}
+              label={h.label}
+              hint={h.hint}
+              keys={h.shortcut ? <Kbd>{keyText(h.shortcut)}</Kbd> : i === sel && <Kbd>↩</Kbd>}
+              onHover={() => setSelKey(h.key)}
+              onPress={() => run(h)}
+            />
           </Fragment>
         ))}
         {searching && data.data && data.data.missing.length > 0 && (
@@ -302,7 +320,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           items={[
             { keys: ['↑', '↓'], label: t('palette.select') },
             { keys: ['↩'], label: t('common:actions.open') },
-            { keys: ['Esc'], label: t('common:actions.close') },
+            { keys: ['ESC'], label: t('common:actions.close') },
           ]}
         />
       </div>

@@ -6,7 +6,7 @@
   /* Own stacking context: a later Select's caption (z dropdown + 1) must not paint over this one's open list. */
   z-index: 0;
   flex: none;
-  width: 240px;
+  width: 150px;
   max-width: 100%;
 }
 
@@ -14,7 +14,7 @@
   z-index: var(--ef-z-dropdown);
 }
 
-/* Caption: visible pill 27 tall inside the 32 row, a small shadow straight below. */
+/* Caption: a light pill 27 tall inside the 32 row, a small shadow straight below. */
 .head {
   position: relative;
   z-index: calc(var(--ef-z-dropdown) + 1);
@@ -26,13 +26,13 @@
   margin: 2.5px 0;
   padding: 0 var(--ef-sp-12) 0 17px;
   border: 0;
-  border-radius: 14px;
-  background-color: var(--ef-dropdown-field);
-  color: var(--ef-dropdown-text);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  border-radius: var(--ef-r-key-sm);
+  background-color: var(--ef-kit-drop);
+  color: var(--ef-kit-drop-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--ef-shadow-knob);
+  box-shadow: var(--ef-shadow-kit-drop);
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
@@ -55,40 +55,6 @@
   cursor: not-allowed;
 }
 
-/* With the game's sprites the caption is btn_dropdown_bg (the pill with its own shadow, sprite 54 px tall over the 27 px pill);
-   hover and press tint a pill-shaped layer over it. */
-:global(html[data-kit]) .head {
-  background: none;
-  box-shadow: none;
-}
-
-:global(html[data-kit]) .head::before,
-:global(html[data-kit]) .head::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-}
-
-:global(html[data-kit]) .head::before {
-  inset: -4.5px -4px -2.5px -3px;
-  border: 0 solid transparent;
-  border-image: url('/game-ui/kit/btn_dropdown_bg.png') 2 35 2 34 fill / 1px 17.5px 1px 17px;
-}
-
-:global(html[data-kit]) .head::after {
-  inset: 0;
-  border-radius: inherit;
-}
-
-:global(html[data-kit]) .head:hover:not(:disabled)::after {
-  background: var(--ef-field-hover);
-}
-
-:global(html[data-kit]) .head:active:not(:disabled)::after {
-  background: var(--press);
-}
-
 .prefix {
   flex: none;
   color: color-mix(in srgb, var(--ef-dropdown-text) 72%, var(--ef-dropdown-field));
@@ -102,12 +68,13 @@
   white-space: nowrap;
 }
 
-/* Arrow 13x6, #444444@0.643. */
+/* Arrow 10x6 in the caption's ink. */
 .tri {
   flex: none;
-  width: 13px;
+  width: 10px;
   height: 6px;
-  background: color-mix(in srgb, var(--ef-dropdown-opt-text) 64.3%, transparent);
+  margin-left: auto;
+  background: var(--ef-kit-drop-ink);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -267,4 +234,34 @@
 :global([data-reduce-motion]) .list[data-closing],
 :global(.still) .list[data-closing] {
   animation: none;
+}
+
+/* Dark small capsule (.mg-gname): as wide as its words, 28 high, 14 in on the left and 12 on the right, #2c2c2c in a 40 %
+   light grey hairline, 14 px white words and an 8 × 5 light grey arrow 8 px after them. */
+.drop[data-look='dark'] {
+  width: auto;
+  /* A long graph name ends in … instead of pushing the bar's keys off the top bar. */
+  max-width: 240px;
+}
+
+.drop[data-look='dark'] .head {
+  height: 28px;
+  margin: 0;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-14);
+  border-radius: var(--ef-sp-14);
+  background-color: var(--ef-kit-drop-dark);
+  color: var(--ef-hud-ink);
+  font-size: var(--ef-fs-text);
+  box-shadow: inset 0 0 0 1px var(--ef-kit-drop-dark-rim);
+}
+
+.drop[data-look='dark'] .head:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ef-kit-drop-dark) 92%, var(--ef-g-btn-hover));
+}
+
+.drop[data-look='dark'] .tri {
+  width: 8px;
+  height: 5px;
+  margin-top: var(--ef-sp-2);
+  background: var(--ef-kit-drop-dark-tri);
 }

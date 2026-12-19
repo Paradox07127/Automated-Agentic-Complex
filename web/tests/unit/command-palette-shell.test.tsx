@@ -9,7 +9,8 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { Task } from '../../src/domain';
 import { mockRoutes } from '../../src/mock';
 import { pick, TASKS, WIRE_FACTS } from '../../src/mock/fixtures';
-import { T1, T3 } from '../../src/mock/fixtures/ids';
+import { C1, T1, T3 } from '../../src/mock/fixtures/ids';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { toast as pushToast } from '../../src/shell/toast';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { CommandBar } from '../../src/shell/CommandBar';
@@ -17,7 +18,7 @@ import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data'
 import { look as runLook, openQuickInput as runQuickInput, resetDesktopOff } from '../../src/shell/desktopOps';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
 import type { SettingValue } from '../../src/bridge';
 import type { SettingsSaveResult } from '../../src/bridge/settings';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
@@ -128,14 +129,14 @@ describe('⌘K stop', () => {
 
   it('offers stop only where agentd has a cancel route', () => {
     const none: Task = { ...coding, run_id: null };
-    const index = { tasks: [job, character, coding, none].map((t, i) => ({ ...t, id: `${t.id}${i}` as Task['id'], status: 'running' as const })), deliveries: [], facts: [], missing: [] };
+    const index = { tasks: [job, character, coding, none].map((t, i) => ({ ...t, id: `${t.id}${i}` as Task['id'], status: 'running' as const })), deliveries: [], facts: [], conversations: [], missing: [] };
     const stops = paletteItems('停止', visibleRoutes(true), index).filter((i) => i.run.kind === 'stop');
     expect(stops).toHaveLength(3);
   });
 
   it('does not offer stop for a job waiting for review, which jobs.py would not cancel', () => {
     const review = { ...job, status: 'needs_review' as const };
-    const index = { tasks: [review, { ...character, status: 'needs_review' as const }], deliveries: [], facts: [], missing: [] };
+    const index = { tasks: [review, { ...character, status: 'needs_review' as const }], deliveries: [], facts: [], conversations: [], missing: [] };
     const stops = paletteItems('停止', visibleRoutes(true), index).filter((i) => i.run.kind === 'stop');
     expect(stops.map((i) => i.key)).toEqual([`stop-${character.id}`]);
   });
@@ -418,5 +419,60 @@ describe('⌘K keys and reads', () => {
     await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'GET' && p === '/memory').length).toBe(2));
     expect(taskReads()).toBe(1);
     expect(within(screen.getByRole('listbox')).queryByRole('option', { name: /停止任务/ })).toBeNull();
+  });
+});
+
+describe('⌘K with a query: what it found, then 直接做', () => {
+  const search = (query: string) => fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: query } });
+  const option = (name: RegExp) => screen.findByRole('option', { name });
+
+  it('「周报」 lists the task, her topic, the facts and the delivered file under 找到 N 项, each saying what it is', async () => {
+    serve();
+    const items = paletteItems('周报', visibleRoutes(true), await loadPaletteIndex(), {}, {}, getPlugins());
+    const found = items.filter((i) => i.group.startsWith('找到'));
+    expect(found[0]?.group).toBe(`找到 ${found.length} 项`);
+    expect(found.map((i) => [i.label, i.hint])).toEqual([
+      ['整理本周提交周报', '任务 · 等你复核'],
+      ['周报整理', '对话 · 13 条消息'],
+      ['每周五下午写周报', '记忆'],
+      ['周报按项目分组', '记忆 · 等你确认'],
+      ['2026-W44 周报.md', '交付的文件'],
+    ]);
+    expect(found[1]?.run).toEqual({ kind: 'nav', target: { page: 'chat', conv: C1 } });
+    expect(items.filter((i) => i.group === '直接做').map((i) => [i.label, i.hint, i.run])).toEqual([
+      ['问角色：周报', '发到当前话题', { kind: 'ask', text: '周报' }],
+      ['派一个任务：周报', '后台去做', { kind: 'dispatch', text: '周报' }],
+    ]);
+  });
+
+  it('问角色 sends the query to her current topic and opens 对话; ⌘↩ does it from any row', async () => {
+    const spy = serve();
+    const onClose = vi.fn();
+    mount(onClose);
+    search('周报');
+    await option(/^整理本周提交周报/);
+    await act(async () => fireEvent.keyDown(screen.getByRole('combobox', { name: '命令' }), { key: 'Enter', metaKey: true }));
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/say').map((c) => c[2])).toEqual([{ text: '周报' }]));
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(location.hash).toMatch(/^#\/chat/));
+  });
+
+  it('派一个任务 submits the query as a background job and offers to open it', async () => {
+    const spy = serve();
+    mount();
+    search('周报');
+    await act(async () => fireEvent.click(await option(/^派一个任务：周报/)));
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs').map((c) => c[2])).toEqual([{ title: '周报', text: '周报' }]));
+    const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
+    expect(text).toBe('已派出任务「周报」');
+    expect(opts?.action?.label).toBe('查看');
+  });
+
+  it('直接做 rows wait behind the switch that is off, and say which', async () => {
+    serve();
+    setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'personal_agent'])));
+    mount();
+    search('周报');
+    expect((await option(/^派一个任务：周报/)).getAttribute('aria-disabled')).toBe('true');
   });
 });

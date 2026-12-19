@@ -40,15 +40,15 @@ const client = () => createQueryClient();
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-/** The settings page's bottom bar as far as the group hands it 恢复本页默认（N）. */
+/** The settings page's foot as far as the group hands it 恢复这一页的默认值, with the count of rows it puts back while any is changed. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
   return (
     <SettingsCtx.Provider value={{ setPageReset } as unknown as SettingsCtxValue}>
       <CharGroup tab={tab} />
-      {reset && (
+      {reset && reset.n > 0 && (
         <Btn size="sm" disabled={reset.busy} onClick={reset.run}>
-          {`恢复本页默认（${reset.n}）`}
+          {`恢复这一页的默认值（${reset.n}）`}
         </Btn>
       )}
     </SettingsCtx.Provider>
@@ -63,7 +63,7 @@ function view(tab: CharTab) {
   );
 }
 
-const resetBtn = () => screen.queryByRole('button', { name: /^恢复本页默认/ }) as HTMLButtonElement | null;
+const resetBtn = () => screen.queryByRole('button', { name: /^恢复这一页的默认值/ }) as HTMLButtonElement | null;
 
 describe('CharGroup', () => {
   it('draws the render sections, 画质与性能 first with 角色大小 atop it, then 外观\'s sections with 镜头 last', async () => {
@@ -93,7 +93,7 @@ describe('CharGroup', () => {
     }
   });
 
-  it('hands the bar 恢复本页默认 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
+  it('hands the foot 恢复这一页的默认值 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
     try {
@@ -104,7 +104,7 @@ describe('CharGroup', () => {
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复本页默认（2）'));
+      await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
       fireEvent.click(resetBtn()!);
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
       await waitFor(() => expect(resetBtn()).toBeNull());
@@ -165,11 +165,11 @@ describe('CharGroup', () => {
     expect(folded.slice(-5)).toEqual(['rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']);
   });
 
-  it('counts the changed rows inside the shut 自定义 in 恢复本页默认', async () => {
+  it('counts the changed rows inside the shut 自定义 in 恢复这一页的默认值', async () => {
     setDevMode(false);
     await getBridge().settings.save({ 'rnd.texLimit': '512', 'rnd.sharpen': 0.3 });
     view('render');
-    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复本页默认（2）'));
+    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
   });
 
   it('saves and toasts a dragged slider once, a moment after its release, and puts it back when the save fails', async () => {

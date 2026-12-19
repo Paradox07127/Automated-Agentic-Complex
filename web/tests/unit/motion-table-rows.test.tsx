@@ -1,7 +1,7 @@
-// 动作表 preview: a hidden character is shown before her host plays, and the preview indicator ends with the motion; 动作开关's rows and section chips.
+// 动作表 preview: a hidden character is shown before her host plays, and the preview indicator ends with the motion; 动作库's order; 动作开关's rows and section chips.
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MotionSwitches } from '../../src/pages/character/MotionTable';
+import { MotionSwitches, MotionTable } from '../../src/pages/character/MotionTable';
 import { groupMotions, useMotions } from '../../src/pages/character/useMotions';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { MOTIONS } from '../../src/mock/character';
@@ -68,5 +68,14 @@ describe('动作开关', () => {
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(chip);
     expect(into).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('动作库', () => {
+  it('lists in the host order, not by section, and leaves out what cannot be played alone', () => {
+    const at = (id: string, section: string, extra = {}) => ({ id, label: id, enabled: true, section, durationS: 1, ...extra });
+    const groups = groupMotions([at('stretch', 'idle'), at('nod', 'talk'), at('walk', 'move', { playable: false }), at('click', 'react')]);
+    const { container } = render(<MotionTable groups={groups} sel="" onSel={() => {}} offline={false} lock={false} />);
+    expect([...container.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['stretch', 'nod', 'click']);
   });
 });

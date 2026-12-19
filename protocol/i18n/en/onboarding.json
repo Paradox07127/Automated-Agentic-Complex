@@ -8,7 +8,8 @@
     "skipGuide": "Skip Setup",
     "actions": "First-time setup actions",
     "back": "Back",
-    "stepOf": "Step {{n}} of {{total}}"
+    "stepOf": "Step {{n}} of {{total}}",
+    "home": "Back to Home"
   },
   "skip": {
     "title": "Skip First-Time Setup?",
@@ -75,7 +76,9 @@
     "none": "No Operators imported yet. Import an Operator Pack to display an Operator on your desktop, or skip this and import later on the Operator page.",
     "importPack": "Import Operator Pack",
     "rosterLabel": "Operator roster",
-    "qualityDesc": "Automatically matched to this computer’s graphics card; lower it if animation stutters"
+    "quality": "Graphics quality",
+    "qualityTip": "Lower it if things stutter; you can change it later in Settings.",
+    "qualityAuto": "Chosen for this computer’s graphics card"
   },
   "desk": {
     "unread": "Desktop status unavailable",

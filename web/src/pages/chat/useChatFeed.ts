@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
-import type { Message, Plan } from '../../domain';
+import type { Message } from '../../domain';
 import type { SendOptions } from './Composer';
-import { planSteps } from './useChatData';
 
 /** A line sent from here, from its send until its turn shows up in `/turns`; until its 202 `line_id` is a local id. */
 export interface LiveReply {
@@ -55,8 +54,8 @@ export interface FeedHandlers {
 }
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run items and ends, plans, interactions, deliveries, approvals and tasks. */
-const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'plan', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'approval', 'task']);
+/** The feed events this page reads: replies, run items and ends, interactions, deliveries, approvals and tasks. */
+const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'approval', 'task']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -64,10 +63,9 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label'>;
 const EARLY_LINES = 12;
 
-/** `/feed` for one conversation: live replies, live plans, the latest run end, and whether live text has gaps. */
+/** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. */
 export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
   const [replies, setReplies] = useState<LiveReply[]>([]);
-  const [plans, setPlans] = useState<Record<string, Plan>>({});
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
   const [incomplete, setIncomplete] = useState(false);
   const [allowedTools, setAllowedTools] = useState<Array<Extract<Message, { kind: 'tool' }>>>([]);
@@ -83,7 +81,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
 
   useEffect(() => {
     convRef.current = conv;
-    setPlans({});
     setRunEnd(null);
     setIncomplete(false);
     setAllowedTools([]);
@@ -132,15 +129,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
           if (TERMINAL.has(phase) || phase === 'running' || phase === 'waiting_user') on.current.tasks();
           return;
         }
-        case 'plan': {
-          const run = str(d.run_id);
-          if (!mine || !run || !Array.isArray(d.steps)) return;
-          const plan: Plan = { revision: Number(d.revision) || 0, steps: planSteps(d.steps as Array<{ text: string; status: string }>), run_id: run };
-          const title = str(d.title);
-          const status = str(d.status);
-          setPlans((p) => ({ ...p, [run]: { ...plan, ...(title ? { title } : {}), ...(status ? { status } : {}) } }));
-          return;
-        }
         case 'agent_interaction':
           if (mine && d.state === 'allowed_session' && d.session_allowed === true && typeof d.tool === 'string') {
             setAllowedTools((rows) => [...rows, { kind: 'tool', at: Number(d.at) * 1000,
@@ -157,7 +145,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     };
     const lost = () => {
       if (live.current.some((r) => !r.final)) setIncomplete(true);
-      setPlans({});
       on.current.reload();
     };
     return getBridge().feed.subscribe(onEvent, lost);
@@ -177,5 +164,5 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
   }, []);
 
-  return { replies, plans, runEnd, incomplete, allowedTools, add, settle };
+  return { replies, runEnd, incomplete, allowedTools, add, settle };
 }

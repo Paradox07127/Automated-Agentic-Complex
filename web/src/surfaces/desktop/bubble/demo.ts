@@ -2,6 +2,7 @@
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
+import { stackQuery } from '../../stack/stackQuery';
 import { saidBar, type CommEntry } from './useQuickInput';
 import type { TalkRow } from './useTalkLog';
 
@@ -32,7 +33,7 @@ function approval(now: number, dangerous = false): Card {
     item: {
       id: 'bubble-a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex │ 补桌面叠卡的设计说明', since: now - 2 * MIN,
       generation: 1, approval_kind: 'tool', agent: 'codex', display_session: 'bubble-s1', session_id: 'bubble-s1', tool: 'Bash',
-      cmd: dangerous ? 'sudo rm -rf /usr/local/endfield' : 'rm -rf build/ && swift build', cwd: '~/Endfield', dangerous,
+      cmd: 'rm -rf build/ && swift build', cwd: '~/Endfield', dangerous,
       ...(dangerous ? { danger_rule: 'rm_recursive' } : {}), options: ['allow', 'deny'], session_scope: null,
       dispatch: null, status: 'pending', window_s: 55, seconds_left: 48, fetched_at: now,
     },
@@ -49,6 +50,11 @@ export function bubbleCards(demo: string | null): StackPayload | null {
   const cards: Partial<Record<string, Card>> = {
     reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '16:00 组会：带上周报', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
     done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '桌面叠卡的设计说明补好了，三处截图已更新。', task_id: null },
+    // `board=1`: the design board's two pickup toasts.
+    ...(stackQuery().get('board') === '1' && {
+      reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '交报销单', body: '还有 28 分钟', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
+      done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '2026-W44 周报.md', body: '第二版写好了，等你复核', task_id: null },
+    }),
     error: { id: 'err-d1', kind: 'error', at: now, task_id: 't-d1', title: '构建替换测试包', reason: 'swift build 在 HostLink 处失败：缺少 import' },
     voice: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'listening', title: '正在录音', elapsed_s: 3 },
     mic: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'mic_denied', title: '麦克风被拒', text: 'Agentic Complex 没有麦克风权限，按住说话用不了' },
@@ -80,6 +86,14 @@ const COMM_LONG = [
 /** `comm`'s log: two rounds, a long answer, and the last one still streaming. */
 export function commLog(demo: string | null): CommEntry[] | undefined {
   if (window.agenticComplex || demo !== 'comm') return undefined;
+  // `board=1`: the design board's 通讯浮窗.
+  if (stackQuery().get('board') === '1') {
+    return [
+      { kind: 'her', of: 'line', bar: saidBar('d-comm-b1', '构建失败在 HostLink.swift，少了一个 retry 方法。') },
+      { kind: 'her', of: 'line', bar: saidBar('d-comm-b2', '要我查一下是哪次提交删掉的吗？') },
+      { kind: 'you', id: 1, text: '查一下' },
+    ];
+  }
   return [
     { kind: 'you', id: 1, text: '构建为什么失败了？' },
     { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG) },

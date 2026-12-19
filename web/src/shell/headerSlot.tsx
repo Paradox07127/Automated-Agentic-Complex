@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BottomBar, type BottomBarZones } from './BottomBar';
 
@@ -17,6 +17,48 @@ export interface HeaderSlotValue {
 
 export const HeaderSlotContext = createContext<HeaderSlotValue | null>(null);
 
+/** The level above where the page is now, inside the page: the back key and Esc go there instead of to 主页. */
+export interface UpLevel {
+  /** Its name; the back key's tip says it. */
+  label: string;
+  go: () => void;
+}
+
+/** What the open page put on the top: the level above it and its title levels; the last one registered counts. */
+export interface PageTop {
+  up: UpLevel | null;
+  title: readonly string[] | null;
+}
+
+const ups: UpLevel[] = [];
+const titles: (readonly string[])[] = [];
+let top: PageTop = { up: null, title: null };
+const watchers = new Set<() => void>();
+
+function publish() {
+  top = { up: ups.at(-1) ?? null, title: titles.at(-1) ?? null };
+  for (const w of watchers) w();
+}
+
+function enter<T>(list: T[], item: T) {
+  list.push(item);
+  publish();
+  return () => {
+    list.splice(list.indexOf(item), 1);
+    publish();
+  };
+}
+
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
+
+/** The open page's up level and title levels, for the shell's top. */
+export function usePageTop(): PageTop {
+  return useSyncExternalStore(watch, () => top);
+}
+
 export interface PageHeaderSlotProps {
   /** Page tabs right after the title. */
   tabs?: ReactNode;
@@ -26,6 +68,10 @@ export interface PageHeaderSlotProps {
   action?: ReactNode;
   /** Bottom action bar content along the bottom of `<main>`. */
   bottom?: ReactNode;
+  /** The level the back key and Esc go up to; without one they go to 主页. */
+  up?: UpLevel;
+  /** The title's levels, first to last, in place of the page's name. */
+  title?: readonly string[];
 }
 
 function Portal({ node, into, inShell }: { node: ReactNode; into: HTMLElement | null; inShell: boolean }) {
@@ -35,14 +81,28 @@ function Portal({ node, into, inShell }: { node: ReactNode; into: HTMLElement | 
 }
 
 /** Lets a page fill the shell's PageHeader and bottom action bar; outside the shell (unit tests) slots render in place. */
-export function PageHeaderSlot({ tabs, right, action, bottom }: PageHeaderSlotProps) {
+export function PageHeaderSlot({ tabs, right, action, bottom, up, title }: PageHeaderSlotProps) {
   const slot = useContext(HeaderSlotContext);
+  const inShell = !!slot;
+  // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
+  const go = useRef(up?.go);
+  go.current = up?.go;
+  const upLabel = up?.label;
+  useLayoutEffect(() => {
+    if (!inShell || upLabel == null) return;
+    return enter(ups, { label: upLabel, go: () => go.current?.() });
+  }, [inShell, upLabel]);
+  const titleKey = title ? JSON.stringify(title) : null;
+  useLayoutEffect(() => {
+    if (!inShell || titleKey == null) return;
+    return enter(titles, JSON.parse(titleKey) as string[]);
+  }, [inShell, titleKey]);
   return (
     <>
-      <Portal node={tabs} into={slot?.tabs ?? null} inShell={!!slot} />
-      <Portal node={right} into={slot?.right ?? null} inShell={!!slot} />
-      <Portal node={action} into={slot?.action ?? null} inShell={!!slot} />
-      <Portal node={bottom} into={slot?.bottom ?? null} inShell={!!slot} />
+      <Portal node={tabs} into={slot?.tabs ?? null} inShell={inShell} />
+      <Portal node={right} into={slot?.right ?? null} inShell={inShell} />
+      <Portal node={action} into={slot?.action ?? null} inShell={inShell} />
+      <Portal node={bottom} into={slot?.bottom ?? null} inShell={inShell} />
     </>
   );
 }

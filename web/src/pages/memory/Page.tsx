@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
@@ -17,8 +18,8 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins, type PluginId } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, InfoTip, Menu, Switch } from '../../ui';
-import { PowerState } from '../../ui/game';
+import { Btn, Menu, SearchField } from '../../ui';
+import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
@@ -30,7 +31,6 @@ import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useFacts, type WriteResult } from './useFacts';
-import { ViewTabs } from './ViewTabs';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
@@ -90,9 +90,11 @@ export function MemoryPage() {
   const [exportOff, setExportOff] = useState<string | null>(null);
   const view: View = picked === 'pipeline' && !dev ? 'about' : (picked ?? 'about');
   const sel = params.get('sel');
-  const q = params.get('q') ?? srcQuery(params.get('src')) ?? '';
+  const arrivedQ = params.get('q') ?? srcQuery(params.get('src')) ?? '';
+  const [q, setQ] = useState(arrivedQ);
 
   useEffect(() => setPicked(viewParam(params)), [params]);
+  useEffect(() => setQ(arrivedQ), [arrivedQ]);
 
   // /feed memory events (server.py, integration.py, memory_pipeline.py): rows change live, a finished run moves 上次整理.
   const anyPlugin = plugins.light_ai || plugins.daily_brief || plugins.screen_awareness;
@@ -223,17 +225,17 @@ export function MemoryPage() {
     </>
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
-    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
-    ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),
+    { id: 'about', label: t('common:nav.profile'), sprite: 'narrate' as const, ...(asks > 0 ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
+    { id: 'projects', label: t('common:nav.projects'), sprite: 'backpack' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
+    { id: 'activity', label: t('common:nav.recap'), sprite: 'date' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
+    ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), sprite: 'hub' as const }] : []),
   ];
   const projects = (
     <Projects
       tasks={empty || !plugins.daily_brief ? [] : work.data}
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
-      initialQ={q}
+      initialQ={arrivedQ}
       onSession={(id, at) => go({ page: 'overview', tab: 'tm', date: dayKey(at), sum: id })}
     />
   );
@@ -247,21 +249,40 @@ export function MemoryPage() {
       still={still}
       interactive={plugins.light_ai && !offline}
       fresh={fresh}
-      initial={{ sel, q }}
+      initialSel={sel}
+      q={q}
       write={write}
       onJump={jump}
       onChat={() => go({ page: 'chat' })}
-      tabbed={tabs.length > 1}
       scope={who}
       actions={actions}
     />
   );
   const capped = lastRun !== undefined && runs.capped && !empty;
-  const rec = (
-    <span className={styles.rec}>
-      {t('page.record')}
-      <Switch size="compact" checked={recording} label={t('page.record')} disabled={offline} disabledReason={t('page.unlinked')} onChange={(on) => void onRecording(on)} />
-      {lastRun !== undefined && !capped && <InfoTip>{lastRun != null ? t('page.lastRun', { time: formatClock(lastRun) }) : t('page.neverRun')}</InfoTip>}
+  const tools = (
+    <span className={styles.tools}>
+      {view === 'about' && any && (
+        <span className={styles.search}>
+          <SearchField look="bar" value={q} label={t('archive.search')} placeholder={t('archive.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+        </span>
+      )}
+      <span className={styles.recLabel} aria-hidden="true">
+        {t('page.record')}
+      </span>
+      <span className={styles.rec} title={offline ? t('page.unlinked') : lastRun === undefined || capped ? undefined : lastRun != null ? t('page.lastRun', { time: formatClock(lastRun) }) : t('page.neverRun')}>
+        <GameSeg
+          tone="bar"
+          label={t('page.record')}
+          width={92}
+          disabled={offline}
+          value={recording ? 'on' : 'off'}
+          options={[
+            { value: 'on', label: t('page.recOn') },
+            { value: 'off', label: t('page.recOff') },
+          ]}
+          onChange={(v) => void onRecording(v === 'on')}
+        />
+      </span>
     </span>
   );
 
@@ -278,9 +299,20 @@ export function MemoryPage() {
             </span>
           )
         }
-        action={view !== 'pipeline' && plugins.light_ai && rec}
+        action={view !== 'pipeline' && plugins.light_ai && tools}
+        {...(view === 'about' ? {} : { title: [t('common:nav.memory'), tabs.find((x) => x.id === view)?.label ?? ''] })}
       />
-      {tabs.length > 1 && <ViewTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
+      <span className={styles.paper}>
+        <Ground tone="paper" />
+      </span>
+      <span className={styles.dark}>
+        <Ground tone="dark" />
+      </span>
+      {tabs.length > 1 && (
+        <span className={styles.tabs}>
+          <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
+        </span>
+      )}
       {view === 'pipeline' ? (
         <div className={styles.pipe}>
           <PipelineView />

@@ -1,12 +1,13 @@
-/* A row of round heads for the shell's 50 px top bar: the current one lit with a thin white ring and a yellow line under it,
-   the rest dimmed; the one in use carries a mark on its upper right. The row scrolls sideways and fades the ends it cuts. */
+/* A row of round heads for the shell's top bar (.c-heads): 46 px heads in 52 px cells, the current one lit with a 2 px white
+   ring and a yellow line under its cell, the rest dimmed with a faint ring; the one in use carries a mark on its upper right.
+   The row scrolls sideways and fades the ends it cuts. */
 .heads {
   display: flex;
   align-items: flex-start;
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-14);
   max-width: min(600px, calc(100vw - 600px));
-  height: 50px;
-  padding: var(--ef-sp-4) var(--ef-sp-6) 0;
+  height: 56px;
+  padding: 0 var(--ef-sp-6);
   overflow: auto hidden;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
@@ -31,13 +32,12 @@
 .add {
   position: relative;
   flex: none;
-  width: var(--ef-h-xl);
-  height: var(--ef-h-xl);
+  width: 52px;
+  height: 56px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
   background: none;
-  color: var(--ef-text-2);
+  color: var(--ef-head-add-ink);
   cursor: pointer;
 }
 
@@ -47,36 +47,36 @@
 
 .face {
   position: absolute;
-  inset: 0;
+  top: var(--ef-sp-7);
+  left: var(--ef-sp-3);
   display: grid;
   place-items: center;
+  width: 46px;
+  height: 46px;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--ef-surface-3);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
+  background: var(--ef-k-grey99);
+  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w40);
   filter: saturate(0.75) brightness(0.8);
-  opacity: 0.7;
-  transition:
-    opacity 0.12s var(--ef-ease-mech),
-    filter 0.12s var(--ef-ease-mech);
+  transition: filter 0.12s var(--ef-ease-mech);
 }
 
 .head:hover:not([disabled]) .face,
 .head[data-current] .face {
   filter: none;
-  opacity: 1;
 }
 
-/* The current head: a thin ring just outside it and a yellow line under it. */
-.head[data-current] {
-  box-shadow: 0 0 0 var(--ef-lw-focus) var(--ef-text-1);
+/* The current head: a 2 px white ring and a yellow line at its cell's foot (the board hangs it 2 px lower, past the top
+   bar's 56 px tab plate, which clips there). */
+.head[data-current] .face {
+  box-shadow: 0 0 0 var(--ef-lw-focus) var(--ef-hud-ink);
 }
 
 .head[data-current]::after {
   content: '';
   position: absolute;
   right: 0;
-  bottom: calc(-1 * var(--ef-sp-6));
+  bottom: 0;
   left: 0;
   height: 3px;
   background: var(--ef-accent);
@@ -126,11 +126,12 @@
   transform: rotate(45deg);
 }
 
-/* In use: the formation mark on the circle's upper right edge, its word left to the head's name. */
+/* In use: the formation mark on the cell's upper right corner, its word left to the head's name. */
 .mark {
   position: absolute;
   top: 0;
-  right: 0;
+  right: calc(-1 * var(--ef-sp-2));
+  z-index: 1;
   display: flex;
 }
 
@@ -152,13 +153,25 @@
   }
 }
 
+/* The add slot: a dashed 40 px circle with a 「+」 in it, 2 px below the middle of the cell under its 4 px top. */
 .add {
   display: grid;
   place-items: center;
-  border: 1.5px dashed var(--ef-line-strong);
+  padding-top: var(--ef-sp-4);
 }
 
-.add:hover {
+.plus {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-top: var(--ef-sp-2);
+  border: 1.5px dashed var(--ef-head-add-rim);
+  border-radius: 50%;
+  font: var(--ef-fw-regular) var(--ef-fs-20) / 1 var(--ef-font-sans);
+}
+
+.add:hover .plus {
   border-color: var(--ef-text-2);
   color: var(--ef-text-1);
 }
@@ -167,26 +180,6 @@
 .add:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: var(--ef-sp-2);
-}
-
-/* With the game's sprites: the formation mark's square stands out past the circle's corner, and the add glyph
-   (icon_btn_common_add) is tinted the text colour. */
-:global(html[data-kit]) .mark {
-  top: calc(-1 * var(--ef-sp-2));
-  right: calc(-1 * var(--ef-sp-2));
-}
-
-:global(html[data-kit]) .add > * {
-  display: none;
-}
-
-:global(html[data-kit]) .add::before {
-  content: '';
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  -webkit-mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
-  mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
 }
 
 @media (prefers-reduced-motion: reduce) {

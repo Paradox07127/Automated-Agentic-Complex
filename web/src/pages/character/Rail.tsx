@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { IconName } from '../../ui';
-import { RailCell } from '../../ui/game';
+import { RailCell, type KitGlyphName } from '../../ui/game';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
@@ -8,12 +7,12 @@ import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';
 
-const ITEMS: ReadonlyArray<{ id: RailItem; icon: IconName }> = [
-  { id: 'overview', icon: 'user' },
-  { id: 'look', icon: 'look' },
-  { id: 'motion', icon: 'play' },
-  { id: 'voice', icon: 'mic' },
-  { id: 'persona', icon: 'file' },
+const ITEMS: ReadonlyArray<{ id: RailItem; icon: KitGlyphName }> = [
+  { id: 'overview', icon: 'charinfo_icon' },
+  { id: 'look', icon: 'backpack_icon' },
+  { id: 'motion', icon: 'icon_profile_barbell' },
+  { id: 'voice', icon: 'icon_profile_voice_2' },
+  { id: 'persona', icon: 'icon_profile_record_2' },
 ];
 
 export interface RailProps {
@@ -38,7 +37,7 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
     overview: t('common:nav.overview'),
     look: t('common:nav.appearance'),
     motion: t('common:nav.motions'),
-    voice: t('common:nav.voiceStyle'),
+    voice: t('common:nav.voice'),
     persona: t('persona.title'),
   };
   return (
@@ -57,7 +56,7 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
       {/* 舞蹈 off: a dormant cell that goes to its switch on 功能. */}
       <RailCell
         label={t('common:nav.dance')}
-        icon="radio"
+        icon="icon_jump_btn_character"
         dormant={dance ? undefined : offReason('dance')}
         current={value === 'mmd'}
         onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd ? onMmd(mmd) : navigate(mmd))}

@@ -115,7 +115,7 @@ export function Behavior(p: BehaviorProps) {
                   </span>
                 )}
               </span>
-              <GameSeg variant="setting" size="compact" label={t('behavior.range')} value={p.range} options={ranges} onChange={(v) => p.onRange(v as Range)} />
+              <GameSeg size="sm" label={t('behavior.range')} value={p.range} options={ranges} onChange={(v) => p.onRange(v as Range)} />
             </span>
           }
         />
