@@ -70,4 +70,17 @@ describe('unmarked', () => {
   it('shows a held tail that never became a sound at the end', () => {
     expect(frames(['好(la'])).toEqual(['好', '好(la']);
   });
+
+  it('drops a tail cut off inside a marker name at the end, but not a lone bracket', () => {
+    expect(unmarked('好的[int', true)).toBe('好的');
+    expect(unmarked('好的[', true)).toBe('好的[');
+  });
+
+  it('keeps a bracket run spanning a line break as text', () => {
+    expect(unmarked('a[intent:x\ny]b', true)).toBe('a[intent:x\ny]b');
+  });
+
+  it('measures a marker in characters, so one of emoji under the limit is still a marker', () => {
+    expect(unmarked(`a[emotion:${'😀'.repeat(40)}]b`, true)).toBe('ab');
+  });
 });

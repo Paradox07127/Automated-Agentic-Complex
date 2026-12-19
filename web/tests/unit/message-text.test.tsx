@@ -126,4 +126,23 @@ describe('MessageText', () => {
     expect(container.querySelector('table')).not.toBeNull();
     expect(container.textContent).toContain('**加');
   });
+
+  it('ends a table at a line of another width, so the list after it stays a list', () => {
+    const { container } = render(<MessageText text={'| a | b |\n| - | - |\n| 1 | 2 |\n- abc | def | ghi'} />);
+    expect(container.querySelectorAll('table')).toHaveLength(1);
+    expect(container.querySelectorAll('tbody > tr')).toHaveLength(1);
+    expect(container.querySelectorAll('ul')).toHaveLength(1);
+    expect(container.querySelectorAll('ul > li')).toHaveLength(1);
+  });
+
+  it('keeps an address inside a still open code block as text while streaming', () => {
+    const { container } = render(<MessageText text={'```js\nhttps://x.dev\n```foo\n\nmore'} streaming />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.textContent).toContain('https://x.dev');
+  });
+
+  it('names a task checkbox by its item text', () => {
+    render(<MessageText text={'- [x] 买牛奶'} />);
+    expect((screen.getByRole('checkbox', { name: '买牛奶' }) as HTMLInputElement).checked).toBe(true);
+  });
 });

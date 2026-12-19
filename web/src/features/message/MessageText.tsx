@@ -86,6 +86,14 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
   return out;
 }
 
+/** Inline text as it reads, without its marks. */
+function plain(text: string): string {
+  return text.replace(INLINE, (whole, code?: string, alt?: string, _src?: string, label?: string, _href?: string, ...marked: Array<string | undefined>) => {
+    const inner = label ?? marked.slice(0, 4).find((part) => part != null);
+    return code ? code.slice(1, -1) : alt ?? (inner != null ? plain(inner) : whole);
+  });
+}
+
 function tableCells(line: string) {
   return line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
 }
@@ -135,10 +143,11 @@ function lists(lines: string[], live: boolean, key: string): ReactNode[] {
       const kids: ReactNode[] = [];
       while (i < items.length && items[i]!.indent > item.indent) kids.push(list(items[i]!.indent));
       const task = TASK.exec(item.text);
+      const text = task ? item.text.slice(task[0].length) : item.text;
       lis.push(
         <li key={k}>
-          {task && <input type="checkbox" className={styles.task} checked={task[1] !== ' '} readOnly disabled />}
-          {inline(task ? item.text.slice(task[0].length) : item.text, live, k)}
+          {task && <input type="checkbox" className={styles.task} checked={task[1] !== ' '} aria-label={plain(text)} readOnly disabled />}
+          {inline(text, live, k)}
           {kids}
         </li>,
       );
@@ -158,8 +167,9 @@ function paragraph(text: string, key: string, live: boolean) {
   const groups: Array<{ kind: ReturnType<typeof kindOf> | 'table'; lines: string[] }> = [];
   for (let i = 0; i < lines.length; i += 1) {
     if (tableAt(lines, i)) {
+      const width = tableCells(lines[i]!).length;
       let end = i + 2;
-      while (end < lines.length && lines[end]!.includes('|')) end += 1;
+      while (end < lines.length && lines[end]!.includes('|') && tableCells(lines[end]!).length === width && kindOf(lines[end]!, live) === 'text') end += 1;
       groups.push({ kind: 'table', lines: lines.slice(i, end) });
       i = end - 1;
       continue;
@@ -190,13 +200,18 @@ function arriving(text: string, live: boolean, cut: number) {
   return parts.flatMap((part, i) => (i % 2 ? [`\`\`\`${part}${i < parts.length - 1 ? '```' : ''}`] : inline(part, live, `s${cut}-${i}`)));
 }
 
-const fences = (text: string) => text.split(/^```/m).length - 1;
+/** Whether a ``` block is still open at the end: one opens on a line starting ``` and closes only as blocks() closes it. */
+function fenceOpen(text: string) {
+  let open = false;
+  for (const line of text.split('\n')) if (open ? /^```[ \t]*$/.test(line) : line.startsWith('```')) open = !open;
+  return open;
+}
 
 /** A reply still arriving: the paragraphs before its last blank line drawn as blocks (code without copy buttons), the rest
  *  as it arrives; all of it as it arrives while a fence before that line is still open. */
 function streamed(text: string, live: boolean) {
   const cut = text.lastIndexOf('\n\n');
-  if (cut < 0 || fences(text.slice(0, cut)) % 2) return arriving(text, live, 0);
+  if (cut < 0 || fenceOpen(text.slice(0, cut))) return arriving(text, live, 0);
   return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live, cut)];
 }
 

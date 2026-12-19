@@ -3,8 +3,11 @@
 /** Longest bracket run treated as a possible marker; longer ones are text. */
 const MAX_MARKER = 64;
 const MAX_MOTION_MARKER = 200;
-const MARKER = /^(intent|emotion|motion|point):/;
+const KINDS = ['intent', 'emotion', 'motion', 'point'] as const;
+const MARKER = /^(intent|emotion|motion|point):[^\n]*\n?$/;
 const CUT = /^\[(intent|emotion|motion|point):[^\]]*$/;
+/** Length in code points, as agentd counts. */
+const points = (s: string) => [...s].length;
 /** Inline sounds: a voice that makes them reads each as that sound; nobody reads them. */
 const SOUNDS = ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]', '(laugh)', '(sigh)', '(cough)', '(clears throat)'] as const;
 const SOUND = new RegExp(SOUNDS.map((s) => s.replace(/[[\]()]/g, '\\$&')).join('|'), 'g');
@@ -26,13 +29,13 @@ export function unmarked(raw: string, done: boolean): string {
     const end = data.indexOf(']');
     const inner = end > 0 ? data.slice(1, end) : data.slice(1);
     const limit = data.startsWith('[motion:') ? MAX_MOTION_MARKER : MAX_MARKER;
-    if (inner.includes('[') || (end < 0 && data.length > limit) || end > limit) {
+    if (inner.includes('[') || (end < 0 && points(data) > limit) || (end > limit && points(data.slice(0, end)) > limit)) {
       text += '[';
       data = data.slice(1);
       continue;
     }
     if (end < 0) {
-      if (done && !CUT.test(data)) text += data;
+      if (done && !CUT.test(data) && !(data.length > 1 && KINDS.some((k) => `[${k}:`.startsWith(data)))) text += data;
       break;
     }
     if (!MARKER.test(inner)) text += data.slice(0, end + 1);
