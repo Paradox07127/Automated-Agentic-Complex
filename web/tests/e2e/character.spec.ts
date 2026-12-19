@@ -75,8 +75,8 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// The 服装 and 显示 tabs head their rows; 设置 › 画面's 角色大小 row holds the slider and its readout on one line.
-test('900: 服装 and 显示 head their rows, and the 角色大小 row keeps slider and readout on one line', async ({ page }) => {
+// The 服装 and 分层 tabs head their rows; 设置 › 画面's 角色大小 row holds the slider and its readout on one line.
+test('900: 服装 and 分层 head their rows, and the 角色大小 row keeps slider and readout on one line', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto('main.html#/settings?still=1&group=render');
   const size = page.locator('[data-size-row]');
@@ -97,11 +97,11 @@ test('900: 服装 and 显示 head their rows, and the 角色大小 row keeps sli
     const c = (await list.boundingBox())!;
     expect(c.y, tab).toBeGreaterThanOrEqual(t.y + t.height - 1);
   };
-  await heads('服装', pane.getByRole('group', { name: '外观' }));
+  await heads('服装', pane.getByRole('group', { name: '外观', exact: true }));
   await expect(pane.getByRole('slider', { name: '大小' })).toHaveCount(0);
-  // 显示 has its own tab in the detail panel.
-  await tabs.getByRole('tab', { name: '显示' }).click();
-  await heads('显示', pane.getByRole('group', { name: '服装分层' }));
+  // 分层 has its own tab in the detail panel.
+  await tabs.getByRole('tab', { name: '分层' }).click();
+  await heads('分层', pane.getByRole('group', { name: '服装分层' }));
 });
 
 test('character motions: group heads stay inside the table, a behavior-only row has a disabled preview mark, a missing duration reads —', async ({ page }) => {

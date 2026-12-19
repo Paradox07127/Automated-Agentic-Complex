@@ -8,6 +8,7 @@ import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { Operator } from '../../src/pages/character/Operator';
+import { isDisabled } from './dom';
 import { WithQuery } from './withQuery';
 
 const noop = () => {};
@@ -74,7 +75,7 @@ async function wear(appearance: string) {
   await bridge.avatar.setAppearance(appearance);
   render(<Op />, { wrapper: WithQuery });
   // The 模组 tab shows up once the table names this appearance.
-  fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
   await screen.findByRole('group', { name: '模组设置' });
 }
 
@@ -84,6 +85,18 @@ describe('角色页 · 模组设置', () => {
     expect(shown('裙长')).toBe('长');
     expect(shown('配色')).toBe('原色');
     expect(within(mods()).queryByRole('button', { name: '配色' })).toBeNull();
+  });
+
+  it('opens 模组开关 from the worn imported appearance\'s key in the foot bar, where 导入外观… is the one yellow key', async () => {
+    await bridge.avatar.setAppearance('imported_summer');
+    render(<Op />, { wrapper: WithQuery });
+    const detail = await screen.findByRole('region', { name: '正在穿：夏装' });
+    await waitFor(() => expect(detail.textContent).toContain('2 个开关'));
+    const look = screen.getByRole('region', { name: '角色外观' });
+    expect([...look.querySelectorAll('[data-stub="Btn"][data-variant="primary"]')].map((b) => b.textContent)).toEqual(['导入外观…']);
+    fireEvent.click(within(look).getByRole('button', { name: /^模组开关/ }));
+    expect(screen.getByRole('tab', { name: '模组开关' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
   });
 
   it('shows the stored value', async () => {
@@ -99,7 +112,7 @@ describe('角色页 · 模组设置', () => {
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/si/mod-settings', undefined));
     await Promise.all(read.mock.results.map((r) => r.value));
     expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '模组开关' })).toBeNull();
   });
 
   it('sends the appearance\'s whole set once per step', async () => {
@@ -116,7 +129,7 @@ describe('角色页 · 模组设置', () => {
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
     render(<Op />, { wrapper: WithQuery });
-    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败：角色渲染进程无响应');
     expect(arrow('裙长', '下一个').disabled).toBe(true);
@@ -256,10 +269,10 @@ describe('角色页 · 模组设置分组', () => {
     const toast = vi.fn();
     await bridge.avatar.setAppearance('imported_field');
     render(<Op toast={toast} />, { wrapper: WithQuery });
-    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     await screen.findByRole('group', { name: '模组设置' });
-    const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' }) as HTMLButtonElement;
-    expect(reset('发型').disabled).toBe(true);
+    const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' });
+    expect(isDisabled(reset('发型'))).toBe(true);
     expect(reset('发型').title).toBe('已是默认');
     fireEvent.click(reset('衣服'));
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
@@ -267,8 +280,8 @@ describe('角色页 · 模组设置分组', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('「衣服」已恢复默认'));
     expect(showing('外套')).toBe(true);
     expect(showing('背包')).toBe(false);
-    expect(reset('衣服').disabled).toBe(true);
-    expect(reset('道具').disabled).toBe(false);
+    expect(isDisabled(reset('衣服'))).toBe(true);
+    expect(isDisabled(reset('道具'))).toBe(false);
   });
 });
 
@@ -333,12 +346,12 @@ describe('角色页 · 模组设置的状态行', () => {
     await bridge.avatar.modSettings.set({ character: 'si', appearance: 'imported_field', values: { jacket: 1, tint: 2, bag: 1, gloves: 1, ponytail: 0, glow: 0 } });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await wear('imported_field');
-    const all = within(top()).getByRole('button', { name: '全部恢复默认' }) as HTMLButtonElement;
-    expect(all.disabled).toBe(false);
+    const all = within(top()).getByRole('button', { name: '全部恢复默认' });
+    expect(all.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(all);
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
     expect(set).toHaveBeenCalledWith({ character: 'si', appearance: 'imported_field', values: { glow: 0, tint: 0, jacket: 0, bag: 1, ponytail: 0, gloves: 1 } });
-    await waitFor(() => expect(all.disabled).toBe(true));
+    await waitFor(() => expect(all.getAttribute('aria-disabled')).toBe('true'));
   });
 
   it('jumps to a category from its chip, which counts its switches', async () => {
@@ -350,7 +363,7 @@ describe('角色页 · 模组设置的状态行', () => {
     fireEvent.click(chips[3]!);
     expect(into).toHaveBeenCalledTimes(1);
     expect(into.mock.contexts[0]).toBe(within(mods()).getByRole('group', { name: '颜色' }));
-    expect(chips[3]!.getAttribute('aria-current')).toBe('true');
+    expect(chips[3]!.getAttribute('aria-pressed')).toBe('true');
   });
 });
 
@@ -415,16 +428,18 @@ describe('角色页 · 模组设置表读不了', () => {
     await bridge.avatar.setAppearance('imported_field');
     render(<Op />, { wrapper: WithQuery });
     const looks = await screen.findByRole('group', { name: '外观' });
-    await waitFor(() => expect(within(looks).getAllByText('无法读取设置表：安装后的文件已被修改')).toHaveLength(2));
-    expect(screen.queryByRole('tab', { name: '模组' })).toBeNull();
-    expect(within(looks).getByRole('button', { name: /日常/ }).textContent).not.toContain('设置表');
+    // The worn one says why in its detail; each imported cell carries the pending mark, an original one none.
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '正在穿：野外装' })).getByText('无法读取设置表：安装后的文件已被修改')).toBeTruthy());
+    expect(looks.querySelectorAll('[data-imported] [data-pend]')).toHaveLength(2);
+    expect(screen.queryByRole('tab', { name: '模组开关' })).toBeNull();
+    expect(within(looks).getByRole('button', { name: /日常/ }).hasAttribute('data-pend')).toBe(false);
   });
 
   it('keeps the 模组 tab with only a read-failed bar when agentd fails otherwise', async () => {
     vi.spyOn(bridge.agentd, 'request').mockRejectedValue(new AgentdCallError(500, 'http_500', undefined, null, 'Traceback boom'));
     await bridge.avatar.setAppearance('imported_field');
     render(<Op />, { wrapper: WithQuery });
-    fireEvent.click(await screen.findByRole('tab', { name: '模组' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败');
     expect(bar.textContent).not.toContain('boom');

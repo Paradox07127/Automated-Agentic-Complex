@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingAdjusted, type ModSettingValues } from '../../bridge';
-import { ErrBar, Icon, SecHead, SRow, Switch } from '../../ui';
-import { Diamond, Stepper, WhiteCapsule } from '../../ui/game';
+import { Btn, ErrBar, FilterChips, Icon, Kbd, SecHead, SRow, Switch } from '../../ui';
+import { FootBar, Stepper } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../shell/feedback';
@@ -63,7 +63,7 @@ interface Acts {
   send: (c: Change) => void;
 }
 
-/** How the preview stands and 全部恢复默认, the category chips, then one heading per category over its rows; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
+/** The category chips, one heading per category over its rows, then the foot bar: the keys, how the preview stands and 全部恢复默认; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
 export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
   const id = appearance.id;
@@ -247,7 +247,9 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           ROLLBACK
         </span>
         <span role="alert">{mark.fail.text}</span>
-        <WhiteCapsule label={t('mods.retry')} icon="refresh" disabled={off} onClick={() => mark.fail && later((a) => a.send(mark.fail!))} />
+        <Btn size="sm" variant="ghost" icon="refresh" disabled={off} disabledReason={ro ?? failedRead ?? ''} onClick={() => mark.fail && later((a) => a.send(mark.fail!))}>
+          {t('mods.retry')}
+        </Btn>
       </div>
     ) : null;
 
@@ -256,103 +258,115 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
 
   return (
     <div ref={root} className={styles.mods} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
-      <div className={head.top} data-mod-top="">
-        <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
-          <i aria-hidden="true" />
-          {sync}
-        </span>
-        <WhiteCapsule label={t('mods.resetAll')} icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? '' : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))} />
-      </div>
-      {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
-      {failBar(null)}
-      <div className={head.jump} role="group" aria-label={t('mods.jump')}>
-        {groups.map((g) => (
-          <button
-            key={g.category}
-            type="button"
-            className={head.chip}
-            aria-current={g.category === here || undefined}
-            onClick={() => {
-              setAt(g.category);
-              groupRefs.current[g.category]?.scrollIntoView({ block: 'start' });
-            }}
-          >
-            {g.title}
-            <b>{g.rows.length}</b>
-            {g.rows.some(moved) && <Diamond tone="yellow" size={5} />}
-          </button>
-        ))}
-        <span className={head.keys} aria-hidden="true">
-          <kbd>↑↓</kbd>{t('mods.keys.row')}<kbd>←→</kbd>{t('mods.keys.value')}<kbd>X</kbd>{t('mods.keys.compare')}
-        </span>
-      </div>
-      {groups.map((g) => {
-        const changed = g.rows.filter(moved).length;
-        return (
-          <div
-            key={g.category}
-            ref={(el) => {
-              groupRefs.current[g.category] = el;
-            }}
-            className={styles.group}
-            role="group"
-            aria-label={g.title}
-            data-mod-group={g.category}
-          >
-            <SecHead title={g.title} right={<WhiteCapsule label={t('common:actions.resetToDefault')} icon="refresh" disabled={off || changed === 0} disabledReason={changed ? '' : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))} />} />
-            {failBar(`group:${g.category}`)}
-            {g.rows.map((s) => {
-              const note = mark?.notes[s.id];
-              const was = before[s.id];
-              const busy = run?.ids.includes(s.id);
-              const fail = mark?.fail?.at === s.id;
-              return (
-                <div key={s.id}>
-                  <div
-                    className={styles.slot}
-                    data-theme={theme ?? 'dark'}
-                    data-mod-setting={s.id}
-                    data-changed={moved(s) || undefined}
-                    data-busy={busy || undefined}
-                    data-fail={fail || undefined}
-                    data-icon={s.icon ? '' : undefined}
-                    tabIndex={s.id === current ? 0 : -1}
-                    onFocus={(e) => {
-                      setCur(s.id);
-                      setAt(g.category);
-                      if (e.target === e.currentTarget) setFocused(s.id);
-                    }}
-                    onBlur={(e) => e.target === e.currentTarget && setFocused(null)}
-                  >
-                    {s.icon && <img className={styles.icon} src={s.icon} alt="" />}
-                    <SRow
-                      id={`mod-${s.id}`}
-                      title={s.name}
-                      className={rowStyles.row}
-                      desc={busy ? t('mods.applying') : note}
-                      data-focused={focused === s.id || undefined}
-                      data-state={busy ? 'busy' : fail ? 'fail' : undefined}
-                      control={
-                        <>
-                          {was !== undefined && was !== value(s) && !busy && (
-                            <button type="button" className={styles.flip} disabled={off} onClick={() => later((a) => a.flip(s))}>
-                              <Icon name="sync" size={12} />
-                              {t('mods.compare', { value: nameOf(s, was) })}
-                              <kbd aria-hidden="true">X</kbd>
-                            </button>
-                          )}
-                          {control(s)}
-                        </>
-                      }
-                    />
+      <div className={styles.scroll}>
+        {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
+        {failBar(null)}
+        <FilterChips
+          label={t('mods.jump')}
+          options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length }))}
+          value={here ? [here] : []}
+          onChange={([c]) => {
+            if (!c) return;
+            setAt(c);
+            groupRefs.current[c]?.scrollIntoView({ block: 'start' });
+          }}
+        />
+        {groups.map((g) => {
+          const changed = g.rows.filter(moved).length;
+          return (
+            <div
+              key={g.category}
+              ref={(el) => {
+                groupRefs.current[g.category] = el;
+              }}
+              className={styles.group}
+              role="group"
+              aria-label={g.title}
+              data-mod-group={g.category}
+            >
+              <SecHead
+                title={g.title}
+                right={
+                  <Btn size="sm" variant="ghost" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? (ro ?? failedRead ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))}>
+                    {t('common:actions.resetToDefault')}
+                  </Btn>
+                }
+              />
+              {failBar(`group:${g.category}`)}
+              {g.rows.map((s) => {
+                const note = mark?.notes[s.id];
+                const was = before[s.id];
+                const busy = run?.ids.includes(s.id);
+                const fail = mark?.fail?.at === s.id;
+                return (
+                  <div key={s.id}>
+                    <div
+                      className={styles.slot}
+                      data-theme={theme ?? 'dark'}
+                      data-mod-setting={s.id}
+                      data-changed={moved(s) || undefined}
+                      data-busy={busy || undefined}
+                      data-fail={fail || undefined}
+                      data-icon={s.icon ? '' : undefined}
+                      tabIndex={s.id === current ? 0 : -1}
+                      onFocus={(e) => {
+                        setCur(s.id);
+                        setAt(g.category);
+                        if (e.target === e.currentTarget) setFocused(s.id);
+                      }}
+                      onBlur={(e) => e.target === e.currentTarget && setFocused(null)}
+                    >
+                      {s.icon && <img className={styles.icon} src={s.icon} alt="" />}
+                      <SRow
+                        id={`mod-${s.id}`}
+                        title={s.name}
+                        className={rowStyles.row}
+                        desc={busy ? t('mods.applying') : note}
+                        data-focused={focused === s.id || undefined}
+                        data-state={busy ? 'busy' : fail ? 'fail' : undefined}
+                        control={
+                          <>
+                            {was !== undefined && was !== value(s) && !busy && (
+                              <button type="button" className={styles.flip} disabled={off} onClick={() => later((a) => a.flip(s))}>
+                                <Icon name="sync" size={12} />
+                                {t('mods.compare', { value: nameOf(s, was) })}
+                                <kbd aria-hidden="true">X</kbd>
+                              </button>
+                            )}
+                            {control(s)}
+                          </>
+                        }
+                      />
+                    </div>
+                    {failBar(s.id)}
                   </div>
-                  {failBar(s.id)}
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+      <div data-mod-top="">
+        <FootBar
+          label={t('look.actions')}
+          hint={
+            <span className={head.foot}>
+              <span className={head.keys}>
+                <Kbd variant="bar" items={[{ keys: ['↑↓'], label: t('mods.keys.row') }, { keys: ['←→'], label: t('mods.keys.value') }, { keys: ['X'], label: t('mods.keys.compare') }]} />
+              </span>
+              <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
+                <i aria-hidden="true" />
+                {sync}
+              </span>
+            </span>
+          }
+          actions={
+            <Btn size="sm" variant="secondary" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? (ro ?? failedRead ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))}>
+              {t('mods.resetAll')}
+            </Btn>
+          }
+        />
+      </div>
     </div>
   );
 }

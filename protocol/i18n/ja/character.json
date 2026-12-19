@@ -454,11 +454,15 @@
     "importMod": "外見MODをインポート",
     "pickFolder": "MODフォルダーを選択…",
     "pickHint": "mod.ini を含む外見MODフォルダーを選択します（このPCにのみインポート）",
-    "pickNote": "インポート完了後、この外見が自動で適用されます。設定可能なスイッチがある場合は「MOD設定」が開きます",
+    "pickNote": "インポート完了後、この外見が自動で適用されます。設定可能なスイッチがある場合は「MODスイッチ」が開きます",
     "pausePreview": "インポート中はモーションのプレビューを停止します",
     "reloadAfter": "完了後、オペレーターが再読み込みされます",
     "removeTitle": "「{{name}}」を削除",
-    "removeNote": "この外見と MOD設定を削除し、オペレーターパックをインポート前の状態に戻します。完了後、オペレーターが再読み込みされます。"
+    "removeNote": "この外見と MOD設定を削除し、オペレーターパックをインポート前の状態に戻します。完了後、オペレーターが再読み込みされます。",
+    "wardrobe": "クローゼット",
+    "worn": "着用中：{{name}}",
+    "switchCount_other": "スイッチ {{count}} 個",
+    "actions": "外見の操作"
   },
   "name": {
     "version": "バージョン",
@@ -478,7 +482,9 @@
     "stoppedHere": "、この手順で中断",
     "stepDone": "、完了",
     "hidden": "オペレーター非表示中",
-    "show": "オペレーターを表示"
+    "show": "オペレーターを表示",
+    "pack": "このパック",
+    "recordsText": "ファイル全文"
   },
   "stage": {
     "retryPreview": "プレビューを再試行",
@@ -503,8 +509,8 @@
     },
     "tab": {
       "outfits": "衣装",
-      "show": "表示",
-      "mods": "MOD",
+      "show": "レイヤー",
+      "mods": "MODスイッチ",
       "chain": "シーケンス"
     },
     "noAvatar": {

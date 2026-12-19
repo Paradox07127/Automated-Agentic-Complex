@@ -454,11 +454,15 @@
     "importMod": "导入外观模组",
     "pickFolder": "选择模组目录…",
     "pickHint": "选择包含 mod.ini 的外观模组目录（仅导入至本地）",
-    "pickNote": "导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组设置」",
+    "pickNote": "导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组开关」",
     "pausePreview": "导入期间将暂停动作预览",
     "reloadAfter": "完成后角色将重新加载",
     "removeTitle": "删除「{{name}}」",
-    "removeNote": "将删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载"
+    "removeNote": "将删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
+    "wardrobe": "衣柜",
+    "worn": "正在穿：{{name}}",
+    "switchCount_other": "{{count}} 个开关",
+    "actions": "外观操作"
   },
   "name": {
     "version": "版本",
@@ -478,7 +482,9 @@
     "stoppedHere": "，中止于此步骤",
     "stepDone": "，已完成",
     "hidden": "角色已隐藏",
-    "show": "显示角色"
+    "show": "显示角色",
+    "pack": "这个角色包",
+    "recordsText": "档案全文"
   },
   "stage": {
     "retryPreview": "重试预览",
@@ -503,8 +509,8 @@
     },
     "tab": {
       "outfits": "服装",
-      "show": "显示",
-      "mods": "模组",
+      "show": "分层",
+      "mods": "模组开关",
       "chain": "编排"
     },
     "noAvatar": {

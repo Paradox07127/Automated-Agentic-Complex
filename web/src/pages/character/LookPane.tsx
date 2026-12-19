@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
-import { Btn, Dialog, ErrBar, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
-import { DarkRow, LoadBar, MicroLabel } from '../../ui/game';
+import { Btn, Dialog, ErrBar, Fold, Icon, Pill, SecHead, SRow, Switch } from '../../ui';
+import { DarkRow, FootBar, IndexCell, LoadBar, MicroLabel } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../shell/feedback';
@@ -40,8 +40,10 @@ export interface LookPaneProps {
   outfit: OutfitImport;
   importing: ImportState;
   toast: Toast;
-  /** 「导入外观…」 beside the 外观 list's title: opens the 导入 pane. */
+  /** 「导入外观…」 in the foot bar of 服装: opens the 导入 pane. */
   onImport?: () => void;
+  /** 「模组开关」 in the foot bar of 服装: opens that tab. */
+  onMods?: () => void;
 }
 
 type ModLooks = Readonly<Record<string, ModSettingRow[]>>;
@@ -146,7 +148,7 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
   );
 }
 
-/** 外观的四个页签：外观（换外观、删除导入的）、显示（服装分层）、模组设置、导入（外观模组）；一按就换，亮起的是她现在的样子。 */
+/** 外观的四个页签：服装（衣柜格一按就换上，下面是穿着那套的详情）、分层、模组开关、导入（外观模组）；操作在底部操作条。 */
 export function LookPane(p: LookPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { outfit, importing } = p;
@@ -162,151 +164,177 @@ export function LookPane(p: LookPaneProps) {
   }
   const [removingId, setRemovingId] = useState<string | null>(null);
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
-  // The landed banner goes on 模组设置 when she wears the new appearance and it has switches, else on 外观.
+  // The landed banner goes on 模组开关 when she wears the new appearance and it has switches, else on 服装.
   const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
   const hidden = p.layers.filter((l) => !l.visible).length;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? null : outfitBusy ? t('look.removing') : importing.running ? t('look.otherImport') : null);
   const stage = STAGES.indexOf(importing.stage ?? '');
   const pct = Math.round(importing.fraction * 100);
+  const worn = p.appearances.find((l) => l.id === p.lookId);
+  const wornImported = worn?.kind === 'imported';
+  const picker = getBridge().capabilities.nativeFilePicker;
 
   return (
     <section className={styles.look} aria-label={t('look.label')} data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
       {p.tab === 'look' && (
         <>
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
-          {p.appearances.length > 0 && (
-            <>
-              <SecHead
-                title={t('common:nav.appearance')}
-                right={
-                  p.onImport && (
-                    <Btn variant="primary" icon="upload" onClick={p.onImport}>
-                      {t('look.import')}
-                    </Btn>
-                  )
-                }
-              />
-              <div className={styles.list} role="group" aria-label={t('common:nav.appearance')}>
-                {p.appearances.map((l) => {
-                  const worn = l.id === p.lookId;
-                  const imported = l.kind === 'imported';
-                  const sub = imported && p.modsUnreadable ? t('look.unreadable') : l.desc;
-                  const removing = outfit.removing && removingId === l.id;
-                  return (
-                    <div key={l.id} className={styles.item} data-look={l.id} data-imported={imported || undefined}>
-                      <DarkRow
-                        compact={compact}
-                        title={
-                          <span className={styles.one}>
-                            <span className={styles.nm}>
-                              {l.name}
-                              {imported && (
-                                <span className={styles.modTag} data-on={worn || undefined}>
-                                  MOD
-                                </span>
-                              )}
-                            </span>
-                            {sub && <span className={styles.em}>{sub}</span>}
-                          </span>
-                        }
-                        selected={worn}
-                        onPress={() => p.onWear(l)}
-                        end={
-                          <>
-                            <i className={styles.bc} aria-hidden="true" />
-                            {imported && (
-                              <span className={styles.del}>
-                                <Btn
-                                  size="sm"
-                                  disabled={outfitBusy || importing.running}
-                                  disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')}
-                                  onClick={() => setRemoveLook(l)}
-                                >
-                                  {removing ? t('look.deleting') : t('look.delete')}
-                                </Btn>
-                              </span>
-                            )}
-                          </>
-                        }
-                      />
-                      {imported && l.warnings && l.warnings.length > 0 && (
-                        <Fold label={t('look.warnings', { count: l.warnings.length })}>
-                          <Warns name={l.name} warnings={l.warnings} />
-                        </Fold>
-                      )}
-                    </div>
-                  );
-                })}
+          <div className={styles.scroll}>
+            {p.appearances.length > 0 && (
+              <>
+                <SecHead title={t('look.wardrobe')} count={p.appearances.length} />
+                <div className={styles.grid} role="group" aria-label={t('common:nav.appearance')}>
+                  {p.appearances.map((l, i) => {
+                    const imported = l.kind === 'imported';
+                    return (
+                      <div key={l.id} data-look={l.id} data-imported={imported || undefined}>
+                        <IndexCell
+                          icon={<Icon name="look" size={20} />}
+                          label={l.name}
+                          {...(imported ? { count: 'MOD' } : {})}
+                          pending={imported && (p.modsUnreadable || (l.warnings?.length ?? 0) > 0)}
+                          pressed={l.id === p.lookId}
+                          i={i}
+                          onClick={() => p.onWear(l)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {worn && (
+              <div className={styles.detail} role="region" aria-label={t('look.worn', { name: worn.name })} data-look-detail={worn.id}>
+                <DarkRow
+                  compact={compact}
+                  mark="ok"
+                  title={
+                    <span className={styles.nm}>
+                      {worn.name}
+                      {wornImported && <Pill tone="info">MOD</Pill>}
+                    </span>
+                  }
+                  sub={
+                    wornImported && p.modsUnreadable
+                      ? t('look.unreadable')
+                      : [worn.desc, p.mods ? t('look.switchCount', { count: p.mods.length }) : ''].filter(Boolean).join(' │ ') || undefined
+                  }
+                />
+                {wornImported && worn.warnings && worn.warnings.length > 0 && (
+                  <Fold label={t('look.warnings', { count: worn.warnings.length })}>
+                    <Warns name={worn.name} warnings={worn.warnings} />
+                  </Fold>
+                )}
               </div>
-            </>
-          )}
+            )}
+          </div>
+          <FootBar
+            label={t('look.actions')}
+            actions={
+              <>
+                {wornImported && p.mods && p.onMods && (
+                  <Btn size="sm" variant="secondary" go onClick={p.onMods}>
+                    {t('operator.tab.mods')}
+                  </Btn>
+                )}
+                {worn && wornImported && (
+                  <Btn
+                    size="sm"
+                    variant="secondary"
+                    disabled={outfitBusy || importing.running}
+                    disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')}
+                    onClick={() => setRemoveLook(worn)}
+                  >
+                    {outfit.removing && removingId === worn.id ? t('look.deleting') : t('look.delete')}
+                  </Btn>
+                )}
+                {p.onImport && (
+                  <Btn size="sm" variant="primary" icon="upload" onClick={p.onImport}>
+                    {t('look.import')}
+                  </Btn>
+                )}
+              </>
+            }
+          />
         </>
       )}
       {p.tab === 'show' && (
         <>
-          <SecHead
-            title={t('look.layers')}
-            right={
-              <Btn size="sm" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
+          <div className={styles.scroll}>
+            <SecHead title={t('look.layers')} />
+            <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label={t('look.layers')}>
+              {p.layers.map((l) => (
+                <div key={l.id} data-layer={l.id}>
+                  <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <FootBar
+            label={t('look.actions')}
+            actions={
+              <Btn size="sm" variant="secondary" disabled={hidden === 0} disabledReason={t('look.allShown')} onClick={p.onShowAll}>
                 {t('look.showAll')}
               </Btn>
             }
           />
-          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label={t('look.layers')}>
-            {p.layers.map((l) => (
-              <div key={l.id} data-layer={l.id}>
-                <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
-              </div>
-            ))}
-          </div>
         </>
       )}
       {p.tab === 'mod' && p.mods && (
         <>
           {landedOnMod && <Landed outfit={outfit} switches={p.mods.length} />}
-          <ModSettings character={p.character} appearance={p.appearances.find((l) => l.id === p.lookId) ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
+          <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
       {p.tab === 'mod' && !p.mods && p.modsFailed && <ErrBar message={t('look.modsFailed')} />}
       {p.tab === 'import' && (
         <>
-          <SecHead title={t('look.importMod')} />
-          {getBridge().capabilities.nativeFilePicker && (
-            <div className={imp.drop}>
-              <Btn variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? t('heads.importing')} onClick={outfit.run}>
-                {outfit.state === 'busy' || importing.kind === 'outfit' ? t('importPane.running') : t('look.pickFolder')}
-              </Btn>
-              <span className={imp.dropTx}>
-                <b>{t('look.pickHint')}</b>
-                <span>{t('look.pickNote')}</span>
-              </span>
-            </div>
-          )}
-          {importing.running && importing.kind === 'outfit' && (
-            <div className={imp.prog} data-import-progress="">
-              <div className={imp.progHd}>
-                <Icon name="folder" size={16} />
-                <span className={imp.fd}>{importing.title}</span>
-                <MicroLabel>{stage < 0 ? t('common:status.preparing') : `${stage + 1} / ${STAGES.length}`}</MicroLabel>
-                <span className={imp.pct} aria-hidden="true">
-                  {pct}
-                  <small>%</small>
+          <div className={styles.scroll}>
+            <SecHead title={t('look.importMod')} />
+            {picker && (
+              <div className={imp.drop}>
+                <span className={imp.dropTx}>
+                  <b>{t('look.pickHint')}</b>
+                  <span>{t('look.pickNote')}</span>
                 </span>
               </div>
-              <ol className={imp.chain} aria-hidden="true">
-                {STAGES.map((s, i) => (
-                  <li key={s} data-state={i < stage ? 'done' : i === stage ? 'cur' : undefined}>
-                    <i />
-                    {importStageLabel(s)}
-                  </li>
-                ))}
-              </ol>
-              <LoadBar fraction={importing.fraction} name={importStageLabel(importing.stage)} tone="dark" bare />
-              <div className={imp.ft}>
-                <span>{t('look.pausePreview')}</span>
-                <span>{t('look.reloadAfter')}</span>
+            )}
+            {importing.running && importing.kind === 'outfit' && (
+              <div className={imp.prog} data-import-progress="">
+                <div className={imp.progHd}>
+                  <Icon name="folder" size={16} />
+                  <span className={imp.fd}>{importing.title}</span>
+                  <MicroLabel>{stage < 0 ? t('common:status.preparing') : `${stage + 1} / ${STAGES.length}`}</MicroLabel>
+                  <span className={imp.pct} aria-hidden="true">
+                    {pct}
+                    <small>%</small>
+                  </span>
+                </div>
+                <ol className={imp.chain} aria-hidden="true">
+                  {STAGES.map((s, i) => (
+                    <li key={s} data-state={i < stage ? 'done' : i === stage ? 'cur' : undefined}>
+                      <i />
+                      {importStageLabel(s)}
+                    </li>
+                  ))}
+                </ol>
+                <LoadBar fraction={importing.fraction} name={importStageLabel(importing.stage)} tone="dark" bare />
+                <div className={imp.ft}>
+                  <span>{t('look.pausePreview')}</span>
+                  <span>{t('look.reloadAfter')}</span>
+                </div>
               </div>
-            </div>
+            )}
+          </div>
+          {picker && (
+            <FootBar
+              label={t('look.actions')}
+              actions={
+                <Btn size="sm" variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? t('heads.importing')} onClick={outfit.run}>
+                  {outfit.state === 'busy' || importing.kind === 'outfit' ? t('importPane.running') : t('look.pickFolder')}
+                </Btn>
+              }
+            />
           )}
         </>
       )}

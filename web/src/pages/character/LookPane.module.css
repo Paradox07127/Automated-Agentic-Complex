@@ -1,15 +1,27 @@
-/* 角色页「外观」: appearance rows, the size row, layer rows. The size and layer rows are the character pane's settings row (SettingRows.module.css). */
+/* 角色页「外观」: the tab's rows scroll above the pane's foot bar. The layer rows are the character pane's settings row (SettingRows.module.css). */
 .look {
   --lk-amber: #ffd36b;
 
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
 }
 
 .look[data-ro] {
   opacity: 0.5;
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
 }
 
 .list {
@@ -19,69 +31,37 @@
   min-width: 0;
 }
 
-/* An imported appearance: a MOD capsule after the name, outlined, solid while she wears it. */
-.modTag {
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  margin-left: 8px;
-  padding: 0 6px 0 5px;
-  vertical-align: 2px;
-  font: 700 11px / 1 var(--ef-font-num);
-  letter-spacing: 0.1em;
-  color: var(--ef-accent);
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--ef-accent);
-}
-
-.modTag[data-on] {
-  background: var(--ef-accent);
-  color: #1a1a1a;
-}
-
-/* The name, then its one grey line (wraps, never cut). */
-.one {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--ef-sp-12);
+/* The wardrobe: the game's item cells, as many a row as the panel takes. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px;
   min-width: 0;
+}
+
+/* A button does not stretch on its own: each cell takes its column. */
+.grid [data-stub='IndexCell'] {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* What she wears, under the wardrobe. */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 6px;
 }
 
 .nm {
-  flex: none;
-  max-width: 100%;
-  white-space: normal;
-}
-
-.em {
-  min-width: 0;
-  font-size: var(--ef-fs-caption);
-  font-weight: 400;
-  color: color-mix(in srgb, var(--dr-ink) 72%, transparent);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* A small barcode right of the text. */
-.bc {
-  flex: none;
-  width: 64px;
-  height: 12px;
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.12;
-}
-
-/* 删除… shows on the imported row under the pointer or the keyboard, and stays while it is greyed. */
-.del {
   display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
 }
 
-.item:not(:hover, :focus-within) .del:not(:has([aria-disabled='true'])) {
-  opacity: 0;
-}
-
-/* The size and layer rows sit on the 设定 pane's canvas: their plate is translucent and reads light over the preview. */
+/* The layer rows sit on the training room: their plate is translucent and reads light over the preview. */
 .plate {
   padding: var(--ef-sp-8) var(--ef-sp-8) 0;
   background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);

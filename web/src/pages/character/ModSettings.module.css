@@ -1,9 +1,21 @@
-/* 角色页「模组设置」: a title bar per category and its setting rows (SRow), the rollback bar. */
+/* 角色页「模组开关」: a title bar per category and its setting rows (SRow), the rollback bar; the rows scroll above the foot bar. */
 .mods {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
 }
 
 .group {

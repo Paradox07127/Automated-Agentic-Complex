@@ -46,6 +46,15 @@ describe('the name block facts', () => {
     expect(chipTexts()).toEqual(['性别女', '身份认证示例公司', '生日■■']);
   });
 
+  it('keeps each profile value on one line with its whole text as its title, and the voice in 这个角色包', () => {
+    render(<NameBlock name="示例乙" activity={null} offline={false} voice={{ voiceId: 'v_si', language: 'zh' }} facts={{ look: '夏装', profile: PROFILE }} />);
+    const v = within(screen.getByRole('list', { name: '角色档案' })).getByText('示例公司');
+    expect(v.title).toBe('示例公司');
+    const pack = screen.getByRole('region', { name: '这个角色包' });
+    expect([...pack.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['外观', '声线']);
+    expect(within(pack).getByTitle('语音绑定').textContent).toBe('v_siZH');
+  });
+
   it('lists 外观, 版本 and 占用', () => {
     render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ look: '夏装', version: '1.2.0', bytes: 1.5 * 1024 ** 3 }} />);
     const lines = [...document.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
@@ -56,9 +65,10 @@ describe('the name block facts', () => {
     ]);
   });
 
-  it('keeps 人事档案 folded until its head is clicked', () => {
+  it('keeps the full file under 人事档案 folded until its fold is clicked', () => {
     render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: PROFILE }} />);
-    const head = screen.getByRole('button', { name: '人事档案' });
+    expect(screen.getByRole('region', { name: '人事档案' }).contains(screen.getByRole('list', { name: '角色档案' }))).toBe(true);
+    const head = screen.getByRole('button', { name: '档案全文' });
     expect(head.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('第一段。')).toBeNull();
     fireEvent.click(head);
@@ -72,7 +82,7 @@ describe('the name block facts', () => {
   it('draws none of it without a profile, and no 人事档案 without records', () => {
     render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: { fields: [], records: [] } }} />);
     expect(screen.queryByRole('list', { name: '角色档案' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '人事档案' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '人事档案' })).toBeNull();
     expect(document.querySelector('dl')).toBeNull();
   });
 });

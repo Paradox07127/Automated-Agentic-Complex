@@ -80,26 +80,22 @@
     "space": 22
   },
   "src/pages/character/LookPane.module.css": {
-    "fontPx": 1,
-    "color": 2,
-    "space": 5,
-    "radius": 1
+    "color": 1,
+    "space": 6
   },
   "src/pages/character/Manage.tsx": {
     "btn": 1
   },
   "src/pages/character/ModCard.module.css": {
-    "fontPx": 5,
-    "color": 6,
-    "space": 7
+    "space": 1
   },
   "src/pages/character/ModSettings.module.css": {
     "fontPx": 4,
     "color": 4,
-    "space": 13
+    "space": 14
   },
   "src/pages/character/ModSettings.tsx": {
-    "btn": 2
+    "btn": 1
   },
   "src/pages/character/MotionTable.module.css": {
     "fontPx": 10,
@@ -112,9 +108,9 @@
     "space": 5
   },
   "src/pages/character/NameBlock.module.css": {
-    "fontPx": 8,
-    "color": 9,
-    "space": 24,
+    "fontPx": 5,
+    "color": 6,
+    "space": 19,
     "radius": 1
   },
   "src/pages/character/OperatorPart1.css": {

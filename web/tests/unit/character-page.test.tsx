@@ -583,7 +583,7 @@ describe('switches, layers and motions around the page', () => {
       const pending: Array<() => void> = [];
       const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
       render(<Operator {...props} pane="look" />, { wrapper: WithQuery });
-      await click(screen.getByRole('tab', { name: '显示' }));
+      await click(screen.getByRole('tab', { name: '分层' }));
       await turn(layer('外套'), false);
       await turn(layer('披风'), false);
       expect(set).toHaveBeenCalledTimes(1);
@@ -597,7 +597,7 @@ describe('switches, layers and motions around the page', () => {
 
     it('shows a layer the menu bar showed again once the roster is read again', async () => {
       await mount('&pane=look');
-      await click(await screen.findByRole('tab', { name: '显示' }));
+      await click(await screen.findByRole('tab', { name: '分层' }));
       await turn(layer('外套'), false);
       await waitFor(() => expect(layer('外套').getAttribute('aria-checked')).toBe('false'));
       // The menu bar shows it on the host.
@@ -914,12 +914,12 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           toast={noop}
         />,
       );
-      const row = within(document.querySelector('[data-look="mod_1"]') as HTMLElement);
+      const row = within(screen.getByRole('region', { name: '正在穿：野外装' }));
       fireEvent.click(row.getByRole('button', { name: '1 处导入提示' }));
       expect(within(row.getByRole('list', { name: '「野外装」导入提示' })).getByRole('listitem').textContent).toBe('01没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关');
     });
 
-    it('keeps each imported appearance\'s import warnings under its row, folded until opened, and none under an original one', () => {
+    it('keeps the worn imported appearance\'s import warnings in its detail, folded until opened, and none for an original one', () => {
       const idle: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
       const outfit: OutfitImport = { state: 'idle', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
       render(
@@ -930,7 +930,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
             { id: 'default', name: '日常', desc: '', kind: 'original' },
             { id: 'mod_1', name: '野外装', desc: '', kind: 'imported', warnings: ['setting_fixed:glow', 'texture_unbound:Tex/14.dds'] },
           ]}
-          lookId="default"
+          lookId="mod_1"
           onWear={noop}
           layers={[]}
           onLayer={noop}
@@ -944,7 +944,10 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           toast={noop}
         />,
       );
-      const row = within(document.querySelector('[data-look="mod_1"]') as HTMLElement);
+      // The cell of an appearance with import notes carries the pending mark.
+      expect(document.querySelector('[data-look="mod_1"] [data-pend]')).not.toBeNull();
+      expect(document.querySelector('[data-look="default"] [data-pend]')).toBeNull();
+      const row = within(screen.getByRole('region', { name: '正在穿：野外装' }));
       const fold = row.getByRole('button', { name: '2 处导入提示' });
       expect(fold.getAttribute('aria-expanded')).toBe('false');
       expect(row.queryByRole('list', { name: '「野外装」导入提示' })).toBeNull();
@@ -955,8 +958,6 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       expect(row.queryByRole('list', { name: '「野外装」导入提示' })).toBeNull();
       fireEvent.click(fold);
       expect(items()).toHaveLength(2);
-      const original = within(document.querySelector('[data-look="default"]') as HTMLElement);
-      expect(original.queryByRole('button', { name: /导入提示/ })).toBeNull();
     });
   });
 
@@ -1047,9 +1048,9 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
         const chips = () => within(screen.getByRole('group', { name: '跳到类别' })).getAllByRole('button');
         await waitFor(() => expect(chips()).toHaveLength(2));
         fireEvent.click(chips()[1]!);
-        expect(chips()[1]!.getAttribute('aria-current')).toBe('true');
+        expect(chips()[1]!.getAttribute('aria-pressed')).toBe('true');
         ui.rerender(at('b', [row('coat', 'clothing'), row('glow', 'color')]));
-        expect(chips().map((c) => c.getAttribute('aria-current'))).toEqual(['true', null]);
+        expect(chips().map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
       } finally {
         delete (Element.prototype as Partial<Element>).scrollIntoView;
       }

@@ -135,7 +135,7 @@ describe('角色页 · 页签', () => {
     expect(within(panel()).queryByRole('slider', { name: '角色大小' })).toBeNull();
     expect(screen.queryByRole('grid', { name: '全部动作' })).toBeNull();
 
-    await click(tab('显示'));
+    await click(tab('分层'));
     expect(pane(router)).toBe('look');
     expect(within(panel()).getByRole('group', { name: '服装分层' })).toBeTruthy();
     expect(within(panel()).queryByRole('group', { name: '外观' })).toBeNull();

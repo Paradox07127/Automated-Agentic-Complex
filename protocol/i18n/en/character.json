@@ -467,11 +467,16 @@
     "importMod": "Import Appearance Mod",
     "pickFolder": "Choose Mod Folder…",
     "pickHint": "Choose an appearance mod folder that contains mod.ini (imported on this computer only)",
-    "pickNote": "The appearance is applied when the import finishes; if it has switches, Mod Settings opens",
+    "pickNote": "The appearance is applied when the import finishes; if it has switches, Mod Switches opens",
     "pausePreview": "Motion preview pauses during the import",
     "reloadAfter": "The Operator reloads when it’s done",
     "removeTitle": "Delete “{{name}}”",
-    "removeNote": "This deletes the appearance and its mod settings and returns the Operator pack to how it was before the import. The Operator reloads when it’s done."
+    "removeNote": "This deletes the appearance and its mod settings and returns the Operator pack to how it was before the import. The Operator reloads when it’s done.",
+    "wardrobe": "Wardrobe",
+    "worn": "Wearing: {{name}}",
+    "switchCount_one": "{{count}} switch",
+    "switchCount_other": "{{count}} switches",
+    "actions": "Appearance actions"
   },
   "name": {
     "version": "Version",
@@ -480,7 +485,7 @@
     "profile": "Operator profile",
     "voice": "Voice binding",
     "status": "Status",
-    "records": "Personnel File",
+    "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",
     "restart": "Restart Operator Process",
     "switching": "Switching to {{name}}",
@@ -491,7 +496,9 @@
     "stoppedHere": ", stopped at this step",
     "stepDone": ", done",
     "hidden": "Operator Hidden",
-    "show": "Show Operator"
+    "show": "Show Operator",
+    "pack": "This Package",
+    "recordsText": "Full File"
   },
   "stage": {
     "retryPreview": "Retry Preview",
@@ -517,8 +524,8 @@
     },
     "tab": {
       "outfits": "Outfits",
-      "show": "Visibility",
-      "mods": "Mods",
+      "show": "Layers",
+      "mods": "Mod Switches",
       "chain": "Chains"
     },
     "noAvatar": {

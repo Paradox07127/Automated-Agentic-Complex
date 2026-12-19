@@ -68,7 +68,7 @@ describe('角色页 · 服装分层', () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
     const toast = vi.fn();
     render(<Op toast={toast} />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     expect(layer('披风').getAttribute('aria-checked')).toBe('true');
     expect(layer('外套').getAttribute('aria-checked')).toBe('true');
     hide('外套');
@@ -85,7 +85,7 @@ describe('角色页 · 服装分层', () => {
       () => new Promise<void>((ok, fail) => void pending.push({ ok, fail: () => fail({ code: 'failed' }) })),
     );
     render(<Op />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     hide('外套');
     hide('披风');
     pending[0]!.ok();
@@ -100,7 +100,7 @@ describe('角色页 · 服装分层', () => {
     vi.spyOn(bridge.avatar, 'setLayers').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();
     render(<Op toast={toast} />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     hide('外套');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：角色渲染进程无响应', { severity: 'danger' }));
     hide('披风');
@@ -110,7 +110,7 @@ describe('角色页 · 服装分层', () => {
 
   it('has no layer options without layers', () => {
     render(<Op roster={[si()]} />, { wrapper: WithQuery });
-    expect(screen.queryByRole('tab', { name: '显示' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '分层' })).toBeNull();
     expect(screen.queryByRole('group', { name: '服装分层' })).toBeNull();
     expect(screen.queryByRole('switch', { name: '外套' })).toBeNull();
   });
@@ -119,10 +119,10 @@ describe('角色页 · 服装分层', () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
     const toast = vi.fn();
     render(<Op toast={toast} roster={[si([{ id: 'coat', name: '外套', visible: false }, { id: 'cape', name: '披风', visible: true }])]} />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     const all = screen.getByRole('button', { name: '全部显示' }) as HTMLButtonElement;
     // The heading carries the key and no count.
-    expect(all.closest('[data-stub="SecHead"]')?.textContent).toBe('服装分层全部显示');
+    expect(all.closest('[data-stub="FootBar"]')).not.toBeNull();
     fireEvent.click(all);
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { hide: [], show: ['coat', 'cape'] }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已全部显示'));
@@ -132,7 +132,7 @@ describe('角色页 · 服装分层', () => {
   it('changes only the layer clicked, so a layer hidden under another appearance stays hidden', async () => {
     const set = vi.spyOn(bridge.avatar, 'setLayers');
     const { rerender } = render(<Op roster={[si([{ id: 'coat', name: '外套', visible: true }])]} />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     hide('外套');
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { hide: ['coat'], show: [] }));
     // She now wears an appearance whose only layer is the cape.
@@ -145,7 +145,7 @@ describe('角色页 · 服装分层', () => {
     const pending: Array<() => void> = [];
     const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
     render(<Op />, { wrapper: WithQuery });
-    fireEvent.click(screen.getByRole('tab', { name: '显示' }));
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     fireEvent.click(layer('外套'));
     expect(layer('外套').getAttribute('aria-checked')).toBe('false');
     fireEvent.click(layer('外套'));
@@ -172,12 +172,10 @@ describe('角色页 · 服装分层', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ROSTER_KEY }));
   });
 
-  it('marks an imported appearance MOD in the appearance rows', () => {
+  it('marks an imported appearance MOD in the wardrobe cells', () => {
     render(<Op />, { wrapper: WithQuery });
     const opts = within(screen.getByRole('group', { name: '外观' })).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).map((o) => o.textContent);
-    expect(opts).toContain('夏装MOD导入的外观');
-    expect(opts).toContain('日常默认外观 · 便装');
-    expect(opts).toContain('制服外勤制服 · 带武器挂件');
+    expect(opts).toEqual(['日常', '制服', '夏装MOD', '野外装MOD']);
   });
 });
 

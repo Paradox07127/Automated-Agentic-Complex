@@ -82,30 +82,26 @@
   overflow-wrap: anywhere;
 }
 
-/* Voice binding: read only. */
+/* Voice binding in 这个角色包: read only. */
 .voice {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 28px;
-  margin-top: 14px;
-  color: #2e2e2e;
-  font: 500 15px / 1 var(--ef-font-num);
+  gap: var(--ef-sp-6);
+  max-width: 100%;
 }
 
 .vid {
+  min-width: 0;
   overflow: hidden;
-  /* Tall enough for the number face's glyphs, which overflow a line height of 1. */
-  line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .lang {
   flex: none;
-  padding: 3px 5px;
-  background: #3a3a3a;
-  color: #fff;
+  padding: 2px 4px;
+  background: var(--ef-tag-bg);
+  color: var(--ef-tag-fg);
   font: 600 11px / 1 var(--ef-font-num);
   letter-spacing: 0.14em;
 }
@@ -167,20 +163,29 @@
   background: rgb(0 0 0 / 20%);
 }
 
-/* Profile items from the package (the game's 人事档案 cells): up to four a row, the label over the value, a hairline between. */
-.chips {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5em), 1fr));
-  row-gap: var(--ef-sp-8);
+/* 这个角色包 and 人事档案: a dark panel head over their rows, the width of the column. */
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
   width: 100%;
-  margin: var(--ef-sp-12) 0 0;
+  min-width: 0;
+  margin-top: var(--ef-sp-12);
+}
+
+/* Profile items (the game's 人事档案 cells): one row, the label over the value, a hairline between; a short value keeps its
+   width, a long one takes the room left and ends in an ellipsis, its title the whole of it. */
+.chips {
+  display: flex;
+  width: 100%;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* A value longer than its cell wraps inside it instead of running past the column's edge. */
 .chips > li {
   display: grid;
+  flex: 0 0 auto;
   justify-items: center;
   align-content: start;
   gap: var(--ef-sp-2);
@@ -190,79 +195,45 @@
   text-align: center;
 }
 
+.chips > li[data-long] {
+  flex: 1 1 auto;
+  min-width: 3em;
+}
+
 .chips > li:first-child {
   border-left: 0;
 }
 
-.v {
+.v,
+.k {
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v {
   font: var(--ef-fw-medium) var(--ef-fs-text) / 1.3 var(--ef-font-sans);
-  overflow-wrap: anywhere;
 }
 
 .k {
-  flex: none;
   color: var(--ef-text-2);
   font: 500 var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
 }
 
-/* 设定: its hanging icon, not the capsule, stands on the column's left edge. */
 .persona {
-  margin: var(--ef-sp-12) 0 0 calc(var(--ef-sp-6) * -1);
-}
-
-/* 外观 / 版本 / 占用: two columns of label and value over a hairline. */
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
-  gap: var(--ef-sp-4) var(--ef-sp-12);
-  width: 100%;
-  margin: var(--ef-sp-12) 0 0;
-}
-
-.fact {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-  padding: var(--ef-sp-2) var(--ef-sp-2) 3px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ef-popup-text) 12%, transparent);
-  color: var(--ef-g-label);
-  font: 500 var(--ef-fs-body) / 1.35 var(--ef-font-sans);
-}
-
-.fact dt {
-  flex: none;
-}
-
-.fact dd {
-  min-width: 0;
-  margin: 0 0 0 auto;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-/* 人事档案: folded under its head; open, the paragraphs scroll inside the left column. */
-.records {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-height: 0;
   margin-top: var(--ef-sp-12);
 }
 
-.chev {
-  flex: none;
-}
-
-.records[data-open] .chev {
-  transform: rotate(90deg);
+/* 人事档案 shrinks to the column's height; open, the paragraphs scroll inside it. */
+.records {
+  min-height: 0;
 }
 
 .recBody {
   display: grid;
   gap: var(--ef-sp-8);
-  min-height: 0;
+  max-height: 32cqh;
   padding: var(--ef-sp-8) var(--ef-sp-12);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -270,7 +241,6 @@
   background: color-mix(in srgb, var(--ef-surface-1) 40%, transparent);
   color: var(--ef-text-1);
   font: 400 var(--ef-fs-body) / 1.6 var(--ef-font-sans);
-  backdrop-filter: blur(6px);
 }
 
 .recBody p {
@@ -300,13 +270,6 @@
     margin: 0 8px;
   }
 
-
-  .voice {
-    height: 22px;
-    margin-top: 8px;
-    font-size: 13px;
-  }
-
   .tags {
     margin-top: 8px;
   }
@@ -317,9 +280,7 @@
     font-size: 12px;
   }
 
-  .chips,
-  .facts,
-  .records {
+  .sec {
     margin-top: var(--ef-sp-8);
   }
 
@@ -327,7 +288,6 @@
     font-size: var(--ef-fs-eyebrow);
   }
 
-  .fact,
   .recBody {
     font-size: var(--ef-fs-caption);
   }
@@ -344,12 +304,6 @@
     margin-top: 4px;
   }
 
-  .voice {
-    height: 22px;
-    margin-top: 8px;
-    font-size: 13px;
-  }
-
   .tags {
     margin-top: 8px;
   }
@@ -359,9 +313,7 @@
     font-size: 12px;
   }
 
-  .chips,
-  .facts,
-  .records {
+  .sec {
     margin-top: var(--ef-sp-8);
   }
 }

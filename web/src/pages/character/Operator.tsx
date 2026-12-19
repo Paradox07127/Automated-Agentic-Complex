@@ -404,6 +404,7 @@ export function Operator(p: OperatorProps) {
               importing={importState}
               toast={p.toast}
               onImport={() => openImport('look')}
+              onMods={() => setLookTab('mod')}
             />
           ) : (
             unlinked(
