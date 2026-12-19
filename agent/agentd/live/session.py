@@ -809,13 +809,14 @@ class LiveSessions:
             raise
 
     def _route(self, live, text, mode, spoken, journal, decided=None):
-        """decided: what the router's answer made of an automatic text request: (mode, view, by, route_ms, granted, handoff)."""
+        """decided: what the router's answer made of an automatic text request: (mode, view, by, route_ms, granted, handoff,
+        many)."""
         target = None
         automatic = mode == "auto"
-        research = granted = handoff = False
+        research = granted = handoff = many = False
         view, by, route_ms = None, "local", None
         if decided:
-            mode, view, by, route_ms, granted, handoff = decided
+            mode, view, by, route_ms, granted, handoff, many = decided
         elif automatic and text is not None:
             target = destination(text)
             mode = "act" if target else classify(text)
@@ -861,7 +862,7 @@ class LiveSessions:
             if text is not None and not granted and not permits(text):
                 mode = "guide"
         live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal,
-                         granted=granted, handoff=handoff)
+                         granted=granted, handoff=handoff, many=many)
         live.turns += 1
         live.turn.may_lookup = automatic and mode == "ask"
         if research:
@@ -925,13 +926,13 @@ class LiveSessions:
                 return
             # Every answer carries the view: the router sees no screen, so it cannot say when one is needed.
             if route in ("act", "handoff") and (takes_over(text) or forbids_action(text)):
-                decided = ("guide", True, "model", route_ms, False, False)
+                decided = ("guide", True, "model", route_ms, False, False, False)
             elif route in ("act", "handoff"):
-                decided = ("act", route == "act", "model", route_ms, True, route == "handoff")
+                decided = ("act", route == "act", "model", route_ms, True, route == "handoff", answer.get("steps") == "many")
             elif route:
-                decided = (route, True, "model", route_ms, False, False)
+                decided = (route, True, "model", route_ms, False, False, False)
             else:
-                decided = (mode, True, "fallback", route_ms, False, False)
+                decided = (mode, True, "fallback", route_ms, False, False, False)
             try:
                 self._request(live, text, "auto", spoken=spoken, journal=journal, decided=decided)
             except ProviderError as error:

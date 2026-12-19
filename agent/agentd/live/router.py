@@ -13,9 +13,11 @@ MAX_OUTPUT = 200
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
 TOOL = {"type": "function", "name": "route", "description": "Say where this request goes. Call it exactly once.",
-        "parameters": {"type": "object", "additionalProperties": False, "required": ["route", "view"], "properties": {
+        "parameters": {"type": "object", "additionalProperties": False, "required": ["route", "view", "steps"], "properties": {
             "route": {"type": "string", "enum": list(ROUTES)},
-            "view": {"type": "boolean", "description": "true when answering needs the user's screen"}}}}
+            "view": {"type": "boolean", "description": "true when answering needs the user's screen"},
+            "steps": {"type": "string", "enum": ["one", "many"],
+                      "description": "many: an act that goes on over several screens until its goal is reached"}}}}
 
 INSTRUCTIONS = """You are a desktop companion in a live session: you can see the user's screen and operate their computer for them. Decide where one request goes. Call the function `route` once.
 route:
@@ -26,15 +28,17 @@ route:
 - "stop": the user wants you to stop, wait or leave it.
 If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act".
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
+steps: "many" only for an act that is a whole task over several screens or fields until a goal is reached: finish this setup, fill in this form, keep going until X. "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
 Examples:
-User: 帮我把右上角的通知关掉 -> act, view true
-User: 往下翻一点 -> act, view true
-User: 下一页 -> act, view true
-User: 接着来 -> act, view true
-User: Where do I change the font size? -> guide, view true
-User: 这个选项是什么意思 -> ask, view true
-User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false
-User: ストップ、今はいい -> stop, view false"""
+User: 帮我把右上角的通知关掉 -> act, view true, steps one
+User: 往下翻一点 -> act, view true, steps one
+User: 下一页 -> act, view true, steps one
+User: 接着来 -> act, view true, steps one
+User: 帮我把这个安装程序一路装完 -> act, view true, steps many
+User: Where do I change the font size? -> guide, view true, steps one
+User: 这个选项是什么意思 -> ask, view true, steps one
+User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false, steps one
+User: ストップ、今はいい -> stop, view false, steps one"""
 
 SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": INSTRUCTIONS,
            "reasoning": {"effort": "minimal"}, "max_output_tokens": MAX_OUTPUT,
@@ -43,15 +47,16 @@ SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": IN
 
 
 def parse(arguments):
-    """The call's arguments, strictly: one JSON object with exactly the keys route and view; None otherwise."""
+    """The call's arguments, strictly: one JSON object with the keys route and view, and steps when the model gave it;
+    None otherwise."""
     try:
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) != {"route", "view"} or value["route"] not in ROUTES or \
-            not isinstance(value["view"], bool):
+    if not isinstance(value, dict) or set(value) - {"steps"} != {"route", "view"} or value["route"] not in ROUTES or \
+            not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many"):
         return None
-    return {"route": value["route"], "view": value["view"]}
+    return value
 
 
 def message(text, state):

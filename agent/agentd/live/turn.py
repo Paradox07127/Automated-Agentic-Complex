@@ -129,11 +129,12 @@ def message(code, language, expected=""):
 
 class Turn:
     def __init__(self, owner, live, mode, frame, goal, *, destination=None, spoken=False, journal=None, granted=False,
-                 handoff=False):
+                 handoff=False, many=False):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
         # The router said act (granted) or handoff: these stand in for the verbs and the background phrase in goal.
         self.granted, self.handoff = granted, handoff
+        self.many = many  # the router called it a task of several steps: it goes on until the model says it is done
         self.journal = journal or Journal(owner.trace)
         self.effects = Effects(goal) if goal and mode == "act" and not destination else None
         self.destination = destination
@@ -1309,7 +1310,7 @@ class Turn:
     def _unfinished(self, lines, start, last):
         """A reply that verified a write leaves the request open, unless it had no line, ended with a say and wrote
         nothing, or the user's counted steps are all done. A passed check or a refusal has already ended the turn."""
-        return self.mode == "act" and self.clicks is not None and lines > 0 and not self.clicks.done() and \
+        return self.mode == "act" and self.clicks is not None and lines > 0 and (self.many or not self.clicks.done()) and \
             not (last == "say" and len(self.receipts) == start) and \
             any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
 
@@ -1374,7 +1375,6 @@ class Turn:
         if self.clicks and self.clicks.form:
             return self._fill_form()
         lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
-        broken = False  # this reply held a line that could not be read; its parser drops the rest of it
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
@@ -1383,8 +1383,21 @@ class Turn:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
                 if event.op == "invalid" and self.mode == "act":
-                    # The model sometimes adds words or a stray bracket: that ends this reply, not the request.
-                    broken = True
+                    # The model sometimes adds words or a stray bracket. The session has cancelled that reply and sends
+                    # no end for it: ask once more on the current view; two in a row that verified no step end the turn.
+                    if self._reached():
+                        return
+                    stuck = not any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
+                    if stuck and self._unread:
+                        raise Refused("invalid")
+                    self._unread, self._continued, self._waiting = stuck, self._continued + 1, None
+                    if self._continued > CONTINUATIONS:
+                        raise Refused("step_limit")
+                    self._tell()
+                    if self.desktop:
+                        self.desktop.observe()
+                    self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
+                    lines, start, last = 0, len(self.receipts), None
                     continue
                 lines, last = lines + 1, event.op
                 if self.live.single_view and event.op != "say":
@@ -1412,20 +1425,6 @@ class Turn:
                 raise Refused("invalid")
             if self._reached():
                 return
-            if broken:
-                # One more reply on the current view; two in a row that verified no step end the turn.
-                stuck = not any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
-                if stuck and self._unread:
-                    raise Refused("invalid")
-                self._unread, self._continued, self._waiting = stuck, self._continued + 1, None
-                if self._continued > CONTINUATIONS:
-                    raise Refused("step_limit")
-                self._tell()
-                if self.desktop:
-                    self.desktop.observe()
-                self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
-                lines, start, last, broken = 0, len(self.receipts), None, False
-                continue
             self._unread = False
             if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
                     self._resume():

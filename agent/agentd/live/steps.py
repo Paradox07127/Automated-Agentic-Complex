@@ -142,9 +142,8 @@ class ClickSteps:
         return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
 
     def done(self):
-        """The user's words alone say the request is complete: every step they named is done. Words that name no step
-        leave it to the model to say so."""
-        return bool(self.requested) and not self.open_ended and self.completed >= len(self.requested)
+        """The user's words alone say the request is complete."""
+        return not self.open_ended and self.completed >= len(self.requested)
 
     def _again(self, action, view, prior):
         """Another press of a control the user did not count, once the view shows the last press took effect."""

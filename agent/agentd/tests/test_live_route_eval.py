@@ -94,7 +94,7 @@ class ModelRouterTest(unittest.TestCase):
         texts = {e["text"] for e in run.load()}
         examples = [line[len("User: "):].rsplit(" -> ", 1)[0] for line in router.INSTRUCTIONS.splitlines()
                     if line.startswith("User: ")]
-        self.assertEqual(len(examples), 8)
+        self.assertEqual(len(examples), 9)
         self.assertFalse(texts & set(examples))
 
 

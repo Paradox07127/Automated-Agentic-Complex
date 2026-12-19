@@ -1399,10 +1399,13 @@ class SessionRecord(unittest.TestCase):
         self.assertEqual(s.dispatches, ["3"])
 
 class Acts:
-    """A router that calls every request an action."""
+    """A router that calls every request an action of `steps`."""
+
+    def __init__(self, steps):
+        self.steps = steps
 
     def route(self, text, state, timeout):
-        return {"route": "act", "view": True}
+        return {"route": "act", "view": True, "steps": self.steps}
 
     def usage(self):
         return {}
@@ -1445,11 +1448,11 @@ class StepLoop(unittest.TestCase):
     def end(self):
         self.s.provider.emit(provider.Say("", True, 1, self.s.revision))
 
-    def routed(self, text):
+    def routed(self, text, steps="many"):
         """Ask in a session whose router calls every request an action, as the model does for words the local rules do not know."""
         s = self.s
         s.live.stop()
-        s.live._router = lambda key: Acts()
+        s.live._router = lambda key: Acts(steps)
         s.session, s.revision = s.live.start()[1]["session_id"], 0
         self.listen()
         s.frame(self.seq)
@@ -1518,12 +1521,10 @@ class StepLoop(unittest.TestCase):
         s = self.s
         self.wizard(12)
         self.routed("Click Next until it says Step 12 of 12")
-        s.emit("invalid", "syntax")  # words before any step
-        self.end()
+        s.emit("invalid", "syntax")  # words before any step; the session sends no end for such a reply
         self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
         s.emit("click", "Next")
         s.emit("invalid", "shape")
-        self.end()
         self.assertTrue(support.wait_for(lambda: self.resumed == [0, 1]))
         for _ in range(10):
             s.emit("click", "Next")
@@ -1536,7 +1537,6 @@ class StepLoop(unittest.TestCase):
         self.wizard(12)
         self.routed("Click Next until it says Step 12 of 12")
         s.emit("invalid", "syntax")
-        self.end()
         self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
         s.emit("invalid", "syntax")
         reply = s.done()
@@ -1568,6 +1568,14 @@ class StepLoop(unittest.TestCase):
         s.emit("say", "done")
         s.done()
         self.assertEqual((s.dispatches, s.state), (["3"] * 2, "Step 3 of 3"))
+
+    def test_a_single_action_that_names_no_step_is_not_continued(self):
+        s = self.s
+        self.wizard(12)
+        self.routed("下一步", "one")
+        s.emit("click", "Next")
+        s.done()
+        self.assertEqual((s.dispatches, self.resumed), (["3"], []))
 
     def test_a_counted_request_keeps_its_count(self):
         s = self.s
