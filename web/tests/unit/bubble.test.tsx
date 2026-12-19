@@ -1073,7 +1073,7 @@ describe('her lines one after another come together in the talk float', () => {
     await b.line('p1', LOOK, true);
     await b.line('p2', LATER, true);
     await flush(async () => fireEvent.click(within(document.querySelector<HTMLElement>('[data-talk]')!).getByRole('button', { name: '回复' })));
-    const rows = [...document.querySelectorAll('[data-comm-log] > *')].map((el) => el.textContent);
+    const rows = [...document.querySelectorAll('[data-comm-log] [data-bub]')].map((el) => el.textContent);
     expect(rows).toEqual([LOOK, LATER]);
   });
 
