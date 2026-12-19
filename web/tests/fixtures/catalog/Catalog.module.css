@@ -49,6 +49,11 @@
   font-size: var(--ef-fs-body);
 }
 
+/* A canvas takes its parent's height and the stage has none. */
+.stage > [data-stub='Canvas'] {
+  height: 600px;
+}
+
 .missing {
   padding: var(--ef-sp-24);
   color: var(--ef-text-2);

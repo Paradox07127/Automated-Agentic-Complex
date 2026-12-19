@@ -8,7 +8,7 @@
   pointer-events: none;
 }
 
-/* off: grey dashes; lit: solid yellow; missing: red dashes that march toward the gap. */
+/* off: grey dashes; lit: solid yellow, or its tone; missing: red dashes that march toward the gap; hard: long orange dashes. */
 .wire {
   fill: none;
   stroke: var(--ef-g-state-closed);
@@ -21,13 +21,51 @@
   stroke-dasharray: none;
 }
 
+.wire[data-state='lit'][data-tone] {
+  stroke: var(--tone);
+}
+
 .wire[data-state='missing'] {
   stroke: var(--ef-danger-vivid);
   animation: march 0.8s linear infinite;
 }
 
+.wire[data-state='hard'] {
+  stroke: var(--ef-g-reddot);
+  stroke-dasharray: 8 4;
+}
+
 .wire[data-hot] {
   stroke-width: 2.6;
+}
+
+.wire[data-picked] {
+  stroke-width: 3;
+}
+
+/* Under the world's other layers (the world is a stacking context), so nodes and ports keep the pointer. */
+.hits {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+  outline: none;
+}
+
+.hit:focus-visible {
+  stroke: color-mix(in srgb, var(--ef-focus) 40%, transparent);
 }
 
 @keyframes march {
@@ -46,6 +84,14 @@
 
 .arrow[data-state='missing'] path {
   fill: var(--ef-danger-vivid);
+}
+
+.arrow[data-state='hard'] path {
+  fill: var(--ef-g-reddot);
+}
+
+.arrow[data-tone] path {
+  fill: var(--tone);
 }
 
 /* Slot on a wire: a capsule label; on a missing wire, an empty red dashed box to fill. */
@@ -70,6 +116,12 @@
 .slot[data-state='lit'] {
   box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-accent) 70%, transparent);
   color: var(--ef-accent-text);
+}
+
+.slot[data-state='hard'] {
+  background: var(--ef-g-reddot);
+  box-shadow: none;
+  color: var(--ef-on-accent);
 }
 
 .slot[data-state='missing'] {

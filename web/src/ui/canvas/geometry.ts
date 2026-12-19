@@ -29,8 +29,11 @@ export interface CanvasPort {
   y?: number;
 }
 
-/** lit: the prerequisite is met; off: grey dashes; missing: red dashes and an empty slot (a missing transition). */
-export type CanvasWireState = 'lit' | 'off' | 'missing';
+/**
+ * lit: the prerequisite is met; off: grey dashes; missing: red dashes and an empty slot (a missing transition); hard:
+ * orange dashes (the ends do not meet, the pose jumps).
+ */
+export type CanvasWireState = 'lit' | 'off' | 'missing' | 'hard';
 
 export type CanvasNodeState = 'lit' | 'off' | 'lock';
 
@@ -159,6 +162,8 @@ export interface CanvasWireGeom extends CanvasWireEnds {
   /** `from>to`. */
   id: string;
   state: CanvasWireState;
+  tone?: CanvasTone | undefined;
+  label?: string | undefined;
   d: string;
   mid: CanvasPoint;
   /** An arrowhead where the wire meets a node (not a diamond). */
@@ -211,20 +216,26 @@ function endPoint(r: Resolved, end: string, side: 'in' | 'out'): CanvasPoint | n
 
 export interface CanvasWireSpec extends CanvasWireEnds {
   state?: CanvasWireState;
+  /** Colour of the wire while lit (a pose); the accent when not given. */
+  tone?: CanvasTone;
+  /** Accessible name; a wire with one can be focused and selected. */
+  label?: string;
 }
 
+type ListedWire = CanvasWireEnds & Pick<CanvasWireGeom, 'state' | 'tone' | 'label'>;
+
 /** Every wire the canvas draws: each join's in and out wires (lit when their source is), then `wires`. */
-export function wireList(joins: CanvasJoinEnds[], wires: CanvasWireSpec[], r: Resolved): Array<CanvasWireEnds & { state: CanvasWireState }> {
+export function wireList(joins: CanvasJoinEnds[], wires: CanvasWireSpec[], r: Resolved): ListedWire[] {
   const lit = (end: string) => r.nodes.get(nodeOf(end))?.state === 'lit' || r.joins.get(end)?.lit === true;
   const fromJoins = joins.flatMap((j) => [
     ...j.ins.map((from) => ({ from, to: j.id, state: lit(from) ? ('lit' as const) : ('off' as const) })),
     ...j.outs.map((to) => ({ from: j.id, to, state: r.joins.get(j.id)?.lit ? ('lit' as const) : ('off' as const) })),
   ]);
-  return [...fromJoins, ...wires.map((w) => ({ from: w.from, to: w.to, state: w.state ?? 'off' }))];
+  return [...fromJoins, ...wires.map((w) => ({ from: w.from, to: w.to, state: w.state ?? 'off', tone: w.tone, label: w.label }))];
 }
 
 /** Path and midpoint of one wire; null when an end is unknown. */
-export function wireGeom(w: CanvasWireEnds & { state: CanvasWireState }, r: Resolved): CanvasWireGeom | null {
+export function wireGeom(w: ListedWire, r: Resolved): CanvasWireGeom | null {
   const a = endPoint(r, w.from, 'out');
   const b = endPoint(r, w.to, 'in');
   if (!a || !b) return null;

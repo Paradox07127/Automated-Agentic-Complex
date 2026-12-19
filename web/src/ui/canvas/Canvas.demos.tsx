@@ -120,10 +120,11 @@ const features: CanvasProps = {
     { id: 'j2', ins: ['j1', 'live'], outs: ['cu'], dx: -34, label: '任一' },
   ],
   wires: [
-    { from: 'aw', to: 'brief', state: 'off' },
-    { from: 'read', to: 'u1', state: 'lit' },
+    { from: 'aw', to: 'brief', state: 'off', label: '屏幕感知 › 每日简报' },
+    { from: 'read', to: 'u1', state: 'lit', label: '屏幕识读 › 截图翻译' },
   ],
   selected: 'cu',
+  focusWires: true,
   arrange: homeOf(featureNodes),
   ground: 'hatch',
   legend: [
@@ -270,6 +271,7 @@ const motion: CanvasProps = {
     { id: 'c2', title: '坐到窗边', count: '2 段', members: ['n5', 'b2'], dashed: true },
   ],
   selected: 'n2',
+  focusWires: true,
   arrange: homeOf(motionNodes),
   onConnect: () => undefined,
   ground: 'dots',
@@ -295,7 +297,7 @@ const fiftyWires: CanvasWire[] = [
   ...fiftyNodes.flatMap((n, i) => (i % COLS < COLS - 1 && i < 40 ? [{ from: n.id, to: `n${i + 11}` }] : [])),
 ]
   .slice(0, 80)
-  .map((w) => ({ ...w, state: stateOf50(w.from) }));
+  .map((w) => ({ ...w, state: stateOf50(w.from), label: `${w.from} › ${w.to}` }));
 function stateOf50(id: string) {
   return fiftyNodes.find((n) => n.id === id)?.state === 'lit' ? ('lit' as const) : ('off' as const);
 }
@@ -308,8 +310,35 @@ const fifty: CanvasProps = {
   arrange: homeOf(fiftyNodes),
 };
 
+// Motion wires coloured by pose: stand blue, sit green; a return that jumps 46 cm is hard.
+const POSE: Record<string, 'blue' | 'green'> = { 'n5:o': 'green', 'b2:o': 'green' };
+const posedWires: CanvasWire[] = motionWires.map((w) => {
+  if (w.from === 'n4:o') return { ...w, state: 'hard', slot: '46 cm │ 会硬切', label: '转个圈 › 回到放松站姿，会硬切' };
+  if (w.from.endsWith(':o') && w.from[0] !== 't' && w.state !== 'missing') return { ...w, state: 'lit', tone: POSE[w.from] ?? 'blue' };
+  return w;
+});
+const posed: CanvasProps = {
+  ...motion,
+  wires: posedWires,
+  selected: null,
+  focusWires: false,
+  legend: [
+    { mark: 'blue', label: '站' },
+    { mark: 'green', label: '坐' },
+    { mark: 'violet', label: '坐地上' },
+    { mark: 'lit', tone: 'blue', label: '接得上' },
+    { mark: 'hard', label: '会硬切' },
+    { mark: 'missing', label: '缺过渡' },
+  ],
+};
+
 export const CanvasDemos: Array<{ name: string; props: CanvasProps }> = [
   { name: 'features', props: features },
   { name: 'motion', props: motion },
   { name: 'fifty', props: fifty },
+  { name: 'posed', props: posed },
+  { name: 'posed-picked', props: { ...posed, selectedWire: 'n4:o>r2:i' } },
+  { name: 'wire-picked', props: { ...features, selected: null, selectedWire: 'read>u1' } },
+  { name: 'unfocused', props: { ...features, focusWires: false } },
+  { name: 'drop', props: { ...features, selected: null, onDropItem: () => undefined } },
 ];

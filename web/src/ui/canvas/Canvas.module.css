@@ -1,9 +1,9 @@
-/* Viewport: clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform. */
+/* Viewport: clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform.
+   Its height is the parent's. */
 .root {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 600px;
   overflow: clip;
   background: var(--ef-canvas);
   cursor: grab;
@@ -13,6 +13,13 @@
 
 .root[data-panning] {
   cursor: grabbing;
+}
+
+/* Something from outside is dragged over and can be dropped. */
+.root[data-drop] {
+  outline: var(--ef-lw-focus) solid var(--ef-accent);
+  outline-offset: calc(var(--ef-lw-focus) * -1);
+  background: color-mix(in srgb, var(--ef-accent) 6%, var(--ef-canvas));
 }
 
 /* Ground texture: one plain box under the world whose tiles follow the view (--gx, --gy, --gz), so it pans and zooms
@@ -43,8 +50,8 @@
   transform-origin: 0 0;
 }
 
-/* With a node selected, the wires that do not touch it step back. */
-.world[data-dim] [data-wire]:not([data-hot]) {
+/* With a node selected (focusWires), the wires that do not touch it step back. */
+.world[data-dim] [data-wire]:not([data-hot], [data-picked]) {
   opacity: 0.28;
 }
 
@@ -99,8 +106,16 @@
   border-top: 2px solid var(--ef-accent);
 }
 
+.mark[data-mark='lit'][data-tone] {
+  border-top-color: var(--tone);
+}
+
 .mark[data-mark='missing'] {
   border-top-color: var(--ef-danger-vivid);
+}
+
+.mark[data-mark='hard'] {
+  border-top-color: var(--ef-g-reddot);
 }
 
 .mark[data-mark='join'] {

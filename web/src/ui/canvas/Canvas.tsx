@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
 import { CanvasMinimap } from './CanvasMinimap';
 import { CanvasNode, type CanvasNodeProps } from './CanvasNode';
-import { CanvasWires, slotAt } from './CanvasWires';
+import { CanvasWireHits, CanvasWires, slotAt } from './CanvasWires';
 import { CanvasZoomBar } from './CanvasZoomBar';
 import {
   fitView,
@@ -32,7 +32,10 @@ import styles from './Canvas.module.css';
 
 export type CanvasNodeSpec = Omit<CanvasNodeProps, 'selected' | 'linkable'>;
 
-/** A wire between `node`, `node:port` or join ids; `slot` sits on its midpoint (a transition's name and length). */
+/**
+ * A wire between `node`, `node:port` or join ids, known as `from>to`; `slot` sits on its midpoint (a transition's name
+ * and length). Only a wire with a `label` can be selected.
+ */
 export interface CanvasWire extends CanvasWireSpec {
   slot?: ReactNode;
 }
@@ -45,6 +48,8 @@ export interface CanvasJoinSpec extends CanvasJoinEnds {
 /** A legend entry: a wire sample, the join diamond, or a port colour. */
 export interface CanvasLegendItem {
   mark: CanvasWireState | 'join' | CanvasTone;
+  /** Colour of a lit wire sample, as on the wires it stands for. */
+  tone?: CanvasTone;
   label: string;
 }
 
@@ -63,6 +68,13 @@ export interface CanvasProps {
   onView?: (view: CanvasView) => void;
   selected?: string | null;
   onSelect?: (id: string | null) => void;
+  /** The selected wire, `from>to`; drawn bolder. */
+  selectedWire?: string | null;
+  onSelectWire?: (id: string | null) => void;
+  /** While a node is selected, the wires that do not touch it step back. */
+  focusWires?: boolean;
+  /** Something dragged in from outside was dropped at `point` (world); the canvas lights up while it is dragged over. */
+  onDropItem?: (point: CanvasPoint, data: DataTransfer) => void;
   /** New positions: one node at the end of a drag or per arrow key, every node on 整理. Without it the canvas keeps them. */
   onMove?: (moves: Record<string, CanvasPoint>) => void;
   /** Default positions, for 整理. */
@@ -75,7 +87,7 @@ export interface CanvasProps {
 }
 
 const HOME: CanvasView = { x: 0, y: 0, zoom: 1 };
-const WIRE_MARKS = new Set(['lit', 'off', 'missing', 'join']);
+const WIRE_MARKS = new Set(['lit', 'off', 'missing', 'hard', 'join']);
 const STEP = 8;
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
 /** A wheel or pinch burst ends after this many ms without an event. */
@@ -83,7 +95,7 @@ const WHEEL_IDLE = 200;
 
 type Drag =
   | { kind: 'node'; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
-  | { kind: 'pan'; sx: number; sy: number; from: CanvasView; moved: boolean }
+  | { kind: 'pan'; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null }
   | { kind: 'link'; sx: number; sy: number; from: string; start: CanvasPoint; moved: boolean };
 
 function Legend({ items }: { items: CanvasLegendItem[] }) {
@@ -93,7 +105,7 @@ function Legend({ items }: { items: CanvasLegendItem[] }) {
         const wire = WIRE_MARKS.has(it.mark);
         return (
           <span key={it.label} className={styles.entry}>
-            <i className={styles.mark} data-mark={wire ? it.mark : 'tone'} style={wire ? undefined : toneStyle(it.mark as CanvasTone)} />
+            <i className={styles.mark} data-mark={wire ? it.mark : 'tone'} data-tone={wire ? it.tone : undefined} style={toneStyle(wire ? it.tone : (it.mark as CanvasTone))} />
             {it.label}
           </span>
         );
@@ -139,7 +151,26 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
   };
 }
 
-export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view, onView, selected, onSelect, onMove, arrange, onConnect, legend, ground }: CanvasProps) {
+export function Canvas({
+  label,
+  nodes,
+  wires = [],
+  joins = [],
+  groups = [],
+  view,
+  onView,
+  selected,
+  onSelect,
+  selectedWire,
+  onSelectWire,
+  focusWires = false,
+  onDropItem,
+  onMove,
+  arrange,
+  onConnect,
+  legend,
+  ground,
+}: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<SVGPathElement>(null);
@@ -150,6 +181,8 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
   const [panning, setPanning] = useState(false);
   const [own, setOwn] = useState<Record<string, CanvasPoint>>({});
   const [sel, setSel] = useControlled(selected ?? null, onSelect);
+  const [wireSel, setWireSel] = useControlled(selectedWire ?? null, onSelectWire);
+  const [dropping, setDropping] = useState(false);
 
   // The view on screen: the caller's, moved live by a gesture that reports when it ends.
   const [live, setLive] = useState<CanvasView | null>(view ?? null);
@@ -249,8 +282,10 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
       drag.current = { kind: 'node', ...base, id: n.id, from: { x: n.x, y: n.y }, last: { x: n.x, y: n.y } };
       return;
     }
-    root.current?.setPointerCapture(e.pointerId);
-    drag.current = { kind: 'pan', ...base, from: liveRef.current };
+    // A press on a wire pans like blank space; without a move it selects the wire. Capture on the wire keeps the release on it.
+    const hit = t.closest<SVGElement>('[data-hit]');
+    (hit ?? root.current)?.setPointerCapture(e.pointerId);
+    drag.current = { kind: 'pan', ...base, from: liveRef.current, wire: hit?.dataset.wire ?? null };
   };
 
   const moveTo = (e: PointerEvent<HTMLDivElement>) => {
@@ -288,7 +323,11 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
     } else if (d.kind === 'pan') {
       setPanning(false);
       if (d.moved) report.current?.(liveRef.current);
-      else setSel(null);
+      else if (d.wire) setWireSel(d.wire);
+      else {
+        setSel(null);
+        setWireSel(null);
+      }
     } else if (d.kind === 'link') {
       linkRef.current?.setAttribute('d', '');
       if (!d.moved) return;
@@ -318,9 +357,16 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
   };
 
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' && sel != null) {
+    if (e.key === 'Escape' && (sel != null || wireSel != null)) {
       e.stopPropagation();
-      setSel(null);
+      if (sel != null) setSel(null);
+      if (wireSel != null) setWireSel(null);
+      return;
+    }
+    const hit = (e.target as Element).closest<SVGElement>('[data-hit]');
+    if (hit && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      setWireSel(hit.dataset.wire ?? null);
       return;
     }
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
@@ -339,6 +385,21 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
     if (v !== liveRef.current) commitView(v);
   };
 
+  const dragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!onDropItem) return;
+    e.preventDefault();
+    setDropping(true);
+  };
+  const dragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!root.current?.contains(e.relatedTarget as Node | null)) setDropping(false);
+  };
+  const drop = (e: DragEvent<HTMLDivElement>) => {
+    if (!onDropItem) return;
+    e.preventDefault();
+    setDropping(false);
+    onDropItem(toWorld(e.clientX, e.clientY), e.dataTransfer);
+  };
+
   const zoomStep = (s: -1 | 1) => {
     const v = liveRef.current;
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
@@ -351,7 +412,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
           const frame = geo.frames.get(g.id);
           return frame ? <CanvasGroup key={g.id} {...g} frame={frame} /> : null;
         })}
-        <CanvasWires wires={geo.wires} slots={slots} hot={hot} />
+        <CanvasWires wires={geo.wires} slots={slots} hot={hot} picked={wireSel} />
         {joins.map((j) => {
           const at = geo.joins.get(j.id);
           return at ? <CanvasJoin key={j.id} id={j.id} label={j.label} center={at.at} lit={at.lit} /> : null;
@@ -359,6 +420,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
         {placed.map((n) => (
           <CanvasNode key={n.id} {...n} selected={n.id === sel} linkable={!!onConnect} />
         ))}
+        <CanvasWireHits wires={geo.wires} picked={wireSel} />
         {onConnect && (
           <svg className={wireStyles.svg} aria-hidden="true">
             <path ref={linkRef} className={styles.link} />
@@ -366,7 +428,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
         )}
       </>
     ),
-    [groups, geo, slots, hot, joins, placed, sel, onConnect],
+    [groups, geo, slots, hot, wireSel, joins, placed, sel, onConnect],
   );
 
   return (
@@ -375,6 +437,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
       className={styles.root}
       data-stub="Canvas"
       data-panning={panning || undefined}
+      data-drop={dropping || undefined}
       role="group"
       aria-label={label}
       onPointerDown={down}
@@ -384,9 +447,13 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
       onClick={click}
       onKeyDown={key}
       onFocus={focus}
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={drop}
     >
       {ground && <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />}
-      <div ref={worldRef} className={styles.world} data-world="" data-dim={hot.size > 0 || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
+      <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && hot.size > 0) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>
       {legend && legend.length > 0 && <Legend items={legend} />}

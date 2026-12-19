@@ -84,13 +84,113 @@ describe('Canvas', () => {
     expect(onSelect).toHaveBeenCalledWith('b');
   });
 
-  it('marks the selected node\'s wires bold and dims the rest', () => {
-    const { el, container } = setup({ selected: 'd' });
+  it('marks the selected node\'s wires bold, and dims the rest only with focusWires', () => {
+    const { el, container, rerender } = setup({ selected: 'd' });
     const hot = [...container.querySelectorAll('path[data-hot]')].map((p) => p.getAttribute('data-wire')).sort();
     // d is the join's only output: both inputs of the join count.
     expect(hot).toEqual(['a>j', 'c>d', 'c>j', 'j>d']);
-    expect(el('[data-dim]')).not.toBeNull();
+    expect(el('[data-dim]')).toBeNull();
     expect(el('[data-node="d"]').getAttribute('aria-pressed')).toBe('true');
+    rerender(<Canvas label="功能画布" nodes={NODES} wires={WIRES} joins={JOINS} view={{ x: 0, y: 0, zoom: 1 }} arrange={() => ({})} selected="d" focusWires />);
+    expect(el('[data-dim]')).not.toBeNull();
+    expect(el('path[data-wire="a>b"]').hasAttribute('data-hot')).toBe(false);
+  });
+
+  it('colours a lit wire and a legend line by the tone it names, and leaves the rest as they were', () => {
+    const wires = [{ from: 'a', to: 'b', state: 'lit' as const, tone: 'blue' as const }, { from: 'c', to: 'd', state: 'lit' as const }];
+    const legend = [{ mark: 'lit' as const, tone: 'blue' as const, label: '接得上' }, { mark: 'lit' as const, label: '前提已开' }];
+    const { el, container } = setup({ wires, legend });
+    const ab = el('path[data-wire="a>b"]');
+    const cd = el('path[data-wire="c>d"]');
+    expect(ab.dataset.tone).toBe('blue');
+    expect(ab.style.getPropertyValue('--tone')).toBe('var(--ef-mission-accent)');
+    expect(cd.dataset.tone).toBeUndefined();
+    expect(cd.style.getPropertyValue('--tone')).toBe('');
+    // The arrowhead takes the wire's colour.
+    const head = (p: Element) => container.querySelector(`marker#${CSS.escape(/url\(#(.+)\)/.exec(p.getAttribute('marker-end') ?? '')?.[1] ?? '')}`) as SVGElement;
+    expect(head(ab).style.getPropertyValue('--tone')).toBe('var(--ef-mission-accent)');
+    expect(head(cd).dataset.state).toBe('lit');
+    expect(head(cd).style.getPropertyValue('--tone')).toBe('');
+    const marks = [...container.querySelectorAll<HTMLElement>('[data-mark]')];
+    expect(marks.map((m) => [m.dataset.mark, m.style.getPropertyValue('--tone')])).toEqual([
+      ['lit', 'var(--ef-mission-accent)'],
+      ['lit', ''],
+    ]);
+  });
+
+  it('draws a hard wire with its own arrowhead and legend mark', () => {
+    const wires = [{ from: 'a', to: 'b', state: 'hard' as const }];
+    const { el, container } = setup({ wires, legend: [{ mark: 'hard', label: '会硬切' }] });
+    const ab = el('path[data-wire="a>b"]');
+    expect(ab.dataset.state).toBe('hard');
+    const id = /url\(#(.+)\)/.exec(ab.getAttribute('marker-end') ?? '')?.[1] ?? '';
+    expect((container.querySelector(`marker#${CSS.escape(id)}`) as SVGElement).dataset.state).toBe('hard');
+    expect((el('[data-mark]') as HTMLElement).dataset.mark).toBe('hard');
+  });
+
+  it('selects a labelled wire by click or keyboard, bolds it, and lets go on blank space or Esc', () => {
+    const onSelectWire = vi.fn();
+    const wires = [{ from: 'a', to: 'b', state: 'lit' as const, label: 'AI 对话 到 语音' }, { from: 'c', to: 'd' }];
+    const { el, root, rerender } = setup({ wires, onSelectWire });
+    const hits = screen.getAllByRole('button', { name: 'AI 对话 到 语音' });
+    expect(hits).toHaveLength(1);
+    const hit = hits[0]!;
+    expect(hit.getAttribute('tabindex')).toBe('0');
+    expect(hit.getAttribute('aria-pressed')).toBe('false');
+    // An unlabelled wire has no hit area.
+    expect(root.querySelectorAll('[data-hit]')).toHaveLength(1);
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 150, clientY: 20 });
+    fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 20 });
+    fireEvent.click(hit);
+    expect(onSelectWire.mock.calls).toEqual([['a>b']]);
+    fireEvent.keyDown(hit, { key: 'Enter' });
+    expect(onSelectWire).toHaveBeenLastCalledWith('a>b');
+    rerender(<Canvas label="功能画布" nodes={NODES} wires={wires} view={{ x: 0, y: 0, zoom: 1 }} arrange={() => ({})} selectedWire="a>b" onSelectWire={onSelectWire} />);
+    expect(el('path[data-wire="a>b"]').hasAttribute('data-picked')).toBe(true);
+    expect(el('path[data-wire="c>d"]').hasAttribute('data-picked')).toBe(false);
+    expect(screen.getByRole('button', { name: 'AI 对话 到 语音' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.keyDown(hit, { key: 'Escape' });
+    expect(onSelectWire).toHaveBeenLastCalledWith(null);
+    onSelectWire.mockClear();
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(onSelectWire).toHaveBeenCalledWith(null);
+  });
+
+  it('hands an item dropped from outside over at its world point after a zoom and a pan, lit while dragged over', () => {
+    const onDropItem = vi.fn();
+    const { root } = setup({ onDropItem, view: { x: 40, y: 20, zoom: 2 } });
+    root.getBoundingClientRect = () => ({ left: 100, top: 50, right: 900, bottom: 650, width: 800, height: 600, x: 100, y: 50, toJSON: () => ({}) });
+    // Pan by (30, -10): the view is now x 70, y 10, zoom 2.
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 230, clientY: 190 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 230, clientY: 190 });
+    const data = { types: ['text/plain'], getData: () => 'clip' } as unknown as DataTransfer;
+    const send = (type: string, init: MouseEventInit = {}) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(e, 'dataTransfer', { value: data });
+      act(() => void root.dispatchEvent(e));
+      return e;
+    };
+    const over = send('dragover', { clientX: 300, clientY: 200 });
+    expect(over.defaultPrevented).toBe(true);
+    expect(root.hasAttribute('data-drop')).toBe(true);
+    send('dragleave', { relatedTarget: document.body });
+    expect(root.hasAttribute('data-drop')).toBe(false);
+    send('dragover', { clientX: 300, clientY: 200 });
+    send('drop', { clientX: 370, clientY: 250 });
+    expect(onDropItem).toHaveBeenCalledTimes(1);
+    expect(onDropItem.mock.calls[0]![0]).toEqual({ x: (370 - 100 - 70) / 2, y: (250 - 50 - 10) / 2 });
+    expect(onDropItem.mock.calls[0]![1]).toBe(data);
+    expect(root.hasAttribute('data-drop')).toBe(false);
+  });
+
+  it('takes no drop without onDropItem', () => {
+    const { root } = setup();
+    const e = new MouseEvent('dragover', { bubbles: true, cancelable: true });
+    act(() => void root.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(false);
+    expect(root.hasAttribute('data-drop')).toBe(false);
   });
 
   it('walks nodes as buttons with names; arrows move the selected one, Esc lets go', () => {

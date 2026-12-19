@@ -807,6 +807,9 @@
   "src/ui/canvas/CanvasNode.tsx": {
     "btn": 1
   },
+  "src/ui/canvas/CanvasWires.tsx": {
+    "btn": 1
+  },
   "src/ui/fieldParts.tsx": {
     "btn": 1
   },
