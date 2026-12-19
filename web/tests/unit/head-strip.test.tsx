@@ -39,6 +39,19 @@ describe('HeadStrip', () => {
     expect(onPick).toHaveBeenCalledWith('c');
   });
 
+  it('as tabs, leaves the character alone when End or an arrow is pressed on the add slot', () => {
+    const onPick = vi.fn();
+    strip({ tabs: true, onPick, add: { label: '新对话', onClick: () => {} } });
+    const add = screen.getByRole('button', { name: '新对话' });
+    fireEvent.keyDown(add, { key: 'End' });
+    fireEvent.keyDown(add, { key: 'ArrowRight' });
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getAllByRole('tab')[0]!, { key: 'End' });
+    expect(onPick).toHaveBeenLastCalledWith('c');
+    fireEvent.keyDown(screen.getAllByRole('tab')[0]!, { key: 'ArrowRight' });
+    expect(onPick).toHaveBeenLastCalledWith('b');
+  });
+
   it('turns a ring on the switch target and blocks every head meanwhile', () => {
     strip({ pending: 'b' });
     expect(head('乙').hasAttribute('data-pending')).toBe(true);

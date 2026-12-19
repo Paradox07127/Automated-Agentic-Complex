@@ -45,4 +45,23 @@ describe('toast queue', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status').hasAttribute('inert')).toBe(true);
   });
+
+  it('a toast carrying a service error stays until closed; a one-line toast leaves after its hold', () => {
+    vi.useFakeTimers();
+    try {
+      const onClose = vi.fn();
+      render(<Toast message={'无法连接服务\nconnection refused'} onClose={onClose} />);
+      render(<Toast message="已重新读取" />);
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(/connection refused/)).toBeTruthy();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.queryByText('已重新读取')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('common:actions.close') }));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.queryByText(/connection refused/)).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

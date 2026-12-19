@@ -10,7 +10,7 @@ import { IconBtn } from './IconBtn';
 import { isStill } from './still';
 import styles from './Toast.module.css';
 
-/** Toast：普通条为深色点角板，系统级为带图标列的框；停留 2.5 s，带操作的 4 s，出错类和 persistent 5 s。 */
+/** Toast：普通条为深色点角板，系统级为带图标列的框；停留 2.5 s，带操作的 4 s，出错类和 persistent 5 s；带服务原文（cause）的留到关闭。 */
 export interface ToastProps {
   /** 文字 */
   message: string;
@@ -124,12 +124,12 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
     };
   }, [hover]);
 
-  // Hover pauses the timer; still screenshots never time out.
+  // Hover pauses the timer; still screenshots and a service's error text never time out.
   useEffect(() => {
-    if (hover || leaving || isStill()) return;
+    if (cause || hover || leaving || isStill()) return;
     const t = setTimeout(close, hold);
     return () => clearTimeout(t);
-  }, [hover, leaving, close, hold]);
+  }, [cause, hover, leaving, close, hold]);
 
   if (gone) return null;
 

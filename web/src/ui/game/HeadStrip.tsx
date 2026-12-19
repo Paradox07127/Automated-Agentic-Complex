@@ -181,6 +181,7 @@ export function HeadStrip(p: HeadStripProps) {
 
   const at = p.heads.findIndex((h) => h.id === p.current);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!(e.target as Element).closest('[data-head]')) return;
     const n = p.heads.length;
     const step: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: n - 1 };
     const to = step[e.key];
