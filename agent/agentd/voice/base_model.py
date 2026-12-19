@@ -238,6 +238,8 @@ class BaseModel:
         path = self.root.parent / version
         if not _real_dir(path):
             raise FileNotFoundError(version)
+        if self.root.exists() and os.path.samefile(path, self.root):  # another spelling on a case-insensitive filesystem
+            raise ValueError(f"{version!r} is not an old version")
         _remove_tree(path)
 
     def _run(self, source):

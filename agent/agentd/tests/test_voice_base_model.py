@@ -675,6 +675,15 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in base.iterdir()), ["stray.txt", "v1"])
         self.assertEqual(model.old(), [])
 
+    def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
+        model = self.model()
+        model.root.mkdir(parents=True)
+        (model.root / "model.bin").write_bytes(b"x")
+        if not (model.root.parent / model.root.name.upper()).exists():
+            self.skipTest("the temporary directory's filesystem is case-sensitive")
+        self.assertRaises(ValueError, model.delete_old, model.root.name.upper())
+        self.assertTrue((model.root / "model.bin").exists())
+
     def test_a_delete_that_leaves_a_file_fails(self):
         model = self.model()
         model.start()

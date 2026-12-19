@@ -39,9 +39,9 @@ LISTS_OWN_MODELS = ("compatible", "chatgpt")
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
 
-def check_response(response, key):
-    """A failed model list as a ModelError: a rejected key or account, a spent quota, a rate or load limit, else
-    model_list_unavailable; its detail is the request, the HTTP status and the service's own text."""
+def check_response(response, key, signed_in):
+    """A failed model list as a ModelError: a rejected key (signed_in: an expired account sign-in), a spent quota,
+    a rate or load limit, else model_list_unavailable; its detail is the request, the HTTP status and the service's own text."""
     if response.is_success:
         return
     detail = failure_detail(f"GET {response.request.url} -> HTTP {response.status_code}: {response.text}", (key,))
@@ -55,7 +55,8 @@ def check_response(response, key):
     found = classify_failure(response.text, status=response.status_code)["code"]
     if found in ("quota_exhausted", "rate_limited", "provider_overloaded"):
         raise ModelError(found, detail)
-    raise ModelError({"auth_expired": "credentials_rejected", "access_denied": "model_access_denied"}.get(
+    rejected = "auth_expired" if signed_in else "credentials_rejected"
+    raise ModelError({"auth_expired": rejected, "access_denied": "model_access_denied"}.get(
         found, "model_list_unavailable"), detail)
 
 
@@ -274,7 +275,7 @@ class ModelSettings:
             response = httpx.get(url, headers=headers, timeout=20)
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
-        check_response(response, key)
+        check_response(response, key, provider == "chatgpt")
         # An OpenAI-style {"data": [{"id"}]}, ChatGPT's {"models": [{"slug"}]}, or a bare list; rows without an id are left out.
         try:
             body = response.json()

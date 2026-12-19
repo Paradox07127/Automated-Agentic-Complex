@@ -124,7 +124,7 @@ def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
 
 class Server:
     """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
-    then the rest), /health answers ready, /metrics its errors. While hold is set, /health and the stream after its
+    then the rest, cut at each offset of cuts), /health answers ready, /metrics its errors. While hold is set, /health and the stream after its
     first 44 bytes wait, and while hold_switch is set so does the answer to /set_gpt_weights. With fail set a stream
     counts an error before it ends, as gsv_server's does when synthesis fails. requests lists each (method, path); events each ("switch", voice), ("tts", voice) and ("end", voice);
     connections counts the connections accepted, sockets holds them. /tts answers 500 for a voice it was never
@@ -133,7 +133,7 @@ class Server:
     def __init__(self, test, tts=b""):
         self.tts, self.requests = tts, []
         self.hold, self.go, self.hold_switch = threading.Event(), threading.Event(), threading.Event()
-        self.errors, self.fail = 0, False
+        self.errors, self.fail, self.cuts = 0, False, ()
         self.known, self.events, self.sockets, self.connections, self.refusal = set(), [], [], 0, None
         owner = self
 
@@ -187,7 +187,8 @@ class Server:
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
                 try:
-                    for part in (owner.tts[:44], owner.tts[44:]):
+                    edges = (0, 44, *owner.cuts, len(owner.tts))
+                    for part in (owner.tts[start:end] for start, end in zip(edges, edges[1:])):
                         if part:
                             self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
                             self.wfile.flush()
@@ -678,6 +679,11 @@ class StreamTest(Case):
     def test_an_end_with_half_a_sample_is_a_bad_stream(self):
         server, processes, engine = self.engine(wav_header() + bytes(4801))
         self.assertEqual(self.failure(engine), "bad_stream")
+
+    def test_http_chunks_of_odd_length_pass_every_sample(self):
+        server, processes, engine = self.engine(wav_header() + bytes(4800))
+        server.cuts = (47,)
+        self.assertEqual(b"".join(chunk.pcm for chunk in self.stream(engine)), bytes(4800))
 
     def test_a_whole_sample_end_the_server_counted_as_an_error_is_a_failed_synthesis(self):
         server, processes, engine = self.engine(wav_header() + bytes(4800))

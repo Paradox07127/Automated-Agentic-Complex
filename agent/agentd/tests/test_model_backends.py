@@ -358,6 +358,17 @@ class ModelsTest(unittest.TestCase):
             self.assertEqual([m["id"] for m in self.settings.catalog(self.no_pi)["models"]], ["available"])
             self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer oauth")
 
+    def test_a_rejected_model_list_asks_a_signed_in_user_to_sign_in_and_a_key_user_to_check_the_key(self):
+        self.settings.llm_url = "http://127.0.0.1:11434/v1"
+        refused = httpx.Response(401, json={"error": {"message": "Incorrect API key provided"}},
+                                 request=httpx.Request("GET", "http://127.0.0.1/models"))
+        for provider, code in (("chatgpt", "auth_expired"), ("compatible", "credentials_rejected")):
+            self.config(provider, api_key="local-key")
+            with self.subTest(provider=provider), patch.object(self.settings.auth, "access_token", return_value="oauth"), \
+                    patch("httpx.get", return_value=refused), self.assertRaises(ModelError) as raised:
+                self.settings.catalog(self.no_pi)
+            self.assertEqual(str(raised.exception), code)
+
     def no_pi(self, provider):
         self.fail("a compatible API or ChatGPT lists its own models")
 
@@ -679,7 +690,7 @@ class ModelEndpointsTest(unittest.TestCase):
         for status, body, code in cases:
             with self.subTest(status=status, code=code):
                 with self.assertRaises(ModelError) as raised:
-                    check_response(httpx.Response(status, json={**body, "echo": "Bearer fixture-key"}, request=request), "fixture-key")
+                    check_response(httpx.Response(status, json={**body, "echo": "Bearer fixture-key"}, request=request), "fixture-key", False)
                 self.assertEqual(str(raised.exception), code)
                 detail = raised.exception.detail
                 self.assertTrue(detail.startswith(f"GET http://127.0.0.1:3425/v1/models -> HTTP {status}: "), detail)

@@ -295,12 +295,14 @@ class _Stream(ClauseStream):
                     # http.client's bytes left in the current HTTP chunk; gsv_server writes each text segment and
                     # each gap after one as one chunk (svc_core.h:1526-1536).
                     if self._response.chunk_left == 0:
-                        self._received(bytes(self._part))
-                        self._part.clear()
+                        whole = len(self._part) & ~1  # a split sample's first byte waits for the next chunk
+                        if whole:
+                            self._received(bytes(self._part[:whole]))
+                            del self._part[:whole]
                     continue
                 if not self._ended:
                     self._ended = True
-                    if self._part:  # only a response that is not chunked
+                    if self._part:  # a response that is not chunked, or a split sample's lone byte
                         self._received(bytes(self._part))
                     self._post(last=True)
                     continue
