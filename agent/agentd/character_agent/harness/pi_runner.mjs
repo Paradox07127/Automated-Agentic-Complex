@@ -301,7 +301,7 @@ async function init(message) {
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
   // Retries keep the SDK defaults.
-  const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false, enableInstallTelemetry: false,
+  const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
     // Product history is rebuilt on invalidation; no automatic hidden model work.
     compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level });
   const expected = [...builtin.names, ...names];

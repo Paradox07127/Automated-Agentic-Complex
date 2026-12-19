@@ -28,7 +28,7 @@ ENTRIES = {'index': PI + '/dist/index.js', 'auth-storage': PI + '/dist/core/auth
            'mcp-config': PI + '/dist/extensions/mcp/config.js', 'pi-ai': AI + '/dist/index.js'}
 # Modules Pi loads by a URL relative to the importing module; every bundle file sits in one directory.
 RELATIVE = {**{name: AI + '/dist/auth/oauth/' + name + '.js' for name in ('anthropic', 'openai-codex', 'openai-chatgpt',
-               'github-copilot', 'openrouter', 'kimi-coding', 'meta', 'xai', 'radius')},
+               'github-copilot', 'google-ai-ultra', 'openrouter', 'kimi-coding', 'meta', 'xai', 'radius')},
             'image-resize-worker': PI + '/dist/utils/image-resize-worker.js'}
 # Pi's config.js runs this worker from a data: URL, so it is built alone, with no imports of other chunks.
 CODEMODE_WORKER = PI + '/dist/extensions/codemode/worker.js'
@@ -96,7 +96,7 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
                          'license': actual.get('license'), 'license_files': licenses})
     (destination / LICENSES).write_bytes(b''.join(notices))
     bundle_runtime(destination, platform)
-    manifest = {'pi_version': '1.4.0', 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
+    manifest = {'pi_version': lock['packages'][PI]['version'], 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
                 'lock_sha256': hashlib.sha256((source / 'package-lock.json').read_bytes()).hexdigest(),
                 'licenses': LICENSES, 'packages': packages}
     (destination / 'runtime-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')

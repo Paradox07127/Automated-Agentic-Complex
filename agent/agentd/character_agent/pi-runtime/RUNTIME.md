@@ -1,6 +1,6 @@
 # Endfield Pi runtime
 
-Pinned npm package: `@earendil-works/pi-coding-agent` **1.4.0**, MIT.
+Pinned npm package: `@earendil-works/pi-coding-agent` **1.10.0**, MIT.
 Official source: https://github.com/earendil-works/pi/tree/main/packages/coding-agent
 SDK reference: https://pi.dev/docs/latest/sdk
 Minimum Node: **22.19.0**.
@@ -24,7 +24,7 @@ LICENSE is kept. `pi_runner.mjs` ships with the Python adapter.
 The adapter uses the official `createAgentSession`, `ModelRuntime`,
 `SessionManager.inMemory`, `SettingsManager.inMemory`, and custom tool APIs.
 The version-pinned internal `core/auth-storage.js` module provides Pi's own
-credential store because 1.4.0 does not re-export AuthStorage from its root entry.
+credential store because the pinned SDK does not re-export AuthStorage from its root entry.
 Only the selected Pi auth file is used; Claude and Codex auth files are not read.
 
 Global and project extensions, context files and prompt templates are absent from

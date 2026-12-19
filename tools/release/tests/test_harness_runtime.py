@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness_runtime import (HOST, LAYOUT, LOCKS, PYTHON_LOCKS, ROOT, VOICE_LOCK, VOICE_WHEELS, check_voice_wheels, inventory_tree,
-                             install_python_site, lock_hashes, copy_python_site, normalized, prepare, python_pins, sha,
+                             install_python_site, lock_hashes, copy_python_site, normalized, pi_version, prepare, python_pins, sha,
                              validate_runtime, verify_node, voice_wheels)
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_agent.harness.pi_install_runtime import bundle_runtime
@@ -28,7 +28,7 @@ def distribution(site, name, version, payload=None):
 
 def write_manifest(directory):
     manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(),
-                'node_version': '24.22.1', 'pi_version': '1.4.0', 'files': inventory_tree(directory)}
+                'node_version': '24.22.1', 'pi_version': pi_version(), 'files': inventory_tree(directory)}
     (directory / 'manifest.json').write_text(json.dumps(manifest))
 
 
@@ -42,7 +42,7 @@ def prepared_fixture(directory, platform=HOST):
     node.write_bytes(b'synthetic executable'); node.chmod(0o755)
     (directory / 'node/LICENSE').write_text('synthetic node notice')
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
-    (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': '1.4.0'}))
+    (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}))
     (directory / 'pi-runtime/runtime-manifest.json').write_text('{}')
     (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices')
     write_manifest(directory)
@@ -150,7 +150,7 @@ class HarnessPackagingTests(unittest.TestCase):
     def test_package_rejects_missing_dependencies_before_staging(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = prepared_fixture(Path(temporary) / 'runtime')
-            self.assertEqual(validate_runtime(directory)['pi_version'], '1.4.0')
+            self.assertEqual(validate_runtime(directory)['pi_version'], pi_version())
             (directory / LAYOUT[HOST]['node']).unlink()
             with self.assertRaisesRegex(ValueError, 'integrity_mismatch'): validate_runtime(directory)
 
@@ -239,7 +239,7 @@ class HarnessPackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = prepared_fixture(Path(temporary) / 'runtime', 'win32-x64')
             self.assertTrue((directory / 'node/node.exe').is_file())
-            self.assertEqual(validate_runtime(directory, platform='win32-x64')['pi_version'], '1.4.0')
+            self.assertEqual(validate_runtime(directory, platform='win32-x64')['pi_version'], pi_version())
             with self.assertRaisesRegex(ValueError, 'harness_runtime_incomplete'):
                 validate_runtime(directory, platform='darwin-arm64')
 

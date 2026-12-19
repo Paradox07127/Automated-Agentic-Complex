@@ -412,10 +412,10 @@ class PiSDKTests(unittest.TestCase):
         return messages
 
     def assert_own_system(self, request, system):
-        """The request's one system message: the session's prompt and the workspace Pi names after it."""
+        """The request's one system message: the session's prompt, then the model and workspace Pi names after it."""
         heads = [text for role, text in self.conversation(request) if role == 'system']
         self.assertEqual(len(heads), 1, heads)
-        self.assertRegex(heads[0], '^' + re.escape(system) + r'\n\n<cwd>\n[^\n]+\n</cwd>$')
+        self.assertRegex(heads[0], '^' + re.escape(system) + r'\n\n<model>\n[^\n]+\n</model>\n\n<cwd>\n[^\n]+\n</cwd>$')
 
     def test_history_reaches_the_model_as_its_own_turns(self):
         model = self.model()
@@ -923,7 +923,7 @@ class PiSDKTests(unittest.TestCase):
         for directory in (self.root / 'private' / 'home' / '.pi' / 'agent', self.root / 'private' / 'agent'):
             directory.mkdir(parents=True)
             (directory / 'auth.json').write_text(json.dumps({'anthropic': {'type': 'api_key', 'key': 'foreign-key'}}), encoding='utf-8')
-        session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-sonnet-4-5')
+        session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5')
         self.assertFalse(session.probe()['authenticated'])
         with self.assertRaisesRegex(ValueError, 'credentials_missing'): self.run_session(session)
 

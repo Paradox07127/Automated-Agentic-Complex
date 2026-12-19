@@ -19,7 +19,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
 import component_manifest
-from harness_runtime import inventory_tree, normalized, python_pins
+from harness_runtime import inventory_tree, normalized, pi_version, python_pins
 from test_harness_runtime import prepared_fixture
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -172,7 +172,7 @@ class BuildComponentsTests(unittest.TestCase):
             # It passes this one to agentd as --breeze-server.
             'voice.breeze': {'server': 'bin/breeze-server'},
             'web-ui': {'index': 'ui/main.html'}}
-        versions = {'runtime.python': '3.12.99', 'harness.pi': '1.4.0', 'agentd': '20261106.1', 'voice.gsv': '0.1.3',
+        versions = {'runtime.python': '3.12.99', 'harness.pi': pi_version(), 'agentd': '20261106.1', 'voice.gsv': '0.1.3',
                     'voice.breeze': '20261106.1', 'web-ui': '20261106.1'}
         for id, entry in specs.items():
             with self.subTest(component=id):
