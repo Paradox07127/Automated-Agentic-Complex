@@ -462,6 +462,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : [])],
+      // The fake roster's pictures are already listed.
+      onLooks: () => none,
       switchTo: async (id) => {
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
         character = id;

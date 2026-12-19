@@ -292,7 +292,7 @@ test('the imported motion list holds no switch, and answers while an import hold
   assert.equal(fake.switcher.held, true, 'the import keeps its hold');
 }));
 
-test('import and MMD sync states are idle and their watches subscribe', withDir(async (dir, fake) => {
+test('import and MMD sync states are idle and their watches subscribe, as the look pictures\' does', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.importState'),
     { ok: true, value: { running: false, kind: null, title: null, stage: null, fraction: 0 } });
@@ -300,6 +300,7 @@ test('import and MMD sync states are idle and their watches subscribe', withDir(
     { ok: true, value: { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 } });
   assert.deepEqual(await call('character.onImport', 1), { ok: true, value: null });
   assert.deepEqual(await call('mmd.onSync', 2), { ok: true, value: null });
+  assert.deepEqual(await call('character.onLooks', 3), { ok: true, value: null });
   fake.tool = () => ({ last: '', status: 1, stderr: 'boom' });
   assert.deepEqual(await call('mmd.list'), { ok: true, value: { ok: false, reason: 'internal', detail: 'boom' } });
 }));
@@ -338,7 +339,7 @@ test('character.list gives each drawn look its picture\'s thumb address, from th
   fake.avatar = { currentCharacter: 'si', currentAppearance: 'default',
     appearances: [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }], layers: [], hiddenLayers: [] };
   const asked: unknown[] = [];
-  fake.thumbs = { urls: (s) => { asked.push(s); return { mod_1: 'agentic-complex-ui://app/characters/si/looks/mod_1.png' }; } };
+  fake.thumbs = { urls: (s) => { asked.push(s); return { mod_1: 'agentic-complex-ui://app/characters/si/looks/mod_1.png' }; }, events: silentSource };
   const call = setUp(dir, fake);
   const [si] = ((await call('character.list')) as { value: { appearances: Record<string, unknown>[] }[] }).value;
   assert.deepEqual(si!.appearances, [{ id: 'default', name: '默认', desc: '' },

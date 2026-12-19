@@ -439,8 +439,7 @@ const looks = config && hostLink && new AvatarLooks({ link: hostLink, supportDir
 looks?.start();
 /** The wardrobe's pictures of her looks, drawn by the renderer apart from the desktop. */
 const lookThumbs = config && hostLink && new LookThumbs({ dir: join(config.supportDir, 'look-thumbs'), link: hostLink,
-  log: (line) => appendLog(config!.supportDir, 'companion', line),
-  changed: (character) => appendLog(config!.supportDir, 'companion', `look thumbs of ${character} on disk`) });
+  log: (line) => appendLog(config!.supportDir, 'companion', line) });
 /** The 天气 rows onto the desktop renderer. */
 const weather = config && hostLink && new WeatherDriver({ link: hostLink,
   settings: () => {

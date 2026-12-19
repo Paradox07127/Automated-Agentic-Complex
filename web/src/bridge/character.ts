@@ -2,6 +2,7 @@
 import type { CharacterLayer, ImportedMotionsResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
   OutfitImportResult, OutfitRemoveResult } from './avatarDetails';
 import type { ImportStateOps } from './mmd';
+import type { Unsubscribe } from './protocol';
 
 export interface CharacterAppearance {
   id: string;
@@ -89,6 +90,8 @@ type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cle
 
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
+  /** New wardrobe pictures of `character`'s looks are on disk: list again to get their `thumb`. */
+  onLooks(cb: (e: { character: string }) => void): Unsubscribe;
   switchTo(id: string): Promise<CharacterSwitchResult>;
   /** `checkPackages` and `installPackages`. */
   importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;

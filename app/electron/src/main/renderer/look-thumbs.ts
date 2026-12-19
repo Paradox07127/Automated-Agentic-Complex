@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ModValues } from '../../common/looks.ts';
+import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import type { LooksRequest } from './link.ts';
 
@@ -26,14 +28,15 @@ export interface LookSource {
   package: string;
   overlay: string | null;
   looks: { id: string; kind?: string }[];
+  /** The layers the desktop hides and her mod settings by look, which the pictures are drawn with. */
+  hiddenLayers?: string[];
+  modSettings?: Record<string, ModValues>;
 }
 
 export interface LookThumbsOptions {
   dir: string;
   link: ThumbsLink;
   log(line: string): void;
-  /** New pictures of `character` are on disk. */
-  changed(character: string): void;
 }
 
 const DIR_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -42,6 +45,8 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex').s
 const addressable = (id: string) => !/[/\\\0]/.test(id) && id !== '.' && id !== '..';
 
 export class LookThumbs {
+  /** `{character}` once new pictures of her are on disk (`character.onLooks`). */
+  readonly events = new PushSource('looks', { replay: false });
   /** The directory of each character's pictures at the looks it was last listed with. */
   private readonly current = new Map<string, string>();
   private running = false;
@@ -83,12 +88,13 @@ export class LookThumbs {
     }
   }
 
-  /** The package file, its size and time, and each look with the time of its import report, which a new import of it changes. */
+  /** The package file, its size and time, each look with the time of its import report, which a new import of it changes,
+   *  and its mod settings, and the hidden layers. */
   private stamp(s: LookSource): string {
     const st = statSync(s.package, { throwIfNoEntry: false });
     const looks = s.looks.map((l) => [l.id, l.kind ?? '', s.overlay === null ? 0
-      : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0]);
-    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks]));
+      : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0, s.modSettings?.[l.id] ?? {}]);
+    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks, s.hiddenLayers ?? []]));
   }
 
   /** Pictures of her other versions and look lists go. */
@@ -109,9 +115,11 @@ export class LookThumbs {
       || link.hello?.capabilities.includes('capture_looks') !== true) return;
     this.running = true;
     mkdirSync(dir, { recursive: true });
-    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks }).then((written) => {
+    const mods = Object.fromEntries(looks.flatMap(({ id }) => (s.modSettings?.[id] !== undefined ? [[id, s.modSettings[id]]] : [])));
+    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks,
+      ...(s.hiddenLayers?.length ? { hidden_layers: s.hiddenLayers } : {}), ...(Object.keys(mods).length > 0 ? { mod_settings: mods } : {}) }).then((written) => {
       this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
-      if (written.length > 0) this.o.changed(s.character);
+      if (written.length > 0) this.events.send({ character: s.character });
     }, (e: unknown) => {
       const code = (e as { code?: unknown }).code;
       this.o.log(`look thumbs ${s.character}: not drawn (${String(code)})`);

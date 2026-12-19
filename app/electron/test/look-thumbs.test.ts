@@ -32,11 +32,18 @@ function fakeLink(): FakeLink {
   return link;
 }
 
+/** The characters of each `character.onLooks` event `thumbs` sends. */
+function drawn(thumbs: LookThumbs): string[] {
+  const got: string[] = [];
+  thumbs.events.subscribe((e) => got.push((JSON.parse(e.data) as { character: string }).character));
+  return got;
+}
+
 const source = (pkg: string, looks = [{ id: 'default' }, { id: 'summer' }]) => ({ character: 'si', package: join(tmp, pkg), overlay: null, looks });
 
-test('without pictures the looks have no thumb and the renderer draws the missing ones at 276x256; drawn, they have their address', async () => {
-  const dir = join(tmp, 'a'), link = fakeLink(), changed: string[] = [];
-  const thumbs = new LookThumbs({ dir, link, log: () => {}, changed: (c) => changed.push(c) });
+test('without pictures the looks have no thumb and the renderer draws the missing ones at 276x256; drawn, they have their address and the page hears of it', async () => {
+  const dir = join(tmp, 'a'), link = fakeLink();
+  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
   link.answer = ['default', 'summer'];
   assert.deepEqual(thumbs.urls(source('si-1.0.0.acchar')), {});
   assert.ok(await until(1, () => changed.length === 1));
@@ -54,13 +61,13 @@ test('without pictures the looks have no thumb and the renderer draws the missin
   assert.equal(thumbs.bytes('si', 'winter'), null);
   assert.equal(thumbs.bytes('cedar', 'summer'), null);
   // Another app run reads them from the disk.
-  const again = new LookThumbs({ dir, link, log: () => {}, changed: () => {} });
+  const again = new LookThumbs({ dir, link, log: () => {} });
   assert.deepEqual(Object.keys(again.urls(source('si-1.0.0.acchar'))), ['default', 'summer']);
 });
 
 test('another package version, an imported or removed look start over: the old pictures go and all are drawn again', async () => {
-  const dir = join(tmp, 'b'), link = fakeLink(), changed: string[] = [];
-  const thumbs = new LookThumbs({ dir, link, log: () => {}, changed: (c) => changed.push(c) });
+  const dir = join(tmp, 'b'), link = fakeLink();
+  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
   link.answer = ['default', 'summer'];
   thumbs.urls(source('si-1.0.0.acchar'));
   assert.ok(await until(1, () => changed.length === 1));
@@ -78,7 +85,7 @@ test('another package version, an imported or removed look start over: the old p
 
 test('nothing is drawn while she is hidden, the renderer is not linked or does not list capture_looks, or shows another character', async () => {
   const dir = join(tmp, 'c'), link = fakeLink();
-  const thumbs = new LookThumbs({ dir, link, log: () => {}, changed: () => {} });
+  const thumbs = new LookThumbs({ dir, link, log: () => {} });
   link.hidden = true;
   assert.deepEqual(thumbs.urls(source('si.acchar')), {});
   link.hidden = false;
@@ -100,7 +107,7 @@ test('nothing is drawn while she is hidden, the renderer is not linked or does n
 
 test('one request at a time; a failed one is not asked again for the same looks, a busy one is', async () => {
   const dir = join(tmp, 'd'), link = fakeLink();
-  const thumbs = new LookThumbs({ dir, link, log: () => {}, changed: () => {} });
+  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
   let release: () => void = () => {}, calls = 0;
   const slow = link.captureLooks;
   link.captureLooks = (r) => {
@@ -122,11 +129,12 @@ test('one request at a time; a failed one is not asked again for the same looks,
   thumbs.urls(source('si.acchar'));
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(link.asked.length, 2, 'failed is not');
+  assert.deepEqual(changed, [], 'nothing drawn, no event');
 });
 
 test('a picture whose file is gone has no thumb and is drawn again', async () => {
-  const dir = join(tmp, 'e'), link = fakeLink(), changed: string[] = [];
-  const thumbs = new LookThumbs({ dir, link, log: () => {}, changed: (c) => changed.push(c) });
+  const dir = join(tmp, 'e'), link = fakeLink();
+  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
   link.answer = ['default', 'summer'];
   thumbs.urls(source('si.acchar'));
   assert.ok(await until(1, () => changed.length === 1));
@@ -135,4 +143,23 @@ test('a picture whose file is gone has no thumb and is drawn again', async () =>
   assert.deepEqual(Object.keys(thumbs.urls(source('si.acchar'))), ['default']);
   assert.ok(await until(1, () => link.asked.length === 2));
   assert.deepEqual(link.asked[1]!.looks.map((l) => l.id), ['summer']);
+});
+
+test('the desktop\'s hidden layers and the drawn looks\' mod settings go with the request; other settings draw them again', async () => {
+  const dir = join(tmp, 'f'), link = fakeLink();
+  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
+  link.answer = ['default', 'summer'];
+  const set = (hiddenLayers: string[], modSettings: Record<string, Record<string, number>>) =>
+    ({ ...source('si.acchar'), hiddenLayers, modSettings });
+  thumbs.urls(set(['horns'], { summer: { sleeves: 2 }, winter: { hood: 1 } }));
+  assert.ok(await until(1, () => changed.length === 1));
+  assert.deepEqual(link.asked[0]!.hidden_layers, ['horns']);
+  assert.deepEqual(link.asked[0]!.mod_settings, { summer: { sleeves: 2 } }, 'only the looks it draws');
+  assert.deepEqual(Object.keys(thumbs.urls(set(['horns'], { summer: { sleeves: 2 } }))), ['default', 'summer'], 'the same settings keep them');
+  assert.deepEqual(thumbs.urls(set([], { summer: { sleeves: 2 } })), {}, 'shown horns draw them again');
+  assert.ok(await until(1, () => changed.length === 2));
+  assert.equal(link.asked[1]!.hidden_layers, undefined);
+  thumbs.urls(set([], { summer: { sleeves: 3 } }));
+  assert.ok(await until(1, () => changed.length === 3));
+  assert.deepEqual(link.asked[2]!.mod_settings, { summer: { sleeves: 3 } });
 });

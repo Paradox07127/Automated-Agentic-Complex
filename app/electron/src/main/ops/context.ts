@@ -73,7 +73,7 @@ export interface OpsContext {
   /** The renderer over C3; null or absent without one. */
   avatar?: AvatarHost | null;
   /** The pictures of the current character's looks (renderer/look-thumbs.ts); absent without a renderer link. */
-  lookThumbs?: Pick<LookThumbs, 'urls'> | null;
+  lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
   /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
   cpuSeconds?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */

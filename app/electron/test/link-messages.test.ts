@@ -747,8 +747,7 @@ test('set_presentation: the inputs go out as given with the req and character', 
 });
 
 test('capture_looks: each example goes out as written and ends with its captured_looks once acked; busy, timeout and a lost link fail it', async () => {
-  // pending/: neither renderer draws them yet.
-  const request = readFileSync(join(EXAMPLES, 'pending', 'companion-to-avatar-capture-looks.ndjson'), 'utf8').split('\n')
+  const request = readFileSync(join(EXAMPLES, 'companion-to-avatar-capture-looks.ndjson'), 'utf8').split('\n')
     .filter((l) => l.trim() !== '').map((l) => decodeLine(l)!).find((m) => m.type === 'capture_looks');
   const { v: _v, type: _t, req: _r, ...asked } = request!;
   const looks = asked as unknown as Parameters<HostLink['captureLooks']>[0];

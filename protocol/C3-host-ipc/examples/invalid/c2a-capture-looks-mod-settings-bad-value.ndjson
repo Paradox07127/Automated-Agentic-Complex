@@ -1,0 +1,2 @@
+{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["capture_looks"]}
+{"v":1,"type":"capture_looks","req":1,"package":"/p/birch.acchar","character":"birch","width":276,"height":256,"looks":[{"id":"default","file":"/t/a.png"}],"mod_settings":{"default":{"sleeves":256}}}

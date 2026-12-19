@@ -83,6 +83,7 @@
     "character.removeMotion",
     "character.importState",
     "character.onImport",
+    "character.onLooks",
     "character.getPlaylist",
     "character.setPlaylist",
     "character.expressions",
@@ -256,6 +257,7 @@
       "character.removeMotion",
       "character.importState",
       "character.onImport",
+      "character.onLooks",
       "character.getPlaylist",
       "character.setPlaylist",
       "character.expressions",
@@ -420,7 +422,8 @@
       "desktop.onCommand",
       "desktop.onRecent",
       "mmd.onSync",
-      "character.onImport"
+      "character.onImport",
+      "character.onLooks"
     ],
     "sync": [
       "window.setInteractiveRegions",

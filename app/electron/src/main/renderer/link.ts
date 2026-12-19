@@ -132,7 +132,7 @@ export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' |
 /** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
 export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
-  looks: { id: string; file: string }[] }
+  looks: { id: string; file: string }[]; hidden_layers?: string[]; mod_settings?: Record<string, ModValues> }
 export interface LivePosePayload {
   active: boolean;
   hips_node?: number;

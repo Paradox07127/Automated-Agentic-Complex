@@ -1193,7 +1193,8 @@ def check_captured(m, _):
 def check_capture_looks(m, _):
     """capture_looks: a half-length picture of `character` of the package at `package` (with the overlay directory `overlay`,
     absent or null for none) in each of `looks`' appearances, drawn apart from the desktop, which keeps what it shows, and
-    written as a width x height PNG to the look's absolute `file`. The ack comes once all are drawn: ok, then
+    written as a width x height PNG to the look's absolute `file`; with the layers `hidden_layers` hides and each look's
+    values in `mod_settings` (set_character's table), both optional. The ack comes once all are drawn: ok, then
     `captured_looks`; busy while another runs, unsupported from a host that cannot draw one now, failed when the character
     does not load or no look was written."""
     errors = check_req(m, required=True)
@@ -1216,6 +1217,10 @@ def check_capture_looks(m, _):
     ids = [look.get("id") for look in looks if isinstance(look, dict)]
     if len(set(map(str, ids))) != len(ids):
         errors.append("capture_looks.looks ids must be distinct")
+    if "hidden_layers" in m:
+        errors += check_hidden_list(m["hidden_layers"], "capture_looks.hidden_layers")
+    if "mod_settings" in m:
+        errors += check_mod_settings_table(m["mod_settings"], "capture_looks.mod_settings")
     return errors
 
 

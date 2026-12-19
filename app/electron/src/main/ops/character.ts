@@ -256,7 +256,8 @@ function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<str
   const layers = avatar.layers.filter((l) => l.appearances === undefined || (worn !== null && l.appearances.includes(worn)))
     .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
   const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
-  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
+  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })),
+    hiddenLayers: avatar.hiddenLayers, modSettings: ctx.looks?.modSettings(id) ?? {} }) ?? {};
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind !== undefined ? { kind: a.kind } : {}),
     ...(a.kind === 'imported' ? { warnings: importWarnings(pkg, a.id) } : {}), ...(thumbs[a.id] !== undefined ? { thumb: thumbs[a.id] } : {}) }));
   return { appearances, ...(layers.length > 0 ? { layers } : {}) };
@@ -1011,6 +1012,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.importState': () => imports(ctx).tracker.state,
     'character.onImport': watch('character.onImport', imports(ctx).events),
+    'character.onLooks': watch('character.onLooks', ctx.lookThumbs?.events ?? silentSource),
     'character.getPlaylist': async ([of]) => {
       const expected = characterArg(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
