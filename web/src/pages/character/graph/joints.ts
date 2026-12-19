@@ -2,8 +2,8 @@
 import type { ChainEdit } from '../../../bridge';
 import i18next from '../../../i18n';
 import { poseGap, proposedSegs, withJoints } from './chainEdit';
-import { chainPath, type GraphIndex } from './chainPath';
-import type { MotionGraph } from './graph';
+import { chainPath, type ChainPath, type GraphIndex } from './chainPath';
+import type { GraphSeg, MotionGraph } from './graph';
 
 const MATCH_CM = 8;
 const HARD_CM = 40;
@@ -25,6 +25,10 @@ export interface Junction {
 const SIT = new Set(['sit', 'floor', 'lie']);
 const posture = (s: string | undefined) => (s == null ? null : SIT.has(s) ? 'sit' : 'stand');
 
+/** Where the proposed chain `path` comes to rest: its own return, else the pack chain's when its new last clip has none. */
+export const backOf = (ix: GraphIndex, path: ChainPath, packSegs: GraphSeg[]): ChainPath['back'][number] | undefined =>
+  path.back[0] ?? chainPath(ix, path.key, packSegs).back[0];
+
 /** The joints of the chain under the proposal: in from the stance the chain is entered from, between segments, and out to where it rests. */
 export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): Junction[] {
   const segs = proposedSegs(g, ix, key, edits);
@@ -41,7 +45,7 @@ export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: Ch
   path.segs.forEach((s, i) => {
     if (i > 0) pairs.push({ from: path.segs[i - 1]!.seg.clip, to: s.seg.clip, gap: s.joint!.gap, blend: s.joint!.blend, where: 'inner' });
   });
-  const back = path.back[0] ?? own.back[0];
+  const back = backOf(ix, path, g.chains[key]!);
   if (back) {
     const to = back.via ?? back.base.clip;
     const kept = path.back[0] === back;

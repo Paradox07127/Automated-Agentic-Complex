@@ -5,6 +5,8 @@ import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
 import { ghosts, junctions } from '../../src/pages/character/graph/joints';
+import { layoutView } from '../../src/pages/character/graph/layout';
+import { packEntries, poolsOf } from '../../src/pages/character/graph/pools';
 import { rangeText } from '../../src/pages/character/graph/timing';
 
 const IDLE = 'idle_a';
@@ -41,6 +43,18 @@ describe('衔接', () => {
     ]);
     const far = junctions(g, ix, PONDER, [{ op: 'replace', chain: PONDER, index: 2, clip: WAVE }]);
     expect(far.find((j) => j.to === WAVE)).toMatchObject({ gap: 54, flags: ['会硬切'] });
+  });
+
+  it('draws the return the check measures when the clip a chain now ends on has none of its own', () => {
+    const SPIN = 'spin_gen_a';
+    const g = graph();
+    const ix = indexGraph(g);
+    const edits: ChainEdit[] = [{ op: 'insert', chain: PAT, index: 1, clip: SPIN }];
+    expect(junctions(g, ix, PAT, edits).find((j) => j.where === 'exit')).toMatchObject({ from: SPIN, to: IDLE });
+    const l = layoutView(g, ix, poolsOf(g), 'click', edits, packEntries);
+    const back = l.nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === PAT)!;
+    expect(back.ref.kind === 'back' && back.ref.back?.base.clip).toBe(IDLE);
+    expect(l.wires.some((w) => w.to === `${back.id}:i` && w.chain === PAT)).toBe(true);
   });
 
   it('offers the clips within 8 cm of where the chain is left, nearest first, after the segment they follow', () => {

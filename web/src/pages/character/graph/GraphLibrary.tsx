@@ -51,9 +51,10 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
               <span className={styles.count}>{list.length}</span>
             </h3>
             {list.slice(0, query.trim() ? undefined : SHOWN).map((x) => (
-              <div key={x.id} draggable={!x.pool} onDragStart={(e) => drag(e, x)}>
+              <div key={x.id} draggable={!x.pool && group !== 'pose'} onDragStart={(e) => drag(e, x)}>
                 <Row
                   title={x.name}
+                  tip={x.name}
                   category={CATEGORY[group]}
                   height="compact"
                   right={
@@ -72,6 +73,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
             {!query.trim() && list.length > SHOWN && <p className={styles.more}>{t('graph.more', { count: list.length - SHOWN })}</p>}
           </section>
         ))}
+        {groups.length === 0 && query.trim() !== '' && <p className={styles.more}>{t('graph.noMatch')}</p>}
       </div>
     </aside>
   );

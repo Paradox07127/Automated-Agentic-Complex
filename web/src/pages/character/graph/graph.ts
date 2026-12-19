@@ -1,5 +1,7 @@
 // The motion editor's reading of agentd's `endfield-motion-graph/v1` (pipeline motion_graph.py): groups, chains and each clip's uses.
 import { AgentdCallError, get } from '../../../bridge/agentd';
+import { labelTable } from '../../../features/labelTable';
+import i18next from '../../../i18n';
 
 export interface GraphUse {
   type: string;
@@ -116,6 +118,30 @@ export interface ChainGroup {
   title: string;
   rows: ChainRow[];
 }
+
+/** The groups motion_graph.py builds, by id. */
+const GROUP: Record<string, string> = labelTable(
+  [
+    'base',
+    'session.thinking',
+    'session.tool',
+    'session.subagent',
+    'session.approval',
+    'session.input',
+    'session.done',
+    'session.error',
+    'click',
+    'idle',
+    'speech',
+    'seat',
+    'rest',
+    'unwired',
+  ] as const,
+  (id) => i18next.t(`motions:graph.groupName.${id}`),
+);
+
+/** A graph group's title in the display language; the pack's own title for a group the app does not know. */
+export const groupName = (g: MotionGraph, id: string) => GROUP[id] ?? g.groups.find((x) => x.id === id)?.title ?? id;
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 

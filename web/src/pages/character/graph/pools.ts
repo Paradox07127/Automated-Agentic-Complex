@@ -4,6 +4,7 @@ import type { MotionGroups } from '../../../bridge/motionGroups';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import type { MotionGraph } from './graph';
+import { danceChain } from './library';
 
 export type PoolKind = 'event' | 'tier' | 'activity' | 'intent' | 'speech';
 
@@ -76,5 +77,5 @@ export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => 
 /** Chain starts in the pool's posture that it does not hold yet. */
 export function candidates(g: MotionGraph, posture: string, have: MotionPoolEntry[]): string[] {
   const clips = new Map(g.clips.map((c) => [c.name, c]));
-  return Object.keys(g.chains).filter((k) => (clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
+  return Object.keys(g.chains).filter((k) => !danceChain(g, k) && (clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
 }

@@ -34,7 +34,7 @@ let ask: Mock<(s: ConfirmSpec) => void>;
 
 const cands = () => [...inspector().querySelectorAll<HTMLElement>('[data-cand]')];
 const cand = (clip: string) => inspector().querySelector<HTMLElement>(`[data-cand="${clip}"]`)!;
-const ponderNodes = () => nodes().filter((n) => n.dataset.node!.startsWith('c1s')).map((n) => n.getAttribute('aria-label')!.split('，')[0]);
+const ponderNodes = () => nodes().filter((n) => n.dataset.node!.startsWith('seg/ponder_start/')).map((n) => n.getAttribute('aria-label')!.split('，')[0]);
 
 async function editPonder() {
   await mount(toast, { ask });

@@ -61,7 +61,7 @@ describe('动作编排 › 触发', () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await toView('思考');
-    await pick(trigger('思考'));
+    await pick(trigger('思考中'));
     expect(entries()).toEqual([THINK, PONDER]);
     await setNumber(weight(PONDER), '5');
     expect(inspector().querySelector(`[data-entry="${PONDER}"]`)!.textContent).toContain('83%');

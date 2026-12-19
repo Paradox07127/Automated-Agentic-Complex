@@ -29,6 +29,9 @@ const OF_FILTER: Record<LibraryFilter, LibraryGroup[]> = {
 /** An imported MMD dance: import_vmd names its clip `imported_vmd_…` and its action `mmd_…`. */
 export const isDance = (c: GraphClip) => c.name.startsWith('imported_vmd_') || c.uses.some((u) => u.type === 'action' && !!u.key?.startsWith('mmd_'));
 
+/** The graph makes every clip nothing reaches a chain of its own, so a dance is one too: the editor leaves it out. */
+export const danceChain = (g: MotionGraph, key: string) => g.clips.some((c) => c.name === key && isDance(c));
+
 export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], groupTitle: (id: string) => string): LibraryItem[] {
   const named = (c: GraphClip) => c.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(c.name);
   const clips = g.clips.filter((c) => !isDance(c));

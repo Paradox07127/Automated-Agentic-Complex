@@ -76,7 +76,7 @@ describe('动作编排 · 画布', () => {
 
   it('puts a gap where the posture breaks, wired red on both sides', async () => {
     await mount();
-    await toView('坐到窗边');
+    await toView('坐下与座位');
     expect(nodes()).toHaveLength(7);
     expect(wires()).toHaveLength(6);
     const gap = nodes().find((n) => n.dataset.shape === 'gap')!;
@@ -87,31 +87,31 @@ describe('动作编排 · 画布', () => {
   it('colours a joined wire by the pose it carries, and draws a jump with no transition between as hard', async () => {
     await mount();
     // fidget_a comes back to 对话站姿 46 cm away.
-    expect(wire('c0s0:o>c0r:i').dataset.state).toBe('hard');
-    expect(wire('b0:o>c0s0:i').dataset.state).toBe('lit');
-    expect(wire('b0:o>c0s0:i').dataset.tone).toBe('blue');
-    await toView('坐到窗边');
+    expect(wire('seg/fidget_a/fidget_a/0:o>back/fidget_a:i').dataset.state).toBe('hard');
+    expect(wire('base/idle_a:o>seg/fidget_a/fidget_a/0:i').dataset.state).toBe('lit');
+    expect(wire('base/idle_a:o>seg/fidget_a/fidget_a/0:i').dataset.tone).toBe('blue');
+    await toView('坐下与座位');
     // sit_down_a ends seated.
-    expect(wire('c0s0:o>c0s1:i').dataset.tone).toBe('green');
+    expect(wire('seg/sit_down_a/sit_down_a/0:o>seg/sit_down_a/sit_a/0:i').dataset.tone).toBe('green');
   });
 });
 
 describe('动作编排 · 选中连线', () => {
   it('selects a joint by its wire: the inspector shows its two ends, their poses, the gap and that it cuts hard; Esc lets go', async () => {
     await mount();
-    const hit = canvas().querySelector<SVGElement>('[data-hit][data-wire="c0s0:o>c0r:i"]')!;
+    const hit = canvas().querySelector<SVGElement>('[data-hit][data-wire="seg/fidget_a/fidget_a/0:o>back/fidget_a:i"]')!;
     await act(async () => {
       fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
       fireEvent.pointerUp(hit, { pointerId: 1, clientX: 10, clientY: 10 });
     });
-    expect(wire('c0s0:o>c0r:i').hasAttribute('data-picked')).toBe(true);
+    expect(wire('seg/fidget_a/fidget_a/0:o>back/fidget_a:i').hasAttribute('data-picked')).toBe(true);
     const pane = inspector().querySelector<HTMLElement>('[data-inspector="wire"]')!;
     expect(within(pane).getByRole('heading', { level: 2 }).textContent).toBe(`${FIDGET} → 对话站姿`);
     expect(pane.textContent).toContain('站 › 站');
     expect(pane.textContent).toContain('46 cm');
     expect(pane.textContent).toContain('会硬切');
     await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
-    expect(wire('c0s0:o>c0r:i').hasAttribute('data-picked')).toBe(false);
+    expect(wire('seg/fidget_a/fidget_a/0:o>back/fidget_a:i').hasAttribute('data-picked')).toBe(false);
     expect(inspector().querySelector('[data-inspector="wire"]')).toBeNull();
     expect(canvas()).toBeTruthy();
   });
@@ -138,7 +138,7 @@ describe('动作编排 · 拖进画布', () => {
     await mount();
     await toView('思考');
     // On where ponder_start comes back: after its last segment.
-    await dropOn('pat_a', nodes().find((n) => n.dataset.node === 'c1r')!);
+    await dropOn('pat_a', nodes().find((n) => n.dataset.node === 'back/ponder_start')!);
     expect(unsaved()).toContain('未保存 1 处');
     expect(node(/^pat_a，/)).toBeTruthy();
     // On a segment: before it.
@@ -223,7 +223,7 @@ describe('动作编排 · 检视', () => {
     expect(within(inspector()).getByRole('heading', { level: 2 }).textContent).toBe('ponder_loop');
     expect(inspector().textContent).toContain('循环');
     await click(nodes().find((n) => n.dataset.shape === 'trigger')!);
-    expect(within(inspector()).getByRole('heading', { level: 2 }).textContent).toBe('思考');
+    expect(within(inspector()).getByRole('heading', { level: 2 }).textContent).toBe('思考中');
   });
 
   it('counts a change as unsaved, undoes it, and saves the pool through motionOverrides.set', async () => {
@@ -268,7 +268,7 @@ describe('动作编排 · 检查', () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     await mount();
-    await toView('坐到窗边');
+    await toView('坐下与座位');
     await click(nodes().find((n) => n.dataset.shape === 'gap')!);
     await click(library().querySelector(`[data-lib-item="${STAND_UP}"]`)!);
     expect(nodes().some((n) => n.dataset.shape === 'gap')).toBe(false);

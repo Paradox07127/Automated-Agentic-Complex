@@ -34,7 +34,7 @@ describe('动作编排 › 在桌面上试播', () => {
     expect(play).toHaveBeenLastCalledWith('si', { start: PONDER });
     expect(toast).toHaveBeenLastCalledWith('正在桌面端播放「ponder_start」');
     // A trigger plays the first chain it draws.
-    await pick(trigger('思考'));
+    await pick(trigger('思考中'));
     await click(playBtn());
     expect(play).toHaveBeenLastCalledWith('si', { start: 'think_a' });
   });

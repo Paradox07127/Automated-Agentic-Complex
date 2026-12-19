@@ -70,7 +70,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       ...box,
       state: x.chainOn(r.chain) ? 'off' : 'lock',
       ...(origin !== 'game' ? { badge: i18next.t(`motions:graph.badge.${origin}`) } : {}),
-      label: `${name}，${r.role}，${len}`,
+      label: i18next.t('motions:graph.segLabel', { name, role: r.role, length: len }),
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
           <span className={styles.head}>{name}</span>
@@ -101,19 +101,19 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
             <Icon name="warn" size={12} />
             {i18next.t('motions:graph.gap')}
           </b>
-          {i18next.t('motions:graph.gapDrop')}
+          {r.index > 0 && i18next.t('motions:graph.gapDrop')}
           <span>{`${from} › ${to}`}</span>
         </span>
       ),
     };
   }
-  const name = r.back ? baseLabel(r.back.base) : i18next.t('motions:strip.noBack');
+  const words = r.back ? i18next.t('motions:graph.backTo', { name: baseLabel(r.back.base) }) : i18next.t('motions:strip.noBack');
   return {
     ...box,
-    label: i18next.t('motions:graph.backTo', { name }),
+    label: words,
     children: (
-      <span className={styles.back} title={i18next.t('motions:graph.backTo', { name })}>
-        {i18next.t('motions:graph.backTo', { name })}
+      <span className={styles.back} title={words}>
+        {words}
       </span>
     ),
   };

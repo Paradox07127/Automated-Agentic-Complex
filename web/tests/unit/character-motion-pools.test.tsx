@@ -65,7 +65,7 @@ describe('动作编排 › 角色建议', () => {
   it('lists the clips a trigger refuses with the reason', async () => {
     await mount(toast);
     await toView('思考');
-    await pick(trigger('思考'));
+    await pick(trigger('思考中'));
     await waitFor(() => expect(proposals()).toEqual(['think_b']));
     await openFold('未收录');
     expect(inspector().textContent).toContain('无法回到基础站姿');
