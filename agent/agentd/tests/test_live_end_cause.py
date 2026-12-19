@@ -56,6 +56,7 @@ class SessionEndCauseTest(unittest.TestCase):
 
     def test_a_stop_phrase_with_nothing_running_ends_with_its_cause(self):
         def ending():
+            self.addCleanup(self.live._live.turn.cancel)  # detached below, so the session end cannot stop it
             self.live._live.turn = None
             self.relay.playing = False
             self.ask("停")

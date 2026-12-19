@@ -887,6 +887,12 @@ class ServerTest(unittest.TestCase):
         _, state = self.request("GET", "/state")
         self.assertNotEqual(state["sessions"][0]["state"], "awaiting_approval")
 
+    def test_closed_hook_connection_abandons_card_past_fd_1024(self):
+        # A long-running agentd can hold more than FD_SETSIZE (1024) descriptors; select() refuses those.
+        pad = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
+        self.addCleanup(lambda: [os.close(fd) for fd in pad])
+        self.test_closed_hook_connection_abandons_card()
+
     def test_closed_hook_connection_abandons_card(self):
         self.server.broker.window = 4.0
         body = json.dumps({"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",

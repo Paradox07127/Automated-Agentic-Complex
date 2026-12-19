@@ -67,6 +67,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.privacy_config = str(self.config)
 
     def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
+        before = set(threading.enumerate())
         self.provide("scripted")
         off = (409, {"error": "plugin_off", "plugin": "screen_live"})
         self.assertEqual(self.request("GET", "/live/key"), off)
@@ -78,7 +79,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/state"), off)
         self.assertEqual(self.request("POST", "/live/stop"), off)
         self.assertEqual(self.opened, [])
-        self.assertFalse([t for t in threading.enumerate() if t.name.startswith("live-")])
+        self.assertFalse([t for t in set(threading.enumerate()) - before if t.name.startswith("live-")])
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
     def visual_request(self, sid, goal="帮我看这个页面"):

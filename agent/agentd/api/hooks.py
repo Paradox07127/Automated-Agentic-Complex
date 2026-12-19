@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import re
-import select
 import socket
 import time
 
@@ -114,11 +113,17 @@ class HooksMixin:
                                                 "decision": verdict}})
 
     def _peer_closed(self):
+        # A non-blocking peek, not select(): select() raises on a descriptor past FD_SETSIZE (1024).
+        timeout = self.connection.gettimeout()
+        self.connection.settimeout(0)
         try:
-            readable, _, _ = select.select([self.connection], [], [], 0)
-            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except BlockingIOError:
+            return False
         except OSError:
             return True
+        finally:
+            self.connection.settimeout(timeout)
 
     def _decision(self, request_id, body):
         if not isinstance(body, dict):
