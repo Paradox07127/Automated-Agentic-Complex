@@ -51,16 +51,23 @@ export function systemLanguage(preferred: readonly string[]): UiLanguage {
   return 'en';
 }
 
+function urlLanguage(): UiLanguage | undefined {
+  const param = new URLSearchParams(location.hash.split('?')[1] ?? '').get('lang') ?? new URLSearchParams(location.search).get('lang');
+  return isUiLanguage(param) ? param : undefined;
+}
+
 function startLanguage(): UiLanguage {
   // Tests of data modules run in Node, without a page.
   if (typeof location === 'undefined') return 'zh-Hans';
-  const param = new URLSearchParams(location.hash.split('?')[1] ?? '').get('lang') ?? new URLSearchParams(location.search).get('lang');
-  if (isUiLanguage(param)) return param;
+  const param = urlLanguage();
+  if (param) return param;
   const shell = window.agenticComplex?.language;
   return isUiLanguage(shell) ? shell : 'zh-Hans';
 }
 
 const start = startLanguage();
+// The page's own `<html lang>`, or the shell's if the preload already set it; a change while the first tables load is the shell's.
+const bootLang = typeof document === 'undefined' ? '' : document.documentElement.lang;
 const first = await tables(start);
 await i18next.use(backend).use(initReactI18next).init({
   resources: { 'zh-Hans': { common: zhCommon }, [start]: first },
@@ -83,7 +90,8 @@ export const tKey = i18next.t as unknown as (key: string, options?: Record<strin
 
 if (typeof document !== 'undefined') {
   const root = document.documentElement;
-  root.lang = HTML_LANG[language()];
+  const late = root.lang === bootLang || urlLanguage() ? undefined : UI_LANGUAGES.find((l) => l !== start && HTML_LANG[l] === root.lang);
+  if (!late) root.lang = HTML_LANG[language()];
   // The language asked for last: a switch commits only once its tables loaded and nothing newer was asked for.
   let wanted = language();
   i18next.on('languageChanged', (lng) => {
@@ -91,7 +99,7 @@ if (typeof document !== 'undefined') {
     wanted = lng;
     root.lang = HTML_LANG[lng];
   });
-  new MutationObserver(() => {
+  const follow = () => {
     const lng = UI_LANGUAGES.find((l) => HTML_LANG[l] === root.lang);
     if (!lng || lng === wanted) return;
     wanted = lng;
@@ -103,7 +111,9 @@ if (typeof document !== 'undefined') {
         if (wanted === lng) wanted = language();
       },
     );
-  }).observe(root, { attributes: true, attributeFilter: ['lang'] });
+  };
+  new MutationObserver(follow).observe(root, { attributes: true, attributeFilter: ['lang'] });
+  if (late) follow();
 }
 
 export default i18next;

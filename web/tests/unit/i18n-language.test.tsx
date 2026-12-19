@@ -88,3 +88,49 @@ describe('display language', () => {
     expect(shown.filter((s) => !['取消', 'Cancel', 'キャンセル'].includes(s))).toEqual([]);
   });
 });
+
+describe('display language while the first tables load', () => {
+  /** Loads the module afresh, on its own i18next, in a page whose shell language is en, running `meanwhile` while the en
+   * tables are still loading. */
+  async function bootInEn(meanwhile: () => void) {
+    vi.resetModules();
+    vi.doMock('i18next', async (importOriginal) => {
+      const real = await importOriginal<typeof import('i18next')>();
+      return { ...real, default: real.default.createInstance() };
+    });
+    document.documentElement.lang = 'zh-CN';
+    window.agenticComplex = { language: 'en' } as unknown as typeof window.agenticComplex;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started!: () => void;
+    const loadStarted = new Promise<void>((resolve) => (started = resolve));
+    vi.doMock('../../src/locales/en.ts', async (importOriginal) => {
+      started();
+      await held;
+      return importOriginal();
+    });
+    const loading = import('../../src/i18n');
+    await loadStarted;
+    meanwhile();
+    release();
+    const mod = await loading;
+    await settle();
+    delete window.agenticComplex;
+    vi.doUnmock('i18next');
+    expect(mod.default).not.toBe(i18n);
+    return mod;
+  }
+
+  it('switches to the language the shell set while the start language was still loading', async () => {
+    const mod = await bootInEn(() => void (document.documentElement.lang = 'ja'));
+    await waitFor(() => expect(mod.language()).toBe('ja'));
+    expect(document.documentElement.lang).toBe('ja');
+  });
+
+  it("keeps the shell's start language when nothing changed during the load, though the page started as zh-CN", async () => {
+    const mod = await bootInEn(() => {});
+    await settle();
+    expect(mod.language()).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+  });
+});
