@@ -262,9 +262,11 @@ export class InkRenderer {
       const progress = t >= 1 ? 1.02 : ease(t, pen);
       // The dry texture's heavy head and long tail need room: a short stroke (an arrow's head) takes the tapered one.
       const s = b.dry < 1 && length(b.line) > SHORT ? this.dry : this.full;
+      // On the full texture the stroke has no dry tail and lifts off as one that never runs dry.
+      const line = s === this.dry ? b : { ...b, dry: 1 };
       // The bleed spreads just behind the nib and darkens a little after it has passed.
-      draw(strip(b, s, BLEED_WIDE), s.tex, progress - 0.03, BLEED_ALPHA * (0.6 + 0.4 * t), BLEED_LOD);
-      draw(strip(b, s, 1), s.tex, progress, 1, 0);
+      draw(strip(line, s, BLEED_WIDE), s.tex, progress - 0.03, BLEED_ALPHA * (0.6 + 0.4 * t), BLEED_LOD);
+      draw(strip(line, s, 1), s.tex, progress, 1, 0);
       if (t < 1) {
         // Just behind the reveal's soft front, so the drop sits on the ink, not ahead of it.
         const nib = nibAt(b, Math.max(0, progress - 0.012)), r = nib.w * NIB;

@@ -196,14 +196,16 @@ function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stro
   // otherwise gets just a handful of vertices around each turn.
   const aspect = (A - B) / (A + B), exponent = 2 + Math.abs(aspect);
   const share = 0.5 - 0.24 * aspect;
-  const axis = (v: number, radius: number, weight: number) =>
-    Math.sign(v) * radius * Math.pow(v * v / weight, 1 / exponent);
+  // Past a wide row's ends the oval would run far into what lies beside it: no farther out than half its other radius.
+  const axis = (v: number, radius: number, weight: number, other: number) =>
+    Math.sign(v) * Math.min(radius * Math.pow(v * v / weight, 1 / exponent), radius + other / 2);
+  const rx = r.width / 2 + clear, ry = r.height / 2 + clear;
   const line = keepOff(Array.from({ length: steps + 1 }, (_, i) => {
     const t = i / steps, a = start + sweep * t, ux = Math.cos(a), uy = Math.sin(a);
     if (ring) {
       const flutter = 1.15 * wob(3 * a) + 0.45 * drift(9 * t) + w * 0.4 * smooth(0.75, 1, t);
-      return { x: c.x + axis(ux, r.width / 2 + clear, share) + flutter * ux,
-        y: c.y + axis(uy, r.height / 2 + clear, 1 - share) + flutter * uy };
+      return { x: c.x + axis(ux, rx, share, ry) + flutter * ux,
+        y: c.y + axis(uy, ry, 1 - share, rx) + flutter * uy };
     }
     const rho = Math.max(outline(a) * (1 + 0.025 * wob(a * 1.3)), reach(r, ux, uy, clear)) + (1 + drift(t * 9)) * 1.2 + w * smooth(0.6, 1, t);
     return { x: c.x + ux * rho, y: c.y + uy * rho };
@@ -360,8 +362,8 @@ function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen }: {
   strokes: Stroke[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
 }) {
   const brush = useInkRenderer();
-  if (brush === undefined) return null;
-  if (brush !== null && /^#[0-9a-f]{6}$/i.test(color)) {
+  if (/^#[0-9a-f]{6}$/i.test(color) && brush !== null) {
+    if (brush === undefined) return null;
     return <InkCanvas lines={strokes.flatMap((s) => (s.tex ? [s.tex] : []))} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
   }
   return <InkOutlines strokes={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
@@ -424,29 +426,37 @@ function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[];
 function InkShape({ a, color, calm, annotations }: {
   a: PageAnnotation; color: string; calm: boolean; annotations: PageAnnotation[];
 }) {
-  const r = a.rect, fx = a.from?.x, fy = a.from?.y;
-  const strokes = useMemo(() => inkStrokes(a), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
+  const r = a.rect;
+  // Drawn at the rect's origin and moved there: a window that moves carries its marks without drawing them in again.
+  const fx = a.from && a.from.x - r.x, fy = a.from && a.from.y - r.y;
+  const local = useMemo(() => ({ ...a, rect: { x: 0, y: 0, width: r.width, height: r.height },
+    from: fx === undefined || fy === undefined ? undefined : { x: fx, y: fy } }), [a.id, a.kind, r.width, r.height, fx, fy]);
+  const strokes = useMemo(() => inkStrokes(local), [local]);
   const framed = a.kind === 'pointer' && annotations.some(({ kind, rect }) =>
     (kind === 'box' || kind === 'ring') && rect.x === r.x && rect.y === r.y && rect.width === r.width && rect.height === r.height);
   const brush = useInkRenderer();
-  const drop = useMemo(() => a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r), framed) : null,
-    [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy, framed]);
-  if (drop) {
-    if (brush && /^#[0-9a-f]{6}$/i.test(color)) {
-      // The splat sheet's drops are ragged and holed: wider than the round one to carry as much ink.
-      const rand = seeded(`${a.id}:drop`);
-      return <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
-        color={color} drawMs={a.drawMs} calm={calm} />;
-    }
+  const drop = useMemo(() => local.kind === 'pointer' ? inkDrop(local.rect, local.from, seeded(local.id), inkWidth(local.rect), framed) : null,
+    [local, framed]);
+  const hex = /^#[0-9a-f]{6}$/i.test(color);
+  // The drop waits for the brush art, so it lands once.
+  if (drop && hex && brush === undefined) return null;
+  let mark;
+  if (!drop) mark = <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
+  else if (brush && hex) {
+    // The splat sheet's drops are ragged and holed: wider than the round one to carry as much ink.
+    const rand = seeded(`${a.id}:drop`);
+    mark = <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
+      color={color} drawMs={a.drawMs} calm={calm} />;
+  } else {
     const [blob, ...splashes] = drop.paths;
-    return (
+    mark = (
       <g className={calm ? undefined : styles.splat} style={{ '--draw-ms': `${a.drawMs}ms` } as CSSProperties} fill={color}>
         <path d={blob} />
         {splashes.map((d, i) => <path key={i} className={calm ? undefined : styles.splash} d={d} />)}
       </g>
     );
   }
-  return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
+  return <g transform={`translate(${r.x} ${r.y})`}>{mark}</g>;
 }
 
 /** Sample an elliptical arc in the same top-left page coordinates as the path and pointer. */

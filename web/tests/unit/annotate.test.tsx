@@ -4,8 +4,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AnnotateOverlayState } from '../../src/bridge/protocol';
 import { AnnotateRoot } from '../../src/surfaces/desktop/AnnotateRoot';
+import { InkRenderer } from '../../src/surfaces/desktop/inkBrush';
+
+// The game's brush art never loads under jsdom; `stubbed` stands in for the shared renderer while it is set.
+const ink = vi.hoisted(() => ({ stubbed: false, renderer: undefined as unknown, listeners: new Set<() => void>() }));
+vi.mock('../../src/surfaces/desktop/inkBrush', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/surfaces/desktop/inkBrush')>();
+  const { useSyncExternalStore } = await import('react');
+  const now = () => (ink.stubbed ? ink.renderer : real.inkRendererNow()) as ReturnType<typeof real.inkRendererNow>;
+  return { ...real, inkRendererNow: now,
+    useInkRenderer: () => useSyncExternalStore((f) => (ink.listeners.add(f), () => void ink.listeners.delete(f)), now) };
+});
+const setRenderer = (r: unknown) => act(() => {
+  ink.stubbed = true;
+  ink.renderer = r;
+  ink.listeners.forEach((f) => f());
+});
 
 afterEach(() => {
+  ink.stubbed = false;
+  ink.renderer = undefined;
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -158,6 +176,24 @@ describe('AnnotateRoot', () => {
       const n = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
       return Array.from({ length: n.length / 2 }, (_, i) => ({ x: n[2 * i]!, y: n[2 * i + 1]! }));
     };
+    /** The translate of the group a mark of kind `k` is drawn under, if any. */
+    const offset = (c: HTMLElement, k: string) => {
+      const m = kind(c, k)?.querySelector('g[transform]')?.getAttribute('transform')?.match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/);
+      return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+    };
+    /** The page points of each filled brush path of kind `k`. */
+    const marks = (c: HTMLElement, k: string) => {
+      const o = offset(c, k) ?? { x: 0, y: 0 };
+      return [...(kind(c, k)?.querySelectorAll('g[fill] > path') ?? [])].filter((p) => !p.closest('mask'))
+        .map((p) => points(p.getAttribute('d')!).map((q) => ({ x: q.x + o.x, y: q.y + o.y })));
+    };
+    /** A short digest of the filled brush paths of kind `k`, to pin a shape without spelling out its outline. */
+    const digest = (c: HTMLElement, k: string) => {
+      const text = strokes(c, k).join('|');
+      let h = 2166136261;
+      for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+      return { length: text.length, hash: (h >>> 0).toString(16) };
+    };
 
     it('draws each kind as brush paths in the style color, no plain line left', () => {
       const { container } = mount(inked('a', rect));
@@ -188,7 +224,7 @@ describe('AnnotateRoot', () => {
       const s = inked('other', rect);
       s.annotations.unshift({ id: 'chart', kind: 'pointer', rect: target, from: { x: 900, y: 348 }, drawMs: 300 });
       const { container } = mount(s);
-      const drop = points(strokes(container, 'pointer')[0]!);
+      const drop = marks(container, 'pointer')[0]!;
       for (const axis of ['x', 'y'] as const) {
         const values = drop.map(p => p[axis]);
         const center = (Math.min(...values) + Math.max(...values)) / 2;
@@ -201,7 +237,7 @@ describe('AnnotateRoot', () => {
         for (const id of ['g1', 'g2', 'g3', 'g17', 'x']) {
           const { container } = mount(inked(id, r));
           for (const k of ['box', 'ring', 'arrow', 'pointer']) {
-            const inside = strokes(container, k).flatMap(points)
+            const inside = marks(container, k).flat()
               .filter((p) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height);
             expect(inside, `${k} ${id} ${r.width}x${r.height}`).toEqual([]);
           }
@@ -231,6 +267,93 @@ describe('AnnotateRoot', () => {
       expect(calm.container.querySelectorAll('mask, [mask]')).toHaveLength(0);
       expect(calm.container.querySelectorAll('[class*="draw"], [class*="fly"], [class*="fade"], [class*="splat"]')).toHaveLength(0);
     });
+
+    it('keeps a wide row\'s ring short of its label and of the drop beside it', () => {
+      const row = { x: 200, y: 300, width: 400, height: 24 };
+      for (const id of ['g1', 'g2', 'g3', 'x']) {
+        const { container } = mount({ style: INK, annotations: [
+          { id, kind: 'ring', rect: row, text: '合计', drawMs: 300 },
+          { id: `${id}-p`, kind: 'pointer', rect: row, from: { x: 1000, y: row.y + row.height / 2 }, drawMs: 300 },
+        ] });
+        const ringRight = Math.max(...marks(container, 'ring').flat().map((p) => p.x));
+        expect(Number.parseFloat(screen.getByText('合计').style.left), id).toBeGreaterThan(ringRight);
+        expect(Math.min(...marks(container, 'pointer').flat().map((p) => p.x)), id).toBeGreaterThan(ringRight);
+        cleanup();
+      }
+    });
+
+    it('rings a square control as it did', () => {
+      // At the page's origin its outline reads the same wherever the group puts it.
+      const { container } = mount({ style: INK, annotations: [{ id: 'sq', kind: 'ring', rect: { x: 0, y: 0, width: 100, height: 100 }, drawMs: 300 }] });
+      expect(digest(container, 'ring')).toMatchInlineSnapshot(`
+        {
+          "hash": "e93552cb",
+          "length": 10320,
+        }
+      `);
+    });
+
+    it('draws a colour the brush art cannot take at once, and a drop only once the art is in', () => {
+      setRenderer(undefined);
+      const paint = vi.fn(() => false);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+      const plain = mount({ style: { stroke: 'ink', color: 'black' }, annotations: [{ id: 'n', kind: 'box', rect, drawMs: 300 }] });
+      expect(strokes(plain.container, 'box').length).toBeGreaterThan(0);
+      cleanup();
+      const { container } = mount({ style: INK, annotations: [{ id: 'p', kind: 'pointer', rect, from: { x: 900, y: 40 }, drawMs: 300 }] });
+      expect(kind(container, 'pointer')!.childElementCount).toBe(0);
+      setRenderer({ paint });
+      expect(kind(container, 'pointer')!.querySelector('[data-brush="textured"]')).toBeTruthy();
+      expect(kind(container, 'pointer')!.querySelector('[class*="splat"]')).toBeNull();
+      // Every draw-in starts at 0 ms: one start is one draw.
+      expect(paint.mock.calls.filter((c: unknown[]) => c[5] === 0)).toHaveLength(1);
+    });
+
+    it('moves a mark with its window without drawing it in again', () => {
+      const box = { id: 'w', kind: 'box', rect, drawMs: 300 } as const;
+      const moved = { style: INK, annotations: [{ ...box, rect: { ...rect, x: rect.x + 40 } }] };
+      const plain = mount({ style: INK, annotations: [box] });
+      const before = strokes(plain.container, 'box'), at = offset(plain.container, 'box');
+      plain.show(moved);
+      expect(strokes(plain.container, 'box')).toEqual(before);
+      expect(offset(plain.container, 'box')).toEqual({ x: at!.x + 40, y: at!.y });
+      cleanup();
+      const paint = vi.fn(() => false);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+      setRenderer({ paint });
+      const textured = mount({ style: INK, annotations: [box] });
+      const canvas = textured.container.querySelector('canvas');
+      expect(canvas).toBeTruthy();
+      textured.show(moved);
+      expect(textured.container.querySelector('canvas')).toBe(canvas);
+      expect(paint.mock.calls.filter((c: unknown[]) => c[5] === 0)).toHaveLength(1);
+    });
+  });
+
+  it('lifts a short dry stroke off to a point as a full stroke does', () => {
+    let bound: unknown;
+    const strips: { tex: unknown; data: Float32Array }[] = [];
+    const fake: Record<string, unknown> = {
+      canvas: { width: 0, height: 0 },
+      getProgramParameter: () => true,
+      bindTexture: (_: number, t: unknown) => { bound = t; },
+      bufferData: (_: number, data: Float32Array) => { strips.push({ tex: bound, data }); },
+    };
+    const gl = new Proxy(fake, { get: (o, k: string) => (k in o ? o[k] : () => ({})) }) as unknown as WebGL2RenderingContext;
+    const texture = (tex: string, vh: number, ut: number) => ({ tex, width: 1024, height: 256, u0: 0.05, uh: 0.2, ut, u1: 0.95, vc: 0.5, vh });
+    const renderer = new InkRenderer(gl, texture('dry', 0.3, 0.48) as never, texture('full', 0.48, 0.84) as never, 'splats' as never);
+    const target = { canvas: { width: 100, height: 100 }, clearRect: () => {}, drawImage: () => {} } as unknown as CanvasRenderingContext2D;
+    const line = Array.from({ length: 21 }, (_, i) => ({ x: 10 + i * 2, y: 50 }));
+    /** The body strip's width and texture position at each point of `line` drawn `dry`. */
+    const body = (dry: number) => {
+      strips.length = 0;
+      renderer.paint(target, { x: 0, y: 0, width: 100, height: 100 }, [{ line, w: line.map(() => 6), dry, at: 0, span: 1 }], [], [0, 0, 0], 0, 0, false);
+      const s = strips[1]!;
+      return line.map((_, i) => ({ w: Math.round(Math.abs(s.data[i * 12 + 7]! - s.data[i * 12 + 1]!) * 100) / 100, u: Math.round(s.data[i * 12 + 2]! * 1000) / 1000 }));
+    };
+    const full = body(1), shortDry = body(0.8);
+    expect(full.at(-1)!.w).toBeLessThan(full[0]!.w / 2);
+    expect(shortDry).toEqual(full);
   });
 
   it('animates the lines in, and draws them at once when the system reduces motion', () => {
