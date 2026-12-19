@@ -92,7 +92,7 @@ export function readCatalogue(doc: unknown): ShopArt | null {
 
 const json = (path: string) =>
   fetch(gameUi(path)).then(
-    (r) => (r.ok ? (r.json() as Promise<unknown>) : null),
+    (r) => (r.ok ? (r.json() as Promise<unknown>).catch(() => null) : null),
     () => null,
   );
 
@@ -104,9 +104,15 @@ export function useCardArt(): { faces: CardFaces | null; missing: boolean } {
     let alive = true;
     void Promise.all([json('face2d.json'), json('shop/catalogue.json')]).then(
       ([f, c]) => {
-        const faces = readFace2d(f);
-        const shop = readCatalogue(c);
-        if (alive) setArt(faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true });
+        let art: { faces: CardFaces | null; missing: boolean };
+        try {
+          const faces = readFace2d(f);
+          const shop = readCatalogue(c);
+          art = faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true };
+        } catch {
+          art = { faces: null, missing: true };
+        }
+        if (alive) setArt(art);
       },
       () => {},
     );

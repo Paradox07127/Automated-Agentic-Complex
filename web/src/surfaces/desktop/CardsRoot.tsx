@@ -35,6 +35,8 @@ function useTable() {
   const [busy, setBusy] = useState<Busy>(null);
   const running = useRef(false);
   const asked = useRef(0);
+  // The failure on screen is a read's, which the next read that succeeds clears; a step's stays.
+  const readFailed = useRef(false);
 
   const reread = useCallback(async () => {
     const mine = ++asked.current;
@@ -43,8 +45,14 @@ function useTable() {
       if (mine !== asked.current) return;
       setGame(table.game);
       setRead(true);
+      if (readFailed.current) {
+        readFailed.current = false;
+        setFailure(null);
+      }
     } catch (e) {
+      if (mine !== asked.current) return;
       const reason = e instanceof AgentdCallError ? failureText(e).text : String(e);
+      readFailed.current = true;
       setFailure(t('error.read', { reason }));
     }
   }, [t]);
@@ -62,6 +70,7 @@ function useTable() {
       if (mine === asked.current) setGame(table.game);
       setRead(true);
     } catch (e) {
+      readFailed.current = false;
       setFailure(stepFailure(e));
       void reread();
     } finally {
@@ -182,6 +191,8 @@ export function CardsRoot() {
   const settleLeft = useCountdown(game, 'settle_left_s');
   const [info, setInfo] = useState<Who | null>(null);
   const v = tableView(game);
+  // A new phase or choice runs its own countdown: the details must not cover it.
+  useEffect(() => setInfo(null), [v.phase, v.pending != null]);
   useRegions(ref);
   const user = v.sides?.user;
   const herSide = v.sides?.character;
@@ -227,7 +238,7 @@ export function CardsRoot() {
                 {t('key.leave')}
               </TableKey>
             )}
-            <Status v={v} failure={failure} />
+            <Status v={v} failure={v.pending ? null : failure} />
           </div>
           {user?.gold != null && <Gold gold={user.gold} delta={user.goldDelta} />}
           {user && (
@@ -278,11 +289,6 @@ export function CardsRoot() {
       {shopping && (
         <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={leave} onInfo={setInfo} />
       )}
-      {shopping && failure && (
-        <p className={styles.shopFailure} role="status" data-tone="warn">
-          {failure}
-        </p>
-      )}
       <EffectReport game={game} art={faces?.shop ?? null} />
       {v.pending && user && (
         <Pending
@@ -296,6 +302,11 @@ export function CardsRoot() {
       )}
       {infoSide && (
         <InfoPanel side={infoSide} seat={seats[info]} maxHp={v.maxHp} faces={faces} onClose={() => setInfo(null)} />
+      )}
+      {failure && (shopping || final || v.pending) && (
+        <p className={styles.shopFailure} role="status" data-tone="warn">
+          {failure}
+        </p>
       )}
     </div>
   );
@@ -420,7 +431,7 @@ function Status({ v, failure }: { v: TableView; failure: string | null }) {
       </p>
     );
   const settled = v.phase === 'round' || v.phase === 'over';
-  const says = v.phase !== 'turn' ? t(`status.${v.status}`, { n: v.loss }) : null;
+  const says = v.phase !== 'turn' && !v.pending ? t(`status.${v.status}`, { n: v.loss }) : null;
   return (
     <div className={styles.status} role="status" data-settled={settled || undefined} data-status={v.status}>
       {v.phase !== 'none' && <span className={styles.round}>{t('round', { round: v.round })}</span>}
@@ -505,7 +516,7 @@ function Bubble({ state }: { state: Mark | 'ready' | 'wait' }) {
 function Points({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
   const fill = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
-  const state = side.points > side.cap ? 'bust' : side.points === side.cap ? 'full' : 'normal';
+  const state = side.marks.includes('bust') ? 'bust' : side.points === side.cap ? 'full' : 'normal';
   return (
     <span className={styles.score} data-point={state}>
       <span className={styles.scoreBox} style={{ '--fill': `${fill * 100}%` } as CSSProperties}>
@@ -530,7 +541,7 @@ function Points({ side }: { side: SideView }) {
 function Gold({ gold, delta }: { gold: number; delta: number }) {
   const { t } = useTranslation('play');
   return (
-    <span className={styles.gold} aria-label={t('shop.goldHave', { n: gold })}>
+    <span className={styles.gold} role="img" aria-label={t('shop.goldHave', { n: gold })}>
       <span className={styles.coin}>
         <img src={hud('icon_shopmain_15')} alt="" draggable={false} />
       </span>
@@ -554,12 +565,12 @@ function Fan({ side, round, faces, missing }: { side: SideView; round: number; f
   // Spread narrows as the hand grows, so six cards stay as wide as four would.
   const step = n > 1 ? Math.min(9, 34 / (n - 1)) : 0;
   return (
-    <ol className={styles.fan} aria-label={t('aria.handUser')} style={{ '--count': n } as CSSProperties}>
+    <ol className={styles.fan} aria-label={t('aria.handUser')}>
       {side.cards.map((c, i) => {
         const label = t('aria.card', { suit: t(`suit.${c.suit}`), rank: rankText(c.rank) });
         return (
           <li
-            key={`${round}-${i}`}
+            key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`}
             className={styles.slot}
             data-fresh={(faces && i >= first) || undefined}
             style={{ '--a': `${(i - (n - 1) / 2) * step}deg`, '--n': i - first } as CSSProperties}

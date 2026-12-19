@@ -8,6 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
 import { tableOf } from '../../src/surfaces/desktop/cards/table';
+import { stepFailure } from '../../src/surfaces/desktop/cards/usePlayTable';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
@@ -58,7 +59,8 @@ function mount(table: WireGame | null, reply?: { status: number; body: unknown }
   const served: Record<string, unknown> = art ? { '/game-ui/cardtable/face2d.json': art.face2d, '/game-ui/cardtable/shop/catalogue.json': art.catalogue } : {};
   vi.stubGlobal('fetch', async (url: string) => {
     const body = served[new URL(url).pathname];
-    return body === undefined ? new Response(null, { status: 404 }) : Response.json(body);
+    // A string is served as it is, so a test can send a body that is not JSON.
+    return body === undefined ? new Response(null, { status: 404 }) : typeof body === 'string' ? new Response(body) : Response.json(body);
   });
   vi.spyOn(bridge.cards, 'onSeat').mockImplementation((cb) => {
     if (seat) cb(seat);
@@ -600,6 +602,123 @@ describe('CardsRoot panels as the game\'s', () => {
     expect([...spades.querySelectorAll('[data-mark]')].map((c) => c.getAttribute('data-mark'))).toEqual(['drawn', 'thrown']);
     expect(info.textContent).toContain('本轮已抽出');
     expect(info.textContent).toContain('本轮已弃置');
+  });
+});
+
+type Answer = { status: number; body: unknown; error?: { code: string } };
+/** The bridge's agentd request of the mounted page, to answer one call differently. */
+const agentdRequest = () => window.agenticComplex!.agentd.request as unknown as { mockImplementationOnce: (f: () => Promise<Answer>) => void };
+const READ_FAILED: Answer = { status: 500, body: { error: 'internal_error' }, error: { code: 'internal_error' } };
+
+describe('CardsRoot HUD', () => {
+  it('drops a failed table read once a later read succeeds, and shows no failure of a read older than one that succeeded', async () => {
+    const { feed, container } = mount(game());
+    await settle();
+    agentdRequest().mockImplementationOnce(async () => READ_FAILED);
+    feed('blackjack');
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('读不到牌桌');
+    feed('blackjack');
+    await settle();
+    expect(container.textContent).not.toContain('读不到牌桌');
+    expect(screen.getByRole('status').textContent).toContain('本轮失败惩罚×2');
+    let fail: (a: Answer) => void = () => {};
+    agentdRequest().mockImplementationOnce(() => new Promise<Answer>((r) => (fail = r)));
+    feed('blackjack');
+    feed('blackjack');
+    await settle();
+    await act(async () => fail(READ_FAILED));
+    await settle();
+    expect(container.textContent).not.toContain('读不到牌桌');
+  });
+
+  it('says why 再来一局 failed on the final results', async () => {
+    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, winner: 'user', character: { hp: 0, hp_lost: 2 } }), { status: 409, body: { error: 'illegal_action' } }, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '再来一局' }));
+    await settle();
+    expect(screen.getByRole('dialog', { name: '终局结算' })).toBeTruthy();
+    expect(document.body.textContent).toContain('现在不能这样做，牌桌已重新读取。');
+  });
+
+  it('says why a pick was refused over the open choice, in the shop and during play', async () => {
+    const shown = (text: string, dialog: HTMLElement) =>
+      screen.getAllByText(text).some((el) => !dialog.contains(el) && (dialog.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    mount(shopGame({ pending: { kind: 'pack', offer: [card(2), card(7, 'hearts')] } }), { status: 409, body: { error: 'illegal_action' } }, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '放弃' }));
+    await settle();
+    expect(shown('现在不能这样做，牌桌已重新读取。', screen.getByRole('dialog', { name: '卡包' }))).toBe(true);
+    cleanup();
+    mount(game({ legal_actions: [], pending: { kind: 'rewind', card: { ...card(4), enh: 'rewind' } } }), { status: 409, body: { error: 'illegal_action' } }, SEAT, FACES);
+    await settle();
+    const dialog = screen.getByRole('button', { name: '丢弃' }).closest('[role="dialog"]') as HTMLElement;
+    fireEvent.click(screen.getByRole('button', { name: '丢弃' }));
+    await settle();
+    expect(shown('现在不能这样做，牌桌已重新读取。', dialog)).toBe(true);
+    expect(screen.getAllByText('现在不能这样做，牌桌已重新读取。')).toHaveLength(1);
+  });
+
+  it('closes a seat\'s details when a choice arrives, so the choice and its countdown show', async () => {
+    const { answer, feed } = mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
+    expect(screen.getByRole('dialog', { name: '你的玩家信息' })).toBeTruthy();
+    answer.table = shopGame({ pending: { kind: 'pack', offer: [card(2), card(7, 'hearts')] } });
+    feed('blackjack');
+    await settle();
+    expect(screen.queryByRole('dialog', { name: '你的玩家信息' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '卡包' })).toBeTruthy();
+  });
+
+  it('shows the score plate as bust only when agentd says the hand went bust', async () => {
+    const plate = (c: HTMLElement) => c.querySelector('[data-who="user"] [data-point]')!.getAttribute('data-point');
+    let { container } = mount(game({ user: { points: 23, score_cap: 21, busted: false } }));
+    await settle();
+    expect(plate(container)).not.toBe('bust');
+    cleanup();
+    ({ container } = mount(game({ user: { points: 23, score_cap: 21, busted: true } })));
+    await settle();
+    expect(plate(container)).toBe('bust');
+  });
+
+  it('does not say the user stood while they answer a choice during play', async () => {
+    const { container } = mount(game({ legal_actions: [], pending: { kind: 'peek', offer: [card(2), card(7, 'hearts')] } }), undefined, SEAT, FACES);
+    await settle();
+    expect(container.textContent).not.toContain('你已停牌，角色还在抽牌。');
+  });
+
+  it('names the user\'s gold for assistive tech', async () => {
+    mount(game({ user: { gold: 5 } }));
+    await settle();
+    expect(screen.getByRole('img', { name: '巫术金块 5' })).toBeTruthy();
+  });
+
+  it('deals in a card that pushes the first one out of a full hand as a new card', async () => {
+    const { answer, feed } = mount(game({ user: { hand: [card(2), card(3), card(4)] } }), undefined, SEAT, FACES);
+    await settle();
+    const before = screen.getByRole('list', { name: '你的手牌' }).querySelectorAll('li')[2];
+    answer.table = game({ user: { hand: [card(3), card(4), card(5)] }, events: [{ type: 'draw', side: 'user', card: card(5), forced: false }] });
+    feed('blackjack');
+    await settle();
+    const after = screen.getByRole('list', { name: '你的手牌' }).querySelectorAll('li')[2];
+    expect(after).not.toBe(before);
+    expect(after!.hasAttribute('data-fresh')).toBe(true);
+  });
+
+  it('says the card art is missing when face2d.json is not JSON, and names each card in words', async () => {
+    mount(game(), undefined, SEAT, { face2d: '{' });
+    await settle();
+    expect(screen.getByText('App 里没有游戏的牌面图，手牌只用文字显示。')).toBeTruthy();
+    expect([...screen.getByRole('list', { name: '你的手牌' }).querySelectorAll('li')].map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
+  });
+
+  it('says a step that failed outside agentd in words, not as a raw error', () => {
+    for (const e of [new Error('socket closed'), {}]) {
+      const text = stepFailure(e);
+      expect(text).not.toContain('Error:');
+      expect(text).not.toContain('[object Object]');
+    }
   });
 });
 

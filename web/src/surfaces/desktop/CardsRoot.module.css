@@ -176,7 +176,8 @@
   animation: key-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
-.key:is([data-tone='stand'], [data-tone='go']) > button:focus-visible {
+/* Only where the select frame shows focus in its place. */
+.key:is([data-state='normal'], [data-state='choice']):is([data-tone='stand'], [data-tone='go']) > button:focus-visible {
   outline: none;
 }
 
@@ -1314,12 +1315,12 @@
   color: var(--ef-danger-vivid);
 }
 
-/* A refused shop step, over the shop panel's top bar. */
+/* A refused step while the table's band is hidden or covered, over the shop panel's top bar and over every dialog. */
 .shopFailure {
   position: absolute;
   top: var(--ef-sp-8);
   left: 50%;
-  z-index: 4;
+  z-index: 7;
   margin: 0;
   padding: var(--ef-sp-4) var(--ef-sp-12);
   border-radius: calc(var(--ef-h-sm) / 2);
