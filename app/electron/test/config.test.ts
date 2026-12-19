@@ -186,7 +186,7 @@ test('services: an unknown field is ignored, a field of the wrong type takes its
   const c = parse({ ...ASTER, services: { tts: { mode: 'url', url: 'http://192.168.1.20:9888', host: 'x', cwd: 3 },
     llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } } });
   assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://192.168.1.20:9888' } });
-  assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 没有命令，用默认值']);
+  assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 缺少启动命令，用默认值']);
 });
 
 test('the missing-file error and its companion.log line', () => {
@@ -232,7 +232,7 @@ test('components_index is an http(s) address agentd takes', () => {
     assert.equal(parse({ ...ASTER, components_index: url }).componentsIndex, url);
   }
   const remote = parse({ ...ASTER, components_index: 'http://example.com/i.json' });
-  assert.deepEqual([remote.componentsIndex, remote.warnings], [null, ['字段 components_index 不是 https 地址，或本机的 http 地址，用默认值']]);
+  assert.deepEqual([remote.componentsIndex, remote.warnings], [null, ['字段 components_index 须为 https 地址或本机 http 地址，用默认值']]);
   for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
     const c = parse({ ...ASTER, components_index: url });
     assert.deepEqual([c.componentsIndex, c.warnings], [null, ['字段 components_index 不是 http(s) 地址，用默认值']], url);
@@ -270,8 +270,8 @@ test('services: tts_api and tts_openai are off by default on 9880 and 8880, and 
   const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/gsv/ensure.sh', command: [], cwd: '' };
   const local = { mode: 'local', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: ['kokoro', 'serve'], cwd: '' };
   assert.deepEqual(parse({ ...ASTER, services: { tts_api: ssh, tts_openai: local } }).services, { ...SERVICE_DEFAULTS, tts_api: ssh, tts_openai: local });
-  for (const [services, message] of [[{ tts_api: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts_api 的地址要是本机地址并写端口'],
-    [{ tts_openai: { mode: 'local', url: 'http://127.0.0.1:8880' } }, '服务 tts_openai 没有命令']] as const) {
+  for (const [services, message] of [[{ tts_api: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts_api 须填写带端口号的本机地址'],
+    [{ tts_openai: { mode: 'local', url: 'http://127.0.0.1:8880' } }, '服务 tts_openai 缺少启动命令']] as const) {
     const c = parse({ ...ASTER, services });
     assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
   }
@@ -283,13 +283,13 @@ test('services: a record that does not hold is its default, with its text as a w
     [{ tts: { mode: 'tunnel' } }, '服务 tts 的 mode 类型错误'],
     [{ tts: { mode: 'url', url: 'not a url' } }, '服务 tts 的地址无效'],
     [{ tts: { mode: 'url', url: 'file:///x' } }, '服务 tts 的地址无效'],
-    [{ tts: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts 的地址要是本机地址并写端口'],
-    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1/tts', ssh_host: 'gpu' } }, '服务 tts 的地址要是本机地址并写端口'],
+    [{ tts: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts 须填写带端口号的本机地址'],
+    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1/tts', ssh_host: 'gpu' } }, '服务 tts 须填写带端口号的本机地址'],
     [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: '-oProxyCommand=x' } },
-      '服务 tts 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符'],
-    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880' } }, '服务 tts 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符'],
-    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } }, '服务 llm 没有命令'],
-    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 1] } }, '服务 llm 没有命令'],
+      '服务 tts 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符'],
+    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880' } }, '服务 tts 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符'],
+    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } }, '服务 llm 缺少启动命令'],
+    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 1] } }, '服务 llm 缺少启动命令'],
   ];
   for (const [services, message] of bad) {
     const c = parse({ ...ASTER, services });
@@ -378,7 +378,7 @@ test('a voice service, which carries her text and a key, is refused over http to
   for (const id of ['tts', 'tts_api', 'tts_openai'] as const) {
     for (const url of ['http://tts.example.com/v1', 'http://gpu-box:9880']) {
       assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }),
-        (e) => e instanceof ServiceRecordError && e.field === 'url' && e.message === `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`, `${id} ${url}`);
+        (e) => e instanceof ServiceRecordError && e.field === 'url' && e.message === `服务 ${id} 的地址须使用 https://（本机或局域网可使用 http://）`, `${id} ${url}`);
     }
     for (const url of ['https://tts.example.com/v1', 'http://192.168.1.50:9880', 'http://mac-studio.local:9880']) {
       assert.equal(serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }).url, url, `${id} ${url}`);
@@ -392,7 +392,7 @@ test('a stored record over http to a public host reads back for the editor, and 
     const record = { ...SERVICE_DEFAULTS[id], mode: 'url', url: 'http://api.example.com/v1' } as const;
     assert.deepEqual(storedServiceRecord(id, record), record, id);
     const c = parse({ ...ASTER, services: { [id]: record } });
-    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `服务 ${id} 的地址要用 https://（本机或局域网可用 http），用默认值`], id);
+    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `服务 ${id} 的地址须使用 https://（本机或局域网可使用 http://），用默认值`], id);
   }
 });
 

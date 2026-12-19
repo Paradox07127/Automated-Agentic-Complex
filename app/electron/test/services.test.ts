@@ -150,8 +150,8 @@ test('a launch spawn refuses at once (a NUL in python) leaves the service failed
   try {
     tunnel.start();
     assert.ok(await until(5, () => s.seen.length === 2), s.seen.join('\n'));
-    assert.deepEqual(s.seen, ['starting', `failed(无法运行 ${process.execPath}\u0000)`]);
-    assert.equal(tunnel.view.detail, `无法运行 ${process.execPath}\u0000`);
+    assert.deepEqual(s.seen, ['starting', `failed(无法启动程序：${process.execPath}\u0000)`]);
+    assert.equal(tunnel.view.detail, `无法启动程序：${process.execPath}\u0000`);
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -247,7 +247,7 @@ test('without runtime.python the service fails naming it', async () => {
   try {
     tunnel.start();
     assert.ok(await until(5, () => s.seen.length === 1), s.seen.join('\n'));
-    assert.deepEqual([s.seen, s.launches()], [['failed(缺 runtime.python 组件)'], []]);
+    assert.deepEqual([s.seen, s.launches()], [['failed(缺少 runtime.python 组件)'], []]);
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -436,7 +436,7 @@ test('a python that cannot be spawned fails the service with the menu\'s text', 
   try {
     tunnel.start();
     assert.ok(await until(5, () => tunnel.state.kind === 'failed'), s.seen.join('\n'));
-    assert.deepEqual(s.seen, ['starting', `failed(找不到程序 ${missing})`]);
+    assert.deepEqual(s.seen, ['starting', `failed(未找到可执行程序：${missing})`]);
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -785,7 +785,7 @@ test('a local command whose port does not listen within 90 s is stopped and fail
   try {
     service.start();
     assert.ok(await until(10, () => service.state.kind === 'failed'), s.seen.join('\n'));
-    assert.deepEqual(s.seen, ['starting', 'stopped', `failed(90 秒内端口 ${port} 没有开始监听)`]);
+    assert.deepEqual(s.seen, ['starting', 'stopped', `failed(在 90 秒内端口 ${port} 未进入监听状态)`]);
   } finally {
     await service.stop();
     await s.cleanup();

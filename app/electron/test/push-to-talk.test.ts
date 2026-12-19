@@ -334,7 +334,7 @@ test('a release while speech.model is read opens no microphone and shows 按住�
 });
 
 test('a refused /say shows the short recovery for a role runtime, the code\'s sentence, or 没发出去', () => {
-  assert.equal(rejectedHint('native_login_required', 'codex'), '内核未登录：请在终端运行 codex login');
+  assert.equal(rejectedHint('native_login_required', 'codex'), 'AI 引擎未登录：请在终端运行 codex login 后重试');
   assert.equal(rejectedHint('local_runtime_missing', null), '未检测到 Codex CLI 或 ACP 智能体');
   assert.equal(rejectedHint('switching', null), '正在切换角色，消息未发送');
   assert.equal(rejectedHint('whatever', null), HINT.notSent);
@@ -709,7 +709,7 @@ test('a press while recording or stopping is ignored', async () => {
 });
 
 test('a microphone that does not start says why for 1.5 s and sends nothing; permission_denied is the denied card', async () => {
-  for (const [code, shown] of [['mic_busy', '麦克风被其他应用占用'], ['no_audio_device', '没有可用的麦克风'],
+  for (const [code, shown] of [['mic_busy', '麦克风被其他应用占用'], ['no_audio_device', '未检测到可用的麦克风设备'],
     ['locale_unsupported', '当前语言不支持语音识别'], ['asr_unavailable', '语音识别不可用'], ['internal', '语音输入未能启动']] as const) {
     const s = setup({ helper: { 'mic.start': err(code) } });
     await s.up();
@@ -960,7 +960,7 @@ test('a download that fails says why and stays; 重试 fetches again', async () 
   await s.hold(800);
   s.ptt.download();
   await s.settle(20);
-  assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', reason: '下载没有完成' });
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', reason: '语音识别模型下载未完成，请检查网络后重试' });
   assert.ok(s.logs.includes('VOICE failed speech.fetch download_failed'), s.logs.join('\n'));
   await s.advance(60_000);
   assert.equal(s.hints.at(-1)?.kind, 'downloadFailed');

@@ -35,7 +35,7 @@
     "messages": {
       "stopped": "停止しました",
       "closed": "PC操作はOFFです",
-      "intervened": "キーボードかマウスが使われたので、現在の操作を止めました",
+      "intervened": "キーボードまたはマウスの入力を検知したため、現在の操作を停止しました",
       "disabled": "「機能」で「画面読み取り」か「PC操作」をオンにすると、ウィンドウを確認・操作します。"
     },
     "defaultAction": "「画面読み取り」か「PC操作」がオンなら、指定したウィンドウを確認・操作します。"
@@ -101,7 +101,7 @@
       "voice": "ボイス",
       "finish": "完了"
     },
-    "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認してから、もう一度「完了」をクリックしてください"
+    "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認して、もう一度お試しください"
   },
   "pushToTalk": {
     "hint": {
@@ -119,12 +119,12 @@
       "asr_unavailable": "音声認識を使用できません"
     },
     "fetchFailed": {
-      "download_failed": "ダウンロードが完了しませんでした",
+      "download_failed": "ダウンロードが完了しませんでした。ネットワークを確認して再試行してください",
       "locale_unsupported": "この言語は音声認識に対応していません"
     },
     "recovery": {
-      "codexLogin": "AIエンジンにログインしていません：ターミナルで codex login を実行してください",
-      "claudeLogin": "AIエンジンにログインしていません：ターミナルで claude auth login を実行してください",
+      "codexLogin": "AIエンジンにログインしていません：ターミナルで codex login を実行して再試行してください",
+      "claudeLogin": "AIエンジンにログインしていません：ターミナルで claude auth login を実行して再試行してください",
       "runtimeMissing": "Codex CLI または ACP エージェントが見つかりません",
       "protocolUnavailable": "AIエンジンのプロトコルを利用できません。CLI を更新してから再検出してください"
     },
@@ -171,10 +171,10 @@
       "sizeSource": "約 {{size}}、{{source}} から取得します。ダウンロード後に長押しで話せます。",
       "downloading": "初回利用のため音声認識モデルをダウンロード中",
       "downloaded": "ダウンロード済み",
-      "downloadedText": "認識モデルをダウンロードしました。長押しで話せます",
+      "downloadedText": "音声認識モデルの準備が完了しました。ショートカット長押しで話せます",
       "downloadFailed": "音声認識モデルのダウンロードに失敗しました",
       "micDenied": "マイクの権限がありません",
-      "micDeniedText": "Agentic Complex にマイクの権限がないため、長押しで音声入力を使用できません"
+      "micDeniedText": "Agentic Complex にマイクの権限がありません。システム設定で許可してから長押し音声入力をご利用ください"
     },
     "breeze": {
       "ask": "Breeze 音声モデルのダウンロードが必要です",
@@ -216,9 +216,9 @@
       "http_503": "ボイスサービスは一時的に利用できません",
       "unreachable": "ボイスサービスに接続できませんでした"
     },
-    "speechFailed": "このセリフを読み上げられませんでした：{{why}}",
-    "approveDangerous": "この危険な操作を承認しますか？\n\n{{summary}}",
-    "allowWorkspaceWrite": "このタスクにワークスペース内のファイルの書き換えを許可しますか？\n\n{{prompt}}",
+    "speechFailed": "音声を読み上げられませんでした：{{why}}",
+    "approveDangerous": "この高リスク操作を承認しますか？\n\n{{summary}}",
+    "allowWorkspaceWrite": "このタスクにワークスペース内のファイル変更を許可しますか？\n\n{{prompt}}",
     "reminder": "リマインダー",
     "recovering": "オペレーター復旧中",
     "lookReceipt": "読み取り済み：{{title}}",

@@ -45,8 +45,8 @@
   "shell": {
     "rendererNotConnected": "角色渲染进程尚未连接",
     "rendererTimeout": "角色渲染进程无响应",
-    "configError": "请检查配置文件或前往设置排查",
-    "switchFailed": "没能切换到 {{name}}",
-    "switchFailedWhy": "没能切换到 {{name}}：{{why}}"
+    "configError": "配置文件存在错误，请前往「设置」或「诊断」排查",
+    "switchFailed": "未能切换至 {{name}}",
+    "switchFailedWhy": "未能切换至 {{name}}：{{why}}"
   }
 }

@@ -277,7 +277,7 @@ test('screen reading alone: observe and verify go through, an act is refused as 
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
       { effect: 'confirmed', verified: true, value: 'hello', title: 'To' });
     const act = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」', retryable: false,
+    assert.deepEqual(act.error, { code: 'disabled', message: '「电脑操作」未开启，无法代为执行操作：请在「功能」页开启「电脑操作」', retryable: false,
       dispatched: false });
     assert.deepEqual([h.sent('control.act'), h.sent('input.watch')], [[], []]);
     assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image'], active: false });
@@ -288,7 +288,7 @@ test('both off: nothing is read or done, the refusal names where to turn either 
   const h = await setup({ plugins: { read: false, act: false } });
   try {
     const r = await h.ask('desktop_observe', TARGET);
-    assert.deepEqual(r.error, { code: 'disabled', message: '屏幕识读和电脑操作都没有打开：请在「功能」中打开其中一项', retryable: false });
+    assert.deepEqual(r.error, { code: 'disabled', message: '「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项', retryable: false });
     assert.equal((await h.ask('desktop_act', { snapshot_id: 'o-t-1', ...PRESS })).error?.code, 'disabled');
     assert.equal((await h.ask('desktop_verify', { snapshot_id: 'o-t-1', element_id: 'e1' })).error?.code, 'disabled');
     assert.deepEqual([h.sent('apps.running'), h.sent('control.observe'), h.sent('permissions.request')], [[], [], []]);
@@ -1388,7 +1388,7 @@ test('the user\'s own input between two acts: the next act is user_paused once, 
     const first = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
     h.host.event('input.activity', { kind: 'mouse_down' });
     await h.advance(0);
-    assert.deepEqual([h.host.state.phase, h.host.state.action], ['paused', '你动了键盘或鼠标，当前操作已停下']);
+    assert.deepEqual([h.host.state.phase, h.host.state.action], ['paused', '检测到键盘或鼠标输入，当前操作已停止']);
     await h.advance(2000);
     assert.equal((await h.ask('desktop_act', { snapshot_id: first.result?.snapshot_id, ...PRESS })).error?.code, 'user_paused');
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);

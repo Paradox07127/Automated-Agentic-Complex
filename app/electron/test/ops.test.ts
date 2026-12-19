@@ -378,7 +378,7 @@ test('a stored voice record over http to a public host is read back as it is, ot
     assert.deepEqual((read.value as Record<string, unknown>).tts_openai, insecure);
     assert.deepEqual(await call('services.save', 'motion', { mode: 'url', url: 'http://gpu:48830' }), { ok: true, value: { ok: true } });
     assert.deepEqual(await call('services.save', 'tts_openai', insecure), { ok: true, value: { ok: false, error: 'invalid_record', field: 'url',
-      message: '服务 tts_openai 的地址要用 https://（本机或局域网可用 http）' } });
+      message: '服务 tts_openai 的地址须使用 https://（本机或局域网可使用 http://）' } });
     assert.deepEqual(await call('services.save', 'tts_openai', { ...insecure, url: 'https://api.example.com/v1' }),
       { ok: true, value: { ok: true, ttsTokenCleared: true } });
   } finally {

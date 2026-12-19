@@ -252,7 +252,7 @@ describe('onboarding page', () => {
     await roster();
     await toStep(3);
     const row = await screen.findByRole('group', { name: '输入监控' });
-    expect(within(row).getByText('还没问过')).toBeTruthy();
+    expect(within(row).getByText('尚未请求')).toBeTruthy();
     // One key a row: 授权 while the system has not asked, its settings page once asked here, even if the system still reads 未决定.
     expect(within(row).queryByRole('button', { name: /前往系统设置/ })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '授权' }));
@@ -451,12 +451,12 @@ describe('onboarding page', () => {
     expect(modelPosts).toEqual([{ provider: 'openai' }]);
   });
 
-  it('完成 says 仅文字回复 for her voice once 声音 picked 只显示文字', async () => {
+  it('完成 says 仅文字回复 for her voice once 声音 picked 仅显示文字', async () => {
     install({}, { tts: { state: 'ready', reason: null, provider: 'local-gsv' } });
     mount();
     await roster();
     await toStep(3);
-    fireEvent.click(await screen.findByRole('radio', { name: '只显示文字' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '仅显示文字' }));
     await toStep(4);
     const row = (await screen.findByText('角色语音输出')).parentElement as HTMLElement;
     await waitFor(() => expect(row.textContent).toContain('仅文字回复'));
@@ -471,7 +471,7 @@ describe('onboarding page', () => {
     await roster();
     await toStep(3);
     if (mute) {
-      const text = await screen.findByRole('radio', { name: '只显示文字' });
+      const text = await screen.findByRole('radio', { name: '仅显示文字' });
       fireEvent.click(text);
       await waitFor(() => expect(text.getAttribute('aria-checked')).toBe('true'));
     }
@@ -489,7 +489,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(3);
-    expect(guide().textContent).toContain('在「功能」里开启「语音」后可设置：角色语音输出、按住说话');
+    expect(guide().textContent).toContain('在「功能」中开启「语音」后可设置：角色语音输出、按住说话');
     expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
     press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });

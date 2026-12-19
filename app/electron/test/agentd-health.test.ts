@@ -142,7 +142,7 @@ test('a restart after config.json names a usable character_catalog starts agentd
     character: '' });
   try {
     supervisor.start();
-    assert.equal(stateText(supervisor.state), 'failed(没有角色库：缺 characters.aster 组件)');
+    assert.equal(stateText(supervisor.state), 'failed(未找到角色库：缺少 characters.aster 组件)');
     const catalog = resolve(import.meta.dirname, '../../../agent/agentd/tests/fixtures/characters/current.json');
     writeFileSync(configPath, JSON.stringify({ ...first, character_catalog: catalog }));
     await supervisor.restart();

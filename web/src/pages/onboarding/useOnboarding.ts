@@ -120,7 +120,7 @@ export function useOnboarding(): Onboarding {
             const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
             toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(failure, SWITCH_PART[r.stage] ?? 'renderer') }), { severity: 'danger', persistent: true });
           },
-          (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger' }),
+          (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger', persistent: true }),
         )
         .finally(() => {
           setSwitching(null);

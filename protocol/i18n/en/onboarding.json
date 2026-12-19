@@ -40,18 +40,18 @@
   "steps": {
     "char": {
       "label": "Operator",
-      "title": "Pick an Operator",
-      "lead": "The Operator will appear on your desktop—hover to talk or type, right-click for the wheel. Switch or import packs anytime in Operator."
+      "title": "Choose an Operator",
+      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can skip this and switch or import Operator Packs anytime in Operator."
     },
     "chat": {
       "label": "Chat",
-      "title": "How Will You Chat?",
-      "lead": "Pick an AI Engine and sign in to chat. Your choice is tested automatically, which uses a little of your account’s quota. You can also skip this."
+      "title": "Set Up AI Chat",
+      "lead": "Choose an AI Engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine."
     },
     "voice": {
       "label": "Voice",
-      "title": "Talk Out Loud?",
-      "lead": "Set up the Operator’s voice and Hold to Talk here, or adjust anytime in Features › Voice."
+      "title": "Set Up Voice & Hold to Talk",
+      "lead": "Configure the Operator’s voice output, Hold to Talk, and required system permissions. You can skip this to use text replies only and adjust anytime in Features › Voice."
     },
     "done": {
       "label": "Done",
@@ -67,27 +67,27 @@
       "missing": "Not installed"
     },
     "checking": "Checking…",
-    "unread": "Not read",
+    "unread": "Unavailable",
     "needsAccount": "Needs an account"
   },
   "char": {
     "roster": "Roster",
-    "none": "No Operators yet. Import an Operator Pack and the Operator will appear on your desktop.",
+    "none": "No Operators imported yet. Import an Operator Pack to display an Operator on your desktop, or skip this and import later on the Operator page.",
     "importPack": "Import Operator Pack",
     "rosterLabel": "Operator roster",
-    "qualityDesc": "Chosen for this computer’s graphics card; lower it if things stutter"
+    "qualityDesc": "Automatically matched to this computer’s graphics card; lower it if animation stutters"
   },
   "desk": {
-    "unread": "Desktop status not read yet",
+    "unread": "Desktop status unavailable",
     "appearing": "Loading…",
     "here": "Running on the desktop",
     "hidden": "Hidden"
   },
   "chat": {
     "modelId": "Model ID",
-    "keyTooShort": "The API key is too short, so it wasn’t saved",
+    "keyTooShort": "API key is too short and was not saved",
     "keySaved": "API key saved",
-    "keyFailed": "Couldn’t save the API key: {{reason}}",
+    "keyFailed": "Could not save API key: {{reason}}",
     "keyStoredWin": "Sent only to the background service and stored encrypted in the system credential store; never shown again",
     "keyStoredMac": "Sent only to the background service and stored encrypted in the system keychain; never shown again",
     "keyNotSaved": "Not saved yet",
@@ -107,12 +107,12 @@
     "connectToTest": "Connect an account before testing",
     "connectFirst": "Connect an account first",
     "test": "Test",
-    "modelsFailed": "Couldn’t read the model list; type a model ID instead: {{reason}}"
+    "modelsFailed": "Could not load the model list; enter a model ID manually: {{reason}}"
   },
   "blocker": {
-    "missing_key": "No API key entered or account signed in yet",
-    "missing_model": "No model chosen yet",
-    "test_failed": "The connection test failed"
+    "missing_key": "API key not entered or account not signed in",
+    "missing_model": "No model selected",
+    "test_failed": "Connection test failed"
   },
   "save": {
     "failed": "Couldn’t save “{{label}}”: {{reason}}",
@@ -128,16 +128,16 @@
   "voice": {
     "hers": "The Operator’s Voice",
     "yours": "Your Voice",
-    "micOnly": "This system needs only the microphone permission",
-    "foldVoiceOff": "Turn on Voice in Features to set up: Operator Voice Output, Hold to Talk",
-    "foldChatOff": "Turn on chat to set up: Operator Voice Output, Hold to Talk",
+    "micOnly": "This system only requires microphone access",
+    "foldVoiceOff": "Turn on Voice in Features to configure: Operator Voice Output, Hold to Talk",
+    "foldChatOff": "Turn on chat to configure: Operator Voice Output, Hold to Talk",
     "readsAloud": "{{name}}'s Voice Output",
-    "silentDesc": "An Operator without a voice stays silent and doesn’t switch to system speech",
-    "noVoice": "{{name}} has no voice; text only",
-    "aloud": "Speak",
+    "silentDesc": "Operators without a voice pack reply in text only and do not fall back to system speech",
+    "noVoice": "{{name}} has no voice pack; text only",
+    "aloud": "Speak Aloud",
     "textOnly": "Text Only",
-    "providerInfo": "All Operators share one provider, chosen in Features › Voice.",
-    "noKey": "No new key was recorded; “{{label}}” is unchanged",
+    "providerInfo": "All Operators share one voice provider, configurable in Features › Voice.",
+    "noKey": "No new shortcut recorded; “{{label}}” remains unchanged",
     "keyTaken": "{{key}} is already used by “{{other}}”; “{{label}}” is unchanged",
     "recordFailed": "Couldn’t record the shortcut for “{{label}}”. Please try again.",
     "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
@@ -152,18 +152,19 @@
     "progress": "{{done}} of {{total}} downloaded",
     "waitsForCharacter": "Tested once you import an Operator",
     "testing": "Testing…",
-    "testOk": "Speech works │ took {{seconds}} s",
-    "downloadFailed": "Couldn’t start downloading the voice base model: {{reason}}",
-    "cancelFailed": "Couldn’t cancel the download: {{reason}}"
+    "testOk": "Voice ready │ {{seconds}} s",
+    "downloadFailed": "Could not start downloading the voice base model: {{reason}}",
+    "cancelFailed": "Could not cancel the download: {{reason}}",
+    "downloadCanceled": "Voice base model download canceled"
   },
   "perm": {
     "state": {
       "granted": "Allowed",
-      "denied": "Not allowed",
-      "notDetermined": "Not asked yet",
-      "unsupported": "Not on this platform",
+      "denied": "Denied",
+      "notDetermined": "Not requested",
+      "unsupported": "Not supported on this platform",
       "loading": "Loading",
-      "unread": "Couldn’t read"
+      "unread": "Could not check"
     },
     "settingsWin": "Windows Settings",
     "settingsMac": "System Settings",
@@ -181,8 +182,8 @@
     "noCharTitle": "Setup Complete",
     "noCharLead": "Import an Operator Pack and the Operator will appear on your desktop.",
     "title": "{{name}} Is Ready",
-    "talks": "You can now chat with {{name}}—hover to talk or type, and turn on more capabilities anytime in Features.",
-    "desktopOnly": "{{name}} is on your desktop—right-click for the wheel, and enable Chat or more capabilities anytime in Features.",
+    "talks": "You can now chat with {{name}}—hover to talk or type, and enable more capabilities anytime on the Features page.",
+    "desktopOnly": "{{name}} is running on your desktop—right-click for the Quick Wheel, and enable Chat or more capabilities anytime on the Features page.",
     "textOnly": "Text replies only",
     "running": "{{name}} is running on the desktop",
     "noOperator": "No Operator chosen",

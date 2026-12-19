@@ -155,7 +155,7 @@ const LIBRARY = (f: Fixture) => join(f.dir, 'library');
 const MOTION_LINE = JSON.stringify({ ok: true, action: { id: 'mmd_dance_1', title: 'dance', duration_s: 12.5, has_bgm: true },
   format: 'vmd', warnings: ['ik_dropped'] });
 const ACTION = { id: 'mmd_dance_1', title: 'dance', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: ['ik_dropped'] };
-const BUSY = { ok: false, reason: 'busy', detail: '角色正在切换，或另一个导入还没完成' };
+const BUSY = { ok: false, reason: 'busy', detail: '正在切换角色，或另一项导入尚未完成' };
 const err = (code: string, detail: string) => ({ error: { code, detail } });
 
 test('character.importMotion asks for one motion file and a BGM while holding the switch, runs motion_tool import, restarts the renderer', async () => {
@@ -246,7 +246,7 @@ test('character.importMotion: busy while switching or holding, internal without 
     assert.deepEqual(await f.call('character.importMotion'), BUSY);
     f.switcher.held = false;
     f.link.currentCharacter = null;
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色还没连上' });
+    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色尚未连接' });
     assert.deepEqual(f.calls, []);
   } finally {
     await f.done();
@@ -407,7 +407,7 @@ test('mmd.scan: a cancelled panel runs nothing; a failed scan deletes its folder
     assert.deepEqual(readdirSync(SCANS(f)), []);
     assert.deepEqual(await f.call('mmd.scan', 'x'), err('bad_args', 'mmd.scan'));
     writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { 'runtime.python': 'componentMissing' } }));
-    assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'internal', detail: '缺 runtime.python 组件' });
+    assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'internal', detail: '缺少 runtime.python 组件' });
     assert.equal(f.asked.length, 2);
   } finally {
     await f.done();
@@ -729,7 +729,7 @@ test('character.importOutfit answers a cancel as other imports do; rejects with 
     assert.deepEqual(await f.call('character.importOutfit'), err('internal', 'outfit_tool printed no result: done'));
     assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
     f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '角色正在切换，或另一个导入还没完成'));
+    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '正在切换角色，或另一项导入尚未完成'));
     assert.equal(f.asked.length, 4);
   } finally {
     await f.done();
@@ -767,7 +767,7 @@ test('character.removeOutfit: bad_args for a bad id, outfit_tool\'s reason, busy
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'default'), err('not_imported', 'default'));
     assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
     f.switcher.held = true;
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), err('busy', '角色正在切换，或另一个导入还没完成'));
+    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), err('busy', '正在切换角色，或另一项导入尚未完成'));
     assert.equal(f.tools.length, 1);
   } finally {
     await f.done();
@@ -834,7 +834,7 @@ test('a failed import goes idle without the reload; a cancelled panel or a busy 
     await f.call('character.onImport', 1);
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'cancelled' });
     f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '角色正在切换，或另一个导入还没完成'));
+    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '正在切换角色，或另一项导入尚未完成'));
     f.switcher.busy = false;
     assert.deepEqual(f.pushed, []);
     f.picks = [join(f.dir, 'Red Coat')];
@@ -871,13 +871,13 @@ test('a missing agentd or runtime.python component fails the imports before thei
   try {
     writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { renderer: 'componentMissing',
       'runtime.python': 'componentMissing' } }));
-    const missing = '缺 runtime.python 组件';
+    const missing = '缺少 runtime.python 组件';
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: missing });
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }), { ok: false, reason: 'internal', detail: missing });
     assert.deepEqual(await f.call('character.importOutfit'), err('internal', missing));
     assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }), { ok: false, reason: `角色包导入失败：${missing}` });
     writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { agentd: 'lockInvalid', 'runtime.python': 'componentMissing' } }));
-    assert.deepEqual(await f.call('character.importOutfit'), err('internal', '缺 agentd 组件'));
+    assert.deepEqual(await f.call('character.importOutfit'), err('internal', '缺少 agentd 组件'));
     assert.deepEqual(f.asked, []);
     assert.deepEqual(f.tools, []);
     assert.equal(f.switcher.held, false);
@@ -948,7 +948,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: 'cancelled' });
     f.picks = [[join(b.dir, 'c')]];
     f.tool = () => ({ last: '[]', status: 0, stderr: '' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: '所选位置没有角色包' });
+    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: '所选位置未找到有效的角色包' });
     f.picks = [[b.x]];
     f.tool = () => ({ last: '', status: 2, stderr: 'Traceback (most recent call last):\nRuntimeError: boom\n' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }),
@@ -1244,7 +1244,7 @@ test('character.removePackage owns the switch before reading /state and through 
     assert.equal(heldWhileReading, true);
     assert.equal(reads, 1);
     assert.deepEqual(removedFirst, { ok: true });
-    assert.deepEqual(competingRemove, { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+    assert.deepEqual(competingRemove, { ok: false, reason: '正在切换角色，或另一项导入尚未完成' });
     assert.deepEqual(competingSwitch, { ok: false, stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' });
     assert.deepEqual(competingImport, competingRemove);
     assert.deepEqual(f.tools.map((call) => call[2]), ['si']);
@@ -1345,7 +1345,7 @@ test('character.importPackage shares the repairing import reservation with start
     assert.equal(f.switcher.held, true);
     hold = reservation;
     assert.deepEqual(await f.call('character.removePackage', 'si'),
-      { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+      { ok: false, reason: '正在切换角色，或另一项导入尚未完成' });
     return { ok: true };
   } });
   try {
@@ -1493,7 +1493,7 @@ test('character.removePackage: bad_args for a bad id, busy while switching, char
     catalog(f, ['aster', 'si'], 'si');
     assert.deepEqual(await f.call('character.removePackage', 42), err('bad_args', 'character.removePackage'));
     f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: '正在切换角色，或另一项导入尚未完成' });
     f.switcher.busy = false;
     f.tool = () => ({ last: '', status: 2, stderr: 'unknown_character: aster\n' });
     assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: 'unknown_character', detail: 'aster' });
@@ -1504,7 +1504,7 @@ test('character.removePackage: bad_args for a bad id, busy while switching, char
   }
   const none = fixture({ catalog: false });
   try {
-    assert.deepEqual(await none.call('character.removePackage', 'si'), { ok: false, reason: '没有配置角色目录' });
+    assert.deepEqual(await none.call('character.removePackage', 'si'), { ok: false, reason: '未配置角色库目录' });
   } finally {
     await none.done();
   }

@@ -73,7 +73,7 @@ test('menus: tray shortcuts, checks and greyed items follow the state; unread �
 test('menus: on Windows the tray icon\'s menu is the Mac\'s without its Command+ shortcuts, a config error\'s included', () => {
   const deep = (menu: MenuItem[]): MenuItem[] => menu.flatMap((i) => [i, ...deep((i.submenu as MenuItem[] | undefined) ?? [])]);
   const h = ports();
-  for (const s of [SAMPLE, { ...SAMPLE, configError: '请检查配置文件或前往设置排查' }]) {
+  for (const s of [SAMPLE, { ...SAMPLE, configError: '配置文件存在错误，请前往「设置」或「诊断」排查' }]) {
     const menu = trayContextMenu('windows', s, h.ports);
     assert.deepEqual(deepTitles(menu), deepTitles(trayMenu(s, h.ports)));
     assert.deepEqual(deep(menu).filter((i) => i.accelerator).map((i) => i.label), []);

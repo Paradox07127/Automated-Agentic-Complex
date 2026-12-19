@@ -13,7 +13,8 @@
     "openChat": "Open Chat",
     "quit": {
       "confirm": "Quit",
-      "body": "Quitting also stops the Background Service and the desktop Operator"
+      "body": "Quitting will stop both the Background Service and the desktop Operator.",
+      "failed": "Could not quit the app. Please try again from the tray or app menu."
     }
   },
   "disc": {

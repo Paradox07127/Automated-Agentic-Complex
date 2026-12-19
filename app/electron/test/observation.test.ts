@@ -87,7 +87,7 @@ test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state ag
 test('pause fails on a reply that is not an object; resume fails unconfirmed while the reply still holds a pause ahead', async () => {
   const bad = agentd({ 'PUT /observation/paused': { status: 200, body: '[1]' } });
   await assert.rejects(new ObservationControl({ request: bad.request, now: () => 0 }).pause(0),
-    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === '后台的回包不是对象');
+    (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === '后台服务返回的数据格式异常');
   assert.equal(bad.calls.length, 1, 'no /state read after a failure');
   const still = agentd({ 'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } }, 'GET /state': { status: 503, body: {} } });
   await assert.rejects(new ObservationControl({ request: still.request, now: () => Date.parse(PAUSED) - 60_000 }).resume(),

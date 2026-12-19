@@ -58,12 +58,12 @@ afterEach(() => {
 });
 
 describe('onboarding blocker', () => {
-  it('a saved key without a model says 还没选模型 on the model row; 下一步 stays open', async () => {
+  it('a saved key without a model says 尚未选择模型 on the model row; 下一步 stays open', async () => {
     install({ key: true, model: '' });
     mount();
     await toStep(2);
     const row = await waitFor(() => document.querySelector('[data-row="chatModel"]') as HTMLElement);
-    await waitFor(() => expect(row.textContent).toContain('还没选模型'));
+    await waitFor(() => expect(row.textContent).toContain('尚未选择模型'));
     expect(next()).toHaveProperty('disabled', false);
   });
 
@@ -73,20 +73,20 @@ describe('onboarding blocker', () => {
     await toStep(2);
     await screen.findByRole('switch', { name: 'AI 对话' });
     expect(next()).toHaveProperty('disabled', false);
-    expect(document.querySelector('[data-row="chatModel"]')?.textContent).not.toContain('还没选模型');
+    expect(document.querySelector('[data-row="chatModel"]')?.textContent).not.toContain('尚未选择模型');
   });
 });
 
 describe('onboarding completion', () => {
-  it('a saved key without a model says 还没选模型, not 未连接账号', async () => {
+  it('a saved key without a model says 尚未选择模型, not 未连接账号', async () => {
     install({ key: true, model: '' });
     mount();
     await toStep(4);
-    await waitFor(() => expect(guide().textContent).toContain('还没选模型'));
+    await waitFor(() => expect(guide().textContent).toContain('尚未选择模型'));
     expect(guide().textContent).not.toContain('未连接账号');
   });
 
-  it('a failed connection test says 连接测试没通过', async () => {
+  it('a failed connection test says 连接测试未通过', async () => {
     install({ key: true, model: 'deepseek-flash', testOk: false });
     mount();
     await toStep(2);
@@ -96,7 +96,7 @@ describe('onboarding completion', () => {
     await screen.findByText('连接失败：模型未响应');
     fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
     await waitFor(() => expect(step()).toBe('4'));
-    expect(guide().textContent).toContain('连接测试没通过');
+    expect(guide().textContent).toContain('连接测试未通过');
     expect(guide().textContent).not.toContain('未连接账号');
   });
 

@@ -420,7 +420,7 @@ test('a missing helper is a failure that names its path', async () => {
   try {
     helper.start();
     assert.ok(await until(5, () => helper.state.kind === 'failed'));
-    assert.equal(processState(helper.state, undefined).state, `failed(找不到程序 ${join(dir, 'none')})`);
+    assert.equal(processState(helper.state, undefined).state, `failed(未找到可执行程序：${join(dir, 'none')})`);
   } finally {
     await helper.stop();
     rmSync(dir, { recursive: true, force: true });

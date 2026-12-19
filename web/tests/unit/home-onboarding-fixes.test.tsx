@@ -45,7 +45,7 @@ describe('主页 · 圆盘', () => {
 });
 
 describe('首次设置 · 01 角色', () => {
-  it('shows a failed roster read with 重试, not 还没有角色, and reads again on 重试', async () => {
+  it('shows a failed roster read with 重试, not 尚未导入角色, and reads again on 重试', async () => {
     const fake = createFakeBridge({ surface: 'onboarding', still: true });
     let fail = true;
     const list = vi.fn(async () => {
@@ -58,7 +58,7 @@ describe('首次设置 · 01 角色', () => {
     render(<RouterProvider router={router} />);
     const bar = await screen.findByText(/读取名册失败/);
     const alert = bar.closest('[role="alert"]') as HTMLElement;
-    expect(screen.queryByText(/还没有角色/)).toBeNull();
+    expect(screen.queryByText(/尚未导入角色/)).toBeNull();
     fail = false;
     fireEvent.click(within(alert).getByRole('button', { name: /重试/ }));
     await waitFor(() => expect(within(screen.getByRole('radiogroup', { name: '角色名册' })).getAllByRole('radio').length).toBeGreaterThan(0));

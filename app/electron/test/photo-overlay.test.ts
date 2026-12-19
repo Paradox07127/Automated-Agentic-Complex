@@ -192,8 +192,8 @@ test('拷贝 and the file manager take this opening\'s last capture; before one,
   const link = new Target();
   const o = overlayWith(undefined, link);
   o.overlay.begin();
-  assert.deepEqual(await failure((async () => o.call('photo.copy'))()), { code: 'failed', detail: '还没有拍照' });
-  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '还没有拍照' });
+  assert.deepEqual(await failure((async () => o.call('photo.copy'))()), { code: 'failed', detail: '尚未拍摄照片' });
+  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '尚未拍摄照片' });
   await o.call('photo.capture');
   link.shot = async () => ({ file: 'Endfield-si-20261120-101011.png', width: 1080, height: 1920 });
   await o.call('photo.capture');
@@ -206,7 +206,7 @@ test('拷贝 and the file manager take this opening\'s last capture; before one,
   o.call('photo.close');
   assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '拍照已结束' });
   o.overlay.begin();
-  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '还没有拍照' });
+  assert.deepEqual(await failure((async () => o.call('photo.reveal'))()), { code: 'failed', detail: '尚未拍摄照片' });
   o.overlay.stop();
 });
 

@@ -17,6 +17,7 @@ const POLL_MS = 1000;
 export interface GuideVoice {
   /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
   base: WireVoiceBase | null;
+  busy: 'download' | 'cancel' | null;
   download: () => void;
   cancel: () => void;
   test: { state: 'idle' | 'testing' | 'ok' | 'bad'; text: string };
@@ -34,8 +35,10 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   const { notify } = g.ctx.model;
   const live = on && backendReachable(g.backendStatus);
   const [base, setBase] = useState<WireVoiceBase | null>(null);
+  const [busy, setBusy] = useState<'download' | 'cancel' | null>(null);
   const [test, setTest] = useState(IDLE);
   const wanted = useRef(false);
+  const inFlight = useRef(false);
   const [testDue, setTestDue] = useState(false);
   const breeze = g.ctx.model.value('voiceProvider') === 'breeze_cpp';
   /** Breeze's default model, the one the guide downloads. */
@@ -61,17 +64,33 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
     [readBase, preview, demo],
   );
   const download = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     wanted.current = true;
+    setBusy('download');
     const start = breeze ? downloadVoiceModel(fallback.current ?? '').then(breezeBase) : retryVoiceBase();
-    start.then(setBase, (e: unknown) => {
-      wanted.current = false;
-      notify({ message: i18next.t('onboarding:voice.downloadFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
-    });
+    void start
+      .then(setBase, (e: unknown) => {
+        wanted.current = false;
+        notify({ message: i18next.t('onboarding:voice.downloadFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
+      })
+      .finally(() => {
+        inFlight.current = false;
+        setBusy((b) => (b === 'download' ? null : b));
+      });
   }, [breeze, notify]);
   const cancel = useCallback(() => {
     wanted.current = false;
-    (breeze ? cancelVoiceModel().then(breezeBase) : cancelVoiceBase()).then(setBase, (e: unknown) =>
-      notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }));
+    setBusy('cancel');
+    void (breeze ? cancelVoiceModel().then(breezeBase) : cancelVoiceBase())
+      .then(
+        (next) => {
+          setBase(next);
+          notify({ message: i18next.t('onboarding:voice.downloadCanceled') });
+        },
+        (e: unknown) => notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setBusy((b) => (b === 'cancel' ? null : b)));
   }, [breeze, notify]);
 
   useEffect(() => {
@@ -105,5 +124,5 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
     if (testDue && live && hasVoice && base?.state === 'ready') runTest();
   }, [testDue, live, hasVoice, base, runTest]);
 
-  return { base: on ? base : null, download, cancel, test, runTest };
+  return { base: on ? base : null, busy, download, cancel, test, runTest };
 }

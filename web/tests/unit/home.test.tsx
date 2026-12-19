@@ -334,6 +334,17 @@ describe('home quit', () => {
     await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: '退出 Agentic Complex' })).getByRole('button', { name: '退出' })));
     expect(action).toHaveBeenCalledWith('quit');
   });
+
+  it('keeps the dialog usable when quitting fails', async () => {
+    mount();
+    vi.spyOn(getBridge().app, 'action').mockRejectedValueOnce(new Error('not_implemented'));
+    const key = await screen.findByRole('button', { name: '退出 Agentic Complex' });
+    await act(async () => void fireEvent.click(key));
+    const dialog = screen.getByRole('dialog', { name: '退出 Agentic Complex' });
+    const confirm = within(dialog).getByRole('button', { name: '退出' });
+    await act(async () => void fireEvent.click(confirm));
+    expect(confirm).toHaveProperty('disabled', false);
+  });
 });
 
 describe('home geometry', () => {

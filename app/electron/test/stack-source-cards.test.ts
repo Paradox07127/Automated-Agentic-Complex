@@ -971,7 +971,7 @@ test('the voice base card follows the voice state', () => {
     title: '语音合成模型下载失败', text: '网络下载失败', at: h.now });
   h.source.setVoiceBase(wire('base_failed:error:OSError'));
   assert.equal(h.card('voice-base')!.text, '下载出错');
-  assert.equal(voiceBaseCard(wire('base_failed:import_missing:3'))!.text, '文件夹里缺 3 个底模文件');
+  assert.equal(voiceBaseCard(wire('base_failed:import_missing:3'))!.text, '所选文件夹缺少 3 个语音底模文件');
   // A failure stays until closed, then goes to history.
   h.now += 600_000;
   h.source.sweep();
@@ -991,13 +991,13 @@ test('the voice base ask says size and sources and stays away once closed', () =
     reason: 'base_absent', retry_after_s: null, bytes_total, sources });
   h.source.setVoiceBase(ask(2_636_117_526));
   assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'download_ask',
-    title: '要下载语音合成模型', text: '约 2.6 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。', at: h.now });
+    title: '需要下载语音合成模型', text: '约 2.6 GB（来源：GitHub、Hugging Face），下载完成前角色将仅以文字回复。', at: h.now });
   for (const [bytes, sources, text] of [
-    [3_452_609_270, ['huggingface.co'], '约 3.5 GB，来自 Hugging Face。'],
-    [816_491_744, ['example.org', 'github.com'], '约 816 MB，来自 example.org、GitHub。'],
-    [52_428_800, ['huggingface.co'], '约 52 MB，来自 Hugging Face。'],
+    [3_452_609_270, ['huggingface.co'], '约 3.5 GB（来源：Hugging Face），'],
+    [816_491_744, ['example.org', 'github.com'], '约 816 MB（来源：example.org、GitHub），'],
+    [52_428_800, ['huggingface.co'], '约 52 MB（来源：Hugging Face），'],
   ] as const) {
-    assert.equal(voiceBaseCard(ask(bytes, [...sources]))!.text, `${text}下载前角色只用文字回复。`);
+    assert.equal(voiceBaseCard(ask(bytes, [...sources]))!.text, `${text}下载完成前角色将仅以文字回复。`);
   }
   // It stays until the user acts.
   h.now += 600_000;
@@ -1006,12 +1006,12 @@ test('the voice base ask says size and sources and stays away once closed', () =
   // 以后再说: it goes to history and stays away while agentd asks for the same download.
   assert.ok(h.source.collapse('voice-base'));
   assert.equal(h.card('voice-base'), undefined);
-  assert.equal(h.history[0]!.title, '要下载语音合成模型');
+  assert.equal(h.history[0]!.title, '需要下载语音合成模型');
   h.source.setVoiceBase(ask(2_636_117_526));
   assert.equal(h.card('voice-base'), undefined);
   // Another variant's size asks again.
   h.source.setVoiceBase(ask(3_452_609_270));
-  assert.equal(h.card('voice-base')!.text, '约 3.5 GB，来自 GitHub、Hugging Face。下载前角色只用文字回复。');
+  assert.equal(h.card('voice-base')!.text, '约 3.5 GB（来源：GitHub、Hugging Face），下载完成前角色将仅以文字回复。');
   // 下载 turns it into the download.
   h.source.setVoiceBase({ provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0 });
   assert.equal(h.card('voice-base')!.phase, 'downloading');
@@ -1023,7 +1023,7 @@ test('under Breeze without a model the voice base card asks for one on the Servi
   const breeze = (reason: string | null, state = 'off') => ({ provider: reason === null ? 'local-breeze' : 'none', state, reason, retry_after_s: null });
   h.source.setVoiceBase(breeze('breeze_model_absent'));
   assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'download_ask', engine: 'breeze',
-    title: '要下载 Breeze 语音模型', text: '在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。', at: h.now });
+    title: '需要下载 Breeze 语音模型', text: '请前往「功能 › 语音」下载或导入模型；完成前角色将仅以文字回复。', at: h.now });
   // With a model Breeze runs: no card.
   h.source.setVoiceBase(breeze(null, 'ready'));
   assert.equal(h.card('voice-base'), undefined);
@@ -1040,7 +1040,7 @@ test('the Breeze ask stays away once closed until its reason clears and comes ba
   h.source.setVoiceBase(breeze('breeze_model_absent'));
   // 以后再说: it goes to history and the same reason pushed again does not bring it back.
   assert.ok(h.source.collapse('voice-base'));
-  assert.equal(h.history[0]!.title, '要下载 Breeze 语音模型');
+  assert.equal(h.history[0]!.title, '需要下载 Breeze 语音模型');
   h.source.setVoiceBase(breeze('breeze_model_absent'));
   assert.equal(h.card('voice-base'), undefined);
   h.source.setVoiceBase(breeze('breeze_model_absent'));
@@ -1060,10 +1060,10 @@ test('the recognition model ask stays until 下载 or 以后再说, its result l
   const at = h.now;
   h.source.setVoiceHint({ kind: 'downloadAsk', bytes: 239_549_735, source: 'huggingface.co' });
   assert.deepEqual(h.card('voice-hint'), { id: 'voice-hint', kind: 'notice', variant: 'voice', phase: 'download_ask',
-    title: '要下载语音识别模型', text: '约 240 MB，来自 Hugging Face。下载后才能按住说话。', at });
-  assert.equal(voiceCard({ kind: 'downloadAsk', bytes: null, source: 'apple' }).text, '由 Apple 提供，大小由系统决定。下载后才能按住说话。');
+    title: '需要下载语音识别模型', text: '约 240 MB（来源：Hugging Face），下载完成后即可使用按住语音输入。', at });
+  assert.equal(voiceCard({ kind: 'downloadAsk', bytes: null, source: 'apple' }).text, '由 Apple 提供（大小由系统决定），下载完成后即可使用按住语音输入。');
   assert.equal(voiceCard({ kind: 'downloadAsk', bytes: 1_200_000_000, source: 'huggingface.co' }).text,
-    '约 1.2 GB，来自 Hugging Face。下载后才能按住说话。');
+    '约 1.2 GB（来源：Hugging Face），下载完成后即可使用按住语音输入。');
   h.now += 600_000;
   h.source.sweep();
   h.source.setVoiceHint(null);
@@ -1083,7 +1083,7 @@ test('the recognition model ask stays until 下载 or 以后再说, its result l
   assert.equal(downloads, 2, '重试');
   h.source.setVoiceHint({ kind: 'downloaded' });
   assert.deepEqual(h.card('voice-hint'), { id: 'voice-hint', kind: 'notice', variant: 'voice', phase: 'downloaded', title: '已下载',
-    text: '识别模型已下载，按住说话即可', at });
+    text: '语音识别模型已就绪，按住快捷键即可语音输入', at });
   h.now += 2_500;
   h.source.sweep();
   assert.equal(h.card('voice-hint'), undefined);
@@ -1092,7 +1092,7 @@ test('the recognition model ask stays until 下载 or 以后再说, its result l
   h.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
   assert.ok(h.source.collapse('voice-hint'));
   assert.equal(h.card('voice-hint'), undefined);
-  assert.equal(h.history[0]!.title, '要下载语音识别模型');
+  assert.equal(h.history[0]!.title, '需要下载语音识别模型');
 });
 
 test('a timed card leaves on time while the feed has nothing live to poll', async (c) => {
@@ -1253,18 +1253,18 @@ test('feed speech_failed is one notice per reason in 10 minutes, its reason in w
   const h = new Harness();
   const titles = () => h.cards.filter((c) => c.id === 'speech-failed').map((c) => c.title);
   h.source.speechFailed(JSON.stringify({ speech_id: 's1', reason: 'http_401' }));
-  assert.deepEqual(titles(), ['这句没能读出来：语音服务令牌无效']);
+  assert.deepEqual(titles(), ['语音播报失败：语音服务令牌无效']);
   h.source.collapse('speech-failed');
   h.now += 60_000;
   h.source.speechFailed(JSON.stringify({ speech_id: 's2', reason: 'http_401' }));
   assert.deepEqual(titles(), [], 'the same reason within 10 minutes');
   h.source.speechFailed(JSON.stringify({ speech_id: 's3', reason: 'http_503' }));
-  assert.deepEqual(titles(), ['这句没能读出来：语音服务暂不可用']);
+  assert.deepEqual(titles(), ['语音播报失败：语音服务暂不可用']);
   h.source.speechFailed(JSON.stringify({ speech_id: 's4', reason: 'connect_failed' }));
-  assert.deepEqual(titles(), ['这句没能读出来：语音服务连接失败']);
+  assert.deepEqual(titles(), ['语音播报失败：语音服务连接失败']);
   h.now += 10 * 60_000;
   h.source.speechFailed(JSON.stringify({ speech_id: 's5', reason: 'http_401' }));
-  assert.deepEqual(titles(), ['这句没能读出来：语音服务令牌无效']);
+  assert.deepEqual(titles(), ['语音播报失败：语音服务令牌无效']);
 });
 
 test('reminder_due without a commitment revision map does not throw', () => {

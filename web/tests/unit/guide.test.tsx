@@ -175,7 +175,7 @@ describe('strong tour', () => {
       />,
     );
     expect(card()?.textContent).toContain('一');
-    expect(card()?.textContent).not.toContain('点亮起的位置继续');
+    expect(card()?.textContent).not.toContain('点击高亮区域继续');
     expect(document.activeElement?.textContent).toContain('下一步');
     fireEvent.click(screen.getByRole('button', { name: '下一步' }));
     expect(card()?.textContent).toContain('二');
@@ -190,7 +190,7 @@ describe('strong tour', () => {
   it('a step without `next` shows no 下一步', () => {
     anchor('here');
     render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { speaker: 'her', text: '二' }] }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
-    expect(card()?.textContent).toContain('点亮起的位置继续');
+    expect(card()?.textContent).toContain('点击高亮区域继续');
     expect(screen.queryByRole('button', { name: '下一步' })).toBeNull();
   });
 });

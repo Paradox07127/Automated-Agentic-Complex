@@ -183,7 +183,7 @@ test('controlRefusal: the plug-ins off, secure input and a locked screen, with o
   const app = APPS.find((a) => a.pid === 702)!;
   for (const title of [undefined, 'notes.txt']) {
     assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [], { readPlugin: false }))?.message,
-      '屏幕识读和电脑操作都没有打开：请在「功能」中打开其中一项');
+      '「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项');
     assert.equal(controlRefusal(app, title, true, readState(NO_RULES, []))?.code, 'secure_input');
     assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [], { screenOff: true }))?.code, 'screen_locked');
     assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [])), null);

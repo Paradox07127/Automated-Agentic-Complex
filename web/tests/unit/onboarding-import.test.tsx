@@ -113,7 +113,7 @@ describe('首次设置 · 角色库为空', () => {
   it('says there is no character yet, and the one 下一步 goes on without one', async () => {
     installEmpty();
     mount();
-    await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
+    await within(document.body).findByText('尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。');
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
     fireEvent.click(bar().getByRole('button', { name: '下一步' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
@@ -122,7 +122,7 @@ describe('首次设置 · 角色库为空', () => {
   it('完成 says no character is chosen', async () => {
     installEmpty();
     mount();
-    await within(document.body).findByText(/还没有角色。/);
+    await within(document.body).findByText(/尚未导入角色。/);
     fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('4'));
     expect(guide().textContent).toContain('配置完成');

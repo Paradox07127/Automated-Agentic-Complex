@@ -884,5 +884,5 @@ test('avatar.setScale and avatar.keepClearOfMain check their arguments and reach
     assert.deepEqual(await call({ placement }, op, arg), { ok: true, value: null }, op);
   }
   assert.deepEqual(calls, ['scale 0.5', 'scale 2', 'keepClear true']);
-  assert.deepEqual(await call({ placement: null }, 'avatar.setScale', 1), { ok: false, error: { code: 'failed', detail: '角色还没连上（配置出错）' } });
+  assert.deepEqual(await call({ placement: null }, 'avatar.setScale', 1), { ok: false, error: { code: 'failed', detail: '角色尚未连接（配置异常）' } });
 });

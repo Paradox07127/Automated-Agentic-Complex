@@ -630,7 +630,7 @@ test('show plays the first clip of the action as the current character, idle wit
   assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.package]),
     [['A_wave', true, 4, 'summer', '/b.acchar'], [null, false, 5, 'summer', '/b.acchar']]);
   assert.equal(reads, 1, 'read once per character');
-  await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '这个动作不能单独预览'));
+  await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '该动作不支持单独预览'));
   assert.equal(reads, 2, 'a missing action reads the library again');
   assert.equal(view.placed.length, 4);
 });

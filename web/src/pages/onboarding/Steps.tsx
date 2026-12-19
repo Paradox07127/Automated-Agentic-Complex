@@ -215,22 +215,27 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt');
   // A typed key belongs to the service it was typed for: picking another one starts empty.
   const [typed, setTyped] = useState({ svc, key: '', replacing: false });
+  const [saving, setSaving] = useState(false);
   const mine = typed.svc === svc ? typed : { svc, key: '', replacing: false };
   const { key, replacing } = mine;
   const setKey = (k: string) => setTyped({ ...mine, key: k });
   const setReplacing = (r: boolean) => setTyped({ ...mine, replacing: r });
   const cfg = models?.backends[svc as keyof NonNullable<typeof models>['backends']];
   const saveKey = () => {
+    if (saving) return;
     if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
-    void saveModels({ provider: svc, api_key: key.trim() }).then(
-      () => {
-        setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
-        reload('models');
-        onKey();
-        model.notify({ message: t('chat.keySaved'), severity: 'success' });
-      },
-      (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
-    );
+    setSaving(true);
+    void saveModels({ provider: svc, api_key: key.trim() })
+      .then(
+        () => {
+          setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
+          reload('models');
+          onKey();
+          model.notify({ message: t('chat.keySaved'), severity: 'success' });
+        },
+        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSaving(false));
   };
   return (
     <>
@@ -259,7 +264,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
             ) : (
               <>
                 <Field type="password" label="API Key" placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')} value={key} disabled={ro} onChange={setKey} />
-                <Btn disabled={ro || !key} onClick={saveKey}>
+                <Btn loading={saving} disabled={ro || !key || saving} onClick={saveKey}>
                   {t('common:actions.save')}
                 </Btn>
               </>

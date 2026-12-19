@@ -175,9 +175,9 @@
     "confirm": "Confirm"
   },
   "configReset": {
-    "title": "The settings file was damaged, so the default settings are back",
-    "detail": "Shortcuts, switches and other settings are back to how they started. Your characters and chat history are unaffected. A copy of the old file was kept; Open containing folder selects it.",
-    "show": "Open containing folder"
+    "title": "Settings file was damaged; defaults have been restored",
+    "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it.",
+    "show": "Open Containing Folder"
   },
   "picker": {
     "choose": "Choose",
@@ -288,7 +288,7 @@
     "macTerminalError": "Terminal error: {{error}}"
   },
   "permissions": {
-    "openFailed": "Can’t open System Settings",
+    "openFailed": "Could not open System Settings automatically; please open Privacy settings manually",
     "usage": {
       "NSAppleEventsUsageDescription": "Reads the site open in your front browser, as set in Settings, or jumps to a session.",
       "NSMicrophoneUsageDescription": "Turns your voice into text while you hold to talk.",
@@ -364,12 +364,16 @@
     "checkFailed": "Update Check Failed",
     "ok": "OK",
     "upToDate": "You’re Up to Date",
+    "upToDateDetail": "You’re already running the latest version on this update channel.",
     "found": "Version {{version}} Is Available",
-    "older": "The Latest Stable Version, {{version}}, Is Older Than This One",
+    "foundDetail": "Click “Download” to fetch the update in the background. You’ll be asked before restarting to install.",
+    "older": "Latest Stable Version Is {{version}} (Older Than Current)",
+    "olderDetail": "You’re running a beta build. Click “Download” to switch back to stable and downgrade to {{version}}.",
     "download": "Download",
     "later": "Later",
     "downloadFailed": "Update Download Failed",
     "downloaded": "Version {{version}} Downloaded",
+    "downloadedDetail": "Choose “Restart and Update” to quit and install now, or “Update Next Time” to apply automatically on next launch.",
     "restartNow": "Restart and Update",
     "nextLaunch": "Update Next Time",
     "applyFailed": "Update Failed"
@@ -443,13 +447,13 @@
     "actOff": "Computer Control is off, so nothing can be done for you. Turn on Computer Control in Features"
   },
   "liveEntry": {
-    "window": "While collaborating, the character sees and operates only the current window.",
-    "desktop": "While collaborating, the character sees all displays.",
-    "display": "While collaborating, the character sees and operates only the display under the pointer.",
-    "cost": "Images from this scope go to your real-time model only when needed. Images and requests incur separate API charges. Change the scope under Live desktop collaboration in Settings; end anytime from the wheel or the collaboration panel.",
-    "start": "Start collaborating",
-    "disabled": "Enable live collaboration in Features.",
-    "paused": "Screen access is paused. Show the character and end meeting mode or resume reading.",
+    "window": "While collaborating, the Operator sees and operates only the current window.",
+    "desktop": "While collaborating, the Operator sees all displays.",
+    "display": "While collaborating, the Operator sees and operates only the display under the pointer.",
+    "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Settings › Live Desktop Collaboration, and end anytime from the Quick Wheel or collaboration bar.",
+    "start": "Start Collaborating",
+    "disabled": "Enable Live Desktop Collaboration on the Features page first.",
+    "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",
     "grants": "Allow screen recording and accessibility in system settings so private fields can be checked.",
     "key": "Check the separate API key for live collaboration in Settings.",
     "connection": "Could not connect. Check your network and collaboration settings.",

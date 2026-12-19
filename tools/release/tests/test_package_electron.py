@@ -102,7 +102,7 @@ class ElectronHostStageTests(unittest.TestCase):
                  LSUIElement=True, AgenticComplexBuildFingerprint=source['fingerprint']))
         self.assertEqual({key for key in info if key.endswith('UsageDescription')},
                          {'NSAppleEventsUsageDescription', 'NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription'})
-        self.assertEqual(info['NSMicrophoneUsageDescription'], '按住说话时将语音转为文字。')
+        self.assertEqual(info['NSMicrophoneUsageDescription'], '按住语音输入时采集语音并转换为文字。')
         prompts = {language: plistlib.loads((self.resources / f'{language}.lproj/InfoPlist.strings').read_bytes())
                    for language in ('en', 'ja')}
         self.assertEqual(prompts['en']['NSMicrophoneUsageDescription'], 'Turns your voice into text while you hold to talk.')
@@ -122,7 +122,7 @@ class ElectronHostStageTests(unittest.TestCase):
         self.assertFalse((self.resources / 'de.lproj').exists())
         for language in ('zh_CN', 'zh_TW'):
             prompt = plistlib.loads((self.resources / f'{language}.lproj/InfoPlist.strings').read_bytes())
-            self.assertEqual(prompt['NSMicrophoneUsageDescription'], '按住说话时将语音转为文字。')
+            self.assertEqual(prompt['NSMicrophoneUsageDescription'], '按住语音输入时采集语音并转换为文字。')
 
     def test_an_empty_directory_in_the_host_is_refused(self):
         (self.args.electron_app / 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ja.lproj').mkdir()

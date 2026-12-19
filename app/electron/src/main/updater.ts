@@ -138,7 +138,7 @@ export class Updater {
     if (moved()) return this.run();
     if (found === null) {
       this.o.log('update check: up to date');
-      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), '', [i18n.t('appMain:updater.ok')]);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), i18n.t('appMain:updater.upToDateDetail'), [i18n.t('appMain:updater.ok')]);
       return;
     }
     const version = found.TargetFullRelease.Version;
@@ -150,7 +150,11 @@ export class Updater {
       // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
       if (!this.manual) return;
     } else {
-      if (await this.o.ask(i18n.t(older ? 'appMain:updater.older' : 'appMain:updater.found', { version }), '', [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')]) !== 0 || this.stopped) return;
+      if (await this.o.ask(
+        i18n.t(older ? 'appMain:updater.older' : 'appMain:updater.found', { version }),
+        i18n.t(older ? 'appMain:updater.olderDetail' : 'appMain:updater.foundDetail', { version }),
+        [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')],
+      ) !== 0 || this.stopped) return;
       if (moved()) return this.run();
       try {
         await manager.downloadUpdateAsync(found);
@@ -164,7 +168,11 @@ export class Updater {
       this.o.log(`update ${version} downloaded`);
     }
     if (this.stopped) return;
-    if (await this.o.ask(i18n.t('appMain:updater.downloaded', { version }), '', [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')]) !== 0 || this.stopped) return;
+    if (await this.o.ask(
+      i18n.t('appMain:updater.downloaded', { version }),
+      i18n.t('appMain:updater.downloadedDetail'),
+      [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')],
+    ) !== 0 || this.stopped) return;
     if (moved()) return this.run();
     try {
       manager.waitExitThenApplyUpdate(found);

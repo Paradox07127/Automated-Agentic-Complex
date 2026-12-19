@@ -45,7 +45,7 @@
   "shell": {
     "rendererNotConnected": "The Operator renderer is not connected yet",
     "rendererTimeout": "The Operator renderer is not responding",
-    "configError": "Check the config file, or look in Settings",
+    "configError": "Configuration file has errors; open Settings or Diagnostics to troubleshoot",
     "switchFailed": "Could not switch to {{name}}",
     "switchFailedWhy": "Could not switch to {{name}}: {{why}}"
   }

@@ -40,18 +40,18 @@
   "steps": {
     "char": {
       "label": "角色",
-      "title": "选一个角色",
-      "lead": "角色会出现在桌面上，悬停可对话，右键开轮盘；随时可在「角色」页换人或导入角色包。"
+      "title": "选择角色",
+      "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也可先跳过，稍后随时在「角色」页切换或导入角色包。"
     },
     "chat": {
       "label": "对话",
-      "title": "怎么和角色对话？",
-      "lead": "选一个内核并登录账号，就能和角色对话。选好后会自动测试，每次用一点账号额度；也可以先跳过。"
+      "title": "配置 AI 对话",
+      "lead": "选择 AI 引擎并连接账号以启用对话，配置后将自动执行一次连接测试（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。"
     },
     "voice": {
       "label": "声音",
-      "title": "要用声音交谈吗？",
-      "lead": "角色的语音和按住说话都在这里设置，之后也可在「功能 › 语音」随时调整。"
+      "title": "配置语音与按住说话",
+      "lead": "配置角色语音输出、按住语音输入及所需系统权限。也可先跳过，默认仅以文字回复，稍后可在「功能 › 语音」随时调整。"
     },
     "done": {
       "label": "完成",
@@ -67,27 +67,27 @@
       "missing": "未安装"
     },
     "checking": "检测中…",
-    "unread": "未读到",
+    "unread": "未能读取",
     "needsAccount": "需要账号"
   },
   "char": {
     "roster": "名册",
-    "none": "还没有角色。导入一个角色包，角色就会出现在桌面上。",
+    "none": "尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
     "importPack": "导入角色包",
     "rosterLabel": "角色名册",
-    "qualityDesc": "已按这台电脑的显卡选好，卡顿时可以调低"
+    "qualityDesc": "已根据本机显卡自动推荐，画面卡顿时可适当调低"
   },
   "desk": {
-    "unread": "未读取桌面状态",
+    "unread": "尚未读取桌面状态",
     "appearing": "正在加载…",
     "here": "已在桌面运行",
     "hidden": "已隐藏"
   },
   "chat": {
     "modelId": "模型 ID",
-    "keyTooShort": "API Key 太短，没有保存",
+    "keyTooShort": "API Key 长度过短，未保存",
     "keySaved": "API Key 已保存",
-    "keyFailed": "没有保存 API Key：{{reason}}",
+    "keyFailed": "未能保存 API Key：{{reason}}",
     "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
     "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
     "keyNotSaved": "尚未保存",
@@ -107,12 +107,12 @@
     "connectToTest": "请先连接账号后再测试",
     "connectFirst": "请先连接账号",
     "test": "测试",
-    "modelsFailed": "没有读到模型列表，可直接填写模型 ID：{{reason}}"
+    "modelsFailed": "未能读取模型列表，可手动填写模型 ID：{{reason}}"
   },
   "blocker": {
-    "missing_key": "还没填 API Key 或登录账号",
-    "missing_model": "还没选模型",
-    "test_failed": "连接测试没通过"
+    "missing_key": "尚未填写 API Key 或登录账号",
+    "missing_model": "尚未选择模型",
+    "test_failed": "连接测试未通过"
   },
   "save": {
     "failed": "未能保存「{{label}}」：{{reason}}",
@@ -128,16 +128,16 @@
   "voice": {
     "hers": "角色的声音",
     "yours": "你的声音",
-    "micOnly": "这个系统只有麦克风一项权限",
-    "foldVoiceOff": "在「功能」里开启「语音」后可设置：角色语音输出、按住说话",
+    "micOnly": "当前系统仅需授权麦克风权限",
+    "foldVoiceOff": "在「功能」中开启「语音」后可设置：角色语音输出、按住说话",
     "foldChatOff": "开启对话后可设置：角色语音输出、按住说话",
     "readsAloud": "{{name}}的语音输出",
-    "silentDesc": "没有声线的角色不出声，也不换成系统朗读",
-    "noVoice": "{{name}}没有声线，只显示文字",
-    "aloud": "说出来",
-    "textOnly": "只显示文字",
-    "providerInfo": "所有角色共用一个提供方，在「功能 › 语音」里选。",
-    "noKey": "没有录到新的按键，「{{label}}」保持不变",
+    "silentDesc": "无配套声线的角色仅以文字回复，不会改用系统朗读",
+    "noVoice": "{{name}} 无配套声线，仅显示文字",
+    "aloud": "语音播报",
+    "textOnly": "仅显示文字",
+    "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
+    "noKey": "未检测到新的按键输入，「{{label}}」保持不变",
     "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
     "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
     "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
@@ -152,18 +152,19 @@
     "progress": "已下载 {{done}} / {{total}}",
     "waitsForCharacter": "导入角色后自动测试",
     "testing": "测试中…",
-    "testOk": "能出声 │ 耗时 {{seconds}} s",
-    "downloadFailed": "没能开始下载语音底模：{{reason}}",
-    "cancelFailed": "没能取消下载：{{reason}}"
+    "testOk": "语音正常 │ 耗时 {{seconds}} s",
+    "downloadFailed": "未能开始下载语音底模：{{reason}}",
+    "cancelFailed": "未能取消下载：{{reason}}",
+    "downloadCanceled": "已取消语音底模下载"
   },
   "perm": {
     "state": {
       "granted": "已允许",
-      "denied": "没允许",
-      "notDetermined": "还没问过",
-      "unsupported": "这个平台没有",
+      "denied": "未授权",
+      "notDetermined": "尚未请求",
+      "unsupported": "当前平台不支持",
       "loading": "读取中",
-      "unread": "未读到"
+      "unread": "未能读取"
     },
     "settingsWin": "系统「设置」",
     "settingsMac": "「系统设置」",
@@ -181,8 +182,8 @@
     "noCharTitle": "配置完成",
     "noCharLead": "导入角色包后，角色将在桌面显示。",
     "title": "{{name}} 已就绪",
-    "talks": "现可与 {{name}} 对话；悬停角色可语音或打字，其余能力可在「功能」页按需开启。",
-    "desktopOnly": "{{name}} 已在桌面陪伴；右键角色可开轮盘，随时可在「功能」页开启对话与更多能力。",
+    "talks": "现已可与 {{name}} 对话；悬停角色即可语音或文字交流，其余功能可在「功能」页按需开启。",
+    "desktopOnly": "{{name}} 已在桌面运行；右键点击角色可打开快捷轮盘，随时可在「功能」页开启对话与更多功能。",
     "textOnly": "仅文字回复",
     "running": "{{name}} 已在桌面运行",
     "noOperator": "未选择角色",

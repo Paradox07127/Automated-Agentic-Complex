@@ -59,12 +59,12 @@ function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
               <LoadBar fraction={b.fraction ?? 0} variant="port" label={t('voice.model')} />
               <span>{Math.round((b.fraction ?? 0) * 100)}%</span>
             </span>
-            <Btn onClick={v.cancel}>{t('common:actions.cancel')}</Btn>
+            <Btn loading={v.busy === 'cancel'} disabled={v.busy !== null} onClick={v.cancel}>{t('common:actions.cancel')}</Btn>
           </>
         ) : b.state === 'ready' ? (
           her ? <TestControl v={v} idle={baseText(b)} /> : <StatusLamp size="sm" state="ok" label={baseText(b)[1]} />
         ) : (
-          <Btn onClick={v.download}>{b.state === 'failed' ? t('common:actions.retry') : t('voice.download')}</Btn>
+          <Btn loading={v.busy === 'download'} disabled={v.busy !== null} onClick={v.download}>{b.state === 'failed' ? t('common:actions.retry') : t('voice.download')}</Btn>
         )
       }
     />
@@ -177,15 +177,23 @@ function YourVoice() {
   };
   // macOS can still read 未决定 after its prompt (输入监控); a grant asked for here offers its system settings page from then on.
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const [asking, setAsking] = useState<string | null>(null);
   const ask = async (p: PermRow) => {
+    if (asking !== null) return;
+    setAsking(p.kind);
     setAsked((a) => new Set(a).add(p.kind));
     let s;
     try {
       s = await bridge.permissions.request(p.kind);
     } catch {
+      setAsking(null);
       return model.notify({ message: t('perm.noPrompt', { perm: p.label, settings: settingsName }), severity: 'warning', persistent: true });
     }
-    await recheckPerms(p.kind);
+    try {
+      await recheckPerms(p.kind);
+    } finally {
+      setAsking(null);
+    }
     if (s === 'granted') model.notify({ message: t('perm.grantedNow', { perm: p.label, features: p.features.join(t('listSep')) }), severity: 'success' });
     else model.notify({ message: t('perm.notGranted', { perm: p.label, settings: settingsName }), severity: 'warning', persistent: true });
   };
@@ -221,7 +229,7 @@ function YourVoice() {
               control={
                 <>
                   <StatusLamp size="sm" state={tone} label={text} />
-                  {askable && <Btn onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
+                  {askable && <Btn loading={asking === p.kind} disabled={asking !== null} onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
                   {p.state === 'unread' && <Btn onClick={() => void recheckPerms(p.kind)}>{t('common:actions.retry')}</Btn>}
                   {known && p.state !== 'granted' && !askable && (
                     <Btn go disabled={!caps.systemSettings} disabledReason={t('perm.noJump')} onClick={() => void openSettings(p)}>

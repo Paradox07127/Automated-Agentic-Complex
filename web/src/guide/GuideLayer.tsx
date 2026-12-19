@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
+import i18next from '../i18n';
 import { GUIDE_DEMO } from '../shell/demo';
+import { toast } from '../shell/toast';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
 import type { GuideEnd } from './GuideRun';
@@ -26,6 +28,8 @@ export const startTour = (id: string): void => void window.dispatchEvent(new Cus
 const SETTLE_MS = 600;
 /** How often a waiting tour looks again for its targets and for a closed dialog. */
 const RETRY_MS = 500;
+/** How long a user-requested strong tour waits for its first anchor before reporting it unavailable. */
+const START_TIMEOUT_MS = 5000;
 
 /** The tour's page, or one a step's `at` goes to. */
 const onTourPage = (t: GuideTour, page: string | undefined): boolean => t.page === page || t.steps.some((s) => s.at?.page === page);
@@ -91,12 +95,16 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     };
   }, [page]);
 
-  const start = useCallback((t: GuideTour) => {
+  const start = useCallback((t: GuideTour, manual = false) => {
     if (starting.current) return;
     starting.current = true;
     const open = (saved: Readonly<Record<string, unknown>>) => {
       starting.current = false;
-      if (current.current !== t.page || !canOpen(t)) return;
+      if (current.current !== t.page) return;
+      if (!canOpen(t)) {
+        if (manual) toast(i18next.t('guide:run.unavailable'), { severity: 'warning' });
+        return;
+      }
       setRun({ tour: t, saved });
       setAsked((a) => (a === t ? null : a));
     };
@@ -114,7 +122,10 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     const id = run.tour.id;
     setRun(null);
     // A strong tour is never marked seen, and the page's own tour does not open right after it.
-    if (run.tour.kind === 'strong') return setEndedHere(tour?.id ?? id);
+    if (run.tour.kind === 'strong') {
+      if (how === 'missing') toast(i18next.t('guide:run.targetMissing'), { severity: 'warning' });
+      return setEndedHere(tour?.id ?? id);
+    }
     setEndedHere(id);
     if (how === 'missing') return;
     setSeen((s) => [...(s ?? []), id]);
@@ -141,10 +152,19 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
 
   useEffect(() => {
     if (!asked || run) return;
-    const check = () => {
-      if (current.current === asked.page && !overlayOpen() && canOpen(asked)) start(asked);
-    };
+    const began = Date.now();
     let poll = 0;
+    const check = () => {
+      if (current.current === asked.page && !overlayOpen() && canOpen(asked)) {
+        start(asked);
+        return;
+      }
+      if (Date.now() - began >= START_TIMEOUT_MS) {
+        window.clearInterval(poll);
+        setAsked(null);
+        toast(i18next.t('guide:run.unavailable'), { severity: 'warning' });
+      }
+    };
     const first = window.setTimeout(() => {
       check();
       poll = window.setInterval(check, RETRY_MS);
@@ -174,7 +194,11 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
 
   useEffect(() => {
     const onReplay = () => {
-      if (tour && !run) start(tour);
+      if (!tour) {
+        toast(i18next.t('guide:run.unavailable'), { severity: 'warning' });
+        return;
+      }
+      if (!run) start(tour, true);
     };
     window.addEventListener(REPLAY_GUIDE, onReplay);
     return () => window.removeEventListener(REPLAY_GUIDE, onReplay);

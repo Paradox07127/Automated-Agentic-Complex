@@ -33,6 +33,7 @@ export interface DiscProps {
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
+  onRetry?: () => void;
 }
 
 /** Options one click can answer; a question with more, or several questions, is answered on 每日简报. */
@@ -88,7 +89,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
 
 /** The centre disc over the map: her state, the first waiting item to decide here, and a count of all that waits, which
  *  opens the list. */
-export function Disc({ title, her, urgent, act, go }: DiscProps) {
+export function Disc({ title, her, urgent, act, go, onRetry }: DiscProps) {
   const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
   const first = urgent?.[0];
@@ -101,7 +102,14 @@ export function Disc({ title, her, urgent, act, go }: DiscProps) {
       )}
       {first && <Focus key={requestKey(first)} item={first} act={act} go={go} />}
       {urgent === null ? (
-        <p className={styles.calm}>{t('status.conn.failed')}</p>
+        <>
+          <p className={styles.calm}>{t('status.conn.failed')}</p>
+          {onRetry && (
+            <Btn size="sm" variant="secondary" onClick={onRetry}>
+              {t('common:actions.retry')}
+            </Btn>
+          )}
+        </>
       ) : (
         urgent.length > 0 && (
           <WhiteCapsule tone="dark" icon="hand" label={t('disc.pendingCount', { count: urgent.length })} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))} />

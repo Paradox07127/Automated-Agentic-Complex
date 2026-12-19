@@ -40,7 +40,7 @@ test('「?」 on 对话 opens 本页, whose 重看本页导览 starts the chat t
   // The chat tour's steps, less 无可用模型's, whose banner a model in the fake bridge keeps off the page.
   const steps = panel(page).locator('[data-help-steps] li');
   await expect(steps).toHaveCount(2);
-  await expect(steps.first()).toContainText('在这里打字');
+  await expect(steps.first()).toContainText('在此输入');
   await panel(page).getByRole('button', { name: '重看本页导览' }).click();
   await expect(panel(page)).toHaveCount(0);
   await expect(page.locator('[data-guide-card="chat"]')).toBeVisible({ timeout: 15_000 });

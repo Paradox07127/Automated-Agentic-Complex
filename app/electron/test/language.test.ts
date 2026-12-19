@@ -92,7 +92,7 @@ test('a desktop tool refusal reads Chinese to the agent and the display language
   t.after(() => i18n.changeLanguage('zh-Hans'));
   await i18n.changeLanguage('en');
   const e = new ControlError('disabled', 'actOff');
-  assert.equal(e.message, '电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」');
+  assert.equal(e.message, '「电脑操作」未开启，无法代为执行操作：请在「功能」页开启「电脑操作」');
   assert.equal(e.shown(), 'Computer Control is off, so nothing can be done for you. Turn on Computer Control in Features');
   await i18n.changeLanguage('ja');
   assert.equal(new ControlError('disabled', 'actOff').shown(), 'PC操作がオフのため代わりに操作できません。「機能」で「PC操作」をオンにしてください');

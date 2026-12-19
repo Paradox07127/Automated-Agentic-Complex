@@ -276,7 +276,7 @@ test('free roam flips stay_mode between stay and roam through the settings save 
   // A config.json that does not read is not written over, and the action fails with why.
   writeFileSync(h.configPath, '[1]');
   await assert.rejects(h.shell.actions.freeRoam(), (e) => e instanceof BridgeFailure && e.code === 'failed'
-    && e.detail === 'config.json 读不了，没有保存');
+    && e.detail === '无法读取配置文件 config.json，更改未保存');
   assert.equal(readFileSync(h.configPath, 'utf8'), '[1]');
   assert.match(h.lines.at(-1)!, /^free roam not saved: /);
   assert.equal(h.calls.filter((c) => c === 'pushState').length, 2);

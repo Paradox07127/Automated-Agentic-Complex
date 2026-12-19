@@ -1,61 +1,63 @@
 {
   "tours": {
     "home": {
-      "1": "Welcome back! Left keys open main pages. On desktop, hover the Operator to talk or type, right-click for the wheel.",
-      "2": "Right side holds quick tools and sections. Locked items aren’t on yet—click one to open it in Features.",
-      "3": "Top-right 「?」 opens Help and the manual. The desktop status strip tracks pending cards and Do Not Disturb."
+      "1": "Welcome back! Use the left keys for main pages. On desktop, hover the Operator to talk, type, or read screen, and right-click for the Quick Wheel.",
+      "2": "The right column holds quick tools and section shortcuts. Locked items are off—click one to enable it on the Features page.",
+      "3": "Click 「?」 at the top right for Help and the manual. The top desktop status strip tracks pending cards and Do Not Disturb."
     },
     "chat": {
-      "1": "Type here and press Return to send; hold {key:hk_ptt} to talk, or press {key:hk_quick} for Quick Input.",
-      "2": "Topics are on the left, kept per Operator. Drop files here or onto the desktop Operator to ask about them.",
-      "3": "No model is ready yet. Click 「Set Up」 to sign in or add a key under Settings › AI Engine."
+      "1": "Type here and press Return to send; hold {key:hk_ptt} for voice input, or press {key:hk_quick} on desktop for Quick Input.",
+      "2": "Topics on the left are saved per Operator. Drag files into the input box or onto the desktop Operator to ask about them directly.",
+      "3": "No model is configured yet: click 「Set Up」 to sign in or enter an API key under Settings › AI Engine."
     },
     "character": {
-      "1": "Appearance, motions, voice style, persona and Dance are all here—switch with the bar on the right.",
-      "2": "Click here to view and switch Operators; import, export and remove live under 「Manage」.",
-      "3": "Try poses or dances under 「Motions」 and 「Dance」, or pick them anytime from the right-click wheel."
+      "1": "Appearance, motions, voice style, persona, and Dance are all here—use the right vertical rail to switch sections.",
+      "2": "Click here to browse and switch Operators; open 「Manage」 in the dialog to import, export, or remove Operator Packs.",
+      "3": "Preview or arrange poses and dances under 「Motions」 and 「Dance」, or trigger them anytime from the desktop Quick Wheel."
     },
     "settings": {
-      "1": "Preferences, graphics, AI Engine and privacy are grouped here; toggle capabilities on the 「Features」 page.",
-      "2": "Not sure where something lives? Search keywords here to jump straight to any setting or feature."
+      "1": "General preferences, graphics, AI Engine, and privacy are grouped here; toggle capabilities on the 「Features」 page.",
+      "2": "Type keywords here to jump straight to any setting or feature without browsing each group."
     },
     "memory": {
-      "1": "These are the things I remember about you. If one is wrong, open it to edit it, or delete it.",
-      "2": "「Recap」 sorts what you did on your computer by time. It records only while Screen Awareness is on."
+      "1": "Here is the profile and memories I keep about you. Click any item to edit or delete it if something looks off.",
+      "2": "「Recap」 organizes your desktop activity into a timeline and records only while Screen Awareness is enabled."
     },
     "features": {
-      "1": "Here is your feature map: pick any card to view or toggle it; yellow wires mean prerequisites are on.",
-      "2": "Tune settings on the right and see where each feature lives—right-click wheel, hover buttons, or shortcuts."
+      "1": "This is the feature map: click any card to view details or toggle it; yellow wires indicate prerequisites are ready.",
+      "2": "Use the right panel to tune options and see where each feature is triggered—Quick Wheel, hover actions, or shortcuts."
     },
     "teach-voice": {
       "title": "Voice",
-      "1": "This is the Voice switch. While it is on, I read my answers aloud and can hear you.",
-      "2": "Pick the voice service here. It decides what voice I speak in.",
-      "3": "All set. Hold {key:hk_ptt} and talk to me; let go and I'll have heard you."
+      "1": "This is the 「Voice」 toggle. Turning it on lets the Operator speak replies aloud and enables Hold to Talk.",
+      "2": "Choose the voice synthesis service here to control the Operator’s speech engine and voice output.",
+      "3": "All set. Hold {key:hk_ptt} to speak to me, and release to transcribe and send."
     },
     "teach-reading": {
       "title": "Read My Screen",
-      "1": "This is the Read My Screen switch. With it on I can look at your screen; the first time, your system may ask you to allow it.",
-      "2": "From now on, press {key:hk_look} or click 「Read My Screen」 on hover, and I'll look before answering."
+      "1": "This is the 「Read My Screen」 toggle. Turning it on lets the Operator view your screen; first use requires Screen Recording permission.",
+      "2": "From now on, press {key:hk_look} or click 「Read My Screen」 on hover, and I’ll inspect the screen before replying."
     },
     "teach-import": {
       "title": "Import Operator Pack",
-      "1": "Click here to open 「All Operators」.",
-      "2": "Click 「Manage」 to open 「Manage Operators」.",
-      "3": "Click 「Import Operator Pack…」 and choose the pack file you got. You can pick several at once.",
-      "4": "Installed Operators are listed here. To change who keeps you company, just click one."
+      "1": "Click here to open the 「All Operators」 panel.",
+      "2": "Click 「Manage」 to enter 「Manage Operators」.",
+      "3": "Click 「Import Operator Pack…」 and select one or more .acchar pack files.",
+      "4": "Imported Operators appear here—click any Operator to bring them onto your desktop."
     },
     "teach-model": {
       "title": "Connect a Model",
-      "1": "This is the AI Chat switch. Only while it is on can I chat with you and remember what you said. If it is off, turn it on first.",
-      "2": "This is the AI Engine I use now. If it is not ready, this says what is missing; follow the link beside it to sign in or pick an account.",
-      "3": "Once a model is connected, head to 「Chat」 or press {key:hk_quick} and say hi."
+      "1": "This is the 「AI Chat」 toggle. Enable it to chat and save memories; if it is off, turn it on first.",
+      "2": "Shows the active AI Engine and readiness. If not ready, follow the link beside it to sign in or configure an account.",
+      "3": "Once connected, open the 「Chat」 page or press {key:hk_quick} to start talking with me."
     }
   },
   "run": {
     "label": "Tour",
-    "aimed": "Click the lit spot to go on",
-    "armed": "Click anywhere to go on"
+    "aimed": "Click the highlighted area to continue",
+    "armed": "Click anywhere to continue",
+    "targetMissing": "The highlighted item is no longer visible, so the tour ended",
+    "unavailable": "No guided tour items are currently available on this page"
   },
   "key": "Shortcut"
 }

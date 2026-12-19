@@ -153,7 +153,7 @@ test('on Windows, without an .app bundle, avatar_executable is required', async 
     const r = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null,
       captureDir: s.dir, platform: 'windows' });
     r.start();
-    assert.deepEqual(r.state, { kind: 'failed', reason: 'config.json 没有 avatar_executable（Windows 上是 efw.exe 的路径）' });
+    assert.deepEqual(r.state, { kind: 'failed', reason: '配置文件缺少 avatar_executable（Windows 需指定 efw.exe 路径）' });
     const mac = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null, captureDir: s.dir });
     mac.start();
     assert.deepEqual(mac.state, { kind: 'failed', reason: 'Info.plist 缺少 CFBundleExecutable' });
@@ -167,12 +167,12 @@ test('without the renderer component it fails at once and never launches', async
   const s = setup('process.exit(0);', { missing_components: { renderer: 'componentMissing' } });
   try {
     const r = s.supervisor();
-    assert.equal(stateText(r.state), 'failed(缺 renderer 组件)');
+    assert.equal(stateText(r.state), 'failed(缺少 renderer 组件)');
     r.start();
     r.startIfStopped();
     await sleep(300);
     assert.equal(s.count(), 0);
-    assert.equal(stateText(r.state), 'failed(缺 renderer 组件)');
+    assert.equal(stateText(r.state), 'failed(缺少 renderer 组件)');
   } finally {
     s.done();
   }

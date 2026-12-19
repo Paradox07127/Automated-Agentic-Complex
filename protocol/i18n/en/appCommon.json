@@ -36,10 +36,10 @@
     "messages": {
       "stopped": "Stopped",
       "closed": "Computer Control is off",
-      "intervened": "You used the keyboard or mouse, so the current action stopped",
-      "disabled": "Turn on Read My Screen or Computer Control in Features to let the character view or operate windows."
+      "intervened": "Keyboard or mouse input detected; the current action has stopped",
+      "disabled": "Turn on Read My Screen or Computer Control in Features to let the Operator view or operate windows."
     },
-    "defaultAction": "With Read My Screen or Computer Control on, the character views or operates the window you name."
+    "defaultAction": "With Read My Screen or Computer Control on, the Operator views or operates the window you name."
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
@@ -102,7 +102,7 @@
       "voice": "Voice",
       "finish": "Finish"
     },
-    "notSaved": "Couldn’t save the settings. Check that the config file can be written, then click “Finish” again."
+    "notSaved": "Could not save settings. Check write permissions for the config file and try again."
   },
   "pushToTalk": {
     "hint": {
@@ -120,14 +120,14 @@
       "asr_unavailable": "Speech recognition is unavailable"
     },
     "fetchFailed": {
-      "download_failed": "The download didn’t finish",
+      "download_failed": "Download did not complete; check your network and try again",
       "locale_unsupported": "Speech recognition doesn’t support this language"
     },
     "recovery": {
-      "codexLogin": "AI Engine not signed in: run codex login in a terminal",
-      "claudeLogin": "AI Engine not signed in: run claude auth login in a terminal",
+      "codexLogin": "AI Engine not signed in: run codex login in a terminal and try again",
+      "claudeLogin": "AI Engine not signed in: run claude auth login in a terminal and try again",
       "runtimeMissing": "No Codex CLI or ACP agent found",
-      "protocolUnavailable": "The AI Engine’s protocol is unavailable; update the CLI and check again"
+      "protocolUnavailable": "The AI Engine protocol is unavailable; update the CLI and check again"
     },
     "rejected": {
       "no_reminder_time": "Couldn’t find a reminder time; please say it again",
@@ -172,10 +172,10 @@
       "sizeSource": "About {{size}}, from {{source}}. Hold to Talk works after the download.",
       "downloading": "Downloading Speech Recognition Model",
       "downloaded": "Downloaded",
-      "downloadedText": "Recognition model downloaded; hold to talk",
+      "downloadedText": "Speech recognition model ready; hold the shortcut to talk",
       "downloadFailed": "Speech Recognition Model Download Failed",
       "micDenied": "No Microphone Access",
-      "micDeniedText": "Agentic Complex doesn’t have microphone access, so Hold to Talk can’t be used"
+      "micDeniedText": "Agentic Complex does not have microphone access. Allow it in System Settings to use Hold to Talk."
     },
     "breeze": {
       "ask": "Download a Breeze Voice Model",
@@ -218,9 +218,9 @@
       "http_503": "Voice service unavailable for now",
       "unreachable": "Couldn’t connect to the voice service"
     },
-    "speechFailed": "Couldn’t voice this line: {{why}}",
-    "approveDangerous": "Approve this risky action?\n\n{{summary}}",
-    "allowWorkspaceWrite": "Let this task change files in the workspace?\n\n{{prompt}}",
+    "speechFailed": "Could not speak this reply: {{why}}",
+    "approveDangerous": "Approve this high-risk action?\n\n{{summary}}",
+    "allowWorkspaceWrite": "Allow this task to modify files in the workspace?\n\n{{prompt}}",
     "reminder": "Reminder",
     "recovering": "Operator Recovering",
     "lookReceipt": "Read: {{title}}",

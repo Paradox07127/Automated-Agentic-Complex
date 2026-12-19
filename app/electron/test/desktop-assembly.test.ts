@@ -209,7 +209,7 @@ test('pushState sends desktop.onState now; notice and openStack reach desktop.on
   h.desktop.agentd(true);
   await h.desktop.source.refresh();
   assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
-  assert.deepEqual(commands, [{ kind: 'notice', text: '角色在忙，等这一轮做完' }, { kind: 'notice', text: '现在没有要处理的' },
+  assert.deepEqual(commands, [{ kind: 'notice', text: '角色在忙，等这一轮做完' }, { kind: 'notice', text: '当前没有待处理事项' },
     { kind: 'expandStack' }]);
   h.done();
 });

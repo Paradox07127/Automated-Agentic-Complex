@@ -455,7 +455,7 @@ test('完成 that cannot write config.json keeps the guide open with the error',
     const reply = await g.complete();
     chmodSync(dir, 0o700);
     assert.ok(reply.ok);
-    assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后点击“完成”重试');
+    assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后重试');
     assert.deepEqual([g.ends, g.restarts(), g.greets()], [[], 0, []]);
   } finally {
     chmodSync(dir, 0o700);

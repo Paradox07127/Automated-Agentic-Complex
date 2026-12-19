@@ -85,8 +85,8 @@ test('the health watch: ready ends it, a new stage is reported once, 15 s silent
 
 test('desktop.onState\'s agentd pip carries each state and the backoff seconds', () => {
   const pips = ([{ kind: 'stopped' }, { kind: 'starting' }, { kind: 'running' }, { kind: 'backoff', seconds: 4 }, { kind: 'portInUse' },
-    { kind: 'failed', reason: '缺 agentd 组件' }] as ChildState[]).map((s) => processState(s, undefined));
-  assert.deepEqual(pips.map((p) => p.state), ['stopped', 'starting', 'running', 'backoff(4)', 'portInUse', 'failed(缺 agentd 组件)']);
+    { kind: 'failed', reason: '缺少 agentd 组件' }] as ChildState[]).map((s) => processState(s, undefined));
+  assert.deepEqual(pips.map((p) => p.state), ['stopped', 'starting', 'running', 'backoff(4)', 'portInUse', 'failed(缺少 agentd 组件)']);
   assert.deepEqual(pips.map((p) => p.backoff), [null, null, null, 4, null, null]);
 });
 
@@ -98,7 +98,7 @@ test('every state slotText writes is one web/src/bridge/protocol.ts ProcessState
     .replace(/[()]/g, '\\$&').replace('${number}', '\\d+(?:\\.\\d+)?').replace('${string}', '.*')).join('|')})$`, 's');
   const states: Record<SlotState['kind'], SlotState> = {
     stopped: { kind: 'stopped' }, starting: { kind: 'starting' }, running: { kind: 'running' }, portInUse: { kind: 'portInUse' },
-    backoff: { kind: 'backoff', seconds: 4 }, failed: { kind: 'failed', reason: '缺 agentd 组件' }, external: { kind: 'external' },
+    backoff: { kind: 'backoff', seconds: 4 }, failed: { kind: 'failed', reason: '缺少 agentd 组件' }, external: { kind: 'external' },
   };
   for (const state of Object.values(states)) assert.match(slotText(state), pattern);
   assert.doesNotMatch('port_in_use', pattern);
@@ -117,14 +117,14 @@ test('supervisor.state and app.runtime carry a backoff or failure\'s code and de
 test('missing components and a missing library fail before launch', () => {
   assert.equal(preflightFailure(config()), null);
   assert.deepEqual(preflightFailure(config({ missing_components: { 'runtime.python': 'componentMissing' } })),
-    { kind: 'failed', reason: '缺 runtime.python 组件' });
+    { kind: 'failed', reason: '缺少 runtime.python 组件' });
   assert.deepEqual(preflightFailure(config({ missing_components: { 'runtime.python': 'x', agentd: 'requirementUnmet' } })),
-    { kind: 'failed', reason: '缺 agentd 组件' });
+    { kind: 'failed', reason: '缺少 agentd 组件' });
   assert.deepEqual(preflightFailure(config({ character_library_missing: ['agentd', 'characters.aster'] })),
-    { kind: 'failed', reason: '没有角色库：缺 agentd characters.aster 组件' });
-  assert.equal(launchFailure('ENOENT', '/p'), '找不到程序 /p');
-  assert.equal(launchFailure('EACCES', '/p'), '没有权限运行 /p');
-  assert.equal(launchFailure('EIO', '/p'), '无法运行 /p');
+    { kind: 'failed', reason: '未找到角色库：缺少 agentd characters.aster 组件' });
+  assert.equal(launchFailure('ENOENT', '/p'), '未找到可执行程序：/p');
+  assert.equal(launchFailure('EACCES', '/p'), '缺少运行权限：/p');
+  assert.equal(launchFailure('EIO', '/p'), '无法启动程序：/p');
 });
 
 test('the agentd command line: the launcher\'s flags, then config.json\'s settings as C9 flags', () => {

@@ -111,6 +111,21 @@ export function HomePage() {
   const toast = useToast();
   const act = useOverviewActions(snap, now, toast, () => void q.refetch());
   const [quitting, setQuitting] = useState(false);
+  const [quitBusy, setQuitBusy] = useState(false);
+  const closeQuit = () => {
+    setQuitting(false);
+    setQuitBusy(false);
+  };
+  const confirmQuit = () => {
+    if (quitBusy) return;
+    setQuitBusy(true);
+    void getBridge()
+      .app.action('quit')
+      .catch(() => {
+        setQuitBusy(false);
+        toast(t('page.quit.failed'), { severity: 'danger' });
+      });
+  };
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
   const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading' });
   const pending = useMemo(
@@ -228,6 +243,7 @@ export function HomePage() {
               urgent={!pendingOn ? [] : q.data ? pending : q.isError ? null : []}
               act={act}
               go={go}
+              onRetry={() => void q.refetch()}
             />
             </div>
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
@@ -274,13 +290,13 @@ export function HomePage() {
         open={quitting}
         danger
         title={t('common:actions.quitAgenticComplex')}
-        onClose={() => setQuitting(false)}
+        onClose={closeQuit}
         footer={
           <>
-            <Btn variant="secondary" onClick={() => setQuitting(false)}>
+            <Btn variant="secondary" disabled={quitBusy} onClick={closeQuit}>
               {t('common:actions.cancel')}
             </Btn>
-            <Btn variant="danger" onClick={() => void getBridge().app.action('quit')}>
+            <Btn variant="danger" loading={quitBusy} onClick={confirmQuit}>
               {t('page.quit.confirm')}
             </Btn>
           </>

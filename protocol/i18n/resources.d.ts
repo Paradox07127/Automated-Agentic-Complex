@@ -9,24 +9,24 @@ export interface Resources {
       "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
       "contractMismatch": "agentd 契约版本不符：{{got}} ≠ {{want}}",
       "none": "无",
-      "missingComponent": "缺 {{id}} 组件",
-      "noLibrary": "没有角色库：缺 {{ids}} 组件",
-      "notFound": "找不到程序 {{path}}",
-      "noPermission": "没有权限运行 {{path}}",
-      "cannotRun": "无法运行 {{path}}"
+      "missingComponent": "缺少 {{id}} 组件",
+      "noLibrary": "未找到角色库：缺少 {{ids}} 组件",
+      "notFound": "未找到可执行程序：{{path}}",
+      "noPermission": "缺少运行权限：{{path}}",
+      "cannotRun": "无法启动程序：{{path}}"
     },
     "config": {
       "service": {
         "notObject": "服务 {{id}} 不是对象",
         "badUrl": "服务 {{id}} 的地址无效",
-        "needsHttps": "服务 {{id}} 的地址要用 https://（本机或局域网可用 http）",
-        "needsLocal": "服务 {{id}} 的地址要是本机地址并写端口",
-        "badSsh": "服务 {{id}} 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符",
-        "noCommand": "服务 {{id}} 没有命令"
+        "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
+        "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
+        "badSsh": "服务 {{id}} 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符",
+        "noCommand": "服务 {{id}} 缺少启动命令"
       },
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
-      "notHttps": "字段 {{path}} 不是 https 地址，或本机的 http 地址",
+      "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
       "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote",
       "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
@@ -37,7 +37,7 @@ export interface Resources {
       "messages": {
         "stopped": "已停止",
         "closed": "电脑操作已关闭",
-        "intervened": "你动了键盘或鼠标，当前操作已停下",
+        "intervened": "检测到键盘或鼠标输入，当前操作已停止",
         "disabled": "在「功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
       },
       "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
@@ -103,7 +103,7 @@ export interface Resources {
         "voice": "声音",
         "finish": "完成"
       },
-      "notSaved": "配置未能保存，请检查配置文件写入权限后点击“完成”重试"
+      "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
     },
     "pushToTalk": {
       "hint": {
@@ -116,19 +116,19 @@ export interface Resources {
       },
       "startFailed": {
         "mic_busy": "麦克风被其他应用占用",
-        "no_audio_device": "没有可用的麦克风",
+        "no_audio_device": "未检测到可用的麦克风设备",
         "locale_unsupported": "当前语言不支持语音识别",
         "asr_unavailable": "语音识别不可用"
       },
       "fetchFailed": {
-        "download_failed": "下载没有完成",
+        "download_failed": "语音识别模型下载未完成，请检查网络后重试",
         "locale_unsupported": "当前语言不支持语音识别"
       },
       "recovery": {
-        "codexLogin": "内核未登录：请在终端运行 codex login",
-        "claudeLogin": "内核未登录：请在终端运行 claude auth login",
+        "codexLogin": "AI 引擎未登录：请在终端运行 codex login 后重试",
+        "claudeLogin": "AI 引擎未登录：请在终端运行 claude auth login 后重试",
         "runtimeMissing": "未检测到 Codex CLI 或 ACP 智能体",
-        "protocolUnavailable": "内核协议不可用，请更新 CLI 后重新检测"
+        "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
       },
       "rejected": {
         "no_reminder_time": "未识别到提醒时间，请重新说明",
@@ -168,27 +168,27 @@ export interface Resources {
         "listening": "正在录音",
         "sent": "已发送",
         "discarded": "未发送",
-        "downloadAsk": "要下载语音识别模型",
-        "appleSource": "由 Apple 提供，大小由系统决定。下载后才能按住说话。",
-        "sizeSource": "约 {{size}}，来自 {{source}}。下载后才能按住说话。",
+        "downloadAsk": "需要下载语音识别模型",
+        "appleSource": "由 Apple 提供（大小由系统决定），下载完成后即可使用按住语音输入。",
+        "sizeSource": "约 {{size}}（来源：{{source}}），下载完成后即可使用按住语音输入。",
         "downloading": "首次使用需下载语音识别模型",
         "downloaded": "已下载",
-        "downloadedText": "识别模型已下载，按住说话即可",
+        "downloadedText": "语音识别模型已就绪，按住快捷键即可语音输入",
         "downloadFailed": "语音识别模型下载失败",
         "micDenied": "未授予麦克风权限",
-        "micDeniedText": "Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入"
+        "micDeniedText": "Agentic Complex 尚未获得麦克风权限，请在系统设置中授权后再使用按住语音输入"
       },
       "breeze": {
-        "ask": "要下载 Breeze 语音模型",
-        "askText": "在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。"
+        "ask": "需要下载 Breeze 语音模型",
+        "askText": "请前往「功能 › 语音」下载或导入模型；完成前角色将仅以文字回复。"
       },
       "base": {
-        "ask": "要下载语音合成模型",
-        "askText": "约 {{size}}，来自 {{sources}}。下载前角色只用文字回复。",
+        "ask": "需要下载语音合成模型",
+        "askText": "约 {{size}}（来源：{{sources}}），下载完成前角色将仅以文字回复。",
         "downloading": "首次使用需下载语音合成模型",
         "downloadingText": "下载完成前以文字回复",
         "failed": "语音合成模型下载失败",
-        "importMissing_other": "文件夹里缺 {{count}} 个底模文件",
+        "importMissing_other": "所选文件夹缺少 {{count}} 个语音底模文件",
         "failures": {
           "disk_space": "磁盘空间不足",
           "download": "网络下载失败",
@@ -204,7 +204,7 @@ export interface Resources {
         "loading_animations": "正在加载动作",
         "preparing_graphics": "正在准备画面",
         "connecting": "正在连接角色",
-        "ready": "角色已准备好",
+        "ready": "角色已就绪",
         "failed": "角色加载失败"
       },
       "computerUse": {
@@ -218,9 +218,9 @@ export interface Resources {
         "http_503": "语音服务暂不可用",
         "unreachable": "语音服务连接失败"
       },
-      "speechFailed": "这句没能读出来：{{why}}",
-      "approveDangerous": "批准这条危险操作？\n\n{{summary}}",
-      "allowWorkspaceWrite": "允许这个任务改写工作区里的文件？\n\n{{prompt}}",
+      "speechFailed": "语音播报失败：{{why}}",
+      "approveDangerous": "确认批准此高风险操作？\n\n{{summary}}",
+      "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
       "reminder": "提醒",
       "recovering": "角色恢复中",
       "lookReceipt": "已识读：{{title}}",
@@ -259,42 +259,42 @@ export interface Resources {
       "practice": "轮到你，我来核对",
       "computer_use_off": "请在设置开启电脑操作",
       "frame_timeout": "画面超时，请重新显示",
-      "audio_timeout": "识别超时，请再说一遍",
+      "audio_timeout": "识别超时，请重新说明",
       "audio_pending": "上段录音确认中",
       "audio_reconnect": "语音未确认，请打字",
-      "transcription_failed": "没听清，请再说一遍",
+      "transcription_failed": "未能识别，请重新说明",
       "response_timeout": "回复超时，请再问",
-      "short_audio": "录音太短，请再说",
-      "audio_backlog": "网络慢，录音已停",
+      "short_audio": "录音过短，请重试",
+      "audio_backlog": "网络较慢，录音已停止",
       "stale_review": "确认已失效",
       "review": "核对操作和目标",
       "confirm": "执行",
       "decline": "取消",
-      "interrupt": "停下",
-      "escapeTwice": "在任意应用中连按两次 Esc 即可停下",
-      "interrupted": "已停下",
-      "yielding": "你操作完我再继续",
-      "micHint": "按住说话，或点一下开始",
+      "interrupt": "停止",
+      "escapeTwice": "在任意应用中连按两次 Esc 即可停止",
+      "interrupted": "已停止",
+      "yielding": "等待您操作完成后继续",
+      "micHint": "按住说话，或点击开始",
       "onWindow": "协作中·当前窗口",
-      "onDisplay": "协作中·这块屏幕",
+      "onDisplay": "协作中·当前屏幕",
       "onDesktop": "协作中·所有屏幕",
-      "prompt": "想让我做什么？",
+      "prompt": "请说明需要协助的内容",
       "send": "发送",
       "mic": "按住说话",
-      "finish": "说完了",
+      "finish": "完成说话",
       "stop": "结束协作",
-      "listening": "正在听",
+      "listening": "正在聆听",
       "micError": "请检查麦克风权限",
       "sent": "已收到",
-      "no_live_window": "请切到目标窗口",
+      "no_live_window": "请切换至目标窗口",
       "capture_failed": "请检查录屏权限",
       "failed": "未能提交，请重试",
       "acting": "处理中",
       "website": "已交给浏览器",
       "search": "已搜索，请核对结果",
       "app": "已请求打开应用",
-      "app_missing": "找不到，请用应用全名",
-      "ambiguous": "匹配多项，请说具体些",
+      "app_missing": "未找到应用，请提供完整名称",
+      "ambiguous": "匹配到多个目标，请描述更具体",
       "blocked": "隐私设置禁止此目标",
       "launch_failed": "未能打开",
       "browser": "浏览器已接收",
@@ -304,18 +304,18 @@ export interface Resources {
       "unconfirmed": "已发送，结果未确认",
       "browser_verified": "已核对网页变化",
       "page_loaded": "首页已打开",
-      "search_disabled": "搜索已关，请给网址",
-      "search_unavailable": "查不到可靠地址",
-      "invalid": "无法解析，已停下",
+      "search_disabled": "搜索已关闭，请直接提供网址",
+      "search_unavailable": "未查找到可靠地址",
+      "invalid": "无法解析指令，已停止",
       "shortcutLive": "快捷键 → 协作",
       "shortcutChat": "快捷键 → 聊天",
-      "routeChat": "让快捷键回到聊天",
-      "routeLive": "让快捷键说给协作",
-      "retryMic": "已授权，请再点一次",
+      "routeChat": "将语音快捷键切回对话",
+      "routeLive": "将语音快捷键用于协作",
+      "retryMic": "已授权，请重新点击",
       "asrError": "识别不可用，请打字",
       "modelMissing": "请下载语音模型",
       "micBusy": "麦克风被占用",
-      "longDraft": "太长了，请分段说",
+      "longDraft": "内容过长，请分段说明",
       "preparing": "麦克风准备中…",
       "partial": "转写中",
       "processing": "整理中…",
@@ -332,14 +332,14 @@ export interface Resources {
       "connecting": "连接中",
       "opening": "准备中",
       "voiceCancelled": "已取消听写",
-      "readingView": "正在看画面…",
+      "readingView": "正在查看画面…",
       "noDevice": "请连接麦克风",
-      "connectionError": "连接断了，可能未收到",
+      "connectionError": "连接已断开，内容可能未送达",
       "responding": "正在回答…",
-      "choosing": "正在选查询方式…",
+      "choosing": "正在选择查询方式…",
       "lookingUp": "正在搜索…",
       "readingResult": "核对结果中…",
-      "retryTool": "换个方式再查…"
+      "retryTool": "正在更换方式查询…"
     },
     "shared": {
       "noLink": "角色渲染进程未连接（配置异常）",
@@ -350,13 +350,13 @@ export interface Resources {
       "changed": "当前角色已切换，本次修改未生效",
       "busy": "角色正在执行其他动作",
       "notPlayable": "该动作不支持单独播放",
-      "notConnected": "角色还没连上",
-      "notConnectedConfig": "角色还没连上（配置出错）",
-      "switchingOrImporting": "角色正在切换，或另一个导入还没完成",
-      "noSupportDir": "没有数据目录（配置出错）",
+      "notConnected": "角色尚未连接",
+      "notConnectedConfig": "角色尚未连接（配置异常）",
+      "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
+      "noSupportDir": "缺少数据目录（配置异常）",
       "noSupportDirConfig": "未配置数据目录（配置异常）",
-      "missingComponent": "缺 {{id}} 组件",
-      "noLibraryDir": "没有配置角色目录",
+      "missingComponent": "缺少 {{id}} 组件",
+      "noLibraryDir": "未配置角色库目录",
       "staleScan": "识别结果已失效，请重新导入",
       "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
     },
@@ -365,7 +365,7 @@ export interface Resources {
     },
     "photo": {
       "ended": "拍照已结束",
-      "noShot": "还没有拍照",
+      "noShot": "尚未拍摄照片",
       "readFailed": "照片读取失败"
     },
     "resize": {
@@ -400,7 +400,7 @@ export interface Resources {
       "frontWindow": "前台窗口"
     },
     "desktop": {
-      "nothingPending": "现在没有要处理的",
+      "nothingPending": "当前没有待处理事项",
       "notReady": "桌面悬浮层尚未就绪"
     },
     "drop": {
@@ -414,7 +414,7 @@ export interface Resources {
       "stillRunning": "托盘菜单与后台服务仍在运行。",
       "bootstrapFailed": "启动准备失败",
       "webUi": "界面组件缺失",
-      "webUiText": "这个应用缺少界面文件。请重新下载完整的安装包；便携版请完整解压后再打开。",
+      "webUiText": "应用缺少界面资源文件。请重新下载完整安装包；若使用便携版，请将压缩包完整解压后再启动。",
       "webDist": "界面资源缺失",
       "webDistText": "未找到 {{path}}。请先运行 npm --prefix web run build，再重新打开主窗口。"
     },
@@ -425,7 +425,7 @@ export interface Resources {
     },
     "configReset": {
       "title": "设置文件损坏，已恢复默认设置",
-      "detail": "快捷键、开关等设置回到了初始状态，角色和聊天记录不受影响。原来的文件另存了一份，「打开所在文件夹」会选中它。",
+      "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。",
       "show": "打开所在文件夹"
     },
     "picker": {
@@ -434,7 +434,7 @@ export interface Resources {
         "scope_root": "选择角色可以读取的文件夹",
         "scope_output": "选择角色写入产物的文件夹",
         "session_cwd": "选择会话的工作目录",
-        "voice_base": "选择放着底模文件的文件夹"
+        "voice_base": "选择存放语音底模文件的文件夹"
       },
       "folder": "选择文件夹",
       "scopeFile": "选择角色可以读取的文件（文本、Office 文档、图片）",
@@ -465,23 +465,23 @@ export interface Resources {
       "quickInputUnavailable": "快速输入不可用（配置异常）"
     },
     "avatar": {
-      "linkLost": "和角色的连接断了",
-      "notConnectedNow": "角色没有连上",
+      "linkLost": "与角色的连接已断开",
+      "notConnectedNow": "角色尚未连接",
       "overridesNotStored": "动作设置保存失败：{{error}}"
     },
     "character": {
       "noLibrary": "未配置角色库目录",
       "importMotion": "导入动作",
       "chooseBgm": "选择背景音乐",
-      "chooseBgmMessage": "可选：和动作一起播放的音频；取消则不带背景音乐导入",
+      "chooseBgmMessage": "可选：与动作同步播放的背景音乐；若取消则仅导入动作",
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "importPacks": "导入角色",
       "importPacksMessage": "选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选",
-      "noPacks": "所选位置没有角色包",
+      "noPacks": "所选位置未找到有效的角色包",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "importFailed": "角色包导入失败：{{error}}",
       "noStateDir": "后台数据目录未配置",
-      "confirmRemoveDamaged": "移除损坏的角色包 {{id}}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。",
+      "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
       "noRoster": "角色工具未返回有效的卸载名册",
       "exportFailed": "角色包导出失败：{{error}}",
       "exportPack": "导出角色包",
@@ -497,14 +497,14 @@ export interface Resources {
       "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件"
     },
     "files": {
-      "exportWithText": "带内容导出这一轮？导出的文件里有原话和台词全文，只存在你选的位置"
+      "exportWithText": "确认含正文导出本轮记录？导出文件将包含完整发言与台词原文，仅保存至您指定的位置。"
     },
     "jump": {
       "cantStart": "无法启动 {{file}}",
       "timedOut": "超时",
       "exitCode": "退出码 {{code}}",
-      "helperFailed": "系统助手没能完成 {{op}}（{{code}}）",
-      "noTmux": "没找到 tmux",
+      "helperFailed": "系统助手未能完成 {{op}}（错误码 {{code}}）",
+      "noTmux": "未找到 tmux",
       "tmuxError": "tmux 出错：{{error}}",
       "tmuxNoClient": "tmux 会话未关联终端",
       "tmuxSwitchFailed": "tmux 切换失败：{{error}}",
@@ -519,16 +519,16 @@ export interface Resources {
       "tmuxNoTerminal": "已切换 tmux 窗格，但未找到外层终端",
       "noApp": "未找到进程 {{pid}} 所属应用",
       "processGone": "会话的进程已退出，它所在的终端可能已关闭",
-      "foregroundRefused": "Windows 没让会话的窗口切到前台，请在任务栏点它",
-      "tabNotSelected": "已切到终端窗口，但没能选中会话所在的标签页"
+      "foregroundRefused": "Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口",
+      "tabNotSelected": "已切换至终端窗口，但未能定位到会话所在的标签页"
     },
     "observation": {
-      "notObject": "后台的回包不是对象"
+      "notObject": "后台服务返回的数据格式异常"
     },
     "open": {
       "artifactGone": "文件可能已被移动、删除或替换，请让角色重新检查结果。",
-      "notFound": "找不到该文件或文件夹",
-      "backendDown": "后台服务没有响应，暂时无法跳转",
+      "notFound": "未找到指定的文件或文件夹",
+      "backendDown": "后台服务未响应，暂时无法跳转，请检查后台状态后重试",
       "noSession": "未找到该会话",
       "noJump": "当前会话无可用跳转方式",
       "confirmRun": "确认在终端运行以下命令？\n\n{{command}}",
@@ -537,35 +537,35 @@ export interface Resources {
       "macTerminalError": "Terminal 出错：{{error}}"
     },
     "permissions": {
-      "openFailed": "无法打开系统设置",
+      "openFailed": "无法自动打开系统设置，请手动前往系统隐私设置进行授权",
       "usage": {
         "NSAppleEventsUsageDescription": "按设置读取前台浏览器域名或跳转会话。",
-        "NSMicrophoneUsageDescription": "按住说话时将语音转为文字。",
-        "NSSpeechRecognitionUsageDescription": "按住说话时在本机把语音转成文字。"
+        "NSMicrophoneUsageDescription": "按住语音输入时采集语音并转换为文字。",
+        "NSSpeechRecognitionUsageDescription": "按住语音输入时在本机将语音转换为文字。"
       }
     },
     "preview": {
-      "generatedGone": "生成的动作读不到了（HTTP {{status}}）",
-      "notPreviewable": "这个动作不能单独预览"
+      "generatedGone": "无法读取生成的动作（HTTP {{status}}）",
+      "notPreviewable": "该动作不支持单独预览"
     },
     "services": {
-      "confirmSsh": "保存后，按需启动脚本 {{script}} 会经 SSH 在 {{host}} 上执行。确定保存？",
-      "confirmLocal": "保存后，命令 {{command}} 会在这台电脑上执行。确定保存？",
-      "confirmLocalIn": "保存后，命令 {{command}} 会在这台电脑上的 {{cwd}} 里执行。确定保存？",
+      "confirmSsh": "保存后，按需启动脚本 {{script}} 将通过 SSH 在 {{host}} 上执行。确认保存？",
+      "confirmLocal": "保存后，命令 {{command}} 将在本机执行。确认保存？",
+      "confirmLocalIn": "保存后，命令 {{command}} 将在本机目录 {{cwd}} 中执行。确认保存？",
       "portInUse": "端口 {{port}} 被占用",
       "cwdMissing": "工作目录不存在 {{cwd}}",
-      "notListening": "{{seconds}} 秒内端口 {{port}} 没有开始监听"
+      "notListening": "在 {{seconds}} 秒内端口 {{port}} 未进入监听状态"
     },
     "settings": {
-      "configUnreadable": "config.json 读不了，没有保存",
-      "writeFailed": "没能写入 config.json：{{error}}",
-      "shortcutFailed": "无法更改桌面快捷方式"
+      "configUnreadable": "无法读取配置文件 config.json，更改未保存",
+      "writeFailed": "未能写入配置文件 config.json：{{error}}",
+      "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
     },
     "packaged": {
       "invalidDistribution": "无效的发行配置",
-      "configNotJson": "配置文件不是有效的 JSON，未改动：{{path}}",
-      "webUiUnusable": "界面组件无法使用：web-ui {{reason}}。请重新下载完整的安装包；便携版请完整解压后再打开。",
-      "seedMissing": "发行角色库缺组件：{{ids}}",
+      "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
+      "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。",
+      "seedMissing": "内置角色库缺少必要组件：{{ids}}",
       "catalogMissing": "角色目录不存在：{{path}}",
       "catalogInvalid": "角色目录无效：{{error}}",
       "composeFailed": "发行角色库合成失败：{{error}}"
@@ -590,7 +590,7 @@ export interface Resources {
       "loading": "角色动作仍在加载，请稍后再试"
     },
     "looks": {
-      "agentdUnset": "agentd 没有配置",
+      "agentdUnset": "后台服务尚未配置",
       "noAppearance": "角色不含该外观",
       "appearanceBusy": "角色未连接，或正在切换外观",
       "appearanceFailed": "外观切换失败：{{reason}}",
@@ -601,7 +601,7 @@ export interface Resources {
       "layersFailed": "服装分层切换失败：{{reason}}"
     },
     "renderer": {
-      "noExecutableWindows": "config.json 没有 avatar_executable（Windows 上是 efw.exe 的路径）",
+      "noExecutableWindows": "配置文件缺少 avatar_executable（Windows 需指定 efw.exe 路径）",
       "noBundleExecutable": "Info.plist 缺少 CFBundleExecutable",
       "runDirFailed": "无法创建角色启动目录"
     },
@@ -611,14 +611,18 @@ export interface Resources {
     },
     "updater": {
       "checkFailed": "检查更新失败",
-      "ok": "好",
+      "ok": "确定",
       "upToDate": "已是最新版本",
+      "upToDateDetail": "当前已是该更新渠道的最新版本。",
       "found": "发现新版本 {{version}}",
-      "older": "稳定版最新是 {{version}}，比当前版本旧",
+      "foundDetail": "点击「下载」将在后台获取更新包，完成后再询问是否重启安装。",
+      "older": "稳定版最新版本为 {{version}}（低于当前版本）",
+      "olderDetail": "当前运行的是开发版。点击「下载」将切换回稳定版并降级至 {{version}}。",
       "download": "下载",
-      "later": "以后再说",
+      "later": "稍后提醒",
       "downloadFailed": "下载更新失败",
-      "downloaded": "新版本 {{version}} 已下载",
+      "downloaded": "新版本 {{version}} 已下载完成",
+      "downloadedDetail": "选择「立即重启更新」将退出并安装；选择「下次打开时更新」将在下次启动应用时自动安装。",
       "restartNow": "立即重启更新",
       "nextLaunch": "下次打开时更新",
       "applyFailed": "更新失败"
@@ -638,8 +642,8 @@ export interface Resources {
       "chipSession": "会话 {{id}}"
     },
     "controlError": {
-      "compositionActive": "请先在输入法中选好文字，再继续操作",
-      "desktopBusy": "另一项任务正在操作电脑，请等它完成",
+      "compositionActive": "请先完成输入法选词后再继续操作",
+      "desktopBusy": "另一项任务正在操作电脑，请等待其完成后重试",
       "observationInvalid": "观察已失效，请重新观察",
       "observationStale": "观察已过期或窗口已移动",
       "positiveInteger": "{{key}}必须是有效正整数",
@@ -658,9 +662,9 @@ export interface Resources {
       "actionRefused": "控件未响应此操作，请重新观察结果后再决定下一步",
       "platformUnsupported": "当前平台不支持该操作类型",
       "scrollInvalid": "滚动偏移量须为有效整数",
-      "keyInvalid": "按键须是支持的键名；修饰键只能是 cmd、ctrl、alt、shift，各一次",
-      "keyRefused": "这个组合键会作用到目标窗口以外（如退出或切换应用、系统搜索），不发送",
-      "rangeInvalid": "选择范围要给一段文字，或起点和长度，且在该控件的文字之内",
+      "keyInvalid": "按键须为支持的键名；修饰键仅支持 cmd、ctrl、alt、shift（各限一次）",
+      "keyRefused": "该组合键会影响目标窗口之外（如退出或切换应用、系统搜索），已拦截",
+      "rangeInvalid": "请提供目标控件文本内的片段，或有效的起始位置与长度",
       "textInvalid": "需要 1 到 4096 字节的文本",
       "selectUnsupported": "该控件不支持选中文字；不要用拖动代替",
       "foregroundRequired": "坐标操作仅适用于位于前台的目标窗口，系统不会主动切换焦点",
@@ -670,7 +674,7 @@ export interface Resources {
       "targetRunningApp": "请指定一个正在运行的应用bundle_id或pid",
       "browserUnsupported": "桌面操作工具暂不支持直接控制浏览器，请改用浏览器页面工具",
       "appExcluded": "此应用已被排除",
-      "titleUnreadable": "读不到窗口标题，无法核对标题排除规则",
+      "titleUnreadable": "无法读取窗口标题，无法校验标题排除规则",
       "titleExcluded": "此窗口标题被排除",
       "screenLocked": "屏幕已锁定，暂不读取或操作窗口",
       "invalidRequest": "请求缺少会话或方法",
@@ -679,7 +683,7 @@ export interface Resources {
       "targetAmbiguous": "应用不唯一或尚未运行",
       "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
       "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
-      "userTookInput": "用户动了键盘或鼠标，这次操作已停下；先重新观察，确认用户停手后再继续",
+      "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",
       "userStopped": "用户已停止这次电脑操作；用户再次要求前不要继续",
       "inputMonitor": "输入监听尚未就绪，暂不执行操作，请检查辅助功能或输入监控权限后重试",
       "toolFailed": "桌面工具未能完成",
@@ -687,17 +691,17 @@ export interface Resources {
       "onlySupports": "仅支持 {{actions}}",
       "actionStopped": "操作已停止",
       "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
-      "readOff": "屏幕识读和电脑操作都没有打开：请在「功能」中打开其中一项",
-      "actOff": "电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」"
+      "readOff": "「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项",
+      "actOff": "「电脑操作」未开启，无法代为执行操作：请在「功能」页开启「电脑操作」"
     },
     "liveEntry": {
-      "window": "协作时，角色只看得到并操作当前窗口。",
-      "desktop": "协作时，角色看得到所有屏幕。",
-      "display": "协作时，角色只看得到并操作鼠标所在的屏幕。",
-      "cost": "需要查看时，才把这个范围内的画面发给所选实时模型。画面和请求按 API 用量单独计费。可在设置的「实时桌面协作」里更改协作范围，随时可在角色轮盘或协作栏结束。",
+      "window": "协作期间，角色仅查看并操作当前活动窗口。",
+      "desktop": "协作期间，角色可查看所有屏幕画面。",
+      "display": "协作期间，角色仅查看并操作指针所在的屏幕。",
+      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 实时桌面协作」更改范围，并随时通过角色轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "已暂停屏幕读取。请先显示角色并结束开会或暂停。",
+      "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
       "grants": "请在系统设置中允许录屏和辅助功能，才能核对隐私区域。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -4245,61 +4249,63 @@ export interface Resources {
   "guide": {
     "tours": {
       "home": {
-        "1": "欢迎回来！左边大键进入常用页面；在桌面悬停角色可说话、打字或识屏，右键开轮盘。",
-        "2": "右边是常用工具和分区入口；带锁的功能尚未开启，点一下就带你去「功能」页开启。",
-        "3": "右上角「?」打开帮助与手册；桌面头顶状态条会汇总待处理卡片与免打扰。"
+        "1": "欢迎回来！左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
+        "2": "右侧为快捷工具与功能分区入口；带锁项目尚未开启，点击即可跳转「功能」页一键启用。",
+        "3": "点击右上角「?」可查看帮助与手册；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
       },
       "chat": {
-        "1": "在这里打字按回车发送；按住 {key:hk_ptt} 说话，或在桌面按 {key:hk_quick} 快速输入。",
-        "2": "左边是话题列表，每个角色各自保存；拖文件进输入框或桌面角色也能直接问。",
-        "3": "还没有可用模型：点「前往配置」去「设置 › AI 引擎」登录或填密钥即可聊天。"
+        "1": "在此输入并按回车发送；按住 {key:hk_ptt} 可语音输入，或在桌面按 {key:hk_quick} 快速输入。",
+        "2": "左侧为各角色独立保存的话题列表；将文件拖入输入框或桌面角色即可直接提问。",
+        "3": "尚未配置可用模型：点击「前往配置」进入「设置 › AI 引擎」登录账号或填写密钥。"
       },
       "character": {
-        "1": "外观、动作、声线、设定和舞蹈都在这一页，用右侧竖栏切换。",
-        "2": "点这里查看并切换全部角色；导入、导出和卸载在弹框的「管理」里。",
-        "3": "想看动作或跳舞，到「动作」或「舞蹈」试试；平时在桌面右键轮盘也能直接点。"
+        "1": "外观、动作、声线、人设与舞蹈均集中在此页，点击右侧纵栏即可切换查看。",
+        "2": "点击此处浏览并切换全部角色；在弹窗「管理」中可导入、导出或卸载角色包。",
+        "3": "可在「动作」或「舞蹈」面板预览与编排动作，日常也可通过桌面右键轮盘随时触发。"
       },
       "settings": {
-        "1": "偏好、画面、AI 引擎和隐私都在这里分组管理；开关各项能力请去「功能」页。",
-        "2": "记不清在哪一组，直接在这里搜索关键词，所有设置和功能都能找到。"
+        "1": "常规偏好、画面、AI 引擎与隐私均按组管理；启停各项能力请前往「功能」页操作。",
+        "2": "在此输入关键词即可快速检索全部设置项与功能，无需逐组查找。"
       },
       "memory": {
-        "1": "这里是我记下的你的事。哪条不对，点开就能改，也可以删掉。",
-        "2": "「回顾」按时间整理你在电脑上做过的事，屏幕感知开着时才会记录。"
+        "1": "这里保存着我为你整理的档案与记忆。如有偏差，点开条目即可编辑或删除。",
+        "2": "「回顾」按时间线整理桌面活动摘要，仅在开启「屏幕感知」后才会记录。"
       },
       "features": {
-        "1": "这里是功能总览：点任意卡片可查看和开关，黄线表示前置功能已开启。",
-        "2": "右侧可调节细项，也能一眼看到它出现在右键轮盘、悬停键还是快捷键里。"
+        "1": "这里是功能总览图：点击任意卡片可查看说明并启停，黄线表示前置依赖已就绪。",
+        "2": "右侧面板可调整功能细项，并标注其触发入口（右键轮盘、悬停按键或快捷键）。"
       },
       "teach-voice": {
-        "1": "这是语音的开关。开着时我会用语音说出回复，也能听你说话。",
-        "2": "在这里挑语音服务，它决定我用什么声音说话。",
-        "3": "好了。按住 {key:hk_ptt} 对我说话，松开我就听见了。",
+        "1": "这是「语音」功能开关。开启后角色会朗读回复，并支持按住语音输入。",
+        "2": "在此选择语音合成服务，用于决定角色回复时的语音引擎与音色效果。",
+        "3": "设置完成。按住 {key:hk_ptt} 向我说话，松开后即可识别并发送。",
         "title": "语音"
       },
       "teach-reading": {
-        "1": "这是屏幕识读的开关。打开后我才能看你现在的屏幕；第一次打开时，系统可能会请你允许。",
-        "2": "以后按 {key:hk_look}，或悬停点「屏幕识读」，我就看一眼屏幕再回答你。",
+        "1": "这是「屏幕识读」开关。开启后角色方可读取当前屏幕内容；首次启用需授予系统录屏权限。",
+        "2": "之后按 {key:hk_look}，或悬停点击「屏幕识读」，我就会先查看屏幕再作答。",
         "title": "屏幕识读"
       },
       "teach-import": {
-        "1": "点这里打开「全部角色」。",
-        "2": "点「管理」打开「角色管理」。",
-        "3": "点「导入角色包…」，选中拿到的角色包文件；可以一次选好几个。",
-        "4": "装好的角色会列在这里。想换谁来陪你，点一下就行。",
+        "1": "点击此处打开「全部角色」面板。",
+        "2": "点击「管理」进入「角色管理」界面。",
+        "3": "点击「导入角色包…」，选择待导入的 .acchar 角色包文件（支持多选）。",
+        "4": "已导入的角色会显示在此列表中，点击任意角色即可切换为桌面陪伴。",
         "title": "导入角色包"
       },
       "teach-model": {
-        "1": "这是 AI 对话的开关。开着时我才能和你聊天，记住你说过的事。还关着就先打开。",
-        "2": "这是我现在用的内核。没准备好时，这里会写缺什么，点旁边的链接去登录或选账号。",
-        "3": "连上模型后，到「对话」页或按 {key:hk_quick} 跟我说句话试试。",
+        "1": "这是「AI 对话」开关。开启后才能对话并记录记忆；如当前处于关闭状态，请先开启。",
+        "2": "此处显示当前使用的 AI 引擎及就绪状态；若未就绪，可点击旁侧入口前往登录或配置账号。",
+        "3": "模型连接成功后，即可前往「对话」页或按 {key:hk_quick} 与我开始对话。",
         "title": "连接模型"
       }
     },
     "run": {
       "label": "导览",
-      "aimed": "点亮起的位置继续",
-      "armed": "点任意处继续"
+      "aimed": "点击高亮区域继续",
+      "armed": "点击任意位置继续",
+      "targetMissing": "当前引导步骤对应的界面元素不可见，导览已结束",
+      "unavailable": "当前页面没有可展示的导览内容"
     },
     "key": "快捷键"
   };
@@ -4317,7 +4323,8 @@ export interface Resources {
       "openChat": "打开对话",
       "quit": {
         "confirm": "退出",
-        "body": "退出后后台服务与桌面角色将一并停止"
+        "body": "退出后，后台服务与桌面角色将一并停止运行。",
+        "failed": "未能退出应用，请通过系统托盘或应用菜单重试"
       }
     },
     "disc": {
@@ -4752,9 +4759,9 @@ export interface Resources {
     "shell": {
       "rendererNotConnected": "角色渲染进程尚未连接",
       "rendererTimeout": "角色渲染进程无响应",
-      "configError": "请检查配置文件或前往设置排查",
-      "switchFailed": "没能切换到 {{name}}",
-      "switchFailedWhy": "没能切换到 {{name}}：{{why}}"
+      "configError": "配置文件存在错误，请前往「设置」或「诊断」排查",
+      "switchFailed": "未能切换至 {{name}}",
+      "switchFailedWhy": "未能切换至 {{name}}：{{why}}"
     }
   };
   "mmd": {
@@ -5593,18 +5600,18 @@ export interface Resources {
     "steps": {
       "char": {
         "label": "角色",
-        "title": "选一个角色",
-        "lead": "角色会出现在桌面上，悬停可对话，右键开轮盘；随时可在「角色」页换人或导入角色包。"
+        "title": "选择角色",
+        "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也可先跳过，稍后随时在「角色」页切换或导入角色包。"
       },
       "chat": {
         "label": "对话",
-        "title": "怎么和角色对话？",
-        "lead": "选一个内核并登录账号，就能和角色对话。选好后会自动测试，每次用一点账号额度；也可以先跳过。"
+        "title": "配置 AI 对话",
+        "lead": "选择 AI 引擎并连接账号以启用对话，配置后将自动执行一次连接测试（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。"
       },
       "voice": {
         "label": "声音",
-        "title": "要用声音交谈吗？",
-        "lead": "角色的语音和按住说话都在这里设置，之后也可在「功能 › 语音」随时调整。"
+        "title": "配置语音与按住说话",
+        "lead": "配置角色语音输出、按住语音输入及所需系统权限。也可先跳过，默认仅以文字回复，稍后可在「功能 › 语音」随时调整。"
       },
       "done": {
         "label": "完成",
@@ -5620,27 +5627,27 @@ export interface Resources {
         "missing": "未安装"
       },
       "checking": "检测中…",
-      "unread": "未读到",
+      "unread": "未能读取",
       "needsAccount": "需要账号"
     },
     "char": {
       "roster": "名册",
-      "none": "还没有角色。导入一个角色包，角色就会出现在桌面上。",
+      "none": "尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
       "importPack": "导入角色包",
       "rosterLabel": "角色名册",
-      "qualityDesc": "已按这台电脑的显卡选好，卡顿时可以调低"
+      "qualityDesc": "已根据本机显卡自动推荐，画面卡顿时可适当调低"
     },
     "desk": {
-      "unread": "未读取桌面状态",
+      "unread": "尚未读取桌面状态",
       "appearing": "正在加载…",
       "here": "已在桌面运行",
       "hidden": "已隐藏"
     },
     "chat": {
       "modelId": "模型 ID",
-      "keyTooShort": "API Key 太短，没有保存",
+      "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
-      "keyFailed": "没有保存 API Key：{{reason}}",
+      "keyFailed": "未能保存 API Key：{{reason}}",
       "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
       "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
       "keyNotSaved": "尚未保存",
@@ -5660,12 +5667,12 @@ export interface Resources {
       "connectToTest": "请先连接账号后再测试",
       "connectFirst": "请先连接账号",
       "test": "测试",
-      "modelsFailed": "没有读到模型列表，可直接填写模型 ID：{{reason}}"
+      "modelsFailed": "未能读取模型列表，可手动填写模型 ID：{{reason}}"
     },
     "blocker": {
-      "missing_key": "还没填 API Key 或登录账号",
-      "missing_model": "还没选模型",
-      "test_failed": "连接测试没通过"
+      "missing_key": "尚未填写 API Key 或登录账号",
+      "missing_model": "尚未选择模型",
+      "test_failed": "连接测试未通过"
     },
     "save": {
       "failed": "未能保存「{{label}}」：{{reason}}",
@@ -5681,16 +5688,16 @@ export interface Resources {
     "voice": {
       "hers": "角色的声音",
       "yours": "你的声音",
-      "micOnly": "这个系统只有麦克风一项权限",
-      "foldVoiceOff": "在「功能」里开启「语音」后可设置：角色语音输出、按住说话",
+      "micOnly": "当前系统仅需授权麦克风权限",
+      "foldVoiceOff": "在「功能」中开启「语音」后可设置：角色语音输出、按住说话",
       "foldChatOff": "开启对话后可设置：角色语音输出、按住说话",
       "readsAloud": "{{name}}的语音输出",
-      "silentDesc": "没有声线的角色不出声，也不换成系统朗读",
-      "noVoice": "{{name}}没有声线，只显示文字",
-      "aloud": "说出来",
-      "textOnly": "只显示文字",
-      "providerInfo": "所有角色共用一个提供方，在「功能 › 语音」里选。",
-      "noKey": "没有录到新的按键，「{{label}}」保持不变",
+      "silentDesc": "无配套声线的角色仅以文字回复，不会改用系统朗读",
+      "noVoice": "{{name}} 无配套声线，仅显示文字",
+      "aloud": "语音播报",
+      "textOnly": "仅显示文字",
+      "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
+      "noKey": "未检测到新的按键输入，「{{label}}」保持不变",
       "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
       "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
@@ -5705,18 +5712,19 @@ export interface Resources {
       "progress": "已下载 {{done}} / {{total}}",
       "waitsForCharacter": "导入角色后自动测试",
       "testing": "测试中…",
-      "testOk": "能出声 │ 耗时 {{seconds}} s",
-      "downloadFailed": "没能开始下载语音底模：{{reason}}",
-      "cancelFailed": "没能取消下载：{{reason}}"
+      "testOk": "语音正常 │ 耗时 {{seconds}} s",
+      "downloadFailed": "未能开始下载语音底模：{{reason}}",
+      "cancelFailed": "未能取消下载：{{reason}}",
+      "downloadCanceled": "已取消语音底模下载"
     },
     "perm": {
       "state": {
         "granted": "已允许",
-        "denied": "没允许",
-        "notDetermined": "还没问过",
-        "unsupported": "这个平台没有",
+        "denied": "未授权",
+        "notDetermined": "尚未请求",
+        "unsupported": "当前平台不支持",
         "loading": "读取中",
-        "unread": "未读到"
+        "unread": "未能读取"
       },
       "settingsWin": "系统「设置」",
       "settingsMac": "「系统设置」",
@@ -5734,8 +5742,8 @@ export interface Resources {
       "noCharTitle": "配置完成",
       "noCharLead": "导入角色包后，角色将在桌面显示。",
       "title": "{{name}} 已就绪",
-      "talks": "现可与 {{name}} 对话；悬停角色可语音或打字，其余能力可在「功能」页按需开启。",
-      "desktopOnly": "{{name}} 已在桌面陪伴；右键角色可开轮盘，随时可在「功能」页开启对话与更多能力。",
+      "talks": "现已可与 {{name}} 对话；悬停角色即可语音或文字交流，其余功能可在「功能」页按需开启。",
+      "desktopOnly": "{{name}} 已在桌面运行；右键点击角色可打开快捷轮盘，随时可在「功能」页开启对话与更多功能。",
       "textOnly": "仅文字回复",
       "running": "{{name}} 已在桌面运行",
       "noOperator": "未选择角色",

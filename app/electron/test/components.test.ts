@@ -191,7 +191,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.equal(written.avatar_executable, join(app.contents, 'MacOS/AgenticComplexMetalAvatar'));
   assert.equal(written.mute, true);
   const config = loadConfig(configPath);
-  assert.deepEqual(preflightFailure(config), { kind: 'failed', reason: '缺 agentd 组件' });
+  assert.deepEqual(preflightFailure(config), { kind: 'failed', reason: '缺少 agentd 组件' });
   assert.equal(rendererPreflight(config), null);
 
   const whole = portableApp(join(app.support, '..', 'whole'));
@@ -388,9 +388,9 @@ test('a store copy that does not hold falls back to the bundled one, with one lo
 
 test('the renderer: a missing component or library fails it, exit 78, 69 and 71 fail it without a restart', () => {
   assert.deepEqual(rendererPreflight(baseConfig({ missing_components: { renderer: 'componentMissing' } })),
-    { kind: 'failed', reason: '缺 renderer 组件' });
+    { kind: 'failed', reason: '缺少 renderer 组件' });
   assert.deepEqual(rendererPreflight(baseConfig({ character_library_missing: ['agentd', 'characters.aster'] })),
-    { kind: 'failed', reason: '没有角色库：缺 agentd characters.aster 组件' });
+    { kind: 'failed', reason: '未找到角色库：缺少 agentd characters.aster 组件' });
   assert.equal(rendererPreflight(baseConfig({ missing_components: { agentd: 'componentMissing' } })), null);
   const backoff = new Backoff(() => 0);
   // Without the renderer's own code, the exit status's generic one and the table's reason.
@@ -413,11 +413,11 @@ test('each child\'s preflight state names what is missing, as supervisor.state w
     const config = baseConfig({ missing_components: ids, ...extra });
     return [rendererPreflight(config) ?? stopped, preflightFailure(config) ?? stopped].map(slotText);
   };
-  assert.deepEqual(missing({ renderer: 'componentMissing' }), ['failed(缺 renderer 组件)', 'stopped']);
-  assert.deepEqual(missing({ agentd: 'componentMissing' }), ['stopped', 'failed(缺 agentd 组件)']);
-  assert.deepEqual(missing({ 'runtime.python': 'componentMissing', agentd: 'requirementUnmet' }), ['stopped', 'failed(缺 agentd 组件)']);
+  assert.deepEqual(missing({ renderer: 'componentMissing' }), ['failed(缺少 renderer 组件)', 'stopped']);
+  assert.deepEqual(missing({ agentd: 'componentMissing' }), ['stopped', 'failed(缺少 agentd 组件)']);
+  assert.deepEqual(missing({ 'runtime.python': 'componentMissing', agentd: 'requirementUnmet' }), ['stopped', 'failed(缺少 agentd 组件)']);
   assert.deepEqual(missing({}, { character_library_missing: ['characters.aster'] }),
-    ['failed(没有角色库：缺 characters.aster 组件)', 'failed(没有角色库：缺 characters.aster 组件)']);
+    ['failed(未找到角色库：缺少 characters.aster 组件)', 'failed(未找到角色库：缺少 characters.aster 组件)']);
 });
 
 test('components.list names only the components the store can replace', async () => {

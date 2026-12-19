@@ -191,8 +191,8 @@ test('avatar.motionOverrides.set: a renderer that does not list motion_overrides
   }
   const f = fixture({ link: null });
   try {
-    assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), err('failed', '角色还没连上（配置出错）'));
-    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), err('failed', '角色还没连上'), 'no character is current');
+    assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), err('failed', '角色尚未连接（配置异常）'));
+    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), err('failed', '角色尚未连接'), 'no character is current');
   } finally {
     f.done();
   }
@@ -308,7 +308,7 @@ test('avatar.playChain: not listed is not_implemented; a renderer coming back is
   }
   const h = fixture({ link: null });
   try {
-    assert.deepEqual(await h.call('avatar.playChain', 'si', { start: 'a' }), err('failed', '角色还没连上（配置出错）'));
+    assert.deepEqual(await h.call('avatar.playChain', 'si', { start: 'a' }), err('failed', '角色尚未连接（配置异常）'));
   } finally {
     h.done();
   }
@@ -345,7 +345,7 @@ test('avatar.motionChain.apply holds the switch while the tool runs and the rend
     assert.equal(f.switcher.held, false);
     assert.notEqual(f.link!.hello, null);
     f.switcher.busy = true;
-    assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('busy', '角色正在切换，或另一个导入还没完成'));
+    assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), err('busy', '正在切换角色，或另一项导入尚未完成'));
   } finally {
     f.done();
   }

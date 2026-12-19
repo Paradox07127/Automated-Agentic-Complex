@@ -7,24 +7,24 @@
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
     "contractMismatch": "agentd 契约版本不符：{{got}} ≠ {{want}}",
     "none": "无",
-    "missingComponent": "缺 {{id}} 组件",
-    "noLibrary": "没有角色库：缺 {{ids}} 组件",
-    "notFound": "找不到程序 {{path}}",
-    "noPermission": "没有权限运行 {{path}}",
-    "cannotRun": "无法运行 {{path}}"
+    "missingComponent": "缺少 {{id}} 组件",
+    "noLibrary": "未找到角色库：缺少 {{ids}} 组件",
+    "notFound": "未找到可执行程序：{{path}}",
+    "noPermission": "缺少运行权限：{{path}}",
+    "cannotRun": "无法启动程序：{{path}}"
   },
   "config": {
     "service": {
       "notObject": "服务 {{id}} 不是对象",
       "badUrl": "服务 {{id}} 的地址无效",
-      "needsHttps": "服务 {{id}} 的地址要用 https://（本机或局域网可用 http）",
-      "needsLocal": "服务 {{id}} 的地址要是本机地址并写端口",
-      "badSsh": "服务 {{id}} 的 SSH 主机无效：不能为空、不能以 - 开头，不能有空白或控制字符",
-      "noCommand": "服务 {{id}} 没有命令"
+      "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
+      "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
+      "badSsh": "服务 {{id}} 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符",
+      "noCommand": "服务 {{id}} 缺少启动命令"
     },
     "typeError": "字段 {{path}} 类型错误",
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
-    "notHttps": "字段 {{path}} 不是 https 地址，或本机的 http 地址",
+    "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
     "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote",
     "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
@@ -35,7 +35,7 @@
     "messages": {
       "stopped": "已停止",
       "closed": "电脑操作已关闭",
-      "intervened": "你动了键盘或鼠标，当前操作已停下",
+      "intervened": "检测到键盘或鼠标输入，当前操作已停止",
       "disabled": "在「功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
     },
     "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
@@ -101,7 +101,7 @@
       "voice": "声音",
       "finish": "完成"
     },
-    "notSaved": "配置未能保存，请检查配置文件写入权限后点击“完成”重试"
+    "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
   },
   "pushToTalk": {
     "hint": {
@@ -114,19 +114,19 @@
     },
     "startFailed": {
       "mic_busy": "麦克风被其他应用占用",
-      "no_audio_device": "没有可用的麦克风",
+      "no_audio_device": "未检测到可用的麦克风设备",
       "locale_unsupported": "当前语言不支持语音识别",
       "asr_unavailable": "语音识别不可用"
     },
     "fetchFailed": {
-      "download_failed": "下载没有完成",
+      "download_failed": "语音识别模型下载未完成，请检查网络后重试",
       "locale_unsupported": "当前语言不支持语音识别"
     },
     "recovery": {
-      "codexLogin": "内核未登录：请在终端运行 codex login",
-      "claudeLogin": "内核未登录：请在终端运行 claude auth login",
+      "codexLogin": "AI 引擎未登录：请在终端运行 codex login 后重试",
+      "claudeLogin": "AI 引擎未登录：请在终端运行 claude auth login 后重试",
       "runtimeMissing": "未检测到 Codex CLI 或 ACP 智能体",
-      "protocolUnavailable": "内核协议不可用，请更新 CLI 后重新检测"
+      "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
     },
     "rejected": {
       "no_reminder_time": "未识别到提醒时间，请重新说明",
@@ -166,27 +166,27 @@
       "listening": "正在录音",
       "sent": "已发送",
       "discarded": "未发送",
-      "downloadAsk": "要下载语音识别模型",
-      "appleSource": "由 Apple 提供，大小由系统决定。下载后才能按住说话。",
-      "sizeSource": "约 {{size}}，来自 {{source}}。下载后才能按住说话。",
+      "downloadAsk": "需要下载语音识别模型",
+      "appleSource": "由 Apple 提供（大小由系统决定），下载完成后即可使用按住语音输入。",
+      "sizeSource": "约 {{size}}（来源：{{source}}），下载完成后即可使用按住语音输入。",
       "downloading": "首次使用需下载语音识别模型",
       "downloaded": "已下载",
-      "downloadedText": "识别模型已下载，按住说话即可",
+      "downloadedText": "语音识别模型已就绪，按住快捷键即可语音输入",
       "downloadFailed": "语音识别模型下载失败",
       "micDenied": "未授予麦克风权限",
-      "micDeniedText": "Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入"
+      "micDeniedText": "Agentic Complex 尚未获得麦克风权限，请在系统设置中授权后再使用按住语音输入"
     },
     "breeze": {
-      "ask": "要下载 Breeze 语音模型",
-      "askText": "在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。"
+      "ask": "需要下载 Breeze 语音模型",
+      "askText": "请前往「功能 › 语音」下载或导入模型；完成前角色将仅以文字回复。"
     },
     "base": {
-      "ask": "要下载语音合成模型",
-      "askText": "约 {{size}}，来自 {{sources}}。下载前角色只用文字回复。",
+      "ask": "需要下载语音合成模型",
+      "askText": "约 {{size}}（来源：{{sources}}），下载完成前角色将仅以文字回复。",
       "downloading": "首次使用需下载语音合成模型",
       "downloadingText": "下载完成前以文字回复",
       "failed": "语音合成模型下载失败",
-      "importMissing_other": "文件夹里缺 {{count}} 个底模文件",
+      "importMissing_other": "所选文件夹缺少 {{count}} 个语音底模文件",
       "failures": {
         "disk_space": "磁盘空间不足",
         "download": "网络下载失败",
@@ -202,7 +202,7 @@
       "loading_animations": "正在加载动作",
       "preparing_graphics": "正在准备画面",
       "connecting": "正在连接角色",
-      "ready": "角色已准备好",
+      "ready": "角色已就绪",
       "failed": "角色加载失败"
     },
     "computerUse": {
@@ -216,9 +216,9 @@
       "http_503": "语音服务暂不可用",
       "unreachable": "语音服务连接失败"
     },
-    "speechFailed": "这句没能读出来：{{why}}",
-    "approveDangerous": "批准这条危险操作？\n\n{{summary}}",
-    "allowWorkspaceWrite": "允许这个任务改写工作区里的文件？\n\n{{prompt}}",
+    "speechFailed": "语音播报失败：{{why}}",
+    "approveDangerous": "确认批准此高风险操作？\n\n{{summary}}",
+    "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
     "reminder": "提醒",
     "recovering": "角色恢复中",
     "lookReceipt": "已识读：{{title}}",

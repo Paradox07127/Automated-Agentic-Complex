@@ -45,7 +45,7 @@
   "shell": {
     "rendererNotConnected": "オペレーターの描画プロセスがまだ接続されていません",
     "rendererTimeout": "オペレーターの描画プロセスが応答しません",
-    "configError": "設定ファイルを確認するか、設定画面で原因を調べてください",
+    "configError": "設定ファイルにエラーがあります。「設定」または「診断」で原因を確認してください",
     "switchFailed": "{{name}} に切り替えられませんでした",
     "switchFailedWhy": "{{name}} に切り替えられませんでした：{{why}}"
   }

@@ -205,9 +205,9 @@ test('permissions.openSettings on Windows opens the microphone and notifications
   assert.equal(value(await win.call('permissions.openSettings', ['microphone'])), null);
   assert.equal(value(await win.call('permissions.openSettings', ['notifications'])), null);
   assert.deepEqual(win.calls, ['openExternal ms-settings:privacy-microphone', 'openExternal ms-settings:notifications']);
-  assert.deepEqual(failure(await win.call('permissions.openSettings', ['accessibility'])), { code: 'failed', detail: '无法打开系统设置' });
+  assert.deepEqual(failure(await win.call('permissions.openSettings', ['accessibility'])), { code: 'failed', detail: '无法自动打开系统设置，请手动前往系统隐私设置进行授权' });
   const broken = setup({ openExternal: async () => { throw new Error('no handler'); } });
-  assert.deepEqual(failure(await broken.call('permissions.openSettings', ['microphone'])), { code: 'failed', detail: '无法打开系统设置' });
+  assert.deepEqual(failure(await broken.call('permissions.openSettings', ['microphone'])), { code: 'failed', detail: '无法自动打开系统设置，请手动前往系统隐私设置进行授权' });
 });
 
 const session = (id: string, origin: Record<string, unknown> | null, extra: Record<string, unknown> = {}) => ({
@@ -243,7 +243,7 @@ test('open.jumpToSession activates the session\'s app or process, and says why w
   const gone = setup({ helper: new FakeHelper({ 'apps.activate': err('process_gone') }), sessions });
   assert.equal(failure(await gone.call('open.jumpToSession', ['pid'])).detail, '未找到进程 4321 所属应用');
   assert.equal(failure(await off.call('open.jumpToSession', ['nope'])).detail, '未找到该会话');
-  assert.equal(failure(await setup({ sessionsStatus: 500 }).call('open.jumpToSession', ['pid'])).detail, '后台服务没有响应，暂时无法跳转');
+  assert.equal(failure(await setup({ sessionsStatus: 500 }).call('open.jumpToSession', ['pid'])).detail, '后台服务未响应，暂时无法跳转，请检查后台状态后重试');
   assert.deepEqual(failure(await off.call('open.jumpToSession', [''])), { code: 'invalid_args', detail: 'session id' });
 });
 
@@ -287,7 +287,7 @@ test('open.jumpToSession switches tmux to the pane and activates the outer termi
     'run /usr/local/bin/tmux -S /tmp/tmux-501/default switch-client -c /dev/ttys002 -t %3']);
   assert.deepEqual(helper.requests, [['apps.activate', { pid: 778, ancestors: true }]]);
   const none = setup({ helper, sessions });
-  assert.equal(failure(await none.call('open.jumpToSession', ['t'])).detail, '没找到 tmux');
+  assert.equal(failure(await none.call('open.jumpToSession', ['t'])).detail, '未找到 tmux');
 });
 
 test('open.jumpToSession opens a Claude Desktop session by its local id, else activates Desktop', async () => {
@@ -380,8 +380,8 @@ test('open.jumpToSession on Windows brings the window of the session\'s console 
   assert.deepEqual(helper.requests, [['console.focus', { pid: 51 }], ['console.focus', { pid: 52 }], ['console.focus', { pid: 53 }]]);
   const text = async (reply: HelperReply) =>
     failure(await setup({ helper: new FakeHelper({ 'console.focus': reply }), sessions, platform: 'windows' }).call('open.jumpToSession', ['wt'])).detail;
-  assert.equal(await text(ok({ window: 'terminal', pid: 900, activated: true, tab_selected: false })), '已切到终端窗口，但没能选中会话所在的标签页');
-  assert.equal(await text(ok({ window: 'console', pid: 51, activated: false, tab_selected: null })), 'Windows 没让会话的窗口切到前台，请在任务栏点它');
+  assert.equal(await text(ok({ window: 'terminal', pid: 900, activated: true, tab_selected: false })), '已切换至终端窗口，但未能定位到会话所在的标签页');
+  assert.equal(await text(ok({ window: 'console', pid: 51, activated: false, tab_selected: null })), 'Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口');
   assert.equal(await text(ok({ window: null, pid: null, activated: false, tab_selected: null })), '未找到进程 51 所属应用');
   assert.equal(await text(err('process_gone')), '会话的进程已退出，它所在的终端可能已关闭');
   // macOS keeps activating the process or its nearest ancestor with a window.

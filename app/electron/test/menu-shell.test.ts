@@ -71,16 +71,16 @@ test('a character pick that fails says why on the stack; one that switched or wa
   assert.deepEqual(await pick({ kind: 'switched' }), ['switch birch']);
   assert.deepEqual(await pick({ kind: 'superseded' }), ['switch birch']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' }),
-    ['switch birch', 'notice switch-failed 没能切换到 示例乙：正在导入动作，请在导入完成后再切换角色']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：正在导入动作，请在导入完成后再切换角色']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'avatar', reason: 'timeout' }),
-    ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色渲染进程无响应']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程无响应']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'avatar', reason: 'not_connected' }),
-    ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色渲染进程尚未连接']);
-  assert.deepEqual(await pick({ kind: 'noAvatar' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色渲染进程尚未连接']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程尚未连接']);
+  assert.deepEqual(await pick({ kind: 'noAvatar' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程尚未连接']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'unknown_character' }),
-    ['switch birch', 'notice switch-failed 没能切换到 示例乙：角色库里没有这个角色']);
-  assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'not_in_table' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
-  assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色库里没有这个角色']);
+  assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'not_in_table' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);
+  assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);
 });
 
 test('a failed pick says the failure code in the display language', async (t) => {
@@ -130,8 +130,8 @@ test('menuState keeps what index.ts filled: roster, and the config error without
   assert.deepEqual([s.currentCharacter, s.characterSwitching, s.configError], ['aster', false, null]);
   const failed = setup({ characters: () => null, link: null });
   const f = failed.menus.state();
-  assert.equal(f.configError, '请检查配置文件或前往设置排查');
-  assert.equal(trayMenu(f, failed.menus.ports())[0]!.label, '配置错误：请检查配置文件或前往设置排查', 'said once');
+  assert.equal(f.configError, '配置文件存在错误，请前往「设置」或「诊断」排查');
+  assert.equal(trayMenu(f, failed.menus.ports())[0]!.label, '配置错误：配置文件存在错误，请前往「设置」或「诊断」排查', 'said once');
   assert.deepEqual([f.characters, f.currentCharacter], [[], 'aster']);
 });
 

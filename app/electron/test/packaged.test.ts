@@ -93,7 +93,7 @@ test('missing components: the config lists them with empty paths, a placeholder 
   assert.deepEqual(tools.calls, []);
   await flushLogs();
   assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed library not built: agentd/);
-  assert.deepEqual(rendererPreflight(loadConfig(launch.configPath, 'mac')), { kind: 'failed', reason: '没有角色库：缺 agentd 组件' });
+  assert.deepEqual(rendererPreflight(loadConfig(launch.configPath, 'mac')), { kind: 'failed', reason: '未找到角色库：缺少 agentd 组件' });
 
   // Once agentd is back the library is built and the placeholder gives way to its roster.
   renameSync(away, agentd);
@@ -109,7 +109,7 @@ test('a packaged launch without its web-ui fails with the reason before config.j
     const app = packagedApp(join(temp(t), os), os);
     rmSync(join(app.bundle, broken), { recursive: true });
     await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
-      (e) => e instanceof ConfigError && e.message === `界面组件无法使用：web-ui ${reason}。请重新下载完整的安装包；便携版请完整解压后再打开。`, os);
+      (e) => e instanceof ConfigError && e.message === `界面组件无法加载（web-ui ${reason}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。`, os);
     assert.equal(existsSync(join(app.support, 'config.json')), false, os);
   }
 });
@@ -210,7 +210,7 @@ test('a config.json that is not JSON and cannot be copied aside stops the launch
   // A dangling link: no file there, yet nothing can be created at its name.
   symlinkSync(join(root, 'nowhere'), join(app.support, 'config.json.unreadable'));
   await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
-    (e) => e instanceof ConfigError && e.message === `配置文件不是有效的 JSON，未改动：${path}`);
+    (e) => e instanceof ConfigError && e.message === `配置文件不是有效的 JSON 格式，未作修改：${path}`);
   assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');
 });
 

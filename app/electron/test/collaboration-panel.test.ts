@@ -78,7 +78,7 @@ test('the bar rests as one 420 × 46 row of dot, input, mic and stop; its mask i
 
 test('the dot names the scope and the resting state', options, async () => {
   await open();
-  for (const [scope, label] of [['display', '协作中·这块屏幕'], ['desktop', '协作中·所有屏幕'], ['window', '协作中·当前窗口']]) {
+  for (const [scope, label] of [['display', '协作中·当前屏幕'], ['desktop', '协作中·所有屏幕'], ['window', '协作中·当前窗口']]) {
     await panel.send({ op: 'state', state: { scope: scope as 'window' } });
     let seen: unknown;
     assert.ok(await until(3, async () => (seen = await dot()) === label), `${scope}: ${String(seen)}`);
