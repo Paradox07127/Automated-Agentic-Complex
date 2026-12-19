@@ -87,7 +87,7 @@ LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'metal
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
 # A module of a modules suite is stopped at 10 times its last run, at least MODULE_FLOOR s, at most SUITE_TIMEOUT.
-MODULE_FLOOR = 300
+MODULE_FLOOR = 120
 # Module processes a suite with modules runs at once, unless it sets "jobs".
 JOBS = 6
 # Failing cases a parser prints ahead of its count line.
