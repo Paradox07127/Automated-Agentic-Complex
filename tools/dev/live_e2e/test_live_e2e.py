@@ -113,6 +113,13 @@ class ReadBackTest(unittest.TestCase):
         self.assertFalse(evidence.answer_matches('有三个按钮，加上标题栏的 3 个共 6 个。', 3))
         self.assertFalse(evidence.answer_matches('', 3))
 
+    def test_answer_repeating_the_step_text_still_names_the_count(self):
+        self.assertTrue(evidence.answer_matches('有三个按钮，当前 Step 1 of 12', 3))
+
+    def test_chinese_numerals_read_as_a_whole_number(self):
+        self.assertFalse(evidence.answer_matches('有十三个按钮', 3))
+        self.assertTrue(evidence.answer_matches('有十三个按钮', 13))
+
     def test_presses_between(self):
         ledger = [{'t': 1, 'event': 'reset'}, {'t': 2, 'event': 'press', 'button': 'Next'},
                   {'t': 3, 'event': 'press', 'button': 'Back'}, {'t': 4, 'event': 'press', 'button': 'Next'}]
@@ -187,6 +194,22 @@ class ReportTest(unittest.TestCase):
         self.assertIn('| 中位数 |  | 5 | 1/1 |', text)
         self.assertIn('未运行：预算', text)
         self.assertIn('- `agentd: x`', text)
+        self.assertNotIn('中止', text)
+        self.assertNotIn('路由', text)
+
+    def test_render_shows_an_aborted_run(self):
+        report = {'started': 'now', 'commit': 'abc', 'real': [], 'bypassed': [], 'totals': {}, 'problems': [], 'scenarios': {},
+                  'aborted': 'x'}
+        self.assertIn('中止：x', evidence.render(report, {}))
+
+    def test_render_counts_the_routers_requests(self):
+        report = {'started': 'now', 'commit': 'abc', 'real': [], 'bypassed': [], 'problems': [], 'scenarios': {},
+                  'totals': {'requests': 2, 'router_requests': 3, 'router_input_tokens': 40, 'router_output_tokens': 7}}
+        text = evidence.render(report, {})
+        self.assertIn('模型请求合计 5', text)
+        self.assertIn('其中路由 3 次', text)
+        self.assertIn('输入 token 40', text)
+        self.assertIn('输出 token 7', text)
 
 
 class BarMarkupTest(unittest.TestCase):
@@ -248,7 +271,7 @@ class WindowsSetupTest(unittest.TestCase):
         self.assertFalse(windows.person_present(61, 1000, 0))
         self.assertFalse(windows.person_present(5, 1000, 996))
         self.assertTrue(windows.person_present(5, 1000, 994))
-        self.assertFalse(windows.person_present(None, 1000, 0))
+        self.assertTrue(windows.person_present(None, 1000, 0))
 
     def test_fixture_state_reads_back_as_a_tree(self):
         tree = windows.tree({'title': 'Live E2E Fixture', 'buttons': ['Back', 'Next', 'Reset'], 'text': 'Step 4 of 12',
@@ -279,6 +302,13 @@ class WindowsHostScriptTest(unittest.TestCase):
                                    '--support "D:\\Build\\shared\\live-e2e-support" --wait-for-key 600')
         self.assertIn('set "PATH=E:\\Git\\cmd;%PATH%"', lines)
         self.assertEqual(lines[-3:-1], ['echo exit=%RC%', 'ping -n 3 127.0.0.1 >nul'])
+        web, dist = 'D:\\Build\\live-e2e\\out\\web', 'D:\\Build\\live-e2e\\src\\web\\dist'
+        guards = [f'if not exist "{web}\\" (echo winrun: build --target web first & exit /b 1)',
+                  f'if exist "{dist}\\" (echo winrun: cannot clear {dist} & exit /b 1)',
+                  f'xcopy /e /i /q /y "{web}" "{dist}" >nul || (echo winrun: web copy failed & exit /b 1)']
+        at = [lines.index(line) for line in guards]
+        self.assertEqual(at, sorted(at))
+        self.assertLess(at[-1], lines.index(run_line))
         self.assertNotIn('--wait-for-key', '\n'.join(self.winrun.run_lines(self.HOST, 'live-e2e', {'names': [], 'key': 'k'},
                                                                          'all', 1, 0)))
 
@@ -293,6 +323,33 @@ class WindowsHostScriptTest(unittest.TestCase):
                   'scenarios': {'open': {'repeats': [{'status': 'ran'}, {'status': 'not run'}]}, 'ask': {'not_run': '没有密钥'}}}
         self.assertEqual(self.winrun.summary(report), {'aborted': None, 'requests': 3,
                                                        'scenarios': {'open': ['ran', 'not run'], 'ask': '没有密钥'}})
+
+    def test_a_failed_fetch_reports_no_earlier_runs_results(self):
+        import contextlib
+        import io
+        import json
+        import subprocess
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            config, out = Path(tmp, 'host.json'), Path(tmp, 'out')
+            config.write_text(json.dumps(self.HOST), encoding='utf-8')
+            (out / 'e2e-out').mkdir(parents=True)
+            (out / 'e2e-out' / 'report.json').write_text(json.dumps(
+                {'totals': {'requests': 4}, 'scenarios': {'open': {'repeats': [{'status': 'ran'}]}}}), encoding='utf-8')
+            host = self.winrun.winhost
+            printed = io.StringIO()
+            with mock.patch.object(host, 'agentd_locks', return_value={'names': [], 'key': 'k'}), \
+                    mock.patch.object(host, 'upload', return_value=(0, '', 'D:\\Build\\.winhost\\x.bat')), \
+                    mock.patch.object(host, 'remote', return_value=(0, 'exit=0\nleft=0\nleft_tasks=0\n')), \
+                    mock.patch.object(host, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'lost')), \
+                    contextlib.redirect_stdout(printed):
+                code = self.winrun.main(['--host-config', str(config), '--scenario', 'open', '--out', str(out)])
+        result = json.loads(printed.getvalue().splitlines()[-1])
+        self.assertEqual(code, 1)
+        self.assertFalse(result['ok'])
+        self.assertNotIn('scenarios', result)
+        self.assertIsNone(result['fetched'])
 
 
 if __name__ == '__main__':

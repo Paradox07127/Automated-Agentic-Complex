@@ -60,8 +60,8 @@ def build_command(source, exe):
 def person_present(idle_seconds, now, own_input_until, window=60):
     """Whether the console's last keyboard or mouse input, `idle_seconds` before `now`, was a person's within `window`
     seconds: input before `own_input_until` (the end of the run's last request, when the helper may have clicked) is the
-    run's own."""
-    return idle_seconds is not None and idle_seconds < window and now - idle_seconds > own_input_until
+    run's own. An unknown reading (None) counts as a person."""
+    return idle_seconds is None or (idle_seconds < window and now - idle_seconds > own_input_until)
 
 
 def tree(state):

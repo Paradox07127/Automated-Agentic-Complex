@@ -7,16 +7,17 @@ Usage, on the Mac, after private/remote/winhost.py sync, build --target web and 
 
 On the host run.py runs with the host python in <task>\\src, agentd's python as winhost's test makes it (AGENTD_PYTHON)
 and the built web pages copied to src\\web\\dist as run --electron copies them; its work goes to <task>\\e2e-work, its
-report to <task>\\e2e-out, which comes back as DIR/e2e-out. The shell's support directory is
+report to <task>\\e2e-out, which comes back as DIR/e2e-out-<random>/e2e-out, a new directory each run. The shell's support directory is
 <root>\\shared\\live-e2e-support: kept across runs and tasks (winhost clean leaves it), so the model key saved once in
-its settings serves every later run. The last line is one JSON object; exit 0 when run.py exited 0 and left no process
-or scheduled task behind, 1 otherwise, 69 when the host is unreachable.
+its settings serves every later run. The last line is one JSON object; exit 0 when run.py exited 0, left no process
+or scheduled task behind and its report came back, 1 otherwise, 69 when the host is unreachable.
 """
 import argparse
 import json
 import ntpath
 from pathlib import Path
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -51,8 +52,10 @@ def run_lines(host, task, locks, scenario, repeats, wait_for_key):
             *winhost.enter(host, at['src']), 'set "PYTHONUTF8=1"', *winhost.agentd_python_lines(host, task, locks),
             f'set "PATH={ntpath.dirname(winhost.tool(host, "git"))};%PATH%"',
             # The shell serves <src>\web\dist; build --target web writes <out>\web.
-            f'if exist "{web}\\" if exist "{dist}\\" rmdir /s /q "{dist}"',
-            f'if exist "{web}\\" xcopy /e /i /q /y "{web}" "{dist}" >nul',
+            f'if not exist "{web}\\" (echo winrun: build --target web first & exit /b 1)',
+            f'if exist "{dist}\\" rmdir /s /q "{dist}"',
+            f'if exist "{dist}\\" (echo winrun: cannot clear {dist} & exit /b 1)',
+            f'xcopy /e /i /q /y "{web}" "{dist}" >nul || (echo winrun: web copy failed & exit /b 1)',
             f'"{winhost.tool(host, "python")}" -I -X utf8 tools\\dev\\live_e2e\\run.py --scenario {scenario} --repeats {int(repeats)} '
             f'--out "{at["report"]}" --work "{at["work"]}" --support "{at["support"]}"{wait}',
             'set "RC=%ERRORLEVEL%"',
@@ -105,14 +108,16 @@ def main(argv=None):
         return winhost.finish(dict(task=task, ok=False, error='no user is logged on at the host console; winhost does not log on'), 1)
     found = winhost.fields(output)
     args.out.mkdir(parents=True, exist_ok=True)
-    got = winhost.run(['scp', *winhost.SSH_OPTIONS, '-q', '-r', f'{host["ssh"]}:{winhost.forward(at["report"])}', str(args.out)], 1800)
-    fetched = args.out / ntpath.basename(at['report'])
+    into = Path(tempfile.mkdtemp(dir=args.out, prefix='e2e-out-'))
+    got = winhost.run(['scp', *winhost.SSH_OPTIONS, '-q', '-r', f'{host["ssh"]}:{winhost.forward(at["report"])}', str(into)], 1800)
+    fetched = into / ntpath.basename(at['report'])
     report = fetched / 'report.json'
     result = dict(task=task, exit=found.get('exit'), left=found.get('left'), left_tasks=found.get('left_tasks'),
                   fetched=str(fetched) if got.returncode == 0 else None, support=at['support'])
-    if report.is_file():
+    if got.returncode == 0 and report.is_file():
         result.update(summary(json.loads(report.read_text(encoding='utf-8'))))
-    result['ok'] = ok = code == 0 and found.get('exit') == '0' and found.get('left') == '0' and found.get('left_tasks') == '0'
+    result['ok'] = ok = (code == 0 and found.get('exit') == '0' and found.get('left') == '0' and found.get('left_tasks') == '0'
+                         and got.returncode == 0 and report.is_file())
     return winhost.finish(result, 0 if ok else 1)
 
 

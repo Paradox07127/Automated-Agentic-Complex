@@ -193,13 +193,23 @@ def content_buttons(tree, title):
     return []
 
 
-NUMERALS = {'一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10}
+NUMERALS = {'一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+
+
+def chinese_number(run):
+    """The value of a run of Chinese numerals: 十三 = 13, 二十 = 20, 三 = 3."""
+    if '十' not in run:
+        return int(''.join(str(NUMERALS[c]) for c in run))
+    tens, _, units = run.partition('十')
+    return (chinese_number(tens) if tens else 1) * 10 + (chinese_number(units) if units else 0)
 
 
 def counts_in(text):
-    """The counts a reply names: its Arabic numbers and the Chinese numerals before a measure word."""
-    found = [int(n) for n in re.findall(r'\d+', text)]
-    found += [NUMERALS[c] for c in re.findall(r'([一二两三四五六七八九十])\s*(?:个|颗|枚)', text)]
+    """The counts a reply names: the numbers, Arabic or a run of Chinese numerals, before a measure word; the fixture's
+    step text left out."""
+    text = re.sub(r'Step \d+ of \d+', '', text)
+    found = [int(n) for n in re.findall(r'(\d+)\s*(?:个|颗|枚)', text)]
+    found += [chinese_number(run) for run in re.findall(r'([一二两三四五六七八九十]+)\s*(?:个|颗|枚)', text)]
     return found
 
 
@@ -260,11 +270,17 @@ def render(report, names):
     """report.md: what was real and bypassed, then per scenario one table of its repeats and the medians, then the
     problems the logs showed. `names` maps a metric key to its Chinese label."""
     out = [f'# 实时协作端到端实测（{report["started"]}）', '']
+    if report.get('aborted'):
+        out += [f'**中止：{report["aborted"]}**', '']
     out += ['## 真实与绕过', '']
     out += [f'- 真实：{item}' for item in report['real']]
     out += [f'- 绕过：{item}' for item in report['bypassed']]
+    totals = report['totals']
+    router = (f'（其中路由 {totals["router_requests"]} 次，输入 token {totals.get("router_input_tokens", 0)}，'
+              f'输出 token {totals.get("router_output_tokens", 0)}）' if 'router_requests' in totals else '')
     out += ['', f'代码：{report["commit"]}；模型：{report.get("model") or "—"}；范围：{report.get("scope") or "—"}；'
-            f'模型请求合计 {report["totals"].get("requests", 0)}，输入 token {report["totals"].get("input_tokens", 0)}'
+            f'模型请求合计 {totals.get("requests", 0) + totals.get("router_requests", 0)}{router}，'
+            f'输入 token {report["totals"].get("input_tokens", 0)}'
             f'（图像 {report["totals"].get("image_tokens", 0)}，缓存 {report["totals"].get("cached_tokens", 0)}），'
             f'输出 token {report["totals"].get("output_tokens", 0)}。', '']
     for name, scenario in report['scenarios'].items():
