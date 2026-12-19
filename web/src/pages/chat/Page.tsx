@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
+import { NEXT, storedFailure } from '../../domain/replyFailure';
 import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
@@ -143,6 +144,13 @@ export function ChatPage() {
 
   const wire: WireTurn[] = [...(turns.query.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
   const rowOf = (turnId: string | null | undefined) => (turnId ? (traceRows.data?.get(turnId) ?? null) : null);
+  // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
+  const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
+  const errorLog = useQuery({ queryKey: ['diag', 'errors', failedTurns.join()], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0 });
+  const failureOf = (turnId: string) => {
+    const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
+    return f ? { reason: f.reason, detail: f.detail, next: NEXT[f.code] ?? null } : null;
+  };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire, replies);
@@ -283,6 +291,7 @@ export function ChatPage() {
           stopped={local.stopped}
           frontTitle={headerRun ? (defaultTask?.title ?? null) : null}
           memsOf={memsOf}
+          failureOf={failureOf}
           openTaskId={rp != null ? (task?.id ?? null) : null}
           onOpenDrawer={openTask}
           onReceipt={receipt}

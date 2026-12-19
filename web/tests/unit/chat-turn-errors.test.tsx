@@ -98,6 +98,40 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
+  it('a failed turn read back from the conversation shows its logged reason, next step and the service text', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1 };
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { ...turn, turn_id: 'line-old', user_text: '早上好', reply: '', state: 'failed' },
+      { ...turn, id: 2, event_id: 'e2', turn_id: 'line-quiet', user_text: '在吗', reply: '', state: 'failed' },
+    ] } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored] });
+    const cause = 'xiaomi/mimo-v2.6-flash via https://api.xiaomimimo.com/v1: 401: {"error":"Invalid API Key"}';
+    const record = { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1 };
+    const errors = async () => ({ records: [
+      { ...record, at: NOW - 70_000, code: 'network', detail: 'older', turn_id: 'line-old' },
+      { ...record, at: NOW - 60_000, code: 'credentials_rejected', detail: cause, turn_id: 'line-old' },
+    ] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&turn=line-old'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    expect(await within(thread).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
+    expect(within(thread).getByText(cause)).toBeTruthy();
+    expect(within(thread).queryByText('older')).toBeNull();
+    // A failed turn the log no longer has keeps its bare state.
+    expect(within(thread).getByText(/■ 失败/)).toBeTruthy();
+    fireEvent.click(within(thread).getByRole('button', { name: '检查 API Key' }));
+    expect(window.location.hash).toContain('item=apikey');
+  });
+
   it('a kernel code from the line has its own sentence', async () => {
     const emit = bridge();
     const thread = await mount();

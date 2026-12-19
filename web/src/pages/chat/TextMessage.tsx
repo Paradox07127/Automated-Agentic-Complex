@@ -1,6 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
-import { navigate } from '../../shell/nav';
+import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { Bubble } from '../../ui/game';
 import { MessageText } from '../../features/message';
@@ -18,6 +18,8 @@ export interface TextMessageProps extends MessageMenuProps {
   latest?: boolean;
   /** Turn end state; cancelled, interrupted and failed show at the reply's end. */
   state?: string;
+  /** Why a failed turn failed, its next step and the model service's own text, in place of the bare 失败. */
+  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null } | null;
   /** Turn source; anything but typed text is read out with the time. */
   source?: string;
   /** Live reply still coming in. */
@@ -48,7 +50,7 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 }
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, selected, mems, learned = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
+export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation('chat');
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
@@ -59,7 +61,17 @@ export function TextMessage({ mine, at, text, roleName, latest, state, source, s
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={mine ? undefined : roleName} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
-        {ended && <p className={styles.ended}>■ {ended}</p>}
+        {ended && (
+          <p className={styles.ended}>
+            ■ {failure?.reason ?? ended}
+            {failure?.next && (
+              <Btn size="sm" variant="text" onClick={() => navigate(failure.next!.to)}>
+                {failure.next.label}
+              </Btn>
+            )}
+          </p>
+        )}
+        {failure?.detail && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
       </Bubble>
       {!mine && learned.length > 0 && (
         <span className={styles.foot}>

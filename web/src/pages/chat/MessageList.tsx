@@ -9,7 +9,7 @@ import type { TasksView } from '../tasks/model';
 import { QuestionCard } from './QuestionCard';
 import { SideMessage } from './SideMessage';
 import { TaskCard } from './TaskCard';
-import { TextMessage } from './TextMessage';
+import { TextMessage, type TextMessageProps } from './TextMessage';
 import { ToolRow } from './ToolRow';
 import type { TiMem } from './turnTrace';
 import type { OnDeliveryReceipt } from '../../features/delivery';
@@ -82,6 +82,8 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
   frontTitle: string | null;
   /** Per reply turn_id: the facts it used and the facts it added. */
   memsOf: (turnId: string | undefined) => { mems: TiMem[]; learned: TiMem[] };
+  /** Why a stored failed turn failed, when agentd's error log still has it. */
+  failureOf?: (turnId: string) => TextMessageProps['failure'];
   /** The task whose drawer is open. */
   openTaskId?: string | null;
   /** 引用回复 on the user's line or her reply; absent offers none. */
@@ -143,6 +145,7 @@ export function MessageList(p: MessageListProps) {
             first={first[i]}
             latest={i === lastReply}
             state={m.state}
+            failure={m.state === 'failed' && m.turn_id ? p.failureOf?.(m.turn_id) : null}
             source={m.source}
             mems={mems}
             learned={learned}
