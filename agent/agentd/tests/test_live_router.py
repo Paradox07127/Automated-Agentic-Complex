@@ -218,10 +218,9 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertEqual((self.route_step()["by"], self.route_step()["mode"]), ("model", "act"))
         self.assertIn("route_ms", self.route_step())
         s.emit("click", "Next")
-        # Next is not named in the request: resolve() asks the user to confirm the press.
-        review = s.notice("review")
-        s.live.input(dict(session_id=s.session, phase="confirm", mode="act", token=review["token"]), None)
+        # Next is an ordinary control: it is pressed without a card though the request does not name it.
         self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+        self.assertFalse([d for e, d in s.events if e == "live.notice" and d["code"] == "review"])
         self.assertNotIn("read_only", str(s.provider.receipts))
         usage = s.live.state()["usage"]
         self.assertEqual((usage["router_requests"], usage["router_input_tokens"]), (1, 10))
