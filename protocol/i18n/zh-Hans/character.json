@@ -83,6 +83,7 @@
       "pitch": "俯仰"
     },
     "adjustView": "调整镜头",
+    "offWhy": "先打开「{{name}}」",
     "touch": {
       "title": "触碰互动",
       "desc": "点角色身上不同的部位、在头顶来回抚摸时，角色会有反应"
@@ -799,14 +800,16 @@
     "clipDesc": "{{text}} │ {{seconds}} 秒",
     "deleteTitle": "删除这个参考音频？",
     "deleteNote": "「{{text}}」的音频和文字一起删除，不能恢复。",
-    "deleteCurrent": "这是正在用的参考音频。删除后换回角色包自带的那段。",
+    "deleteCurrent": "这是正在用的参考音频。删除后，如果还有别的参考音频，就换用其中一段。",
     "upload": "上传参考音频",
     "uploadDesc": "选一段 WAV 音频，再写下里面说的话",
     "uploadTip": "好的参考音频是几秒钟清楚的说话，用角色平常的声音，不带音乐和杂音。长度 2 到 30 秒，3 到 15 秒最好。",
     "pickFile": "选择文件",
+    "pickFirst": "先选一个音频文件",
     "words": "音频里说的话",
     "wordsDesc": "{{file}}：一字不差地写下这段音频里说的话",
     "wordsPlaceholder": "一字不差地写下音频里说的话",
+    "wordsFirst": "先写下音频里说的话",
     "add": "添加",
     "cancel": "取消",
     "refused": {

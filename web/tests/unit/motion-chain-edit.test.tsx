@@ -157,7 +157,7 @@ describe('动作编排 › 改结构', () => {
     await openFold('替换或前插');
     await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
     await save();
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('角色包未接受该项修改，具体原因已标注于对应段旁', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('角色包未接受该项修改，具体原因列在「检查」里', { severity: 'danger' }));
     expect(inspector().querySelector('[data-problem="refused"]')!.textContent).toContain('以 ponder_start 起始的动作链会形成自身闭环');
     expect(unsaved()).toContain('未保存 1 处');
   });

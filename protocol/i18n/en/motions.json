@@ -108,6 +108,21 @@
       "speech": "Chat gesture motion pools can’t be changed here",
       "other": "This motion pool can’t be changed"
     },
+    "kind": {
+      "intent": "Chat intent",
+      "speech": "Chat gesture"
+    },
+    "activity": {
+      "relax": "Relaxing",
+      "sleep": "Sleeping",
+      "yawn": "Yawning",
+      "fidget": "Fidgeting",
+      "think": "Thinking",
+      "wait": "Waiting",
+      "react": "Reacting",
+      "welcome_back": "Welcoming you back",
+      "seat": "Sitting down"
+    },
     "event": {
       "character": {
         "enter": "Enters"
@@ -205,10 +220,11 @@
     "chain_key_lost": "{{x}}, used by a manual motion, no longer starts a motion chain",
     "pool_pose_unmeasured": "{{x}} in the motion pool has no measured pose yet",
     "pool_start_family_unbridged": "{{x}} in the motion pool has no transition between its starting pose and the base stance",
-    "pool_chain_end_off_base": "The motion chain of {{x}} in the motion pool doesn’t end on the base stance"
+    "pool_chain_end_off_base": "The motion chain of {{x}} in the motion pool doesn’t end on the base stance",
+    "game_clip": "“{{x}}” is a game clip and keeps the game’s timing"
   },
   "failures": {
-    "chain_refused": "The Operator pack didn’t accept this change; the reasons are marked beside each segment",
+    "chain_refused": "The Operator pack didn’t accept this change; the reasons are listed under Check",
     "busy": "An Operator switch or another import is still in progress. Try again later.",
     "validate_failed": "The rebuilt Operator pack didn’t pass the renderer’s checks; the original pack is unchanged",
     "invalid_args": "The proposal’s parameters have an invalid format",
@@ -232,8 +248,10 @@
     "problems_one": "{{count}} problem",
     "play": "Try on desktop",
     "playPick": "Select a chain in the graph first",
+    "noCharacter": "No character to edit: none is active on the desktop",
     "library": "Clip library",
     "search": "Search clips or triggers",
+    "noMatch": "Nothing matches the search",
     "filterLabel": "Library filter",
     "filter": {
       "all": "All",
@@ -248,6 +266,24 @@
       "generated": "Made by the character",
       "trigger": "Triggers"
     },
+    "groupName": {
+      "base": "Base stance and bridges",
+      "session": {
+        "thinking": "Thinking",
+        "tool": "Using tools",
+        "subagent": "Hands off a subtask",
+        "approval": "Waiting for your approval",
+        "input": "Waiting for your reply",
+        "done": "Done",
+        "error": "Error"
+      },
+      "click": "Clicks and entrance",
+      "idle": "Idle levels",
+      "speech": "Speaking gestures",
+      "seat": "Sitting down and seats",
+      "rest": "Rest",
+      "unwired": "Clips in the pack that nothing uses"
+    },
     "more_other": "{{count}} more: type a name",
     "more_one": "{{count}} more: type a name",
     "inspector": "Inspector",
@@ -258,6 +294,8 @@
     "notInView": "“{{name}}” is not in this graph",
     "notChainStart": "“{{name}}” does not start a chain, so a trigger cannot draw it",
     "already": "“{{pool}}” already draws “{{name}}”",
+    "inChain": "“{{name}}” is already in this chain",
+    "wrongPose": "“{{name}}” doesn’t start in the pose “{{pool}}” plays from",
     "draws": "Draws",
     "remove": "Remove “{{name}}”",
     "removeFrom": "Remove from “{{name}}”",
@@ -266,11 +304,13 @@
       "imported": "Imported",
       "generated": "Made by the character"
     },
+    "gameKeeps": "Game clips keep the game’s timing",
     "badge": {
       "imported": "Imported",
       "generated": "Made"
     },
     "segOf": "Part {{n}} of {{count}} │ {{name}}",
+    "segLabel": "{{name}}, {{role}}, {{length}}",
     "clip": "Clip",
     "length": "Length",
     "poses": "Start › end pose",
@@ -323,7 +363,9 @@
       "confirm": "Discard and go back"
     },
     "rebuild": {
-      "title": "Save and rebuild the character pack"
+      "title": "Save and rebuild the Operator pack",
+      "changes_one": "Changes {{count}} chain: {{names}}",
+      "changes_other": "Changes {{count}} chains: {{names}}"
     },
     "timeline": "Timeline",
     "unknownTime": "Unknown",

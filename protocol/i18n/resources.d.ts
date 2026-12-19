@@ -792,6 +792,7 @@ export interface Resources {
         "pitch": "俯仰"
       },
       "adjustView": "调整镜头",
+      "offWhy": "先打开「{{name}}」",
       "touch": {
         "title": "触碰互动",
         "desc": "点角色身上不同的部位、在头顶来回抚摸时，角色会有反应"
@@ -1508,14 +1509,16 @@ export interface Resources {
       "clipDesc": "{{text}} │ {{seconds}} 秒",
       "deleteTitle": "删除这个参考音频？",
       "deleteNote": "「{{text}}」的音频和文字一起删除，不能恢复。",
-      "deleteCurrent": "这是正在用的参考音频。删除后换回角色包自带的那段。",
+      "deleteCurrent": "这是正在用的参考音频。删除后，如果还有别的参考音频，就换用其中一段。",
       "upload": "上传参考音频",
       "uploadDesc": "选一段 WAV 音频，再写下里面说的话",
       "uploadTip": "好的参考音频是几秒钟清楚的说话，用角色平常的声音，不带音乐和杂音。长度 2 到 30 秒，3 到 15 秒最好。",
       "pickFile": "选择文件",
+      "pickFirst": "先选一个音频文件",
       "words": "音频里说的话",
       "wordsDesc": "{{file}}：一字不差地写下这段音频里说的话",
       "wordsPlaceholder": "一字不差地写下音频里说的话",
+      "wordsFirst": "先写下音频里说的话",
       "add": "添加",
       "cancel": "取消",
       "refused": {
@@ -5066,6 +5069,21 @@ export interface Resources {
         "speech": "对话手势动作池不可在此修改",
         "other": "该动作池不可修改"
       },
+      "kind": {
+        "intent": "对话意图",
+        "speech": "对话手势"
+      },
+      "activity": {
+        "relax": "放松",
+        "sleep": "睡觉",
+        "yawn": "打哈欠",
+        "fidget": "小动作",
+        "think": "思考",
+        "wait": "等待",
+        "react": "回应",
+        "welcome_back": "欢迎回来",
+        "seat": "坐下"
+      },
       "event": {
         "character": {
           "enter": "登场"
@@ -5163,10 +5181,11 @@ export interface Resources {
       "chain_key_lost": "手动动作使用的 {{x}} 不再是动作链起始项",
       "pool_pose_unmeasured": "动作池中的 {{x}} 尚未测量姿态数据",
       "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
-      "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿"
+      "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿",
+      "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放"
     },
     "failures": {
-      "chain_refused": "角色包未接受该项修改，具体原因已标注于对应段旁",
+      "chain_refused": "角色包未接受该项修改，具体原因列在「检查」里",
       "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
       "validate_failed": "重建后的角色包未通过渲染器校验，原角色包未作修改",
       "invalid_args": "提案参数格式无效",
@@ -5188,8 +5207,10 @@ export interface Resources {
       "problems_other": "{{count}} 处问题",
       "play": "在桌面上试播",
       "playPick": "先在图里选一条链",
+      "noCharacter": "没有可编辑的角色：桌面上没有正在使用的角色",
       "library": "片段库",
       "search": "搜索片段或触发",
+      "noMatch": "没有符合搜索的内容",
       "filterLabel": "片段库筛选",
       "filter": {
         "all": "全部",
@@ -5204,6 +5225,24 @@ export interface Resources {
         "generated": "角色生成的",
         "trigger": "触发"
       },
+      "groupName": {
+        "base": "基础站姿与桥接",
+        "session": {
+          "thinking": "思考",
+          "tool": "用工具",
+          "subagent": "分出子任务",
+          "approval": "待批准",
+          "input": "等待回应",
+          "done": "完成",
+          "error": "出错"
+        },
+        "click": "点击与进场",
+        "idle": "空闲各档",
+        "speech": "说话手势",
+        "seat": "坐下与座位",
+        "rest": "休息",
+        "unwired": "包里有但没接到任何地方的片段"
+      },
       "more_other": "还有 {{count}} 项，输入名字搜",
       "inspector": "检视",
       "trigger": "触发",
@@ -5213,6 +5252,8 @@ export interface Resources {
       "notInView": "「{{name}}」不在这张图里",
       "notChainStart": "「{{name}}」不是一条链的开头，不能加给触发",
       "already": "「{{pool}}」已经会抽「{{name}}」",
+      "inChain": "「{{name}}」已经在这条链里了",
+      "wrongPose": "「{{name}}」开头的姿势，不是「{{pool}}」开始播放时的姿势",
       "draws": "抽哪条",
       "remove": "拿掉「{{name}}」",
       "removeFrom": "从「{{name}}」拿掉",
@@ -5221,11 +5262,13 @@ export interface Resources {
         "imported": "导入的",
         "generated": "角色生成的"
       },
+      "gameKeeps": "游戏片段按游戏原本的时间播放",
       "badge": {
         "imported": "导入",
         "generated": "生成"
       },
       "segOf": "第 {{n}} 段 │ 共 {{count}} 段 │ {{name}}",
+      "segLabel": "{{name}}，{{role}}，{{length}}",
       "clip": "片段",
       "length": "长度",
       "poses": "起止姿势",
@@ -5275,7 +5318,8 @@ export interface Resources {
         "confirm": "放弃并返回"
       },
       "rebuild": {
-        "title": "保存并重建角色包"
+        "title": "保存并重建角色包",
+        "changes_other": "改动 {{count}} 条链：{{names}}"
       },
       "timeline": "时间轴",
       "unknownTime": "未知",
