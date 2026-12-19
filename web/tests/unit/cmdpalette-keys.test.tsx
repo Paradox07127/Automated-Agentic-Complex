@@ -55,6 +55,31 @@ describe('⌘K keyboard selection', () => {
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     expect(scroll.mock.contexts.at(-1)).toBe(options[1]);
   });
+
+  it('names its keys as key caps under the list: ↑ ↓ select, ↩ open, Esc close', () => {
+    mount();
+    const legend = screen.getByRole('dialog').querySelector('[data-variant="bar"]')!;
+    expect([...legend.querySelectorAll('[data-item]')].map((item) => [[...item.querySelectorAll('kbd')].map((k) => k.textContent), item.textContent?.replace(/^[↑↓↩Esc]+/, '')])).toEqual([
+      [['↑', '↓'], '选择'],
+      [['↩'], '打开'],
+      [['Esc'], '关闭'],
+    ]);
+  });
+
+  it('closes on a press outside the panel, not on one inside it', () => {
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <CmdPalette routes={visibleRoutes(true)} onClose={onClose} />
+      </QueryClientProvider>,
+    );
+    const panel = screen.getByRole('dialog');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '命令' }));
+    fireEvent.mouseDown(panel);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(panel.parentElement!.querySelector('[data-part="veil"]')!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('⌘K plug-in switches', () => {

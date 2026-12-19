@@ -102,7 +102,7 @@
       "operatorTasks": "Operator tasks",
       "other": "other data"
     },
-    "foot": "↑ ↓ Select │ ⏎ Run │ esc Close"
+    "select": "Select"
   },
   "commandBar": {
     "nav": "Main navigation",

@@ -1,60 +1,88 @@
+/* ⌘K: the game wiki's search on a light paper panel; rows are wiki list rows, the selected one a dark plate with a yellow bar. */
 .scrim {
   position: fixed;
   inset: 0;
   z-index: var(--ef-z-modal);
-  background: var(--ef-scrim);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 96px;
+  padding: 96px var(--ef-space-page) var(--ef-sp-24);
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background: var(--ef-scrim-popup);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
 .panel {
-  width: 560px;
-  background: var(--ef-surface-2);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 100%;
+  background: var(--ef-pop-body);
   box-shadow: var(--ef-shadow-popup);
-  border-radius: var(--ef-r-6);
-  overflow: hidden;
+  color: var(--ef-text-1);
 }
 
-.input {
-  display: block;
-  width: calc(100% - 20px);
-  height: var(--ef-h-md);
-  margin: 10px;
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  height: calc(var(--ef-h-xl) + var(--ef-sp-4));
   padding: 0 var(--ef-sp-12);
-  border: var(--ef-lw-hair) solid var(--ef-field-border);
-  border-radius: var(--ef-r-pill);
+  border-bottom: var(--ef-lw-hair) solid var(--ef-field-border);
   background: var(--ef-field);
-  color: var(--ef-field-text);
-}
-
-.list {
-  max-height: 360px;
-  overflow: auto;
-  padding: 0 0 var(--ef-sp-6);
-}
-
-.group {
-  padding: var(--ef-space-inline) var(--ef-space-inline) var(--ef-sp-4);
-  font: var(--ef-t-h3);
   color: var(--ef-text-2);
 }
 
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-field-text);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.4 var(--ef-font-sans);
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 360px;
+  overflow: auto;
+  padding: 0 var(--ef-sp-8) var(--ef-sp-6);
+}
+
+.group {
+  padding: var(--ef-sp-8) var(--ef-sp-6) var(--ef-sp-4);
+  color: var(--ef-text-3);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+  letter-spacing: 0.08em;
+}
+
 .count {
-  margin-left: var(--ef-sp-4);
-  font: var(--ef-t-num);
+  margin-left: var(--ef-sp-6);
+  font-family: var(--ef-font-num);
 }
 
 .option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--ef-space-control);
   width: 100%;
-  min-height: var(--ef-h-md);
-  padding: 0 var(--ef-space-inline);
+  min-height: calc(var(--ef-h-md) + var(--ef-sp-2));
+  margin-bottom: var(--ef-sp-2);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-20);
   border: 0;
-  background: none;
+  background: var(--ef-g-wiki-normal);
+  box-shadow: var(--ef-shadow-g-drop);
   color: var(--ef-text-1);
   font: var(--ef-t-row);
   text-align: left;
@@ -66,14 +94,18 @@
   cursor: default;
 }
 
-.on {
-  background: var(--ef-row-sel-bg);
-  color: var(--ef-row-sel-fg);
+.option[aria-selected='true'] {
+  background: var(--ef-g-wiki-sel);
 }
 
-.on :global(kbd) {
-  color: inherit;
-  border-color: currentColor;
+.option[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  top: var(--ef-sp-2);
+  bottom: var(--ef-sp-2);
+  left: var(--ef-sp-6);
+  width: var(--ef-lw-category);
+  background: var(--ef-accent);
 }
 
 .icon {
@@ -83,8 +115,9 @@
   color: var(--ef-text-2);
 }
 
-.grow {
-  flex: 1;
+/* The hint gives way first, so a long hint never hides the label. */
+.label {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,17 +125,21 @@
 }
 
 .hint {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-text-3);
   font: var(--ef-t-meta);
-  opacity: 0.75;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Fixed column so key caps line up whether or not an item has one. */
 .keys {
   display: flex;
   justify-content: flex-end;
   flex: none;
-  width: var(--ef-h-md);
+  min-width: var(--ef-h-md);
+  margin-left: auto;
 }
 
 .empty {
@@ -112,8 +149,7 @@
 }
 
 .foot {
-  padding: var(--ef-sp-8) 14px;
-  border-top: var(--ef-lw-hair) solid var(--ef-line-subtle);
-  font-size: var(--ef-fs-caption);
-  color: var(--ef-text-3);
+  flex: none;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border-top: var(--ef-lw-hair) solid var(--ef-field-border);
 }

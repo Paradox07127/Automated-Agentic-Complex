@@ -9372,7 +9372,7 @@ export interface Resources {
         "operatorTasks": "角色任务",
         "other": "其他数据"
       },
-      "foot": "↑ ↓ 选择 │ ⏎ 执行 │ esc 关闭"
+      "select": "选择"
     },
     "commandBar": {
       "nav": "主导航",

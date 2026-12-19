@@ -1,8 +1,8 @@
 /* Toast: a dark translucent plate with white corner dots; the system toast adds a thin frame and an icon column.
    toastIn / toastOut / systemToastIn drive the [data-g] parts; the rest state is the entrance's last frame. */
 .toast {
-  /* Plate #121212, darkened from 0.40 to 0.85 so white text stays legible over light content. */
-  --toast-plate: rgb(18 18 18 / 0.85);
+  /* Plate #121212, darkened from 0.40 to 0.72 so white text stays legible over light content. */
+  --toast-plate: rgb(18 18 18 / 0.72);
   /* Frame, icon-column divider and dots. */
   --toast-frame: rgb(255 255 255 / 0.298);
   --toast-rule: rgb(255 255 255 / 0.2);
@@ -15,7 +15,7 @@
   gap: 3.5px;
   min-width: 360px;
   max-width: 100%;
-  min-height: 18.5px;
+  min-height: 19px;
   padding: var(--ef-sp-2) 43px 1px 39px;
   background:
     linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 8px top 3px / 2px 2px no-repeat,

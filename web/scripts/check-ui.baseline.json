@@ -520,7 +520,7 @@
     "btn": 1
   },
   "src/shell/CmdPalette.module.css": {
-    "space": 5
+    "space": 3
   },
   "src/shell/CmdPalette.tsx": {
     "btn": 1

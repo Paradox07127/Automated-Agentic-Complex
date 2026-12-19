@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
@@ -6,13 +6,15 @@ import { get, post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
+import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettings } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
-import { Empty, Icon, Kbd, Spinner } from '../ui';
+import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
+import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { useDevMode } from './devMode';
@@ -109,6 +111,26 @@ function missingLabel(path: string): string {
 
 const optionId = (i: number) => `ef-cmd-opt-${i}`;
 
+/** popupIn: the veil darkens, then the panel shows; popupOut fades the whole popup. */
+const PALETTE_IN = pickTracks(gameClips.popupIn, ['blur', 'body']);
+const PALETTE_OUT = pickTracks(gameClips.popupOut, ['popup']);
+
+/** Light paper panel over a darkened, blurred veil; a press on the veil closes it. */
+function Popup({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useGameClip(PALETTE_IN, root, { autoplay: !isStill() });
+  useExitFade(root, PALETTE_OUT);
+  return (
+    <div ref={root} className={styles.scrim} data-g="popup">
+      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
+      {/* The panel is light paper in both themes, so its content reads light-theme tokens. */}
+      <div className={styles.panel} role="dialog" aria-label={label} data-theme="light" data-g="body">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. */
 export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
   const { t } = useTranslation(['shell', 'common']);
@@ -177,13 +199,9 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   }
 
   return (
-    <div
-      className={styles.scrim}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className={styles.panel} role="dialog" aria-label={t('common:nav.quickSearch')}>
+    <Popup label={t('common:nav.quickSearch')} onClose={onClose}>
+      <label className={styles.field}>
+        <Icon name="search" size={16} />
         <input
           className={styles.input}
           autoFocus
@@ -200,43 +218,54 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           }}
           onKeyDown={onKey}
         />
-        <div className={styles.list} role="listbox" id="ef-cmd-list">
-          {hits.length === 0 && (searching && data.isPending ? <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p> : <Empty inline title={t('palette.empty')} />)}
-          {hits.map((h, i) => (
-            <Fragment key={h.key}>
-              {h.group !== hits[i - 1]?.group && (
-                <div className={styles.group} data-group={h.group}>
-                  {h.group}
-                  <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>
-                </div>
+      </label>
+      <div className={styles.list} role="listbox" id="ef-cmd-list">
+        {hits.length === 0 && (searching && data.isPending ? <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p> : <Empty inline title={t('palette.empty')} />)}
+        {hits.map((h, i) => (
+          <Fragment key={h.key}>
+            {h.group !== hits[i - 1]?.group && (
+              <div className={styles.group} data-group={h.group}>
+                {h.group}
+                <span className={styles.count}>[{hits.filter((x) => x.group === h.group).length}]</span>
+              </div>
+            )}
+            {/* The selected row is the wiki's dark plate, so its content reads dark-theme tokens. */}
+            <button
+              type="button"
+              role="option"
+              id={optionId(i)}
+              aria-selected={i === sel}
+              aria-disabled={h.run.kind === 'off' || undefined}
+              data-theme={i === sel ? 'dark' : undefined}
+              className={styles.option}
+              onMouseEnter={() => setIndex(i)}
+              onClick={() => run(h)}
+            >
+              {h.key.startsWith('page-') && (
+                <span className={styles.icon} aria-hidden="true">
+                  {h.icon && <Icon name={h.icon} size={16} />}
+                </span>
               )}
-              <button
-                type="button"
-                role="option"
-                id={optionId(i)}
-                aria-selected={i === sel}
-                aria-disabled={h.run.kind === 'off' || undefined}
-                className={i === sel ? `${styles.option} ${styles.on}` : styles.option}
-                onMouseEnter={() => setIndex(i)}
-                onClick={() => run(h)}
-              >
-                {h.key.startsWith('page-') && (
-                  <span className={styles.icon} aria-hidden="true">
-                    {h.icon && <Icon name={h.icon} size={16} />}
-                  </span>
-                )}
-                <span className={styles.grow}>{h.label}</span>
-                {h.hint && <span className={styles.hint}>{h.hint}</span>}
-                <span className={styles.keys}>{h.shortcut && <Kbd>{keyText(h.shortcut)}</Kbd>}</span>
-              </button>
-            </Fragment>
-          ))}
-          {searching && data.data && data.data.missing.length > 0 && (
-            <Empty inline title={t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })} />
-          )}
-        </div>
-        <div className={styles.foot}>{t('palette.foot')}</div>
+              <span className={styles.label}>{h.label}</span>
+              {h.hint && <span className={styles.hint}>{h.hint}</span>}
+              <span className={styles.keys}>{h.shortcut && <Kbd>{keyText(h.shortcut)}</Kbd>}</span>
+            </button>
+          </Fragment>
+        ))}
+        {searching && data.data && data.data.missing.length > 0 && (
+          <Empty inline title={t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })} />
+        )}
       </div>
-    </div>
+      <div className={styles.foot}>
+        <Kbd
+          variant="bar"
+          items={[
+            { keys: ['↑', '↓'], label: t('palette.select') },
+            { keys: ['↩'], label: t('common:actions.open') },
+            { keys: ['Esc'], label: t('common:actions.close') },
+          ]}
+        />
+      </div>
+    </Popup>
   );
 }

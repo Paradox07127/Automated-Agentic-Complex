@@ -101,7 +101,7 @@
       "operatorTasks": "オペレータータスク",
       "other": "その他のデータ"
     },
-    "foot": "↑ ↓ 選択 │ ⏎ 実行 │ esc 閉じる"
+    "select": "選択"
   },
   "commandBar": {
     "nav": "メインナビゲーション",
