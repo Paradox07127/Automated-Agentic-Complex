@@ -3,8 +3,9 @@
 
 Usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...>
        fifo_lock.py status
-A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; the first
-SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
+A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; up to
+SLOTS[name] (default 1) live tickets hold the lock in arrival order, at most SLOTS - FIRST_SLOTS[name] of them not
+"first" (below). The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
 A ticket's process holds a flock on the ticket file while it waits and holds: a ticket nobody locks is dead, whatever
 its pid. A ticket without "flock" in its JSON (written by an older fifo_lock.py) lives as long as its pid does.
 run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
@@ -28,6 +29,8 @@ import sys
 import time
 
 SLOTS = {'gate': 2, 'win-gate': 2}
+# Of a lock's SLOTS, those only a first ticket holds: queued session gates never keep the gate runner and land waiting.
+FIRST_SLOTS = {'gate': 1}
 POLL_S = 1
 STOP_S = 30
 TICKET = re.compile(r'\d{20}-\d+')
@@ -95,11 +98,14 @@ def queue(name, directory=None):
             path.unlink(missing_ok=True)
             continue
         found.append(dict(ticket, ticket=path.name))
-    behind_exclusive = False
+    slots, held, shared, behind_exclusive = SLOTS.get(name, 1), 0, 0, False
     for position, ticket in enumerate(found, 1):
-        exclusive = ticket.get('exclusive', False)
-        free = position == 1 if exclusive else position <= SLOTS.get(name, 1)
-        ticket.update(position=position, holding=free and not behind_exclusive)
+        exclusive, first = ticket.get('exclusive', False), ticket.get('first', False)
+        free = position == 1 if exclusive else held < slots and (first or shared < slots - FIRST_SLOTS.get(name, 0))
+        holding = free and not behind_exclusive
+        ticket.update(position=position, holding=holding)
+        held += holding
+        shared += holding and not first
         behind_exclusive = behind_exclusive or exclusive
     return found
 

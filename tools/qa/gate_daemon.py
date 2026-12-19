@@ -30,9 +30,9 @@ serve   runs three tiers on three threads; each wakes every POLL_S s, and at onc
         sync leaves the green for a poll WIN_RETRY_S later.
         gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`, gw
         only under `runner-win`;
-        a commit-tier gate.py run takes its own `gate` slot, ahead of the session runs waiting for one; a mac run holds
-        its slot under `fifo_lock.py run --yield`, queued behind them, and gives it up (gate.py stopped, rerun once it
-        holds a slot again) whenever another gate run waits for one. Receipts go to the main
+        a commit-tier gate.py run queues for a `gate` slot as a first ticket, ahead of the session runs waiting and
+        in the slot only first tickets hold; a mac run queues for the slot sessions share, behind them, and runs to its
+        end. Receipts go to the main
         checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac or win run, lets a running
         one finish (a restart-wait event names it), then runs the new one.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
@@ -355,10 +355,7 @@ class Daemon:
                    '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
         if profile == 'mac':
-            # Its gate slot goes to a session's gate that waits for one; gate.py, seeing LOCK_HELD_gate, takes none. The
-            # checkout's fifo_lock.py queues in <root>/.local/cache, the lock dir gate.py takes for a worktree of root.
-            command = [sys.executable, '-I', str(checkout / 'tools/platform/fifo_lock.py'), 'run', '--yield', 'gate',
-                       f'gate {profile} {checkout.relative_to(self.root)}', *command]
+            # In the slot sessions share: a mac run of up to 15 min in the first slot would hold up commit runs and land.
             del env[fifo_lock.FIRST_ENV]
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)

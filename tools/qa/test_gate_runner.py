@@ -325,9 +325,12 @@ class CheckoutLock(unittest.TestCase):
         self.queue = self.root / '.local/cache/gate.queue'
         self.runs = self.root / 'runs'
 
-    def start(self, profile='dev', logs=None, tree='x'):
-        # A command fifo_lock.py run starts has LOCK_HELD_<name>; these runs must queue.
-        env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
+    def start(self, profile='dev', logs=None, tree='x', first=False):
+        # A command fifo_lock.py run starts has LOCK_HELD_<name>; these runs must queue. Under the gate runner or land
+        # they inherit AAC_LOCK_FIRST; a session's run has none.
+        env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != 'AAC_LOCK_FIRST'}
+        if first:
+            env['AAC_LOCK_FIRST'] = 'gate'
         env.update(AGENTD_PYTHON=sys.executable)
         worktree = self.root / '.claude/worktrees' / tree
         run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout',
@@ -363,7 +366,7 @@ class CheckoutLock(unittest.TestCase):
     def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
         first = self.start()
         self.until(lambda: self.count() == 1)
-        second = self.start(tree='y')
+        second = self.start(tree='y', first=True)
         self.until(lambda: self.count() == 2)
         logs = Path(self.tmp.name, 'third')
         third = self.start(logs=logs, tree='z')
@@ -386,7 +389,7 @@ class CheckoutLock(unittest.TestCase):
         self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
 
     def test_a_win_profile_run_takes_no_gate_slot(self):
-        runs = [self.start(), self.start(tree='y')]
+        runs = [self.start(), self.start(tree='y', first=True)]
         self.until(lambda: self.count() == 2)
         out = self.start('win-ci', tree='z').communicate(timeout=120)[0]
         self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
@@ -412,7 +415,7 @@ class CheckoutLock(unittest.TestCase):
         self.assertEqual(self.count(), 2)
 
     def test_suites_under_private_of_two_runs_do_not_overlap(self):
-        runs = [self.start('build'), self.start('build', tree='y')]
+        runs = [self.start('build'), self.start('build', tree='y', first=True)]
         for run in runs:
             out = run.communicate(timeout=120)[0]
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)

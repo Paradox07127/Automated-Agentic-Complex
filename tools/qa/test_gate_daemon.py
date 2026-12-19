@@ -451,28 +451,17 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(len(self.calls()), count)
         self.assertEqual([e['sha'] for e in self.events('green-mac')], [self.c0, c1])
 
-    def test_the_mac_profile_holds_a_yielding_gate_slot_and_the_commit_profile_queues_first(self):
-        (self.ctl / 'hold-mac').touch()
-        self.addCleanup((self.ctl / 'release-mac').touch)
+    def test_the_mac_profile_queues_as_a_session_gate_and_the_commit_profile_as_a_first_one(self):
         env = mock.patch.dict(os.environ, {'AAC_LOCK_FIRST': 'gate'})
         env.start()
         self.addCleanup(env.stop)
-        # The wrapper finds the temporary repo's .local/cache from its checkout, as gate.py does.
-        for name in ('LOCK_HELD_gate', 'AAC_LOCK_DIR'):
-            os.environ.pop(name, None)
+        os.environ.pop('LOCK_HELD_gate', None)
         self.daemon.tick()
         with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
-            mac = threading.Thread(target=self.daemon.mac_tick)
-            mac.start()
-            self.until(lambda: (self.ctl / 'mac-started').exists())
-            [ticket] = gate_daemon.fifo_lock.queue('gate', self.daemon.locks)
-            self.assertEqual((ticket['label'], ticket['yield'], ticket['first']),
-                             ('gate mac .claude/worktrees/gm', True, False))
-            (self.ctl / 'release-mac').touch()
-            mac.join(60)
+            self.daemon.mac_tick()
         commit, mac = self.calls()
         self.assertEqual((commit['argv'][1], commit['first'], commit['gate_held']), ('commit', 'gate', None))
-        self.assertEqual((mac['argv'][1], mac['first'], mac['gate_held']), ('mac', None, '1'))
+        self.assertEqual((mac['argv'][1], mac['first'], mac['gate_held']), ('mac', None, None))
         self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
 
     def test_the_mac_profile_waits_for_an_idle_mac(self):
