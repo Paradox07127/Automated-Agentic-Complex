@@ -14,9 +14,20 @@
   word-break: auto-phrase;
 }
 
+/* Keep pointer hit-testing on the raised key face even for interior keys that skip redundant clip masks. */
+.list [data-stub='WatchKey'] > button {
+  pointer-events: none;
+}
+
 /* A key whose middle has left the window: no cut-off plate at either end. */
 .list [data-stub='WatchKey'][data-out] {
   visibility: hidden;
+}
+
+.list [data-stub='WatchKey'][data-out] [data-tone] > * {
+  mask-image: none;
+  clip-path: none;
+  transition: none;
 }
 
 /* 另有 N 项 under the bottom line. */
@@ -93,4 +104,19 @@
 /* English and Japanese names one size smaller. */
 .list:not(:lang(zh)) [data-g='label'] {
   font-size: var(--ef-fs-eyebrow);
+}
+
+.list[data-hidden] [data-tone] > * {
+  transition: none;
+  animation-play-state: paused;
+}
+
+:global([data-reduce-motion]) .list [data-tone] > * {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list [data-tone] > * {
+    transition: none;
+  }
 }

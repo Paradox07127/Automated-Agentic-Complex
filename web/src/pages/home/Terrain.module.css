@@ -5,6 +5,8 @@
   height: 100%;
   fill: none;
   stroke: var(--ef-g-watch-ink);
+  contain: layout style paint;
+  backface-visibility: hidden;
 }
 
 .contours path {
@@ -52,4 +54,6 @@
   mask: radial-gradient(ellipse 1200px 800px at 50% 50%, #000 30%, transparent 75%);
   pointer-events: none;
   transform: translateZ(-260px);
+  contain: strict;
+  backface-visibility: hidden;
 }

@@ -1,4 +1,4 @@
-import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchDeco, WatchKey } from '../../ui/game';
@@ -29,6 +29,9 @@ const IN = [LIST.top + LIST.fade, LIST.bottom - LIST.fade] as const;
 const PEEK = 0.05 * ROW.pitch;
 /** 「另有 N 项」 under the bottom line while keys wait below the window. */
 const MORE: Box = { left: LIST_LINES[1].left, top: LIST_LINES[1].top + LIST_LINES[1].height, width: LIST_LINES[1].width, height: 16 };
+const MORE_STYLE: CSSProperties = at(MORE);
+/** Extra clearance below the key face for the shifted shadow plate before skipping the edge fade mask. */
+const PLATE_CLEARANCE = 8;
 
 /** The pointer's band over the list: the column's width along its arc, the window's height; wheel and drag scroll there. */
 function hitArea(): { box: Box; clip: string } {
@@ -42,13 +45,15 @@ function hitArea(): { box: Box; clip: string } {
   return { box: { ...b, left: b.left + C.x, top: b.top + C.y }, clip: `polygon(${pts.join(', ')})` };
 }
 const HIT = hitArea();
+const HIT_STYLE: CSSProperties = { ...at(HIT.box), clipPath: HIT.clip };
 
 /** A deco line fixed over or under the list (deco_arrowline, 392×32, the bottom one turned over): a line fading out at
  *  both ends, a chevron over a small mound pointing out of the list, and the red dot of the keys out of view that way. */
-function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
+const Line = memo(function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
   const id = useId();
+  const boxStyle = useMemo(() => at(box), [box]);
   return (
-    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} aria-hidden="true">
+    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={boxStyle} data-line={which} aria-hidden="true">
       <svg viewBox="0 0 392 32" width={box.width} height={box.height} preserveAspectRatio="none">
         <defs>
           <linearGradient id={id}>
@@ -66,7 +71,48 @@ function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down
       {dot && <i className={styles.dot} />}
     </WatchDeco>
   );
+});
+
+interface RightKeyProps {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  clipTop: number | null;
+  clipBottom: number | null;
+  out: boolean;
+  icon: IconName;
+  title: string;
+  hotkey?: string | undefined;
+  off?: string | undefined;
+  dormant?: string | undefined;
+  dot?: string | undefined;
+  onClick: () => void;
 }
+
+const RightKey = memo(function RightKey({ left, top, width, height, clipTop, clipBottom, out, icon, title, hotkey, off, dormant, dot, onClick }: RightKeyProps) {
+  const box = useMemo<Box>(() => ({ left, top, width, height }), [left, top, width, height]);
+  const clip = useMemo(
+    () => (clipTop != null && clipBottom != null ? { top: clipTop, bottom: clipBottom, fade: LIST.fade } : undefined),
+    [clipTop, clipBottom],
+  );
+  return (
+    <WatchKey
+      box={box}
+      shift={LIST_SHIFT}
+      contour
+      icon={icon}
+      title={title}
+      hotkey={hotkey}
+      off={off}
+      dormant={dormant}
+      dot={dot}
+      clip={clip}
+      out={out}
+      onClick={onClick}
+    />
+  );
+});
 
 /**
  * The watch's right column: two keys a row in a window that scrolls up and down without a bar, five rows in view; a key
@@ -79,24 +125,76 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
   const max = listMax(keys.length);
   const scroll = useListScroll(max, VIEW, scale);
   const root = useRef<HTMLDivElement>(null);
-  const placed = keys.map((key, i) => {
-    const { box, y } = listKey(i, scroll.pos);
-    return { key, box, y, out: y < IN[0] || y > IN[1] };
-  });
-  const dotAbove = placed.some((p) => p.key.dot && p.out && p.y < IN[0]);
-  const dotBelow = placed.some((p) => p.key.dot && p.out && p.y > IN[1]);
-  const below = placed.filter((p) => p.out && p.y > IN[1]).length;
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  useEffect(() => {
+    const sync = () => setHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+
+  // Keep per-key click wrappers stable across parent ticks while always invoking the latest handler.
+  const latestClicks = useRef(new Map<string, () => void>());
+  const stableClicks = useRef(new Map<string, () => void>());
+  latestClicks.current.clear();
+  for (const k of keys) {
+    latestClicks.current.set(k.id, k.onClick);
+    if (!stableClicks.current.has(k.id)) {
+      const id = k.id;
+      stableClicks.current.set(id, () => latestClicks.current.get(id)?.());
+    }
+  }
+
+  const { placed, dotAbove, dotBelow, below, rows } = useMemo(() => {
+    const nextPlaced = keys.map((key, i) => {
+      const { box, y } = listKey(i, scroll.pos);
+      const out = y < IN[0] || y > IN[1];
+      const rawTop = C.y + LIST.top - box.top;
+      const rawBottom = C.y + LIST.bottom - box.top;
+      // Only keys intersecting the top or bottom fade bands need mask-image + clip-path compositor layers.
+      const needsClip = !out && (rawTop + LIST.fade > 0 || rawBottom - LIST.fade < box.height + PLATE_CLEARANCE);
+      return {
+        key,
+        box,
+        y,
+        out,
+        clipTop: needsClip ? rawTop : null,
+        clipBottom: needsClip ? rawBottom : null,
+      };
+    });
+    let aboveDot = false;
+    let belowDot = false;
+    let belowCount = 0;
+    for (const p of nextPlaced) {
+      if (!p.out) continue;
+      if (p.y < IN[0]) {
+        if (p.key.dot) aboveDot = true;
+      } else if (p.y > IN[1]) {
+        belowCount += 1;
+        if (p.key.dot) belowDot = true;
+      }
+    }
+    const nextRows = Array.from({ length: Math.ceil(nextPlaced.length / 2) }, (_, r) => nextPlaced.slice(r * 2, r * 2 + 2));
+    return { placed: nextPlaced, dotAbove: aboveDot, dotBelow: belowDot, below: belowCount, rows: nextRows };
+  }, [keys, scroll.pos]);
+
+  const placedRef = useRef(placed);
+  placedRef.current = placed;
+  const scrollRef = useRef(scroll);
+  scrollRef.current = scroll;
 
   const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-  const onFocus = (e: FocusEvent) => {
+  const onFocus = useCallback((e: FocusEvent) => {
     const i = buttons().indexOf(e.target as HTMLButtonElement);
     if (i < 0) return;
-    const y = placed[i]!.y;
-    if (y - KEY.h / 2 < IN[0]) scroll.reveal(scroll.pos - (IN[0] - (y - KEY.h / 2)) - PEEK);
-    else if (y + KEY.h / 2 > IN[1]) scroll.reveal(scroll.pos + (y + KEY.h / 2 - IN[1]) + PEEK);
-  };
+    const item = placedRef.current[i];
+    if (!item) return;
+    const y = item.y;
+    const s = scrollRef.current;
+    if (y - KEY.h / 2 < IN[0]) s.reveal(s.pos - (IN[0] - (y - KEY.h / 2)) - PEEK);
+    else if (y + KEY.h / 2 > IN[1]) s.reveal(s.pos + (y + KEY.h / 2 - IN[1]) + PEEK);
+  }, []);
   // Up and down go a row, left and right across one; disabled keys are passed over.
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = useCallback((e: KeyboardEvent) => {
     const step = { ArrowUp: -2, ArrowDown: 2, ArrowLeft: -1, ArrowRight: 1 }[e.key];
     const all = buttons();
     const i = all.indexOf(e.target as HTMLButtonElement);
@@ -108,14 +206,14 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       all[j]!.focus();
       return;
     }
-  };
+  }, []);
 
-  const rows = Array.from({ length: Math.ceil(placed.length / 2) }, (_, r) => placed.slice(r * 2, r * 2 + 2));
   return (
     <div
       ref={root}
       className={styles.list}
       style={style}
+      data-hidden={hidden || undefined}
       role="group"
       aria-label={t('right.label')}
       onWheel={scroll.onWheel}
@@ -124,25 +222,27 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       onFocus={onFocus}
       onKeyDown={onKeyDown}
     >
-      <span className={styles.hit} style={{ ...at(HIT.box), clipPath: HIT.clip }} aria-hidden="true" data-guide="home-tools" />
+      <span className={styles.hit} style={HIT_STYLE} aria-hidden="true" data-guide="home-tools" />
       {rows.map((pair, r) => (
         // Keyed by row: a key coming or going must not remount a group the entrance clip is playing.
         <Group key={r} g={`group${r + 1}`}>
-          {pair.map(({ key, box, out }) => (
-            <WatchKey
+          {pair.map(({ key, box, clipTop, clipBottom, out }) => (
+            <RightKey
               key={key.id}
-              box={box}
-              shift={LIST_SHIFT}
-              contour
+              left={box.left}
+              top={box.top}
+              width={box.width}
+              height={box.height}
+              clipTop={clipTop}
+              clipBottom={clipBottom}
+              out={out}
               icon={key.icon}
               title={key.title}
               hotkey={key.hotkey}
               off={key.off}
               dormant={key.dormant}
               dot={key.dot}
-              clip={{ top: C.y + LIST.top - box.top, bottom: C.y + LIST.bottom - box.top, fade: LIST.fade }}
-              out={out}
-              onClick={key.onClick}
+              onClick={stableClicks.current.get(key.id)!}
             />
           ))}
         </Group>
@@ -150,7 +250,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       <Line box={LIST_LINES[0]} dot={dotAbove} which="up" />
       <Line box={LIST_LINES[1]} dot={dotBelow} which="down" />
       {below > 0 && (
-        <span className={styles.more} style={at(MORE)}>
+        <span className={styles.more} style={MORE_STYLE}>
           {t('right.more', { count: below })}
         </span>
       )}

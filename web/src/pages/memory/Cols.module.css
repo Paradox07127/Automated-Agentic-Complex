@@ -71,6 +71,17 @@
   gap: var(--ef-sp-4);
 }
 
+/* Skip layout and paint for off-screen rows; keep the selected row uncontained so its lit edge glow is never clipped. */
+.factRow {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
+  overflow-clip-margin: 14px;
+}
+
+.factRow:has([aria-pressed='true']) {
+  content-visibility: visible;
+}
+
 /* 回顾's ten-minute slot heading: date │ time range, then a rule. */
 .slot {
   display: flex;

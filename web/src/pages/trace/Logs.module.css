@@ -83,6 +83,9 @@
   padding: 0 12px 0 10px;
   border-bottom: 1px solid var(--ef-line-subtle);
   cursor: default;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 23px;
+  overflow-clip-margin: 4px;
 }
 
 .ln:hover {
@@ -198,6 +201,20 @@
 @keyframes blink {
   50% {
     opacity: 0;
+  }
+}
+
+.main[data-hidden] .tail i {
+  animation-play-state: paused;
+}
+
+:global([data-reduce-motion]) .tail i {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tail i {
+    animation: none;
   }
 }
 

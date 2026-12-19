@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LogLevel, LogSourceId } from '../../bridge/logs';
 import { keyText } from '../../bridge/platformText';
@@ -51,6 +51,80 @@ function mark(text: string, q: string): ReactNode {
   );
 }
 
+type LogEntry =
+  | { kind: 'day'; key: string; day: string }
+  | { kind: 'line'; key: string; line: Seq; times: number; contTurn: boolean };
+
+const DayRow = memo(function DayRow({ day }: { day: string }) {
+  return <div className={g.ld}>{day}</div>;
+});
+
+interface LogRowProps {
+  line: Seq;
+  times: number;
+  q: string;
+  selected: boolean;
+  open: boolean;
+  turnNoValue: number | null;
+  contTurn: boolean;
+  onSelect: (key: string, range: boolean) => void;
+  onTurn: (id: string) => void;
+  onToggleFold: (key: string) => void;
+}
+
+const LogRow = memo(function LogRow({ line, times, q, selected, open, turnNoValue, contTurn, onSelect, onTurn, onToggleFold }: LogRowProps) {
+  const { t: tr } = useTranslation('trace');
+  const handleMouseDown = useCallback(
+    (e: MouseEvent<HTMLDivElement>) => {
+      if ((e.target as Element).closest('button')) return;
+      if (e.shiftKey) e.preventDefault();
+      onSelect(line.key, e.shiftKey);
+    },
+    [line.key, onSelect],
+  );
+  const handleToggle = useCallback(() => onToggleFold(line.key), [line.key, onToggleFold]);
+  const handleTurn = useCallback(() => {
+    if (line.turn) onTurn(line.turn);
+  }, [line.turn, onTurn]);
+  return (
+    <div
+      className={g.ln}
+      data-l={line.level}
+      data-key={line.key}
+      data-sel={selected || undefined}
+      onMouseDown={handleMouseDown}
+    >
+      <span className={g.tm}>
+        {line.at != null ? clockOf(line.at) : '—'}
+        {line.at != null && <i>{clockOf(line.at, true).slice(8)}</i>}
+      </span>
+      <span className={g.so} title={logName(line.source)}>
+        {logName(line.source)}
+      </span>
+      <span className={g.lvm} title={levelName(line.level)}>
+        <LevelMark l={line.level} />
+      </span>
+      <span className={g.ms}>
+        {mark(line.text, q)}
+        {times > 1 && <span className={g.x}>×{times}</span>}
+        {line.more.length > 0 && (
+          <>
+            {open && line.more.map((m, k) => <span key={k} className={g.tb}>{mark(m, q)}</span>)}
+            <MoreLines total={line.more.length + 1} open={open} onToggle={handleToggle} />
+          </>
+        )}
+      </span>
+      <span className={g.tn}>
+        {line.turn && turnNoValue != null && (contTurn ? <span className={g.tcont} aria-hidden="true" /> : (
+          <Btn variant="text" size="sm" onClick={handleTurn}>
+            {tr('logs.view.turnLink', { no: turnNoValue })}
+          </Btn>
+        ))}
+      </span>
+    </div>
+  );
+});
+
 export interface LogViewProps {
   logs: Logs;
   f: LogFilters;
@@ -69,10 +143,73 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const { t: tr } = useTranslation(['trace', 'common']);
   const ll = useRef<HTMLDivElement>(null);
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
-  const on = new Set(f.on ?? filledSources(logs));
-  const lines = shownLines(logs, f);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  useEffect(() => {
+    const sync = () => setHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+
+  const handlersRef = useRef({ onSelect, onTurn });
+  handlersRef.current = { onSelect, onTurn };
+  const handleSelect = useCallback((key: string, range: boolean) => handlersRef.current.onSelect(key, range), []);
+  const handleTurn = useCallback((id: string) => handlersRef.current.onTurn(id), []);
+  const handleToggleFold = useCallback((key: string) => {
+    setFolds((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  }, []);
+
+  const filled = useMemo(() => filledSources(logs), [logs.sources]);
+  const on = useMemo(() => new Set(f.on ?? filled), [f.on, filled]);
+  const lines = useMemo(
+    () => shownLines(logs, f),
+    [logs.lines, logs.sources, f.on, f.levels, f.q, f.win, f.follow, f.pausedAt],
+  );
   const dirs = logs.dirs;
-  const fresh = f.follow ? 0 : logs.lines.filter((l) => l.seq > f.pausedAt && on.has(l.source)).length;
+  const sourceById = useMemo(() => new Map(logs.sources.map((s) => [s.id, s])), [logs.sources]);
+  const errsBySource = useMemo(() => {
+    const map = new Map<LogSourceId, number>();
+    for (const l of logs.lines) {
+      if (l.level === 'err') map.set(l.source, (map.get(l.source) ?? 0) + 1);
+    }
+    return map;
+  }, [logs.lines]);
+  const { countByLevel, fresh } = useMemo(() => {
+    const counts: Record<LogLevel, number> = { err: 0, warn: 0, info: 0, dbg: 0 };
+    let nextFresh = 0;
+    for (const l of logs.lines) {
+      if (!on.has(l.source)) continue;
+      counts[l.level] += 1;
+      if (!f.follow && l.seq > f.pausedAt) nextFresh += 1;
+    }
+    return { countByLevel: counts, fresh: nextFresh };
+  }, [logs.lines, on, f.follow, f.pausedAt]);
+  const entries = useMemo<LogEntry[]>(() => {
+    const out: LogEntry[] = [];
+    let day = '';
+    let prevTurn: string | null = null;
+    for (let i = 0; i < lines.length; i += 1) {
+      const l = lines[i]!;
+      // The same words again from the same source fold into one line with ×N.
+      let times = 1;
+      while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
+      const last = lines[i + times - 1]!;
+      i += times - 1;
+      if (last.at != null && dayOf(last.at) !== day) {
+        day = dayOf(last.at);
+        out.push({ kind: 'day', key: `d${day}`, day });
+        prevTurn = null;
+      }
+      out.push({ kind: 'line', key: last.key, line: last, times, contTurn: last.turn != null && last.turn === prevTurn });
+      prevTurn = last.turn;
+    }
+    return out;
+  }, [lines]);
+
   useLayoutEffect(() => {
     if (f.follow && ll.current) ll.current.scrollTop = ll.current.scrollHeight;
   }, [f.follow, lines.length, logs.status]);
@@ -87,10 +224,10 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
     return () => el.removeEventListener('wheel', wheel);
   }, [f.follow, logs.last, onF]);
 
-  const errs = (id: LogSourceId) => logs.lines.filter((l) => l.source === id && l.level === 'err').length;
-  const count = (l: LogLevel) => logs.lines.filter((x) => x.level === l && on.has(x.source)).length;
+  const errs = (id: LogSourceId) => errsBySource.get(id) ?? 0;
+  const count = (l: LogLevel) => countByLevel[l];
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
-  const info = (id: LogSourceId) => logs.sources.find((s) => s.id === id);
+  const info = (id: LogSourceId) => sourceById.get(id);
 
   let body: ReactNode;
   if (logs.status === 'missing' || logs.status === 'error')
@@ -112,73 +249,33 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       />
     );
   else {
-    const out: ReactNode[] = [];
-    let day = '';
-    let prevTurn: string | null = null;
-    for (let i = 0; i < lines.length; i += 1) {
-      const l = lines[i]!;
-      // The same words again from the same source fold into one line with ×N.
-      let times = 1;
-      while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
-      const last = lines[i + times - 1]!;
-      i += times - 1;
-      if (last.at != null && dayOf(last.at) !== day) {
-        day = dayOf(last.at);
-        out.push(<div key={`d${day}`} className={g.ld}>{day}</div>);
-        prevTurn = null;
-      }
-      const no = last.turn ? turnNo(last.turn) : null;
-      const open = folds.has(last.key);
-      out.push(
-        <div
-          key={last.key}
-          className={g.ln}
-          data-l={last.level}
-          data-key={last.key}
-          data-sel={sel.has(last.key) || undefined}
-          onMouseDown={(e) => {
-            if ((e.target as Element).closest('button')) return;
-            if (e.shiftKey) e.preventDefault();
-            onSelect(last.key, e.shiftKey);
-          }}
-        >
-          <span className={g.tm}>
-            {last.at != null ? clockOf(last.at) : '—'}
-            {last.at != null && <i>{clockOf(last.at, true).slice(8)}</i>}
-          </span>
-          <span className={g.so} title={logName(last.source)}>
-            {logName(last.source)}
-          </span>
-          <span className={g.lvm} title={levelName(last.level)}>
-            <LevelMark l={last.level} />
-          </span>
-          <span className={g.ms}>
-            {mark(last.text, f.q)}
-            {times > 1 && <span className={g.x}>×{times}</span>}
-            {last.more.length > 0 && (
-              <>
-                {open && last.more.map((m, k) => <span key={k} className={g.tb}>{mark(m, f.q)}</span>)}
-                <MoreLines total={last.more.length + 1} open={open} onToggle={() => setFolds((s) => { const n = new Set(s); if (n.has(last.key)) n.delete(last.key); else n.add(last.key); return n; })} />
-              </>
-            )}
-          </span>
-          <span className={g.tn}>
-            {last.turn && no != null && (last.turn === prevTurn ? <span className={g.tcont} aria-hidden="true" /> : (
-              <Btn variant="text" size="sm" onClick={() => onTurn(last.turn!)}>
-                {tr('logs.view.turnLink', { no })}
-              </Btn>
-            ))}
-          </span>
-        </div>,
-      );
-      prevTurn = last.turn;
-    }
-    if (f.follow) out.push(<div key="tail" className={g.tail}><i aria-hidden="true" />{tr('logs.view.tail')}</div>);
-    body = out;
+    body = (
+      <>
+        {entries.map((entry) =>
+          entry.kind === 'day' ? (
+            <DayRow key={entry.key} day={entry.day} />
+          ) : (
+            <LogRow
+              key={entry.key}
+              line={entry.line}
+              times={entry.times}
+              q={f.q}
+              selected={sel.has(entry.line.key)}
+              open={folds.has(entry.line.key)}
+              turnNoValue={entry.line.turn ? turnNo(entry.line.turn) : null}
+              contTurn={entry.contTurn}
+              onSelect={handleSelect}
+              onTurn={handleTurn}
+              onToggleFold={handleToggleFold}
+            />
+          ),
+        )}
+        {f.follow && <div key="tail" className={g.tail}><i aria-hidden="true" />{tr('logs.view.tail')}</div>}
+      </>
+    );
   }
 
   const levels = LEVELS.filter((l) => f.levels[l]).length;
-  const filled = filledSources(logs);
   const fewer = f.on != null && (f.on.length !== filled.length || f.on.some((id) => !filled.includes(id)));
   const levelItems: MenuItem[] = [
     { kind: 'head', label: tr('logs.view.levelsHead') },
@@ -186,7 +283,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   ];
   return (
     <div className={t.logs}>
-      <aside className={ra.rail} aria-label={tr('logs.view.sources')}>
+      <aside className={ra.rail} aria-label={tr('logs.view.sources')} data-hidden={hidden || undefined}>
         <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: LOG_IDS.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
         <div className={ra.srcs}>
           {LOG_IDS.map((id) => {
@@ -235,7 +332,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         )}
       </aside>
       <GameFrame label={tr('common:nav.logs')}>
-        <section className={g.main}>
+        <section className={g.main} data-hidden={hidden || undefined}>
           <div className={g.tool}>
             <span className={g.q}>
               <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />

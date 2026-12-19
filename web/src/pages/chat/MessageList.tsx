@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../domain';
@@ -18,11 +18,168 @@ import msg from './Messages.module.css';
 const GAP_MS = 10 * 60_000;
 
 /** 「今天 17:58」 or 「11月02日 10:12」. */
-function timeLine(at: number, now: number) {
+function timeLine(at: number, nowDay: string) {
   const d = new Date(at);
-  if (d.toDateString() === new Date(now).toDateString()) return i18next.t('chat:stream.todayAt', { time: formatClock(at) });
+  if (d.toDateString() === nowDay) return i18next.t('chat:stream.todayAt', { time: formatClock(at) });
   return `${d.toLocaleDateString(intlLocale(), { month: 'short', day: '2-digit' })} ${formatClock(at)}`;
 }
+
+function sameTiMems(a: readonly TiMem[], b: readonly TiMem[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i]!.id !== b[i]!.id || a[i]!.text !== b[i]!.text) return false;
+  }
+  return true;
+}
+
+function sameShallowRecord(a: object, b: object): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a) as Array<keyof typeof a>;
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+function sameFailure(a: TextMessageProps['failure'], b: TextMessageProps['failure']): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.reason !== b.reason || a.detail !== b.detail) return false;
+  if (a.next === b.next) return true;
+  if (!a.next || !b.next) return false;
+  return a.next.label === b.next.label && sameShallowRecord(a.next.to, b.next.to);
+}
+
+const TimeLine = memo(function TimeLine({ at, nowDay }: { at: number; nowDay: string; lang: string }) {
+  return <TimeMark>{timeLine(at, nowDay)}</TimeMark>;
+});
+
+interface MeRowProps {
+  at: number;
+  text: string;
+  roleName: string;
+  first: boolean;
+  onOpenTrace?: (turnId: string) => void;
+  onQuote?: (text: string, from: QuoteFrom) => void;
+}
+
+const MeRow = memo(function MeRow({ at, text, roleName, first, onOpenTrace, onQuote }: MeRowProps) {
+  const quote = useMemo(() => (onQuote ? (t: string) => onQuote(t, { kind: 'me', at }) : undefined), [onQuote, at]);
+  return (
+    <TextMessage
+      mine
+      at={at}
+      text={text}
+      roleName={roleName}
+      first={first}
+      {...(onOpenTrace ? { onOpenTrace } : {})}
+      {...(quote ? { onQuote: quote } : {})}
+    />
+  );
+});
+
+interface AiRowProps {
+  at: number;
+  text: string;
+  roleName: string;
+  headUrl?: string | undefined;
+  first: boolean;
+  latest: boolean;
+  state?: string | undefined;
+  failure: TextMessageProps['failure'];
+  source?: string | undefined;
+  mems: TiMem[];
+  learned: TiMem[];
+  turnId?: string | undefined;
+  selected: boolean;
+  onOpenTrace?: (turnId: string) => void;
+  onQuote?: (text: string, from: QuoteFrom) => void;
+}
+
+function sameAiRowProps(a: AiRowProps, b: AiRowProps): boolean {
+  return (
+    a.at === b.at &&
+    a.text === b.text &&
+    a.roleName === b.roleName &&
+    a.headUrl === b.headUrl &&
+    a.first === b.first &&
+    a.latest === b.latest &&
+    a.state === b.state &&
+    a.source === b.source &&
+    a.turnId === b.turnId &&
+    a.selected === b.selected &&
+    a.onOpenTrace === b.onOpenTrace &&
+    a.onQuote === b.onQuote &&
+    sameFailure(a.failure, b.failure) &&
+    sameTiMems(a.mems, b.mems) &&
+    sameTiMems(a.learned, b.learned)
+  );
+}
+
+const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, state, failure, source, mems, learned, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
+  const quote = useMemo(
+    () => (onQuote ? (t: string) => onQuote(t, { kind: 'ai', at, ...(turnId ? { turn_id: turnId } : {}) }) : undefined),
+    [onQuote, at, turnId],
+  );
+  return (
+    <TextMessage
+      mine={false}
+      at={at}
+      text={text}
+      roleName={roleName}
+      headUrl={headUrl}
+      first={first}
+      latest={latest}
+      state={state}
+      failure={failure}
+      source={source}
+      mems={mems}
+      learned={learned}
+      turnId={turnId}
+      selected={selected}
+      {...(onOpenTrace ? { onOpenTrace } : {})}
+      {...(quote ? { onQuote: quote } : {})}
+    />
+  );
+}, sameAiRowProps);
+
+interface SideRowProps {
+  at: number;
+  text: string;
+  streaming: boolean;
+  roleName: string;
+  headUrl?: string | undefined;
+  first: boolean;
+  frontTitle: string | null;
+  queueOff?: string | null;
+  onFront: () => void;
+  onQueueSide: (text: string) => void;
+  onOpenTrace?: (turnId: string) => void;
+}
+
+const SideRow = memo(function SideRow({ at, text, streaming, roleName, headUrl, first, frontTitle, queueOff, onFront, onQueueSide, onOpenTrace }: SideRowProps) {
+  const onQueue = useCallback(() => onQueueSide(text), [onQueueSide, text]);
+  return (
+    <SideMessage
+      at={at}
+      text={text}
+      streaming={streaming}
+      roleName={roleName}
+      headUrl={headUrl}
+      first={first}
+      frontTitle={frontTitle}
+      onFront={onFront}
+      onQueue={onQueue}
+      queueOff={queueOff}
+      {...(onOpenTrace ? { onOpenTrace } : {})}
+    />
+  );
+});
+
+const ToolItemRow = memo(ToolRow);
 
 const EXAMPLES = ['morning', 'tired', 'dinner'] as const;
 
@@ -90,47 +247,85 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
 
 /** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
-  const { t } = useTranslation(['chat', 'common']);
-  const { messages, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace } = p;
-  const menu = { onOpenTrace };
-  const quoting = (from: QuoteFrom) => (onQuote ? { onQuote: (text: string) => onQuote(text, from) } : {});
-  const lastReply = messages.reduce((acc, m, i) => (m.kind === 'ai' || m.kind === 'side' ? i : acc), -1);
-  const toolMax = Math.max(1, ...messages.map((m) => (m.kind === 'tool' ? m.ms : 0)));
-  let prevAt: number | null = null;
-  const gap = messages.map((m) => {
-    if (!('at' in m) || m.at == null) return null;
-    const show = prevAt != null && m.at - prevAt >= GAP_MS;
-    prevAt = m.at;
-    return show ? m.at : null;
-  });
-  // Who speaks each entry; tool rows and the requests line do not break a speaker's run, a time line does.
-  const speaker = (m: Message) => (m.kind === 'me' ? 'me' : m.kind === 'ai' ? (m.character_id ?? roleId ?? '') : m.kind === 'side' ? (roleId ?? '') : null);
-  let last: string | null = null;
-  const first = messages.map((m, i) => {
-    if (gap[i] != null) last = null;
-    const s = speaker(m);
-    if (s == null) return false;
-    const f = s !== last;
-    last = s;
-    return f;
-  });
+  const { t, i18n } = useTranslation(['chat', 'common']);
+  const { messages, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace, onFront, onQueueSide } = p;
+
+  const handlersRef = useRef({ onQuote, onOpenTrace, onFront, onQueueSide });
+  handlersRef.current = { onQuote, onOpenTrace, onFront, onQueueSide };
+
+  const dispatchQuote = useCallback((text: string, from: QuoteFrom) => handlersRef.current.onQuote?.(text, from), []);
+  const dispatchOpenTrace = useCallback((turnId: string) => handlersRef.current.onOpenTrace?.(turnId), []);
+  const dispatchFront = useCallback(() => handlersRef.current.onFront(), []);
+  const dispatchQueueSide = useCallback((text: string) => handlersRef.current.onQueueSide(text), []);
+
+  const requestById = useMemo(() => {
+    if (requests.length === 0) return null;
+    const map = new Map<string, Question>();
+    for (const r of requests) map.set(r.id, r);
+    return map;
+  }, [requests]);
+
   if (messages.length === 0 && p.onExample) return <Examples onPick={p.onExample} />;
-  const firstAsk = messages.find((m) => m.kind === 'question')?.question_id;
+
+  const stableQuote = onQuote ? dispatchQuote : undefined;
+  const stableOpenTrace = onOpenTrace ? dispatchOpenTrace : undefined;
+  const nowDay = new Date(now).toDateString();
+
+  let lastReply = -1;
+  let toolMax = 1;
+  let prevAt: number | null = null;
+  let lastSpeaker: string | null = null;
+  let firstAsk: string | undefined;
+  const gap: Array<number | null> = new Array(messages.length);
+  const first: boolean[] = new Array(messages.length);
+
+  for (let i = 0; i < messages.length; i += 1) {
+    const m = messages[i]!;
+    if (m.kind === 'ai' || m.kind === 'side') lastReply = i;
+    if (m.kind === 'tool' && m.ms > toolMax) toolMax = m.ms;
+    if (firstAsk === undefined && m.kind === 'question') firstAsk = m.question_id;
+
+    if (!('at' in m) || m.at == null) {
+      gap[i] = null;
+    } else {
+      const show = prevAt != null && m.at - prevAt >= GAP_MS;
+      prevAt = m.at;
+      gap[i] = show ? m.at : null;
+    }
+
+    // Who speaks each entry; tool rows and the requests line do not break a speaker's run, a time line does.
+    if (gap[i] != null) lastSpeaker = null;
+    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' ? (m.character_id ?? roleId ?? '') : m.kind === 'side' ? (roleId ?? '') : null;
+    if (s == null) {
+      first[i] = false;
+    } else {
+      first[i] = s !== lastSpeaker;
+      lastSpeaker = s;
+    }
+  }
   const row = (m: Message, i: number) => {
     switch (m.kind) {
       case 'me':
-        return <TextMessage mine at={m.at} text={m.text} roleName={roleName} first={first[i]} {...menu} {...quoting({ kind: 'me', at: m.at })} />;
+        return (
+          <MeRow
+            at={m.at}
+            text={m.text}
+            roleName={roleName}
+            first={first[i]!}
+            onOpenTrace={stableOpenTrace}
+            onQuote={stableQuote}
+          />
+        );
       case 'ai': {
         const other = m.character_id != null && roleId != null && m.character_id !== roleId;
         const { mems, learned } = p.memsOf(m.turn_id);
         return (
-          <TextMessage
-            mine={false}
+          <AiRow
             at={m.at}
             text={m.text}
-            roleName={other ? (names[m.character_id!] ?? t('common:nav.operator')) : roleName}
+            roleName={other ? (names?.[m.character_id!] ?? t('common:nav.operator')) : roleName}
             headUrl={other ? undefined : headUrl}
-            first={first[i]}
+            first={first[i]!}
             latest={i === lastReply}
             state={m.state}
             failure={m.state === 'failed' && m.turn_id ? p.failureOf?.(m.turn_id) : null}
@@ -139,32 +334,32 @@ export function MessageList(p: MessageListProps) {
             learned={learned}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
-            {...menu}
-            {...quoting({ kind: 'ai', at: m.at, ...(m.turn_id ? { turn_id: m.turn_id } : {}) })}
+            onOpenTrace={stableOpenTrace}
+            onQuote={stableQuote}
           />
         );
       }
       case 'side':
         return (
-          <SideMessage
+          <SideRow
             at={m.at}
             text={m.text}
-            streaming={m.streaming && i === lastReply}
+            streaming={Boolean(m.streaming && i === lastReply)}
             roleName={roleName}
             headUrl={headUrl}
-            first={first[i]}
+            first={first[i]!}
             frontTitle={p.frontTitle}
-            onFront={p.onFront}
-            onQueue={() => p.onQueueSide(m.text)}
             queueOff={p.queueOff}
-            {...menu}
+            onFront={dispatchFront}
+            onQueueSide={dispatchQueueSide}
+            onOpenTrace={stableOpenTrace}
           />
         );
       case 'tool':
-        return <ToolRow label={m.label} ms={m.ms} summary={m.summary} code={m.code} sessionAllowed={m.sessionAllowed} maxMs={toolMax} />;
+        return <ToolItemRow label={m.label} ms={m.ms} summary={m.summary} code={m.code} sessionAllowed={m.sessionAllowed} maxMs={toolMax} />;
       case 'question': {
         // The first waiting request carries the line for all of them.
-        const r = requests.find((x) => x.id === m.question_id);
+        const r = requestById?.get(m.question_id);
         if (!r || m.question_id !== firstAsk) return null;
         return (
           <div className={msg.msg} data-kind="asks">
@@ -183,7 +378,7 @@ export function MessageList(p: MessageListProps) {
     <>
       {messages.map((m, i) => (
         <Fragment key={keys[i]}>
-          {gap[i] != null && <TimeMark>{timeLine(gap[i], now)}</TimeMark>}
+          {gap[i] != null && <TimeLine at={gap[i]} nowDay={nowDay} lang={i18n.language} />}
           {row(m, i)}
         </Fragment>
       ))}

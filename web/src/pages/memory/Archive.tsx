@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { Fact, FactKind } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -18,6 +18,53 @@ import { Votes } from './Votes';
 import styles from './Cols.module.css';
 
 type Pick = 'pending' | 'all' | Cat;
+const EMPTY_FACTS: Fact[] = [];
+
+interface FactRowProps {
+  fact: Fact;
+  selected: boolean;
+  fresh: boolean;
+  uses: string | null;
+  onActivate: (fact: Fact, edit: boolean) => void;
+}
+
+const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate }: FactRowProps) {
+  const { t } = useTranslation('memory');
+  const handleClick = useCallback(
+    (e: Parameters<NonNullable<Parameters<typeof Row>[0]['onClick']>>[0]) => onActivate(fact, 'key' in e && e.key === 'Enter'),
+    [fact, onActivate],
+  );
+  return (
+    <div className={styles.factRow} data-fact={fact.id}>
+      <Row
+        selected={selected}
+        fresh={fresh}
+        lead={<SrcMark src={fact.source} />}
+        title={factText(fact)}
+        sub={
+          <>
+            <span>{SRC[fact.source].full}</span>
+            <span className="num">{ymd(fact.recorded_at)}</span>
+            {uses && (
+              <span>
+                <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(uses, 10)} values={{ n: uses }} components={{ num: <span className="num" /> }} />
+              </span>
+            )}
+          </>
+        }
+        end={
+          <>
+            {fact.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
+            {fact.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
+            {isDormant(fact) && <Pill>{t('tag.dormantRow')}</Pill>}
+          </>
+        }
+        // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
+        onClick={handleClick}
+      />
+    </div>
+  );
+});
 
 export interface ArchiveProps {
   /** Every row of GET /memory, candidates included; undefined while it loads. */
@@ -55,10 +102,24 @@ export interface ArchiveProps {
 export function Archive({ facts, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
-  const all = facts ?? [];
-  const asks = all.filter(isCandidate);
-  const active = all.filter((f) => !isCandidate(f));
-  const initialFact = initialSel ? all.find((f) => f.id === initialSel) : undefined;
+  const all = facts ?? EMPTY_FACTS;
+  const { asks, active, activeById, countsByCat } = useMemo(() => {
+    const nextAsks: Fact[] = [];
+    const nextActive: Fact[] = [];
+    const byId = new Map<string, Fact>();
+    const counts: Record<Cat, number> = { about: 0, pref: 0, deal: 0, exp: 0, other: 0 };
+    for (const f of all) {
+      if (isCandidate(f)) {
+        nextAsks.push(f);
+      } else {
+        nextActive.push(f);
+        byId.set(f.id, f);
+        counts[catOf(f)] += 1;
+      }
+    }
+    return { asks: nextAsks, active: nextActive, activeById: byId, countsByCat: counts };
+  }, [all]);
+  const initialFact = useMemo(() => (initialSel ? all.find((f) => f.id === initialSel) : undefined), [all, initialSel]);
   const [picked, setPicked] = useState<Pick | null>(null);
   const [sort, setSort] = useState<Sort>('new');
   const [sel, setSel] = useState<string | null>(initialSel);
@@ -66,11 +127,14 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<{ fact: Fact; gone: string[] } | null>(null);
   // The card lists what agentd retires with f (memory.py `_tombstone`), and the delete names the same ids.
-  const askDelete = (f: Fact) =>
-    void readCascade(f).then(
-      (gone) => setDeleting({ fact: f, gone }),
-      (e: unknown) => toast(t('archive.deleteFailed', { reason: errorText(e) }), { severity: 'danger' }),
-    );
+  const askDelete = useCallback(
+    (f: Fact) =>
+      void readCascade(f).then(
+        (gone) => setDeleting({ fact: f, gone }),
+        (e: unknown) => toast(t('archive.deleteFailed', { reason: errorText(e) }), { severity: 'danger' }),
+      ),
+    [t],
+  );
   const [adding, setAdding] = useState(false);
 
   // A selected candidate opens 待确认; any other selection, or a search, opens 全部.
@@ -81,11 +145,25 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   const loaded = facts != null && error == null;
   // No memories yet: nothing to search or sort, and the empty list says how one gets recorded.
   const blank = loaded && all.length === 0;
-  const count = (c: Pick) => (!loaded ? null : c === 'all' ? active.length : c === 'pending' ? asks.length : active.filter((f) => catOf(f) === c).length);
-  const shown = active.filter((f) => (cat === 'all' || catOf(f) === cat) && matches(f, q)).sort(SORTERS[sort]);
+  const count = (c: Pick) => (!loaded ? null : c === 'all' ? active.length : c === 'pending' ? asks.length : countsByCat[c]);
+  const shown = useMemo(
+    () => active.filter((f) => (cat === 'all' || catOf(f) === cat) && matches(f, q)).sort(SORTERS[sort]),
+    [active, cat, q, sort],
+  );
   const grouped = cat === 'all' && sort === 'new' && !q.trim();
-  const order = grouped ? CATS.flatMap((c) => shown.filter((f) => catOf(f) === c.id)) : shown;
-  const open = active.find((f) => f.id === sel) ?? (narrow ? undefined : order[0]);
+  const groupedRows = useMemo(() => {
+    if (!grouped) return null;
+    const buckets: Record<Cat, Fact[]> = { about: [], pref: [], deal: [], exp: [], other: [] };
+    for (const f of shown) buckets[catOf(f)].push(f);
+    return buckets;
+  }, [grouped, shown]);
+  const order = useMemo(
+    () => (groupedRows ? CATS.flatMap((c) => groupedRows[c.id]) : shown),
+    [groupedRows, shown],
+  );
+  const plate = useMemo(() => (loaded ? plateOf(all) : null), [loaded, all]);
+  const sortOptions = useMemo(() => SORTS.map((value) => ({ value, label: t(`sort.${value}`) })), [t]);
+  const open = (sel ? activeById.get(sel) : undefined) ?? (narrow ? undefined : order[0]);
   const listing = cat !== 'pending' && loaded && all.length > 0;
 
   const pick = (c: Pick) => {
@@ -94,25 +172,22 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
     setDrawer(false);
     setSel(null);
   };
-  const select = (f: Fact) => {
+  const narrowRef = useRef(narrow);
+  narrowRef.current = narrow;
+  const onActivate = useCallback((f: Fact, isEdit: boolean) => {
     setSel(f.id);
-    setEditing(false);
-    setDrawer(narrow);
-  };
-  const edit = (f: Fact) => {
-    setSel(f.id);
-    setEditing(true);
-    setDrawer(narrow);
-  };
+    setEditing(isEdit);
+    setDrawer(narrowRef.current);
+  }, []);
 
   // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it; not while typing or over a dialog.
-  const keys = useRef({ order, open, listing, narrow });
-  keys.current = { order, open, listing, narrow };
+  const keys = useRef({ order, open, listing, narrow, askDelete });
+  keys.current = { order, open, listing, narrow, askDelete };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
       const el = e.target instanceof Element ? e.target : null;
-      const { order: rows, open: cur, listing: on, narrow: drawn } = keys.current;
+      const { order: rows, open: cur, listing: on, narrow: drawn, askDelete: onDel } = keys.current;
       if (!on) return;
       // Enter and Delete belong to a focused control, unless it is a row of the list.
       const onRow = !el?.closest('button, a, [role="radio"]') || el.closest('[data-fact]') != null;
@@ -131,46 +206,23 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
         setDrawer(drawn);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && cur && onRow) {
         e.preventDefault();
-        askDelete(cur);
+        onDel(cur);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const row = (f: Fact) => {
-    const uses = recentText(f, now);
-    return (
-      <div key={f.id} data-fact={f.id}>
-        <Row
-          selected={open?.id === f.id}
-          fresh={fresh.has(f.id)}
-          lead={<SrcMark src={f.source} />}
-          title={factText(f)}
-          sub={
-            <>
-              <span>{SRC[f.source].full}</span>
-              <span className="num">{ymd(f.recorded_at)}</span>
-              {uses && (
-                <span>
-                  <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(uses, 10)} values={{ n: uses }} components={{ num: <span className="num" /> }} />
-                </span>
-              )}
-            </>
-          }
-          end={
-            <>
-              {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
-              {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-              {isDormant(f) && <Pill>{t('tag.dormantRow')}</Pill>}
-            </>
-          }
-          // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
-          onClick={(e) => ('key' in e && e.key === 'Enter' ? edit(f) : select(f))}
-        />
-      </div>
-    );
-  };
+  const row = (f: Fact) => (
+    <FactRow
+      key={f.id}
+      fact={f}
+      selected={open?.id === f.id}
+      fresh={fresh.has(f.id)}
+      uses={recentText(f, now)}
+      onActivate={onActivate}
+    />
+  );
 
   let list: ReactNode;
   if (error != null) list = <List>{<ErrBar message={t('archive.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
@@ -201,11 +253,11 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
         <Empty inline title={t('archive.noMatch')} />
       </List>
     );
-  else if (grouped) {
+  else if (groupedRows) {
     list = (
       <List label={t('archive.listLabel')}>
         {CATS.map((c) => {
-          const rows = shown.filter((f) => catOf(f) === c.id);
+          const rows = groupedRows[c.id];
           return rows.length === 0 ? null : (
             <div key={c.id} role="group" aria-label={catName(c.id)} className={styles.grp}>
               <SecHead title={catName(c.id)} count={rows.length} micro={c.en} />
@@ -244,7 +296,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
       <PageHeaderSlot title={[t('common:nav.memory'), level]} />
       <LeftCol label={t('archive.categories')}>
         {scope != null && <p className={styles.scope}>{t('archive.scope', { who: scope })}</p>}
-        <Plate plate={loaded ? plateOf(all) : null} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
+        <Plate plate={plate} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
         {cells.map((c, i) => (
           <IndexCell key={c.id} i={i} label={c.label} count={count(c.id) ?? '—'} pressed={cat === c.id} onClick={() => pick(c.id)} />
         ))}
@@ -255,7 +307,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>
             <span className={styles.sp} />
-            {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />}
+            {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={sortOptions} width={124} onChange={(v) => setSort(v as Sort)} />}
             <Btn onClick={() => setAdding(true)}>
               {t('archive.add')}
             </Btn>

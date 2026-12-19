@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { flow } from '../../ui/game/flow';
 import type { Pt } from '../../ui/game/Slab';
 import styles from './Terrain.module.css';
@@ -21,7 +22,7 @@ const TICKS = Array.from({ length: 72 }, (_, i) => {
 });
 
 /** The sandbox under the map: bundles of contour lines, a crosshair through the centre and the bearing ring. */
-export function Contours() {
+export const Contours = memo(function Contours() {
   return (
     <svg className={styles.contours} viewBox="0 0 400 400" aria-hidden="true">
       {CONTOURS.map((c) => (
@@ -33,9 +34,9 @@ export function Contours() {
       ))}
     </svg>
   );
-}
+});
 
 /** The table the watch lies on: a fine grid with heavier lines every fifth, fading out from the middle, far behind. */
-export function Floor() {
+export const Floor = memo(function Floor() {
   return <div className={styles.floor} aria-hidden="true" />;
-}
+});
