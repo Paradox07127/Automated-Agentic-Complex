@@ -331,6 +331,19 @@ class EgressPolicyTest(unittest.TestCase):
         policy = EgressPolicy()
         self.assertEqual(policy.observed("甲乙 alice@example.com"), "甲乙 [已遮蔽:邮箱]")
 
+    def test_each_text_that_was_masked_reports_its_kinds_and_counts(self):
+        from brain.egress import EgressPolicy
+        masked = []
+        policy = EgressPolicy()
+        policy.on_masked = masked.append
+        policy.observed("甲乙 alice@example.com bob@example.com ghp_abcdef")
+        policy.observed("nothing to hide")
+        policy.user_text("alice@example.com")
+        self.assertEqual(masked, [{"email": 2, "key": 1}])
+        policy.set_redact(False)
+        policy.observed("alice@example.com")
+        self.assertEqual(len(masked), 1)
+
     def test_redactions_accumulate_across_threads(self):
         from brain.egress import EgressPolicy
         policy = EgressPolicy()

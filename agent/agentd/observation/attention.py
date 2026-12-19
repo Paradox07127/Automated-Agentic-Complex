@@ -1,16 +1,18 @@
 """Attention timeline:ActivityWatch-style heartbeats in SQLite; active time = window ∩ not-AFK."""
 from bisect import bisect_right
 import collections
+from datetime import datetime
 import json
 import math
 import threading
 import time
 
-from character.behavior import overlay
+from character.behavior import category as category_of, overlay
+from infra import plugins
 from infra.store import open_derived
 from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, normal_host
 
-SCHEMA_VERSION = 3  # of the tables and the JSON they hold
+SCHEMA_VERSION = 4  # of the tables and the JSON they hold
 PULSE = 5.0  # C6: POSTs more than 5 s apart leave an unknown gap, never filled from the last state
 AFK_AFTER = 180.0  # HID idle seconds, when the caller gives no away judgment of its own
 GAZE_MIN = 5.0  # seconds on one window before it counts as a gaze
@@ -18,6 +20,8 @@ GAZE_INPUT = 5.0  # a scroll or click on the window under the mouse this recent 
 WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")  # what makes two focus spans one window
 RETENTION = 7 * 86400
 RAW_RETENTION = 48 * 3600  # events_raw: the Companion's AX events and hook prompts
+ROLLUP_RETENTION = 90 * 86400  # the daily brief's rollup at its longest, as far back as GET /brief/day reads
+HER_GAP = 120.0  # seconds between two samples of her stance past which the time between them is unknown
 PRUNE_EVERY = 3600
 FLUSH_EVERY = 15.0  # seconds between batch flushes of open-span duration extensions to SQLite
 TOP = 20
@@ -43,6 +47,7 @@ NEAR = 2.0  # a key, click or scroll this close to an AX event marks it input_ne
 class AttentionStore:
     def __init__(self, path, blacklist, clock=time.time):
         self.blacklist, self.clock = blacklist, clock
+        self.retention = lambda: None  # seconds the rollup is kept (history_retention); None keeps ROLLUP_RETENTION
         self.lock = threading.Lock()
         self.db = open_derived(path, SCHEMA_VERSION)
         self.db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so free pages keep no copy of them
@@ -56,6 +61,16 @@ class AttentionStore:
                         " bundle_id TEXT, window TEXT, url_host TEXT, doc TEXT, role TEXT, subrole TEXT, label TEXT,"
                         " value TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER, input_near INTEGER)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_raw_ts ON events_raw (ts)")
+        # The daily brief's rollup while it is on, by local day and hour: the seconds "active" (not AFK), of each
+        # "app:<category>" and of each "her:<stance>"; and by day the plays and seconds of each clip she played.
+        self.db.execute("CREATE TABLE IF NOT EXISTS rollup (day TEXT NOT NULL, hour INTEGER NOT NULL, key TEXT NOT NULL,"
+                        " seconds REAL NOT NULL, PRIMARY KEY (day, hour, key)) WITHOUT ROWID")
+        self.db.execute("CREATE TABLE IF NOT EXISTS clips (day TEXT NOT NULL, clip TEXT NOT NULL, plays INTEGER NOT NULL,"
+                        " seconds REAL NOT NULL, PRIMARY KEY (day, clip)) WITHOUT ROWID")
+        self._tally = collections.Counter()  # (day, hour, key) -> seconds not yet in rollup
+        self._played = {}  # (day, clip) -> [plays, seconds] not yet in clips
+        self._tallied_at = float("-inf")  # clock time the pending rollup last went to SQLite
+        self._her = None  # (ts, stance) of her last stance sample
         self._pruned = None
         self._secure = False  # the last heartbeat's secure_input: extension text is not kept while set
         self._locked_asleep = False
@@ -87,6 +102,7 @@ class AttentionStore:
             if self._closed:
                 return
             self._closed = True
+            self._flush_tally(force=True)
             self._flush_open(commit=True)
             self.db.close()
 
@@ -165,6 +181,7 @@ class AttentionStore:
         if front == HIDDEN and beat["front"].get("own") is True:  # the shell hides her own window and says so
             front["own"] = True
         category = front.pop("category", None)  # ring only, like SENSED
+        kind = None if front.get("app") == HIDDEN["app"] else category_of({**front, "category": category})
         secure = bool(beat.get("secure_input"))
         locked_asleep = bool(beat.get("locked") or beat.get("asleep"))
         if secure:
@@ -188,6 +205,8 @@ class AttentionStore:
         with self.lock:
             if ts <= self.raw_floor or ts < self._beat_ts:
                 return False
+            if not afk and 0 < ts - self._beat_ts <= PULSE and plugins.on("daily_brief"):
+                self._spread(self._beat_ts, ts, ("active",) if kind is None else ("active", f"app:{kind}"))
             self._beat_ts, self._idle = ts, idle
             if idle is not None:
                 self._input_at = ts - idle
@@ -227,7 +246,7 @@ class AttentionStore:
                 if updates:
                     self.db.executemany("UPDATE events_raw SET input_near = ? WHERE id = ?", updates)
                 self._has_pending_raw_near = unresolved
-            self._heartbeat("window", ts, front)
+            self._heartbeat("window", ts, front if kind is None else {**front, "app_category": kind})
             self._afk(ts, 0.0 if idle is None else idle, afk)
             if not afk:
                 last = self._last("focus")
@@ -244,9 +263,69 @@ class AttentionStore:
                 self._open_flush_ts = ts
             if ts - self._open_flush_ts >= FLUSH_EVERY:
                 self._flush_open(commit=False, now=ts)
+            self._flush_tally()
             if self.db.in_transaction:
                 self.db.commit()
         return True
+
+    def her(self, ts, stance):
+        """One sample of her stance (Spatial.stance) at ts: the time since the sample before, HER_GAP or less, counts
+        as that one's stance."""
+        if not plugins.on("daily_brief"):
+            return
+        with self.lock:
+            last, self._her = self._her, (ts, stance)
+            if last is not None and 0 < ts - last[0] <= HER_GAP:
+                self._spread(last[0], ts, (f"her:{last[1]}",))
+            self._flush_tally()
+
+    def clip(self, ts, clip, seconds):
+        """A clip she played for seconds, ended at ts."""
+        if not plugins.on("daily_brief"):
+            return
+        with self.lock:
+            played = self._played.setdefault((datetime.fromtimestamp(ts).date().isoformat(), clip), [0, 0.0])
+            played[0] += 1
+            played[1] += seconds
+            self._flush_tally()
+
+    def rollup(self, first, last):
+        """({(day, hour, key): seconds}, {(day, clip): (plays, seconds)}) of the local days first..last (ISO dates)."""
+        with self.lock:
+            self._flush_tally(force=True)
+            hours = {(d, h, k): s for d, h, k, s in self.db.execute(
+                "SELECT day, hour, key, seconds FROM rollup WHERE day BETWEEN ? AND ?", (first, last))}
+            clips = {(d, c): (p, s) for d, c, p, s in self.db.execute(
+                "SELECT day, clip, plays, seconds FROM clips WHERE day BETWEEN ? AND ?", (first, last))}
+        return hours, clips
+
+    def _spread(self, a, b, keys):
+        """Under the lock: the seconds a..b to each of keys, split at local hours."""
+        while a < b:
+            local = datetime.fromtimestamp(a)
+            stop = min(b, a + 3600 - local.minute * 60 - local.second - local.microsecond / 1e6)
+            for key in keys:
+                self._tally[(local.date().isoformat(), local.hour, key)] += stop - a
+            a = stop
+
+    def _flush_tally(self, force=False):
+        """Under the lock: the pending rollup into SQLite, at most every FLUSH_EVERY seconds unless forced."""
+        now = self.clock()
+        if not force and now - self._tallied_at < FLUSH_EVERY:
+            return
+        self._tallied_at = now
+        if self._tally:
+            self.db.executemany("INSERT INTO rollup VALUES (?, ?, ?, ?) ON CONFLICT (day, hour, key)"
+                                " DO UPDATE SET seconds = seconds + excluded.seconds",
+                                [(*key, seconds) for key, seconds in self._tally.items()])
+            self._tally.clear()
+        if self._played:
+            self.db.executemany("INSERT INTO clips VALUES (?, ?, ?, ?) ON CONFLICT (day, clip)"
+                                " DO UPDATE SET plays = plays + excluded.plays, seconds = seconds + excluded.seconds",
+                                [(*key, plays, seconds) for key, (plays, seconds) in self._played.items()])
+            self._played.clear()
+        if self.db.in_transaction:
+            self.db.commit()
 
     def ingest_events(self, events, typed_generation=None, agent_generation=None):
         """Checked Companion events (dicts of RAW_COLUMNS) into events_raw: a blacklisted one goes, one at or before
@@ -465,6 +544,9 @@ class AttentionStore:
             self.db.execute("DELETE FROM events WHERE start + duration < ?", (cutoff,))
             self.db.execute("DELETE FROM context WHERE ts < ?", (cutoff,))
             self.db.execute("DELETE FROM events_raw WHERE ts < ?", (now - RAW_RETENTION,))
+            first = datetime.fromtimestamp(now - min(ROLLUP_RETENTION, self.retention() or ROLLUP_RETENTION)).date().isoformat()
+            self.db.execute("DELETE FROM rollup WHERE day < ?", (first,))
+            self.db.execute("DELETE FROM clips WHERE day < ?", (first,))
             for bucket in [b for b, entry in self._open.items() if entry[1] + entry[2] < cutoff]:
                 del self._open[bucket]
             self._pruned = now
@@ -609,8 +691,14 @@ class AttentionStore:
 
     def delete_since(self, cutoff):
         """Events that start at or after cutoff and context and events_raw rows from it go; an event running across
-        it ends there. Returns (events deleted, context rows deleted)."""
+        it ends there; the rollup loses the hours from the one cutoff falls in. Returns (events deleted, context rows
+        deleted)."""
         with self.lock:
+            self._flush_tally(force=True)
+            cut = datetime.fromtimestamp(cutoff)
+            self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
+                            (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
+            self._her = None
             self._flush_open()
             self.raw_floor = self.clock()
             self.context_generation += 1
@@ -656,7 +744,8 @@ class AttentionStore:
         return sum(self.clear_tables().values())
 
     def clear_tables(self):
-        """Every table emptied in one transaction: {"events": deleted, "context": deleted, "events_raw": deleted}."""
+        """Every table emptied in one transaction: {"events": deleted, "context": deleted, "events_raw": deleted}; the
+        rollup goes too, uncounted."""
         with self.lock:
             self._flush_open()
             self.raw_floor = self.clock()
@@ -664,6 +753,11 @@ class AttentionStore:
             deleted = {"events": self.db.execute("DELETE FROM events").rowcount,
                        "context": self.db.execute("DELETE FROM context").rowcount,
                        "events_raw": self.db.execute("DELETE FROM events_raw").rowcount}
+            self.db.execute("DELETE FROM rollup")
+            self.db.execute("DELETE FROM clips")
+            self._tally.clear()
+            self._played.clear()
+            self._her = None
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self._open.clear()

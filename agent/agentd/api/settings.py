@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import c1
 from api.views import _query_date
-from personal.brief_day import brief_day
+from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 from brain.language import SUPPORTED
 
 RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
@@ -187,6 +187,22 @@ class SettingsMixin:
         if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
             return self._json(400, {"error": "date_out_of_range"})
         return self._json(200, brief_day(self.server, day, now))
+
+    def _brief_range_get(self):
+        """GET /brief/range?from=&to=: up to RANGE_DAYS local days, none after today or over 90 days ago."""
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        first, last = (_query_date(query.get(key, [""])[0]) for key in ("from", "to"))
+        if first is None or last is None:
+            return self._json(400, {"error": "invalid_date"})
+        if last < first:
+            return self._json(400, {"error": "invalid_range"})
+        if (last - first).days >= RANGE_DAYS:
+            return self._json(400, {"error": "range_too_long"})
+        now = self.server.clock()
+        today = date.fromtimestamp(now)
+        if last > today or (today - first).days > 90:
+            return self._json(400, {"error": "date_out_of_range"})
+        return self._json(200, brief_range(self.server, first, last, now))
 
     def _reset(self):
         """POST /reset: only the exact confirmation the user typed starts it."""

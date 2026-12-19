@@ -43,6 +43,7 @@ SEATS = ("seat", "window_seat")
 # body_state holder of the renderer's in-place turn: a chosen perform sent meanwhile cuts the turn short and it starts over
 TURNING = "turn"
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
+CLIPS_OPEN = 32  # started clips clip_played waits on the end of
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
 OUTCOMES = {"completed": "done", "cancelled": "interrupted", "rejected": "rejected", "blocked": "blocked",
@@ -292,6 +293,7 @@ class Spatial:
         self._return_played = None  # perform_return's played, which the receipts of the last return's parts call
         self._began = False  # begin() has run: from then on the lane gets the inputs a replay needs
         self._observed = None  # the observe() fields the last situation.observed wrote
+        self._clips = {}  # (origin, behavior_id, clip) -> clock time of its started motion_state, until it ends
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._motion_wake = threading.Event()
@@ -2157,6 +2159,30 @@ class Spatial:
             return "sit"
         return self.chooser.posture if self.chooser is not None else "stand"
 
+    def stance(self):
+        """What her body does, for the daily brief: walk, sit_window (on a window), sit or stand."""
+        with self._lock:
+            holder = self.body_state.holder
+            if holder == "walk" or any(r["behavior"]["type"] in c1.MOVING and "running_at" in r
+                                       for r in self.active.values()):
+                return "walk"
+            sit = self._sit()
+            if holder == "window_seat" or sit is not None and (sit.get("target") or {}).get("kind") == "window":
+                return "sit_window"
+            return "sit" if self.posture() == "sit" else "stand"
+
+    def clip_played(self, body):
+        """Seconds the clip a motion_state ends played since the started one this saw; None for any other phase."""
+        key = (body["origin"], body["behavior_id"], body["clip"])
+        with self._lock:
+            if body["phase"] == "started":
+                self._clips[key] = self.clock()
+                while len(self._clips) > CLIPS_OPEN:  # clips whose end never came
+                    del self._clips[next(iter(self._clips))]
+                return None
+            began = self._clips.pop(key, None) if body["phase"] in ("ended", "expired", "rejected") else None
+            return None if began is None or body["phase"] != "ended" else max(0.0, self.clock() - began)
+
     def _sit(self):
         """The seated behavior that runs; else, while the renderer seats her itself, a plain sit without a behavior,
         within which nothing of the chooser's plays; else None."""
@@ -2300,8 +2326,10 @@ class Spatial:
             cause = self._trace_chosen(chosen, spec["layer"], behavior_id)
         if "trace_turn_id" not in spec:  # a turn's own trace takes only the turn's steps and its receipts
             renewed = renews if renews is not None else named if renewal else None
+            target = spec["target"] or {}
             record["dispatched"] = self.lane.write("behavior.dispatched", trace_id, cause, {
-                "behavior_id": behavior_id, "behavior_type": spec["type"],
+                "behavior_id": behavior_id, "behavior_type": spec["type"], "target_kind": target.get("kind"),
+                "variant": spec.get("variant"), "window_id": target.get("window_id"),
                 **({"renews": renewed["behavior"]["behavior_id"]} if renewed is not None else {})})
         return True, None, behavior_id
 

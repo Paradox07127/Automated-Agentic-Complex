@@ -1,13 +1,16 @@
+from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from observation.attention import AFK_AFTER, RAW_RETENTION, RETENTION, WEB_PULSE, AttentionStore  # noqa: E402
+from infra import plugins  # noqa: E402
+from observation.attention import AFK_AFTER, RAW_RETENTION, RETENTION, ROLLUP_RETENTION, WEB_PULSE, AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 
@@ -678,7 +681,8 @@ class InputRingTest(unittest.TestCase):
         db = sqlite3.connect(str(self.path))
         self.addCleanup(db.close)
         stored = json.dumps([db.execute(f"SELECT * FROM {t}").fetchall() for t in ("events", "context")])
-        for word in ("keys_10s", "key_idle_s", "moves_10s", "input", "front_audio_out", "category", "developer-tools"):
+        # the declared category stays in the ring; only the app category it resolves to is kept
+        for word in ("keys_10s", "key_idle_s", "moves_10s", "input", "front_audio_out", "app-category", "developer-tools"):
             self.assertNotIn(word, stored)
         self.assertIn("server.py", stored)
         self.store = AttentionStore(self.path, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
@@ -985,6 +989,105 @@ class MetricsTest(unittest.TestCase):
                    "audible_tab_count": 0}
         self.assertFalse(valid_metrics(metrics))
         self.assertTrue(valid_metrics({**metrics, "scroll_percent": 40}))
+
+
+class RollupTest(unittest.TestCase):
+    """The daily brief's day x hour rollup: active seconds by app category, her stances, and the clips she played."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(self.tmp.cleanup)
+        self.now = T0
+        self.store = self.open()
+        self.addCleanup(lambda: self.store.close())
+        switches = patch.dict(plugins.resolved, daily_brief=True)
+        switches.start()
+        self.addCleanup(switches.stop)
+        self.hour = datetime.fromtimestamp(T0).replace(minute=0, second=0, microsecond=0).timestamp() + 3600
+        self.day = datetime.fromtimestamp(self.hour).date().isoformat()
+
+    def open(self):
+        return AttentionStore(Path(self.tmp.name) / "attention.sqlite",
+                              Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
+
+    def feed(self, start, seconds, front, **kw):
+        for n in range(int(seconds) + 1):
+            self.now = start + n
+            self.store.ingest(beat(start + n, front, **kw))
+
+    def hours(self, first=None, last=None):
+        return self.store.rollup(first or self.day, last or self.day)[0]
+
+    def at(self, key, hour=None):
+        when = datetime.fromtimestamp(self.hour if hour is None else hour)
+        return self.hours(when.date().isoformat(), when.date().isoformat()).get((when.date().isoformat(), when.hour, key))
+
+    def test_the_window_keeps_its_app_category(self):
+        tool = {"app": "Tool", "bundle_id": "x.tool", "category": "public.app-category.developer-tools"}
+        self.feed(T0, 2, CODE)
+        self.feed(T0 + 3, 2, tool)
+        self.feed(T0 + 6, 2, {"app": "Other", "bundle_id": "x.other"})
+        self.feed(T0 + 9, 2, {"app": "Keychain Access", "bundle_id": "com.apple.keychainaccess"})
+        self.assertEqual([e["data"].get("app_category") for e in self.store.events("window")],
+                         ["coding", "coding", "other", None])
+        self.assertNotIn("category", self.store.events("window")[1]["data"])
+
+    def test_active_seconds_by_category_split_at_the_hour(self):
+        self.feed(self.hour - 30, 60, CODE)
+        self.feed(self.hour + 31, 3, SAFARI, idle=AFK_AFTER)  # away
+        self.feed(self.hour + 45, 2, {"app": "Keychain Access", "bundle_id": "com.apple.keychainaccess"})
+        self.assertEqual((self.at("active", self.hour - 1), self.at("app:coding", self.hour - 1)), (30, 30))
+        self.assertEqual((self.at("active"), self.at("app:coding")), (32, 30))
+        self.assertIsNone(self.at("app:browsing"))
+
+    def test_her_stance_counts_up_to_the_next_sample_within_the_gap(self):
+        from observation.attention import HER_GAP
+        for offset, stance in ((0, "sit"), (60, "sit_window"), (90, "walk"), (90 + HER_GAP + 1, "stand"),
+                               (90 + HER_GAP + 31, "stand")):
+            self.store.her(self.hour + offset, stance)
+        self.assertEqual({k: v for (_, _, k), v in self.hours().items()},
+                         {"her:sit": 60, "her:sit_window": 30, "her:stand": 30})
+
+    def test_clips_add_up_per_day_and_outlive_a_reopen(self):
+        self.store.clip(self.hour, "wave", 1.5)
+        self.store.clip(self.hour + 5, "wave", 2.0)
+        self.store.clip(self.hour + 86400, "wave", 1.0)
+        self.store.close()
+        self.store = self.open()
+        self.assertEqual(self.store.rollup(self.day, self.day)[1], {(self.day, "wave"): (2, 3.5)})
+
+    def test_nothing_is_tallied_while_the_daily_brief_is_off(self):
+        plugins.resolved["daily_brief"] = False
+        self.feed(self.hour, 10, CODE)
+        self.store.her(self.hour, "sit")
+        self.store.her(self.hour + 10, "sit")
+        self.store.clip(self.hour, "wave", 1.0)
+        self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
+
+    def test_clear_old_days_and_delete_since(self):
+        self.feed(self.hour, 10, CODE)
+        self.store.clip(self.hour, "wave", 1.0)
+        self.now = self.hour + 3 * 3600
+        self.store.her(self.now, "sit")
+        self.store.her(self.now + 60, "sit")
+        self.store.delete_since(self.hour + 3 * 3600)
+        self.assertEqual(set(self.hours()), {(self.day, datetime.fromtimestamp(self.hour).hour, k)
+                                             for k in ("active", "app:coding")})
+        self.now += ROLLUP_RETENTION + 86400
+        self.feed(self.now, 1, CODE)
+        self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
+        self.feed(self.now + 2, 2, CODE)
+        self.store.clear_tables()
+        self.assertEqual(self.store.rollup("2000-01-01", "2100-01-01"), ({}, {}))
+
+    def test_rollup_follows_the_history_retention(self):
+        self.store.retention = lambda: 7 * 86400
+        self.feed(self.hour, 10, CODE)
+        self.store.clip(self.hour, "wave", 1.0)
+        self.assertEqual(len(self.store.rollup(self.day, self.day)[1]), 1)
+        self.now += 8 * 86400
+        self.feed(self.now, 1, CODE)
+        self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
 
 
 if __name__ == "__main__":

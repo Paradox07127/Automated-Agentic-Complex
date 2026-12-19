@@ -333,11 +333,23 @@ class ScenarioTest(SpatialCase):
         self.step()
         first = self.sent[0]
         self.step(first["expires_at_ms"] / 1000 - self.now - director.RENEW + 1)
+        nowhere = {"target_kind": None, "variant": None, "window_id": None}
         self.assertEqual([e["attrs"] for e in written if e["kind"] == "behavior.dispatched"],
-                         [{"behavior_id": first["behavior_id"], "behavior_type": "accompany"},
-                          {"behavior_id": self.sent[1]["behavior_id"], "behavior_type": "accompany",
+                         [{"behavior_id": first["behavior_id"], "behavior_type": "accompany", **nowhere},
+                          {"behavior_id": self.sent[1]["behavior_id"], "behavior_type": "accompany", **nowhere,
                            "renews": first["behavior_id"]}])
         self.assertValid()
+
+    def test_a_dispatch_names_where_it_sends_her_and_her_stance_follows(self):
+        written = traced(self.spatial)
+        self.assertEqual(self.spatial.stance(), "stand")
+        self.use(Prefer("sit", "window"))
+        self.do("quiet_sit")
+        [sit] = self.sent
+        [dispatched] = [e["attrs"] for e in written if e["kind"] == "behavior.dispatched"]
+        self.assertEqual(dispatched, {"behavior_id": sit["behavior_id"], "behavior_type": "sit", "target_kind": "window",
+                                      "variant": sit.get("variant"), "window_id": 101})
+        self.assertEqual(self.spatial.stance(), "sit_window")
 
     def test_her_own_background_run_gets_the_thinking_accompany(self):
         self.step(window_id=None, session="role:run-1", state="background")
@@ -1700,10 +1712,38 @@ class MotionLaneServerTest(ServerCase):
                          (dispatched["trace_id"], dispatched["event_id"]))
         self.assertEqual(self.server.trace_errors, 0)
         now = time.time()
-        counted, _ = _traces(lambda query, params: self.server.trace.db.execute(query, params).fetchall(),
-                             {"voice": False, "scr": False, "shot": False}, self.server.spatial,
-                             now - 60, now - 60, now + 60, now + 60, lambda *_: None)
+        counted, _, _ = _traces(lambda query, params: self.server.trace.db.execute(query, params).fetchall(),
+                                {"voice": False, "scr": False, "shot": False}, self.server.spatial,
+                                now - 60, now - 60, now + 60, now + 60, lambda *_: None)
         self.assertEqual(dict(counted), {"base_loop": 1, "wave": 1})
+
+    def test_an_ended_clip_is_traced_with_its_length_and_tallied_for_the_daily_brief(self):
+        from datetime import date
+        from infra import plugins
+        from observation.attention import AttentionStore
+        from observation.blacklist import Blacklist
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        self.server.attention = AttentionStore(tmp / "attention.sqlite", Blacklist(support.deny_blacklist(tmp / "b.json")))
+        self.addCleanup(self.server.attention.close)
+        switches = unittest.mock.patch.dict(plugins.resolved, daily_brief=True)
+        switches.start()
+        self.addCleanup(switches.stop)
+        clock = [time.time()]
+        self.server.spatial.clock = lambda: clock[0]
+        wave = {"behavior_id": None, "origin": "local", "phase": "started", "resting": False, "busy": True,
+                "clip": "wave"}
+        for phase, seconds in (("started", 0), ("cycle_end", 1.0), ("ended", 0.5), ("ended", 1.0),
+                               ("started", 3.0), ("rejected", 1.0)):
+            clock[0] += seconds
+            self.assertEqual(self.request("POST", "/behavior/motion_state", {**wave, "phase": phase}), (204, None))
+        [ended] = self.events("motion.ended")
+        self.assertEqual((ended["attrs"], ended["duration_ms"]), ({"behavior_id": None, "clip": "wave"}, 1500))
+        self.assertEqual(self.server.trace_errors, 0)
+        day = date.fromtimestamp(clock[0]).isoformat()
+        hours, clips = self.server.attention.rollup(day, day)
+        self.assertEqual(clips, {(day, "wave"): (1, 1.5)})
+        self.assertEqual(sum(v for (_, _, key), v in hours.items() if key == "her:stand"), 6.5)
 
 
 class MotionStateServerTest(ServerCase):
@@ -2419,8 +2459,8 @@ class MotionLaneTest(SpatialCase):
         self.assertEqual((chosen["trace_id"], chosen["causation_id"]), (signal["trace_id"], signal["event_id"]))
         dispatched = self.kinds("behavior.dispatched")[-1]
         self.assertEqual((dispatched["attrs"], dispatched["trace_id"], dispatched["causation_id"]),
-                         ({"behavior_id": gesture["behavior_id"], "behavior_type": "perform"}, signal["trace_id"],
-                          chosen["event_id"]))
+                         ({"behavior_id": gesture["behavior_id"], "behavior_type": "perform", "target_kind": None,
+                           "variant": None, "window_id": None}, signal["trace_id"], chosen["event_id"]))
         self.assertEqual(gesture["trace_id"], signal["trace_id"])  # its receipts land in this trace
         self.state(gesture["behavior_id"], "agent", "started", "point")
         state = self.written[-1]

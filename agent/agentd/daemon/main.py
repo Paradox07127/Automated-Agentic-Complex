@@ -586,6 +586,8 @@ def main(secret_store=None):
     server.load_receipts(store_db, lock=store_lock)
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
+    if attention is not None:
+        attention.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
     from mocap.service import MocapService
@@ -631,6 +633,7 @@ def main(secret_store=None):
     if mouth is not None:
         server.load_window()
     server.egress, server.usage = egress, usage
+    egress.on_masked = server.egress_masked
     usage.language = server.reply_language_code
     usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,

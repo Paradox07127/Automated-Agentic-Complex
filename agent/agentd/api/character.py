@@ -284,14 +284,24 @@ class CharacterMixin:
         """POST /behavior/motion_state: the renderer's clip boundary, forwarded by the Companion."""
         if not _motion_state_ok(body):
             return self._json(400, {"error": "invalid_motion_state"})
-        self.server.spatial.motion_state(body)
+        spatial = self.server.spatial
+        spatial.motion_state(body)
+        seconds = spatial.clip_played(body)
         if body["phase"] == "started":
-            self._motion_started(body["behavior_id"], body["clip"])
+            self._motion_traced("motion.started", body["behavior_id"], body["clip"])
+        elif seconds is not None:
+            self._motion_traced("motion.ended", body["behavior_id"], body["clip"], round(seconds * 1000))
+        attention = self.server.attention
+        if attention is not None:  # the daily brief's rollup: her stance between clip boundaries, each clip played
+            now = spatial.clock()
+            attention.her(now, spatial.stance())
+            if seconds is not None:
+                attention.clip(now, body["clip"], seconds)
         self._no_content()
 
-    def _motion_started(self, behavior_id, clip):
-        """motion.started, which the daily brief counts: in its behavior's trace after its dispatch, a clip of no
-        behavior or of one from a forgotten trace in a trace of its own."""
+    def _motion_traced(self, kind, behavior_id, clip, duration_ms=None):
+        """motion.started or motion.ended (with the clip's length), which the daily brief counts: in its behavior's
+        trace after its dispatch, a clip of no behavior or of one from a forgotten trace in a trace of its own."""
         from traces.trace_store import new_trace_id
         spatial = self.server.spatial
         linkage = spatial.receipt_trace(behavior_id) if behavior_id is not None else None
@@ -303,8 +313,8 @@ class CharacterMixin:
                 with spatial._lock:
                     record = spatial.records.get(behavior_id)
                     trace_id, cause = linkage[0], record.get("dispatched") if record is not None else None
-            self.server._trace("motion.started", trace_id, causation_id=cause,
-                               attrs={"behavior_id": behavior_id, "clip": clip})
+            self.server._trace(kind, trace_id, causation_id=cause, attrs={"behavior_id": behavior_id, "clip": clip},
+                               **({} if duration_ms is None else {"duration_ms": duration_ms}))
 
     def _behavior_window_scene(self, body):
         """POST /behavior/window_scene {session, seq, scene}: the Companion's observation of the windows around her,

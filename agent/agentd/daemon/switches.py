@@ -7,6 +7,7 @@ from infra import plugins
 from infra.store import checkpoint
 from observation.privacy import saved_settings
 from infra.localtime import wall
+from traces.trace_store import TURN_TRACE, new_trace_id
 
 # What apply_saved_settings takes from config.json: apply_live_settings's settings but the display language.
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
@@ -168,6 +169,8 @@ class SwitchesMixin:
     def set_meeting(self, on):
         """PUT /observation/meeting: pauses observation like PUT /observation/paused until it is turned off."""
         until = self.quiet_until if self.quiet_until is not None and not self._quiet_meeting else math.inf
+        if on != self.gate.meeting_manual:
+            self._trace("meeting.changed", new_trace_id(), attrs={"on": on})
         self._meetings = self._spans(self._meetings, until if on else None)
         self.gate.meeting_manual = on
         if on:  # as a pause: her places go and no look waits on the shell
@@ -182,6 +185,8 @@ class SwitchesMixin:
 
     def set_paused_until(self, until):
         """PUT /observation/paused: the end, and quiet's end, are saved too, so a restart keeps both (see load_pause)."""
+        if until != self.paused_until:
+            self._trace("pause.changed", new_trace_id(), attrs={"until": None if until is None else wall(until)})
         self._pauses = self._spans(self._pauses, until)
         self.paused_until = until
         if until is not None and self.clock() < until:  # as hiding her: her places go and no look waits on the shell
@@ -241,6 +246,13 @@ class SwitchesMixin:
                 self.proactive.back(event["data"]["away_s"])
             if self.signals is not None:
                 self.signals.returned()
+
+    def egress_masked(self, counts):
+        """EgressPolicy.on_masked: egress.checked with the kinds and counts masked in one text, in the trace of the turn
+        the thread works for, else in one of its own."""
+        self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={
+            "result": "pass", "category": max(counts, key=counts.get), "redactions": sum(counts.values()),
+            "kinds": counts})
 
     def _greeted(self):
         """A return's welcome runs: counted in the daily brief as /character/greeting's line is."""

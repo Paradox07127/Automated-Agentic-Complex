@@ -171,6 +171,9 @@ KINDS = {
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
     # the Director's level (director.LEVELS) changed; from is null at the first poll
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
+    # the user's observation pause set (until its end) or lifted (null), and the manual meeting switch
+    "pause.changed": {"until": lambda v: v is None or valid_wall(v)},
+    "meeting.changed": {"on": _bool},
     # the card table room opened (room and station set) or closed (both null) for the game (play/seat.py)
     "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden"),
                    "request_id": _str},

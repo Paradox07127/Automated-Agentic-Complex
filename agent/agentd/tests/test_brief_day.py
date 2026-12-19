@@ -50,7 +50,8 @@ class BriefDayTest(unittest.TestCase):
         self.log = ProactiveLog(self.db)
         self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
         self.desk = self.server.desk = DeskLog(self.db, clock=lambda: self.at)
-        self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')))
+        self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
+                                        clock=lambda: self.at)
         self.addCleanup(self.attention.close)
         self.server.attention = self.attention
         self.handler = Handler.__new__(Handler)
@@ -328,19 +329,30 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(result['her']['tools']['by_name'], [
             {'key': 'artifact_read', 'label': 'artifact_read', 'count': 1}])
 
+    def dispatch(self, ident, kind, target_kind=None, variant=None, window_id=None, **more):
+        self.trace.emit('behavior.dispatched', new_trace_id(), attrs={
+            'behavior_id': ident, 'behavior_type': kind, 'target_kind': target_kind, 'variant': variant,
+            'window_id': window_id, **more})
+
+    def receipt(self, ident, kind, phase, reason=None):
+        self.trace.emit('behavior.receipt', new_trace_id(),
+                        attrs={'behavior_id': ident, 'behavior_type': kind, 'phase': phase, 'reason': reason})
+
     def test_desk_receipts_and_mood(self):
+        self.at = self.start - 61
+        self.dispatch('seat', 'sit', 'window', window_id=4)
+        self.dispatch('floor', 'sit')
         for phase, delta, reason in (('running', -60, None), ('cancelled', 120, 'give_way')):
             self.at = self.start + delta
-            self.trace.emit('behavior.receipt', new_trace_id(),
-                            attrs={'behavior_id': 'seat', 'behavior_type': 'climb_window_top',
-                                   'phase': phase, 'reason': reason})
+            for ident in ('seat', 'floor'):
+                self.receipt(ident, 'sit', phase, reason)
         for offset, character in ((6, 'aster'), (4, 'aster'), (8, 'birch')):
             self.db.execute('INSERT INTO character_state_log(character_id,at,energy,valence) VALUES(?,?,.8,.5)',
                             (character, self.start + offset))
         her = self.brief()['her']
         desk = {row['key']: row for row in her['desk']}
         self.assertEqual(desk['window_top']['minutes'], 2)
-        self.assertEqual(desk['give_way']['count'], 1)
+        self.assertEqual(desk['give_way']['count'], 2)
         code, previous = self.request('date=' + str(self.day - timedelta(days=1)))
         self.assertEqual(code, 200)
         self.assertEqual(previous['her']['desk'], [
@@ -409,4 +421,142 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(body['her']['touch']['drag'], 1)
         self.assertEqual(body['items']['touch']['today'], 1)
+
+    def test_places_count_where_each_dispatch_sent_her_but_a_renewal(self):
+        self.at = self.clock(9)
+        self.dispatch('a', 'sit', 'window', 'tea', 4)
+        self.dispatch('b', 'sit', 'window', 'tea', 4, renews='a')
+        self.dispatch('c', 'sit', 'window', 'tea', 7)
+        self.dispatch('d', 'short_walk', 'edge')
+        self.trace.emit('behavior.dispatched', new_trace_id(), attrs={'behavior_id': 'e', 'behavior_type': 'perform'})
+        self.at = self.clock(9, day=-1)
+        self.dispatch('f', 'short_walk', 'edge')
+        self.assertEqual(self.brief()['her']['places'], [
+            {'type': 'sit', 'target': 'window', 'variant': 'tea', 'count': 2},
+            {'type': 'short_walk', 'target': 'edge', 'variant': None, 'count': 1},
+            {'type': 'perform', 'target': None, 'variant': None, 'count': 1}])
+
+    def test_clips_stances_and_app_categories_come_from_the_rollup(self):
+        plugins.resolved.update(screen_awareness=True, daily_brief=True)
+        animation = self.tmp_root / 'pack/animation'
+        animation.mkdir(parents=True)
+        (animation / 'actions.json').write_text(json.dumps({'actions': [
+            {'id': 'wave_a', 'name': '挥手', 'clips': ['A_wave']}]}), encoding='utf-8')
+        self.server.characters = SimpleNamespace(package=lambda cid: SimpleNamespace(root=self.tmp_root / 'pack'))
+        t = self.clock(10)
+        for at, clip, seconds in ((t, 'A_wave', 1.5), (t + 5, 'A_wave', 2.0), (t + 9, 'idle', 30.0),
+                                  (self.clock(10, day=-1), 'A_wave', 1.0)):
+            self.attention.clip(at, clip, seconds)
+        for offset, stance in ((0, 'sit'), (60, 'sit_window'), (90, 'walk'), (120, 'stand')):
+            self.attention.her(t + offset, stance)
+        code = {'app': 'Code', 'bundle_id': 'com.microsoft.VSCode', 'pid': 1, 'window_id': 2, 'title': 'x'}
+        for n in range(61):
+            self.attention.ingest({'ts': t + n, 'front': code, 'mouse': None, 'idle_s': 0.0, 'locked': False,
+                                   'asleep': False, 'secure_input': False})
+        body = self.brief()
+        self.assertEqual(body['her']['clips'], [
+            {'key': 'idle', 'label': 'idle', 'plays': 1, 'seconds': 30.0},
+            {'key': 'A_wave', 'label': '挥手', 'plays': 2, 'seconds': 3.5}])
+        self.assertEqual(body['her']['states'], {'sit': 1, 'sit_window': 0.5, 'stand': 0, 'walk': 0.5})
+        self.assertEqual(body['focus']['categories'], [{'key': 'coding', 'minutes': 1}])
+        plugins.resolved['daily_brief'] = False
+        body = self.brief()
+        self.assertEqual((body['her']['clips'], body['her']['states']), ([], None))
+
+    def test_pauses_and_meetings_are_recorded_and_the_brief_reads_them(self):
+        from daemon.switches import SwitchesMixin
+        plugins.resolved.update(screen_awareness=True)
+        shell = SimpleNamespace(
+            clock=lambda: self.at, _pauses=[], _meetings=[], paused_until=None, quiet_until=None, _quiet_meeting=False,
+            _spans=lambda spans, until: [], live=SimpleNamespace(stop=lambda cause: None),
+            guide=SimpleNamespace(clear=lambda reason: None), capture=None, memory=None,
+            user_now=SimpleNamespace(pause=lambda until: None, set_overrides=lambda **_: None),
+            gate=SimpleNamespace(meeting_manual=False), sync_session_logs=lambda: None,
+            _trace=lambda kind, trace_id, **fields: self.trace.emit(kind, trace_id, **fields))
+        self.at = self.clock(9)
+        SwitchesMixin.set_paused_until(shell, self.clock(9.5))
+        self.at = self.clock(9.25)
+        SwitchesMixin.set_paused_until(shell, None)
+        SwitchesMixin.set_paused_until(shell, None)  # no pause to lift: nothing recorded
+        self.at = self.clock(10)
+        SwitchesMixin.set_meeting(shell, True)
+        SwitchesMixin.set_meeting(shell, True)
+        self.at = self.clock(11)
+        SwitchesMixin.set_meeting(shell, False)
+        self.at = self.clock(11.5)
+        SwitchesMixin.set_paused_until(shell, self.clock(14))
+        kinds = [(e['kind'], e['attrs']) for e in self.trace.export() if e['kind'] in ('pause.changed', 'meeting.changed')]
+        self.assertEqual([k for k, _ in kinds], ['pause.changed', 'pause.changed', 'meeting.changed', 'meeting.changed',
+                                                 'pause.changed'])
+        self.assertEqual(kinds[1][1], {'until': None})
+        self.assertEqual(self.brief()['focus']['quiet'], [
+            {'kind': 'pause', 'start': self.clock(9), 'end': self.clock(9.25)},
+            {'kind': 'meeting', 'start': self.clock(10), 'end': self.clock(11)},
+            {'kind': 'pause', 'start': self.clock(11.5), 'end': self.now}])
+
+    def test_masks_are_recorded_by_kind_and_count_only(self):
+        from brain.egress import EgressPolicy
+        from daemon.switches import SwitchesMixin
+        self.permissions['screenshots'] = True
+        shell = SimpleNamespace(_trace=lambda kind, trace_id, **fields: self.trace.emit(kind, trace_id, **fields))
+        egress = EgressPolicy()
+        egress.on_masked = lambda counts: SwitchesMixin.egress_masked(shell, counts)
+        self.at = self.clock(8)
+        egress.observed('mail a@example.com or b@example.com, key sk-ant-abcdefabcdef')
+        egress.observed('nothing here')
+        [checked] = [e for e in self.trace.export() if e['kind'] == 'egress.checked']
+        self.assertEqual(checked['attrs'], {'result': 'pass', 'category': 'email', 'redactions': 3,
+                                            'kinds': {'key': 1, 'email': 2}})
+        self.assertNotIn('example', json.dumps(self.trace.export(with_text=True)))
+        body = self.brief()
+        self.assertEqual(body['items']['mask']['today'], 3)
+        self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+
+    def range(self, first, last):
+        self.handler.path = f'/brief/range?from={first}&to={last}'
+        return self.handler._brief_range_get()
+
+    def test_range_bounds(self):
+        day = self.day
+        for first, last, error in (('2026-11-1', day, 'invalid_date'), (day, '', 'invalid_date'),
+                                   (day, day - timedelta(days=1), 'invalid_range'),
+                                   (day - timedelta(days=31), day, 'range_too_long'),
+                                   (day, day + timedelta(days=1), 'date_out_of_range'),
+                                   (day - timedelta(days=91), day - timedelta(days=80), 'date_out_of_range')):
+            with self.subTest(first=first, last=last):
+                self.assertEqual(self.range(first, last), (400, {'error': error}))
+        code, body = self.range(day - timedelta(days=30), day)
+        self.assertEqual((code, len(body['days']), body['partial']), (200, 31, True))
+
+    def test_range_cells_totals_and_rankings(self):
+        plugins.resolved.update(screen_awareness=True, daily_brief=True, personal_agent=True)
+        first = self.day - timedelta(days=9)
+        self.turn(self.clock(9))
+        self.turn(self.clock(9, day=-9) + 60)
+        self.log.shown('1', 'line', 'break', None, 'hi', None, None, self.clock(9))
+        self.db.execute("INSERT INTO task_events VALUES('t',1,'succeeded',?,NULL)", (self.clock(10, day=-1),))
+        self.failed_turn('bad', self.clock(11))
+        old = self.clock(10, day=-9)
+        self.attention.clip(old, 'A_wave', 2.0)
+        self.attention.her(old, 'sit')
+        self.attention.her(old + 120, 'stand')
+        code = {'app': 'Code', 'bundle_id': 'com.microsoft.VSCode', 'pid': 1, 'window_id': 2, 'title': 'x'}
+        for n in range(121):
+            self.attention.ingest({'ts': self.clock(8) + n, 'front': code, 'mouse': None, 'idle_s': 0.0,
+                                   'locked': False, 'asleep': False, 'secure_input': False})
+        self.at = self.now
+        status, body = self.range(first, self.day)
+        self.assertEqual(status, 200)
+        self.assertEqual((body['from'], body['to'], [d['date'] for d in body['days']][::9]),
+                         (str(first), str(self.day), [str(first), str(self.day)]))
+        today, yesterday, oldest = body['days'][-1], body['days'][-2], body['days'][0]
+        self.assertEqual((today['said'][9], today['active_min'][8], today['tasks'], yesterday['tasks'][10]),
+                         (2, 2, [0] * 24, 1))
+        self.assertEqual(today['total'], {'active_min': 2, 'said': 2, 'self': 1, 'replied': 1, 'done': 0, 'err': 1})
+        self.assertEqual(oldest['total']['replied'], 1)
+        self.assertEqual(body['categories'], [{'key': 'coding', 'minutes': 2}])
+        self.assertEqual(body['states'], {'sit': 2, 'sit_window': 0, 'stand': 0, 'walk': 0})
+        self.assertEqual(body['clips'], [{'key': 'A_wave', 'label': 'A_wave', 'plays': 1, 'seconds': 2.0}])
+        self.assertEqual(body['apps_from'], str(self.day - timedelta(days=6)))
+        self.assertEqual(body['apps'], [{'name': 'Code', 'minutes': 2}])
 

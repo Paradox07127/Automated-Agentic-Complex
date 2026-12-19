@@ -276,6 +276,8 @@ REGISTRY = (
           owner=SERVER, action="_proactive_stats_get", summary="Proactive response counts by trigger"),
     Route("GET", "/brief/day", UI, "read", ("main",),
           owner=SERVER, action="_brief_day_get", summary="Local daily brief from recorded activity"),
+    Route("GET", "/brief/range", UI, "read", ("main",),
+          owner=SERVER, action="_brief_range_get", summary="Daily brief days by hour, up to 31 days"),
     Route("GET", "/summary/runs", UI, "read", ("main",),
           owner=SERVER, action="_day_get", summary="Summary run receipts of one day",
           response="summary-runs.json"),

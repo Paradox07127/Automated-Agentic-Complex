@@ -185,6 +185,7 @@ export const PLUGINS = [
       "routes": [
         "/observation/briefs",
         "/brief/day",
+        "/brief/range",
         "/memory/sessions",
         "/memory/tasks",
         "/memory/days",

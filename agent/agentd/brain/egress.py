@@ -185,6 +185,7 @@ class EgressPolicy:
         self._redact = redact
         self.redactions = dict.fromkeys(KINDS, 0)
         self._lock = threading.Lock()
+        self.on_masked = None  # on_masked({kind: count}) after each text that had something masked; never the text
 
     def set_redact(self, on):
         self._redact = on
@@ -203,4 +204,7 @@ class EgressPolicy:
         with self._lock:
             for key, count in counts.items():
                 self.redactions[key] += count
+        masked = {key: count for key, count in counts.items() if count}
+        if masked and self.on_masked is not None:
+            self.on_masked(masked)
         return text

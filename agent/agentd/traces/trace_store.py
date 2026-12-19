@@ -35,7 +35,8 @@ HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to th
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 # Stored even past the daily cap, besides ENDS and any status other than ok.
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
-              "proactive.feedback", "signal.changed", "stage.changed", "director.level", *REPLAY_INPUTS}
+              "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
+              "pause.changed", "meeting.changed", *REPLAY_INPUTS}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
 # The kinds stored past the cap take none of it; by kind only, so the count reads the (day, kind) index alone.
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})

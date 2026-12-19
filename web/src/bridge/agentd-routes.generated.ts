@@ -87,6 +87,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'GET', path: '/proactive/stats', templates: ['/proactive/stats'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '/brief/day', templates: ['/brief/day'], class: 'read', surfaces: ['main'], plugin: 'daily_brief' },
+  { method: 'GET', path: '/brief/range', templates: ['/brief/range'], class: 'read', surfaces: ['main'], plugin: 'daily_brief' },
   { method: 'GET', path: '/summary/runs', templates: ['/summary/runs'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'summary-runs.json' },
   { method: 'GET', path: '/trace/turns', templates: ['/trace/turns'], class: 'read', surfaces: ['main'], response: 'trace-turns.json' },
   { method: 'GET', path: '/trace/decisions', templates: ['/trace/decisions'], class: 'read', surfaces: ['main'] },

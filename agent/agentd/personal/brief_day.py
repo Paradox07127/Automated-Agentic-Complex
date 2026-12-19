@@ -8,7 +8,7 @@ import math
 
 import c1
 from infra import plugins
-from observation.attention import CHROMIUM, _union
+from observation.attention import CHROMIUM, RETENTION, _union
 from observation.blacklist import HIDDEN
 from personal.history import HEARD
 from voice.speech import SAMPLE_RATE
@@ -17,6 +17,10 @@ from voice.speech import SAMPLE_RATE
 NEED = {'done': ('agent', 'code'), 'err': (), 'turn': (), 'line': (), 'fg': ('scr',),
         'say': (), 'motion': (), 'touch': (), 'voice': ('voice',), 'mem': (), 'cost': (),
         'code': ('code',), 'shot': ('shot',), 'mask': ('scr', 'shot'), 'rem': ()}
+STANCES = ('sit', 'sit_window', 'stand', 'walk')  # Spatial.stance
+PLACES = 12  # her.places rows
+CLIPS = 10  # clip rows of her.clips and of a range
+RANGE_DAYS = 31  # the most days GET /brief/range reads
 
 
 def _error(kind, ident, at, title=None, reason=None, **ids):
@@ -244,10 +248,12 @@ def _failed_turns(rows, since, stop, runs, errors):
 
 
 def _traces(rows, switches, spatial, since, start, stop, now, add):
-    motions = Counter()
-    seated, seat_spans = {}, []
+    """(clip counts, her.desk rows by key, {places, quiet, masked})."""
+    motions, places, masked = Counter(), Counter(), Counter()
+    seated, seat_spans, window_seats = {}, [], {}
+    quiet, held = [], {}
     seats = give_way = 0
-    kinds = ['motion.started', 'behavior.receipt']
+    kinds = ['motion.started', 'behavior.receipt', 'behavior.dispatched', 'pause.changed', 'meeting.changed']
     if switches['voice']:
         kinds.append('speech.finished')
     if switches['scr'] or switches['shot']:
@@ -256,19 +262,33 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             f"SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
             " AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
             " AND (julianday(t_wall)<=julianday(?,'unixepoch') OR"
-            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type')='climb_window_top'))"
+            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type')='sit'))"
             " ORDER BY julianday(t_wall),id", (*kinds, since, now, stop)):
         at = datetime.fromisoformat(wall).timestamp()
         attrs = json.loads(raw)
-        if kind == 'behavior.receipt' and attrs['behavior_type'] == 'climb_window_top':
+        if kind == 'behavior.dispatched' and attrs['behavior_type'] == 'sit' and attrs.get('target_kind') == 'window':
+            window_seats[attrs['behavior_id']] = 'renews' in attrs
+        if kind == 'behavior.receipt' and attrs['behavior_id'] in window_seats:
             phase, ident = attrs['phase'], attrs['behavior_id']
             if phase == 'running' and at < stop and ident not in seated:
                 seated[ident] = at
-                seats += at >= start
+                seats += at >= start and not window_seats[ident]  # a renewed sit is the same sit down
             elif phase in c1.ENDED and ident in seated:
                 a, b = max(start, seated.pop(ident)), min(stop, at)
                 if b > a:
                     seat_spans.append((a, b))
+        if kind in ('pause.changed', 'meeting.changed'):
+            key = 'pause' if kind == 'pause.changed' else 'meeting'
+            if key in held:
+                a, b = held.pop(key)
+                quiet.append((key, a, min(at, b)))
+            if kind == 'pause.changed':
+                until = attrs['until'] and datetime.fromisoformat(attrs['until']).timestamp()
+            else:
+                until = math.inf if attrs['on'] else None
+            if until is not None and until > at:
+                held[key] = (at, until)
+            continue
         if not since <= at < stop:
             continue
         if kind == 'motion.started':
@@ -279,8 +299,14 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             add('voice', at, attrs['total_samples'] / SAMPLE_RATE)
         elif kind == 'egress.checked':
             add('mask', at, attrs['redactions'])
+            if at >= start:
+                masked.update(attrs.get('kinds') or {})
+        elif kind == 'behavior.dispatched':
+            if at >= start and 'renews' not in attrs:
+                places[(attrs['behavior_type'], attrs.get('target_kind'), attrs.get('variant'))] += 1
         elif attrs['phase'] == 'cancelled' and attrs['reason'] == 'give_way' and at >= start:
             give_way += 1
+    spans = [(key, max(a, start), min(b, now, stop)) for key, a, b in quiet + [(k, *span) for k, span in held.items()]]
     if seated:
         for behavior in spatial.running():
             began = seated.get(behavior['behavior_id'])
@@ -292,7 +318,11 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
                               'minutes': sum(b - a for a, b in _union(seat_spans)) / 60}
     if give_way:
         desk['give_way'] = {'key': 'give_way', 'label': '避让前台窗口', 'count': give_way, 'minutes': None}
-    return motions, desk
+    seen = {'places': [{'type': kind, 'target': target, 'variant': variant, 'count': count}
+                       for (kind, target, variant), count in places.most_common(PLACES)],
+            'quiet': [{'kind': key, 'start': a, 'end': b} for key, a, b in sorted(spans, key=lambda s: s[1]) if b > a],
+            'masked': [{'key': key, 'count': count} for key, count in masked.most_common()]}
+    return motions, desk, seen
 
 
 def _desk_log(rows, running, since, start, stop, end, add):
@@ -323,17 +353,79 @@ def _desk_log(rows, running, since, start, stop, end, add):
     return touch, desk, on_desk
 
 
+def _switches(server):
+    consent, _ = server.consent.snapshot()
+    return {'scr': plugins.on('screen_awareness'),
+            'read': plugins.on('screen_reading') and (consent['window_text'] or consent['page_text']),
+            'shot': consent['screenshots'], 'code': plugins.on('coding_sessions') and consent['agent_sessions'],
+            'agent': plugins.on('personal_agent'),
+            'voice': server.speech is not None and not server.muted and server.character_voice_enabled}, consent
+
+
+def _rows(server):
+    def rows(query, params):
+        with server.memory.lock:
+            return server.memory.db.execute(query, params).fetchall()
+    return rows
+
+
+def _outcomes(server, rows, switches, since, start, stop, end, add):
+    """(`errors` rows from since, sorted, each also added as err; her.tools): what was done and what failed."""
+    errors, runs = [], {}
+    if switches['agent']:
+        for at, state, task_id, title, reason, run_id in rows(
+                "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
+                "json_extract(t.result_json,'$.run_id') FROM task_events e LEFT JOIN tasks t USING(task_id)"
+                " WHERE e.kind IN ('succeeded','failed') AND e.at>=? AND e.at<?", (since, stop)):
+            if state == 'succeeded':
+                add('done', at)
+            else:
+                errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
+    tools = _agent_tools(server.character_agent, switches['agent'], since, start, stop, end, runs)
+    if switches['code']:
+        _coding_sessions(server, rows, since, stop, add, errors)
+    _failed_turns(rows, since, stop, runs, errors)
+    titles = dict(rows(f"SELECT task_id,title FROM tasks WHERE task_id IN ({','.join('?' * len(runs))})",
+                       [run['task_id'] for run in runs.values()])) if runs else {}
+    for run in runs.values():
+        run['title'] = titles.get(run['task_id'])
+    errors = sorted(errors + list(runs.values()), key=lambda e: e['at'])
+    for error in errors:
+        add('err', error['at'])
+    return errors, tools
+
+
+def _rollup(server, first, last):
+    """AttentionStore.rollup of the local days first..last; None while the daily brief or screen awareness is off."""
+    if server.attention is None or not plugins.on('daily_brief'):
+        return None
+    return server.attention.rollup(first.isoformat(), last.isoformat())
+
+
+def _rolled(rollup, names):
+    """(app category minutes, her stance minutes, clip rows) of a rollup."""
+    hours, clips = rollup
+    minutes = Counter()
+    for (_, _, key), seconds in hours.items():
+        minutes[key] += seconds / 60
+    categories = [{'key': key[4:], 'minutes': value} for key, value in minutes.most_common() if key.startswith('app:')]
+    stances = {stance: minutes[f'her:{stance}'] for stance in STANCES}
+    played = Counter()
+    plays = Counter()
+    for (_, clip), (count, seconds) in clips.items():
+        plays[clip] += count
+        played[clip] += seconds
+    ranked = sorted(played, key=lambda clip: (-played[clip], -plays[clip], clip))[:CLIPS]
+    return categories, stances, [{'key': clip, 'label': names.get(clip, clip), 'plays': plays[clip],
+                                  'seconds': played[clip]} for clip in ranked]
+
+
 def brief_day(server, day: date, now: float):
     since, start, tomorrow = (datetime.combine(day + timedelta(days=n), time.min).timestamp() for n in (-7, 0, 1))
     end = min(now, tomorrow)
     # Include an event exactly at now, while keeping tomorrow's midnight exclusive.
     stop = min(math.nextafter(now, math.inf), tomorrow)
-    consent, _ = server.consent.snapshot()
-    switches = {'scr': plugins.on('screen_awareness'),
-                'read': plugins.on('screen_reading') and (consent['window_text'] or consent['page_text']),
-                'shot': consent['screenshots'], 'code': plugins.on('coding_sessions') and consent['agent_sessions'],
-                'agent': plugins.on('personal_agent'),
-                'voice': server.speech is not None and not server.muted and server.character_voice_enabled}
+    switches, consent = _switches(server)
     items = {key: {'enabled': not need or any(switches[s] for s in need), 'today': 0,
                    'hours': None if key in ('mask', 'cost') else [0] * 24, 'avg7': None, 'yesterday': None}
              for key, need in NEED.items()}
@@ -349,10 +441,7 @@ def brief_day(server, day: date, now: float):
             if item['hours'] is not None:
                 item['hours'][local.hour] += value
 
-    def rows(query, params):
-        with server.memory.lock:
-            return server.memory.db.execute(query, params).fetchall()
-
+    rows = _rows(server)
     lines, reasons, replied = {}, Counter(), 0
     for at, source, reply, resume in rows(
             f"SELECT ended_at,source,reply,resume_run_id FROM history_turns WHERE {HEARD} AND reply!=''"
@@ -385,29 +474,13 @@ def brief_day(server, day: date, now: float):
     for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
                                  (date.fromtimestamp(since).isoformat(), day.isoformat())):
         add('cost', datetime.fromisoformat(stored_day).timestamp(), cost)
-    errors, runs = [], {}
-    if switches['agent']:
-        for at, state, task_id, title, reason, run_id in rows(
-                "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
-                "json_extract(t.result_json,'$.run_id') FROM task_events e LEFT JOIN tasks t USING(task_id)"
-                " WHERE e.kind IN ('succeeded','failed') AND e.at>=? AND e.at<?", (since, stop)):
-            if state == 'succeeded':
-                add('done', at)
-            else:
-                errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
-    tools = _agent_tools(server.character_agent, switches['agent'], since, start, stop, end, runs)
-    if switches['code']:
-        _coding_sessions(server, rows, since, stop, add, errors)
-    _failed_turns(rows, since, stop, runs, errors)
-    titles = dict(rows(f"SELECT task_id,title FROM tasks WHERE task_id IN ({','.join('?' * len(runs))})",
-                       [run['task_id'] for run in runs.values()])) if runs else {}
-    for run in runs.values():
-        run['title'] = titles.get(run['task_id'])
-    errors = sorted(errors + list(runs.values()), key=lambda e: e['at'])
-    for error in errors:
-        add('err', error['at'])
+    errors, tools = _outcomes(server, rows, switches, since, start, stop, end, add)
     focus = _focus(server, switches['scr'], switches['read'] and consent['page_text'], since, start, end, add)
-    motions, desk = _traces(rows, switches, server.spatial, since, start, stop, now, add)
+    motions, desk, seen = _traces(rows, switches, server.spatial, since, start, stop, now, add)
+    names = _motion_names(server)
+    rollup = _rollup(server, day, day)
+    categories, stances, clips = _rolled(rollup, names) if rollup is not None else ([], None, [])
+    focus.update(categories=categories if focus['enabled'] else [], quiet=seen['quiet'] if focus['enabled'] else [])
     touch, logged, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else set(),
                                        since, start, stop, end, add)
     desk.update(logged)
@@ -419,8 +492,65 @@ def brief_day(server, day: date, now: float):
             items[key]['yesterday'] = totals.get(day - timedelta(days=1))
     her = {'said': {'total': items['line']['today'], 'self': items['say']['today'], 'replied': replied},
            'lines': [lines[k] for k in ('self', 'reply', 'miss') if k in lines], 'touch': touch,
-           'why': _counts(reasons), 'motions': _counts(motions, 6, _motion_names(server)),
+           'why': _counts(reasons), 'motions': _counts(motions, 6, names),
            'desk': [desk[key] for key in ('window_top', 'edge', 'give_way', 'greet') if key in desk], 'tools': tools,
-           'mood': [list(row) for row in mood], 'on_desk_min': on_desk}
+           'mood': [list(row) for row in mood], 'on_desk_min': on_desk,
+           'places': seen['places'], 'clips': clips, 'states': stances}
     return {'date': day.isoformat(), 'partial': day == date.fromtimestamp(now), 'switches': switches,
-            'items': items, 'focus': focus, 'her': her, 'errors': [e for e in errors if e['at'] >= start]}
+            'items': items, 'focus': focus, 'her': her, 'errors': [e for e in errors if e['at'] >= start],
+            'masked': seen['masked']}
+
+
+def brief_range(server, first: date, last: date, now: float):
+    """GET /brief/range: each local day first..last by hour, and the range's app categories, apps, her stances and
+    clips. The apps come from attention's windows, which go after RETENTION: from apps_from on, None when no day has
+    them."""
+    start, tomorrow = (datetime.combine(d, time.min).timestamp() for d in (first, last + timedelta(days=1)))
+    end = min(now, tomorrow)
+    stop = min(math.nextafter(now, math.inf), tomorrow)
+    switches, _ = _switches(server)
+    days = {}
+    for n in range((last - first).days + 1):
+        day = first + timedelta(days=n)
+        days[day] = {'date': day.isoformat(), 'active_min': [0] * 24, 'said': [0] * 24, 'tasks': [0] * 24,
+                     'total': {'active_min': 0, 'said': 0, 'self': 0, 'replied': 0, 'done': 0, 'err': 0}}
+
+    def add(key, at, value=1):
+        local = datetime.fromtimestamp(at)
+        row = days.get(local.date())
+        if row is None:
+            return
+        if key in ('say', 'turn'):
+            row['said'][local.hour] += value
+            row['total']['said'] += value
+            row['total']['self' if key == 'say' else 'replied'] += value
+        elif key in ('done', 'err'):
+            row['total'][key] += value
+            if key == 'done':
+                row['tasks'][local.hour] += value
+
+    rows = _rows(server)
+    for at, in rows(f"SELECT ended_at FROM history_turns WHERE {HEARD} AND reply!='' AND source IN ('text','voice')"
+                    " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<?", (start, stop)):
+        add('turn', at)
+    for at, in rows("SELECT shown_at FROM proactive_log WHERE channel='line' AND shown_at>=? AND shown_at<?",
+                    (start, stop)):
+        add('say', at)
+    _outcomes(server, rows, switches, start, start, stop, end, add)
+    names = _motion_names(server)
+    rollup = _rollup(server, first, last)
+    categories, stances, clips = _rolled(rollup, names) if rollup is not None else ([], None, [])
+    for (stored, hour, key), seconds in (rollup[0] if rollup is not None else {}).items():
+        row = days.get(date.fromisoformat(stored))
+        if key == 'active' and row is not None:
+            row['active_min'][hour] += seconds / 60
+            row['total']['active_min'] += seconds / 60
+    apps_from = max(first, date.fromtimestamp(now) - timedelta(days=RETENTION // 86400 - 1))
+    apps = []
+    if apps_from <= last and switches['scr'] and server.attention is not None:
+        since = datetime.combine(apps_from, time.min).timestamp()
+        apps = _focus(server, True, False, since, since, end, lambda *_: None)['apps']
+    return {'from': first.isoformat(), 'to': last.isoformat(), 'partial': last == date.fromtimestamp(now),
+            'switches': switches, 'days': list(days.values()), 'categories': categories,
+            'apps': apps, 'apps_from': apps_from.isoformat() if apps_from <= last else None,
+            'states': stances, 'clips': clips}

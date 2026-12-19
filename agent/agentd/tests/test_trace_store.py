@@ -242,6 +242,21 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.emit("behavior.dispatched", trace_id, attrs={"behavior_id": "b1", "behavior_type": "perform"})
         self.assertEqual(self.kinds(), ["body.state"] * 3 + ["behavior.dispatched"])
 
+    def test_the_daily_brief_s_records_are_kept_past_the_cap(self):
+        self.trace = self.make(daily_cap=1, dropped_every=1000)
+        trace_id = new_trace_id()
+        self.trace.emit("model.started", trace_id, attrs={"model": "m", "call": "character_agent"})
+        self.trace.emit("behavior.dispatched", trace_id, attrs={"behavior_id": "b1", "behavior_type": "sit",
+                                                                "target_kind": "window", "variant": None, "window_id": 4})
+        self.trace.emit("pause.changed", trace_id, attrs={"until": "2026-10-19T10:00:00.000-04:00"})
+        self.trace.emit("meeting.changed", trace_id, attrs={"on": True})
+        self.trace.emit("motion.ended", trace_id, duration_ms=1500, attrs={"behavior_id": None, "clip": "wave"})
+        self.trace.emit("egress.checked", trace_id, attrs={"result": "pass", "category": "email", "redactions": 2,
+                                                           "kinds": {"email": 2}})
+        self.assertEqual(self.kinds(), ["model.started", "behavior.dispatched", "pause.changed", "meeting.changed",
+                                        "motion.ended", "egress.checked"])
+        self.assertEqual(validate_stream(self.trace.export()), [])
+
     def test_companion_and_avatar_post_only_their_own_kinds(self):
         base = sample()[9]
         own = {"playback.started": {"speech_id": "s", "clause_id": None}, "motion.started": {"behavior_id": None, "clip": "c"},
