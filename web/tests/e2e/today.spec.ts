@@ -26,7 +26,7 @@ test("an external session's 待处理 row opens it selected on the tasks page, w
   await page.locator(`main section[aria-label="待处理"] [data-pending-row="${A1}"]`).click();
   await expect(page.locator('main[data-route-id="tasks"]')).toBeVisible();
   const row = page.locator(`[data-row="${A1}"]`);
-  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
   const card = page.getByRole('region', { name: '详情' }).locator('[data-stub="ApprovalCard"]');
   await expect(card).toContainText('rm -rf build/');
   // A1 is dangerous: 批准 turns into 确认批准, and the second click decides.
