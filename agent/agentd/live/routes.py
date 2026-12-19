@@ -30,7 +30,7 @@ def _key(server, method, body):
         return 400, {"error": "invalid_payload"}
     credential.save(key)
     # Revoke the session and any outstanding handshake only after successful persistence.
-    server.live.stop()
+    server.live.stop("key_changed")
     return 200, {"has_key": bool(key)}
 
 
@@ -39,7 +39,7 @@ def route(h, method, path):
     if path not in ("/live/key", "/live/test", "/live/start", "/live/stop", "/live/frame", "/live/state", "/live/input", "/live/invalidate"):
         return False
     if not live.enabled():
-        live.stop()
+        live.stop("plugin_off")
         h.json(409, {"error": "plugin_off", "plugin": PLUGIN})
     elif path in ("/live/key", "/live/test", "/live/start"):
         try:
@@ -72,7 +72,7 @@ def route(h, method, path):
             except ProviderError as error:
                 h.json(409, {"error": error.code})
     elif path == "/live/stop":
-        h.json(200, {"stopped": live.stop()})
+        h.json(200, {"stopped": live.stop("user")})
     else:
         frame = _frame(h.body_or_none())
         if frame is None:

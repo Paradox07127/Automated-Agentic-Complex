@@ -43,7 +43,7 @@ class SwitchesMixin:
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
             if revoked:
                 if self.live is not None and {"window_text", "page_text", "screenshots", "typed_text"}.intersection(revoked):
-                    self.live.stop()
+                    self.live.stop("privacy_revoked")
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
                 if self.capture is not None:
@@ -171,7 +171,7 @@ class SwitchesMixin:
         self._meetings = self._spans(self._meetings, until if on else None)
         self.gate.meeting_manual = on
         if on:  # as a pause: her places go and no look waits on the shell
-            self.live.stop()
+            self.live.stop("meeting")
             self.guide.clear("meeting")
             if self.capture is not None:
                 self.capture.withdraw("meeting")
@@ -185,7 +185,7 @@ class SwitchesMixin:
         self._pauses = self._spans(self._pauses, until)
         self.paused_until = until
         if until is not None and self.clock() < until:  # as hiding her: her places go and no look waits on the shell
-            self.live.stop()
+            self.live.stop("paused")
             self.guide.clear("paused")
             if self.capture is not None:
                 self.capture.withdraw("paused")

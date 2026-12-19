@@ -15,6 +15,7 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import { measureBars } from '../src/main/stream/bars.ts';
 import { FrameChanges } from '../src/main/stream/changes.ts';
+import type { DesktopFrame } from '../src/main/stream/frames.ts';
 import { settle, until } from './wait.ts';
 
 const OWN = 4000;
@@ -50,6 +51,7 @@ function harness(o: { measurePage?: LiveStreamPorts['measurePage']; frames?: Liv
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     now: 1_000_000,
+    stateStatus: 200, taken: true,
     panel: false, paused: false, text: false, display: "one",
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
@@ -73,12 +75,12 @@ function harness(o: { measurePage?: LiveStreamPorts['measurePage']; frames?: Liv
     agentd: { json: async (method, path, body) => {
       if (method === 'GET' && path === '/live/state') {
         h.gets += 1;
-        return { status: 200, body: h.state };
+        return { status: h.stateStatus, body: h.state };
       }
       if (method === 'POST' && path === '/live/frame') {
         frames.push(body as Record<string, unknown>);
         await h.pending;
-        return { status: 200, body: { taken: true } };
+        return { status: 200, body: { taken: h.taken } };
       }
       if (method === 'POST' && path === '/live/input') {
         h.inputs.push(body);
@@ -929,4 +931,117 @@ test('only an identical uncovered document can carry notes after a move, without
     assert.equal(JSON.stringify(h.frames).includes('document'), false);
     stream.stop();
   }
+});
+
+const ended = (h: { logs: string[] }) => h.logs.filter(l => l.startsWith('collaboration ended: '));
+
+test('each withdrawal logs its own cause while what the bar is told stays the same', async () => {
+  const desktop = (o: { send?: (f: DesktopFrame) => Promise<void>; fail?: (reason: string) => void } = {}) => ({
+    state: { ...ON, receiving: true, scope: 'desktop' },
+    frames: {
+      share: (_fps: number, _side: number, send: (f: DesktopFrame) => Promise<void>, failed: (reason: string) => void) => {
+        o.send = send;
+        o.fail = failed;
+        return () => {};
+      },
+      windowVideo: () => { throw new Error('unused'); },
+    } as LiveStreamPorts['frames'],
+  });
+  const picture = { data: 'JPEG', width: 4, height: 3, at: 1500, change: 0.4 };
+  const cases: [string, string, () => Promise<{ h: ReturnType<typeof harness>['h']; stream: LiveStream }>][] = [
+    ['blacklist_changed', 'connection_failed', async () => {
+      const s = await streaming();
+      s.h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['com.example.other'] });
+      s.stream.sampled(sample(640));
+      return s;
+    }],
+    ['helper_down', 'connection_failed', async () => {
+      const s = await streaming();
+      s.stream.helper(false);
+      return s;
+    }],
+    ['state_read_failed', 'connection_failed', async () => {
+      const s = await streaming();
+      s.h.stateStatus = 500;
+      s.h.reload!();
+      return s;
+    }],
+    ['panel_read_failed', 'connection_failed', async () =>
+      streaming({ state: { ...ON, panel_pending: true }, review: Promise.resolve(null as unknown as Record<string, unknown>) })],
+    ['display_layout_changed', 'connection_failed', async () => {
+      const s = await streaming();
+      s.stream.layoutChanged();
+      return s;
+    }],
+    ['frame_refused', 'connection_failed', async () => {
+      const s = await streaming();
+      s.h.taken = false;
+      s.stream.event('stream.frame', frame(640));
+      return s;
+    }],
+    ['desktop_frame_refused', 'connection_failed', async () => {
+      const o: Parameters<typeof desktop>[0] = {};
+      const s = await streaming(desktop(o));
+      s.h.taken = false;
+      await o.send!({ picture, captureMs: 1, screens: [BOUNDS], bounds: BOUNDS, target: null, left: null });
+      return s;
+    }],
+    ['desktop_capture_failed', 'capture_failed', async () => {
+      const o: Parameters<typeof desktop>[0] = {};
+      const s = await streaming(desktop(o));
+      o.fail!('unexpected private details');
+      return s;
+    }],
+    ['desktop_permission_denied', 'permission_denied', async () => {
+      const o: Parameters<typeof desktop>[0] = {};
+      const s = await streaming(desktop(o));
+      o.fail!('permission_denied');
+      return s;
+    }],
+    ['stream_permission_denied', 'permission_denied', async () => {
+      const s = await streaming();
+      s.h.answers['stream.start'] = () => ({ ok: false, error: { code: 'permission_denied', message: 'private' } });
+      s.stream.sampled(sample(646));
+      return s;
+    }],
+  ];
+  for (const [cause, failed, run] of cases) {
+    const { h, stream } = await run();
+    await settle(5);
+    assert.equal(stream.status().ended, failed, cause);
+    const lines = ended(h);
+    assert.equal(lines.length, 1, cause);
+    assert.match(lines[0], new RegExp(`^collaboration ended: cause=${cause} failed=${failed} seconds=\\d+ frames=\\d+ inputs_own=0 inputs_taken=0$`));
+    stream.stop();
+  }
+});
+
+test('a session end the shell sees logs its length, frames and input counts, reset for the next session', async () => {
+  const { h, stream } = await streaming();
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', label: 'confirm' }) });
+  stream.event('input.activity', { kind: 'key', own: true });
+  stream.event('input.activity', { kind: 'key', own: true });
+  stream.event('input.activity', { kind: 'key', own: false });
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  h.now += 7_400;
+  h.live(OFF);
+  assert.deepEqual(ended(h), ['collaboration ended: cause=agentd_ended failed=none seconds=7 frames=1 inputs_own=2 inputs_taken=1']);
+  assert.equal(stream.status().phase, 'stopped');
+  h.live({ ...ON, session_id: 'next' });
+  h.now += 2_000;
+  h.live({ ...ON, session_id: 'third' });
+  assert.equal(ended(h).at(-1), 'collaboration ended: cause=replaced failed=none seconds=2 frames=0 inputs_own=0 inputs_taken=0');
+  h.now += 1_000;
+  stream.stop();
+  assert.equal(ended(h).at(-1), 'collaboration ended: cause=agentd_stopped failed=none seconds=1 frames=0 inputs_own=0 inputs_taken=0');
+});
+
+test('after a withdrawal the end agentd reports keeps the withdrawal cause', async () => {
+  const { h, stream } = await streaming();
+  stream.helper(false);
+  h.live(OFF);
+  assert.deepEqual(ended(h).map(l => l.split(' ').slice(2, 4).join(' ')),
+    ['cause=helper_down failed=connection_failed', 'cause=helper_down failed=connection_failed']);
+  stream.stop();
 });

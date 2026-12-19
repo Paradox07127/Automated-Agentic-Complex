@@ -114,7 +114,7 @@ class CharacterSwitchMixin:
     def _switch_cut(self):
         """A character switch ends the turn: its line, and its speech as `speech_cancelled` / superseded.
         Returns the new turn_generation."""
-        self.live.stop()
+        self.live.stop("character_switch")
         return self._cut("switch")[1]
 
     def motion_chooser(self, cid):
@@ -365,7 +365,7 @@ class CharacterSwitchMixin:
         if hiding and voiced is not None and not self._user_started(voiced[0]):
             self._cut("hide")
         if hiding:
-            self.live.stop()
+            self.live.stop("hidden")
             self.guide.clear("hidden")
             if getattr(self, "card_seat", None) is not None:
                 self.card_seat.close_table("hidden")

@@ -121,6 +121,12 @@ export class LiveStream {
   private states = 0;
   private unsubscribe: (() => void) | null = null;
   private loggedRefusal: string | null = null;
+  /** This session's start, counters and withdrawal cause for its `collaboration ended` line. */
+  private started = 0;
+  private framesSent = 0;
+  private inputsOwn = 0;
+  private inputsTaken = 0;
+  private withdrawn: string | null = null;
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
     this.changes = new FrameChanges(ports.pixels);
@@ -148,7 +154,7 @@ export class LiveStream {
   private policy(): boolean {
     if (!this.active || !this.on || this.failed || !this.sessionId) return false;
     if (this.ports.blacklist() === this.grant) return true;
-    this.withdraw();
+    this.withdraw('blacklist_changed');
     return false;
   }
 
@@ -180,9 +186,11 @@ export class LiveStream {
     await this.call('POST', '/live/input', { session_id: id, phase: ready ? 'armed' : 'unwatched', mode: 'act', token });
   }
 
-  private withdraw(error?: 'permission_denied' | 'capture_failed') {
+  private withdraw(cause: string, error?: 'permission_denied' | 'capture_failed') {
     if (!this.on || !this.sessionId || this.failed) return;
     this.failed = error ?? 'connection_failed';
+    this.withdrawn = cause;
+    this.logEnded(cause);
     this.ports.panel?.(null, false);
     this.watch(false);
     this.stopDesktop(error);
@@ -192,6 +200,12 @@ export class LiveStream {
     this.report({ ended: this.failed });
     // A terminal capture error closes the named grant via invalidate. Other losses need an explicit end.
     if (!error) void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+  }
+
+  private logEnded(cause: string) {
+    this.ports.log(`collaboration ended: cause=${cause} failed=${this.failed ?? 'none'} ` +
+      `seconds=${Math.floor((this.ports.now() - this.started) / 1000)} frames=${this.framesSent} ` +
+      `inputs_own=${this.inputsOwn} inputs_taken=${this.inputsTaken}`);
   }
 
   private allowed(): boolean {
@@ -230,6 +244,7 @@ export class LiveStream {
     }
     this.unsubscribe?.();
     this.unsubscribe = null;
+    if (this.sessionId) this.logEnded(this.withdrawn ?? 'agentd_stopped');
     this.states += 1;
     this.on = false;
     this.watch(false);
@@ -252,7 +267,7 @@ export class LiveStream {
   /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
   helper(running: boolean): void {
     this.helperUp = running;
-    if (!running) this.withdraw();
+    if (!running) this.withdraw('helper_down');
     this.forget();
     if (this.active) this.sync();
   }
@@ -311,7 +326,10 @@ export class LiveStream {
   /** A helper event; `stream.frame` and `stream.ended` are read. */
   event(name: string, data: Record<string, unknown>): void {
     // Input in this app's own windows (the helper's `own`) is not the user working in the shared app.
-    if (name === 'input.activity' && data.own === true) return;
+    if (name === 'input.activity' && data.own === true) {
+      if (this.sessionId) this.inputsOwn++;
+      return;
+    }
     if (name === 'input.activity' && this.practiceToken && this.active && this.sessionId &&
         (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused?.()) {
       const token = this.practiceToken;
@@ -327,6 +345,7 @@ export class LiveStream {
       // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       const token = this.inputToken;
       this.inputToken = null;
+      this.inputsTaken++;
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
     } else if (name === (this.video ? 'stream.video' : 'stream.frame')) this.frame(data);
     else if (name === 'stream.ended') this.ended(data);
@@ -483,7 +502,7 @@ export class LiveStream {
     const r = await this.call('GET', '/live/state');
     if (!this.active || states !== this.states) return;
     if (r.status !== 200 || r.body === null) {
-      this.withdraw();
+      this.withdraw('state_read_failed');
       return;
     }
     this.state(r.body);
@@ -504,7 +523,7 @@ export class LiveStream {
     if (!id || !this.policy()) return;
     const r = await this.call('POST', '/live/input', { session_id: id, phase: 'panel', mode: 'ask' });
     if (this.sessionId !== id || version !== this.noticeVersion || !this.policy()) return;
-    if (r.status !== 200 || !r.body) return this.withdraw();
+    if (r.status !== 200 || !r.body) return this.withdraw('panel_read_failed');
     this.notice(r.body, true);
   }
 
@@ -528,6 +547,10 @@ export class LiveStream {
     this.oneDisplay = s.scope === 'display';
     if (replaced || !s.wanted) this.layouts.clear();
     if (replaced) {
+      if (this.sessionId) this.logEnded(this.withdrawn ?? (id ? 'replaced' : 'agentd_ended'));
+      this.started = this.ports.now();
+      this.framesSent = this.inputsOwn = this.inputsTaken = 0;
+      this.withdrawn = null;
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
       this.reader.reset();
@@ -561,7 +584,7 @@ export class LiveStream {
 
   /** Never extend consent to a monitor connected after the user began sharing. */
   layoutChanged() {
-    this.withdraw();
+    this.withdraw('display_layout_changed');
   }
 
   private invalidateDesktop(error?: string) {
@@ -587,6 +610,7 @@ export class LiveStream {
     const compared = performance.now();
     const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
+    this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, capture_id: this.captureId, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
@@ -594,7 +618,7 @@ export class LiveStream {
     });
     if (this.seq !== seq || !this.captureId || r.body?.reason === 'stale_capture') return;
     if (r.status !== 200 || r.body?.taken !== true) {
-      this.withdraw();
+      this.withdraw('desktop_frame_refused');
       return;
     }
     if (this.pageText && this.seq === seq && this.allowed()) this.surface = { picture, screens, target };
@@ -642,7 +666,8 @@ export class LiveStream {
             if (current !== this.captureId) return;
             if (reason === 'view_changed') return this.invalidateDesktop();
             if (reason === 'paused') return this.stopDesktop();
-            this.withdraw(reason === 'permission_denied' ? reason : 'capture_failed');
+            if (reason === 'permission_denied') return this.withdraw('desktop_permission_denied', reason);
+            this.withdraw('desktop_capture_failed', 'capture_failed');
           }, this.video, this.oneDisplay);
       }
       return;
@@ -706,7 +731,7 @@ export class LiveStream {
     target.stopped = true;
     this.decoder?.close();
     this.decoder = null;
-    if (r.error.code === 'permission_denied') return this.withdraw('permission_denied');
+    if (r.error.code === 'permission_denied') return this.withdraw('stream_permission_denied', 'permission_denied');
     this.dropFrames('capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
@@ -823,6 +848,7 @@ export class LiveStream {
     const picture = { data: jpeg, width: frame.width, height: frame.height };
     const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
+    this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, capture_id: this.captureId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions, ...(prior !== null && { moved_from: prior }),
       width: frame.width, height: frame.height, window_id: frame.windowId,
@@ -832,7 +858,7 @@ export class LiveStream {
     if (target !== this.target || target.stopped) return;
     if (r.body?.reason === 'stale_capture') return;
     if (r.status !== 200 || (r.body?.taken !== true && this.seq === seq)) {
-      this.withdraw();
+      this.withdraw('frame_refused');
       return;
     }
     if (this.seq === seq && this.allowed()) {

@@ -18,7 +18,7 @@ from live.intent import classify, description_only, destination, needs_view, no_
 from live.journal import Journal
 from live.language import forbids_live
 from live.metrics import Timings
-from live.record import UNKNOWN, ExecutionRecord
+from live.record import ACCEPTED, DISPATCHING, UNKNOWN, VERIFIED, ExecutionRecord
 from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
@@ -73,6 +73,7 @@ class _Live:
         self.voice_cut = False  # speaking up cut something she was doing or saying
         self.record = ExecutionRecord()
         self.task = 0  # the user request every write of the current turn belongs to
+        self.turns = self.dormancies = 0  # turns started and times gone dormant, for the end-of-session summary
 
     def new_request(self):
         """The user asks anew after seeing the outcome: a write of unknown result no longer holds the next one."""
@@ -301,17 +302,18 @@ class LiveSessions:
         LOG.info("live session on")
         return 200, state
 
-    def stop(self):
-        """Ends the session on, cutting what she still says of it; False when none was on."""
+    def stop(self, cause="user"):
+        """Ends the session on for cause, cutting what she still says of it; False when none was on."""
         with self._lock:
             if self._opening is not None:
                 self._opening = None
                 if self._starting_scope:
                     self._starting_scope, self._ended = None, "stopped"
                     self._announce()
+                LOG.info("live session start cancelled: cause=%s", cause)
                 return True
             live = self._live
-        return live is not None and self._end(live, "stopped", cut=True)
+        return live is not None and self._end(live, "stopped", cut=True, cause=cause)
 
     def _acquire_view(self, live, *, source=None):
         """One short-lived host capture per visual request, independent of the sharing grant."""
@@ -735,7 +737,7 @@ class LiveSessions:
                     live.session.audio("discard", "", mode)
                     raise
                 return accepted()
-        self._end(live, "stopped", cut=True)
+        self._end(live, "stopped", cut=True, cause="user" if phase == "end" else "stop_phrase")
         return 200, {"ok": True}
 
     def _pin_edit(self, live, revision, frame):
@@ -835,6 +837,7 @@ class LiveSessions:
             if text is not None and not permits(text):
                 mode = "guide"
         live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal)
+        live.turns += 1
         live.turn.may_lookup = automatic and mode == "ask"
         if research:
             live.turn.context = "lookup"
@@ -923,6 +926,7 @@ class LiveSessions:
                 return left
             # Decided and done under one lock hold: an action arriving meanwhile wakes it again.
             live.dormant = True
+            live.dormancies += 1
             self._release_view(live, "idle")
             live.frames.clear()
             live.last = live.pixels = live.moving = None
@@ -1087,7 +1091,7 @@ class LiveSessions:
                             if live.voice_cut or parse_command(goal, names=()) != {"action": "stop"}:
                                 raise ProviderError("interrupted")
                             turn.journal.step("end", "cancelled", reason="stopped")
-                            self._end(live, "stopped", cut=True)
+                            self._end(live, "stopped", cut=True, cause="stop_phrase")
                             return
                         self._request(live, goal, "auto", spoken=True, journal=turn.journal)
                         if live.turn:
@@ -1125,11 +1129,13 @@ class LiveSessions:
             if left is None or live.done.wait(left):
                 return
 
-    def _end(self, live, reason, cut):
-        """live ends for reason, cut: what she still says of it too; False when it is not the session on."""
+    def _end(self, live, reason, cut, cause=None):
+        """live ends for reason, the `ended` the shell is told, and cause, the specific one only logged (reason when
+        None); cut: what she still says of it too. False when it is not the session on."""
         with self._lock:
             if self._live is not live:
                 return False
+            seconds = int(self._clock() - live.started)
             self._live, self._ended = None, reason
             self._last_usage = live.timings.final_usage_reader(live.model)
             live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = live.moving = None
@@ -1144,4 +1150,9 @@ class LiveSessions:
             self._announce()
         live.session.close()
         LOG.info("live session ended: %s", reason)
+        states = [e.state for task in live.record.tasks() for e in live.record.steps(task)]
+        LOG.info("live session summary: cause=%s ended=%s seconds=%d requests=%d turns=%d writes=%d unknown=%d dormant=%d",
+                 cause or reason, reason, seconds, live.task, live.turns,
+                 sum(s in (DISPATCHING, ACCEPTED, VERIFIED, UNKNOWN) for s in states), states.count(UNKNOWN),
+                 live.dormancies)
         return True
