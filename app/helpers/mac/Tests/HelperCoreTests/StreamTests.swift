@@ -304,7 +304,7 @@ final class StreamTests: XCTestCase {
     }
 }
 
-private extension Outcome {
+extension Outcome {
     var successResult: [String: Any]? {
         if case let .success(result) = self { return result }
         return nil

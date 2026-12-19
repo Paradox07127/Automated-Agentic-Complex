@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { VideoPicture } from '../src/common/capture.ts';
+import { HelperDisplays } from '../src/main/stream/helper-displays.ts';
+
+const main = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } };
+const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
+
+function fixture() {
+  const h = { avatar: 700 as number | null, starts: [] as Record<string, unknown>[], stops: 0, pushed: [] as [string, VideoPicture | null][],
+    sources: [] as string[][], answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
+  const displays = new HelperDisplays({
+    page: {
+      async sources(ids) { h.sources.push(ids); },
+      async read() { return null; },
+      async push(id, frame) { h.pushed.push([id, frame]); },
+      dispose() {},
+    },
+    helper: { async request(op, params) {
+      if (op === 'desktop.start') h.starts.push(params!);
+      if (op === 'desktop.stop') h.stops++;
+      return h.answer as never;
+    } },
+    avatarWindow: () => h.avatar,
+    screens: () => [main, side],
+  });
+  const video = (display: number, excluded: number[]) => displays.event('desktop.video',
+    { seq: 1, display_id: display, width: 16, height: 10, captured_at: 1797325200, change_ratio: 1, excluded, avc: 'AAAA' });
+  return { displays, h, video };
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('the desktop is shared from the helper with her window left out, once each display has a picture', async () => {
+  const { displays, h, video } = fixture();
+  const tiles = await displays.displays();
+  assert.deepEqual(tiles, [{ id: 'display:1', bounds: main.bounds }, { id: 'display:3', bounds: side.bounds }]);
+  let opened = false;
+  const opening = displays.sources(['display:1', 'display:3', 'screen:9:0'], 30, -1).then(() => { opened = true; });
+  await settle();
+  assert.deepEqual(h.sources, [['display:1', 'display:3', 'screen:9:0']]);
+  assert.deepEqual(h.starts, [{ displays: [1, 3], exclude: [700], max_fps: 30 }]);
+  assert.equal(displays.uncaptured(700), false);
+  video(1, [700]);
+  await settle();
+  assert.equal(opened, false, 'a display without a picture is not open yet');
+  assert.equal(displays.uncaptured(700), false, 'a display whose picture may still hold her is masked');
+  video(3, [700]);
+  await opening;
+  assert.deepEqual(h.pushed.map(([id, frame]) => [id, frame?.avc]), [['display:1', 'AAAA'], ['display:3', 'AAAA']]);
+  assert.equal(displays.uncaptured(700), true);
+  await displays.sources(['display:1', 'display:3'], 30, -1);
+  assert.equal(h.starts.length, 1, 'the same displays and window keep the running capture');
+});
+
+test('a picture that still holds her, or a new window of hers, is masked until a capture leaves it out', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 30, -1);
+  await settle();
+  video(1, []);
+  await opening;
+  assert.equal(displays.uncaptured(700), false, 'the helper did not find her window');
+  video(1, [700]);
+  await settle();
+  assert.equal(displays.uncaptured(700), true);
+  h.avatar = 812;
+  assert.equal(displays.uncaptured(812), false);
+  await settle();
+  assert.deepEqual(h.starts.at(-1), { displays: [1], exclude: [812], max_fps: 30 });
+  assert.equal(displays.uncaptured(812), false, 'the picture on the page still leaves out only the old window');
+  video(1, [812]);
+  await settle();
+  assert.equal(displays.uncaptured(812), true);
+});
+
+test('a display capture that ends, or a refused start, fails the share instead of keeping an old picture', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 30, -1);
+  await settle();
+  video(1, [700]);
+  await opening;
+  displays.event('desktop.ended', { display_id: 1 });
+  await settle();
+  assert.deepEqual(h.pushed.at(-1), ['display:1', null]);
+  assert.equal(displays.uncaptured(700), false);
+  h.answer = { ok: false, error: { code: 'permission_denied' } };
+  await assert.rejects(displays.sources(['display:1'], 30, -1), /permission_denied/);
+  displays.dispose();
+  assert.equal(h.stops, 1);
+});

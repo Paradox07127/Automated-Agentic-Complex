@@ -21,7 +21,7 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   the tone stops (AC_HELPER_MIC_TONE_SECONDS) and without it, and an op-table
   sweep that knows which ops need the grant;
 - stream.start and stream.stop on the replay's own window: frames after the answer, a change, none after the stop,
-  stream.ended once the window closes; stream.start of the fixtures names a window nobody has;
+  stream.ended once the window closes; stream.start of the fixtures names a window nobody has, desktop.start a display;
 - each watch's first event follows its answer (AC_HELPER_WATCH_PROBE); ptt.typed comes inside a right_option hold
   (AC_HELPER_PTT_PROBE, a scripted key state) and speech.download before speech.fetch's answer (AC_HELPER_DOWNLOAD_PROBE);
 - control.listen and control.respond over a socket in a temporary directory the replay connects to itself, and
@@ -194,6 +194,8 @@ def wanted_error(op, params, trusted, helper=None):
         return 'bad_request'
     if op in ('capture.window', 'ocr.recognize', 'stream.start') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
+    if op == 'desktop.start':
+        return 'display_gone' if granted('screenRecording') else 'permission_denied'
     if op == 'ptt.register':
         if not combo_ok(params['combo']):
             return 'bad_hotkey'
@@ -234,6 +236,8 @@ def aim(request, helper):
         params['window_id'] = ABSENT_WINDOW
     elif op == 'stream.start':
         params.update(pid=os.getpid(), window_id=ABSENT_WINDOW)
+    elif op == 'desktop.start':
+        params['displays'] = [ABSENT_WINDOW]  # no display has this id: nothing of the screen is captured
     elif op == 'mic.start':
         params['transcribe'] = False  # the synthetic tone, with no recognizer behind it
     elif op == 'speech.fetch':
@@ -397,6 +401,8 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         checks.expect(result == {'endpoint': params['endpoint']}, f'{name} answers its endpoint', f'result {result}')
     elif op == 'stream.stop':
         checks.expect(result == {'stopped': False}, f'{name} finds no stream', f'result {result}')
+    elif op == 'desktop.stop':
+        checks.expect(result == {'stopped': False}, f'{name} finds no capture', f'result {result}')
 
 
 def replay_ok(exe, checks, trusted):

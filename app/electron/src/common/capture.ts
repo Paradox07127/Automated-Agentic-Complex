@@ -1,5 +1,8 @@
 import type { Rect } from './attention.ts';
 
+/** A source id the media page draws from pushed key frames, `display:<CGDirectDisplayID>`, not from a Chromium track. */
+export const PUSHED_FEED = 'display:';
+
 export interface SourceTile {
   id: string;
   bounds: Rect;
@@ -86,6 +89,9 @@ export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
 
 export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
+/** What the shell asks of the media page: its sources, a picture, or a pushed feed's next key frame (null ends the feed). */
+export type MediaMessage = RenderRequest | VideoPicture | { ids: string[]; fps: number; sharing: number | null }
+  | { push: string; frame: VideoPicture | null };
 export const PANEL_DRAFT = 'collaboration:draft';
 export type DraftEvent = { id: string } & (
   { kind: 'listening' } | { kind: 'level'; level: number } | { kind: 'partial' | 'final'; text: string } |

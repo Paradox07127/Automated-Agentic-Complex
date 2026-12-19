@@ -73,6 +73,7 @@ public final class Session: @unchecked Sendable {
         lock.lock()
         ControlListen.stop()
         WindowStream.shared.shutdown()
+        DesktopStream.shared.shutdown()
         exit(0)
     }
 
@@ -228,6 +229,7 @@ public final class Session: @unchecked Sendable {
         answer(id, .success([:]))
         ControlListen.stop()
         WindowStream.shared.shutdown()
+        DesktopStream.shared.shutdown()
         exit(0)
     }
 }

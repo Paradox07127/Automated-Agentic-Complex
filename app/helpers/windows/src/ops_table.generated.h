@@ -68,6 +68,8 @@ inline const std::vector<Op>& ops() {
         {"ocr.recognize", Platforms::both, {}, {{"window_id", "int+"}, {"image", "image"}}, {"window_id", "image"}},
         {"stream.start", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"max_fps", "num"}, {"max_side", "int+"}, {"quality", "num"}, {"video", "bool"}}, {}},
         {"stream.stop", Platforms::both, {}, {}, {}},
+        {"desktop.start", Platforms::mac, {{"displays", "arr<int+>"}}, {{"exclude", "arr<int+>"}, {"max_fps", "num"}, {"max_side", "int+"}, {"quality", "num"}}, {}},
+        {"desktop.stop", Platforms::mac, {}, {}, {}},
         {"mic.devices", Platforms::both, {}, {}, {}},
         {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"live_preview", "bool"}, {"level_events", "bool"}, {"device", "str+"}, {"end_silence_ms", "int+"}, {"no_speech_ms", "int+"}}, {}},
         {"mic.stop", Platforms::both, {{"session", "str+"}}, {{"discard", "bool"}}, {}},
@@ -122,6 +124,8 @@ inline const std::vector<Event>& events() {
         {"control.request", Platforms::both, "control.listen"},
         {"stream.video", Platforms::both, "stream.start"},
         {"stream.frame", Platforms::both, "stream.start"},
+        {"desktop.video", Platforms::mac, "desktop.start"},
+        {"desktop.ended", Platforms::mac, "desktop.start"},
         {"stream.ended", Platforms::both, "stream.start"},
     };
     return table;
@@ -156,6 +160,10 @@ constexpr size_t stream_start_quality_percent = 80;
 constexpr size_t stream_start_grid_width = 128;
 constexpr size_t stream_start_cell_delta = 8;
 constexpr size_t stream_start_start_ms = 5000;
+constexpr size_t desktop_start_max_fps = 60;
+constexpr size_t desktop_start_max_side = 4096;
+constexpr size_t desktop_start_quality_percent = 70;
+constexpr size_t desktop_start_start_ms = 5000;
 constexpr size_t control_observe_max_lines = 800;
 constexpr size_t control_observe_max_scalars = 24000;
 constexpr size_t control_observe_selected_text_scalars = 500;

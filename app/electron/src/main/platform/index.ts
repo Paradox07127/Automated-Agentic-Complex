@@ -262,6 +262,13 @@ export function rendererExcludesCapture(platform: ShellPlatform = shellPlatform(
   return platform === 'windows';
 }
 
+/** Whether the shell shares the desktop from the helper's display captures, which leave her window out (`desktop.start`): on
+ *  macOS Chromium's display capture cannot leave out a window, and ScreenCaptureKit ignores `NSWindow.sharingType` since 15.4;
+ *  on Windows the renderer keeps her out of every capture itself. */
+export function helperSharesDisplays(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'mac';
+}
+
 /** The renderer's executable when config.json names none: on macOS the one `fromBundle` reads from the avatar .app; Windows has
  *  no bundle, so none. With the failure the user reads without one. */
 export function bundledRenderer(fromBundle: () => string | null, platform: ShellPlatform = shellPlatform()): { executable: string | null; missing: string } {

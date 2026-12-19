@@ -1,6 +1,6 @@
 // Sandboxed media surface with its own non-persistent session. There is no page script or main-window bridge.
 import { BrowserWindow, desktopCapturer, screen, session } from 'electron';
-import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaReader, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
+import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
 import { captureBounds, overlayOptions } from '../platform/index.ts';
 
@@ -67,7 +67,9 @@ export class ScreenReader implements MediaReader {
 
   read(request: RenderRequest | VideoPicture) { return this.send(request); }
 
-  private send(request: RenderRequest | VideoPicture | { ids: string[]; fps: number; sharing: number | null }): Promise<Picture | null> {
+  async push(id: string, frame: VideoPicture | null) { await this.send({ push: id, frame }); }
+
+  private send(request: MediaMessage): Promise<Picture | null> {
     const win = this.win;
     if (!win || win.isDestroyed()) return Promise.reject(new Error('stream_ended'));
     return new Promise((resolve, reject) => {

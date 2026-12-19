@@ -71,6 +71,7 @@ import {
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
+import { HelperDisplays } from './stream/helper-displays.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { collaborationEntry, type Scope } from './stream/entry.ts';
 import { CollaborationPanel } from './stream/panel.ts';
@@ -123,7 +124,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, privacyListsTakeDrops, qualityGpus, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  pageWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -817,6 +818,7 @@ const helper = config && new HelperSupervisor({
     watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
     live?.event(e.event, e.data);
+    helperDisplays?.event(e.event, e.data);
     control?.event(e.event, e.data);
   },
 });
@@ -997,10 +999,15 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   },
 }) : null;
 const media = new ScreenReader(PRELOAD);
+const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
+  page: media, helper, avatarWindow: () => (renderer?.pid && hostLink?.avatarWindowNumber) || null,
+  screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
+}) : null;
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
 const frames = helper && sharedBlacklist && new FrameHub({
-  reader: media, displays, cursorScreen, helper, blacklist: () => sharedBlacklist.rules(),
+  reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, cursorScreen, helper,
+  blacklist: () => sharedBlacklist.rules(),
   drawing: () => annotationOverlay?.drawingWindow ?? null,
   panelBounds: () => collaboration?.bounds() ?? null,
   avatar: () => {
@@ -1012,7 +1019,8 @@ const frames = helper && sharedBlacklist && new FrameHub({
     const y = helperYFor()(box.y, box.height, screen.getPrimaryDisplay().bounds.height);
     return { pid, windowId, bounds: { ...box, y } };
   },
-  avatarUncaptured: () => rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false,
+  avatarUncaptured: () => helperDisplays ? helperDisplays.uncaptured(hostLink?.avatarWindowNumber ?? null)
+    : rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false,
   ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.holdingFocus() ?? false,

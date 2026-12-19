@@ -55,6 +55,8 @@ enum C12Ops {
         Op(name: "ocr.recognize", platforms: .both, params: [], optional: [("window_id", "int+"), ("image", "image")], oneOf: ["window_id", "image"]),
         Op(name: "stream.start", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("max_fps", "num"), ("max_side", "int+"), ("quality", "num"), ("video", "bool")], oneOf: []),
         Op(name: "stream.stop", platforms: .both, params: [], optional: [], oneOf: []),
+        Op(name: "desktop.start", platforms: .mac, params: [("displays", "arr<int+>")], optional: [("exclude", "arr<int+>"), ("max_fps", "num"), ("max_side", "int+"), ("quality", "num")], oneOf: []),
+        Op(name: "desktop.stop", platforms: .mac, params: [], optional: [], oneOf: []),
         Op(name: "mic.devices", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("live_preview", "bool"), ("level_events", "bool"), ("device", "str+"), ("end_silence_ms", "int+"), ("no_speech_ms", "int+")], oneOf: []),
         Op(name: "mic.stop", platforms: .both, params: [("session", "str+")], optional: [("discard", "bool")], oneOf: []),
@@ -103,6 +105,8 @@ enum C12Ops {
         Event(name: "control.request", platforms: .both, op: "control.listen"),
         Event(name: "stream.video", platforms: .both, op: "stream.start"),
         Event(name: "stream.frame", platforms: .both, op: "stream.start"),
+        Event(name: "desktop.video", platforms: .mac, op: "desktop.start"),
+        Event(name: "desktop.ended", platforms: .mac, op: "desktop.start"),
         Event(name: "stream.ended", platforms: .both, op: "stream.start"),
     ]
 
@@ -128,6 +132,10 @@ enum C12Ops {
         static let streamStartGridWidth = 128
         static let streamStartCellDelta = 8
         static let streamStartStartMs = 5000
+        static let desktopStartMaxFps = 60
+        static let desktopStartMaxSide = 4096
+        static let desktopStartQualityPercent = 70
+        static let desktopStartStartMs = 5000
         static let controlObserveMaxLines = 800
         static let controlObserveMaxScalars = 24000
         static let controlObserveSelectedTextScalars = 500

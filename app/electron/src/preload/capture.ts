@@ -2,9 +2,17 @@
 // desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
 import { VideoTrack } from './video.ts';
-import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, withinView, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
+import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, PUSHED_FEED, withinView, type MediaMessage, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
-type Feed = { stream: MediaStream; video: HTMLVideoElement; fps: number };
+/** A display's current picture: a Chromium track, or the last key frame the shell pushed (`PUSHED_FEED`). */
+interface Feed {
+  fps: number;
+  open(): boolean;
+  /** Null while there is no picture to draw. */
+  picture(): { source: CanvasImageSource; width: number; height: number } | null;
+  close(): void;
+  push?(frame: VideoPicture | null): Promise<void>;
+}
 const video = new VideoTrack();
 let sharing: number | null = null;
 const feeds = new Map<string, Feed>();
@@ -22,14 +30,17 @@ async function sources(ids: string[], fps: number, owner: number | null): Promis
     for (const key of buffers.keys()) if (key !== 'motion') buffers.delete(key);
   }
   for (const [id, feed] of feeds) {
-    if (!ids.includes(id) || feed.fps !== fps || !feed.stream.active) {
-      feed.stream.getTracks().forEach(t => t.stop());
-      feed.video.srcObject = null;
+    if (!ids.includes(id) || feed.fps !== fps || !feed.open()) {
+      feed.close();
       feeds.delete(id);
     }
   }
   for (const id of ids) {
     if (feeds.has(id)) continue;
+    if (id.startsWith(PUSHED_FEED)) {
+      feeds.set(id, pushed(fps));
+      continue;
+    }
     const video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
@@ -41,12 +52,36 @@ async function sources(ids: string[], fps: number, owner: number | null): Promis
       video.srcObject = stream;
       await video.play();
       if (!video.videoWidth || !stream.active) throw new Error('no_frames');
-      feeds.set(id, { stream, video, fps });
+      feeds.set(id, { fps, open: () => stream.active,
+        picture: () => !stream.active || stream.getVideoTracks()[0]?.muted || video.readyState < 2 ? null
+          : { source: video, width: video.videoWidth, height: video.videoHeight },
+        close: () => {
+          stream.getTracks().forEach(t => t.stop());
+          video.srcObject = null;
+        } });
     } catch (error) {
       stream.getTracks().forEach(t => t.stop());
       throw error;
     }
   }
+}
+
+function pushed(fps: number): Feed {
+  const track = new VideoTrack();
+  let surface: OffscreenCanvas | null = null, ended = false;
+  const close = () => {
+    ended = true;
+    surface = null;
+    track.close();
+  };
+  return { fps, open: () => !ended, close,
+    picture: () => surface && { source: surface, width: surface.width, height: surface.height },
+    async push(frame) {
+      if (!frame || ended) return close();
+      const next = surface?.width === frame.width && surface.height === frame.height ? surface : new OffscreenCanvas(frame.width, frame.height);
+      await track.image(frame, next);
+      if (!ended) surface = next;
+    } };
 }
 
 function difference(pixels: Uint8ClampedArray): number {
@@ -75,16 +110,16 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     return { width, height, change, at, data: await encodeImage(surface, 'desktop') };
   }
   const { tiles, crop, purpose, side, masks, allowed } = request;
-  const videos = tiles.map(tile => {
-    const feed = feeds.get(tile.id);
-    if (!feed?.stream.active || feed.stream.getVideoTracks()[0]?.muted || feed.video.readyState < 2) throw new Error('no_frames');
-    return feed.video;
+  const pictures = tiles.map(tile => {
+    const picture = feeds.get(tile.id)?.picture();
+    if (!picture) throw new Error('no_frames');
+    return picture;
   });
   const at = Date.now();
   const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion' && masks.length === 0 && allowed === undefined
-    ? { x: 0, y: 0, width: videos[i].videoWidth, height: videos[i].videoHeight } : b);
+    ? { x: 0, y: 0, width: pictures[i].width, height: pictures[i].height } : b);
   const area = crop ?? extent(bounds);
-  const density = Math.max(...bounds.map((b, i) => Math.min(videos[i].videoWidth / b.width, videos[i].videoHeight / b.height)));
+  const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));
   const scale = Math.min(density, side / Math.max(area.width, area.height));
   // Chromium can adapt a track's resolution while the user speaks. Keep the same coordinate space
   // until the display order, agreed bounds or session changes. drawImage scales the incoming texture.
@@ -92,7 +127,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   if (purpose === 'desktop') {
     const key = JSON.stringify([request.generation, side, tiles]);
     if (!layout || layout.key !== key) {
-      layout = { key, value: desktopLayout(videos.map(v => ({ width: v.videoWidth, height: v.videoHeight })), side) };
+      layout = { key, value: desktopLayout(pictures.map(v => ({ width: v.width, height: v.height })), side) };
     }
     desktop = layout.value;
   }
@@ -119,7 +154,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
         }
         ctx.clip();
       }
-      ctx.drawImage(videos[i], view.x, view.y, view.width, view.height);
+      ctx.drawImage(pictures[i].source, view.x, view.y, view.width, view.height);
       for (const r of masks) {
         const b = withinView(r, source, view);
         ctx.fillRect(Math.floor(b.x) - 2, Math.floor(b.y) - 2, Math.ceil(b.width) + 5, Math.ceil(b.height) + 5);
@@ -160,9 +195,10 @@ async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['pur
 
 export function installCapture() {
   window.addEventListener('pagehide', () => video.close(), { once: true });
-  ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: RenderRequest | VideoPicture | { ids: string[]; fps: number; sharing: number | null }) => {
+  ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: MediaMessage) => {
     try {
-      const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing) : await draw(request);
+      const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing)
+        : 'push' in request ? await feeds.get(request.push)?.push?.(request.frame) : await draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {
       ipcRenderer.send(MEDIA_REPLY, n, null, error instanceof DOMException && error.name === 'NotAllowedError'
