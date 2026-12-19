@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
 import { ArtifactList } from '../../src/features/delivery';
@@ -6,7 +8,9 @@ import { RejectBox, TaskDrawer } from '../../src/features/task';
 import { activeRunOf, DELIVERIES, NOW, pick, TASKS } from '../../src/mock/fixtures';
 import { DLV_T1_V2, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import i18n from '../../src/i18n';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
+import { Steps } from '../../src/pages/tasks/Steps';
 
 afterEach(cleanup);
 
@@ -116,5 +120,29 @@ describe('a delivery whose checks failed', () => {
     expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
     expect(screen.queryByText('已在运行 · 还没有计划')).toBeNull();
     expect(screen.queryByText('✓ 这一版已退回')).toBeNull();
+  });
+});
+
+describe('the task editor header', () => {
+  it('every class Editor reads from its CSS modules is a rule in that module', () => {
+    const dir = resolve(__dirname, '../../src/pages/tasks');
+    const src = readFileSync(resolve(dir, 'Editor.tsx'), 'utf8');
+    const modules = [...src.matchAll(/^import (\w+) from '\.\/(\w+\.module\.css)';$/gm)];
+    expect(modules.length).toBeGreaterThan(0);
+    for (const [, name, file] of modules) {
+      const css = readFileSync(resolve(dir, file!), 'utf8');
+      const used = new Set([...src.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, 'g'))].map((m) => m[1]!));
+      for (const cls of used) expect(css, `${file} .${cls}`).toMatch(new RegExp(`\\.${cls}\\b`));
+    }
+  });
+});
+
+describe('steps', () => {
+  afterEach(() => i18n.changeLanguage('zh-Hans'));
+
+  it('lists the finished steps in the language of the page', async () => {
+    await act(() => i18n.changeLanguage('en'));
+    render(<Steps steps={[{ text: 'A', status: 'completed', since: null }, { text: 'B', status: 'completed', since: null }]} decision={null} />);
+    expect(screen.getByText('A, B')).toBeTruthy();
   });
 });

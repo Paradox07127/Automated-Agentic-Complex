@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlanStep } from '../../domain';
+import { intlLocale } from '../../i18n';
 import { Fold, SecHead } from '../../ui';
 import styles from './Steps.module.css';
 
@@ -37,7 +38,7 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
     <div className={styles.goals} role="list" aria-label={t('steps.title')}>
       {done.length > 0 && (
         <div className={styles.g} data-s="completed" role="listitem" aria-label={t(WORD.completed)}>
-          <Fold label={t('steps.doneCount', { count: done.length })} summary={done.map((s) => s.text).join('、')}>
+          <Fold label={t('steps.doneCount', { count: done.length })} summary={new Intl.ListFormat(intlLocale(), { type: 'unit' }).format(done.map((s) => s.text))}>
             <div className={styles.done}>
               {done.map((s, i) => (
                 <div key={`${i}-${s.text}`}>

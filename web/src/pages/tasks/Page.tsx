@@ -418,7 +418,7 @@ export function TasksPage() {
         onNote={() => setNote(true)}
         reject={reject}
         onReject={() => setReject(!reject)}
-        onAgain={() => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title)}
+        onAgain={agentOn ? () => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title) : undefined}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
         onEdit={() => schedule && open(draftFromSchedule(schedule))}
         onRunNow={() => schedule && void writes.runNow(schedule)}

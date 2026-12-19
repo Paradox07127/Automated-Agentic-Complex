@@ -1,4 +1,38 @@
 /* Game settings rows: name on the left over a contour quarter, a control column on the right; controls are light capsules */
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ef-text-3);
+}
+
+.kind i {
+  width: 38px;
+  height: 7px;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 3px, currentColor 3px 7px, transparent 7px 9px);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding-bottom: 10px;
+  font-size: 12px;
+  color: var(--ef-text-2);
+}
+
+.meta b {
+  font: 500 13px var(--ef-font-num);
+  color: var(--ef-text-1);
+}
+
+.sep {
+  height: 2px;
+  margin: 0 0 2px;
+  background: var(--ef-line);
+}
+
 .form {
   display: grid;
   gap: 6px;

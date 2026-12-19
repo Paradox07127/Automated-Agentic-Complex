@@ -1,10 +1,12 @@
 // The task page's bottom bar keeps one entry per action: a proposal's own 编辑后再启用; no 跳转终端 back to this page; new tasks only in 开发者模式.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
 import type { Schedule } from '../../src/domain/schedules';
 import { NOW, pick, TASKS } from '../../src/mock/fixtures';
 import { S_C07A, T2 } from '../../src/mock/fixtures/ids';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
+import { newDraft } from '../../src/pages/tasks/draft';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 
@@ -51,5 +53,32 @@ describe('tasks bottom bar', () => {
     render(<BottomBar {...base} task={ended} dev />);
     expect(screen.getByRole('button', { name: /派发任务/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /再派一次/ })).toBeTruthy();
+  });
+
+  it('offers no 再派一次 when the page cannot create a task', () => {
+    const ended = view.tasks.find((t) => ['done', 'failed', 'stopped'].includes(view.effective[t.id] ?? ''))!;
+    render(<BottomBar {...base} task={ended} dev onAgain={undefined} />);
+    expect(screen.queryByRole('button', { name: /再派一次/ })).toBeNull();
+  });
+
+  it('draws no empty action box for an ended task with nothing to do on it', () => {
+    const ended = view.tasks.find((t) => t.source === 'role' && view.effective[t.id] === 'done')!;
+    render(<BottomBar {...base} task={ended} />);
+    expect(screen.getByRole('button', { name: /派发任务/ })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '任务操作' }).children).toHaveLength(1);
+  });
+
+  it('the editor send key shows its shortcut in the platform words', () => {
+    const was = window.agenticComplex;
+    try {
+      const ui = render(<BottomBar {...base} draft={newDraft('role')} />);
+      expect(screen.getByRole('button', { name: /立即派发/ }).textContent).toContain('⌘↵');
+      ui.unmount();
+      window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform: 'windows' };
+      render(<BottomBar {...base} draft={newDraft('role')} />);
+      expect(screen.getByRole('button', { name: /立即派发/ }).textContent).toContain('Ctrl+↵');
+    } finally {
+      window.agenticComplex = was;
+    }
   });
 });

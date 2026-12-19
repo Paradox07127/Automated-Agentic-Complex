@@ -89,17 +89,17 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
   return (
     <>
       <div className={detail.head}>
-        <div className={detail.kind}>
+        <div className={styles.kind}>
           <i aria-hidden="true" />
           <MicroLabel>{d.scheduleId ? 'Edit Schedule' : repeat ? 'New Schedule' : 'Dispatch'}</MicroLabel>
         </div>
         <div className={detail.trow}>
           <h2>{title}</h2>
         </div>
-        <div className={detail.meta}>
+        <div className={styles.meta}>
           <span>{repeat ? t('editor.meta.repeat') : t('editor.meta.now')}</span>
         </div>
-        <div className={detail.sep} />
+        <div className={styles.sep} />
       </div>
       <div className={detail.scroll}>
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">

@@ -1,7 +1,7 @@
 // The page's foot bar, drawn only when there is something on it: 派发任务 / 新建定时任务 and a line saying what the right-hand
 // key does at the left; at the right the secondary keys for the selection, then at most one yellow key, the decision it waits
 // on (accept a version, accept a coding result, send the editor). Approvals and questions keep their yellow key on their card.
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { stoppable, type Task } from '../../domain';
@@ -43,7 +43,8 @@ export interface BottomBarProps {
   dev: boolean;
   schedule: Schedule | null;
   onNote: () => void;
-  onAgain: () => void;
+  /** Absent when the page cannot create a task. */
+  onAgain?: (() => void) | undefined;
   onGoChat: (conversationId: string) => void;
   onEdit: () => void;
   onRunNow: () => void;
@@ -76,6 +77,7 @@ export function BottomBar(p: BottomBarProps) {
           busy={p.busy}
           disabled={p.problem != null}
           disabledReason={p.problem ?? undefined}
+          shortcut={keyText('⌘↵')}
           onClick={p.onSubmit}
         />
       </>
@@ -111,54 +113,53 @@ export function BottomBar(p: BottomBarProps) {
     ) : null;
     if (w.review) tip = t('papers.review.help');
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
-    const chat = task.conversation_id && task.source === 'code' ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
+    const chat = task.conversation_id && task.source === 'code' ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     const trace = p.dev ? (
-      <Btn variant="ghost" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
+      <Btn key="trace" variant="ghost" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
         {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
+    let keys: ReactNode[];
     if (ended) {
       if (p.dev) tip = t('bottom.tip.ended');
       const more = (task.source === 'role' && !w.stopped && ['failed', 'rejected', 'interrupted'].includes(task.status)) || (w.stopped && canContinue(task));
-      right = (
-        <>
-          {chat}
-          {trace}
-          {more && (
-            <Btn variant="secondary" onClick={p.onNote}>
-              {t('bottom.noteContinue')}
-            </Btn>
-          )}
-          {p.dev && (
-            <Btn variant="ghost" tail="refresh" onClick={p.onAgain}>
-              {t('bottom.again')}
-            </Btn>
-          )}
-        </>
-      );
+      keys = [
+        chat,
+        trace,
+        more && (
+          <Btn key="more" variant="secondary" onClick={p.onNote}>
+            {t('bottom.noteContinue')}
+          </Btn>
+        ),
+        p.dev && p.onAgain && (
+          <Btn key="again" variant="ghost" tail="refresh" onClick={p.onAgain}>
+            {t('bottom.again')}
+          </Btn>
+        ),
+      ];
     } else {
       const live = stoppable(task, desk.view) && !w.stopped;
-      right = (
-        <>
-          {chat}
-          {trace}
-          {task.source === 'role' && task.job_id && RESUMABLE.includes(task.status) && (
-            <Btn variant="ghost" onClick={p.onNote}>
-              {t('bottom.note')}
+      keys = [
+        chat,
+        trace,
+        task.source === 'role' && task.job_id && RESUMABLE.includes(task.status) && (
+          <Btn key="note" variant="ghost" onClick={p.onNote}>
+            {t('bottom.note')}
+          </Btn>
+        ),
+        live && (
+          <Fragment key="stop">
+            <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
+            <Btn variant="secondary" tail="close" onClick={() => act({ kind: 'stop' })}>
+              {t('bottom.stop')}
             </Btn>
-          )}
-          {live && (
-            <>
-              <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
-              <Btn variant="secondary" tail="close" onClick={() => act({ kind: 'stop' })}>
-                {t('bottom.stop')}
-              </Btn>
-            </>
-          )}
-          {decision}
-        </>
-      );
+          </Fragment>
+        ),
+        decision && <Fragment key="decision">{decision}</Fragment>,
+      ];
     }
+    const shown = keys.filter(Boolean);
+    right = shown.length ? <>{shown}</> : null;
   } else if (schedule) {
     // Her unhandled proposal carries its own 删除 and 编辑后再启用.
     const proposal = schedule.created_from === 'agent_proposal' && schedule.accepted_at == null;
