@@ -6,6 +6,7 @@ import threading
 from urllib.parse import urlsplit
 
 from brain.egress import redact
+from infra.secrets import ModelError
 from live.desktop import Refused
 from live.intent import proposed_homepage
 from tool_gateway.web import WebError, search
@@ -14,8 +15,10 @@ from tool_gateway.web import WebError, search
 def clean_title(value):
     if not isinstance(value, str):
         return ""
-    title = re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()[:110]
-    return redact(title)[0]
+    title = redact(re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip())[0][:110]
+    # Cut before a placeholder the limit would split.
+    start = title.rfind("[已遮蔽:")
+    return title[:start] if start >= 0 and "]" not in title[start:] else title
 
 
 def candidates(rows, blacklist):
@@ -31,7 +34,8 @@ def candidates(rows, blacklist):
         if parts.scheme != "https" or not host or host != parts.netloc.lower() or not proposed_homepage(host):
             continue
         title = clean_title(row.get("title"))
-        if not title or blacklist and blacklist.hides({"url_host": host, "title": title}):
+        if not title or blacklist and (blacklist.hides({"url_host": host, "title": title}) or
+                                       blacklist.hides({"url_host": host, "title": row["title"]})):
             continue
         result.setdefault(host, title)
     return result
@@ -48,7 +52,7 @@ def lookup(controller, query, blacklist):
         if backend is None:
             return None
         return candidates(search(backend, query, count=6), blacklist)
-    except (WebError, OSError, ValueError):
+    except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_unavailable") from None
 
 

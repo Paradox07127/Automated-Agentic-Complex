@@ -338,7 +338,7 @@ class ReadTable(unittest.TestCase):
         self.assertIsNone(tables.focus_rows(data, "Cost greater than 90"))
         self.assertIsNone(tables.focus_rows(data, "Cost 90 or 15"))
         self.assertEqual(tables.compute(matching, ("select", "Group"), "en"),
-                         "a，b (2 rows)")
+                         "a, b (2 rows)")
         self.assertEqual(tables.compute(data, ("sum", "Done"), "en"), "12 + 96 + 21 = 129")
         maximum = tables.compute(data, ("max", "Done", "Cost"), "en")
         self.assertIn("b  96 − 90 = 6", maximum)
@@ -453,8 +453,91 @@ class ReadTable(unittest.TestCase):
         s.emit("table", "sum", "Cost")
         self.assertIn("90 + 90 + 15 = 195", s.done())
 
+    def test_an_equality_binds_to_the_column_named_before_it_and_to_the_whole_number(self):
+        data = [["ID", "Group", "Sales"], ["10", "1", "4"], ["11", "2", "10"], ["12", "3", "7"]]
+        rows, column = tables.focus_rows(data, "total Sales where ID=10")
+        self.assertEqual((rows, column), ([data[0], data[1]], "ID"))
+        other = [["ID", "Group", "Sales"], ["21", "1", "4"], ["22", "2", "10"], ["23", "3", "7"]]
+        for goal in ("total Sales where Sales=-10", "total Sales where Sales=10.5"):
+            self.assertIsNone(tables.focus_rows(other, goal), goal)
+        self.assertIsNone(tables.focus_rows(data, "first 2 rows of Group"))
+
+    def test_a_named_filter_that_matches_nothing_or_a_single_character_name_scopes_the_rows(self):
+        data = [["Region", "Sales"], ["South", "4"], ["East", "10"]]
+        self.assertIsNone(tables.focus_rows(data, "total Sales for North"))
+        names = [["名称", "数量"], ["甲", "3"], ["乙", "4"]]
+        self.assertEqual(tables.focus_rows(names, "甲的数量合计"), ([names[0], names[1]], "名称"))
+
+    def test_a_header_named_like_an_operation_is_not_the_operation_and_total_is_a_sum(self):
+        data = [["Name", "Average", "Sales"], ["a", "3", "4"], ["b", "5", "6"]]
+        self.assertEqual(tables.resolve(data, ("select", "Average"), "show the Average column"), ("select", "Average"))
+        self.assertEqual(tables.resolve(data, ("select", "Sales"), "total Sales of the visible rows"), ("sum", "Sales"))
+
+    def test_the_one_column_the_user_names_is_the_one_summed(self):
+        data = [["Item", "Sales", "Total"], ["a", "3", "4"], ["b", "5", "6"]]
+        self.assertIn(tables.resolve(data, ("sum", "Total"), "sum Sales in this table"), (None, ("sum", "Sales")))
+
+    def test_a_summary_row_is_not_summed_with_the_data(self):
+        data = [["Item", "Amount"], ["A", "10"], ["B", "20"], ["Total", "30"]]
+        self.assertIsNone(tables.compute(data, ("sum", "Amount"), "en"))
+        self.assertIsNone(tables.compute(data, ("average", "Amount"), "en"))
+
+    def test_a_detached_minus_sign_never_reads_as_a_positive_number(self):
+        _, items = self.rows()
+        items.append({"text": "-", "bounds": {"x": .15 + 2 * .19 - .03, "y": .4 + .031, "height": .021, "width": .008}})
+        grid = tables.grid(items, {"width": 1280, "height": 720})
+        self.assertFalse(grid and any(row[2] == "12" for row in grid[1:]))
+
+    def test_two_tables_side_by_side_are_not_one_grid(self):
+        left = [["Region", "Sales"], ["North", "4"], ["South", "10"], ["East", "7"]]
+        right = [["Team", "Score"], ["Red", "1"], ["Blue", "2"], ["Green", "3"]]
+        items = [{"text": cell, "bounds": {"x": x, "y": .4 + y * .031, "height": .021, "width": .05}}
+                 for table, xs in ((left, (.1, .25)), (right, (.7, .85)))
+                 for y, row in enumerate(table) for x, cell in zip(xs, row)]
+        self.assertIsNone(tables.grid(items, {"width": 1280, "height": 720}))
+
+    def test_a_table_request_names_an_operation_or_a_table_not_a_bare_difference(self):
+        self.assertTrue(tables.requested("What is the maximum visible Sales?"))
+        self.assertTrue(tables.requested("what is the mean of Sales"))
+        self.assertFalse(tables.requested("difference between these buttons"))
+
+    def test_arithmetic_keeps_every_digit_and_marks_a_rounded_average(self):
+        data = [["Item", "Amount"], ["a", "999999999999999999"], ["b", "0.0000000000000001"], ["c", "-99999999999999999"]]
+        self.assertTrue(tables.compute(data, ("sum", "Amount"), "en").endswith("= 900000000000000000.0000000000000001"))
+        big = [["Item", "Amount"], ["a", "120000000"], ["b", "130000000"]]
+        self.assertTrue(tables.compute(big, ("average", "Amount"), "en").endswith("= 125000000"))
+        thirds = [["Item", "Amount"], ["a", "1"], ["b", "1"], ["c", "2"]]
+        self.assertTrue(tables.compute(thirds, ("average", "Amount"), "en").endswith("≈ 1.33333333"))
+
+    def test_listed_values_are_separated_in_the_answer_language(self):
+        data, _ = self.rows()
+        self.assertEqual(tables.compute(data, ("select", "Group"), "en"), "a, b, c (3 rows)")
+        self.assertEqual(tables.compute(data, ("select", "Group"), "zh"), "a，b，c（共 3 行）")
+        self.assertEqual(tables.compute(data, ("select", "Group"), "ja"), "a、b、c（3 行）")
+
 
 class ReadBrowser(unittest.TestCase):
+    def test_a_blocked_word_past_the_shown_title_still_hides_the_result(self):
+        class Denied:
+            def hides(self, entry):
+                return "forbidden" in entry["title"]
+        rows = [{"title": "A" * 120 + " forbidden", "url": "https://a.example/"}]
+        self.assertEqual(sites.candidates(rows, Denied()), {})
+
+    def test_a_secret_across_the_title_cut_is_redacted_whole(self):
+        self.assertNotIn("sk-", sites.clean_title("x" * 100 + " sk-ABCDEFGHIJKLMNOPQRSTUV"))
+        self.assertNotIn("alice@", sites.clean_title("x" * 100 + " alice@example.com"))
+
+    def test_an_unavailable_secret_store_is_an_unavailable_search(self):
+        from types import SimpleNamespace
+        from infra.secrets import ModelError
+        def backend():
+            raise ModelError("secret_store_unavailable")
+        controller = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"web_access": "search"}),
+                                     web_search=SimpleNamespace(backend=backend))
+        with self.assertRaisesRegex(Refused, "search_unavailable"):
+            sites.lookup(controller, "example", None)
+
     def test_wrong_document_blocked_host_and_non_https_never_become_candidates(self):
         links = [{"title": "A", "url": "http://other.example/"}, {"title": "B", "url": "https://a.example/private?q=x"},
                  {"title": "C", "url": "https://blocked.example/"}, {"title": "D", "url": "https://me@d.example/"}]

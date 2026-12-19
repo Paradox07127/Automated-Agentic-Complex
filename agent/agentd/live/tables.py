@@ -1,6 +1,6 @@
 """Read a visible, aligned grid on explicit request. A model may select columns, never supply operands."""
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import json
 import math
 import re
@@ -12,10 +12,10 @@ from live.language import outside
 
 
 def requested(goal):
-    return bool(re.search(r"表格|表里|这张表|这行|这列|哪行|哪些行|哪列|列相加|最大值|最小值|最多的|"
-                          r"合计|加总|总和|求和|差值|平均值|数据行|行的|一栏|"
-                          r"\b(?:table|spreadsheet|column|rows?|sum|total|difference|largest|smallest|average)\b|"
-                          r"表の|行目|合計|平均値|最大値|最小値", outside(goal), re.I))
+    text = outside(goal)
+    return bool(re.search(r"表格|表里|这张表|这行|这列|哪行|哪些行|哪列|数据行|行的|一栏|"
+                          r"\b(?:table|spreadsheet|column|rows?)\b|表の|行目", text, re.I) or
+                any(re.search(pattern, text, re.I) for pattern in _AGGREGATE.values()))
 
 
 def valid_lines(lines):
@@ -90,8 +90,7 @@ def grid(lines, frame, *, anchors=None):
         return None
     rows = _bands(words)
     candidates = []
-    for i, row in enumerate(rows[:-2]):
-        headers = [h for h in row if any(c.isalpha() for c in h.text)]
+    for i, headers in ((i, part) for i, row in enumerate(rows[:-2]) for part in _sections(row)):
         if not 2 <= len(headers) <= 18:
             continue
         # Sidebars and chart ticks may form bands at unrelated vertical positions.
@@ -119,7 +118,9 @@ def grid(lines, frame, *, anchors=None):
             cy = median(c.y for c in aligned or other)
             gap = cy - prev
             typical = median(gaps) if gaps else None
-            complete = len(set(aligned)) == len(heads)
+            # A sign the recognizer split from its number leaves the number reading positive.
+            complete = len(set(aligned)) == len(heads) and not any(
+                c not in aligned and left <= c.x <= right and re.fullmatch(r"[+\-−]", c.text) for c in other)
             if typical is not None and gap > typical + max(typical * .22, height * .55):
                 # After a missing row, never return the intact prefix as the entire table.
                 if complete or any(_numeric(c.text) for c in aligned):
@@ -137,17 +138,32 @@ def grid(lines, frame, *, anchors=None):
             prev, last = cy, j
             gaps.append(gap)
         if 3 <= len(result) <= 61 and any(_numeric(s) for row in result[1:] for s in row):
-            candidates.append((len(heads) * (len(result) - 1), i, last, result, positions))
+            candidates.append((len(heads) * (len(result) - 1), i, last, result, positions, (left, right)))
     if not candidates:
         return None
-    size, at, end, best, positions = max(candidates, key=lambda t: t[0])
-    if any(other >= size * .7 and not (at <= i <= end) for other, i, _, _, _ in candidates):
+    size, at, end, best, positions, (left, right) = max(candidates, key=lambda t: t[0])
+    if any(other >= size * .7 and not (at <= i <= end and a < right and b > left)
+           for other, i, _, _, _, (a, b) in candidates):
         return None
     if len(json.dumps(best, ensure_ascii=False).encode()) > 6500:
         return None
     if anchors is not None:
         anchors.extend(positions)
     return best
+
+
+def _sections(row):
+    """Header runs split at a gap much wider than the others: tables side by side are separate candidates."""
+    headers = [h for h in row if any(c.isalpha() for c in h.text)]
+    gaps = [b.x - a.x - a.w for a, b in zip(headers, headers[1:])]
+    if not gaps:
+        return [headers]
+    limit, parts = 3 * median(gaps), [headers[:1]]
+    for gap, header in zip(gaps, headers[1:]):
+        if gap > limit:
+            parts.append([])
+        parts[-1].append(header)
+    return parts
 
 
 def _numeric(text):
@@ -231,9 +247,25 @@ def focus_rows(data, goal):
                  r"\b(?:except|exclude|without|excluding|over|under|between|at least|at most|not|greater than|less than)\b|"
                  r"除く|以外|より[大小]", goal, re.I):
         return None
+    # A count of rows is not a value of any column.
+    if re.search(r"\b(?:first|last|top|bottom)\s+\d+|\d+\s*(?:rows?\b|行)", goal, re.I):
+        return None
     names = {h.casefold() for h in headers}
-    matches = set()
-    for row in body:
+    # "Header = value" binds the value to that column alone, and to the whole value.
+    bound = set()
+    for col, header in enumerate(headers):
+        named = _name(header) + r"\s*(?:==?|等于|为|是)\s*[\"'「“]?"
+        if not re.search(named, goal, re.I):
+            continue
+        values = {row[col].casefold() for row in body if row[col] and
+                  re.search(named + re.escape(row[col]) + r"(?![A-Za-z0-9_]|\.\d)", goal, re.I)}
+        if len(values) != 1:
+            return None
+        bound.add((col, values.pop()))
+    if len(bound) > 1:
+        return None
+    matches = set(bound)
+    for row in body if not bound else ():
         for col, value in enumerate(row):
             if not value or value.casefold() in names:
                 continue
@@ -241,11 +273,22 @@ def focus_rows(data, goal):
                 # Do not treat a number inside an identifier, an article or a single-digit count as a filter.
                 if len(value) == 1 and headers[col].casefold() not in goal.casefold():
                     continue
-                literal = re.search(r"(?<![A-Za-z0-9_])" + re.escape(value) + r"(?![A-Za-z0-9_])", goal, re.I)
+                sign = r"(?<![\-−.])" if _numeric(value) else ""
+                literal = re.search(r"(?<![A-Za-z0-9_])" + sign + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", goal, re.I)
             else:
-                literal = len(value) > 1 and value in goal
+                # One character names a row only in a column of distinct values.
+                literal = (len(value) > 1 or len({r[col] for r in body}) == len(body)) and value in goal
             if literal:
                 matches.add((col, value.casefold()))
+    # "for North", "North 的": a qualifier that names no header and no value cannot be dropped.
+    words = re.findall(r"\b(?:for|of)\s+(?:the\s+)?([^\s,，.。?？!！]+)", goal, re.I) + \
+        re.findall(r"([^\s\d,，.。?？!！的の]+)\s*(?:的|(?<![こそあど])の)", goal)
+    known = names | {value for _, value in matches}
+    if not bound and any(not any(k in word.casefold() for k in known) and not re.fullmatch(
+            r"this|these|that|those|all|each|every|it|them|visible|columns?|tables?|rows?|values?|numbers?|cells?|items?|"
+            r"(?:这|那|此|本|该|些|个|张|全部|所有|可见|上面|下面|表格?|表里|列|行|栏|数字|数据|数值|它们?|"
+            r"この|その|あの|データ|すべて|全て|数値)+", word, re.I) for word in words):
+        return None
     if not matches:
         if re.search(r"等于|为\s*[\"「“a-zA-Z0-9]|\bwhere\b|==?|と一致", goal, re.I):
             return None
@@ -255,6 +298,10 @@ def focus_rows(data, goal):
     col, match = matches.pop()
     rows = [row for row in body if row[col].casefold() == match]
     return [headers, *rows], headers[col]
+
+
+def _name(header):
+    return r"(?<![A-Za-z0-9_])" + re.escape(header) + r"(?![A-Za-z0-9_])"
 
 
 POLICY = """You translate requests into a local table operation. Output ONE command array.
@@ -278,7 +325,7 @@ def instructions(data, filtered):
 
 
 _AGGREGATE = {
-    "sum": r"合计|求和|加起来|总和|相加|加总|合計|足し合わせ|\b(?:sum|add up)\b",
+    "sum": r"合计|总计|求和|加起来|总和|相加|加总|合計|足し合わせ|\b(?:sum|add up|total)\b",
     "average": r"平均|均值|\b(?:average|mean)\b",
     "max": r"最大|最多|最高|最も大き|\b(?:max|maximum|greatest|largest|highest)\b",
     "min": r"最小|最少|最低|最も小さ|\b(?:min|minimum|least|smallest|lowest)\b",
@@ -317,7 +364,11 @@ def resolve(data, args, goal):
     columns = [by_name.get(x.casefold()) for x in fields]
     if None in columns or len(set(columns)) != len(columns):
         return None
-    expected = [k for k, pattern in _AGGREGATE.items() if re.search(pattern, goal, re.I)]
+    # A header called "Average" names a column, not an operation.
+    unnamed = goal
+    for header in data[0]:
+        unnamed = re.sub(_name(header), " ", unnamed, flags=re.I)
+    expected = [k for k, pattern in _AGGREGATE.items() if re.search(pattern, unnamed, re.I)]
     if len(expected) > 1:
         return None
     explicit = literal_aggregate(data, goal)
@@ -329,6 +380,9 @@ def resolve(data, args, goal):
         if op != "select" or len(columns) != 1 or expected[0] not in ("sum", "average"):
             return None
         op = expected[0]
+    named = [h for h in data[0] if re.search(_name(h), outside(goal), re.I)]
+    if op in ("sum", "average") and len(named) == 1 and columns != named:
+        return None
     # Respect an explicit projection order even when a model copies the display order.
     # Never reorder arithmetic operands or infer an alias for a column.
     if op == "select" and len(columns) > 1:
@@ -354,8 +408,9 @@ def compute(data, args, language):
     if not body or not set(columns).issubset(headers):
         return None
     rows = [dict(zip(headers, row, strict=True)) for row in body]
+    comma = {"en": ", ", "ja": "、"}.get(language, "，")
     if operation == "select":
-        result = "，".join(" / ".join(r[col] for col in columns) for r in rows)
+        result = comma.join(" / ".join(r[col] for col in columns) for r in rows)
         if len(rows) > 1:
             n = len(rows)
             result += {"en": f" ({n} rows)", "ja": f"（{n} 行）"}.get(language, f"（共 {n} 行）")
@@ -364,13 +419,27 @@ def compute(data, args, language):
             return None
         if any(not _numeric(row[c]) or len(row[c]) > 18 for row in rows for c in columns):
             return None
+        # A total row on screen would be added to the rows it already totals.
+        if operation in ("sum", "average") and any(
+                re.fullmatch(r"total|subtotal|sum|合计|总计|小计|合計|小計", value.strip(), re.I)
+                for row in body for value in row if not _numeric(value)):
+            return None
         def number(s):
             return Decimal(s.replace(",", "").replace("−", "-"))
-        values = [number(r[columns[0]]) - (number(r[columns[1]]) if len(columns) == 2 else 0) for r in rows]
-        if operation in ("sum", "average"):
+        with localcontext() as context:
+            context.prec = 80
+            values = [number(r[columns[0]]) - (number(r[columns[1]]) if len(columns) == 2 else 0) for r in rows]
             total = sum(values)
+            mean = total / len(values)
+            exact = mean * len(values) == total
+        if operation in ("sum", "average"):
             terms = " + ".join(map(str, values))
-            result = f"{terms} = {total}" if operation == "sum" else f"({terms}) ÷ {len(values)} = {total / len(values):.8g}"
+            if operation == "sum":
+                result = f"{terms} = {total:f}"
+            elif exact:
+                result = f"({terms}) ÷ {len(values)} = {mean:f}"
+            else:
+                result = f"({terms}) ÷ {len(values)} ≈ {mean.quantize(Decimal('1e-8')):f}"
         else:
             best = (max if operation == "max" else min)(values)
             winners = [r for r, v in zip(rows, values) if v == best]
@@ -380,5 +449,5 @@ def compute(data, args, language):
             def describe(row):
                 identity = row[label] if label else " / ".join(row[col] for col in headers if col not in columns)
                 return identity + "  " + " − ".join(row[c] for c in columns) + (f" = {best}" if len(columns) == 2 else "")
-            result = " − ".join(columns) + f"  {prefix}  " + "，".join(map(describe, winners))
+            result = " − ".join(columns) + f"  {prefix}  " + comma.join(map(describe, winners))
     return result if 0 < len(result) <= 500 else None
