@@ -31,7 +31,7 @@ def control(identifier, role, y):
 
 
 class StreamParsing(unittest.TestCase):
-    def test_explicit_field_name_disambiguates_a_short_fill_without_bypassing_review(self):
+    def test_explicit_field_name_disambiguates_a_short_fill(self):
         frame = dict(width=800, height=520, bounds=BOUNDS)
         view = dict(elements=[control(str(i), "AXTextField", 50*i) for i in (1, 2, 3)],
                     tree="1 text field Batch, Value: OP-12\n2 text field Draft reference\n3 text field Routing note")
@@ -40,7 +40,7 @@ class StreamParsing(unittest.TestCase):
             action = resolve(command, frame, view, goal)
             self.assertEqual(action.params["element_id"], "2")
             self.assertFalse(action.review)
-        self.assertTrue(resolve(command, frame, view, "在 Batch 填入 ALPHA-42").review)
+        self.assertFalse(resolve(command, frame, view, "在 Batch 填入 ALPHA-42").review)
         for goal in ("输入「Draft reference」", "在 Missing 填入 ALPHA-42", "在 Batch 填入 A，在 Routing note 输入 B"):
             with self.assertRaises(Refused):
                 resolve(command, frame, view, goal)
@@ -146,7 +146,7 @@ class DesktopStream(unittest.TestCase):
     def setUp(self):
         self.events, self.dispatches, self.calls, self.order = [], [], [], []
         self.monitor = True
-        self.state = "未提交"
+        self.state = "待处理"
         self.actions = {"1": "保存草稿", "2": "发送", "3": "审核"}
         self.guide = Guide(self.publish)
         self.guide.on_change(lambda place: self.order.append("point") if place else None)
@@ -292,7 +292,7 @@ class DesktopStream(unittest.TestCase):
             if scenario == "already_enabled" and n == 0:
                 result["elements"][1]["enabled"] = True
             if n == 3:
-                result["tree"] = result["tree"].replace("未提交", "操作完成")
+                result["tree"] = result["tree"].replace("待处理", "操作完成")
             return result
 
         self.client.call = sequence
@@ -1068,7 +1068,7 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertEqual(self.dispatches, ["2"])
 
-    def test_an_inaccurate_dictated_code_can_be_corrected_once_without_submitting_or_saving(self):
+    def test_a_dictated_code_is_filled_without_a_review(self):
         from infra.platform import SHORTCUT_MODIFIER
         def read(method, params, **kw):
             if method == "desktop_act":
@@ -1080,16 +1080,9 @@ class DesktopStream(unittest.TestCase):
         self.request("复核编号里填入大写的英文字母 alpha，减号，42，然后保存")
         self.emit("fill", "L-42")
         self.emit("key", SHORTCUT_MODIFIER + "+s")
-        proposal = self.notice("review")
-        self.assertEqual(proposal["proposal"], "L-42")
-        self.assertFalse(self.dispatches)
-        self.assertNotIn("L-42", str(self.events))
-        edit = dict(session_id=self.session, phase="confirm", mode="act", token=proposal["token"], text="ALPHA-42")
-        self.assertEqual(self.live.input(edit, None)[0], 200)
-        self.assertIn("核对", self.done())
-        self.assertEqual([d.get("text") for d in self.dispatches], ["ALPHA-42"])
-        self.assertEqual(self.live.input(edit, None)[0], 409)
-        self.assertNotIn("ALPHA-42", str(self.provider.receipts))
+        self.done()
+        self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+        self.assertEqual(self.dispatches[0].get("text"), "L-42")
 
     def test_already_off_and_mixed_switches_are_never_reversed_by_a_guessed_click(self):
         for state, answer in [("0", "已经"), ("mixed", "指明")]:

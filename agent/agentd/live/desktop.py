@@ -25,8 +25,45 @@ _RISK = re.compile(
     r"送信|投稿|支払|購入|注文|削除|消去|許可|"
     r"\b(?:send|submit|share|post|publish|buy|pay|purchase|place an order|transfer|checkout|delete|remove|erase|"
     r"trash|empty|uninstall|allow|approve|authorize|subscribe)\b", re.I)
+# Known limits: a warning in another floating window is not in this tree; a set_value overwrite is not reviewed;
+# no word list is complete, and the announcement, ink, stop and read-back cover a missed word; a control is read by its
+# rows in the tree (leading tabs), so text drawn over it from elsewhere in the tree is read only where a click lands;
+# two clicks the model sends as separate steps are each resolved on a fresh view, which covers a page changing between them.
+# A heavy action by a control's own name: verbs only, so folders, tabs and states (Sent, 已发送, 送信済み) are not.
+_ZH = (r"(?<!已)(?<!最近)(?:发送|发出|发表|分享|外发|提交|发布|付款|支付|付费|充值|续费|转账|购买|下单|结算|结账|订阅|删除|删掉|"
+       r"清空|清除|移除|卸载|抹掉|抹除|销毁|重置|恢复出厂|还原默认|覆盖|全部替换|丢弃|放弃更改|注销|退出登录|废纸篓|回收站|授权|允许|批准|格式化)")
+_JA = (r"(?<!最近)(?:送信|送る|投稿|支払|購入|注文|決済|課金|購読|削除|消去|クリア|空にする|ゴミ箱|アンインストール|許可|承認|提出|"
+       r"共有|(?<!非)公開|リセット|初期化|破棄|上書き(?!保存)|ログアウト|サインアウト|アクセスを取り消)(?!済)")
+# Letter boundaries rather than \b, so that an English word right after CJK text still matches.
+_EN = (r"(?:re)?send|(?:re)?submit|share|post|publish|buy|pay|purchase|"
+       r"(?:place|complete|confirm) (?:an |your |the |my )?order|order now|(?:complete|confirm|make) (?:a |the |my )?payment|"
+       r"check[- ]?out|transfer|delete|remove|erase|clear|discard|reset|overwrite|replace all|revoke|(?:de)?authori[sz]e|sign[- ]?out|log[- ]?(?:out|off)|uninstall|"
+       r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|trash|recycle bin|wipe|destroy|purge|allow|approve|grant|"
+       r"(?:un)?subscribe")
+_HEAVY_LABEL = re.compile(rf"{_ZH}|{_JA}|(?<![a-z])(?:{_EN})(?![a-z])", re.I)
+# A dialog's text or a request about a heavy action: also its inflections, nouns and warnings.
+_HEAVY_TEXT = re.compile(
+    rf"{_ZH}|{_JA}|无法撤销|无法恢复|不可恢复|永久|元に戻せません|完全に|(?<![a-z])(?:{_EN}|sends|sending|sent|resent|"
+    r"submits|submitted|submitting|submissions?|shares|shared|sharing|posts|posted|posting|publish(?:es|ed|ing)|"
+    r"buys|buying|bought|pays|paying|payments?|paid|purchas(?:es|ed|ing)|transfer(?:s|red|ring)|delet(?:es|ed|ing|ion)|"
+    r"remov(?:es|ed|ing|al)|eras(?:es|ed|ing|ure)|clear(?:s|ed|ing)|discard(?:s|ed|ing)|reset(?:s|ting)|"
+    r"overwrit(?:es|ing|ten)|overwrote|revok(?:es|ed|ing)|revocation|authori[sz](?:es|ed|ing|ation)|"
+    r"signed out|logged out|uninstall(?:s|ed|ing|ation)|emptie[sd]|emptying|trash(?:es|ed|ing)|wip(?:es|ed|ing)|"
+    r"destroy(?:s|ed|ing)|purg(?:es|ed|ing)|allow(?:s|ed|ing)|approv(?:es|ed|ing|al)|grant(?:s|ed|ing)|(?:un)?subscrib(?:es|ed|ing)|"
+    r"subscriptions?|charge[sd]?|permanently|can(?:not|'t|’t) be undone)(?![a-z])", re.I)
+# Words that close a dialog; a wizard's Next is not one. A CJK one starts the label, whatever follows (not 已完成).
+_ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|実行|执行|了解|承諾)|"
+                  r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree)(?![a-z])", re.I)
+_ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
+# The placeholders Electron's redactText writes, such as [邮箱已遮蔽]: the text under one may have been cut.
+_REDACTED = re.compile(r"\[[^\[\]\n]{0,8}已遮蔽\]")
+_PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
+_CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}
 _VALUE = re.compile(r", (?:Value|Title): (.*)$")
+_MARK = re.compile(r", (Value|Title|Description): ")
+_STATE = re.compile(r"(?: \((?:collapsed|expanded|selected|disabled)\))+$")
 _LINE = re.compile(r"^\s*(\S+) (.+)$")
+_ROW = re.compile(r"^(\t*)(\d+) (.*)$")
 
 
 class Refused(Exception):
@@ -102,7 +139,7 @@ def check_intent(command, goal, granted=False):
         if op != "click" or len(command.args) != 1 or label not in NAVIGATION or label not in canonical(named_request):
             raise Refused("read_only")
     if op in ("click", "right", "double") and (not granted and not _CLICK.search(goal) and not _RISK.search(goal) or
-            forbids_send(goal) and _RISK.search(command.args[-1])):
+            forbids_send(goal) and heavy(_RISK, command.args[-1])):
         raise Refused("read_only")
     if op == "key":
         key = command.args[0]
@@ -124,6 +161,18 @@ def explicit_result(goal):
 
 def canonical(s):
     return "".join(unicodedata.normalize("NFKC", s).casefold().split())
+
+
+def readings(text):
+    """Spaces as one (the helpers write line breaks as `\\n`), none between CJK; without access keys (`&&` a literal `&`,
+    read as a space), and `&` as a space."""
+    text = re.sub(r"(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])", "", re.sub(r"(?:\\n|\s)+", " ", text))
+    return _ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", text), re.sub("&&?", " ", text)
+
+
+def heavy(pattern, text):
+    """The raw text or its width fold, which can glue a symbol onto a word (`Sendⓘ` is `Sendi`)."""
+    return any(pattern.search(t) for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s))
 
 
 def quoted_values(goal):
@@ -177,21 +226,111 @@ class Control:
     value: str
     enabled: bool
     pressable: bool
+    description: str = ""
 
 
 def controls(view):
     """Use only full, redacted native observations. Line numbers are scoped to their own snapshot."""
-    lines = {m[1]: m[2] for line in view["tree"].splitlines() if (m := _LINE.match(line))}
+    lines = {m[1]: m[2] for line in view["tree"].split("\n") if (m := _LINE.match(line))}
     for e in view["elements"]:
         key = e["element_id"]
-        line = re.sub(r"(?: \((?:collapsed|expanded|selected|disabled)\))+$", "", lines.get(key, ""))
-        line = line.partition(", Description: ")[0]
-        value = _VALUE.search(line)
-        head = line[:value.start()] if value else line
-        role = re.sub(r"(?<!^)([A-Z])", r" \1", e["role"].removeprefix("AX")).lower()
-        label = head.removeprefix(role + " ") if head != role else ""
-        yield Control(key, e["role"], e.get("bounds"), label, value[1] if value else "",
-                      e.get("enabled", True), "AXPress" in e.get("actions", []))
+        label, description, value = fields(lines.get(key, ""), role_words(e["role"]))
+        yield Control(key, e["role"], e.get("bounds"), label, value,
+                      e.get("enabled", True), "AXPress" in e.get("actions", []), description)
+
+
+def role_words(role):
+    return re.sub(r"(?<!^)([A-Z])", r" \1", role.removeprefix("AX")).lower()
+
+
+def fields(line, role):
+    """A row's label, description and value; `role` is the words its line starts with."""
+    line = _STATE.sub("", line)
+    line, _, description = line.partition(", Description: ")
+    value = _VALUE.search(line)
+    head = line[:value.start()] if value else line
+    label = head.removeprefix(role + " ") if head != role else ""
+    return label, description, value[1] if value else ""
+
+
+def says(c):
+    return c.label, c.description, c.value
+
+
+@dataclass(frozen=True)
+class Family:
+    """The numbered rows in order; a row's subtree is `order[start:end]`."""
+    order: list
+    parent: dict
+    start: dict
+    end: dict
+    says: dict
+    entries: dict
+    cut: list  # the rows that may hold a field the helpers cut
+
+
+def family(view):
+    """Rows split on `\\n` only, as the helpers write them; a row's parent is the nearest earlier row with fewer tabs."""
+    entries = {e["element_id"]: e for e in view["elements"]}
+    # A row without an entry, often a caption without a frame, has one of these roles or one in the table.
+    known = sorted({role_words(e["role"]) for e in view["elements"]} | {"static text", "image", "heading", "group"},
+                   key=len, reverse=True)
+    role = re.compile(rf"(?:{'|'.join(map(re.escape, known))})(?=[ ,]|$)")
+    tree, stack = Family([], {}, {}, {}, {}, entries, []), []
+    for line in view["tree"].split("\n"):
+        if not (m := _ROW.match(line)):
+            continue
+        depth, key = len(m[1]), m[2]
+        while stack and stack[-1][0] >= depth:
+            tree.end[stack.pop()[1]] = len(tree.order)
+        tree.parent[key] = stack[-1][1] if stack else None
+        tree.start[key] = len(tree.order)
+        stack.append((depth, key))
+        tree.order.append(key)
+        words = role_words(entries[key]["role"]) if key in entries else (role.match(m[3]) or [""])[0]
+        tree.says[key] = fields(m[3], words)
+        if cut(m[3].removeprefix(words).lstrip(" ")):
+            tree.cut.append(key)
+    for _, key in stack:
+        tree.end[key] = len(tree.order)
+    return tree
+
+
+def cut(text):
+    """A row's text after its role may hold a cut field in some reading: a marker inside a cut field is text. The helpers
+    cut a label or description at 256 and a value at 512, so a cut field has exactly that length."""
+    text = _STATE.sub("", text)
+    marks = list(_MARK.finditer(text))
+    starts = [(0, 256), *((m.end(), 256 if m[1] == "Description" else 512) for m in marks)]
+    ends = [*(m.start() for m in marks), len(text)]
+    return any(end - start == limit for start, limit in starts for end in ends) or \
+        len(text) - starts[-1][0] >= starts[-1][1]
+
+
+def pressed(tree, key):
+    return "AXPress" in tree.entries.get(key, {}).get("actions", [])
+
+
+def lineage(tree, key):
+    """The row and its ancestors below the top row; a dialog inside it can be a window row too."""
+    rows = [key]
+    while (up := tree.parent[rows[-1]]) is not None and tree.parent[up] is not None:
+        rows.append(up)
+    return rows
+
+
+def kin(tree, a, b):
+    """One row is the other or inside its subtree."""
+    return tree.start[a] <= tree.start[b] < tree.end[a] or tree.start[b] <= tree.start[a] < tree.end[b]
+
+
+def decides(tree, c, names=()):
+    """What every row of its outermost pressable ancestor-or-self (else its own) says, all of that joined in row order,
+    what its ancestors below the window say, and the model's labels."""
+    rows = lineage(tree, c.id)
+    top = next((key for key in reversed(rows) if pressed(tree, key)), c.id)
+    inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
+    return [*inside, " ".join(s for s in inside if s), *(s for key in rows[1:] for s in tree.says[key]), *names]
 
 
 def named(view, title):
@@ -344,6 +483,42 @@ def _button(view, label, point):
     if any(contains(c.rect, *point) and c.role in _PRESS for c in controls(view)):
         raise Refused("not_found")
     return None
+
+
+def key_review(mods, key):
+    return not (mods == [SHORTCUT_MODIFIER] and key in ("a", "s"))
+
+
+def area(c):
+    return c.rect["width"] * c.rect["height"]
+
+
+def complete(view, tree):
+    """No row left out, cut or shortened by redaction: the helpers cut a label or description at 256 and a value at 512."""
+    return not view.get("truncated") and not re.search(r"^\t*… ", view["tree"], re.M) and \
+        not _REDACTED.search(view["tree"]) and not tree.cut
+
+
+def light(view, tree, c, goal, names=(), press=False):
+    """The only way a click, right click, double click or drag runs without a card: positively an ordinary control."""
+    texts = decides(tree, c, names)
+    return complete(view, tree) and c.role in (_PRESSED if press else _CLICKED) and any(s.strip() for s in says(c)) and \
+        (press or area(c) <= 48_000) and not any(heavy(_HEAVY_LABEL, s) for s in texts) and \
+        not (any(heavy(_ACK, s) for s in texts) and (heavy(_HEAVY_TEXT, goal) or heavy(_HEAVY_TEXT, view["tree"])))
+
+
+def lands(tree, c, hits):
+    """Every control under the point is c, one of its ancestors or inside it."""
+    return all(kin(tree, c.id, d.id) for d in hits)
+
+
+def under(view, tree, point, goal, names=()):
+    """The controls under the point, the smallest, and whether a step there is light: one smallest, and only its kin."""
+    hits = [c for c in controls(view) if c.rect and contains(c.rect, *point)]
+    least = min(map(area, hits), default=None)
+    smallest = [c for c in hits if area(c) == least]
+    return hits, smallest, len(smallest) == 1 and light(view, tree, smallest[0], goal, names) and \
+        lands(tree, smallest[0], hits)
 
 
 def window_title(view):
@@ -518,8 +693,7 @@ def resolve(command, frame, view, goal):
         if mods == [SHORTCUT_MODIFIER] and key in ("b", "i", "u"):
             kind = {"b": "bold", "i": "italic", "u": "underline"}[key]
             return format_action(view, kind, not re.search(r"取消|去掉|解除|移除|去除|remove|unbold", goal, re.I), goal)
-        risk = not (mods == [SHORTCUT_MODIFIER] and key in ("a", "s"))
-        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=risk)
+        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=key_review(mods, key))
     if op == "insert":
         focus = next((c for c in controls(view) if c.id == view.get("focused")), None)
         if not focus or not focus.enabled or focus.role not in _FIELDS:
@@ -528,7 +702,9 @@ def resolve(command, frame, view, goal):
             raise Refused("focus")
         if projected_editor(view, text):
             raise Refused("manual")
-        return Action({"action": "insert_text", "text": text}, focus.rect, review=not literal(text, goal))
+        # A typed line break is a Return key press in the same field.
+        return Action({"action": "insert_text", "text": text}, focus.rect,
+                      review=bool(re.search(r"[\r\n\x03\x0b\x0c\x85\u2028\u2029]", text)) and key_review([], "return"))
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
         fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
@@ -549,12 +725,12 @@ def resolve(command, frame, view, goal):
         if not field.enabled:
             raise Refused("disabled")
         return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect,
-                      already=field.value == text, review=not literal(text, goal) or bool(field.value) or field.role == "AXComboBox")
+                      already=field.value == text)
     if op in ("click", "right", "double"):
+        tree = family(view)
         button = _button(view, text, point)
         if button:
-            label = button.label
-            if forbids_send(goal) and _RISK.search(label):
+            if forbids_send(goal) and any(heavy(_RISK, s) for s in decides(tree, button)):
                 raise Refused("read_only")
             direct = mentioned(view, goal)
             if direct and button not in direct:
@@ -566,15 +742,25 @@ def resolve(command, frame, view, goal):
                     raise Refused("ambiguous")
                 desired = not state if re.search(r"切换|\btoggle\b", goal, re.I) else not wants_off(goal)
             satisfied = desired is not None and toggled(button) == desired
-            review = bool(canonical(label) not in canonical(goal) or _RISK.search(label) or _RISK.search(goal) and
-                          re.search(r"确认|确定|確認|続行|\b(?:ok|confirm|yes|continue)\b", label, re.I))
+            review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable)
             if op == "click" and button.pressable:
                 return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review,
                               switch=desired)
             box = button.rect
             point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            target, review = button, review or not lands(tree, button, under(view, tree, point, goal)[0])
         else:
-            box, review = None, True
+            hits, smallest, ok = under(view, tree, point, goal, (text,))
+            target = smallest[0] if len(smallest) == 1 else None
+            if forbids_send(goal) and any(heavy(_RISK, s) for c in hits for s in (decides(tree, c) if c is target else says(c))):
+                raise Refused("read_only")
+            direct = {c.id for c in mentioned(view, goal)}
+            if direct and not any(c.id in direct for c in hits):
+                raise Refused("read_only")
+            box, review = None, not ok
+        # Both helpers send a double click as two clicks without a look between them.
+        review = review or op == "double" and any(
+            pressed(tree, key) or tree.entries.get(key, {}).get("role") in _PRESSED for key in lineage(tree, target.id))
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
         return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text,
@@ -584,8 +770,10 @@ def resolve(command, frame, view, goal):
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
     if op == "drag":
         to_x, to_y = _local(frame, *args[2:])
+        tree = family(view)
         return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y),
-                      review=True)
+                      review=not (under(view, tree, (x, y), goal)[2] and under(view, tree, (to_x, to_y), goal)[2]) or
+                      heavy(_HEAVY_TEXT, goal))
     raise Refused("unsupported")
 
 
