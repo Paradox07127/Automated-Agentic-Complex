@@ -51,6 +51,8 @@ interface Fixture {
   picks: (string[] | string | null)[];
   /** The options the picker was asked with. */
   asked: Record<string, unknown>[];
+  /** Runs while a panel is open, before it answers. */
+  whilePicking: () => void;
   tool: (script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal) => ToolResult | Promise<ToolResult>;
   /** `character.onImport`'s events, in order. */
   pushed: unknown[];
@@ -77,12 +79,13 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
       return { switchOutcome: (id) => this.switchOutcome(id), release: () => { this.held = false; } };
     },
   };
-  const f = { dir, link, calls, tools, switcher, picks: [], asked: [], pushed: [], synced: [], rosters: 0,
+  const f = { dir, link, calls, tools, switcher, picks: [], asked: [], whilePicking: () => {}, pushed: [], synced: [], rosters: 0,
     tool: () => ({ last: '', status: 1, stderr: 'no tool' }) } as unknown as Fixture;
   const picker: ImportPicker = {
     files: async (options) => {
       calls.push(`pick held=${switcher.held}`);
       f.asked.push({ ...options });
+      f.whilePicking();
       const next = f.picks.shift();
       return Array.isArray(next) ? next : [];
     },
@@ -95,6 +98,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     filesOrFolder: async (options) => {
       calls.push(`pick held=${switcher.held}`);
       f.asked.push({ ...options });
+      f.whilePicking();
       const next = f.picks.shift();
       return Array.isArray(next) ? next : [];
     },
@@ -154,7 +158,7 @@ const ACTION = { id: 'mmd_dance_1', title: 'dance', durationS: 12.5, hasBgm: tru
 const BUSY = { ok: false, reason: 'busy', detail: '角色正在切换，或另一个导入还没完成' };
 const err = (code: string, detail: string) => ({ error: { code, detail } });
 
-test('character.importMotion asks for the motion and a BGM while holding the switch, runs motion_tool import, restarts the renderer', async () => {
+test('character.importMotion asks for one motion file and a BGM while holding the switch, runs motion_tool import, restarts the renderer', async () => {
   const f = fixture();
   try {
     const dance = join(f.dir, 'dance.bvh'), song = join(f.dir, 'song.mp3');
@@ -166,7 +170,7 @@ test('character.importMotion asks for the motion and a BGM while holding the swi
     assert.deepEqual(f.calls, ['pick held=true', 'pick held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.asked.map((a) => [a.title, a.extensions, a.multiple]), [
-      ['导入动作', ['bvh', 'glb', 'gltf', 'vrma', 'fbx'], true],
+      ['导入动作', ['bvh', 'glb', 'gltf', 'vrma', 'fbx'], false],
       ['选择背景音乐', ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'], false]]);
   } finally {
     await f.done();
@@ -425,6 +429,79 @@ test('mmd.* while 舞蹈 is off: says so, asks for no file and runs no motion_to
     assert.deepEqual(await f.call('mmd.importScan', { token: 'tok', items: [{ body: 0, title: 'a' }] }), { ...off, actions: [] });
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }), off);
     assert.deepEqual([f.tools, f.asked], [[], []]);
+  } finally {
+    await f.done();
+  }
+});
+
+test('mmd.* with 舞蹈 turned off while a panel is open: says so and runs no motion_tool; the pending scan is dropped', async () => {
+  const f = fixture();
+  try {
+    scanTool(f);
+    const config = join(f.dir, 'config.json'), off = { ok: false, reason: 'plugin_off', detail: '舞蹈已关闭：请在「功能」开启「舞蹈」' };
+    f.picks = [[join(f.dir, 'a.zip')]];
+    const { token } = await f.call('mmd.scan', { folder: false }) as { token: string };
+    const unpack = arg(f.tools[0]!, '--unpack-to');
+    f.whilePicking = () => writeFileSync(config, JSON.stringify({ plugins: { dance: false } }));
+    f.picks = [[join(f.dir, 'song.mp3')]];
+    assert.deepEqual(await f.call('mmd.pickScanAudio', token), off);
+    assert.equal(existsSync(unpack), false);
+    writeFileSync(config, '{}');
+    f.picks = [[join(f.dir, 'b.zip')]];
+    assert.deepEqual(await f.call('mmd.scan', { folder: false }), off);
+    writeFileSync(config, '{}');
+    f.picks = [[join(f.dir, 'song.mp3')]];
+    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }), off);
+    assert.equal(f.tools.length, 1);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+});
+
+test('mmd.importScan with 舞蹈 turned off after the first body imports no more and reports the one done', async () => {
+  const f = fixture();
+  try {
+    const config = join(f.dir, 'config.json');
+    scanTool(f, () => {
+      writeFileSync(config, JSON.stringify({ plugins: { dance: false } }));
+      return null;
+    });
+    f.picks = [[join(f.dir, 'pack.zip')]];
+    const { token } = await f.call('mmd.scan', { folder: false }) as { token: string };
+    assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token }), { ok: false, reason: 'plugin_off',
+      detail: '舞蹈已关闭：请在「功能」开启「舞蹈」', actions: [imported('サンプル · SampleDancerA')] });
+    assert.equal(f.tools.length, 2);
+    assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), ['restartAvatar held=true']);
+    assert.deepEqual(readdirSync(SCANS(f)), []);
+  } finally {
+    await f.done();
+  }
+});
+
+test('an older mmd.scan that finishes after a newer one is cancelled and leaves the newer scan the page shows', async () => {
+  const f = fixture();
+  try {
+    let started!: () => void, finishFirst!: () => void;
+    const firstStarted = new Promise<void>((r) => { started = r; }), firstMayFinish = new Promise<void>((r) => { finishFirst = r; });
+    f.tool = async (_script, args) => {
+      mkdirSync(arg(args, '--unpack-to'));
+      if (f.tools.length === 1) {
+        started();
+        await firstMayFinish;
+      }
+      return { last: scanLine(arg(args, '--unpack-to')), status: 0, stderr: '' };
+    };
+    f.picks = [[join(f.dir, 'a.zip')], [join(f.dir, 'b.zip')]];
+    const first = f.call('mmd.scan', { folder: false });
+    await firstStarted;
+    const second = await f.call('mmd.scan', { folder: false }) as { ok: true; token: string };
+    const [one, two] = [arg(f.tools[0]!, '--unpack-to'), arg(f.tools[1]!, '--unpack-to')];
+    finishFirst();
+    assert.deepEqual(await first, { ok: false, reason: 'cancelled' });
+    assert.deepEqual([existsSync(one), existsSync(two)], [false, true]);
+    scanTool(f);
+    assert.equal((await f.call('mmd.importScan', { ...PLAN, items: [PLAN.items[0]], token: second.token }) as { ok: boolean }).ok, true);
   } finally {
     await f.done();
   }

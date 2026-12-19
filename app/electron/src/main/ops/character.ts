@@ -198,7 +198,7 @@ export function importDroppedMotion(
 function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, motion: string[], message: string,
   noLibrary: string): Promise<Record<string, unknown>> {
   return importMotionWithFiles(ctx, kind, noLibrary, async () => {
-    const paths = await picker.files({ title: i18n.t('appMain:character.importMotion'), message, extensions: motion, multiple: true });
+    const paths = await picker.files({ title: i18n.t('appMain:character.importMotion'), message, extensions: motion, multiple: false });
     if (paths.length === 0) return null;
     const files = motionFiles(paths, motion);
     // Cancelling the BGM panel imports without BGM.
@@ -1295,6 +1295,12 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     if (pending !== null) rmSync(pending.dir, { recursive: true, force: true });
     pending = null;
   };
+  /** Counts the scans started; only the last one started may become pending. */
+  let scans = 0;
+  const startScan = () => {
+    drop();
+    return ++scans;
+  };
 
   /** `body` on the current character while the switch is held, the sync idle and her components there. */
   async function onMmd<T>(body: (link: NonNullable<OpsContext['avatar']>, library: string, character: string) => Promise<T>): Promise<T> {
@@ -1353,18 +1359,19 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         if (!library) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
         const missing = missingComponent(ctx);
         if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
-        let paths: string[];
+        let paths: string[], serial: number;
         if (typeof o.drop === 'string') {
           // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
           const dropped = droppedDances.get(ctx);
           if (dropped?.token !== o.drop) return { ok: false, reason: 'cancelled' };
           droppedDances.delete(ctx);
-          drop();
+          serial = startScan();
           paths = dropped.paths;
         } else {
-          drop();
+          serial = startScan();
           paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
             extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
+          if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
         }
         if (paths.length === 0) return { ok: false, reason: 'cancelled' };
         if (!scanRoot) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
@@ -1374,6 +1381,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
           const { last, status, stderr } = await library.runTool('motion_tool.py', mmdScanArgs(paths, dir), undefined, quitting.signal);
           if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
           const scan = scannedMmd(last);
+          if (serial !== scans) {
+            rmSync(dir, { recursive: true, force: true });
+            return { ok: false, reason: 'cancelled' };
+          }
           drop();
           pending = { token, dir, scan };
           return { ok: true, token, scan };
@@ -1395,6 +1406,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       if (pending === null || pending.token !== token) return motionReply(SCAN_GONE(), false);
       const [path] = await picker.files({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS, multiple: false });
+      if (!danceOn(ctx)) {
+        drop();
+        return motionReply(DANCE_OFF(), false);
+      }
       if (path === undefined) return { ok: false, reason: 'cancelled' };
       // The scan may have been replaced or dropped while the panel was open.
       if (pending === null || pending.token !== token) return motionReply(SCAN_GONE(), false);
@@ -1425,6 +1440,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
           pending = null;
           try {
             for (const [i, item] of plan.items.entries()) {
+              if (!danceOn(ctx)) throw new MotionFailureError(DANCE_OFF());
               const body = scan.bodies[item.body]!;
               const path = <T extends { path: string }>(list: T[], index: number | null) => (index === null ? null : list[index]!.path);
               const reload = i === plan.items.length - 1 ? () => reloadAvatar(ctx, link) : async () => {};
@@ -1464,6 +1480,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
           const bgm = m.bgm === 'pick'
             ? (await picker.files({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null
             : null;
+          if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
           if (m.bgm === 'pick' && bgm === null) return { ok: false, reason: 'cancelled' };
           const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => {
             const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
