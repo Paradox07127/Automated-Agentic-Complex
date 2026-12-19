@@ -209,6 +209,17 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('install', False), ('r1', False),
                                                ('s1', False)])
 
+    def test_a_first_ticket_goes_ahead_of_an_exclusive_ticket_that_still_waits_behind_other_waiters(self):
+        self.ticket('g0')
+        self.ticket('g1')
+        self.ticket('s0')
+        self.ticket('install', exclusive=True)
+        self.ticket('s1')
+        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
+            fifo_lock.enter(self.dir / 'gate.queue', 'r1', False)
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('r1', False), ('s0', False),
+                                               ('install', False), ('s1', False)])
+
     def test_an_exclusive_run_waits_for_the_holders_runs_alone_and_then_lets_the_later_runs_in(self):
         hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
                              self.tmp.name]

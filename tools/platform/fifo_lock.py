@@ -13,8 +13,8 @@ waits behind it, and runs again once it holds the lock again.
 With --exclusive the ticket holds the lock only as the first live ticket, sharing no slot; the tickets behind it hold
 none until it leaves. status marks it "exclusive".
 A process whose $AAC_LOCK_FIRST lists the lock's name (the gate runner's gate.py runs, for `gate`) queues its ticket
-ahead of the other waiting tickets, behind those that hold the lock, the waiting ones it lists too and every exclusive
-ticket; status marks it "first".
+ahead of the other waiting tickets, behind those that hold the lock, the waiting ones it lists too and an exclusive
+ticket that is the first waiter; status marks it "first".
 """
 import contextlib
 import datetime
@@ -121,7 +121,7 @@ def entering(folder):
 
 def enter(folder, label, yields, exclusive=False):
     """Writes this process's ticket at the end of the queue in folder, or with $AAC_LOCK_FIRST ahead of the other
-    waiters behind the last exclusive ticket, and returns its path."""
+    waiters behind an exclusive first waiter, and returns its path."""
     name = folder.name[:-len('.queue')]
     first = name in os.environ.get(FIRST_ENV, '').split(',')
     with entering(folder):
@@ -130,9 +130,10 @@ def enter(folder, label, yields, exclusive=False):
         stamp = max(time.time_ns(), last + 1)
         if first:
             tickets = queue(name, folder.parent)
-            # Just ahead of the first waiter not listed first: every holder keeps its slot. An exclusive ticket keeps its
-            # place, or a stream of first tickets would starve it.
-            wall = max((n for n, t in enumerate(tickets) if t.get('exclusive')), default=-1)
+            # Just ahead of the first waiter not listed first: every holder keeps its slot. An exclusive ticket that is
+            # the first waiter keeps its place, or a stream of first tickets would starve it; one further back is passed.
+            head = next((n for n, t in enumerate(tickets) if not t['holding']), None)
+            wall = head if head is not None and tickets[head].get('exclusive') else -1
             behind = next((n for n, t in enumerate(tickets)
                            if n > wall and not t['holding'] and not t.get('first')), None)
             if behind is not None:
