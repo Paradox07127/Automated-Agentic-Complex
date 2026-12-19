@@ -3,14 +3,16 @@ import re
 
 from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
                           same_page_after_press, same_review, window_title)
-from live.language import NAVIGATION, click_words
+from live.language import _LITERAL, NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
                    r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
 # Only count repetitions attached to a button instruction. Do not infer a grant from a number in a title.
-_COUNT = r"(?:(?:[二两三四五六七八九十]{1,3}|[2-9]|[1-9]\d)\s*[下次回]|\b(?:twice|three times|(?:[2-9]|[1-9]\d) times)\b)"
-_CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)", re.I)
-_CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下)?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
+_COUNT = (r"(?:(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[二两三四五六七八九]|[2-9]|[1-9]\d)\s*[下次回]|一次|一回|"
+          r"\b(?:once|twice|three times|(?:[2-9]|[1-9]\d) times)\b)")
+_CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)|"
+                     r"\b(?:and )?then\s+(?=stop\b)", re.I)
+_CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下(?!一[步页頁]|一个))?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
                     rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
 _JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
 _DIGITS = dict(zip("一二两三四五六七八九", [1, 2, 2, 3, 4, 5, 6, 7, 8, 9]))
@@ -20,7 +22,7 @@ def _count(words):
     """How many presses a count says: 3 次, 十一次, 11 times, twice."""
     number = re.match(r"\d+|[一二两三四五六七八九十]+", words)
     if not number:
-        return 2 if words.casefold() == "twice" else 3
+        return {"once": 1, "twice": 2}.get(words.casefold(), 3)
     if number[0].isdigit():
         return int(number[0])
     tens, ten, ones = number[0].partition("十")
@@ -30,12 +32,25 @@ _UNTIL = re.compile(r"直到|一直|为止|まで|\buntil\b", re.I)
 # The text an "until" waits for, when the words name one: 直到显示 X, until it says X.
 _UNTIL_TEXT = re.compile(
     r"(?:直到|一直(?:点击?|按)?到|\buntil\b)[^，,。；;\n]*?(?:显示|出现|看到|变成|\b(?:says?|shows?(?! up)|reads?|displays?|see)\b)\s*"
-    r"[「“‘\"']?(?P<text>[^「」“”‘’\"'，,。；;\n]+?)[」”’\"']?\s*(?:$|[，,。；;\n]|为止|然后|\bthen\b)", re.I)
+    r"[「“‘\"']?(?P<text>[^「」“”‘’\"'，,。；;\n]+?)[」”’\"']?[.!！?？]*\s*(?:$|[，,。；;\n]|为止|然后|\bthen\b)", re.I)
+_UNTIL_SHOWN = re.compile(r"[「『“\"']?(?P<text>[^「」『』“”\"'，,。、；;\n]+?)[」』”\"']?(?:と|が)(?:表示|出)(?:され)?るまで")
+
+
+def _clauses(text):
+    """click_words(text) cut into clauses, never inside a quoted button name."""
+    words = click_words(text)
+    quoted = [m.span() for m in _LITERAL.finditer(words)]
+    phrases, start = [], 0
+    for cut in _CLAUSE.finditer(words):
+        if not any(a < cut.start() < b for a, b in quoted):
+            phrases.append(words[start:cut.start()])
+            start = cut.end()
+    return phrases + [words[start:]]
 
 
 def _steps(text):
     previous = None
-    for phrase in _CLAUSE.split(click_words(text)):
+    for phrase in _clauses(text):
         phrase = phrase.strip(" 。！")
         match = _CLICK.search(phrase)
         if match:
@@ -47,7 +62,8 @@ def _steps(text):
         key = canonical(target.strip(' 「」“”"『』‘’'))
         if key in ("一次", "一下", "again") and previous:
             key = previous
-        if not key or "…" in key:
+        # A count left in the label was not read as one: the phrase names no button.
+        elif not key or "…" in target or re.search(rf"(?:{_COUNT}|\d+\s*(?:times|[次回]))$", target.strip(), re.I):
             continue
         previous = key
         yield from (key,) * (_count(count) if count else 1)
@@ -74,9 +90,10 @@ def form_route(goal):
     if not goal or not explicit_result(goal):
         return ()
     values = quoted_values(goal)
-    if len(values) != 1:
+    # An escaped quote cuts the value short: never fill a part of it.
+    if len(values) != 1 or "\\" in values[0] or values[0] not in (m[0][1:-1] for m in _LITERAL.finditer(goal)):
         return ()
-    clauses = [phrase.strip() for phrase in _CLAUSE.split(click_words(goal)) if phrase.strip()]
+    clauses = [phrase.strip() for phrase in _clauses(goal) if phrase.strip()]
     if len(clauses) < 3 or not re.fullmatch(
             r"(?:(?:请|帮我|请帮我)?(?:在|向|往)[^…]{1,80}(?:输入|填入|填写|写入)|"
             r"(?:please )?fill\b[^…]{1,80}\bwith|[^…]{1,80}に入力)\s*…", clauses[0], re.I):
@@ -119,9 +136,10 @@ def page_advanced(before, after, label):
         return False
     prior, current = _page(before), _page(after)
     if prior or current:
-        return bool(prior and current and current[1] == prior[1] and current[0] - prior[0] == direction)
+        return bool(prior and current and current[1] == prior[1] and current[0] - prior[0] == direction and
+                    (current[1] is None or current[0] <= int(current[1])))
     old, new = _heading(before), _heading(after)
-    return bool(old and new and old != new and window_title(before) == window_title(after))
+    return bool(old and new and old != new and window_title(before) and window_title(before) == window_title(after))
 
 
 class ClickSteps:
@@ -132,7 +150,7 @@ class ClickSteps:
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
         self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
-        match = _UNTIL_TEXT.search(goal or "")
+        match = _UNTIL_TEXT.search(goal or "") or _UNTIL_SHOWN.search(goal or "")
         self.until = match["text"].strip() if match else None  # the text that ends an "until", None when not named
         self.completed = 0
         self.previous = {}

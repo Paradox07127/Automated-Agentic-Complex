@@ -3,12 +3,23 @@ import re
 
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import FORMATS, Refused
+from live.desktop import FORMATS, Refused, canonical, formatting, quoted_values
 from live.language import needs_edit, needs_save, outside
 
 
 def save_key(command):
     return command.op == "key" and command.args == (SHORTCUT_MODIFIER + "+s",)
+
+
+def _saves(command):
+    return save_key(command) or command.op == "click" and canonical(command.args[-1]) in ("save", "保存", "保存する")
+
+
+def _formats_after(command):
+    """A format by op, by its shortcut or by a click on its label."""
+    return command.op == "format" or command.op == "key" and command.args in (
+        (SHORTCUT_MODIFIER + "+b",), (SHORTCUT_MODIFIER + "+i",), (SHORTCUT_MODIFIER + "+u",)) or \
+        command.op == "click" and bool(formatting(command.args[-1]))
 
 
 def _formats(text):
@@ -34,17 +45,18 @@ class Effects:
         self.edit = needs_edit(text)
         self.save = needs_save(text) and (self.edit or bool(self.styles))
         self.saved = False
-        self.edited = False
+        self.edits = max(1, len(quoted_values(text))) if self.edit else 0
+        self.edited = 0
         self.completed = set()
         self.pending = {}
 
     def missing(self):
-        return not set(self.styles) <= self.completed or (self.edit and not self.edited)
+        return not set(self.styles) <= self.completed or self.edited < self.edits
 
     def before(self, command):
-        if save_key(command) and self.save and self.missing():
+        if _saves(command) and self.save and self.missing():
             raise Refused("missing_steps")
-        if self.saved and (command.op in ("format", "insert", "fill") or save_key(command)):
+        if self.saved and (command.op in ("insert", "fill") or _formats_after(command) or _saves(command)):
             raise Refused("missing_steps")
         if command.op != "format" or len(self.styles) < 2:
             if self.pending and command.op not in ("say", "wait"):
@@ -65,14 +77,14 @@ class Effects:
             yield self.pending.pop(wanted)
 
     def applied(self, command, receipt):
-        if save_key(command) and receipt.get("sent"):
+        if _saves(command) and receipt.get("sent"):
             self.saved = True
         if not receipt.get("verified"):
             return
         if receipt.get("format"):
             self.completed.add(receipt["format"])
         if command.op in ("insert", "fill"):
-            self.edited = True
+            self.edited += 1
 
     def final_save(self, frame_seq, revision):
         # Only an explicit save after verified changes. The caller re-observes the active document,

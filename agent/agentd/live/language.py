@@ -29,13 +29,17 @@ _QUESTION = re.compile(
     r"(?:^|[,.!]\s*)when\b|\b(?:why|what|who|whether|which|explain|describe|can i|should i|does this|tell me|is it)\b|"
     r"ですか|ますか|でしょうか|とは|何が|どうなる", re.I)
 _NO = re.compile(
-    r"(?<![识分区辨级类特])别(?!名)|不要|不用|先不|不许|不必|禁止|暂不|取消操作|我自己|我来[吧做点操作]|停下|住手|仅仅|"
-    r"只(?:用|需|说|讲|告诉|看|指|教|解释|展示|演示)|"
+    r"(?<![识分区辨级类特])别(?!名)|不要|不用(?:你|帮我|替我)*(?:点|按|操作|动手|做|弄|管)|不用了|先不|不许|不必|禁止|暂不|"
+    r"取消操作|我自己|我来[吧做点操作]|停下|住手|仅仅|"
+    r"只(?:用|说|讲|告诉|看|指|教|解释|展示|演示)|"
     r"\b(?:do not|don['’]?t|never|stop|cancel|just show|only explain|only tell|myself)\b|"
     r"しないで|やめて|自分で|しなくて|だけ", re.I)
 _SAVE = re.compile(r"(?<!自动)保存(?!为|草稿|设置项|間隔)|(?<!auto)\bsave\b(?!\s+as\b)|存盘", re.I)
-_CHANGED = re.compile(r"替换|改成|改为|填入|填写|写入|输入|插入|修改|编辑(?!器)|"
-                      r"\b(?:type|fill|replace|edit|insert|write|modify)\b|入力|置換|書い", re.I)
+_CHANGED = re.compile(r"替换|改成|改为|填入|填写|写入|输入|插入|修改|编辑(?!器)|更新|変更|"
+                      r"\b(?:type|fill|replace|edit|insert|write|modify|change|update|enter|set)\b|入力|置換|書い", re.I)
+# A save word that is the text to type, not a request to save it.
+_DICTATED = re.compile(r"(?:\b(?:type|write|enter)\s+(?:the\s+)?(?:(?:word|text)\s+)?|输入|写)\s*(?:\bsave\b|保存|存盘)",
+                       re.I)
 
 
 def outside(text):
@@ -59,7 +63,7 @@ def click_words(text):
         left, right = text[:match.start()].rstrip(), text[match.end():].lstrip()
         if re.search(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", left, re.I) or \
                 re.match(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)", right):
-            return match[0] if not re.search(r"[,，。；;]|\b(?:then|and)\b", match[0], re.I) else " … "
+            return match[0]
         return " … "
     return _NO_BOTH.sub("", _LITERAL.sub(replace, text or ""))
 
@@ -104,7 +108,7 @@ def read_only(text):
     s = outside(text)
     if not s or _PENDING.search(s) or _QUESTION.search(s) or _GUIDE.search(s):
         return True
-    s = _unlimited(s)
+    s = _unlimited(_THEN_STOP.sub("", s))
     if s is None:
         return True
     return bool(not s.strip("，。,. !！") or _NO.search(s) or re.match(r"(?:请)?(?:帮我看|看一下|看看|解释|分析|告诉我|说说)", s))
@@ -122,12 +126,16 @@ def forbids_action(text):
     return s is None or bool(_NO.search(s))
 
 
+def _no_both(text, effect):
+    return any(re.search(effect, m[0], re.I) for m in _NO_BOTH.finditer(outside(text)))
+
+
 def forbids_save(text):
-    return bool(_NO_SAVE.search(outside(text)) or _NO_BOTH.search(outside(text)))
+    return bool(_NO_SAVE.search(outside(text)) or _no_both(text, r"保存|存盘|sav"))
 
 
 def needs_save(text):
-    s = outside(text)
+    s = _DICTATED.sub(" ", outside(text))
     return bool(_SAVE.search(s) and not forbids_save(text) and not read_only(text))
 
 
@@ -136,4 +144,4 @@ def needs_edit(text):
 
 
 def forbids_send(text):
-    return bool(_NO_SEND.search(outside(text)) or _NO_BOTH.search(outside(text)))
+    return bool(_NO_SEND.search(outside(text)) or _no_both(text, r"发送|提交|送信|send|submit"))
