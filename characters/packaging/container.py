@@ -15,6 +15,8 @@ ALIGN_EXTRA = 0xD935
 MAX_NAME = 120
 SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
 LOCAL_HEADER = struct.Struct('<4s5H3I2H')
+CENTRAL_HEADER = struct.Struct('<4s6H3I5H2I')
+END_RECORD = struct.Struct('<4s4H2IH')
 # The names of a mesh's vertex streams by Unity source_channel in its entry names.
 CHANNELS = {0: 'position', 1: 'normal', 2: 'tangent', 3: 'color', **{4+i: 'uv%d' % i for i in range(8)}, 12: 'blendweight', 13: 'blendindices'}
 
@@ -61,23 +63,33 @@ class Package:
 
     def __init__(self, path):
         self.path = Path(path)
-        size = self.path.stat().st_size
-        try:
-            with zipfile.ZipFile(self.path) as z: infos = z.infolist()
-        except zipfile.BadZipFile as e: raise BadPackage('%s: %s' % (self.path.name, e)) from None
-        self.entries = {}
         with open(self.path, 'rb') as f:
-            for i in infos:
-                if i.is_dir(): continue
-                if not name_ok(i.filename): raise BadPackage('entry name not allowed: %r' % i.filename)
-                if i.compress_type != zipfile.ZIP_STORED or i.flag_bits & 1: raise BadPackage('entry is compressed or encrypted: %s' % i.filename)
-                f.seek(i.header_offset)
-                head = f.read(LOCAL_HEADER.size)
-                if len(head) < LOCAL_HEADER.size or head[:4] != b'PK\x03\x04': raise BadPackage('broken local header: %s' % i.filename)
-                fields = LOCAL_HEADER.unpack(head)
-                start = i.header_offset + LOCAL_HEADER.size + fields[-2] + fields[-1]
-                if start + i.file_size > size: raise BadPackage('entry runs past the end of the file: %s' % i.filename)
-                self.entries[i.filename] = (start, i.file_size)
+            size = f.seek(0, 2)
+            f.seek(max(0, size - END_RECORD.size - 0xFFFF))
+            tail = f.read()
+            at = tail.rfind(b'PK\x05\x06')
+            if at < 0 or at + END_RECORD.size > len(tail): raise BadPackage('%s: no end of central directory' % self.path.name)
+            _, disk, cd_disk, here, count, cd_size, cd_offset, _ = END_RECORD.unpack_from(tail, at)
+            if disk or cd_disk or here != count or cd_offset + cd_size > size: raise BadPackage('%s: broken central directory' % self.path.name)
+            f.seek(cd_offset)
+            cd = f.read(cd_size)
+        # name -> (data start, size). The start follows from the central directory's name and extra lengths, which write()
+        # makes the same as the local header's; read() checks them against the local header at `_headers[name]`.
+        self.entries, self._headers = {}, {}
+        p = 0
+        for _ in range(count):
+            if p + CENTRAL_HEADER.size > len(cd): raise BadPackage('%s: broken central directory' % self.path.name)
+            sig, _, _, flags, method, _, _, _, packed, file_size, name_len, extra_len, comment_len, _, _, _, header = CENTRAL_HEADER.unpack_from(cd, p)
+            name = cd[p + CENTRAL_HEADER.size:p + CENTRAL_HEADER.size + name_len].decode('utf-8', 'replace')
+            p += CENTRAL_HEADER.size + name_len + extra_len + comment_len
+            if sig != b'PK\x01\x02' or p > len(cd): raise BadPackage('%s: broken central directory' % self.path.name)
+            if name.endswith('/'): continue
+            if not name_ok(name): raise BadPackage('entry name not allowed: %r' % name)
+            if method != zipfile.ZIP_STORED or flags & 1 or packed != file_size: raise BadPackage('entry is compressed or encrypted: %s' % name)
+            start = header + LOCAL_HEADER.size + name_len + extra_len
+            if start + file_size > size: raise BadPackage('entry runs past the end of the file: %s' % name)
+            self.entries[name] = (start, file_size)
+            self._headers[name] = header
 
     def __contains__(self, name):
         return name in self.entries
@@ -87,7 +99,11 @@ class Package:
         return sorted(n for n in self.entries if n.startswith(prefix))
 
     def read(self, name):
-        start, size = self.entries[name]
+        (start, size), header = self.entries[name], self._headers[name]
         with open(self.path, 'rb') as f:
-            f.seek(start)
+            f.seek(header)
+            head = f.read(start - header)
+            if len(head) < LOCAL_HEADER.size or head[:4] != b'PK\x03\x04' or \
+                    header + LOCAL_HEADER.size + sum(LOCAL_HEADER.unpack_from(head)[-2:]) != start:
+                raise BadPackage('broken local header: %s' % name)
             return f.read(size)

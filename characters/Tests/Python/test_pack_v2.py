@@ -213,6 +213,18 @@ class ContainerTest(unittest.TestCase):
                 container.write(windows, {'a.json': b'{}', 'b/c.bin': b'\0'*20})
             self.assertEqual(windows.read_bytes(), here.read_bytes())
 
+    def test_a_broken_local_header_fails_only_the_read_of_its_entry(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/'p.acchar'
+            container.write(path, {'a.json': b'{"a": 1}', 'b.bin': b'\1'*40})
+            data = bytearray(path.read_bytes())
+            with zipfile.ZipFile(path) as z: header = z.getinfo('b.bin').header_offset
+            data[header:header + 4] = b'XXXX'
+            path.write_bytes(bytes(data))
+            package = container.Package(path)
+            self.assertEqual(package.read('a.json'), b'{"a": 1}')
+            with self.assertRaisesRegex(container.BadPackage, 'broken local header: b.bin'): package.read('b.bin')
+
 
 class LeftOutTest(unittest.TestCase):
     def test_records_provenance_files_list_and_undrawn_programs_are_left_out(self):
