@@ -186,6 +186,45 @@ export const WIRE_GOALS: WireGoal[] = [
   { goal_id: id.G2, title: '整理个人财务', objective: '暂停于 10月27日', state: 'paused', revision: 2, created_at: atS(20, 0) - 6 * YESTERDAY_S, updated_at: atS(21, 0) - 2 * YESTERDAY_S },
 ];
 
+// ---- board=1: the day the brief mockup reads back whole ----
+
+const BOARD_SHEET = 'job:0e5a7c9b1d3f4e6a8c0b2d4f6e8a0c15';
+const BOARD_SHEET_DLV = 'delivery-d0e5a7c9b1d3f4e6a8c0b2d4f6e8a0c1';
+
+/** `board=1`: 十月开销汇总 delivered a sheet at 09:12, Metal 渲染基准报告 nothing to open, and 周报's second version came at 16:12. */
+export const BOARD_DELIVERIES: WireDelivery[] = [
+  delivery({
+    delivery_id: BOARD_SHEET_DLV,
+    canonical_task_id: BOARD_SHEET,
+    run_id: 'run-3e07',
+    generation: 0,
+    revision: 4,
+    state: 'accepted',
+    decision_source: 'user',
+    title: '十月开销汇总',
+    summary: '10 月开销按餐饮、交通、订阅和其他四类汇总成一张表。',
+    artifacts: [artifact(5, '~/Documents/开销/10 月开销.xlsx', true)],
+    produced_at: atS(9, 10),
+    presented_at: atS(9, 10),
+    viewed_at: atS(9, 11),
+    decided_at: atS(9, 12),
+  }),
+  ...WIRE_DELIVERIES.map((d) =>
+    d.delivery_id === id.DLV_T1_V2 ? { ...d, produced_at: atS(16, 12), presented_at: atS(16, 12), viewed_at: atS(16, 14) }
+    : d.delivery_id === id.DLV_T4_V1 ? { ...d, title: 'Metal 渲染基准报告', artifacts: [] }
+    : d),
+];
+
+const boardDelivery = (deliveryId: string) => BOARD_DELIVERIES.find((d) => d.delivery_id === deliveryId) ?? null;
+
+export const BOARD_TASK_ROWS: WireTaskRow[] = [
+  ...WIRE_TASK_ROWS.map((r) =>
+    r.canonical_task_id === id.T1 ? { ...r, delivery: boardDelivery(id.DLV_T1_V2), updated_at: atS(16, 12) }
+    : r.canonical_task_id === id.T4 ? { ...r, title: 'Metal 渲染基准报告', delivery: boardDelivery(id.DLV_T4_V1) }
+    : r),
+  row({ canonical_task_id: BOARD_SHEET, title: '十月开销汇总', state: 'succeeded', run_id: 'run-3e07', delivery: boardDelivery(BOARD_SHEET_DLV), created_at: atS(8, 55), updated_at: atS(9, 12) }),
+];
+
 // ---- pending ----
 
 const approval = (a: Partial<WireApproval> & Pick<WireApproval, 'request_id' | 'generation' | 'source' | 'session_id' | 'tool_name' | 'tool_summary' | 'window_s' | 'seconds_left'>): WireApproval & { created_at: number } => ({
@@ -291,6 +330,9 @@ export const WIRE_INTERACTIONS: WireInteraction[] = [
     },
   }),
 ];
+
+/** `board=1`: the 周报 question as the brief mockup lists it, asked at 14:22. */
+export const BOARD_INTERACTIONS: WireInteraction[] = WIRE_INTERACTIONS.map((i) => ({ ...i, created_at: atS(14, 22) }));
 
 /** A character exact-call approval (`kind: approval`) with its preview; not in the pending list, used by adapter tests. */
 export const WIRE_INTERACTION_APPROVAL: WireInteraction = interaction({

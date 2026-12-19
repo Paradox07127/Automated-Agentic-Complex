@@ -1,7 +1,7 @@
 // Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
 import { isoWithOffset } from '../domain/units';
 import type { WireCommitment, WireDaySegments, WireDaySession, WireState } from '../pages/overview/wire';
-import { atS, DAY, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { atS, BOARD_DELIVERIES, BOARD_INTERACTIONS, BOARD_TASK_ROWS, DAY, hashParam, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { C1, CHARACTER, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T2_LEDGER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
 
@@ -66,18 +66,21 @@ function daySegments(date: string): WireDaySegments {
 /** `GET /agent/snapshot`: every part is that route's body; conversations, jobs and task_understanding answer 503 here. */
 function snapshot(demo: string | null) {
   const nowait = demo === 'nowait';
+  // `board=1`: the brief mockup's day, with no approval waiting.
+  const board = hashParam('board') === '1';
+  const deliveries = board ? BOARD_DELIVERIES : WIRE_DELIVERIES;
   return {
     stream_epoch: '7c1e0a42',
     seq: 18422,
     conversations: null,
-    interactions: { requests: nowait ? [] : WIRE_INTERACTIONS },
+    interactions: { requests: nowait ? [] : board ? BOARD_INTERACTIONS : WIRE_INTERACTIONS },
     jobs: null,
     tasks: { tasks: WIRE_LEDGER },
-    personal_tasks: { tasks: WIRE_TASK_ROWS, next_cursor: null },
-    deliveries: { deliveries: nowait ? WIRE_DELIVERIES.filter((d) => d.decided_at != null) : WIRE_DELIVERIES, next_cursor: null },
+    personal_tasks: { tasks: board ? BOARD_TASK_ROWS : WIRE_TASK_ROWS, next_cursor: null },
+    deliveries: { deliveries: nowait ? deliveries.filter((d) => d.decided_at != null) : deliveries, next_cursor: null },
     task_understanding: null,
     commitments: { commitments: WIRE_COMMITMENTS },
-    approvals: { approvals: nowait ? [] : WIRE_APPROVALS },
+    approvals: { approvals: nowait || board ? [] : WIRE_APPROVALS },
   };
 }
 

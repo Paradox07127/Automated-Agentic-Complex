@@ -295,8 +295,9 @@ function boardDay(date: string): BriefDay {
       },
       seats: [{ start: at(13, 22), end: at(14, 6) }],
     },
-    errors: [{ kind: 'task', id: 'task-board-err', title: '下载资源索引', reason: '网络超时', task_id: 'task-board-err', run_id: null, turn_id: null, trace_id: null, session_id: null, at: at(10, 15) }],
+    errors: [{ kind: 'task', id: 'task-board-err', title: '下载资源索引', reason: 'timeout', task_id: 'task-board-err', run_id: null, turn_id: null, trace_id: null, session_id: null, at: at(10, 15) }],
     masked: [{ key: 'key', count: 2 }, { key: 'email', count: 1 }],
+    reminders: ([[10, 30, '站会'], [12, 0, '午餐'], [15, 0, '交报销单'], [16, 30, '周会']] as const).map(([h, m, title]) => ({ title, due_at: at(h, m), state: 'fulfilled' })),
     memories: [
       { at: at(14, 24), text: '周报按项目分组，不按日期', pending: false },
       { at: at(19, 48), text: '每周五下午不排会', pending: true },
