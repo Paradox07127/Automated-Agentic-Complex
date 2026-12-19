@@ -5,7 +5,7 @@ import { DecisionBar, QuestionBox } from '../../features/approval';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import { CodeBlock } from '../../features/trace';
 import { Btn, OptionRow, Pill, Receipt } from '../../ui';
-import { Head, Who } from './TextMessage';
+import { Who } from './TextMessage';
 import styles from './Messages.module.css';
 import qc from './QuestionCard.module.css';
 
@@ -28,14 +28,10 @@ export interface QuestionCardProps {
   onAnswer: (answers: Record<string, string[]>) => void | Promise<unknown>;
   /** Sent once the 5 s undo window has passed. */
   onCancel: () => void;
-  /** Her head picture; without it the first character of `roleName`. */
-  headUrl?: string | undefined;
-  /** First of consecutive messages by this speaker. */
-  first?: boolean;
 }
 
-/** Question or approval request from the role, inline in the stream beside her head: a plate with one OptionRow per answer, as on the task paper; a question also takes free text (QuestionBox). 发送 below keeps the one yellow button. */
-export function QuestionCard({ at, question, request = question, roleName, now, answered, cancelled, onAnswer, onCancel, headUrl, first }: QuestionCardProps) {
+/** Question or approval request from the role, inline in the stream under her lines like a task card: a plate with one OptionRow per answer, as on the task paper; a question also takes free text (QuestionBox). 发送 below keeps the one yellow button. */
+export function QuestionCard({ at, question, request = question, roleName, now, answered, cancelled, onAnswer, onCancel }: QuestionCardProps) {
   const { t } = useTranslation(['chat', 'common']);
   const [v, setV] = useState<{ selected: string | null; text: string }>({ selected: null, text: '' });
   const [undoing, setUndoing] = useState(false);
@@ -67,9 +63,8 @@ export function QuestionCard({ at, question, request = question, roleName, now, 
   const approval = request?.interaction_kind === 'approval';
   const pending = question != null && !answered && !cancelled;
   return (
-    <div className={styles.msg} data-kind="question" data-first={first || undefined} data-pending={pending || undefined}>
+    <div className={styles.msg} data-kind="question" data-pending={pending || undefined}>
       <Who name={roleName} at={at} />
-      {first && <Head name={roleName} url={headUrl} />}
       <div className={styles.stack}>
         <div className={qc.qcard}>
           <div className={qc.qhead}>

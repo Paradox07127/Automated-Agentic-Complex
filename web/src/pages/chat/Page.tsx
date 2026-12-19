@@ -185,7 +185,7 @@ export function ChatPage() {
   });
 
   const manage = (c: Conversation) =>
-    manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c) });
+    manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c), setDefault: () => openTopic(c) });
 
   const pickChar = (id: string) => {
     setPickedChar(id);
@@ -213,6 +213,9 @@ export function ChatPage() {
   const delivery = [...deliveries].sort((a, b) => b.version - a.version)[0] ?? null;
   const canTask = task != null && view != null && state == null;
   const empty = state === 'empty' || (convs.data != null && list.length === 0);
+  const topicShown = current != null && !empty && state == null;
+  const stopsRun = topicShown && stopRun != null && conv != null;
+  const stopsSpeech = topicShown && speaking;
   const openTask = (taskId?: string) => {
     const id = taskId ?? defaultTask?.id;
     if (id) setRp({ taskId: id });
@@ -324,20 +327,18 @@ export function ChatPage() {
     <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined} data-rp={right ? '' : undefined} data-fold={folded || undefined}>
       <ChatBar
         tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />}
-        status={current != null && !empty && state == null}
-        elsewhere={topBusy && !stopRun}
-        run={empty ? null : headerRun}
-        canStop={stopRun != null && conv != null}
-        doneSteps={headerRun?.plan?.steps.filter((s) => s.status === 'completed').length ?? 0}
-        totalSteps={headerRun?.plan?.steps.length ?? 0}
-        onStop={() => {
-          if (!stopRun || !conv) return;
-          const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
-          // The reply being generated stops at once; a task or background job asks first.
-          if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
-          else setStopAsk(ask);
-        }}
-        {...(speaking ? { onStopSpeech: () => void stopSpeech() } : {})}
+        {...(stopsRun || stopsSpeech
+          ? {
+              onStop: () => {
+                if (stopsSpeech) void stopSpeech();
+                if (!stopsRun || !stopRun || !conv) return;
+                const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
+                // The reply being generated stops at once; a task or background job asks first.
+                if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
+                else setStopAsk(ask);
+              },
+            }
+          : {})}
       />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}

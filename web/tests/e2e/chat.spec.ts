@@ -22,7 +22,7 @@ test('ok: character tabs, her topics with their last line, management by right c
   await expect(thread.getByRole('button', { name: /打开轮次详情$/ })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '消息' })).toBeVisible();
   await expect(page.getByRole('button', { name: '附加' })).toBeVisible();
-  await expect(page.getByText(/^执行中/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -141,12 +141,12 @@ test('chat light: the user line bubble reads against the stream', async ({ page 
       const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
       return (hi! + 0.05) / (lo! + 0.05);
     };
-    // The bubble is a gradient: its stops are the backgrounds the text sits on.
-    const stops = c.backgroundImage.match(/rgb\([^)]*\)/g) ?? [];
+    // The shared bubble's fill without the game kit (a gradient's stops, else its colour) is what the text sits on.
+    const grad = c.backgroundImage.match(/rgb\([^)]*\)/g) ?? [];
+    const stops = grad.length > 0 ? grad : [c.backgroundColor];
     const plate = getComputedStyle(el.closest('[aria-label="消息"]')!).backgroundColor;
-    return { stops: stops.length, text: Math.min(...stops.map((x) => contrast(c.color, x))), plate: Math.max(...stops.map((x) => contrast(x, plate))) };
+    return { text: Math.min(...stops.map((x) => contrast(c.color, x))), plate: Math.max(...stops.map((x) => contrast(x, plate))) };
   });
-  expect(s.stops).toBeGreaterThan(0);
   expect(s.text).toBeGreaterThanOrEqual(4.5);
   expect(s.plate).toBeGreaterThanOrEqual(3);
 });

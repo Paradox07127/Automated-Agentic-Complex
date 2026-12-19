@@ -121,11 +121,17 @@ describe('语音输入 in the chat input bar', () => {
   });
 });
 
-describe('声线 in the chat header', () => {
-  it('opens her voice on the character page', () => {
-    render(<ChatBar tabs={null} status={false} elsewhere={false} run={null} canStop={false} doneSteps={0} totalSteps={0} onStop={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: '声线' }));
-    expect(window.location.hash).toBe(`#${navRoute({ page: 'character', pane: 'voice' })}`);
+describe('the chat header', () => {
+  it('holds one 停止 while she speaks or works, and neither the run readout nor 声线', () => {
+    const onStop = vi.fn();
+    const { rerender } = render(<ChatBar tabs={null} onStop={onStop} />);
+    fireEvent.click(screen.getByRole('button', { name: '停止' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '声线' })).toBeNull();
+    expect(screen.queryByText(/执行中/)).toBeNull();
+    rerender(<ChatBar tabs={null} />);
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 });
 

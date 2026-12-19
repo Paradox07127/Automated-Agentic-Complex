@@ -11,12 +11,8 @@
   },
   "charTabs": {
     "label": "Operators",
-    "onDesk": "{{name}}, on the desktop"
-  },
-  "bar": {
-    "step": " │ Step <cur>{{cur}}</cur><total>/{{total}}</total>",
-    "elsewhere": "The Operator is working in another chat",
-    "stopSpeech": "Stop Speaking"
+    "onDesk": "{{name}}, on the desktop",
+    "add": "Import Operator"
   },
   "head": {
     "speaking": "Speaking"
@@ -126,7 +122,9 @@
     "whose": "{{name}}’s topics",
     "archived": "Archived {{n}}",
     "noMatch": "No “{{query}}” in {{name}}’s topics",
-    "manage": "Manage “{{title}}”"
+    "manage": "Manage “{{title}}”",
+    "default": "Default",
+    "defaultTitle": "What you say to the Operator on the desktop goes into this topic"
   },
   "manage": {
     "delete": "Delete…",
@@ -136,7 +134,9 @@
     "unpin": "Unpin",
     "rename": "Rename",
     "archive": "Archive",
-    "busyArchive": "The Operator is working; you can archive once it’s done"
+    "busyArchive": "The Operator is working; you can archive once it’s done",
+    "setDefault": "Set as Default",
+    "busyDefault": "The Operator is working; you can switch once it’s done"
   },
   "tabMenu": {
     "switch": "Switch to {{name}}",

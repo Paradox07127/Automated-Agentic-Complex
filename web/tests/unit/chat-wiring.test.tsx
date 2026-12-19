@@ -116,14 +116,14 @@ describe('chat reads', () => {
     await mount();
     const nav = topics();
     expect(await within(nav).findByText('周报整理')).toBeTruthy();
-    // A pinned row says 置顶 where the others have their last time.
-    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*置顶$/);
+    // Her default topic says 默认; she works in it, so its state capsule (置顶) stays beside it, where the others have their last time.
+    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*默认置顶$/);
     expect(rowOf('HostLink 断线排查').textContent).toMatch(/^HostLink 断线排查日志里 11:38 心跳连续 3 次超时，之后重连成功。.*11:40$/);
     expect(within(nav).getByRole('button', { name: '已归档 3' })).toBeTruthy();
     const thread = screen.getByRole('region', { name: '消息' });
     expect(await within(thread).findByText(/改好了：Companion 58 条/)).toBeTruthy();
     // The pending question (14:27) sits in the stream at its creation time, before the 14:29 turn.
-    const kinds = [...thread.querySelectorAll<HTMLElement>('[data-kind]')].map((n) => n.dataset.kind).filter((k) => k !== 'undefined');
+    const kinds = [...thread.querySelectorAll<HTMLElement>('[data-kind]:not([data-stub="Bubble"])')].map((n) => n.dataset.kind).filter((k) => k !== 'undefined');
     expect(kinds.slice(-3)).toEqual(['question', 'me', 'ai']);
   });
 
@@ -165,15 +165,11 @@ describe('chat reads', () => {
     const item: WireRunItem = { run_id: 'run-8d03', item_id: 'run-8d03:plan', seq: 3, kind: 'plan', phase: null, status: 'in_progress', name: null, summary: null, text: '', parent_item_id: null, created_at: 0, updated_at: 0, steps };
     const b = bridge([{ method: 'GET', path: '/agent/runs/:id/items', handler: () => ({ status: 200, body: { items: [item] } }) }]);
     const thread = await mount();
-    // The header status (in place without the shell): 2 of 3 done, so step 3 runs.
-    const status = () => screen.getByText(/^执行中/).textContent;
-    await waitFor(() => expect(status()).toBe('执行中 │ 第 3/3 步'));
+    const inline = () => thread.querySelector<HTMLElement>('[data-kind="task"]')?.textContent;
+    await waitFor(() => expect(inline()).toMatch(/2\/3/));
     expect(b.of('GET', '/agent/runs/run-8d03/items')).toHaveLength(1);
-    const inline = () => thread.querySelector<HTMLElement>('[data-kind="task"]')!.textContent;
-    expect(inline()).toMatch(/2\/3/);
     b.emit('plan', { run_id: 'run-8d03', conversation_id: C1, revision: 4, title: '周报', steps: [...steps.slice(0, 2), { text: '生成提交统计表', status: 'completed' }, { text: '自检', status: 'pending' }], status: 'in_progress', at: 0 });
-    await waitFor(() => expect(status()).toBe('执行中 │ 第 4/4 步'));
-    expect(inline()).toMatch(/3\/4/);
+    await waitFor(() => expect(inline()).toMatch(/3\/4/));
   });
 
   it('opens the clicked historical task instead of the conversation’s active task', async () => {

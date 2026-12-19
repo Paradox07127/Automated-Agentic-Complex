@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HeadBar } from '../../features/character/HeadBar';
-import { ContextMenu, pageKeysOff, type MenuItem } from '../../ui';
+import { navigate } from '../../shell/nav';
+import { ContextMenu, type MenuItem } from '../../ui';
+import { HeadStrip } from '../../ui/game';
 import type { ChatCharacter } from './useChatData';
 import styles from './CharTabs.module.css';
 
@@ -25,7 +26,7 @@ export interface CharTabsProps {
   menuFor: (c: ChatCharacter) => MenuItem[];
 }
 
-/** The characters' heads in the header, a green dot on the one on the desktop; Q / E step through them, a right click opens her menu. */
+/** The characters' heads in the header, the formation mark on the one on the desktop, an add slot that imports one; Q / E step through them, a right click opens her menu. */
 export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabsProps) {
   const { t } = useTranslation('chat');
   const [ctx, setCtx] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
@@ -34,35 +35,21 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
     setShownFor(selected);
     setCtx(null);
   }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      const k = e.key.toLowerCase();
-      if (k !== 'q' && k !== 'e') return;
-      if (pageKeysOff(e)) return;
-      const at = chars.findIndex((c) => c.id === selected);
-      const next = chars[(at + (k === 'e' ? 1 : chars.length - 1)) % chars.length];
-      if (at < 0 || !next) return;
-      // The shell's command bar steps page tabs on the same keys; this one is handled.
-      e.preventDefault();
-      onPick(next.id);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [chars, selected, onPick]);
   const open = chars.find((c) => c.id === ctx?.id);
   return (
     <>
-      <HeadBar
+      <HeadStrip
         label={t('charTabs.label')}
         tabs
-        viewed={selected}
+        keys
+        current={selected}
         onPick={onPick}
         onMenu={(id, at) => setCtx({ id, at })}
         heads={chars.map((c) => {
           const desk = c.id === present;
-          return { id: c.id, name: c.name, head: c.head, using: desk, ariaLabel: desk ? t('charTabs.onDesk', { name: c.name }) : c.name };
+          return { id: c.id, name: c.name, head: c.head, inUse: desk, ariaLabel: desk ? t('charTabs.onDesk', { name: c.name }) : c.name };
         })}
+        add={{ label: t('charTabs.add'), onClick: () => navigate({ page: 'character', pane: 'manage' }) }}
       />
       <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />
     </>

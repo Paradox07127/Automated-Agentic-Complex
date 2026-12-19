@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../domain';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
+import { Bubble } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
@@ -38,19 +38,6 @@ export interface TextMessageProps extends MessageMenuProps {
   turnId?: string | undefined;
 }
 
-/** A square head in a white frame: the picture, else the name's first character, else the plain figure (the user). */
-export function Head({ name, url }: { name?: string | undefined; url?: string | undefined }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const initial = name ? [...name][0] : undefined;
-  return (
-    <span className={styles.ava} data-head="" aria-hidden="true">
-      <span className={styles.face}>
-        {url && failed !== url ? <img src={url} alt="" onError={() => setFailed(url)} /> : initial ? <span className={styles.initial}>{initial}</span> : <i className={styles.generic} />}
-      </span>
-    </span>
-  );
-}
-
 /** Who and when, for screen readers; the page shows time only as lines between messages. */
 export function Who({ name, at, via }: { name: string; at: number; via?: string | undefined }) {
   return (
@@ -60,7 +47,7 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
   );
 }
 
-/** User line (dark bubble on the right) or her reply (bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
+/** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
 export function TextMessage({ mine, at, text, roleName, latest, state, source, streaming, selected, mems, learned = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation('chat');
   const via = source ? turnSource(source) : undefined;
@@ -70,20 +57,17 @@ export function TextMessage({ mine, at, text, roleName, latest, state, source, s
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
-      {first && <Head name={mine ? undefined : roleName} url={mine ? undefined : headUrl} />}
-      <div className={styles.stack}>
-        <div className={styles.bub} data-bub="" data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
-          {(text || streaming) && <MessageText text={text} streaming={streaming} />}
-          {ended && <p className={styles.ended}>■ {ended}</p>}
-        </div>
-        {!mine && learned.length > 0 && (
-          <span className={styles.foot}>
-            <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
-              <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
-            </Btn>
-          </span>
-        )}
-      </div>
+      <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={mine ? undefined : roleName} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+        {(text || streaming) && <MessageText text={text} streaming={streaming} />}
+        {ended && <p className={styles.ended}>■ {ended}</p>}
+      </Bubble>
+      {!mine && learned.length > 0 && (
+        <span className={styles.foot}>
+          <Btn variant="secondary" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
+            <Trans t={t} i18nKey="memTags.learned" count={learned.length} components={{ num: <span className="num" /> }} />
+          </Btn>
+        </span>
+      )}
       {menu}
     </div>
   );

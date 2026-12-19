@@ -11,12 +11,8 @@
   },
   "charTabs": {
     "label": "オペレーター",
-    "onDesk": "{{name}}、デスクトップに表示中"
-  },
-  "bar": {
-    "step": " │ ステップ <cur>{{cur}}</cur><total>/{{total}}</total>",
-    "elsewhere": "オペレーターは別の会話で実行中です",
-    "stopSpeech": "読み上げ停止"
+    "onDesk": "{{name}}、デスクトップに表示中",
+    "add": "オペレーターをインポート"
   },
   "head": {
     "speaking": "話し中"
@@ -121,7 +117,9 @@
     "whose": "{{name}}のトピック",
     "archived": "アーカイブ済み {{n}}",
     "noMatch": "{{name}}のトピックに「{{query}}」はありません",
-    "manage": "「{{title}}」を管理"
+    "manage": "「{{title}}」を管理",
+    "default": "デフォルト",
+    "defaultTitle": "デスクトップで話しかけた内容はこのトピックに入ります"
   },
   "manage": {
     "delete": "削除…",
@@ -131,7 +129,9 @@
     "unpin": "ピン留めを解除",
     "rename": "名前を変更",
     "archive": "アーカイブ",
-    "busyArchive": "オペレーターの実行中は、完了後にアーカイブできます"
+    "busyArchive": "オペレーターの実行中は、完了後にアーカイブできます",
+    "setDefault": "デフォルトに設定",
+    "busyDefault": "オペレーターの実行中は、完了後に切り替えられます"
   },
   "tabMenu": {
     "switch": "「{{name}}」に切り替え",

@@ -52,6 +52,12 @@ describe('chat speaker heads', () => {
     expect(heads(list('/head/si.png'))).toEqual(['/head/si.png', '丙', '/head/si.png']);
   });
 
+  it('draws every line as the shared bubble: hers and side answers hers, the user\'s his own', () => {
+    const c = list('/head/si.png');
+    const kinds = [...c.querySelectorAll<HTMLElement>('[data-g="cell"]')].map((row) => `${row.dataset.kind}:${row.querySelector<HTMLElement>('[data-stub="Bubble"]')?.dataset.kind}`);
+    expect(kinds).toEqual(['me:me', 'ai:her', 'ai:her', 'ai:her', 'side:her', 'me:me', 'me:me']);
+  });
+
   it('gives the user lines the plain figure, never a name or a picture', () => {
     const c = list('/head/si.png');
     const mine = [...c.querySelectorAll<HTMLElement>('[data-kind="me"] [data-head]')];

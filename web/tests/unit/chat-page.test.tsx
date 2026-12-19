@@ -102,21 +102,20 @@ describe('chat page', () => {
   });
 });
 
-describe('chat: 停止朗读', () => {
-  it('shows 停止朗读 beside 停止 only while she speaks, and it stops her voice', async () => {
+describe('chat: 停止 while she speaks', () => {
+  it('the one 停止 in the header also stops her voice', async () => {
     const base = createFakeBridge({ surface: 'main', still: true });
     const subs = new Set<Parameters<typeof base.avatar.onState>[0]>();
     const push = (speaking: boolean) => void base.avatar.state().then((s) => subs.forEach((cb) => cb({ ...s, characterId: null, speaking })));
     const stopSpeech = vi.fn(async () => push(false));
     window.agenticComplex = { ...base, avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } };
     await mount();
-    await screen.findByText(/^执行中/);
-    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
+    await screen.findByRole('button', { name: '停止' });
     push(true);
-    fireEvent.click(await screen.findByRole('button', { name: '停止朗读' }));
+    await screen.findByText('说话中');
+    fireEvent.click(screen.getByRole('button', { name: '停止' }));
     expect(stopSpeech).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull());
-    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
   });
 });
 
@@ -135,10 +134,7 @@ describe('chat: 停止', () => {
     return posts;
   }
   const idleList: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
-  const stop = async () => {
-    await screen.findByText(/^执行中/);
-    fireEvent.click(screen.getByRole('button', { name: '停止' }));
-  };
+  const stop = async () => fireEvent.click(await screen.findByRole('button', { name: '停止' }));
   const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
 
   it('stops a topic whose only run is a background job through the job’s own cancel', async () => {

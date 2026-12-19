@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
-import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
+import { Btn, ContextMenu, Field, IconBtn, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, WhiteCapsule } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
@@ -87,12 +87,14 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic card: her square head, the title, her last line under it, a state capsule (置顶, 执行中 or the time) at the title's right; the list takes its right click and keys. */
+/** One topic card: her square head, the title, her last line under it, at the title's right 默认 on her active topic and a state capsule (执行中, else 置顶 or the time, which the default leaves out); the list takes its right click and keys. */
 function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
   c: Conversation; who: ChatCharacter | undefined; on: boolean; now: number; working: boolean; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
   const { t } = useTranslation(['chat', 'common']);
   const live = working && c.active;
+  // agentd puts her desktop lines into her active topic.
+  const dflt = c.active && !c.archived;
   const open = () => {
     if (!editing) onOpen();
   };
@@ -133,8 +135,17 @@ function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
       </span>
       <span className={styles.cname}>{editing ? <TitleBox c={c} onDone={onDone} /> : c.title}</span>
       <span className={styles.pv}>{c.preview}</span>
-      <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
-        {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
+      <span className={styles.ends}>
+        {dflt && (
+          <Pill tone="attention" title={t('topics.defaultTitle')}>
+            {t('topics.default')}
+          </Pill>
+        )}
+        {(!dflt || live) && (
+          <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
+            {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
+          </span>
+        )}
       </span>
     </div>
   );

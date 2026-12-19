@@ -5,10 +5,11 @@ import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
+import { Bubble } from '../../ui/game';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
-import { Head, TextMessage } from './TextMessage';
+import { TextMessage } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
 
@@ -31,21 +32,20 @@ export interface LiveTailProps extends MessageMenuProps {
   onRetry: (reply: LiveReply) => void;
 }
 
-/** Typing bubble before her first character: three dots in her bubble; the words stay for screen readers. */
+/** Typing bubble before her first character: three dots in her thinking bubble; the words stay for screen readers. */
 function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | undefined }) {
   const { t } = useTranslation('common');
   const row = useRowIn<HTMLDivElement>(true);
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
-      <Head name={roleName} url={headUrl} />
-      <div className={styles.stack}>
-        <p className={`${styles.bub} ${styles.typing}`} data-first="">
+      <Bubble kind="think" head={headUrl} name={roleName}>
+        <span className={styles.typing}>
           <i aria-hidden="true" />
           <i aria-hidden="true" />
           <i aria-hidden="true" />
           <span className={styles.sr}>{t('status.thinking')}</span>
-        </p>
-      </div>
+        </span>
+      </Bubble>
     </div>
   );
 }

@@ -114,8 +114,8 @@ export function MessageList(p: MessageListProps) {
     prevAt = m.at;
     return show ? m.at : null;
   });
-  // Who speaks each entry; tool rows and task cards do not break a speaker's run, a time line does.
-  const speaker = (m: Message) => (m.kind === 'me' ? 'me' : m.kind === 'ai' ? (m.character_id ?? roleId ?? '') : m.kind === 'side' || m.kind === 'question' ? (roleId ?? '') : null);
+  // Who speaks each entry; tool rows, task and question cards do not break a speaker's run, a time line does.
+  const speaker = (m: Message) => (m.kind === 'me' ? 'me' : m.kind === 'ai' ? (m.character_id ?? roleId ?? '') : m.kind === 'side' ? (roleId ?? '') : null);
   let last: string | null = null;
   const first = messages.map((m, i) => {
     if (gap[i] != null) last = null;
@@ -199,8 +199,6 @@ export function MessageList(p: MessageListProps) {
             question={q && q.kind === 'question' ? q : null}
             request={requests.find((r) => r.id === m.question_id)}
             roleName={roleName}
-            headUrl={headUrl}
-            first={first[i]}
             now={now}
             answered={p.answered[m.question_id] ?? null}
             cancelled={p.cancelled[m.question_id] ?? false}

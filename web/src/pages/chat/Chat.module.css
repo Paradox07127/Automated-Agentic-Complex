@@ -47,61 +47,6 @@
   padding: var(--ef-sp-8) var(--ef-sp-16) 0;
 }
 
-/* 页头状态 */
-.head {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.run {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: var(--ef-t-meta);
-  color: var(--ef-text-1);
-  white-space: nowrap;
-}
-
-.run small {
-  font-size: 11px;
-  color: var(--ef-text-3);
-}
-
-/* Working: a three-quarter arc turning. */
-.spin {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--ef-state-running);
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) .spin,
-:global(.still) .spin {
-  animation: none;
-}
-
-.idle {
-  font: var(--ef-t-meta);
-  color: var(--ef-text-2);
-  white-space: nowrap;
-}
-
 .msgs {
   flex: 1;
   min-height: 0;

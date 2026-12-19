@@ -6,7 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { MESSAGES, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { ChatBar, type ChatBarProps } from '../../src/pages/chat/ChatBar';
+import { ChatBar } from '../../src/pages/chat/ChatBar';
 import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -73,30 +73,14 @@ const list = (messages = MESSAGES[C1] ?? []) =>
   ).container;
 
 describe('chat: run state', () => {
-  it('shows the header status and 停止', async () => {
+  it('shows 停止 in the header while her run goes', async () => {
     await mountDefault();
-    expect(screen.getByText(/^执行中/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
   });
 
-  const bar = (p: Partial<ChatBarProps>) => render(<ChatBar tabs={null} status elsewhere={false} run={null} canStop={false} doneSteps={0} totalSteps={0} onStop={() => {}} {...p} />).container;
-
-  it('shows no run state and no 停止 while nothing runs, only 声线', () => {
-    const c = bar({});
-    expect(c.textContent).toBe('声线');
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
-  });
-
-  it('says she works in another chat, with nothing to stop here', () => {
-    bar({ elsewhere: true });
-    expect(screen.getByText('角色在其他对话中执行')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
-  });
-
-  it('keeps 停止朗读 while she speaks with nothing running', () => {
-    bar({ onStopSpeech: () => {} });
-    expect(screen.getByRole('button', { name: '停止朗读' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+  it('shows nothing in the header while nothing runs and she is silent', () => {
+    const c = render(<ChatBar tabs={null} />).container;
+    expect(c.textContent).toBe('');
   });
 });
 

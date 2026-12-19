@@ -218,9 +218,15 @@
   grid-area: pv;
 }
 
+.ends {
+  grid-area: chip;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+}
+
 /* State capsule: a dark pill with a short bar before the word, as the friend list's ▍在线. */
 .chip {
-  grid-area: chip;
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-6);

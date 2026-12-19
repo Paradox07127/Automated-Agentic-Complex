@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '../../src/domain';
 import { ConvList, type ConvListProps } from '../../src/pages/chat/ConvList';
+import { manageItems } from '../../src/pages/chat/manage';
 
 afterEach(cleanup);
 
@@ -45,6 +46,27 @@ describe('archived topics and a search', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '搜索话题' }), { target: { value: '协议' } });
     expect(screen.getByText('旧版协议的问题')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /已归档/ })).toBeNull();
+  });
+});
+
+describe('the default topic', () => {
+  it('marks her active topic, the one her desktop lines go to, as 默认 and no other', () => {
+    render(<ConvList {...props({ selected: 'b' })} />);
+    const marked = [...document.querySelectorAll<HTMLElement>('[data-topic]')].filter((row) => row.textContent?.includes('默认')).map((row) => row.dataset.topic);
+    expect(marked).toEqual(['a']);
+  });
+
+  it('a topic\'s menu offers 设为默认 unless it is the default or archived; while she works it waits', () => {
+    const setDefault = vi.fn();
+    const acts = { restore: () => {}, pin: () => {}, archive: () => {}, rename: () => {}, remove: () => {}, setDefault };
+    const labels = (c: Conversation, busy = false) => manageItems(c, busy, acts).flatMap((i) => (i.kind === 'item' ? [i.label] : []));
+    expect(labels(conv('a', '周报整理', { active: true }))).not.toContain('设为默认');
+    expect(labels(conv('z', '旧版协议的问题', { archived: true }))).not.toContain('设为默认');
+    const item = manageItems(conv('b', '十月开销'), false, acts).find((i) => i.kind === 'item' && i.label === '设为默认');
+    expect(item).toMatchObject({ disabled: false });
+    if (item?.kind === 'item') item.onSelect?.({ altKey: false, shiftKey: false, metaKey: false, ctrlKey: false });
+    expect(setDefault).toHaveBeenCalledTimes(1);
+    expect(manageItems(conv('b', '十月开销'), true, acts).find((i) => i.kind === 'item' && i.label === '设为默认')).toMatchObject({ disabled: true });
   });
 });
 

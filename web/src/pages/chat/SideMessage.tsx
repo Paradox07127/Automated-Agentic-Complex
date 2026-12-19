@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
+import { Bubble } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
-import { Head, Who } from './TextMessage';
+import { Who } from './TextMessage';
 import styles from './Messages.module.css';
 
 export interface SideMessageProps extends MessageMenuProps {
@@ -25,7 +26,7 @@ export interface SideMessageProps extends MessageMenuProps {
   fresh?: boolean;
 }
 
-/** Side answer while the foreground runs: her bubble under the 「旁路」 tag and 只读, a link up to the task, 「派发任务」. */
+/** Side answer while the foreground runs: the 「旁路」 tag, 只读 and a link up to the task over her bubble, 「派发任务」 under it. */
 export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, first = true, fresh, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
@@ -33,26 +34,23 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label={t('side.label')}>
       <Who name={roleName} at={at} />
-      {first && <Head name={roleName} url={headUrl} />}
-      <div className={styles.stack}>
-        <span className={styles.sideHead}>
-          <span className={styles.tag}>{t('side.tag')}</span>
-          <span>{t('side.readOnly')}</span>
-        </span>
+      <span className={`${styles.foot} ${styles.sideHead}`}>
+        <span className={styles.tag}>{t('side.tag')}</span>
+        <span>{t('side.readOnly')}</span>
         {frontTitle && (
           <Btn variant="text" size="sm" onClick={onFront}>
             {t('side.front', { title: frontTitle })}
           </Btn>
         )}
-        <div className={styles.bub} data-first={first || undefined} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
-          <MessageText text={text} streaming={streaming} />
-        </div>
-        <div className={styles.actions}>
-          <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
-            {t('common:actions.assignTask')}
-          </Btn>
-          <span className={styles.cap}>{t('side.note')}</span>
-        </div>
+      </span>
+      <Bubble head={headUrl} name={roleName} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+        <MessageText text={text} streaming={streaming} />
+      </Bubble>
+      <div className={`${styles.foot} ${styles.actions}`}>
+        <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
+          {t('common:actions.assignTask')}
+        </Btn>
+        <span className={styles.cap}>{t('side.note')}</span>
       </div>
       {menu}
     </div>

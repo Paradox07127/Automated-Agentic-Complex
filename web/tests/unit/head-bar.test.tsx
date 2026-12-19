@@ -1,10 +1,11 @@
 // The top bar's heads (对话页 and 角色页 share one row) and the contact line atop the chat page's topic column.
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Conversation } from '../../src/domain';
 import { HeadStrip } from '../../src/pages/character/HeadStrip';
 import { CharTabs } from '../../src/pages/chat/CharTabs';
 import { ConvList, type ConvListProps } from '../../src/pages/chat/ConvList';
+import { navRoute } from '../../src/shell/nav';
 
 const noop = () => {};
 
@@ -21,18 +22,34 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  window.location.hash = '';
 });
 
 describe('the top bar heads', () => {
-  it('chat: draws no names and marks only the one on the desktop with the green dot', () => {
+  it('chat: the shared head strip, no names, the formation mark only on the one on the desktop', () => {
     render(<CharTabs chars={[{ id: 'si', name: '示例乙' }, { id: 'jia', name: '示例甲' }]} selected="jia" present="si" onPick={noop} menuFor={() => []} />);
     const bar = screen.getByRole('tablist', { name: '角色' });
+    expect(bar.dataset.stub).toBe('HeadStrip');
     expect(bar.textContent).not.toContain('示例乙');
     expect(bar.textContent).not.toContain('示例甲');
-    const using = [...bar.querySelectorAll('[data-using]')];
+    const using = [...bar.querySelectorAll('[data-in-use]')];
     expect(using.map((h) => h.getAttribute('aria-label'))).toEqual(['示例乙，在桌面']);
-    expect(using[0]!.querySelector('[data-dot="using"]')).not.toBeNull();
-    expect(within(bar).getByRole('tab', { name: '示例甲' }).querySelector('[data-dot]')).toBeNull();
+    expect(using[0]!.querySelector('[data-mark="in-use"]')).not.toBeNull();
+    expect(within(bar).getByRole('tab', { name: '示例甲' }).querySelector('[data-mark]')).toBeNull();
+  });
+
+  it('chat: the strip ends in an add slot that opens the character package import', () => {
+    render(<CharTabs chars={[{ id: 'si', name: '示例乙·阿斯特丽德·冯·霍恩海姆' }]} selected="si" present="si" onPick={noop} menuFor={() => []} />);
+    fireEvent.click(within(screen.getByRole('tablist', { name: '角色' })).getByRole('button', { name: '导入角色' }));
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'character', pane: 'manage' })}`);
+  });
+
+  it('chat: E steps to the next character and Q back, through the shared strip', () => {
+    const picked: string[] = [];
+    render(<CharTabs chars={[{ id: 'si', name: '示例乙' }, { id: 'jia', name: '示例甲' }]} selected="si" present="si" onPick={(id) => picked.push(id)} menuFor={() => []} />);
+    fireEvent.keyDown(document.body, { key: 'e' });
+    fireEvent.keyDown(document.body, { key: 'q' });
+    expect(picked).toEqual(['jia', 'jia']);
   });
 
   it('character: draws no names and marks only the current one with the formation mark', () => {

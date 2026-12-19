@@ -194,8 +194,8 @@
     "space": 17
   },
   "src/pages/chat/Chat.module.css": {
-    "fontPx": 2,
-    "space": 7,
+    "fontPx": 1,
+    "space": 5,
     "radius": 2
   },
   "src/pages/chat/Composer.module.css": {
@@ -219,9 +219,8 @@
     "radius": 2
   },
   "src/pages/chat/MessagesPart1.css": {
-    "fontPx": 3,
-    "space": 10,
-    "radius": 7
+    "fontPx": 1,
+    "space": 7
   },
   "src/pages/chat/MessagesPart2.css": {
     "fontPx": 8,
