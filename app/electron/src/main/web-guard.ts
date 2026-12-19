@@ -2,7 +2,7 @@
 // and no new windows; an edit menu only in text fields; the page's errors in `ui.log`.
 import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { WebContents } from 'electron';
+import type { WebContents, WindowOpenHandlerResponse } from 'electron';
 import type { ErrorInput } from '../common/error-record.ts';
 import { editMenu, type EditItem, externalUrl, navigationAllowed, WEB_LOG, WebErrorLog } from '../common/web-guard.ts';
 
@@ -43,14 +43,18 @@ function appendUiLog(path: string, line: string): void {
   } catch { /* a page's error line is not worth failing for */ }
 }
 
-/** `surface` is the page's entry, `main` or `stack`. */
-export function guardWebContents(contents: WebContents, surface: string, ports: WebGuardPorts): void {
+/** `surface` is the page's entry, `main` or `stack`; `opens` answers a window.open the page may make (desktop/group.ts),
+ *  null for any other. */
+export function guardWebContents(contents: WebContents, surface: string, ports: WebGuardPorts,
+  opens?: (url: string) => WindowOpenHandlerResponse | null): void {
   contents.on('will-frame-navigate', (e) => {
     if (navigationAllowed(e.url, ports.origin)) return;
     e.preventDefault();
     if (e.isMainFrame && externalUrl(e.url)) ports.openExternal(e.url);
   });
   contents.setWindowOpenHandler(({ url }) => {
+    const allowed = opens?.(url);
+    if (allowed) return allowed;
     if (!navigationAllowed(url, ports.origin) && externalUrl(url)) ports.openExternal(url);
     return { action: 'deny' };
   });

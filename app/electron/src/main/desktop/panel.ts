@@ -5,11 +5,12 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
-import { PageSession, pageSessionFor } from '../../common/page.ts';
+import { type Cancel, PageSession, pageSessionFor } from '../../common/page.ts';
 import { boxContains, type Rect, union } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
+import type { PanelGroup, TakeWindow } from './group.ts';
 
 /** A region the page reported, in its CSS px, top-left origin. */
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
@@ -21,7 +22,14 @@ export interface PanelOptions {
   url: string;
   /** The subscription that tells the page is alive. */
   aliveOn: 'stack.onCards' | 'window.onAnchor';
-  makeWindow(): BrowserWindow;
+  /** Asks for the panel's window: `take` gets it, now or later, `loading` when it already loads `url`; the returned
+   *  function drops a request `take` has not answered. */
+  makeWindow(take: TakeWindow): Cancel;
+  /** The group whose windows share one page process with this one's: its page may open the group's windows, and after a
+   *  crash its window is made again rather than loaded again. */
+  group?: Pick<PanelGroup, 'opens'>;
+  /** While this holds, a hidden panel keeps its window past IDLE_WINDOW_MS. */
+  keep?(): boolean;
   toDip(r: Rect): Rectangle;
   /** The pointer, in DIPs, and in the placement space. */
   cursor(): { x: number; y: number };
@@ -82,6 +90,10 @@ export class DesktopPanel implements FollowPanel {
   onResetOffset: () => void = () => {};
   private readonly o: PanelOptions;
   private win: BrowserWindow | null = null;
+  /** Drops the request for a window not yet come; null while none waits. */
+  private waiting: Cancel | null = null;
+  /** The page's crashes (epoch ms) since the panel was last stopped. */
+  private crashes: number[] = [];
   private preferredSize: { w: number; h: number } | null = null;
   private regions: Region[] = [];
   private glass: Rect[] = [];
@@ -116,7 +128,8 @@ export class DesktopPanel implements FollowPanel {
     this.o = options;
   }
 
-  get loaded(): boolean { return this.win !== null; }
+  /** It has its window or waits for it. */
+  get loaded(): boolean { return this.win !== null || this.waiting !== null; }
   get isFrozen(): boolean { return this.frozen; }
   get isKey(): boolean { return !!this.win && !this.win.isDestroyed() && this.win.isFocused(); }
   get isDragging(): boolean { return this.drag !== null; }
@@ -145,16 +158,28 @@ export class DesktopPanel implements FollowPanel {
 
   /** Loads the page hidden; it shows once it has something to show. */
   start(): void {
-    if (this.win) {
+    if (this.loaded) {
       if (!this.isShown) this.reapWhenIdle();
       return;
     }
-    const win = this.win = this.o.makeWindow();
     this.reapWhenIdle();
-    const contents = win.webContents, id = contents.id;
+    let taken = false;
+    const cancel = this.o.makeWindow((win, loading) => {
+      taken = true;
+      this.waiting = null;
+      this.attach(win, loading);
+    });
+    if (!taken) this.waiting = cancel;
+  }
+
+  /** Takes `win` for the panel. A window opened by a page runs its preload at once, which asks for its bridge: the page
+   *  is registered before this returns. */
+  private attach(win: BrowserWindow, loading: boolean): void {
+    this.win = win;
+    const contents = win.webContents, id = contents.id, group = this.o.group;
     const page = pageSessionFor(contents);
     this.o.register(contents, page);
-    if (this.o.guard) guardWebContents(contents, 'stack', this.o.guard);
+    if (this.o.guard) guardWebContents(contents, 'stack', this.o.guard, group && ((url) => group.opens(contents, url)));
     contents.on('did-start-navigation', (e) => {
       if (!e.isMainFrame || e.isSameDocument) return;
       page.end();
@@ -166,8 +191,8 @@ export class DesktopPanel implements FollowPanel {
       this.clipCss = null;
     });
     // A crashed page loads again; until it reports regions and the owner's frame, the panel is hidden. A window whose page
-    // crashes more than CRASH_RELOADS times within CRASH_WINDOW_MS stays blank until it is reaped or made again.
-    let crashes: number[] = [];
+    // crashes more than CRASH_RELOADS times within CRASH_WINDOW_MS stays blank until it is reaped or made again (a group's
+    // window is closed until made again).
     contents.on('render-process-gone', () => {
       page.end();
       this.alive = false;
@@ -179,9 +204,12 @@ export class DesktopPanel implements FollowPanel {
       this.commandRequested = false;
       this.hide('page gone');
       const now = Date.now();
-      crashes = [...crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
+      const crashes = this.crashes = [...this.crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
+      // Loaded again in place, a group's page would get a process of its own: its window is made again through the group.
+      if (group) win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
-      if (!win.isDestroyed()) void win.loadURL(this.o.url);
+      if (group) this.start();
+      else if (!win.isDestroyed()) void win.loadURL(this.o.url);
     });
     // A left mouse down in a drag region does not reach the page: once the pointer travels past DRAG_SLOP it drags the panel
     // until the mouse up; released before, it reaches the page as a click where it was pressed.
@@ -236,10 +264,13 @@ export class DesktopPanel implements FollowPanel {
       this.win = null;
       this.resetWindow();
     });
-    void win.loadURL(this.o.url);
+    if (!loading) void win.loadURL(this.o.url);
   }
 
   stop(): void {
+    this.waiting?.();
+    this.waiting = null;
+    this.crashes = [];
     this.win?.destroy();
     this.resetWindow();
     this.win = null;
@@ -260,7 +291,9 @@ export class DesktopPanel implements FollowPanel {
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
-      if (!this.isShown) this.stop();
+      if (this.isShown) return;
+      if (this.o.keep?.()) this.reapWhenIdle();
+      else this.stop();
     }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
   }
 
@@ -304,8 +337,7 @@ export class DesktopPanel implements FollowPanel {
 
   /** Makes the panel key for a command the app started, with no click needed; a hidden panel takes key when it shows. */
   takeKey(): void {
-    if (!this.win) this.start();
-    if (!this.win) return;
+    if (!this.loaded) this.start();
     if (this.isCommand) this.commandRequested = true;
     if (this.isShown && !this.awaitingFrame) this.makeKey();
     else this.keyOnShow = true;

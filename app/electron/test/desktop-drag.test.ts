@@ -168,7 +168,7 @@ test('the panel window: an animated move glides there from the timer, never thro
   t.mock.method(performance, 'now', () => Date.now());
   const { win, setBounds, animated } = fakeWindow();
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.move(r(100, 100, 300, 200), false);
@@ -191,7 +191,7 @@ test('the panel window: while it glides, a hit test and a drag go by where it sh
   const { win, contents, setBounds } = fakeWindow();
   let mouse = { x: 50, y: 50 };
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 5000, y: 5000 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 20, drag: true }], []);
@@ -217,7 +217,7 @@ test('the panel window: a glide holds while the pointer freezes the panel and go
   const { win, setBounds } = fakeWindow();
   let cursor = { x: 2000, y: 2000 };
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
@@ -246,7 +246,7 @@ test('the panel window: a frozen panel still takes a new size that keeps its top
   const { win, setBounds } = fakeWindow();
   const cursor = { x: 50, y: 50 };
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
@@ -265,7 +265,7 @@ test('the panel window: a frozen panel takes a new size that moves its top-left 
   const { win, setBounds } = fakeWindow();
   const cursor = { x: 50, y: 50 };
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
@@ -294,7 +294,7 @@ test('the panel window: a wall clock set back during a glide moves it no further
   };
   const { win, setBounds } = fakeWindow();
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }), passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
   p.move(r(0, 0, 100, 100), false);
@@ -313,7 +313,7 @@ test('the panel window: a mouse down in a drag region moves it with the pointer,
   // DIPs on a 1000 pt high screen: y flips.
   const toDip = (f: Rect) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h });
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip, cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {},
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip, cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {},
     unregister() {}, log() {} });
   const moved: Rect[] = [];
   let resets = 0;
@@ -352,7 +352,7 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
   const { win, contents, setBounds, sent } = fakeWindow();
   let mouse = { x: 500, y: 500 };
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
   const moved: Rect[] = [];
   let resets = 0;
@@ -398,7 +398,7 @@ test('the panel window: while click-through-all is on the pointer over a region 
   win.setIgnoreMouseEvents = (ignore: boolean) => { ignored.push(ignore); };
   let passAll = false;
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 150, y: 150 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => passAll, register() {}, unregister() {}, log() {} });
   p.start();
   p.setInteractiveRegions([{ x: 10, y: 10, width: 200, height: 100, drag: false }], []);

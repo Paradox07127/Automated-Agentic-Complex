@@ -81,7 +81,10 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
 
 function panel(route: string, win: BrowserWindow | (() => BrowserWindow), log: (line: string) => void = () => {}) {
   return new DesktopPanel({ kind: route === '/cmd' ? 'cmd' : 'bubble', route, url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: typeof win === 'function' ? win : () => win, toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
+    makeWindow: (take) => {
+      take(typeof win === 'function' ? win() : win, false);
+      return () => {};
+    }, toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
     cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log });
 }
 

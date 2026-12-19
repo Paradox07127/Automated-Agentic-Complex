@@ -31,6 +31,7 @@ import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { placementScale } from '../platform/screens.ts';
+import type { PanelGroup } from './group.ts';
 import { DesktopPanel, type Region } from './panel.ts';
 
 export interface DesktopOptions {
@@ -40,6 +41,8 @@ export interface DesktopOptions {
   argv: readonly string[];
   /** A panel window at `kind`'s overlay level (platform OVERLAY_LEVELS). */
   makeWindow(kind: PanelKind): BrowserWindow;
+  /** The SHARED panels' windows, one page process for them. */
+  group: Pick<PanelGroup, 'request' | 'opens'>;
   /** The page URL for a hash route. */
   url(route: string): string;
   toDip(r: Rect): Rectangle;
@@ -113,6 +116,8 @@ const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
 /** Her box shorter than this (points) keeps only the buttons' keys. */
 const COMPACT_HEIGHT = 200;
+/** The panels that share one page process (group.ts) and keep their hidden windows while she is on the desktop. */
+const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
 
 /** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on (`split`: a column each side, at the
  *  panel's two ends), keys only. */
@@ -210,8 +215,14 @@ export class DesktopAssembly {
     this.source = new StackSource({ request: options.request, notify: options.notify, avatarHidden: options.avatarHidden,
       frontFullscreen: options.frontFullscreen, playSound: options.playSound, ...(options.notifier && { notifier: options.notifier }) });
     const panel = (kind: PanelKind, route: string, aliveOn: 'stack.onCards' | 'window.onAnchor') => {
+      const url = options.url(route), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
-        kind, route, url: options.url(route), aliveOn, makeWindow: () => options.makeWindow(kind), toDip: options.toDip,
+        kind, route, url, aliveOn, toDip: options.toDip,
+        makeWindow: shared ? (take) => options.group.request(kind, url, take) : (take) => {
+          take(options.makeWindow(kind), false);
+          return () => {};
+        },
+        ...(shared && { group: options.group, keep: () => !options.avatarHidden() }),
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => options.register(contents, page, this.ops(p)),
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
         ...(options.covers && (kind === 'bubble' || kind === 'chip') && { covers: options.covers }),

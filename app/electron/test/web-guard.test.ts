@@ -160,7 +160,7 @@ test('a desktop panel guards its page when it is given the ports', (t) => {
     const { contents } = fakeContents(`${ORIGIN}/stack.html#/bubble`);
     const win = Object.assign(new EventEmitter(), { webContents: contents, setFocusable() {}, loadURL: async () => {}, isDestroyed: () => false, destroy() {} });
     const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: `${ORIGIN}/stack.html#/bubble`, aliveOn: 'window.onAnchor',
-      makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+      makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
       cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {},
       guard: h.ports });
     t.after(() => p.stop());

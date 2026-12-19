@@ -54,7 +54,8 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
-  recent?: DesktopOptions['recent']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect } = {}) {
+  recent?: DesktopOptions['recent']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect;
+  hidden?: () => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
   shortcuts.length = 0;
@@ -64,14 +65,20 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
   let state = 0, id = 0;
   const routes = new Map<number, string>();
   const pages = new Map<string, { page: PageSession; ops: ReadonlyMap<string, Handler<PageSession>> }>();
+  const makeWindow = (kind: string) => {
+    o.makeWindow?.(kind);
+    const next = ++id;
+    routes.set(next, `/${kind}`);
+    return fakeWindow(`/${kind}`, next, (line) => calls.push(line), (route, b) => bounds.set(route, b)) as unknown as BrowserWindow;
+  };
   const desktop = new DesktopAssembly({
     configPath: join(dir, 'config.json'), argv: extra,
-    makeWindow: (kind) => {
-      o.makeWindow?.(kind);
-      const next = ++id;
-      routes.set(next, `/${kind}`);
-      return fakeWindow(`/${kind}`, next, (line) => calls.push(line), (route, b) => bounds.set(route, b)) as unknown as BrowserWindow;
-    },
+    makeWindow,
+    // Each window made at once, as by a group with no window yet.
+    group: { request: (kind, _url, take) => {
+      take(makeWindow(kind), false);
+      return () => {};
+    }, opens: () => null },
     url: (route) => `app://x/stack.html#${route}`,
     toDip: o.toDip ?? ((f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h })),
     screens: o.screens ?? (() => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }]),
@@ -90,7 +97,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     notify: () => ({ modes: { done: 'card', waiting: 'card', error: 'card', brief: 'card', reminder: 'card' }, systemNotifications: false }),
     sample: () => ({ now: performance.now() / 1000, body: o.body ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
-    avatarHidden: () => false, frontFullscreen: () => false, figure: () => 'si/default',
+    avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: o.hovered === true, hovered: o.hovered === true, hints: true }),
     state: o.state ?? (() => ({ n: ++state })),
     actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {},
@@ -303,7 +310,7 @@ test('the chip panel loads #/chip, shows once its page reports its region and ge
   h.done();
 });
 
-test('an idle presence starts the chip once, and again after the hidden chip was reaped', async (t) => {
+test('an idle presence starts the chip once, and again after the hidden chip was reaped while she was hidden', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
   let feedListener: ((e: StreamEvent) => void) | null = null;
@@ -312,21 +319,24 @@ test('an idle presence starts the chip once, and again after the hidden chip was
     return () => { feedListener = null; };
   } };
   const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
-  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }) });
+  let hidden = false;
+  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }), hidden: () => hidden });
   h.desktop.start();
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
   feedListener!({ event: 'presence', id: null, data: '{}' });
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
+  hidden = true;
   t.mock.timers.tick(12_001);
+  hidden = false;
   feedListener!({ event: 'presence', id: null, data: '{}' });
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip']);
   h.done();
 });
 
-test('a presence thought wakes the bubble once per thought id, not again after the idle bubble was reaped', async (t) => {
+test('a presence thought wakes the bubble once per thought id, not again after the idle bubble was reaped while she was hidden', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
   let feedListener: ((e: StreamEvent) => void) | null = null;
@@ -337,11 +347,14 @@ test('a presence thought wakes the bubble once per thought id, not again after t
   let thought = 't1';
   const presence = () => JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [],
     thought: { id: thought, text: '想到一件事。' } });
-  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: presence() }) });
+  let hidden = false;
+  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: presence() }), hidden: () => hidden });
   h.desktop.start();
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble']);
+  hidden = true;
   t.mock.timers.tick(12_001);
+  hidden = false;
   feedListener!({ event: 'presence', id: null, data: '{}' });
   await settle();
   assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble'], 'the same thought');
@@ -775,15 +788,21 @@ test('the first line that opens a cold bubble arrives when its page subscribes',
   }
 });
 
-test('an unused bubble is destroyed and can be opened again', (t) => {
+test('an unused bubble stays while she is on the desktop; 12 s after she hides it is destroyed, and can be opened again', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
+  let hidden = false;
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), hidden: () => hidden });
   try {
     h.desktop.start();
     h.desktop.notice('first');
     assert.deepEqual(kinds, ['bubble']);
     t.mock.timers.tick(12_001);
+    h.desktop.notice('again');
+    assert.deepEqual(kinds, ['bubble'], 'kept while she is on the desktop');
+    hidden = true;
+    t.mock.timers.tick(12_001);
+    hidden = false;
     h.desktop.notice('second');
     assert.deepEqual(kinds, ['bubble', 'bubble']);
     assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'notice', text: 'second' }]);
@@ -821,13 +840,20 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
   const pending = [pendingApproval('a1')];
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: approvalsAgentd(pending) });
+  let hidden = false;
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: approvalsAgentd(pending), hidden: () => hidden });
   const bubbles = () => kinds.filter((k) => k === 'bubble').length;
+  /** 12 s pass while she is hidden: the hidden bubble is reaped. */
+  const reap = () => {
+    hidden = true;
+    t.mock.timers.tick(12_001);
+    hidden = false;
+  };
   try {
     h.desktop.start();
     h.desktop.source.onPush(['a']);
     assert.equal(bubbles(), 1);
-    t.mock.timers.tick(12_001);
+    reap();
     h.desktop.source.onPush(['a']);
     assert.equal(bubbles(), 1, 'nothing new to show');
     h.desktop.source.onPush(['a', 'b']);
@@ -835,7 +861,7 @@ test('a push of cards the bubble already had does not load a reaped bubble again
     await h.desktop.source.refresh();
     const id = (h.desktop.source.snapshot().cards[0] as { id: string }).id;
     h.call('/bubble', 'stack.collapse', [id]);
-    t.mock.timers.tick(12_001);
+    reap();
     h.desktop.source.onPush([id]);
     assert.equal(bubbles(), 2, 'a card put away');
     pending.push(pendingApproval('a2'));

@@ -24,7 +24,7 @@ function coveredPanel(covers: () => Rect[], cursor: { x: number; y: number }) {
     setBounds(b: typeof bounds) { bounds = b; },
   });
   const panel = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
-    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {}, covers });
   return { panel, css, ignored };
 }

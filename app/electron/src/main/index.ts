@@ -79,6 +79,7 @@ import { matchPage, measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
+import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
@@ -1685,14 +1686,19 @@ function startDesktop(): void {
   if (!config || !serve || agentdClient === null) return;
   const client = agentdClient;
   const toDip = c3Dip(screen), space = c3Space(screen);
-  desktop = new DesktopAssembly({
-    configPath, argv: process.argv,
-    makeWindow: (kind) => {
-      const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
-        webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  const panelWindows: GroupPorts = {
+    options: () => ({ ...overlayOptions(), width: 100, height: 100,
+      webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } }),
+    make: (kind, options) => {
+      const win = new BrowserWindow(options);
       makeOverlay(win, kind, macAddon);
       return win;
     },
+  };
+  desktop = new DesktopAssembly({
+    configPath, argv: process.argv,
+    makeWindow: (kind) => panelWindows.make(kind, panelWindows.options()),
+    group: new PanelGroup(panelWindows),
     url: (route) => `${ORIGIN}/stack.html#${route}`,
     toDip, screens: () => space.screens(),
     cursorDip: () => screen.getCursorScreenPoint(),
