@@ -53,7 +53,7 @@ describe('角色页 · MMD', () => {
     expect(within(panel()).getByRole('region', { name: '舞蹈库' })).toBeTruthy();
     const rail = screen.getByRole('navigation', { name: '角色分区' });
     expect(within(rail).getByRole('button', { name: /舞蹈/ }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('group', { name: '桌面演出' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '桌面演出' })).toBeNull();
     await click(within(rail).getByRole('button', { name: /动作/ }));
     expect(pane(router)).toBe('motion');
     expect(tabs()).not.toContain('mocap');
