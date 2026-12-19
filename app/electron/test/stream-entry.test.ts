@@ -5,9 +5,9 @@ import { settle } from './wait.ts';
 
 test('the panel opens clear of the figure and bubble on a display with a negative origin', () => {
   const area = { x: -1600, y: 200, width: 1600, height: 900 };
-  const size = { width: 610, height: 98 };
+  const size = { width: 420, height: 46 };
   const original = panelLocation(area, size, []);
-  const moved = panelLocation(area, size, [{ ...original, ...size }, { ...original, ...size, x: -1580 }]);
+  const moved = panelLocation(area, size, [{ ...original, ...size }, { ...original, ...size, x: -1580 }, { ...original, ...size, x: -440 }]);
   assert(moved.x >= area.x && moved.y >= area.y);
   assert(moved.x + size.width <= 0 && moved.y + size.height <= 1100);
   assert(moved.y + size.height < original.y);

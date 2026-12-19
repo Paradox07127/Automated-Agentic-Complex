@@ -11,8 +11,8 @@ export function installCollaboration() {
     const state = get('span'), end = get('#end');
     const meter = get('#meter'), clock = get('time'), wave = get('#wave');
     const cancel = get<HTMLButtonElement>('#cancel'), restart = get<HTMLButtonElement>('#restart');
-    const standbyRow = get('#standby');
-    const bars = Array.from({ length: 24 }, () => wave.appendChild(document.createElement('i')));
+    const standbyRow = get('#standby'), main = get('main');
+    const bars = Array.from({ length: 12 }, () => wave.appendChild(document.createElement('i')));
     let take = '', draft = '', originalText = '', sending = '', started = 0, offline = false;
     let levels: number[] = [];
     let recording = false, flushing = false, timeout = 0, shared = false, shortcut = '';
@@ -23,17 +23,28 @@ export function installCollaboration() {
       const title = get('b');
       title.textContent = labels.desktop ? labels.all : labels.window;
       title.toggleAttribute('data-wait', !receiving);
-      title.title = receiving ? labels.ready : labels.waiting;
+      title.title = title.textContent + '\n' + (receiving ? labels.ready : labels.waiting);
       voice.setAttribute('aria-pressed', String(shared));
-      voice.textContent = shared ? labels.shortcutLive : labels.shortcutChat;
+      voice.setAttribute('aria-label', shared ? labels.shortcutLive : labels.shortcutChat);
       voice.title = shared ? labels.routeChat : labels.routeLive;
     };
+    // The icon buttons carry their names in aria-label; send and end also show them on hover.
+    const name = (button: HTMLElement, text: string, hover = false) => {
+      button.setAttribute('aria-label', text);
+      if (hover) button.title = text;
+    };
     headline();
-    input.placeholder = labels.prompt;
+    input.placeholder = get('#field').dataset.prompt = labels.prompt;
     input.setAttribute('aria-label', labels.prompt);
-    send.textContent = labels.send;
-    end.textContent = labels.stop;
+    name(send, labels.send, true);
+    name(end, labels.stop, true);
     const action = (phase: string, data = {}) => ipcRenderer.send(PANEL_ACTION, { phase, mode: 'auto', ...data });
+    let height = 0;
+    const fit = () => {
+      if (main.offsetHeight === height) return;
+      height = main.offsetHeight;
+      action('size', { height: String(height) });
+    };
     let present = -Infinity, resting = '';
     const presence = () => {
       if (performance.now() - present < 5000) return;
@@ -59,19 +70,22 @@ export function installCollaboration() {
       state.toggleAttribute('data-progress', style === 'progress');
       state.tabIndex = style === 'reply' ? 0 : -1;
       state.textContent = text;
-      state.title = style === 'reply' ? text : '';
+      state.title = text;
       state.scrollTop = 0;
+      fit();
     };
     const standby = () => !receiving ? labels.waiting : shared ? labels.sharedReady : labels.ready;
     voice.onclick = () => {
       if (!recording) action('voice', { target: shared ? 'chat' : 'panel' });
     };
     const layout = () => {
-      input.removeAttribute('data-wrap');
-      if (input.scrollHeight > input.clientHeight + 1) input.toggleAttribute('data-wrap', true);
+      input.style.height = '';
+      if (input.value && input.scrollHeight > input.clientHeight + 1) input.style.height = input.scrollHeight + input.offsetHeight - input.clientHeight + 'px';
+      fit();
     };
     const controls = () => {
-      send.textContent = sending ? labels.sending : labels.send;
+      name(send, sending ? labels.sending : labels.send, true);
+      send.hidden = recording || (!sending && !input.value.trim());
       mic.toggleAttribute('data-opening', recording && !started);
       mic.disabled = !!draft || !!sending || flushing;
       input.readOnly = recording || !!sending;
@@ -90,7 +104,7 @@ export function installCollaboration() {
       recording = flushing = false;
       shortcut = take = '';
       window.clearTimeout(timeout);
-      mic.textContent = labels.mic;
+      name(mic, labels.mic);
       mic.setAttribute('aria-pressed', 'false');
       controls();
     };
@@ -129,7 +143,7 @@ export function installCollaboration() {
         started = performance.now();
         mic.removeAttribute('data-opening');
         status(labels.listening);
-        mic.textContent = labels.finish;
+        name(mic, labels.finish);
         mic.setAttribute('aria-pressed', 'true');
         window.clearTimeout(timeout);
         timeout = window.setTimeout(release, 60000);
@@ -231,7 +245,7 @@ export function installCollaboration() {
         hideReview();
         setActive();
         form.hidden = voice.hidden = true;
-        end.textContent = labels.dismiss;
+        name(end, labels.dismiss, true);
         get('b').toggleAttribute('data-wait', true);
         get('b').title = labels.notSharing;
         standbyRow.hidden = false;
@@ -415,7 +429,7 @@ export function installCollaboration() {
       clock.textContent = '00:00';
       bars.forEach(bar => bar.removeAttribute('style'));
       controls();
-      mic.textContent = labels.opening;
+      name(mic, labels.opening);
       status(labels.preparing, 'progress');
       action('draft_begin', { draft_id: take });
       timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
