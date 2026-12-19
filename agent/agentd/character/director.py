@@ -99,6 +99,7 @@ UNIT_CHANNELS = ("companion",)
 UNIT_EXITS = ("target_gone",)
 UNIT_TTL = 30.0  # seconds a unit is out for one place at most, its ttl_s and lifetime: c1.UNIT_TTL_S's most
 UNIT_RENEW = 5.0  # seconds before its time a unit at a place that still holds is renewed
+INK_TTL = 30.0  # ttl_s and lifetime of her ink chain; renewed while it has under its clips after the hold plus UNIT_RENEW
 UNIT_POINT_HOLD = 1.0  # seconds of a unit's point once it arrived, after which it stays until called back or its time
 UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold: c1.UNIT_HOLD_S's least
 
@@ -237,6 +238,9 @@ class BodyPort(Protocol):
 
     def cancel(self, record, reason, source):
         """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""
+
+    def request_end(self, record, source):
+        """record's chain perform plays its clips after its hold; it runs on until the renderer's terminal receipt."""
 
     def wake(self):
         """Ask for a poll outside the caller's locks, without waiting for the next routine tick."""
@@ -377,6 +381,7 @@ class Director:
         self._no_unit = False  # the renderer answered no_unit since the chooser came: no unit goes
         # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
         self._rose = None
+        self._ink = None  # the behavior id of her ink chain while it holds its loop
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
         self._computer_use = {}  # app, casefolded -> the window of her last glance for a computer-use call on it
 
@@ -950,6 +955,10 @@ class Director:
                              "pointed": False, "beyond": False, "unit": None}
             return
         self._guiding = None
+        ink = self.port.active.get(self._ink) if self._ink else None
+        self._ink = None
+        if ink is not None and not ink.get("exiting"):
+            self.port.request_end(ink, "_follow_guide")
         if self._rose is not None:
             self._rose, self._stand_until = None, now + GUIDE_STAND
         for record in list(self.port.active.values()):
@@ -966,7 +975,10 @@ class Director:
         while she looks; one that ends while the place holds leaves the place to her as without it."""
         guiding = self._guiding
         look, scene, found = self._guide_look(s, now)
-        if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
+        if self._ink is not None:
+            self._draw(s, now)
+        if any(_guided(r) and r["behavior"]["type"] == "perform" and r["behavior"]["behavior_id"] != self._ink
+               for r in self.port.active.values()):
             return
         if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
@@ -983,12 +995,17 @@ class Director:
             if guiding["unit"] is None:
                 guiding["unit"] = self._send_unit(s, now, scene, found[1])
             self._renew_unit(s, now)
+            if guiding["unit"]:
+                self._draw(s, now)
             # Keep her gaze and the visible pointer if the pack has no unit.
             return
-        stands = found is None or gesture == "live" or self._guide_walk(s, now, scene, *found)
+        stands = found is None or gesture == "live" or self._ink is not None \
+            or self._guide_walk(s, now, scene, *found)
         if found is not None and guiding["beyond"] and guiding["unit"] is None:
             guiding["unit"] = self._send_unit(s, now, scene, found[1])
         self._renew_unit(s, now)
+        if guiding["unit"]:
+            self._draw(s, now)
         if guiding["unit"] or guiding["pointed"] or not self.port.running_key(_key(look)):
             return
         if stands:
@@ -1150,6 +1167,10 @@ class Director:
         """Her pack's flat point (POINTS), else the point its intent-motion-map declares (point_clip), on her base layer,
         its chain as the pack runs it; the place counts as pointed to when the pack has neither."""
         guiding, chooser = self._guiding, self.port.chooser
+        drawing = self._draw(s, now)
+        if drawing is not None:
+            guiding["pointed"] = drawing
+            return
         pack = chooser and chooser.pack
         start = next((clip for ending in POINTS for clip in sorted(pack.lengths) if clip.endswith(ending)),
                      pack.point_clip) if pack is not None else None
@@ -1167,6 +1188,35 @@ class Director:
         spec.update(clip=clip, layer="base",
                     blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
         guiding["pointed"] = self._offer(spec, s, now)[0]
+
+    def _draw(self, s, now):
+        """Her pack's ink chain (ink_clip) on her base layer, holding its loop while places hold, once she stands and
+        none holds; the one that holds renewed while its time left is under its clips after the hold and UNIT_RENEW, so they
+        play out once request_end releases it. Whether one holds; None for a pack without an ink chain."""
+        pack = self.port.chooser and self.port.chooser.pack
+        if pack is None or pack.ink_clip is None:
+            return None
+        record = self.port.active.get(self._ink) if self._ink else None
+        if record is not None and not record.get("exiting"):
+            clip = record["spec"]["clip"]
+            tail = sum(pack.lengths[c] for c in clip["chain"][clip["chain"].index(clip["hold"]) + 1:])
+            if record["behavior"]["expires_at_ms"] - now * 1000 <= (tail + UNIT_RENEW) * 1000:
+                admitted, _, renewal = self.port.submit(record["spec"], s, now, renews=record)
+                if admitted:
+                    self._ink = renewal
+            return True
+        if self.port.posture() != "stand":
+            return False
+        start = pack.ink_clip
+        chain, hold, timed = pack.reaction_chain(start, True)
+        clip = {"id": start, **({"chain": chain} if chain else {}), **({"hold": hold} if hold else {}),
+                **({"hold_s": {c: round(t, 3) for c, t in timed.items()}} if timed else {})}
+        spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], ("user_drag", "request_end"),
+                     0.5, INK_TTL)
+        spec.update(clip=clip, layer="base", ttl_s=INK_TTL,
+                    blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
+        admitted, _, self._ink = self._offer(spec, s, now)
+        return admitted
 
     def _posture(self, s, now):
         """The sleep activity's body while she rests (resting): her rest sit, its rest variant when the host plays it;

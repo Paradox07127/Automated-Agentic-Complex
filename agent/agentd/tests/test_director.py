@@ -1980,6 +1980,17 @@ class GuideTest(DirectedCase):
         self.assertEqual((point["type"], point["clip"], point["layer"]), ("perform", {"id": "wave"}, "base"))
 
 
+def ink_pack(root):
+    """The demo pack in root whose intent-motion-map.json declares to_relax as the clip her ink chain starts with: it
+    goes on to relax_loop, which it holds."""
+    pack = Path(root) / "ink"
+    shutil.copytree(PACK, pack)
+    path = pack / "animation" / "intent-motion-map.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**table, "ink_clip": "to_relax"}), encoding="utf-8")
+    return pack
+
+
 class ArrivedTest(DirectedCase):
     """Director.arrived: told once per place, when she stands where she stays looking at it, so an act waits for her."""
 
@@ -2929,6 +2940,76 @@ class AnnotateStyleTest(test_server.FeedServerCase):
                 self.assertNotIn("style", self.shown("2"))
         self.assertEqual(self.pack("upper", composites=json.dumps({"annotate": {**INK, "color": "#1C1A17"}}))
                          .pack.annotate, {**INK, "color": "#1C1A17"})
+
+
+class InkTest(DirectedCase):
+    """A pack with an ink chain: she plays it, holding its loop, in place of her point, and also while her unit flies to
+    the place; places that follow keep the one drawing, and once no place holds she ends its hold."""
+
+    scene, guided = GuideTest.scene, GuideTest.guided
+    place, loaded, units = ArrivedTest.place, UnitTest.loaded, UnitTest.units
+
+    def setUp(self):
+        super().setUp()
+        self.seq = 0
+        self.directed()
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.loaded(unit_pack(self.root, base=ink_pack(self.root)))
+
+    def drawings(self):
+        return [m for m in self.guided() if m["type"] == "perform"]
+
+    def test_in_her_reach_she_draws_in_place_of_her_point(self):
+        self.scene(150)
+        self.spatial.director.guided(self.place())
+        self.step()
+        [drawing] = self.drawings()
+        self.assertEqual((drawing["clip"], drawing["layer"]),
+                         ({"id": "to_relax", "chain": ["relax_loop"], "hold": "relax_loop"}, "base"))
+        self.assertIn("request_end", drawing["exit"])
+        self.assertValid()
+
+    def test_she_draws_while_her_unit_flies_to_the_place(self):
+        self.scene(680)
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+        self.step()
+        self.step()
+        self.assertEqual(len(self.units()), 1)
+        self.assertEqual([m["clip"]["id"] for m in self.drawings()], ["to_relax"])
+        self.assertValid()
+
+    def test_a_place_that_follows_keeps_the_one_drawing(self):
+        self.scene(680)
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+        self.step()
+        self.spatial.director.guided({**self.place(202), "gesture": "live"})
+        self.step()
+        self.step()
+        self.assertEqual(len(self.drawings()), 1)
+        self.assertEqual(self.cancels(), [c for c in self.cancels() if c[0] != self.drawings()[0]["behavior_id"]])
+
+    def test_once_no_place_holds_her_drawing_ends_its_hold(self):
+        self.scene(680)
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+        self.step()
+        [drawing] = self.drawings()
+        self.spatial.director.guided(None)
+        self.step()
+        self.assertIn((drawing["behavior_id"], "exit", "request_end"), self.cancels())
+        self.assertIn(drawing["behavior_id"], self.spatial.active, "it runs until the renderer's receipt ends it")
+        self.step()
+        self.assertEqual(len(self.drawings()), 1, "nothing draws again once no place holds")
+
+    def test_her_drawing_is_renewed_while_places_hold(self):
+        self.scene(680)
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+        self.step()
+        [first] = self.drawings()
+        for _ in range(round(first["ttl_s"])):
+            self.step()
+        self.assertEqual([m.get("replaces") for m in self.drawings()][1:2], [first["behavior_id"]])
+        self.assertNotIn(first["behavior_id"], [c[0] for c in self.cancels()])
 
 
 if __name__ == "__main__":

@@ -2268,6 +2268,11 @@ class Spatial:
         """behavior.refused of a proposal the Director held back for reason without sending it."""
         self._trace_refused(spec, reason, *self._cause(spec))
 
+    def request_end(self, record, source):
+        """The Director's chain perform record plays its clips after its hold: behavior_cancel / exit with request_end.
+        It stays running here until the renderer's terminal receipt, so those clips keep her base layer."""
+        self._cancel(record, "exit", source, condition="request_end")
+
     def cancel(self, record, reason, source, **fields):
         """record's behavior ends and gets behavior_cancel / reason with fields; source names the method in the
         trace."""
