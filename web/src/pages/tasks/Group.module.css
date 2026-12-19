@@ -1,59 +1,11 @@
-/* ChapterCell: r10 shadowed card, a faded strip down the left, a title with a dotted 48×4 underline */
+/* A chapter of rows: its section title, then the rows; the selected row's lit strip spills past their left edge. */
 .grp {
-  position: relative;
   display: grid;
-  gap: 10px;
-  padding: 10px 10px 14px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, var(--ef-overlay-hover), transparent 70%);
-  box-shadow: inset 0 0 0 1px var(--ef-line-subtle);
-}
-
-.grp::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 34px;
-  border-radius: 10px 0 0 10px;
-  background: linear-gradient(90deg, var(--ef-contour), transparent);
-  pointer-events: none;
+  gap: var(--ef-sp-8);
+  padding-left: var(--ef-sp-12);
 }
 
 .rows {
   display: grid;
-  gap: 12px;
-}
-
-/* bg_mission_tag: the corner tag inside the row's top right, left of its end mark */
-.tag {
-  position: absolute;
-  right: 54px;
-  top: var(--ef-sp-6);
-  z-index: 2;
-  display: flex;
-}
-
-@media (max-height: 600px) {
-  .grp {
-    padding: 8px 8px 10px;
-  }
-
-  .rows {
-    gap: var(--ef-sp-8);
-  }
-}
-
-/* A narrow list has no end mark: the tag keeps to the corner. */
-@container tlist (max-width: 399px) {
-  .tag {
-    right: var(--ef-sp-8);
-    top: var(--ef-sp-2);
-  }
-}
-
-/* The tag sits over the title's line: a tagged row's title ends before it. */
-.rows [data-row]:has(.tag) > :nth-child(n) b {
-  padding-right: var(--ef-sp-48);
+  gap: var(--ef-sp-6);
 }

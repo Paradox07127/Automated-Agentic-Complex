@@ -13,7 +13,7 @@ afterEach(cleanup);
 const noop = () => {};
 const view = deriveView({ tasks: TASKS, deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
 const desk = { view, actions: { onTask: () => noop }, local: emptyLocal(), nativeOff: {} } as unknown as TaskDesk;
-const base: BottomBarProps = { tab: 'run', empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: null, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop };
+const base: BottomBarProps = { tab: 'run', empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: null, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop, reject: false, onReject: noop };
 const sched = (o: Partial<Schedule>): Schedule => ({
   schedule_id: 'sch-1', title: '早班提醒', instruction: '', trigger: { kind: 'daily', at: '09:00', weekdays: [] }, enabled: false, created_from: 'user',
   accepted_at: null, next_run_at: null, last_run_at: null, last_job_id: null, scope_id: null, conversation_id: null, last_error: null, ...o,

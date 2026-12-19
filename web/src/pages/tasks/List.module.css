@@ -1,249 +1,31 @@
-/* MissionCellNew 670×105 → 66 tall: row plate, hairline, rounded right end, 6px task-blue bar */
-.row {
-  all: unset;
+/* The row's wrapper: it holds the entry clip and the running ring loop over the shared Row's ◎. */
+.cell {
   position: relative;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 44px 1px minmax(0, 1fr) 46px;
-  align-items: center;
-  gap: 0 12px;
-  min-height: 66px;
-  padding: 6px 8px 6px 18px;
-  border-radius: 0 9px 9px 0;
-  cursor: pointer;
-  color: var(--ef-text-1);
-  background: var(--ef-row);
-  box-shadow: inset 0 0 0 1px var(--ef-line);
-  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.row::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  background: var(--bar, var(--ef-mission-accent));
-}
-
-.row[data-src='code'] {
-  --bar: var(--ef-text-3);
-}
-
-.row:hover {
-  filter: brightness(1.08);
-}
-
-.row:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-.ico {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--ef-rule);
-}
-
-.ico svg {
-  width: 38px;
-  height: 38px;
-}
-
-.ico::after {
-  content: '';
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: -8px;
-  height: 3px;
-  background: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 5px, currentColor 5px 6px, transparent 6px 9px);
-  opacity: 0.9;
-}
-
-.dv {
-  width: 1px;
-  height: 28px;
-  background: var(--ef-line);
-}
-
-.tt {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 1px;
   min-width: 0;
 }
 
-.tl {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  min-width: 0;
-}
-
-/* The game's 1/4 count box: a rounded outline after the title. */
-.prog {
-  flex: none;
-  padding: 0 var(--ef-sp-6);
-  border: var(--ef-lw-hair) solid currentColor;
-  border-radius: 0.3em;
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-fs-title-1) var(--ef-font-num);
-}
-
-.tt b {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 21px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.tt small {
-  display: block;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ef-text-2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.rn {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-}
-
-.micro {
-  position: absolute;
-  right: 62px;
-  bottom: 9px;
-  width: 40px;
-  height: 7px;
-  color: var(--ef-text-2);
-  opacity: 0.35;
-}
-
-/* CharaIconImage's place: who does it, as a big faded glyph */
-.who {
-  position: absolute;
-  right: 46px;
-  top: 0;
-  bottom: 0;
-  width: 120px;
-  overflow: hidden;
-  pointer-events: none;
-  mask: linear-gradient(90deg, transparent, #000 70%);
-}
-
-.who span {
-  position: absolute;
-  right: -6px;
-  top: 50%;
-  font: 800 64px / 1 var(--ef-font-sans);
-  letter-spacing: -0.04em;
-  color: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
-  white-space: nowrap;
-  transform: translateY(-52%);
-}
-
-.who span[data-mono] {
-  font: 700 44px / 1 var(--ef-font-num);
-}
-
-/* Selected: the inverse plate, a 190 wide yellow twill band from the left (bg_mission_select_twill_cell), a yellow bar outside and the ◎ at the right */
-.row[aria-selected='true'] {
-  --sel-y: color-mix(in srgb, var(--ef-accent) 50%, var(--ef-row-sel-fg));
-  color: var(--ef-row-sel-fg);
-  background: var(--ef-row-sel-bg);
-  box-shadow: none;
-}
-
-.row[aria-selected='true']::before {
-  opacity: 0;
-}
-
-.row[aria-selected='true'] .tt small {
-  color: color-mix(in srgb, var(--ef-row-sel-fg) 72%, var(--ef-row-sel-bg));
-}
-
-.row[aria-selected='true'] .ico {
-  color: color-mix(in srgb, var(--ef-row-sel-fg) 45%, transparent);
-}
-
-.row[aria-selected='true'] .dv {
-  background: color-mix(in srgb, var(--ef-row-sel-fg) 25%, transparent);
-}
-
-.row[aria-selected='true'] .who span {
-  color: color-mix(in srgb, var(--ef-row-sel-fg) 7%, transparent);
-}
-
-.sel,
+/* missionTrackLoop's rings around Row's ◎ (30 px at the row's right padding); they follow its hover nudge. */
 .rings {
-  display: contents;
-}
-
-.twill,
-.glow {
-  display: none;
-}
-
-.row[aria-selected='true'] .twill {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  display: block;
-  width: 190px;
-  pointer-events: none;
-  background: repeating-linear-gradient(-60deg, var(--ef-accent) 0 2px, transparent 2px 7px);
-  mask: linear-gradient(90deg, rgba(0, 0, 0, 0.9), transparent);
-  /* missionCellSelect drives --size-x from -279 (the game band's width) to 0. */
-  clip-path: inset(0 calc(var(--size-x) * -100% / 279) 0 0);
-}
-
-.row[aria-selected='true'] .glow {
-  position: absolute;
-  left: -10px;
-  top: -8px;
-  bottom: -8px;
-  display: block;
-  width: 6px;
-  border-radius: 3px;
-  background: var(--ef-accent);
-}
-
-/* RightNode shapes: tracking ring (icon_mission_follow + ring loop 1000ms), forbid, hatch @0.15, check */
-.trk {
-  position: relative;
-  width: 34px;
-  height: 34px;
+  top: 50%;
+  right: var(--ef-sp-12);
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
   color: var(--ef-mission-accent);
+  pointer-events: none;
+  transition: translate 200ms var(--ef-ease-g-enter);
 }
 
-.trk[data-y] {
+.cell:has([data-category='yours']) .rings {
   color: var(--ef-accent-text);
 }
 
-.trk svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.cell:hover .rings {
+  translate: 6px 0;
 }
 
-.trk i {
+.rings i {
   position: absolute;
   inset: 3px;
   border: 1.5px solid currentColor;
@@ -251,21 +33,13 @@
   opacity: 0;
 }
 
-.row[aria-selected='true'] .trk {
-  color: color-mix(in srgb, var(--ef-mission-accent) 55%, var(--ef-row-sel-fg));
-}
-
-.row[aria-selected='true'] .trk[data-sel] {
-  color: var(--ef-accent-text);
-}
-
-.row[aria-selected='true'] .trk[data-y],
-.row[aria-selected='true'] .okc {
-  color: var(--sel-y);
-}
-
-.row[aria-selected='true'] .forbid {
-  color: var(--sel-err);
+/* The game's 1/4 count box. */
+.prog {
+  flex: none;
+  padding: 0 var(--ef-sp-6);
+  border: var(--ef-lw-hair) solid currentColor;
+  border-radius: 0.3em;
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-fs-title-1) var(--ef-font-num);
 }
 
 .hatch {
@@ -276,64 +50,17 @@
 }
 
 .forbid {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   color: var(--ef-danger-text);
 }
 
 .okc {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   color: var(--ef-accent-text);
 }
 
-@container page (max-width: 1180px) {
-  .who {
-    width: 90px;
-  }
-
-  .who span {
-    font-size: 52px;
-  }
-}
-
-@container page (max-width: 1100px) {
-  .row {
-    grid-template-columns: 34px 1px minmax(0, 1fr) 36px;
-    gap: 0 9px;
-    min-height: 58px;
-    padding-left: 14px;
-  }
-
-  .ico {
-    width: 32px;
-    height: 32px;
-  }
-
-  .ico svg {
-    width: 30px;
-    height: 30px;
-  }
-
-  .micro,
-  .who {
-    display: none;
-  }
-
-  .trk {
-    width: 28px;
-    height: 28px;
-  }
-}
-
-/* A narrow list keeps its width for the title: no watermark, no end shape (the state lamp in the sub line says it). */
-@container tlist (max-width: 399px) {
-  .row {
-    grid-template-columns: auto 1px minmax(0, 1fr);
-  }
-
-  .who,
-  .rn {
-    display: none;
-  }
+[aria-pressed='true'] :is(.forbid, .okc) {
+  color: currentColor;
 }

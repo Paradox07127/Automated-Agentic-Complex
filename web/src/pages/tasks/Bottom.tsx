@@ -1,6 +1,6 @@
-// The page's actions, floating at its bottom and drawn only when there are some (no bar across the page): 派发任务 / 新建定时任务
-// under the list while 派发任务与定时任务 is on; at the detail's bottom right a line saying what the right-hand button does (none for a schedule: its
-// delete dialog says what goes with it), then the white capsules for the selection (or 取消 / the yellow 派出去 · 保存 while editing).
+// The page's foot bar, drawn only when there is something on it: 派发任务 / 新建定时任务 and a line saying what the right-hand
+// key does at the left; at the right the secondary keys for the selection, then at most one yellow key, the decision it waits
+// on (accept a version, accept a coding result, send the editor). Approvals and questions keep their yellow key on their card.
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -8,8 +8,10 @@ import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
 import { Btn, IconBtn, InfoTip } from '../../ui';
+import { FootBar, YellowKey } from '../../ui/game';
 import type { EditDraft } from './draft';
 import type { TasksTab } from './params';
+import { waitsOf } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
@@ -50,6 +52,9 @@ export interface BottomBarProps {
   /** The schedule's run request is on its way. */
   runBusy: boolean;
   onDelete: () => void;
+  /** The note a rejected version goes back with is open in the detail. */
+  reject: boolean;
+  onReject: () => void;
 }
 
 export function BottomBar(p: BottomBarProps) {
@@ -65,14 +70,46 @@ export function BottomBar(p: BottomBarProps) {
         <Btn variant="secondary" kbd="esc" onClick={p.onCancel}>
           {t('common:actions.cancel')}
         </Btn>
-        <Btn variant="primary" kbd={keyText('⌘↵')} loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} onClick={p.onSubmit}>
-          {p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
-        </Btn>
+        <YellowKey
+          label={p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
+          icon={repeat || p.draft.scheduleId ? 'check' : 'send'}
+          busy={p.busy}
+          disabled={p.problem != null}
+          disabledReason={p.problem ?? undefined}
+          onClick={p.onSubmit}
+        />
       </>
     );
   } else if (task && desk.view && desk.actions) {
     const act = desk.actions.onTask(task);
+    const w = waitsOf(desk.view, task);
     const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
+    // An approval or question on its card holds the screen's yellow key; then accepting waits as a secondary key.
+    const quiet = w.asks.length + w.questions.length > 0;
+    const accept = (label: string, onClick: () => void) =>
+      quiet ? (
+        <Btn variant="secondary" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={onClick}>
+          {label}
+        </Btn>
+      ) : (
+        <YellowKey label={label} icon="check" busy={desk.busy} onClick={onClick} />
+      );
+    const decision = w.review ? (
+      <>
+        <Btn variant="secondary" aria-expanded={p.reject} onClick={p.onReject}>
+          {p.reject ? t('papers.review.collapse') : t('papers.review.reject')}
+        </Btn>
+        {accept(t('papers.review.accept', { version: w.review.version }), () => act({ kind: 'accept', deliveryId: w.review!.id }))}
+      </>
+    ) : w.codeReview ? (
+      <>
+        <Btn variant="secondary" onClick={() => void desk.actions!.review(task, 'reject')}>
+          {t('common:actions.reject')}
+        </Btn>
+        {accept(t('papers.code.accept'), () => void desk.actions!.review(task, 'accept'))}
+      </>
+    ) : null;
+    if (w.review) tip = t('papers.review.help');
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
     const chat = task.conversation_id && task.source === 'code' ? <IconBtn icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     const trace = p.dev ? (
@@ -80,16 +117,15 @@ export function BottomBar(p: BottomBarProps) {
         {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
-    const stopped = task.status === 'cancelled' || desk.view.stopped[task.id] != null;
     if (ended) {
       if (p.dev) tip = t('bottom.tip.ended');
-      const more = task.source === 'role' && !stopped && ['failed', 'rejected', 'interrupted'].includes(task.status) || (stopped && canContinue(task));
+      const more = (task.source === 'role' && !w.stopped && ['failed', 'rejected', 'interrupted'].includes(task.status)) || (w.stopped && canContinue(task));
       right = (
         <>
           {chat}
           {trace}
           {more && (
-            <Btn variant="ghost" onClick={p.onNote}>
+            <Btn variant="secondary" onClick={p.onNote}>
               {t('bottom.noteContinue')}
             </Btn>
           )}
@@ -101,7 +137,7 @@ export function BottomBar(p: BottomBarProps) {
         </>
       );
     } else {
-      const live = stoppable(task, desk.view) && !stopped;
+      const live = stoppable(task, desk.view) && !w.stopped;
       right = (
         <>
           {chat}
@@ -119,6 +155,7 @@ export function BottomBar(p: BottomBarProps) {
               </Btn>
             </>
           )}
+          {decision}
         </>
       );
     }
@@ -135,7 +172,7 @@ export function BottomBar(p: BottomBarProps) {
             </Btn>
           </>
         )}
-        <Btn variant="ghost" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
+        <Btn variant="secondary" tail="play" loading={p.runBusy} disabled={p.runOff != null} disabledReason={p.runOff ?? undefined} onClick={p.onRunNow}>
           {t('bottom.runNow')}
         </Btn>
       </>
@@ -145,13 +182,20 @@ export function BottomBar(p: BottomBarProps) {
   if (!left && !right && !tip) return null;
   return (
     <div className={styles.bot} data-tasks-bar="">
-      <span className={styles.left}>{left && <NewButton label={p.newLabel} onClick={left} />}</span>
-      {(tip || right) && (
-        <span className={styles.acts}>
-          {tip && <span className={styles.tip}>{tip}</span>}
-          <span className={styles.right}>{right}</span>
-        </span>
-      )}
+      <FootBar
+        label={t('bottom.label')}
+        hint={
+          <span className={styles.left}>
+            {left && <NewButton label={p.newLabel} onClick={left} />}
+            {tip && (
+              <span className={styles.tip} title={tip}>
+                {tip}
+              </span>
+            )}
+          </span>
+        }
+        actions={right}
+      />
     </div>
   );
 }

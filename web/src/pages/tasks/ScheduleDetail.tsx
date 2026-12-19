@@ -2,8 +2,7 @@
 // failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
 import { Trans, useTranslation } from 'react-i18next';
 import type { Schedule } from '../../domain/schedules';
-import { Btn, Pill, SecHead, Switch } from '../../ui';
-import { MicroLabel } from '../../ui/game';
+import { Btn, KV, Pill, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
 import { dayText, scheduleError, spanText, triggerText, type Choice } from './schedules';
 import page from './Page.module.css';
@@ -38,10 +37,6 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
   return (
     <>
       <div className={styles.head}>
-        <div className={styles.kind}>
-          <i aria-hidden="true" />
-          <MicroLabel>{`Schedule / ${s.schedule_id.slice(-6)}`}</MicroLabel>
-        </div>
         <div className={styles.trow}>
           <h2 title={s.title}>{s.title}</h2>
           {proposal ? (
@@ -56,25 +51,24 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
         <div className={styles.where}>
           <Pin />
           <span title={s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}>{s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}</span>
+          <span className={styles.when}>
+            {s.last_run_at != null ? (
+              <>
+                <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at, now) }} components={{ b: <b /> }} />
+                {s.last_job_id && (
+                  <>
+                    {' │ '}
+                    <Btn size="sm" variant="text" onClick={() => onOpenJob(`job:${s.last_job_id}`)}>
+                      {t('schedule.openJob')}
+                    </Btn>
+                  </>
+                )}
+              </>
+            ) : (
+              t('schedule.neverRun')
+            )}
+          </span>
         </div>
-        <div className={styles.meta}>
-          {s.last_run_at != null ? (
-            <span>
-              <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at, now) }} components={{ b: <b /> }} />
-              {s.last_job_id && (
-                <>
-                  {' │ '}
-                  <Btn size="sm" variant="text" onClick={() => onOpenJob(`job:${s.last_job_id}`)}>
-                    {t('schedule.openJob')}
-                  </Btn>
-                </>
-              )}
-            </span>
-          ) : (
-            <span>{t('schedule.neverRun')}</span>
-          )}
-        </div>
-        <div className={styles.sep} />
       </div>
       <div className={styles.scroll}>
         {proposal && (
@@ -129,34 +123,39 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
         )}
         <p className={styles.desc}>{s.instruction}</p>
         <SecHead title={t('schedule.config')} />
-        <div className={styles.kv}>
-          <div>
-            <span>{t('editor.scope')}</span>
-            <b className="num">{unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}</b>
-            <em className="num">
-              {unread ? (
-                <Btn size="sm" variant="text" onClick={onRetry}>
-                  {t('common:actions.retry')}
-                </Btn>
-              ) : expires ? (
-                t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })
-              ) : (
-                ''
-              )}
-            </em>
-          </div>
-          <div>
-            <span>{t('editor.conv')}</span>
-            <b>{s.conversation_id ? t('schedule.conv', { title: convTitle(s.conversation_id) ?? t('common:nav.chat') }) : t('editor.noConv')}</b>
-            <em>
-              {s.conversation_id && (
-                <Btn size="sm" variant="text" onClick={() => onGoChat(s.conversation_id!)}>
-                  {t('common:actions.open')}
-                </Btn>
-              )}
-            </em>
-          </div>
-        </div>
+        <KV
+          look="row"
+          items={[
+            {
+              key: t('editor.scope'),
+              value: (
+                <>
+                  {unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}
+                  {unread ? (
+                    <Btn size="sm" variant="text" onClick={onRetry}>
+                      {t('common:actions.retry')}
+                    </Btn>
+                  ) : (
+                    expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: t('editor.conv'),
+              value: (
+                <>
+                  {s.conversation_id ? t('schedule.conv', { title: convTitle(s.conversation_id) ?? t('common:nav.chat') }) : t('editor.noConv')}
+                  {s.conversation_id && (
+                    <Btn size="sm" variant="text" onClick={() => onGoChat(s.conversation_id!)}>
+                      {t('common:actions.open')}
+                    </Btn>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
     </>
   );

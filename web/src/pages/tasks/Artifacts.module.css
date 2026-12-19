@@ -1,164 +1,116 @@
-/* RewardsNode: a faint band, 4px left and right rules, a faded reward icon, 64 tiles with a rarity bar */
+/* Reward strip (.t-rw): a small label line, then a 64 tall band with a white left edge holding the item cells and the
+   pointed-at file's name. */
 .rw {
-  position: relative;
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 14px 12px 16px;
-  overflow: hidden;
-  background: linear-gradient(90deg, var(--ef-contour), color-mix(in srgb, var(--ef-contour) 40%, transparent));
-  box-shadow: inset 4px 0 0 var(--ef-line-strong), inset -4px 0 0 color-mix(in srgb, var(--ef-text-1) 45%, transparent);
+  gap: var(--ef-sp-4);
+  min-width: 0;
 }
 
-.wm {
-  position: absolute;
-  left: -6px;
-  bottom: -14px;
-  width: 96px;
-  height: 96px;
-  color: var(--ef-text-1);
-  opacity: 0.08;
-}
-
-.lb {
-  position: relative;
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.lb .v {
-  font: 600 26px / 30px var(--ef-font-num);
-}
-
-.lb small {
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  color: var(--ef-text-2);
-}
-
-.lb svg {
-  width: 90px;
-  height: 7px;
-  color: var(--ef-text-2);
-  opacity: 0.5;
-}
-
-.files {
+.lab {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  font: var(--ef-t-meta);
+  color: var(--ef-text-2);
 }
 
-.fc {
+.chain {
+  margin-left: auto;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: 64px;
+  padding: 0 var(--ef-sp-12);
+  background: linear-gradient(90deg, var(--ef-overlay-hover), transparent);
+  box-shadow: inset 2px 0 0 var(--ef-text-2);
+}
+
+.items {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-8);
+  max-width: 60%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Item cell (bg_item_small_black + bg_item_quality_bar): 52 dark square, the check colour along its foot, the version in the corner. */
+.item {
   all: unset;
   position: relative;
   display: grid;
-  justify-items: center;
-  gap: 4px;
-  width: 86px;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: var(--ef-track-text);
+  background: var(--ef-plate);
+  box-shadow: inset 0 0 0 1px var(--ef-g-ring-1);
   cursor: pointer;
-  text-align: center;
+  transition: transform 120ms var(--ef-ease-g-enter);
 }
 
-.fc:focus-visible .tl {
+.item::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  background: var(--q, var(--ef-g-lock));
+}
+
+.item small {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  font: var(--ef-fw-semibold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+}
+
+/* Opened once: dimmed, as the game greys an item already taken. */
+.item[data-seen] {
+  opacity: 0.55;
+}
+
+.item:hover {
+  transform: translateY(-2px);
+}
+
+.item:focus-visible {
   outline: 2px solid var(--ef-focus);
   outline-offset: 2px;
 }
 
-.tl {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  overflow: hidden;
-  color: var(--ef-track-text);
-  background: var(--ef-plate);
-  box-shadow: inset 0 0 0 1px var(--ef-g-ring-1);
-  transition: transform 120ms var(--ef-ease-g-enter);
-}
-
-.tl::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  width: 18px;
-  height: 3px;
-  background: repeating-linear-gradient(90deg, var(--ef-g-lock) 0 2px, transparent 2px 4px);
-}
-
-.tl::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 5px;
-  background: var(--rar, var(--ef-g-lock));
-}
-
-.tl .ext {
-  position: absolute;
-  right: 4px;
-  bottom: 8px;
-  font: 600 9px var(--ef-font-num);
-  letter-spacing: 0.06em;
-  color: var(--ef-g-lock);
-  text-transform: uppercase;
-}
-
-.fc:hover .tl {
-  transform: translateY(-2px);
-}
-
-.fc[data-off] {
+.item[data-off] {
   cursor: default;
 }
 
-.seen {
-  position: absolute;
-  left: 52px;
-  top: -3px;
-  width: 8px;
-  height: 8px;
-  background: var(--ef-g-reddot);
-  transform: rotate(45deg);
+.nm {
+  display: grid;
+  min-width: 0;
+  margin-left: var(--ef-sp-6);
+  font: var(--ef-t-meta);
+  color: var(--ef-text-2);
 }
 
-.fc b {
-  max-width: 86px;
+.nm > * {
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.fc small {
-  font-size: 12px;
-  line-height: 14px;
-  color: var(--ef-text-2);
+.nm b {
+  font: var(--ef-t-row);
+  color: var(--ef-text-1);
 }
 
-@container page (max-width: 1100px) {
-  .rw {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .lb {
-    grid-template-columns: auto auto auto;
-    justify-content: start;
-    align-items: baseline;
-    gap: 2px 10px;
-  }
-
-  .lb svg {
-    display: none;
-  }
+.gone {
+  margin: 0;
+  font: var(--ef-t-text);
+  color: var(--ef-text-2);
 }

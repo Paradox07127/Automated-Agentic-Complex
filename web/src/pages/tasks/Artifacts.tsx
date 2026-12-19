@@ -1,16 +1,15 @@
-// 产物 (RewardsNode): the shown version and its verdict, how many were opened, a tile per file with its check bar, the
-// version chain folded below; a file's right-click menu opens, reveals, copies its path or writes the previous version back.
+// 产物 as the mission's reward strip at the bottom of the detail: one item cell per file with its version in the corner and a
+// check-coloured bar, bright until opened; the pointed-at file's name and state beside them; the delivered versions to switch
+// between above. A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
 import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
 import { formatClock, type Artifact, type Delivery } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, ContextMenu, Dialog, Fold, Icon, InfoTip, SecHead, type MenuItem } from '../../ui';
+import { Btn, ContextMenu, Dialog, Icon, InfoTip, type MenuItem } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import type { NativeOff } from './actions';
-import { Box, Micro } from './Glyphs';
 import styles from './Artifacts.module.css';
-import detail from './Detail.module.css';
 
 export interface ArtifactsProps {
   deliveries: Delivery[];
@@ -40,13 +39,15 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const sorted = [...deliveries].sort((a, b) => a.version - b.version);
   const [shown, setShown] = useState<string | null>(null);
+  const [hot, setHot] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [revert, setRevert] = useState<Artifact | null>(null);
   const d = sorted.find((x) => x.id === shown) ?? sorted.at(-1);
   if (!d) return null;
-  const open = d.artifacts.filter((a) => a.opened).length;
   const where = t('shell:platform.mac.fileManager');
   const openOff = nativeOff.artifact;
+  // The name beside the cells: the one pointed at, else the first not yet opened.
+  const named = d.artifacts.find((a) => a.absolute_path === hot) ?? d.artifacts.find((a) => !a.opened) ?? d.artifacts[0];
   const at = (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, a: Artifact) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = 'clientX' in e && e.clientX ? e.clientX : r.left + r.width / 2;
@@ -61,67 +62,66 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
     ...(a.version > 1 && !d.redacted ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: a.version - 1 }), danger: true, onSelect: () => setRevert(a) }] : []),
   ];
   const checked = d.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
+  const seen = (a: Artifact) => t(a.opened ? 'artifacts.opened' : 'artifacts.unopened');
   return (
-    <>
-      <SecHead
-        title={t('artifacts.title')}
-        count={d.artifacts.length}
-        right={<InfoTip>{canReveal ? revealText(t('artifacts.tip.reveal', { check: checked, where })) : t('artifacts.tip.plain', { check: checked })}</InfoTip>}
-      />
-      <div className={styles.rw}>
-        <Box className={styles.wm} />
-        <div className={styles.lb}>
-          <span className={styles.v}>v{d.version}</span>
-          <small>{verdict(d)}</small>
-          <small>
-            <Trans t={t} i18nKey="artifacts.viewed" values={{ opened: open, total: d.artifacts.length }} components={{ num: <span className="num" /> }} />
-          </small>
-          <Micro />
-        </div>
+    <section className={styles.rw} aria-label={t('artifacts.title')}>
+      <div className={styles.lab}>
+        <span>{t('artifacts.title')}</span>
+        <InfoTip>{canReveal ? revealText(t('artifacts.tip.reveal', { check: checked, where })) : t('artifacts.tip.plain', { check: checked })}</InfoTip>
+        {sorted.length > 1 && (
+          <span className={styles.chain}>
+            <GameSeg label={t('artifacts.chain')} value={d.id} options={sorted.map((x) => ({ value: x.id, label: `v${x.version} ${verdict(x)}` }))} onChange={setShown} />
+          </span>
+        )}
+      </div>
+      <div className={styles.bar}>
         {d.redacted ? (
-          <p className={detail.desc} data-dim="" role="status">
+          <p className={styles.gone} role="status">
             {t('artifacts.redacted')}
           </p>
         ) : (
-          <div className={styles.files} role="group" aria-label={t('artifacts.title')}>
-            {d.artifacts.map((a) => (
-              <button
-                key={a.absolute_path}
-                type="button"
-                className={styles.fc}
-                data-off={openOff ? '' : undefined}
-                title={openOff ? `${a.path} │ ${openOff}` : `${a.path} │ ${check(a)} │ v${a.version}`}
-                onClick={() => !openOff && onOpen(a.absolute_path)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  at(e, a);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+          <>
+            <div className={styles.items} role="group" aria-label={t('artifacts.title')}>
+              {d.artifacts.map((a) => (
+                <button
+                  key={a.absolute_path}
+                  type="button"
+                  className={styles.item}
+                  style={{ '--q': bar(a) } as CSSProperties}
+                  data-seen={a.opened ? '' : undefined}
+                  data-off={openOff ? '' : undefined}
+                  aria-label={`${a.name} v${a.version}`}
+                  title={openOff ? `${a.path} │ ${openOff}` : `${a.path} │ ${check(a)} │ ${seen(a)}`}
+                  onClick={() => !openOff && onOpen(a.absolute_path)}
+                  onPointerEnter={() => setHot(a.absolute_path)}
+                  onFocus={() => setHot(a.absolute_path)}
+                  onContextMenu={(e) => {
                     e.preventDefault();
                     at(e, a);
-                  }
-                }}
-              >
-                <span className={styles.tl} style={{ '--rar': bar(a) } as CSSProperties}>
-                  <Icon name={/\.(csv|json)$/i.test(a.name) ? 'grid' : 'file'} size={32} />
-                  <span className={styles.ext} aria-hidden="true">
-                    {a.name.split('.').pop()}
-                  </span>
-                </span>
-                {!a.opened && <span className={styles.seen} title={t('artifacts.unopened')} />}
-                <b>{a.name}</b>
-                <small>{check(a)}</small>
-              </button>
-            ))}
-          </div>
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+                      e.preventDefault();
+                      at(e, a);
+                    }
+                  }}
+                >
+                  <Icon name={/\.(csv|json)$/i.test(a.name) ? 'grid' : 'file'} size={24} />
+                  <small className="num" data-ver="">
+                    v{a.version}
+                  </small>
+                </button>
+              ))}
+            </div>
+            {named && (
+              <span className={styles.nm}>
+                <b title={named.path}>{named.name}</b>
+                <span>{[`v${d.version} ${verdict(d)}`, check(named), seen(named)].join(' │ ')}</span>
+              </span>
+            )}
+          </>
         )}
       </div>
-      {sorted.length > 1 && (
-        <Fold id="versions" label={t('artifacts.versions')} count={sorted.length} summary={`v${sorted[0]?.version} → v${sorted.at(-1)?.version}`}>
-          <GameSeg label={t('artifacts.chain')} value={d.id} options={sorted.map((x) => ({ value: x.id, label: `v${x.version} ${verdict(x)}` }))} onChange={setShown} />
-        </Fold>
-      )}
       <ContextMenu label={menu?.a.name ?? ''} items={menu ? items(menu.a) : []} at={menu} onClose={() => setMenu(null)} />
       <Dialog
         open={revert != null}
@@ -147,6 +147,6 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
       >
         <p>{t('artifacts.revert.body', { next: (revert?.version ?? 1) + 1, version: revert?.version ?? '' })}</p>
       </Dialog>
-    </>
+    </section>
   );
 }

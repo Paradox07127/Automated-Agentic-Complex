@@ -19,9 +19,9 @@ export interface ListRow {
   /** The step it is on, drawn as the game's 1/4 count box. */
   progress?: { n: number; total: number };
   shape: Shape;
+  /** The row's category strip: waiting on you, she is doing it, a schedule; none once it ended. */
+  category: 'yours' | 'doing' | 'timed' | 'none';
   src: 'role' | 'code' | 'sched';
-  /** Big faded glyph on the right: the role's first character or the coding tool. */
-  who: string;
   /** Corner tag: approval countdown, version under review, a proposal. */
   tag?: { tone: 'y' | 'w'; text: string; clock?: number; icon?: 'clock' | 'chat' };
   /** Other `sel` values that pick this row: the open items it holds, and for an external session's item its `ext:` task. */
@@ -35,7 +35,6 @@ export interface RowGroup {
   rows: ListRow[];
 }
 
-const toolWho = (t: Partial<Pick<Task, 'agent' | 'target'>>) => (/codex/i.test(`${t.agent ?? ''} ${t.target ?? ''}`) ? 'CDX' : 'CC');
 /** The step a task is on out of its total; null without a plan. */
 const progressOf = (t: Task) => {
   const total = t.steps_total || t.steps.length;
@@ -44,7 +43,7 @@ const progressOf = (t: Task) => {
 const dirOf = (t: Task) => (t.cwd ?? '').split(/[\\/]/).filter(Boolean).pop() ?? null;
 
 /** An open approval or question no listed task holds (an external session's, or one whose task is not live) is a row of its own. */
-function itemRow(p: Approval | Question, view: TasksView, who: string): ListRow {
+function itemRow(p: Approval | Question, view: TasksView): ListRow {
   const session = p.kind === 'approval' ? view.sessions.find((s) => s.id === p.session_id || s.id === p.display_session) : undefined;
   const asks = p.kind === 'approval' || p.interaction_kind === 'approval';
   return {
@@ -53,15 +52,15 @@ function itemRow(p: Approval | Question, view: TasksView, who: string): ListRow 
     state: i18next.t(asks ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer'),
     sub: [p.source],
     shape: 'trkY',
+    category: 'yours',
     src: p.kind === 'approval' ? 'code' : 'role',
-    who: p.kind === 'approval' ? (p.agent === 'claude' || p.agent === 'codex' ? toolWho({ agent: p.agent }) : '') : who,
     ...(p.seconds_left != null ? { tag: { tone: 'y' as const, text: '', clock: p.seconds_left, icon: 'clock' as const } } : {}),
     ...(session?.kind === 'ext' && session.task_id ? { keys: [session.task_id] } : {}),
   };
 }
 
 /** 进行中: the cards still live, waiting ones in 要你处理, then the open items none of them holds; an external session's own row stays with 智能体会话. */
-export function runGroups(view: TasksView, cards: readonly BoardCard[], who: string, now: number): RowGroup[] {
+export function runGroups(view: TasksView, cards: readonly BoardCard[], now: number): RowGroup[] {
   const wait: ListRow[] = [];
   const run: ListRow[] = [];
   const held = new Set<string>();
@@ -87,15 +86,15 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
       state: queued ? i18next.t('tasks:rows.queued') : c.stateText,
       sub,
       shape: c.status === 'wait' ? 'trkY' : queued ? 'hatch' : 'trk',
+      category: c.status === 'wait' ? 'yours' : 'doing',
       src: code ? 'code' : 'role',
-      who: code ? toolWho(t) : who,
       ...(progress ? { progress } : {}),
       ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : review && t.delivery ? { tag: { tone: 'w' as const, text: i18next.t('tasks:rows.reviewTag', { version: t.delivery.version }) } } : {}),
       ...(open.length ? { keys: open.map((p) => p.id) } : {}),
     };
     (c.status === 'wait' ? wait : run).push(row);
   }
-  for (const p of view.pending) if (p.kind !== 'review' && !p.resolved && !held.has(p.id)) wait.push(itemRow(p, view, who));
+  for (const p of view.pending) if (p.kind !== 'review' && !p.resolved && !held.has(p.id)) wait.push(itemRow(p, view));
   return [
     ...(wait.length ? [{ key: 'wait', title: i18next.t('common:status.pending'), rows: wait }] : []),
     ...(run.length ? [{ key: 'run', title: i18next.t('common:status.running'), note: i18next.t('tasks:rows.runNote'), rows: run }] : []),
@@ -125,7 +124,7 @@ export function endState(t: Task, view: TasksView): { done: boolean; text: strin
 const dayKey = (ms: number, now: number) => dayText(ms, now).replace(/ \d\d:\d\d$/, '');
 
 /** 已完成 by end day, newest first; `q` filters title and result text. */
-export function doneGroups(tasks: readonly Task[], view: TasksView, who: string, now: number): RowGroup[] {
+export function doneGroups(tasks: readonly Task[], view: TasksView, now: number): RowGroup[] {
   const groups: RowGroup[] = [];
   for (const t of tasks) {
     const at = t.ended_at ?? t.updated_at;
@@ -138,8 +137,8 @@ export function doneGroups(tasks: readonly Task[], view: TasksView, who: string,
       state: s.text,
       sub: [t.source === 'role' ? i18next.t('tasks:rows.roleTask') : (t.agent ?? i18next.t('tasks:rows.codeSession')), formatClock(at), ...(files ? [i18next.t('tasks:rows.outputs', { count: files })] : [])],
       shape: s.shape,
+      category: 'none',
       src: t.source === 'code' ? 'code' : 'role',
-      who: t.source === 'code' ? toolWho(t) : who,
     };
     const g = groups.find((x) => x.key === key);
     if (g) g.rows.push(row);
@@ -164,8 +163,8 @@ export function schedGroups(list: readonly Schedule[], now: number): RowGroup[] 
         : []),
     ],
     shape: s.last_error ? 'forbid' : s.enabled ? 'trk' : 'hatch',
+    category: proposal(s) ? 'yours' : 'timed',
     src: 'sched',
-    who: '',
     ...(proposal(s) ? { tag: { tone: 'y' as const, text: i18next.t('common:status.pending'), icon: 'chat' as const } } : {}),
   });
   const groups: RowGroup[] = [

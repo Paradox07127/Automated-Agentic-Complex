@@ -17,7 +17,10 @@ import { reminderTime } from '../../src/pages/overview/briefModel';
 import { failMessage } from '../../src/pages/tasks/actions';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import { watchTasksFeed } from '../../src/pages/tasks/useTasksData';
-import { mountTaskDetail } from './taskDetailMount';
+import { createTasksActions } from '../../src/pages/tasks/actions';
+import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
+import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
+import { actionDeps, mountTaskDetail } from './taskDetailMount';
 
 afterEach(() => {
   cleanup();
@@ -191,9 +194,14 @@ describe('task reads follow next_cursor', () => {
 describe('coding review in the main window', () => {
   const review: Task = { ...fromLedgerTask(ledger({ state: 'needs_review', result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-9c0d1e2f3a4b5c6d9c0d1e2f3a4b5c6d' } })) };
 
-  it('the detail offers 验收 and 驳回, each sent to the ledger task', async () => {
+  it('the foot bar offers 验收 and 驳回, each sent to the ledger task', async () => {
     const { calls } = install((path) => (path.startsWith('/tasks/') ? { status: 200, body: { task: {} } } : null));
-    const { deps } = mountTaskDetail(review);
+    const view = deriveView({ tasks: [review], deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
+    const deps = actionDeps(view);
+    const desk = { view, actions: createTasksActions(deps), nativeOff: {}, busy: false } as unknown as TaskDesk;
+    const noop = () => {};
+    const p: BottomBarProps = { tab: 'run', empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: view.tasks[0]!, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop, reject: false, onReject: noop };
+    render(<BottomBar {...p} />);
     fireEvent.click(screen.getByRole('button', { name: '验收' }));
     fireEvent.click(screen.getByRole('button', { name: '驳回' }));
     await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toEqual([

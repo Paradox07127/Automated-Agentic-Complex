@@ -1,19 +1,19 @@
-// One task's detail (MissionInfoNode): kind, title and state plate, the yellow location line, times; then failure, queue,
-// result, the decision papers inside the step she waits on, the coding session's last lines, 产物 and the continue note.
+// One task's detail (MissionInfoNode): the title, a yellow location line with its times and the state tag; then failure,
+// queue, result, the coding session's last lines, the goal list with the decision she waits on under its step, the check,
+// the notes; the delivered files as the reward strip at the bottom. Accepting or rejecting a version is in the foot bar.
 import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { formatClock, formatDuration, isCodingReview, isReviewableDelivery, type PendingItem, type Question, type Task } from '../../domain';
+import { formatClock, formatDuration, type Question, type Task } from '../../domain';
+import type { VisualStateKey } from '../../domain/states';
 import { verifyText } from '../../domain/errorText';
 import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
-import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
-import { MicroLabel } from '../../ui/game';
+import { Btn, Field, Fold, SecHead, Spinner, StatusTag } from '../../ui';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Pin, Warn } from './Glyphs';
-import { pendingOf } from './model';
-import { askAnswer, AskPaper, CodeReviewPaper, isAsk, QuestionPaper, ReviewPaper, type AskItem, type Verdict } from './Papers';
+import { askAnswer, AskPaper, DecideFail, isAsk, QuestionPaper, RejectPaper, waitsOf, type AskItem, type Verdict } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -23,16 +23,6 @@ import { useSessionLines, useTaskExtras } from './useTasksData';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
-
-const isQuestion = (p: PendingItem): p is Question => p.kind === 'question' && p.interaction_kind !== 'approval';
-/** State plate: tone and the shape before the word (danger brings its own「!」). */
-const CHIP: Record<'wait' | 'run' | 'done' | 'err' | 'off', [NonNullable<PillProps['tone']>, string]> = {
-  wait: ['attention', '◆'],
-  run: ['mission', '○'],
-  done: ['success', '✓'],
-  err: ['danger', ''],
-  off: ['paper', '□'],
-};
 
 export interface TaskDetailProps {
   task: Task;
@@ -44,32 +34,28 @@ export interface TaskDetailProps {
   /** 补一句 from the bottom bar opens the note paper. */
   note: boolean;
   onNote: (open: boolean) => void;
+  /** 驳回 from the foot bar opens the note the version goes back with. */
+  reject: boolean;
+  onReject: (open: boolean) => void;
   /** The open item the address named; its card comes first. */
   focus?: string | undefined;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
   onOpenTurn?: ((trace: string) => void) | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote, focus, onOpenTurn }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote, reject, onReject, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task, false, desk.retry, 1).data;
-  const deliveries = view.deliveries.filter((d) => d.task_id === task.id).sort((a, b) => a.version - b.version);
-  const latest = deliveries.at(-1) ?? null;
+  const { stopped, asks, questions, deliveries, latest, review, codeReview } = waitsOf(view, task);
   const visible = useDeliveryVisibility<HTMLDivElement>(latest, desk.receipt, 'viewed');
   const eff = view.effective[task.id] ?? 'running';
   const stoppedAt = view.stopped[task.id] ?? null;
-  const stopped = task.status === 'cancelled' || stoppedAt != null;
   const session = view.sessions.find((s) => s.task_id === task.id) ?? null;
   const codeLive = task.source === 'code' && task.status === 'running' && !stopped;
   const lines = useSessionLines(codeLive && session?.own ? session.id : null, desk.retry);
   const [msg, setMsg] = useState('');
-  const open = stopped ? [] : pendingOf(view, task.id).filter((p) => !p.resolved);
-  const asks = open.filter(isAsk);
-  const questions = open.filter(isQuestion);
-  const review = latest && latest.id === task.delivery?.id && isReviewableDelivery(latest, task) && eff === 'waiting' ? latest : null;
-  const codeReview = !stopped && isCodingReview(task);
   const steps = task.steps.length > 0 ? task.steps : (extras?.plan?.steps ?? []);
   const failure = task.failure ?? extras?.failure ?? null;
   const ended = ['done', 'failed', 'stopped'].includes(eff);
@@ -96,27 +82,29 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
           />,
         ]
       : [<QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted?: boolean) => actions.answer(shown, ans, unmounted)} onCancel={() => void actions.cancelQuestion(shown)} />];
-  const decision = shown ? { title: shown.title, note: t('detail.stepPaused'), papers } : null;
+  const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer'), papers } : null;
 
-  const chip: { k: keyof typeof CHIP; text: string } = eff === 'waiting'
-    ? { k: 'wait', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }
+  // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
+  const tag: { state: VisualStateKey; text: string } = eff === 'waiting'
+    ? { state: 'waiting', text: t(asks.length ? 'common:status.awaitingApproval' : review || codeReview ? 'board.awaitingReview' : questions.length ? 'common:status.awaitingAnswer' : 'common:status.pending') }
     : ended
-      ? { k: end.err ? 'err' : end.shape === 'ok' ? 'done' : 'off', text: end.text }
+      ? { state: end.err ? 'failed' : end.shape === 'ok' ? 'done' : 'stopped', text: end.text }
       : task.status === 'queued'
-        ? { k: 'off', text: t('rows.queued') }
-        : { k: 'run', text: t('common:status.inProgress') };
+        ? { state: 'queued', text: t('rows.queued') }
+        : { state: 'running', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
   const convText = conv ? t('detail.convTitle', { title: convTitle(conv) ?? t('common:nav.chat') }) : '';
   const where = code ? (
     <span title={`${t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}${task.cwd ? ` │ ${task.cwd}` : ''}`}>
-      {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}{task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
+      {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}
+      {task.cwd ? <> │ <span className="num">{task.cwd}</span></> : null}
     </span>
   ) : (
-    <span title={`${who} │ ${t('rows.roleTask')} │ ${conv ? `${t('detail.fromConv')} ${convText}` : t('detail.standalone')}`}>
-      {who} │ {t('rows.roleTask')} │{' '}
+    <span title={`${who} │ ${conv ? `${t('detail.fromConv')} ${convText}` : t('detail.standalone')}`}>
+      {who} │{' '}
       {conv ? (
         <>
-          {t('detail.fromConv')}{' '}
+          {t('detail.fromConv')}
           <Btn size="sm" variant="text" onClick={() => onGoChat(conv)}>
             {convText}
           </Btn>
@@ -128,47 +116,40 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
   );
   const endAt = stoppedAt ?? task.ended_at ?? (ended ? task.updated_at : null);
   const v = task.verify ?? null;
-  const checkText = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
+  const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
+  const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
+  const checkTitle = codeReview ? t('papers.code.title') : t('detail.check');
   const summary = task.summary?.replace(/^(?:\s*\[(?:int(?:ent)?|motion|point):[^\]\r\n]{1,200}\])+\s*/, '');
 
   return (
     <>
       <div className={styles.head}>
-        <div className={styles.kind}>
-          <i aria-hidden="true" />
-          <MicroLabel>{`${code ? 'Coding Session' : 'Role Task'} / ${task.id.slice(-6)}`}</MicroLabel>
-        </div>
         <div className={styles.trow}>
           <h2 title={task.title}>{task.title}</h2>
           {code && session?.own && <SessionMenu sessionId={session.id} />}
-          <Pill size="lg" tone={CHIP[chip.k][0]}>
-            {CHIP[chip.k][1] && <span aria-hidden="true">{CHIP[chip.k][1]}</span>}
-            {chip.text}
-          </Pill>
         </div>
         <div className={styles.where}>
           <Pin />
           {where}
-        </div>
-        <div className={styles.meta}>
-          {ended && endAt != null ? (
-            <span>
+          <span className={styles.when}>
+            {ended && endAt != null ? (
               <Trans t={t} i18nKey="detail.ended" values={{ when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text }} components={{ b: <b /> }} />
-            </span>
-          ) : task.started_at != null ? (
-            <span>
+            ) : task.started_at != null ? (
               <Trans t={t} i18nKey="detail.started" values={{ time: formatClock(task.started_at) }} components={{ b: <b /> }} />
-            </span>
-          ) : (
-            <span>{t('detail.notStarted')}</span>
-          )}
-          {task.started_at != null && (
-            <span>
-              <Trans t={t} i18nKey={ended ? 'detail.total' : 'detail.elapsed'} values={{ time: formatDuration((endAt ?? desk.now) - task.started_at) }} components={{ b: <b /> }} />
-            </span>
-          )}
+            ) : (
+              t('detail.notStarted')
+            )}
+            {task.started_at != null && (
+              <>
+                {' '}
+                <Trans t={t} i18nKey={ended ? 'detail.total' : 'detail.elapsed'} values={{ time: formatDuration((endAt ?? desk.now) - task.started_at) }} components={{ b: <b /> }} />
+              </>
+            )}
+          </span>
+          <span className={styles.tag}>
+            <StatusTag state={tag.state} label={tag.text} />
+          </span>
         </div>
-        <div className={styles.sep} />
       </div>
       <div className={styles.scroll} data-detail-scroll="">
         {failure && (
@@ -205,8 +186,8 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
             <MessageText text={summary} />
           </section>
         )}
-        {codeReview && <CodeReviewPaper verify={v} onReview={(r) => void actions.review(task, r)} />}
-        {review && <ReviewPaper review={review} kernelName={desk.kernel.data ?? undefined} busy={desk.busy} decideFail={desk.decideFail} onAction={actions.onTask(task)} quiet={asks.length + questions.length > 0} />}
+        {review && desk.decideFail && <DecideFail code={desk.decideFail} onAction={actions.onTask(task)} />}
+        {review && reject && <RejectPaper review={review} kernelName={desk.kernel.data ?? undefined} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
         {codeLive && session?.own && (
           <>
             <SecHead
@@ -234,30 +215,16 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
           </>
         )}
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
-        {v && !codeReview && (v.output_tail || v.exit_code != null) && (
-          v.output_tail ? (
-            <Fold variant="head" id="check" label={t('detail.check')} right={checkText}>
+        {(codeReview || (v && (v.output_tail || v.exit_code != null))) && (
+          v?.output_tail ? (
+            <Fold variant="head" id="check" label={checkTitle} right={checkText}>
               <pre className={styles.logs}>{v.output_tail}</pre>
             </Fold>
           ) : (
-            <section aria-label={t('detail.check')}>
-              <SecHead title={t('detail.check')} right={checkText} />
+            <section aria-label={checkTitle}>
+              <SecHead title={checkTitle} right={checkText} />
             </section>
           )
-        )}
-        {/* A display: contents node has no box, so it would never be seen intersecting. */}
-        {deliveries.length > 0 && (
-          <div ref={visible} style={{ display: 'grid', gap: 'inherit' }}>
-            <Artifacts
-              deliveries={deliveries}
-              canReveal={getBridge().capabilities.revealInFinder}
-              nativeOff={desk.nativeOff}
-              onOpen={(path) => actions.onTask(task)({ kind: 'open_artifact', path })}
-              onReveal={(path) => actions.onTask(task)({ kind: 'reveal_artifact', path })}
-              onCopy={(path) => actions.onTask(task)({ kind: 'copy_path', path })}
-              onRevert={(d, a) => void actions.revert(d, a)}
-            />
-          </div>
         )}
         {note && (
           <div className={paper.paper} data-depth="" data-theme="light" data-task-note="">
@@ -273,6 +240,20 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
           </div>
         )}
       </div>
+      {/* The reward strip is a box with layout: the viewed receipt watches it. */}
+      {deliveries.length > 0 && (
+        <div ref={visible} className={styles.rw}>
+          <Artifacts
+            deliveries={deliveries}
+            canReveal={getBridge().capabilities.revealInFinder}
+            nativeOff={desk.nativeOff}
+            onOpen={(path) => actions.onTask(task)({ kind: 'open_artifact', path })}
+            onReveal={(path) => actions.onTask(task)({ kind: 'reveal_artifact', path })}
+            onCopy={(path) => actions.onTask(task)({ kind: 'copy_path', path })}
+            onRevert={(d, a) => void actions.revert(d, a)}
+          />
+        </div>
+      )}
     </>
   );
 }

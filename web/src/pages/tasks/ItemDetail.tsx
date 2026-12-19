@@ -1,8 +1,7 @@
 // The detail of an open approval or question no listed task holds, most often an external coding session's: who asks, then its paper.
 import { useTranslation } from 'react-i18next';
 import type { Approval, Question } from '../../domain';
-import { Pill } from '../../ui';
-import { MicroLabel } from '../../ui/game';
+import { StatusTag } from '../../ui';
 import { Pin } from './Glyphs';
 import { askAnswer, AskPaper, isAsk, QuestionPaper, type Verdict } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
@@ -28,22 +27,16 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
   return (
     <>
       <div className={styles.head}>
-        <div className={styles.kind}>
-          <i aria-hidden="true" />
-          <MicroLabel>{`${item.kind === 'approval' ? 'Coding Session' : 'Role Task'} / ${item.id.slice(-6)}`}</MicroLabel>
-        </div>
         <div className={styles.trow}>
           <h2 title={session?.title || item.title}>{session?.title || item.title}</h2>
-          <Pill size="lg" tone="attention">
-            <span aria-hidden="true">◆</span>
-            {t(isAsk(item) ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer')}
-          </Pill>
         </div>
         <div className={styles.where}>
           <Pin />
           <span title={where}>{where}</span>
+          <span className={styles.tag}>
+            <StatusTag state="waiting" label={t(isAsk(item) ? 'common:status.awaitingApproval' : 'common:status.awaitingAnswer')} />
+          </span>
         </div>
-        <div className={styles.sep} />
       </div>
       <div className={styles.scroll} data-detail-scroll="">
         {isAsk(item) ? (

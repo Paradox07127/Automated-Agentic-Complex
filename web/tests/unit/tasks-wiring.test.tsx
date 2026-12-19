@@ -380,13 +380,14 @@ describe('tasks: reads', () => {
 });
 
 describe('tasks: what the page shows', () => {
-  it('artifacts: each file names its check, its version in the hover title; open and copy use the absolute path', () => {
+  it('artifacts: each file names its check in the hover title and its version in the corner; open and copy use the absolute path', () => {
     const arts = delivery(DLV_T1_V2).artifacts;
     const onOpen = vi.fn();
     const onCopy = vi.fn();
     files(arts, { onOpen, onCopy });
     const tile = within(screen.getByRole('group', { name: '产物' })).getByRole('button', { name: new RegExp(arts[0]!.name) });
-    expect(tile.getAttribute('title')).toContain(`v${arts[0]!.version}`);
+    expect(tile.getAttribute('title')).toMatch(/检查|自检/);
+    expect(tile.querySelector('[data-ver]')?.textContent).toBe(`v${arts[0]!.version}`);
     fireEvent.click(tile);
     expect(onOpen).toHaveBeenCalledWith(arts[0]!.absolute_path);
     fireEvent.contextMenu(tile);
@@ -709,14 +710,14 @@ describe('tasks: 看那次任务 opens that job where it is', () => {
     fireEvent.click(await screen.findByRole('button', { name: '查看该次任务' }));
     expect(await screen.findByRole('heading', { name: '汇总 10 月开销表' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /进行中/ }).getAttribute('aria-selected')).toBe('true');
-    await waitFor(() => expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-pressed')).toBe('true'));
   });
 
   it('a selection that is not among the rows says so instead of showing the first row', async () => {
     const { bridge } = install();
     mountPage(bridge, `&tab=done&sel=${T3}`);
     expect(await screen.findByText('未在当前列表中找到该项')).toBeTruthy();
-    expect(document.querySelector('[data-row][aria-selected="true"]')).toBeNull();
+    expect(document.querySelector('[data-row][aria-pressed="true"]')).toBeNull();
   });
 
   it('a selected finished task past the first page of 已完成 shows its detail', async () => {
@@ -763,9 +764,9 @@ describe('tasks: an accepted proposal that was paused', () => {
     const paused: WireSchedule = { ...SCHED, created_from: 'agent_proposal', enabled: false, accepted_at: NOW_S - 3600, last_error: null, scope_id: null };
     const { bridge } = install((m, p) => (m === 'GET' && p === '/schedules' ? listed(paused) : null));
     mountPage(bridge, `&tab=sched&sel=${SCHED.schedule_id}`);
-    const group = await screen.findByRole('listbox', { name: '已暂停' });
-    expect(within(group).getByRole('option', { name: `${SCHED.title}，已暂停` })).toBeTruthy();
-    expect(screen.queryByRole('listbox', { name: '角色建议' })).toBeNull();
+    const group = await screen.findByRole('group', { name: '已暂停' });
+    expect(within(group).getByRole('button', { name: new RegExp(`^${SCHED.title}\\s*已暂停`) })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '角色建议' })).toBeNull();
     expect(screen.getByRole('switch', { name: `启用「${SCHED.title}」` })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
   });
@@ -818,7 +819,7 @@ describe('tasks: a coding session made from the editor', () => {
       expect(r).not.toBeNull();
       return r!;
     });
-    expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(row.getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('heading', { name: '补测试' })).toBeTruthy();
   });
 
@@ -876,8 +877,8 @@ describe("tasks: an external coding session's approval", () => {
     for (const sel of [A1, T5]) {
       const { bridge } = install();
       mountPage(bridge, `&sel=${encodeURIComponent(sel)}`);
-      const wait = await screen.findByRole('listbox', { name: '待处理' });
-      await waitFor(() => expect(wait.querySelector(`[data-row="${A1}"]`)?.getAttribute('aria-selected')).toBe('true'));
+      const wait = await screen.findByRole('group', { name: '待处理' });
+      await waitFor(() => expect(wait.querySelector(`[data-row="${A1}"]`)?.getAttribute('aria-pressed')).toBe('true'));
       await waitFor(() => expect(document.querySelector('[data-stub="ApprovalCard"]')).not.toBeNull());
       expect(document.querySelector('[data-stub="ApprovalCard"]')?.textContent).toContain('命中危险规则：强制递归删除');
       expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
@@ -921,11 +922,11 @@ describe('tasks: a decided approval moves the selection', () => {
             : null,
     );
     mountPage(bridge, `&tab=run&sel=${T8}`);
-    const wait = await screen.findByRole('listbox', { name: '待处理' });
+    const wait = await screen.findByRole('group', { name: '待处理' });
     await waitFor(() => expect([...wait.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual([T8, T2, A1, Q1]));
-    expect(wait.querySelector(`[data-row="${T8}"]`)?.getAttribute('aria-selected')).toBe('true');
+    expect(wait.querySelector(`[data-row="${T8}"]`)?.getAttribute('aria-pressed')).toBe('true');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '批准' })));
-    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)?.getAttribute('aria-pressed')).toBe('true'));
   });
 
   it('an answer still held when its paper goes away is only sent: no selection moves', async () => {

@@ -131,10 +131,10 @@ describe('tasks page 定时 tab', () => {
     install();
     mountTasks('&sel=schedule-2');
     const region = await list();
-    const proposed = await within(region).findByRole('listbox', { name: '角色建议' });
+    const proposed = await within(region).findByRole('group', { name: '角色建议' });
     expect(within(proposed).getByText('每周五整理周报')).toBeTruthy();
     expect(within(proposed).getByText('待处理')).toBeTruthy();
-    expect(within(within(region).getByRole('listbox', { name: '已启用' })).getByText('日报')).toBeTruthy();
+    expect(within(within(region).getByRole('group', { name: '已启用' })).getByText('日报')).toBeTruthy();
     expect((await within(detail()).findByRole('button', { name: '启用' })).getAttribute('data-variant')).toBe('primary');
   });
 
@@ -146,7 +146,7 @@ describe('tasks page 定时 tab', () => {
       fireEvent.click(await within(detail()).findByRole('button', { name: '启用' }));
     });
     await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-2')).toEqual([['PUT', '/schedules/schedule-2', { enabled: true }]]));
-    fireEvent.click(within(await list()).getByRole('option', { name: /日报/ }));
+    fireEvent.click(within(await list()).getByRole('button', { name: /日报/ }));
     const onoff = await within(detail()).findByRole('switch', { name: '启用「日报」' });
     expect(onoff.getAttribute('aria-checked')).toBe('true');
     await act(async () => {

@@ -1,4 +1,4 @@
-// Self-drawn marks of the mission panel: type icons (mission/typeicon), the vital mark, the micro barcode, the location pin, the logo watermark.
+// Self-drawn marks of the mission panel: type icons (mission/typeicon), the location pin, the clock and the warning mark.
 
 /** Type icon: the downward triangle plate with a person (role task), code brackets (coding session) or a clock (schedule). */
 export function TypeIcon({ kind }: { kind: 'role' | 'code' | 'sched' }) {
@@ -22,31 +22,11 @@ export function TypeIcon({ kind }: { kind: 'role' | 'code' | 'sched' }) {
   );
 }
 
-/** A strip of bars, rules and boxes. */
-export function Micro({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 60 8" fill="currentColor" aria-hidden="true">
-      <path d="M0 0h3v8H0zM5 0h1v8H5zM8 0h4v8H8zM14 0h1v8h-1zM17 0h2v8h-2zM22 2h14v1H22zM22 5h10v1H22zM40 0h8v8h-8zM41 1v6h6V1zM52 0h8v8h-8z" />
-    </svg>
-  );
-}
-
 export function Pin() {
   return (
     <svg viewBox="0 0 16 24" width="14" height="20" fill="currentColor" aria-hidden="true">
       <path fillRule="evenodd" d="M8 1a7 7 0 0 1 7 7c0 5-7 12-7 12S1 13 1 8a7 7 0 0 1 7-7zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
       <path d="M3 22h3v2H3zM10 22h3v2h-3z" />
-    </svg>
-  );
-}
-
-/** Box with a lid: RewardsNode's faded reward icon. */
-export function Box({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 1l10 5v12l-10 5-10-5V6z" opacity=".35" />
-      <path d="M12 1l10 5-10 5L2 6z" />
-      <path d="M13 12.6l9-4.5v9.9l-9 4.5zM14 17h2v3h-2zM17 15.5h1v3h-1zM19 14.5h1.5v3H19z" />
     </svg>
   );
 }

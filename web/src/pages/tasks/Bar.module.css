@@ -1,64 +1,29 @@
-/* The page's floating actions (the game's mission panel has no bottom bar): the new-item capsule under the list, the
-   selection's capsules at the detail's bottom right after LeftTipsNode's grey band. Only the buttons take the pointer.
-   A capsule's ring is drawn 3 px inside its box, so the box reaches that far past the list's and the detail's edges. */
+/* The foot bar's row in the page grid, under the list and the detail. */
 .bot {
-  --ring-in: 3px;
-  position: absolute;
-  right: calc(var(--ef-space-page) + var(--detail-inset) - var(--ring-in));
-  bottom: var(--ef-sp-16);
-  left: calc(var(--ef-space-page) + var(--list-inset) - var(--ring-in));
-  z-index: var(--ef-z-raised);
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: var(--ef-sp-8) 0 var(--ef-sp-16);
+}
+
+.left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-12);
   min-width: 0;
-  pointer-events: none;
 }
 
-.left,
-.acts {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  pointer-events: auto;
-}
-
-.left:empty {
-  pointer-events: none;
-}
-
-.acts {
-  gap: var(--ef-sp-8);
-  margin-left: auto;
+.left > :first-child {
+  flex: none;
 }
 
 .tip {
   min-width: 0;
-  padding: 0 var(--ef-sp-12);
   overflow: hidden;
-  font: var(--ef-t-meta);
-  line-height: 30px;
-  color: var(--ef-text-2);
   white-space: nowrap;
   text-overflow: ellipsis;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ef-text-3) 22%, transparent) 20% 80%, transparent);
-}
-
-.right {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-6);
 }
 
 /* Key hints only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */
 :global(html:not([data-keys])) .bot kbd {
   display: none;
-}
-
-@media (max-width: 1100px) {
-  .tip {
-    display: none;
-  }
 }

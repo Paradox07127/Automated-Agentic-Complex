@@ -1,12 +1,13 @@
-// White decision papers inside a task's detail: approve a call, review a version, answer a question, accept a coding result.
+// White decision papers inside a task's detail: approve a call, answer a question, the note a rejected version goes back with;
+// and what a task waits on, which the detail and the foot bar both read.
 import { useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
-import type { Approval, Delivery, PendingItem, Question } from '../../domain';
-import { verifyText } from '../../domain/errorText';
+import { useTranslation } from 'react-i18next';
+import { isCodingReview, isReviewableDelivery, type Approval, type Delivery, type PendingItem, type Question, type Task } from '../../domain';
 import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
-import { Btn, InfoTip } from '../../ui';
+import { Btn } from '../../ui';
+import { pendingOf, type TasksView } from './model';
 import styles from './Paper.module.css';
 
 /** A broker approval, or a role's exact-call approval (an interaction of kind approval). */
@@ -15,6 +16,18 @@ export type AskItem = Approval | (Question & { interaction_kind: 'approval' });
 export type Verdict = 'allow' | 'allow_session' | 'deny';
 
 export const isAsk = (p: PendingItem): p is AskItem => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval');
+const isQuestion = (p: PendingItem): p is Question => p.kind === 'question' && p.interaction_kind !== 'approval';
+
+/** What `task` waits on: its open approvals and questions, the version to review, a coding result to accept. */
+export function waitsOf(view: TasksView, task: Task) {
+  const stopped = task.status === 'cancelled' || view.stopped[task.id] != null;
+  const open = stopped ? [] : pendingOf(view, task.id).filter((p) => !p.resolved);
+  const deliveries = view.deliveries.filter((d) => d.task_id === task.id).sort((a, b) => a.version - b.version);
+  const latest = deliveries.at(-1) ?? null;
+  const eff = view.effective[task.id] ?? 'running';
+  const review = latest && latest.id === task.delivery?.id && isReviewableDelivery(latest, task) && eff === 'waiting' ? latest : null;
+  return { stopped, asks: open.filter(isAsk), questions: open.filter(isQuestion), deliveries, latest, review, codeReview: !stopped && isCodingReview(task) };
+}
 
 /** The option a role approval's answer names: its own 允许 / 拒绝 label, or `allow_session`. */
 export function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
@@ -55,83 +68,40 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
   );
 }
 
-export interface ReviewPaperProps {
+export interface RejectPaperProps {
   review: Delivery;
   kernelName?: string | undefined;
   busy: boolean;
-  decideFail: DecideFailCode | null;
   onAction: (a: TaskAction) => void;
-  quiet?: boolean | undefined;
+  onClose: () => void;
 }
 
-/** 复核 v2: accept it, or 驳回 with a note she continues from. */
-export function ReviewPaper({ review, kernelName, busy, decideFail, onAction, quiet }: ReviewPaperProps) {
-  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const [rej, setRej] = useState(false);
-  const seen = review.artifacts.filter((a) => a.opened).length;
-  const fail = decideFail ? DECIDE_FAIL[decideFail] : null;
-  const first = review.artifacts[0]?.name;
-  const check = review.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
+/** 驳回 from the foot bar: the note the version goes back with, which she continues from. */
+export function RejectPaper({ review, kernelName, busy, onAction, onClose }: RejectPaperProps) {
+  const { t } = useTranslation(['tasks', 'common']);
   return (
     <div className={styles.paper} data-depth="" data-theme="light">
-      <h4>{first ? t('papers.review.titleWith', { version: review.version, name: first }) : t('papers.review.title', { version: review.version })}</h4>
-      <p>
-        {review.artifacts.length > 0 ? (
-          <Trans t={t} i18nKey="papers.review.bodyFiles" values={{ check, seen, total: review.artifacts.length }} components={{ b: <b className="num" /> }} />
-        ) : (
-          check
-        )}{' '}
-        <InfoTip>{t('papers.review.help')}</InfoTip>
-      </p>
-      <div className={styles.btns}>
-        <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} disabled={busy} disabledReason={t('papers.review.submitting')} onClick={() => onAction({ kind: 'accept', deliveryId: review.id })}>
-          {t('papers.review.accept', { version: review.version })}
-        </Btn>
-        <Btn size="sm" variant="secondary" onClick={() => setRej(!rej)}>
-          {rej ? t('papers.review.collapse') : t('papers.review.reject')}
-        </Btn>
-      </div>
-      {fail && (
-        <p className={styles.err} role="alert">
-          {fail.text}
-          {fail.next && fail.action && (
-            <>
-              {' '}
-              <Btn size="sm" variant="text" onClick={() => fail.action && onAction(fail.action)}>
-                {fail.next}
-              </Btn>
-            </>
-          )}
-        </p>
-      )}
-      {rej && (
-        <RejectBox
-          kernelName={kernelName}
-          busy={busy}
-          onCancel={() => setRej(false)}
-          onSubmit={(note, useCurrentKernel) => onAction({ kind: 'reject', deliveryId: review.id, note, useCurrentKernel })}
-        />
-      )}
+      <h4>{t('papers.review.rejectTitle', { version: review.version })}</h4>
+      <RejectBox kernelName={kernelName} busy={busy} onCancel={onClose} onSubmit={(note, useCurrentKernel) => onAction({ kind: 'reject', deliveryId: review.id, note, useCurrentKernel })} />
     </div>
   );
 }
 
-/** A coding task that needs 验收: its check result, 验收 or 驳回. */
-export function CodeReviewPaper({ verify, onReview }: { verify: { exit_code: number | null; reason: string | null } | null; onReview: (v: 'accept' | 'reject') => void }) {
-  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
+/** Why the last accept or reject did not go through, and the step that fixes it. */
+export function DecideFail({ code, onAction }: { code: DecideFailCode; onAction: (a: TaskAction) => void }) {
+  const fail = DECIDE_FAIL[code];
   return (
-    <div className={styles.paper} data-depth="" data-theme="light">
-      <h4>{t('papers.code.title')}</h4>
-      <p>{verify ? (verify.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(verify) }) : verifyText(verify)) : t('papers.code.noCheck')}</p>
-      <div className={styles.btns}>
-        <Btn size="sm" variant="primary" onClick={() => onReview('accept')}>
-          {t('papers.code.accept')}
-        </Btn>
-        <Btn size="sm" variant="secondary" onClick={() => onReview('reject')}>
-          {t('common:actions.reject')}
-        </Btn>
-      </div>
-    </div>
+    <p className={styles.err} role="alert">
+      {fail.text}
+      {fail.next && fail.action && (
+        <>
+          {' '}
+          <Btn size="sm" variant="text" onClick={() => fail.action && onAction(fail.action)}>
+            {fail.next}
+          </Btn>
+        </>
+      )}
+    </p>
   );
 }
 

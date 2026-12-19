@@ -69,7 +69,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const cards = useMemo(() => (view ? sortCards(buildCards(view, now)) : []), [view, now]);
   // Items are decided on 进行中, so the selection moves along its rows.
-  const order = useMemo(() => (view ? runGroups(view, cards, '', now).flatMap((g) => g.rows.map((r) => r.id)) : []), [view, cards, now]);
+  const order = useMemo(() => (view ? runGroups(view, cards, now).flatMap((g) => g.rows.map((r) => r.id)) : []), [view, cards, now]);
 
   const actions = view
     ? createTasksActions({

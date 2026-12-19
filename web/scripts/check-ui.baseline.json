@@ -522,17 +522,13 @@
     "space": 24,
     "radius": 3
   },
-  "src/pages/tasks/Artifacts.module.css": {
-    "fontPx": 6,
-    "space": 10
-  },
   "src/pages/tasks/Artifacts.tsx": {
     "btn": 1
   },
   "src/pages/tasks/Detail.module.css": {
-    "fontPx": 13,
-    "space": 23,
-    "radius": 2
+    "fontPx": 9,
+    "space": 12,
+    "radius": 1
   },
   "src/pages/tasks/Editor.module.css": {
     "fontPx": 5,
@@ -543,18 +539,8 @@
     "fontPx": 1,
     "space": 2
   },
-  "src/pages/tasks/Group.module.css": {
-    "space": 8,
-    "radius": 3
-  },
   "src/pages/tasks/List.module.css": {
-    "fontPx": 5,
-    "color": 2,
-    "space": 9,
-    "radius": 3
-  },
-  "src/pages/tasks/List.tsx": {
-    "btn": 1
+    "space": 2
   },
   "src/pages/tasks/Page.module.css": {
     "fontPx": 3,
@@ -567,9 +553,7 @@
     "radius": 1
   },
   "src/pages/tasks/Steps.module.css": {
-    "fontPx": 2,
-    "space": 14,
-    "radius": 1
+    "space": 2
   },
   "src/pages/trace/Bars.module.css": {
     "fontPx": 3,

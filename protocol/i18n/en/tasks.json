@@ -186,7 +186,8 @@
       "next": "Next {{when}}",
       "afterSession": "Runs after a session ends",
       "nextNone": "Next —"
-    }
+    },
+    "track": "Tracking"
   },
   "board": {
     "awaitingReview": "To Review",
@@ -216,7 +217,9 @@
   "steps": {
     "title": "Steps",
     "failed": "Failed",
-    "pending": "Not Started"
+    "pending": "Not Started",
+    "doneCount_one": "{{count}} step done",
+    "doneCount_other": "{{count}} steps done"
   },
   "form": {
     "title": "Title",
@@ -322,14 +325,12 @@
   },
   "papers": {
     "review": {
-      "title": "Review v{{version}}",
-      "titleWith": "Review v{{version}}: {{name}}",
-      "bodyFiles": "{{check}} │ Outputs <b>{{seen}} / {{total}}</b> seen",
       "help": "Accept to complete the task, or reject with what to change for a new version.",
       "submitting": "Submitting",
       "accept": "Accept v{{version}}",
       "collapse": "Hide",
-      "reject": "Reject"
+      "reject": "Reject",
+      "rejectTitle": "Reject v{{version}}"
     },
     "code": {
       "title": "Review Agent Result",
@@ -358,10 +359,10 @@
     "stopTipBody": "Files written so far are kept, but the task can’t continue after it stops",
     "stop": "Stop Task",
     "deleteSchedule": "Delete Scheduled Task",
-    "runNow": "Run Now"
+    "runNow": "Run Now",
+    "label": "Task actions"
   },
   "detail": {
-    "stepPaused": "This step is paused",
     "agent": "Agent",
     "whereCode": "{{agent}} │ Agent Session",
     "fromConv": "From chat",
@@ -417,17 +418,16 @@
       "reveal": "{{check}}. Click to open a file; right-click to show it {{where}} or copy its path.",
       "plain": "{{check}}. Click to open a file; right-click to copy its path."
     },
-    "viewed": "Viewed <num>{{opened}} / {{total}}</num>",
     "redacted": "This version was withdrawn: its title, summary and outputs are hidden",
     "unopened": "Not opened yet",
-    "versions": "Versions",
     "chain": "Version history",
     "revert": {
       "title": "Restore “{{name}}” to v{{version}}?",
       "cancel": "Never Mind",
       "confirm": "Revert",
       "body": "The previous version is written back as v{{next}}; v{{version}} stays in the history."
-    }
+    },
+    "opened": "Opened"
   },
   "session": {
     "busy": "The session is busy with its current turn; stop it before archiving or deleting",

@@ -83,6 +83,7 @@ export function TasksPage() {
   const [base, setBase] = useState<string>('');
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [note, setNote] = useState(false);
+  const [reject, setReject] = useState(false);
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
@@ -92,6 +93,7 @@ export function TasksPage() {
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   const desk = useTaskDesk(state, demo, params.sel, (id) => {
     setNote(false);
+    setReject(false);
     put({ sel: id ?? undefined });
   });
   const sched = useSchedules(state, agentOn);
@@ -108,9 +110,9 @@ export function TasksPage() {
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
-    if (tab === 'run') return runGroups(view, desk.cards, who, now);
-    return doneGroups(ended.filter((t) => matches(t, q.trim())).slice(0, limit), view, who, now);
-  }, [tab, scheds, view, desk.cards, ended, q, limit, who, now]);
+    if (tab === 'run') return runGroups(view, desk.cards, now);
+    return doneGroups(ended.filter((t) => matches(t, q.trim())).slice(0, limit), view, now);
+  }, [tab, scheds, view, desk.cards, ended, q, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
@@ -120,7 +122,7 @@ export function TasksPage() {
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
-  const waiting = view ? runGroups(view, desk.cards, who, now).some((g) => g.key === 'wait') : false;
+  const waiting = view ? runGroups(view, desk.cards, now).some((g) => g.key === 'wait') : false;
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
   const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
@@ -146,6 +148,7 @@ export function TasksPage() {
     setDraft(d);
     setBase(JSON.stringify(d));
     setNote(false);
+    setReject(false);
   };
   const close = () => {
     setDraft(null);
@@ -191,8 +194,8 @@ export function TasksPage() {
     put({ create: undefined });
   }, [params.create]);
 
-  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew });
-  latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew };
+  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, submit, openNew });
+  latest.current = { draft, dirty, note, reject, ids, sel, tab, submit, openNew };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
@@ -204,10 +207,11 @@ export function TasksPage() {
       } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
         e.preventDefault();
         void l.submit();
-      } else if (e.key === 'Escape' && (l.draft || l.note)) {
-        // Esc leaves the editor (asking first when it was changed) or the note before it goes home; it never denies an approval.
+      } else if (e.key === 'Escape' && (l.draft || l.note || l.reject)) {
+        // Esc leaves the editor (asking first when it was changed) or a note before it goes home; it never denies an approval.
         e.preventDefault();
         if (l.note) setNote(false);
+        else if (l.reject) setReject(false);
         else if (l.dirty) setLeave(() => close);
         else close();
       } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && l.ids.length > 0) {
@@ -228,11 +232,13 @@ export function TasksPage() {
   const pick = (id: string) => {
     setDraft(null);
     setNote(false);
+    setReject(false);
     put({ tab, sel: id });
   };
   const setTab = (t: string) => {
     setDraft(null);
     setNote(false);
+    setReject(false);
     put({ tab: t as TasksTab, sel: undefined });
   };
   const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
@@ -316,7 +322,7 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} onGoChat={(c) => go({ page: 'chat', conv: c })} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (
@@ -383,7 +389,7 @@ export function TasksPage() {
           </DetailCol>
         </>
       )}
-      {/* Its actions float over the page's bottom, under the list and at the detail's right; nothing when there are none. */}
+      {/* The foot bar under the list and the detail; nothing when it would be empty. */}
       <BottomBar
         tab={tab}
         empty={(empty || off) && !draft}
@@ -399,6 +405,8 @@ export function TasksPage() {
         dev={dev}
         schedule={schedule}
         onNote={() => setNote(true)}
+        reject={reject}
+        onReject={() => setReject(!reject)}
         onAgain={() => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title)}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
         onEdit={() => schedule && open(draftFromSchedule(schedule))}

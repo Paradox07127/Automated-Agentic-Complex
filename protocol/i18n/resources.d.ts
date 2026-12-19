@@ -9501,7 +9501,8 @@ export interface Resources {
         "next": "下次 {{when}}",
         "afterSession": "会话结束后触发",
         "nextNone": "下次 —"
-      }
+      },
+      "track": "追踪中"
     },
     "board": {
       "awaitingReview": "待复核",
@@ -9531,7 +9532,8 @@ export interface Resources {
     "steps": {
       "title": "步骤",
       "failed": "执行失败",
-      "pending": "未开始"
+      "pending": "未开始",
+      "doneCount_other": "{{count}} 步已完成"
     },
     "form": {
       "title": "标题",
@@ -9637,14 +9639,12 @@ export interface Resources {
     },
     "papers": {
       "review": {
-        "title": "复核 v{{version}}",
-        "titleWith": "复核 v{{version}}：{{name}}",
-        "bodyFiles": "{{check}} │ 产物 <b>{{seen}} / {{total}}</b> 已看",
         "help": "接受后任务记为已完成；驳回时请填写修改说明，角色将按补充要求继续生成下一版本。",
         "submitting": "正在提交",
         "accept": "接受 v{{version}}",
         "collapse": "收起",
-        "reject": "驳回"
+        "reject": "驳回",
+        "rejectTitle": "驳回 v{{version}}"
       },
       "code": {
         "title": "验收智能体结果",
@@ -9673,10 +9673,10 @@ export interface Resources {
       "stopTipBody": "停止后已写入的文件将保留，但无法继续执行该任务",
       "stop": "停止任务",
       "deleteSchedule": "删除定时任务",
-      "runNow": "立即运行"
+      "runNow": "立即运行",
+      "label": "任务操作"
     },
     "detail": {
-      "stepPaused": "当前步骤已暂停",
       "agent": "智能体",
       "whereCode": "{{agent}} │ 智能体会话",
       "fromConv": "来自对话",
@@ -9732,17 +9732,16 @@ export interface Resources {
         "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
         "plain": "{{check}}。点击打开文件；右键可复制路径。"
       },
-      "viewed": "已查看 <num>{{opened}} / {{total}}</num>",
       "redacted": "该版本已撤回：标题、摘要及产物已隐藏",
       "unopened": "尚未打开",
-      "versions": "版本",
       "chain": "版本链",
       "revert": {
         "title": "确认将「{{name}}」恢复至 v{{version}}？",
         "cancel": "算了",
         "confirm": "撤回",
         "body": "把上一版写回去，成为 v{{next}}；v{{version}} 留在版本里。"
-      }
+      },
+      "opened": "已打开"
     },
     "session": {
       "busy": "会话正在执行当前轮次，请先停止后再归档或删除",

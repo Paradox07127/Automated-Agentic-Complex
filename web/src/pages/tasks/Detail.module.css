@@ -1,32 +1,10 @@
-/* MissionInfoNode: kind line, MissionName, the yellow location line, meta, a rule, then the scrolling body */
+/* MissionInfoNode (.t-det): MissionName, the yellow location line with the times and the state tag at its end, then the
+   scrolling body under a hairline, then the reward strip. */
 .head {
-  position: relative;
   display: grid;
-  gap: 4px;
-  padding: 4px 4px 0 0;
-}
-
-.head::before {
-  content: '';
-  position: absolute;
-  left: -30px;
-  right: 0;
-  top: -2px;
-  height: 10px;
-  background: linear-gradient(90deg, transparent, var(--ef-line) 20%, transparent) center / 100% 1px no-repeat;
-}
-
-.kind {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ef-text-3);
-}
-
-.kind i {
-  width: 38px;
-  height: 7px;
-  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 3px, currentColor 3px 7px, transparent 7px 9px);
+  gap: var(--ef-sp-4);
+  padding: var(--ef-sp-4) var(--detail-inset) var(--ef-sp-8) 0;
+  border-bottom: var(--ef-lw-hair) solid var(--ef-line);
 }
 
 .trow {
@@ -48,11 +26,12 @@
   text-overflow: ellipsis;
 }
 
-/* Location mark: pin and line in the accent */
+/* Location mark: pin and line in the accent; the times after a rule in the secondary ink, the state tag at the end. */
 .where {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-2) var(--ef-sp-8);
   min-width: 0;
   font-size: 13px;
   line-height: 20px;
@@ -60,30 +39,33 @@
 }
 
 .where > span {
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  padding-bottom: 10px;
-  font-size: 12px;
+.where > .when {
+  flex: none;
+  padding-left: var(--ef-sp-8);
+  border-left: var(--ef-lw-hair) solid var(--ef-line-strong);
   color: var(--ef-text-2);
 }
 
-.meta b {
+.when b {
   font: 500 13px var(--ef-font-num);
   color: var(--ef-text-1);
 }
 
-.sep {
-  height: 2px;
-  margin: 0 0 2px;
-  background: var(--ef-line);
+.where > .tag {
+  flex: none;
+  margin-left: auto;
+  overflow: visible;
+}
+
+.rw {
+  display: grid;
+  padding: var(--ef-sp-8) var(--detail-inset) 0 0;
 }
 
 .scroll {
@@ -108,8 +90,7 @@
 
 .res {
   max-width: 760px;
-  font-size: 15px;
-  line-height: 24px;
+  font: var(--ef-t-text);
 }
 
 .desc[data-dim] {
@@ -161,48 +142,6 @@
   gap: 8px;
 }
 
-.kv {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  border-radius: 5px;
-  background: var(--ef-step-bg);
-}
-
-.kv > div {
-  display: contents;
-}
-
-.kv span,
-.kv b,
-.kv em {
-  padding: 9px var(--ef-sp-16);
-  border-top: 1px solid var(--ef-line-subtle);
-  font-size: 13px;
-}
-
-.kv > div:first-child > * {
-  border-top: 0;
-}
-
-.kv span {
-  color: var(--ef-text-2);
-}
-
-.kv b {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.kv em {
-  font-size: 12px;
-  font-style: normal;
-  color: var(--ef-text-2);
-  text-align: right;
-}
-
 @container page (max-width: 1100px) {
   .trow h2 {
     font-size: 21px;
@@ -211,14 +150,6 @@
 }
 
 @media (max-height: 600px) {
-  .kind {
-    display: none;
-  }
-
-  .meta {
-    padding-bottom: 6px;
-  }
-
   .scroll {
     gap: 12px;
     padding-top: 10px;

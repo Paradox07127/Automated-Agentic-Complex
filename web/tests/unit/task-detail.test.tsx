@@ -10,7 +10,7 @@ import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { BottomBar, type BottomBarProps } from '../../src/pages/tasks/Bottom';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
-import { AskPaper, ReviewPaper } from '../../src/pages/tasks/Papers';
+import { AskPaper } from '../../src/pages/tasks/Papers';
 import type { TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { fromDelivery } from '../../src/domain';
@@ -83,16 +83,12 @@ describe('task detail: a decision sits in the step she waits on', () => {
     expect(screen.getByRole('alert').textContent).toContain('只能用鼠标');
   });
 
-  it('a version waiting for review is one paper with 接受 v2 as the yellow button; with an open question no button is yellow, its options answer it', () => {
+  it('a version waiting for review leaves its accept and reject to the foot bar; an open question is answered by its options in the detail', () => {
     const alone = mount(T1, { questions: [] });
-    const accept = screen.getByRole('button', { name: '接受 v2' });
-    const paper = accept.closest('[data-theme="light"]') as HTMLElement;
-    expect([...alone.container.querySelectorAll('[data-variant="primary"]')]).toEqual([accept]);
-    expect(within(paper).getByRole('button', { name: /^驳回/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '接受 v2' })).toBeNull();
+    expect(alone.container.querySelectorAll('[data-variant="primary"], [data-stub="YellowKey"]')).toHaveLength(0);
     cleanup();
     const asked = mount(T1);
-    expect(screen.getByRole('button', { name: '接受 v2' }).getAttribute('data-variant')).not.toBe('primary');
-    expect(asked.container.querySelectorAll('[data-variant="primary"]')).toHaveLength(0);
     expect(within(asked.container.querySelector('[data-stub="QuestionBox"]') as HTMLElement).getAllByRole('option')).toHaveLength(3);
   });
 
@@ -120,12 +116,6 @@ describe('task detail: notes and messages', () => {
     cleanup();
     bottom({ ...t3, status: 'waiting_user' }, v);
     expect(screen.getByRole('button', { name: '补充说明' })).toBeTruthy();
-  });
-
-  it('the review paper’s 驳回 opens the note box in place, with no trailing ellipsis', () => {
-    render(<ReviewPaper review={pick(DELIVERIES, DLV_T1_V2)} busy={false} decideFail={null} onAction={noop} />);
-    fireEvent.click(screen.getByRole('button', { name: '驳回' }));
-    expect(screen.getByRole('button', { name: '收起' })).toBeTruthy();
   });
 
   it('a message the coding session refused stays in the field', async () => {
@@ -177,10 +167,8 @@ describe('task detail: 在对话轮次里看', () => {
 describe('task detail: 产物', () => {
   const both = [pick(DELIVERIES, DLV_T1_V1), pick(DELIVERIES, DLV_T1_V2)];
 
-  it('the version chain, folded under 版本, names each version and its verdict, and picks the one shown', () => {
+  it('the version chain above the cells names each version and its verdict, and picks the one shown', () => {
     render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
-    expect(screen.queryByRole('radiogroup', { name: '版本链' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^版本/ }));
     const chain = screen.getByRole('radiogroup', { name: '版本链' });
     const [v1, v2] = within(chain).getAllByRole('radio');
     expect(v1?.textContent).toBe('v1 已驳回');

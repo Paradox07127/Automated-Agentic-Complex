@@ -8,10 +8,10 @@ test('a coding task waiting for 验收 settles in the detail', async ({ page }) 
   const errors = collectErrors(page);
   await open(page, `/tasks?sel=${encodeURIComponent(CODE_REVIEW)}&demo=code-review&plugins=all`);
   const detail = page.getByRole('region', { name: '详情' });
-  const bar = detail.getByRole('heading', { name: '验收智能体结果' }).locator('..');
-  await expect(bar).toContainText('没有设置检查命令');
+  await expect(detail.getByRole('heading', { name: '验收智能体结果' }).locator('..')).toContainText('没有设置检查命令');
+  const bar = page.locator('[data-tasks-bar]');
   await expect(bar.getByRole('button', { name: '驳回' })).toBeVisible();
-  await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
+  await expect(page.locator('main :is([data-variant="primary"], [data-stub="YellowKey"]):visible')).toHaveCount(1);
   await expect(detail).not.toContainText('no_verify_cmd');
   await bar.getByRole('button', { name: '验收' }).click();
   await expect(page.getByText(/已验收「/)).toBeVisible();
@@ -30,10 +30,9 @@ test('a failed check shows its exit code and folds the output', async ({ page })
   expect(errors).toEqual([]);
 });
 
-test('earlier versions are reachable under 版本', async ({ page }) => {
+test('earlier versions are reachable from the version chain above the files', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, `/tasks?plugins=personal_agent&sel=${encodeURIComponent(T1)}`);
-  await page.getByRole('region', { name: '详情' }).getByRole('button', { name: /^版本/ }).click();
   const chain = page.getByRole('radiogroup', { name: '版本链' });
   await expect(chain.getByRole('radio', { name: /v1/ })).toBeVisible();
   expect(errors).toEqual([]);

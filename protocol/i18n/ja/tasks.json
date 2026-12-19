@@ -181,7 +181,8 @@
       "next": "次回 {{when}}",
       "afterSession": "セッション終了後に実行",
       "nextNone": "次回 —"
-    }
+    },
+    "track": "追跡中"
   },
   "board": {
     "awaitingReview": "レビュー待ち",
@@ -211,7 +212,8 @@
   "steps": {
     "title": "ステップ",
     "failed": "実行失敗",
-    "pending": "未開始"
+    "pending": "未開始",
+    "doneCount_other": "{{count}} ステップ完了"
   },
   "form": {
     "title": "タイトル",
@@ -317,14 +319,12 @@
   },
   "papers": {
     "review": {
-      "title": "レビュー v{{version}}",
-      "titleWith": "レビュー v{{version}}：{{name}}",
-      "bodyFiles": "{{check}} │ 成果物 <b>{{seen}} / {{total}}</b> 確認済み",
       "help": "受け入れると完了。差し戻す時は修正内容を書けば、オペレーターが次の版を作ります。",
       "submitting": "送信中",
       "accept": "v{{version}} を受け入れる",
       "collapse": "閉じる",
-      "reject": "差し戻す"
+      "reject": "差し戻す",
+      "rejectTitle": "v{{version}} を差し戻す"
     },
     "code": {
       "title": "エージェントの結果を確認",
@@ -353,10 +353,10 @@
     "stopTipBody": "停止しても書き込み済みのファイルは残りますが、このタスクは続行できなくなります",
     "stop": "タスクを停止",
     "deleteSchedule": "定期タスクを削除",
-    "runNow": "今すぐ実行"
+    "runNow": "今すぐ実行",
+    "label": "タスク操作"
   },
   "detail": {
-    "stepPaused": "現在のステップは一時停止中",
     "agent": "エージェント",
     "whereCode": "{{agent}} │ エージェントセッション",
     "fromConv": "会話から",
@@ -412,17 +412,16 @@
       "reveal": "{{check}}。クリックでファイルを開きます。右クリックで{{where}}で表示、またはパスをコピーできます。",
       "plain": "{{check}}。クリックでファイルを開きます。右クリックでパスをコピーできます。"
     },
-    "viewed": "確認済み <num>{{opened}} / {{total}}</num>",
     "redacted": "この版は取り下げられました：タイトル、概要、成果物は非表示です",
     "unopened": "まだ開いていません",
-    "versions": "版",
     "chain": "版の履歴",
     "revert": {
       "title": "「{{name}}」を v{{version}} に戻しますか？",
       "cancel": "やめる",
       "confirm": "戻す",
       "body": "前の版を書き戻して v{{next}} にします。v{{version}} は版の履歴に残ります。"
-    }
+    },
+    "opened": "開いた"
   },
   "session": {
     "busy": "セッションは現在のターンを実行中です。停止してからアーカイブまたは削除してください",
