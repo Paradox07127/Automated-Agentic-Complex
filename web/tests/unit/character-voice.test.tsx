@@ -210,7 +210,7 @@ describe('声线 draft', () => {
     ]);
   });
 
-  it('恢复默认 sets every key to null, and 撤销 drops the draft', async () => {
+  it('恢复默认 sets the advanced parameters back and leaves profile and postprocess, and 撤销 drops the draft', async () => {
     const saved: MockRoute = {
       method: 'GET',
       path: '/characters/:character_id/voice',
@@ -225,7 +225,8 @@ describe('声线 draft', () => {
     expect(line('早安').textContent).toContain('おはよう');
     await toCfg();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '恢复默认' })));
-    expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('3');
+    // Only temperature was set among the advanced parameters.
+    expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('1');
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '撤销' })));
     expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull();
   });

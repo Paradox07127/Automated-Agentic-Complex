@@ -35,19 +35,30 @@ const PROFILE: WireVoiceProfile = {
 
 /** The reference clip's answers, held until the test lets each go. */
 let answers: Array<() => void> = [];
+/** The tunings PUT …/voice saved. */
+let saves: WireVoiceTuning[] = [];
 
-function open() {
+function open(tuning: WireVoiceTuning = UNSET_TUNING) {
   const voice: MockRoute = {
     method: 'GET',
     path: '/characters/:character_id/voice',
-    handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, language: 'zh', service: { profiles: [PROFILE], reason: null }, gsv_api: null, openai_speech: null } }),
+    handler: () => ({ status: 200, body: { tuning, language: 'zh', service: { profiles: [PROFILE], reason: null }, gsv_api: null, openai_speech: null } }),
+  };
+  const save: MockRoute = {
+    method: 'PUT',
+    path: '/characters/:character_id/voice',
+    handler: ({ body }) => {
+      const sent = (body as { tuning: WireVoiceTuning }).tuning;
+      saves.push(sent);
+      return { status: 200, body: { tuning: sent, gsv_api: null, openai_speech: null } };
+    },
   };
   const reference: MockRoute = {
     method: 'GET',
     path: '/voice/reference',
     handler: () => new Promise<MockResponse>((r) => answers.push(() => r({ status: 200, body: { sample_rate: 24000, pcm_base64: 'AAAAAA==' } }))),
   };
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [voice, reference] });
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [voice, save, reference] });
   const settings = window.agenticComplex.settings;
   const read = settings.read.bind(settings);
   vi.spyOn(settings, 'read').mockImplementation(async () => {
@@ -72,6 +83,7 @@ const playReference = async () => {
 
 beforeEach(() => {
   answers = [];
+  saves = [];
   vi.stubGlobal('AudioContext', FakeAudio);
 });
 afterEach(() => {
@@ -105,5 +117,21 @@ describe('参考音频 answering late', () => {
     expect(line('早安').getAttribute('aria-pressed')).toBe('true');
     await act(async () => answers[0]!());
     expect(line('早安').getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('高级参数 恢复默认', () => {
+  it('sets back only the advanced parameters', async () => {
+    open({ ...UNSET_TUNING, profile: '', temperature: 0.9 });
+    await click(await screen.findByRole('tab', { name: /声线/ }));
+    await click(await screen.findByRole('button', { name: '恢复默认' }));
+    await click(screen.getByRole('button', { name: '应用' }));
+    await waitFor(() => expect(saves).toEqual([{ ...UNSET_TUNING, profile: '' }]));
+  });
+
+  it('waits while no advanced parameter is set', async () => {
+    open({ ...UNSET_TUNING, profile: '', loudness_db: 3 });
+    await click(await screen.findByRole('tab', { name: /声线/ }));
+    expect((await screen.findByRole('button', { name: '恢复默认' })).getAttribute('aria-disabled')).toBe('true');
   });
 });

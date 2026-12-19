@@ -20,8 +20,8 @@ import styles from './BreezeVoice.module.css';
 
 export interface BreezeVoiceProps {
   characterId: string;
-  /** Her voice's language; Breeze speaks zh and en only. */
-  language: string;
+  /** Her voice's language, null when she has no voice; Breeze speaks zh and en only. */
+  language: string | null;
 }
 
 type Lang = 'zh' | 'en';
@@ -30,8 +30,8 @@ const REFUSALS = ['too_short', 'too_long', 'no_text', 'unsupported_format'] as c
 /** A slider or a typed field saves once it rests this long. */
 const SETTLE_MS = 400;
 
-const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
-const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
+export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
+export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
 
 const failText = (e: unknown) => {
   const f = failure(e);
@@ -48,6 +48,7 @@ function refusal(e: unknown): string | null {
 function useClipPlayer() {
   const ctx = useRef<AudioContext | null>(null);
   const src = useRef<AudioBufferSourceNode | null>(null);
+  const closed = useRef(false);
   const [playing, setPlaying] = useState<string | null>(null);
   const stop = useCallback(() => {
     const s = src.current;
@@ -60,6 +61,7 @@ function useClipPlayer() {
   }, []);
   const play = useCallback(
     (id: string, pcm: string, rate: number) => {
+      if (closed.current) return;
       stop();
       const audio = (ctx.current ??= new AudioContext());
       if (audio.state === 'suspended') void audio.resume();
@@ -77,14 +79,15 @@ function useClipPlayer() {
     },
     [stop],
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
       stop();
       void ctx.current?.close();
       ctx.current = null;
-    },
-    [stop],
-  );
+    };
+  }, [stop]);
   return { playing, play, stop };
 }
 
@@ -96,7 +99,7 @@ export function BreezeVoice({ characterId, language }: BreezeVoiceProps) {
       <div data-breeze-voice="" data-unsupported="">
         <Empty
           size="compact"
-          title={voiceUnsupported('unsupported:language_unsupported') ?? ''}
+          title={voiceUnsupported(language == null ? 'unsupported:no_voice' : 'unsupported:language_unsupported') ?? ''}
           action={
             <Btn go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
               {t('breeze.toServices')}
@@ -116,6 +119,8 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
   const refs = useQuery({ queryKey: refsKey(characterId, lang), queryFn: () => readBreezeReferences(characterId, lang) });
   const voice = useQuery({ queryKey: voiceKey(characterId), queryFn: () => readBreezeVoice(characterId) });
   const player = useClipPlayer();
+  // Only the newest play plays.
+  const asked = useRef(0);
   const [draft, setDraft] = useState<WireBreezeTuning | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<WireBreezeReference | null>(null);
@@ -184,9 +189,10 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
   const chosen = clips.some((c) => c.id === cur.reference_id) ? cur.reference_id : (clips.find((c) => c.current)?.id ?? null);
 
   const play = (clip: WireBreezeReference) => {
+    const n = ++asked.current;
     if (player.playing === clip.id) return player.stop();
     readVoiceReference(characterId, '', clip.id).then(
-      (r) => player.play(clip.id, r.pcm_base64, r.sample_rate),
+      (r) => n === asked.current && player.play(clip.id, r.pcm_base64, r.sample_rate),
       (e: unknown) => setError(t('breeze.failed', { what: t('breeze.play'), error: failText(e) })),
     );
   };
@@ -208,6 +214,7 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
     }
     if (!file) return;
     setPicked(file);
+    setWords('');
     setRefused(null);
   };
   const add = () => {
@@ -323,7 +330,7 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
               tip={t('breeze.uploadTip')}
               className={`${rowStyles.row} ${styles.fit}`}
               control={
-                <Btn variant="secondary" icon="upload" onClick={() => void pick()}>
+                <Btn variant="secondary" icon="upload" disabled={adding} onClick={() => void pick()}>
                   {t('breeze.pickFile')}
                 </Btn>
               }
@@ -337,10 +344,17 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
                 indent
                 control={
                   <span className={styles.ctl} data-upload="">
-                    <Btn variant="secondary" loading={adding} onClick={add}>
+                    <Btn variant="secondary" loading={adding} disabled={!words.trim()} disabledReason={t('breeze.wordsFirst')} onClick={add}>
                       {t('breeze.add')}
                     </Btn>
-                    <Btn variant="text" onClick={() => setPicked(null)}>
+                    <Btn
+                      variant="text"
+                      disabled={adding}
+                      onClick={() => {
+                        setPicked(null);
+                        setWords('');
+                      }}
+                    >
                       {t('breeze.cancel')}
                     </Btn>
                   </span>
@@ -350,7 +364,8 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
                   label={t('breeze.words')}
                   placeholder={t('breeze.wordsPlaceholder')}
                   value={words}
-                  maxLength={200}
+                  maxLength={1000}
+                  disabled={adding}
                   invalid={refused != null}
                   error={refused ?? undefined}
                   onChange={(v) => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
-import { previewVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
+import { previewVoice, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
 import { speechGain, toBuffer } from '../../domain/pcm';
 import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
@@ -16,7 +16,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
-import { BreezeVoice } from './BreezeVoice';
+import { BreezeVoice, refsKey, voiceKey } from './BreezeVoice';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
 import { failure } from './api';
@@ -306,6 +306,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const theme = useAppTheme();
   // Under the voice key, so an import's refresh reads it again.
   const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
+  // Breeze reads her saved Breeze tuning and her reference clips on the server, so they name a clip and decide whether she can speak.
+  const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
+  const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: provider === 'breeze_cpp' });
+  const breezeRefs = useQuery({
+    queryKey: refsKey(character, breezeLang ?? 'zh'),
+    queryFn: () => readBreezeReferences(character, breezeLang ?? 'zh'),
+    enabled: provider === 'breeze_cpp' && breezeLang != null,
+  });
   const player = usePcmPlayer();
   const [draft, setDraft] = useState<WireVoiceTuning | null>(null);
   const [apiDraft, setApiDraft] = useState<WireGsvApiVoice | null>(null);
@@ -337,7 +345,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
-  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported]);
+  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, breezeVoice.data?.tuning ?? null]);
   const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
   // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);
@@ -535,13 +543,13 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       }}
     />,
   );
-  // 恢复默认 sets the whole tuning back; it can be pressed once something differs from the default.
+  const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
+  // 恢复默认 sets the fold's parameters back; it can be pressed once one of them is set.
   const resetTuning = (
-    <Btn size="sm" disabled={KEYS.every((k) => cur[k] === null)} disabledReason={t('voice.allDefault')} onClick={() => setDraft(UNSET)}>
+    <Btn size="sm" disabled={setParams === 0} disabledReason={t('voice.allDefault')} onClick={() => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null })}>
       {t('common:actions.resetToDefault')}
     </Btn>
   );
-  const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault')} right={resetTuning}>
       <div className={rowStyles.plate} data-theme={rowTheme}>
@@ -585,7 +593,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const unsupported =
     provider === 'gsv_api' ? (savedApi.gpt_weights && savedApi.sovits_weights && savedApi.ref_audio_path ? null : 'unsupported:no_api_voice')
     : provider === 'openai_speech' ? (savedOpenai.voice ? null : 'unsupported:no_openai_voice')
-    : provider === 'breeze_cpp' ? (voice.language === 'zh' || voice.language === 'en' ? null : 'unsupported:language_unsupported')
+    : provider === 'breeze_cpp' ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
     : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_model' : 'unsupported:no_voice')
     : null;
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
@@ -636,7 +644,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             )}
             {provider === 'breeze_cpp' && (
               <div className={styles.engine} data-voice-engine="breeze_cpp">
-                <BreezeVoice characterId={character} language={voice.language ?? ''} />
+                <BreezeVoice characterId={character} language={voice.language} />
               </div>
             )}
             {provider === 'gsv_cpp' && (

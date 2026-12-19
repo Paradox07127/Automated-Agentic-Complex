@@ -25,11 +25,44 @@ let clips: Clip[];
 let tuning: WireBreezeTuning;
 let calls: Array<[string, string, unknown]>;
 /** What POST …/voice/references answers next. */
-let addReply: MockResponse;
+let addReply: MockResponse | Promise<MockResponse>;
+/** The clip reads, held until the test lets each go. */
+let held: Array<{ id: string; go: () => void }>;
+/** AudioContexts made. */
+let made: number;
+
+const noop = () => {};
+/** A Web Audio stand-in: a source plays until the test ends it. */
+class FakeAudio {
+  constructor() {
+    made++;
+  }
+  state = 'running';
+  currentTime = 0;
+  destination = {};
+  createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
+  createBufferSource = () => ({ buffer: null, onended: null, connect: noop, start: noop, stop: noop });
+  createGain = () => ({ gain: { value: 1 }, connect: noop });
+  resume = async () => {};
+  close = async () => {};
+}
 
 function routes(): MockRoute[] {
   const log = (method: string, path: string, body: unknown) => calls.push([method, path, body]);
   return [
+    {
+      method: 'GET',
+      path: '/voice/reference',
+      handler: ({ query }) => new Promise<MockResponse>((r) => held.push({ id: query.get('id') ?? '', go: () => r({ status: 200, body: { sample_rate: 24000, pcm_base64: 'AAAAAA==' } }) })),
+    },
+    {
+      method: 'POST',
+      path: '/voice/preview',
+      handler: ({ path, body }) => (
+        log('POST', path, body),
+        { status: 200, body: { ok: true, reason: null, first_audio_ms: 300, total_ms: 200, audio_ms: 1000, rtf: 0.2, sample_rate: 24000, pcm_base64: 'AAAAAA==' } }
+      ),
+    },
     {
       method: 'GET',
       path: '/characters/:character_id/voice/references',
@@ -67,7 +100,7 @@ function routes(): MockRoute[] {
   ];
 }
 
-function draw(language = 'zh') {
+function draw(language: string | null = 'zh') {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: routes() });
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -85,11 +118,102 @@ beforeEach(() => {
   tuning = EMPTY;
   calls = [];
   addReply = { status: 201, body: {} };
+  held = [];
+  made = 0;
+  vi.stubGlobal('AudioContext', FakeAudio);
 });
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('BreezeVoice playing a clip', () => {
+  const playBtn = async (id: string) => within(await row(id)).getByRole('button', { name: /播放|停止/ });
+
+  it('plays nothing when the clip answers after the pane closed', async () => {
+    draw();
+    await click(await playBtn('reference-1'));
+    await waitFor(() => expect(held).toHaveLength(1));
+    cleanup();
+    await act(async () => {
+      held[0]!.go();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(made).toBe(0);
+  });
+
+  it('plays the clip asked for last when an earlier one answers after it', async () => {
+    draw();
+    await click(await playBtn('reference-1'));
+    await click(await playBtn('reference-2'));
+    await waitFor(() => expect(held.map((h) => h.id)).toEqual(['reference-1', 'reference-2']));
+    await act(async () => held[1]!.go());
+    await waitFor(async () => expect((await playBtn('reference-2')).getAttribute('aria-label')).toBe('停止'));
+    await act(async () => {
+      held[0]!.go();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect((await playBtn('reference-2')).getAttribute('aria-label')).toBe('停止');
+    expect((await playBtn('reference-1')).getAttribute('aria-label')).toBe('播放');
+  });
+});
+
+describe('BreezeVoice upload draft', () => {
+  const file = { handle: 'h1', displayName: 'take.wav' };
+  const pickBtn = () => screen.findByRole('button', { name: /选择文件/ });
+  const wordsBox = () => screen.findByRole('textbox', { name: '音频里说的话' }) as Promise<HTMLInputElement>;
+  const addBtn = () => screen.getByRole('button', { name: /添加/ });
+  const cancelBtn = () => within(document.querySelector('[data-upload]') as HTMLElement).getByRole('button', { name: '取消' });
+
+  it('opens the next file with no words after 取消', async () => {
+    draw();
+    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
+    await click(await pickBtn());
+    fireEvent.change(await wordsBox(), { target: { value: '夜深了' } });
+    await click(cancelBtn());
+    await click(await pickBtn());
+    expect((await wordsBox()).value).toBe('');
+  });
+
+  it('holds the picker, the words and 取消 while the clip uploads', async () => {
+    draw();
+    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
+    addReply = new Promise<MockResponse>(() => {});
+    await click(await pickBtn());
+    fireEvent.change(await wordsBox(), { target: { value: '夜深了' } });
+    await click(addBtn());
+    await waitFor(() => expect(calls.some(([m]) => m === 'POST')).toBe(true));
+    expect((await pickBtn()).getAttribute('aria-disabled')).toBe('true');
+    expect(cancelBtn().getAttribute('aria-disabled')).toBe('true');
+    expect((await wordsBox()).disabled).toBe(true);
+  });
+
+  it('keeps a long transcript whole', async () => {
+    draw();
+    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
+    await click(await pickBtn());
+    const box = await wordsBox();
+    const text = 'a'.repeat(600);
+    // A browser cuts a paste at the field's maxLength.
+    fireEvent.change(box, { target: { value: box.maxLength >= 0 ? text.slice(0, box.maxLength) : text } });
+    await click(addBtn());
+    await waitFor(() => expect(calls.filter(([m]) => m === 'POST').map(([, , b]) => (b as { text: string }).text)).toEqual([text]));
+  });
+
+  it('says why 添加 waits while the words are blank', async () => {
+    draw();
+    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
+    await click(await pickBtn());
+    await wordsBox();
+    expect(addBtn().getAttribute('aria-disabled')).toBe('true');
+    expect(addBtn().getAttribute('title')).toBe('先写下音频里说的话');
+    fireEvent.change(await wordsBox(), { target: { value: '   ' } });
+    await click(addBtn());
+    expect(addBtn().getAttribute('title')).toBe('先写下音频里说的话');
+    expect(calls.some(([m]) => m === 'POST')).toBe(false);
+  });
 });
 
 describe('BreezeVoice clips', () => {
@@ -199,9 +323,18 @@ describe('BreezeVoice in Japanese', () => {
   });
 });
 
+describe('BreezeVoice without a voice', () => {
+  it('says she has no voice, with no clips read', async () => {
+    draw(null);
+    expect(await screen.findByText('当前角色没有声线')).toBeTruthy();
+    expect(screen.queryByText(/还不会说/)).toBeNull();
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('VoicePane mounting BreezeVoice', () => {
   const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-  const open = (provider: string, language = 'zh') => {
+  const open = (provider: string, language: string | null = 'zh') => {
     const voice: MockRoute = {
       method: 'GET',
       path: '/characters/:character_id/voice',
@@ -243,6 +376,41 @@ describe('VoicePane mounting BreezeVoice', () => {
     const row = container.querySelector('#set-voice_interface') as HTMLElement;
     expect(within(row).getByText('不支持这种语言')).toBeTruthy();
     expect(within(row).queryByText(/还不会说/)).toBeNull();
+  });
+
+  it('says she cannot speak on the interface row while she has no reference clip', async () => {
+    clips = [];
+    const { container } = open('breeze_cpp');
+    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
+    const row = container.querySelector('#set-voice_interface') as HTMLElement;
+    await waitFor(() => expect(within(row).getByText('不支持：这个角色还没有参考音频，可在角色页的「声线」里上传')).toBeTruthy());
+  });
+
+  it('says she has no voice on the interface row and in the Breeze part when she has none', async () => {
+    const { container } = open('breeze_cpp', null);
+    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
+    const row = container.querySelector('#set-voice_interface') as HTMLElement;
+    expect(within(row).getByText('不支持：当前角色没有声线')).toBeTruthy();
+    expect(within(container.querySelector('[data-breeze-voice]') as HTMLElement).getByText('当前角色没有声线')).toBeTruthy();
+  });
+
+  it('synthesizes a line again once her Breeze parameters changed', async () => {
+    open('breeze_cpp');
+    const previews = () => calls.filter(([, p]) => p === '/voice/preview').length;
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
+    const line = () => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: /早安/ });
+    await screen.findByRole('slider', { name: '情绪强度' });
+    await click(tab('语音记录'));
+    await click(line());
+    await waitFor(() => expect(line().getAttribute('aria-pressed')).toBe('true'));
+    expect(previews()).toBe(1);
+    await click(line());
+    await click(tab('声线'));
+    fireEvent.change(await screen.findByRole('slider', { name: '情绪强度' }), { target: { value: '2.5' } });
+    await waitFor(() => expect(puts()).toEqual([{ ...EMPTY, emotion_strength: 2.5 }]));
+    await click(tab('语音记录'));
+    await click(line());
+    await waitFor(() => expect(previews()).toBe(2));
   });
 
   it('leaves it out under GPT-SoVITS', async () => {
