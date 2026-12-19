@@ -414,6 +414,12 @@ class PackageWindowsTests(unittest.TestCase):
         argv = run.call_args.args[0]
         options = dict(zip(argv[2:-2:2], argv[3:-2:2]))
         self.assertEqual((options['--packId'], options['--mainExe']), (PACK_ID, 'Agentic Complex.exe'))
+        # Windows files an app's toasts and its toast setting under the Start menu shortcut's id: the one the shell takes
+        # (setNotificationId) and the helper reads the setting of.
+        shell_id = re.search(r"appId: '([^']+)'", (package_windows.ROOT / 'app/electron/src/common/config.ts').read_text())[1]
+        self.assertEqual(options['--aumid'], shell_id)
+        self.assertIn(f'CreateToastNotifierWithId(HStringReference(L"{shell_id}")',
+                      (package_windows.ROOT / 'app/helpers/windows/src/ops_win32.cpp').read_text())
         self.assertNotIn(' ', PACK_ID)
         self.assertTrue(run.call_args.kwargs['check'])
         self.assertEqual(found, [dict(file=name, bytes=len(written[name]), sha256=package_windows.digest(releases / name))

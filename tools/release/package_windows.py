@@ -57,6 +57,9 @@ def velopack_sdk_files(native):
 VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_win_x64_msvc.node')
 # vpk's stable package id, the macOS release's too: Setup.exe installs to %LocalAppData%\<it> and names the uninstall entry after it.
 PACK_ID = 'AgenticComplex'
+# The shell's AppUserModelID (config.ts IDS.appId) for the Start menu shortcut: Windows files toasts and their setting
+# under the shortcut's id, and vpk's own default (velopack.<PACK_ID>) is not the id the shell posts under.
+SHORTCUT_APP_ID = 'local.agenticcomplex.companion'
 # A SemVer2 MAJOR.MINOR.PATCH, and dot-separated numbers without leading zeros.
 APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
@@ -183,7 +186,7 @@ def vpk_pack(vpk, package, releases, version, title, icon, channel):
     argv = ['pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
             # Without --runtime vpk marks the package x86.
             '--packTitle', title, '--runtime', 'win-x64', '--channel', 'win-x64-' + channel, '--outputDir', str(releases),
-            '--shortcuts', 'StartMenuRoot',
+            '--shortcuts', 'StartMenuRoot', '--aumid', SHORTCUT_APP_ID,
             *(['--icon', str(icon)] if icon else []),
             # No check for a newer vpk and no live console widgets in a build log.
             '--skip-updates', '--legacyConsole']
