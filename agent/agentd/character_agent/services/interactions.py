@@ -79,14 +79,19 @@ class InteractionService:
                 "ORDER BY created_at",(conversation_id,)).fetchall()
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
-    def pending_approvals(self):
-        """Her runs' approval cards waiting for the user, oldest first: run_id, title and waited_s."""
+    def pending_approvals(self, character_id=None):
+        """The approval cards waiting for the user, oldest first: run_id, title and waited_s; with character_id, only
+        that character's runs'. A card without a title is "a tool call"."""
         with self.lock:
             now=self.clock()
             rows=self.db.execute("SELECT run_id,data,created_at FROM character_interactions WHERE kind='approval' "
                 "AND state='pending' AND expires_at>? AND NOT run_is_retiring(run_id) "
-                "AND NOT conversation_is_retiring(conversation_id) ORDER BY created_at",(now,)).fetchall()
-        return [{'run_id':row[0],'title':json.loads(row[1])['preview']['title'],'waited_s':int(now-row[2])} for row in rows]
+                "AND NOT conversation_is_retiring(conversation_id) "
+                "AND (? IS NULL OR json_extract(data,'$.character_id')=?) ORDER BY created_at",
+                (now,character_id,character_id)).fetchall()
+        titles=[json.loads(row[1])['preview'].get('title') for row in rows]
+        return [{'run_id':row[0],'title':title if isinstance(title,str) and title else 'a tool call','waited_s':int(now-row[2])}
+                for row,title in zip(rows,titles)]
 
     def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='',job_id=None,
             kind='question',preview=None,dangerous=False,danger_rule=None,approval_answers=None):

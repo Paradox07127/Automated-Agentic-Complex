@@ -4,6 +4,7 @@ import re
 
 from brain.egress import redact
 from brain.language import SYSTEM_RULE
+from brain.markers import unsounded
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
 from character_agent.services import worklog_digest
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
@@ -75,7 +76,8 @@ ACT_OFF_WAY = ("- When they want it done for them, guide them with mode guide in
 _PROGRAM = re.compile(r"脚本|命令行|批量|编译|跑测试|转换格式|重命名|スクリプト|一括|コマンド|"
                       r"\b(?:cli|script|shell|python|batch|rename|compile|run tests|csv|json|git)\b", re.I)
 _VISUAL = re.compile(r"实时协作|实时桌面|一边.*一边|边.{1,10}边|跟着我|标注|便签|圈出|画个|画一|简笔画|"
-                     r"リアルタイム|注釈|付箋|囲んで|\b(?:annotate|live guidance|real[- ]time|sticky note|draw|as i)\b", re.I)
+                     r"リアルタイム|注釈|付箋|囲んで|"
+                     r"\b(?:annotate|live guidance|real[- ]time|sticky note|draw (?:a|an|me|on|it))\b", re.I)
 _CONTROL = re.compile(r"点击|点一下|勾选|按一下|切换|输入框|クリック|チェックを|\b(?:click|press|toggle|check the box)\b", re.I)
 
 
@@ -243,8 +245,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
             directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
                               'reply to this message, and ask again only if it relates.')
-    if not side:
-        waiting = controller.interactions.pending_approvals()
+    if not side and trace.get('remember', True):
+        waiting = controller.interactions.pending_approvals(server.character)
         if waiting:
             context += '\nYour work waits for the user to approve: ' + '; '.join(
                 f'"{card["title"]}" ({card["waited_s"]} s)' for card in waiting)
@@ -369,7 +371,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
     history = _egressed(history, egress)
     events = [turn[1]["content"] for turn, event in zip(history, on_event) if event]
-    starts = [_OPENING.match(MARKER.sub("", reply).strip()) for reply in events[-OPENING_REPLIES:]]
+    starts = [_OPENING.match(unsounded(MARKER.sub("", reply)).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     reminded = motion and (motion != "game" or phrases)
     held = reminded and getattr(server, "spatial", None) is not None and server.spatial.holds_posture()
@@ -393,5 +395,5 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
         context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
                    'as written here, do not retype it, and do not list its folder): '
-        context += egress.observed(', '.join(names[:10])) + (f' ({len(names)} in all)' if len(names) > 10 else '')
+        context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
     return system, before_input, history, unheard_text, context, knowledge, directives

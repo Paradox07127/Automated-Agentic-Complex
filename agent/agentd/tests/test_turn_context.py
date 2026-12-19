@@ -233,13 +233,14 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual((recalled.count('青禾和松间'), recalled.count('书店的书单')), (1, 0))
         self.assertNotIn('青禾和松间', plain)
 
-    def waiting_card(self, run_id, title):
-        """Her run waiting on an approval card titled title until the test ends."""
+    def waiting_card(self, run_id, title, character_id=None):
+        """A run of character_id (hers by default) waiting on an approval card titled title until the test ends."""
         done = threading.Event()
+        character_id = character_id or self.server.character
         def wait():
             try:
                 self.c.interactions.approve(run_id, {'source': 'claude', 'title': title},
-                                            valid=lambda: not done.is_set(), character_id=self.server.character)
+                                            valid=lambda: not done.is_set(), character_id=character_id)
             except ValueError:
                 pass
         worker = threading.Thread(target=wait)
@@ -247,10 +248,63 @@ class TurnContextTests(unittest.TestCase):
         self.addCleanup(worker.join, 5)
         self.addCleanup(done.set)
         for _ in range(100):
-            if self.c.interactions.pending_approvals():
+            if any(card['request_id'] for card in self.c.interactions.list()
+                   if card['kind'] == 'approval' and card['state'] == 'pending' and card['run_id'] == run_id):
                 return
             time.sleep(.01)
         self.fail('no card')
+
+    def test_another_characters_waiting_approval_is_not_named_as_her_work(self):
+        self.waiting_card('their-run', 'Write: notes.md', character_id='someone-else')
+        self.prepare('你卡在哪了')
+        self.assertNotIn('Your work waits', self.sessions[-1].calls[-1]['prompt'])
+        self.assertEqual([card['title'] for card in self.c.interactions.pending_approvals('someone-else')],
+                         ['Write: notes.md'])
+
+    def test_another_characters_waiting_approval_card_stays_out_of_her_signals(self):
+        cards = []
+        self.server.signals = SimpleNamespace(own_approval=lambda ident, title: cards.append(title))
+        self.waiting_card('their-run', 'Write: notes.md', character_id='someone-else')
+        self.waiting_card('own-run', 'Bash: npm test -- --ci')
+        for _ in range(100):
+            if cards:
+                break
+            time.sleep(0.01)
+        self.assertEqual(cards, ['Bash: npm test -- --ci'])
+
+    def test_a_temporary_conversation_is_not_told_of_her_waiting_approval(self):
+        self.waiting_card('own-run', 'Bash: npm test -- --ci')
+        self.prepare('你卡在哪了', remember=False)
+        self.assertNotIn('Your work waits', self.sessions[-1].calls[-1]['prompt'])
+
+    def test_an_untitled_waiting_approval_is_named_as_a_tool_call(self):
+        self.waiting_card('own-run', None)
+        self.prepare('你卡在哪了')
+        self.assertRegex(self.sessions[-1].calls[-1]['prompt'], r'\nYour work waits for the user to approve: "a tool call" \(\d+ s\)')
+
+    def test_every_path_of_the_selected_material_is_named(self):
+        folders = [self.fixture.root / f'folder{i}' for i in range(3)]
+        files = [self.fixture.root / f'note{i:02}.txt' for i in range(14)]
+        for folder in folders:
+            folder.mkdir()
+        for file in files:
+            file.write_text('x', encoding='utf-8')
+        scope = self.c.workspace.create_scope([str(f) for f in folders], files=[str(f) for f in files])
+        answer = self.c.prepare('scope-1', '看看这些', threading.Event(), self.server.turn_generation, 'text',
+                                {'remember': True, 'reset': -1}, scope_id=scope['scope_id'])
+        self.assertIsNone(answer.error)
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        for path in [f['path'] for f in scope['files']] + [r['path'] + '/' for r in scope['roots']]:
+            self.assertIn(path, prompt)
+        self.assertNotIn('in all)', prompt)
+
+    def test_her_own_work_in_focus_is_named_as_hers(self):
+        snapshot = {'epoch': 1, 'sessions': [], 'outcomes': [],
+                    'focus': {'display_session': 'role:run-1', 'state': 'awaiting_approval'}}
+        with patch.object(self.server.registry, 'snapshot', return_value=snapshot), \
+                patch.object(self.server, 'external_session_activity_allowed', return_value=True):
+            context = self.server.context('你在忙什么')
+        self.assertIn('Focus: her own work awaiting_approval', context)
 
     def test_her_waiting_approval_card_is_named_in_the_turn_context(self):
         self.waiting_card('own-run', 'Bash: npm test -- --ci')
@@ -355,6 +409,13 @@ class TurnContextTests(unittest.TestCase):
             self.prepare("在桌面上标注两组差异")
             self.assertNotIn("desktop_live", self.sessions[-1].calls[-1]["system_prompt"])
             self.assertIn("start or return", self.sessions[-1].calls[-1]["prompt"])
+
+    def test_everyday_english_brings_no_live_collaboration_hint(self):
+        from character_agent.turn_context import execution_hint
+        for text in ('As I said, the report is late', 'draw conclusions from this'):
+            self.assertEqual(execution_hint(text, set()), '', text)
+        for text in ('draw a box around the button', 'annotate this'):
+            self.assertIn('live desktop collaboration', execution_hint(text, set()), text)
 
     def test_live_offer_is_foreground_only_and_cannot_be_combined_with_an_ordinary_click(self):
         from infra import plugins
@@ -792,6 +853,17 @@ class TurnContextTests(unittest.TestCase):
         call = self.sessions[-1].calls[-1]
         self.assertNotIn('Your last lines on an event', call['prompt'])
         self.assertIn('<main_session>', call['system_prompt'])
+
+    def test_an_inline_sound_is_not_named_as_an_opening(self):
+        from brain.persona import cue
+        events = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
+                   {'role': 'assistant', 'content': reply}] for reply in ('[笑]好呀，回来啦。', '(laugh) Sure, welcome back.')]
+        self.server.mouth.history = events
+        answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
+                                self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
+        self.assertIsNone(answer.error)
+        self.assertIn('Your last lines on an event opened with: "好呀", "Sure". Open this one another way.',
+                      self.sessions[-1].calls[-1]['prompt'])
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue

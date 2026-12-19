@@ -1536,7 +1536,7 @@ class CharacterAgentController:
         self.refresh_presentation()
         if event['kind'] == 'approval' and event['state'] == 'pending' and self.server.signals is not None:
             card = self.interactions.get(event['request_id'])
-            if card and card['state'] == 'pending':
+            if card and card['state'] == 'pending' and card['data'].get('character_id') == self.server.character:
                 self.server.signals.own_approval(event['request_id'], card['data']['preview']['title'])
 
     def refresh_presentation(self):

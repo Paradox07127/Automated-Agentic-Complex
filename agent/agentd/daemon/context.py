@@ -110,7 +110,8 @@ class ContextMixin:
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
                              for s in snapshot["sessions"][:8]) or "none" \
             if shared else str(len(snapshot["sessions"]))
-        focus = f"{names.get(snapshot['focus']['display_session'], 'none')} " if shared else ""
+        shown = snapshot['focus']['display_session']
+        focus = f"{names.get(shown, 'her own work' if str(shown).startswith('role:') else 'none')} " if shared else ""
         interrupted = self._interrupted()
         if directives is not None and interrupted:
             directives.append(interrupted)

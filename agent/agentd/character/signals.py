@@ -96,11 +96,8 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
 MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')  # heading, emphasis and code markers of an assistant message
+HEADING = re.compile(r'^#+\s.*$', re.M)  # a heading line, which is no sentence of the message
 STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')  # a JSON object or array; a masked secret's "[…:…]" is text
-
-
-def _name(row):
-    return session_names([row])[row['display_session']]
 
 
 class Signals:
@@ -214,13 +211,13 @@ class Signals:
                     text = lines['check_n'].format(agent=agent, label=label, n=n)
                 handled = self._emit('check_failed', row, text, lines['check_offer'],
                                      lines['check_reply_n' if n is not None else 'check_reply_exit'].format(
-                                         project=_name(row), label=label, n=n),
+                                         project=self._session_name(row, event.ts), label=label, n=n),
                                      subject=(row['display_session'], label, tuple(sorted(check['names']))))
             if not handled and state == 'error' and was != 'error':
                 target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
                 detail = localized(ERRORS, language).get(turn['error'], lines['error_default']) \
                     if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
-                project = _name(row)
+                project = self._session_name(row, event.ts)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
                                      lines['error_offer'], lines['error_reply'].format(project=project))
             if event.kind == 'stop' and not handled and not turn['sent'].intersection(('check_failed', 'session_error')) \
@@ -228,8 +225,8 @@ class Signals:
                 message = turn['message'].strip()
                 # Structured output reads as code: the line says only that the turn finished.
                 sentence = '' if STRUCTURED.match(message) else \
-                    re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', message).strip(), maxsplit=1)[0]
-                done = lines['done'].format(agent=agent, project=_name(row), sentence=_clip(sentence, 40))
+                    re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
+                done = lines['done'].format(agent=agent, project=self._session_name(row, event.ts), sentence=_clip(sentence, 40))
                 handled = self._emit('turn_done', row, done if sentence else done.rstrip(':： '))
             if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
                 turn['ended'] = True
@@ -270,7 +267,8 @@ class Signals:
                         and now - row['observed_at'] >= 900:
                     minutes = int((now - row['observed_at']) / 60)
                     self._emit('run_quiet', row, lines['quiet'].format(agent=agent, target=target, minutes=minutes),
-                               lines['quiet_offer'], lines['quiet_reply'].format(project=_name(row)), now=now)
+                               lines['quiet_offer'],
+                               lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]), now=now)
             if self.worklog is not None:
                 if self._task_at is None or now - self._task_at >= TASK_EVERY:
                     self._task_at = now
@@ -329,8 +327,13 @@ class Signals:
                 return
             self.gate.voiced(thought_id)
             most = 60 if self.semantic is None else room(60, self.semantic.reply())
-            text = localized(LINES, self._language())['own_approval'].format(title=title)
+            lines = localized(LINES, self._language())
+            text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
             self.thoughts.post({'id': thought_id, 'text': _clip(text, most), 'reason': 'signal.own_approval'})
+
+    def _session_name(self, row, now):
+        """row's name as the turn context gives it: numbered among the registry's sessions."""
+        return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]
 
     def _approval_text(self, row, now):
         lines = localized(LINES, self._language())

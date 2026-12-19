@@ -197,6 +197,10 @@ class SignalsTest(unittest.TestCase):
         self.signals.own_approval('card-2', 'Bash: npm test')
         self.assertEqual(len(self.posts), 2)
 
+    def test_her_own_untitled_approval_card_is_named_as_a_task(self):
+        self.signals.own_approval('card-3', None)
+        self.assertEqual([p['text'] for p in self.posts], ['等你批准：任务'])
+
     def test_approval_wait_silent_while_quiet_and_posts_after(self):
         self.gate.meeting_manual = True
         self.hook('UserPromptSubmit')
@@ -380,6 +384,12 @@ class SignalsTest(unittest.TestCase):
             self.hook('PostToolUseFailure', 'B', tool_name='Read', error='missing')
         self.assertEqual(len(self.posts), 2)  # said once before the user's next turn
 
+    def test_a_second_session_of_one_project_is_named_by_its_number(self):
+        self.hook('UserPromptSubmit', 'A')
+        self.hook('UserPromptSubmit', 'B')
+        self.hook('StopFailure', 'B', error='rate_limit')
+        self.assertEqual([p['reason'] for p in self.posts], ['signal.session_error'])
+        self.assertIn('Endfield 2', self.posts[0]['text'])
 
     def test_quiet_only_stale_work_and_once_per_turn(self):
         self.hook('UserPromptSubmit')
@@ -449,6 +459,12 @@ class SignalsTest(unittest.TestCase):
                 self.now += 600
                 self.hook('Stop', last_assistant_message=message)
                 self.assertEqual(self.posts[0]['text'], text)
+
+    def test_a_done_line_skips_a_markdown_heading(self):
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message='## Summary\nAll tests pass.')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：All tests pass.')
 
     def test_failed_long_turn_has_no_done_message_and_signals_keep_their_daily_cap(self):
         for i in range(13):
