@@ -17,6 +17,10 @@ import { look as runLook, openQuickInput as runQuickInput, resetDesktopOff } fro
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import type { SettingValue } from '../../src/bridge';
+import type { SettingsSaveResult } from '../../src/bridge/settings';
+import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
+import { markDailyDue, useDailyDue } from '../../src/pages/settings/flip';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -155,6 +159,129 @@ describe('⌘K search index', () => {
     const first = WIRE_FACTS[0]!;
     const hit = paletteItems(first.text.slice(0, 4), visibleRoutes(true), index).find((i) => i.hint === '记忆');
     expect(hit?.run).toEqual({ kind: 'nav', target: { page: 'memory', view: 'about', sel: first.fact_id } });
+  });
+});
+
+describe('⌘K plug-in switches save what the feature card saves', () => {
+  afterEach(() => markDailyDue(false));
+
+  const savedAs = (saved: Record<string, SettingValue>) => vi.spyOn(getBridge().settings, 'read').mockResolvedValue({ saved, statuses: {} });
+  const saves = (result: SettingsSaveResult = { restart: 'none', notApplied: [] }) => vi.spyOn(getBridge().settings, 'save').mockResolvedValue(result);
+  const search = (query: string) => fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: query } });
+  const Due = () => <i data-testid="due">{String(useDailyDue())}</i>;
+
+  it('turning AI 对话 on for a saved non-Pi kernel saves harness_bridge with it even when the runtime read fails', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      path.startsWith('/character/runtime') ? { status: 503, body: null, error: { code: 'plugin_off', detail: 'plugin_off' } } : dispatch(method, path, body),
+    );
+    savedAs({ kernel: 'claude', [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    const save = saves();
+    mount();
+    search('AI 对话');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 AI 对话/ })));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('light_ai')]: true, [pluginKey('harness_bridge')]: true }));
+  });
+
+  it('an off plug-in with an unmet prerequisite says it turns on with it and saves both', async () => {
+    serve();
+    savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: false });
+    const save = saves();
+    mount();
+    search('每日简报');
+    const flip = await screen.findByRole('option', { name: /^开启 每日简报.*连同屏幕感知一起开启/ });
+    await act(async () => fireEvent.click(flip));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('daily_brief')]: true, [pluginKey('screen_awareness')]: true }));
+  });
+
+  it('turning 每日简报 on also asks for the daily report agentd holds', async () => {
+    serve();
+    savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: true });
+    saves();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
+        <Due />
+      </QueryClientProvider>,
+    );
+    search('每日简报');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 每日简报/ })));
+    await waitFor(() => expect(screen.getByTestId('due').textContent).toBe('true'));
+  });
+
+  it('while the saved settings are not read, a switch is disabled with the reason and Enter saves nothing', async () => {
+    serve();
+    vi.spyOn(getBridge().settings, 'read').mockReturnValue(new Promise(() => {}));
+    const save = saves();
+    mount();
+    search('语音');
+    const flip = await screen.findByRole('option', { name: /还没读到设置/ });
+    expect(flip.getAttribute('aria-disabled')).toBe('true');
+    expect(flip.textContent).not.toMatch(/关闭 语音|开启 语音/);
+    fireEvent.mouseEnter(flip);
+    await act(async () => fireEvent.keyDown(screen.getByRole('combobox', { name: '命令' }), { key: 'Enter' }));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('a save the host restarts agentd for offers no second restart', async () => {
+    serve();
+    savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: true });
+    saves({ restart: 'backend', notApplied: [] });
+    mount();
+    search('每日简报');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 每日简报/ })));
+    await waitFor(() => expect(pushToast).toHaveBeenCalled());
+    const [msg, opts] = vi.mocked(pushToast).mock.calls[0]!;
+    expect(msg).toMatch(/^已开启「每日简报」/);
+    expect(opts?.action).toBeUndefined();
+  });
+
+  it('a refused save says the shell refused it, not the shell\'s raw error', async () => {
+    serve();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: true });
+    saves({ restart: 'none', notApplied: [], error: 'x' });
+    mount();
+    search('每日简报');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 每日简报/ })));
+    await waitFor(() => expect(pushToast).toHaveBeenCalled());
+    const [msg, opts] = vi.mocked(pushToast).mock.calls[0]!;
+    expect(msg).toBe('「每日简报」未能保存：桌面端没有接受这次修改');
+    expect(opts).toEqual({ severity: 'danger' });
+  });
+});
+
+describe('⌘K index reads only what each page reads', () => {
+  const reads = (spy: ReturnType<typeof serve>) => spy.mock.calls.filter(([m]) => m === 'GET').map(([, p]) => p);
+
+  it('does not read 记忆 while AI 对话 is off, so it does not list it as missing', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      path === '/memory' ? { status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off', detail: 'plugin_off' } } : dispatch(method, path, body),
+    );
+    setPlugins({ [pluginKey('screen_awareness')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    const index = await loadPaletteIndex();
+    expect(reads(spy)).not.toContain('/memory');
+    expect(index.missing).not.toContain('/memory');
+  });
+
+  it('does not read tasks while 派发任务与定时任务 waits for AI 对话', async () => {
+    const spy = serve();
+    setPlugins({ [pluginKey('personal_agent')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    await loadPaletteIndex();
+    expect(reads(spy).filter((p) => p === '/agent/tasks' || p === '/tasks')).toEqual([]);
+  });
+
+  it('offers only her own coding sessions, which the tasks page can open', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    const other = WIRE_SESSIONS.find((s) => !s.own)!;
+    const own = { ...WIRE_SESSIONS.find((s) => s.own)!, task_id: null };
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      path === '/sessions' ? { status: 200, body: { sessions: [other, own] } } : dispatch(method, path, body),
+    );
+    setPlugins({ [pluginKey('coding_sessions')]: true });
+    const index = await loadPaletteIndex();
+    expect(index.tasks.map((t) => t.id)).toEqual([own.session_id]);
   });
 });
 

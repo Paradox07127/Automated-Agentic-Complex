@@ -2,6 +2,7 @@ import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from '
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
+import { saveRefused } from '../bridge/settings';
 import { get, post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
@@ -10,13 +11,15 @@ import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
-import { useHotkeyLabels, useSavedSettings } from './hotkeys';
+import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
+import { markDailyDue } from '../pages/settings/flip';
+import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
 import { pluginState, usePlugins, type PluginId } from './plugins';
@@ -51,22 +54,40 @@ async function recheck(qc: QueryClient) {
   navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
 }
 
-/** The values 功能's card switch saves for a plug-in; only 「AI 对话」 needs the kernel. */
-async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean): Promise<Record<string, SettingValue>> {
-  const kernel = id === 'light_ai' ? await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi') : 'pi';
-  return pluginSaveChanges(id, on, kernel === 'pi');
+/** The values 功能's card switch saves for a plug-in and the prerequisites `withIds` turned on with it; only 「AI 对话」 needs the
+ *  kernel: the saved one, else the one agentd runs, else Pi. */
+async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined): Promise<Record<string, SettingValue>> {
+  const kernel = ![id, ...withIds].includes('light_ai')
+    ? 'pi'
+    : savedKernel != null
+      ? String(savedKernel)
+      : await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi');
+  const pi = kernel === 'pi';
+  return Object.assign(pluginSaveChanges(id, on, pi), ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
 }
 
-/** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice. */
-async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean) {
+/** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice
+ *  unless the host restarts it on its own. */
+async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
   try {
-    const r = await bridge.settings.save(await pluginChanges(qc, id, on));
-    if (r.error) throw new Error(r.error);
-    toast(i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }), {
-      action: { label: i18next.t('common:actions.restartBackgroundService'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' })) },
-    });
+    const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
+    if (r.error) {
+      toast(i18next.t('shell:palette.plugin.fail', { name, reason: saveRefused(r.error) }), { severity: 'danger' });
+      return;
+    }
+    if (id === 'daily_brief' && on) markDailyDue(true);
+    if (r.notApplied.length) {
+      toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
+      return;
+    }
+    toast(
+      i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
+      r.restart === 'backend'
+        ? {}
+        : { action: { label: i18next.t('common:actions.restartBackgroundService'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' })) } },
+    );
   } catch (e) {
     toast(i18next.t('shell:palette.plugin.fail', { name, reason: errText(e) }), { severity: 'danger' });
   }
@@ -135,18 +156,19 @@ function Popup({ label, onClose, children }: { label: string; onClose: () => voi
 export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
   const { t } = useTranslation(['shell', 'common']);
   const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
+  const [selKey, setSelKey] = useState<string | null>(null);
   const [stopping, setStopping] = useState<Task | null>(null);
   const data = usePaletteIndex();
   const off = useDesktopOff();
   const keys = useHotkeyLabels();
   const plugins = usePlugins();
-  const saved = useSavedSettings();
+  const saved = useSavedSettingsRead().data;
   const dev = useDevMode();
   const kernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const qc = useQueryClient();
-  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: pluginState(saved as Record<string, SettingValue | undefined>), pi: (kernel ?? 'pi') === 'pi' });
-  const sel = Math.min(index, Math.max(0, hits.length - 1));
+  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' });
+  // By key: rows the index read adds later do not move the selection off the row picked.
+  const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
   const searching = query.trim() !== '';
 
   const run = (item: PaletteItem) => {
@@ -160,7 +182,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
-    else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on);
+    else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'onboarding') void onboarding();
     else void recheck(qc);
   };
@@ -171,7 +193,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const next = Math.min(Math.max(sel + step, 0), Math.max(0, hits.length - 1));
-      setIndex(next);
+      setSelKey(hits[next]?.key ?? null);
       document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -214,7 +236,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           aria-activedescendant={hits.length ? optionId(sel) : undefined}
           onChange={(e) => {
             setQuery(e.target.value);
-            setIndex(0);
+            setSelKey(null);
           }}
           onKeyDown={onKey}
         />
@@ -238,7 +260,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
               aria-disabled={h.run.kind === 'off' || undefined}
               data-theme={i === sel ? 'dark' : undefined}
               className={styles.option}
-              onMouseEnter={() => setIndex(i)}
+              onMouseEnter={() => setSelKey(h.key)}
               onClick={() => run(h)}
             >
               {h.key.startsWith('page-') && (

@@ -8,11 +8,10 @@ import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
 import type { DesktopOp } from './desktopOps';
 import { RIGHT, rightBlock } from '../pages/home/rightKeys';
-import { route as memoryRoute } from '../pages/memory/route';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, type Blocked } from './switches';
+import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 
@@ -34,13 +33,14 @@ async function read<T>(path: string, missing: string[]): Promise<T | null> {
 
 export async function loadPaletteIndex(): Promise<PaletteIndex> {
   const missing: string[] = [];
-  // Each read only while its plug-in runs, as the task and memory pages read them.
+  // Each read only while agentd serves it: the task routes need personal_agent with its prerequisite, GET /memory needs light_ai.
   const plugins = getPlugins();
+  const tasksRun = !pluginBlock('personal_agent', plugins);
   const [role, other, own, memory] = await Promise.all([
-    plugins.personal_agent ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
-    plugins.personal_agent ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
+    tasksRun ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
+    tasksRun ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
     plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
-    routeBlock(memoryRoute, plugins) ? null : read<{ facts: WireFact[] }>('/memory', missing),
+    plugins.light_ai ? read<{ facts: WireFact[] }>('/memory', missing) : null,
   ]);
   const rows = role?.tasks ?? [];
   const ledger = other?.tasks ?? [];
@@ -48,7 +48,8 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
     tasks: mergeTasks(
       rows.map((r) => fromTaskRow(r, ledger.find((l) => l.task_id === r.task_id))),
       ledger.map(fromLedgerTask),
-      (own?.sessions ?? []).map(fromSession),
+      // Another tool's session is no task the tasks page opens.
+      (own?.sessions ?? []).filter((s) => s.own).map(fromSession),
     ),
     deliveries: rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
     facts: (memory?.facts ?? []).map((f) => fromFact(f, appNow())),
@@ -58,7 +59,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
 
 export function usePaletteIndex() {
   const plugins = usePlugins();
-  return useQuery({ queryKey: ['cmd-palette', plugins.personal_agent, plugins.coding_sessions, !routeBlock(memoryRoute, plugins)], queryFn: loadPaletteIndex, staleTime: 30_000 });
+  return useQuery({ queryKey: ['cmd-palette', !pluginBlock('personal_agent', plugins), plugins.coding_sessions, plugins.light_ai], queryFn: loadPaletteIndex, staleTime: 30_000 });
 }
 
 export type PaletteRun =
@@ -69,8 +70,8 @@ export type PaletteRun =
   | { kind: 'off'; reason: string }
   | { kind: 'quiet' }
   | { kind: 'recheck' }
-  /** Saves a plug-in's switch as its card on 功能 does. */
-  | { kind: 'plugin'; id: PluginId; on: boolean }
+  /** Saves a plug-in's switch as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
+  | { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
   /** 重新首次设置, as 设置 › 关于 opens it. */
   | { kind: 'onboarding' };
 
@@ -145,7 +146,7 @@ const switchable = (id: PluginId) => id !== 'harness_bridge';
 
 /** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
  *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
- *  the switches config.json holds (what 开启 / 关闭 flips), `pi` whether the kernel is Pi (which needs light_ai alone). */
+ *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone). */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -153,7 +154,7 @@ export function paletteItems(
   off: Partial<Record<DesktopOp, string>> = {},
   keys: HotkeyLabels = {},
   plugins: PluginState = DEFAULT_PLUGINS,
-  { dev = false, saved = plugins, pi = true }: { dev?: boolean; saved?: PluginState; pi?: boolean } = {},
+  { dev = false, saved = plugins, pi = true }: { dev?: boolean; saved?: PluginState | null; pi?: boolean } = {},
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
@@ -187,6 +188,13 @@ export function paletteItems(
     ]);
   pages.push(...inside.filter((p) => p.key !== 'page-mmd'));
   const name = (id: PluginId) => t(`plugins:${id}`);
+  const flip = (id: PluginId) => {
+    if (!saved) return { label: name(id), ...closed(t('settings:bandRow.unread')) };
+    if (saved[id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
+    const withIds = unmetRequires(id, saved).map((r) => r.split('|')[0] as PluginId);
+    const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
+    return { label: t('shell:palette.plugin.on', { name: name(id) }), hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
+  };
   // Each plug-in's place and switch, found by a query: its place greyed while it is off; its switch works either way.
   const features = q
     ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
@@ -194,7 +202,7 @@ export function paletteItems(
         return [
           ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...gated(p.id, plugins, () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
           ...(switchable(p.id)
-            ? [{ key: `flip-${p.id}`, group: actionGroup, label: t(saved[p.id] ? 'shell:palette.plugin.off' : 'shell:palette.plugin.on', { name: name(p.id) }), words: `${p.id} ${t('shell:palette.plugin.words')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id: p.id, on: !saved[p.id] } }]
+            ? [{ key: `flip-${p.id}`, group: actionGroup, words: `${p.id} ${t('shell:palette.plugin.words')}`, ...flip(p.id) }]
             : []),
         ];
       })

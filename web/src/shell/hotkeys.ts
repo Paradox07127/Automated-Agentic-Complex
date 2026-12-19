@@ -23,10 +23,16 @@ export function useHotkeyLabels(): HotkeyLabels {
   return q.data ?? {};
 }
 
-/** Every saved value, for text that names a key by its setting id; read again on every mount and when native changes one. */
-export function useSavedSettings(): Readonly<Record<string, unknown>> {
+/** The read of every saved value, for callers that must tell an unread value from an unset one; read again on every mount and when
+ *  native changes one. */
+export function useSavedSettingsRead() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SAVED_KEY, queryFn: async () => (await getBridge().settings.read()).saved });
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: SAVED_KEY })), [qc]);
-  return q.data ?? {};
+  return q;
+}
+
+/** Every saved value, for text that names a key by its setting id; `{}` while unread. */
+export function useSavedSettings(): Readonly<Record<string, unknown>> {
+  return useSavedSettingsRead().data ?? {};
 }
