@@ -64,7 +64,7 @@ test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', asy
 /** The manual entry whose 教我用 starts each strong tour. */
 const ENTRY: Record<string, string> = { 'teach-voice': 'voice', 'teach-reading': 'screen-reading', 'teach-import': 'import-pack', 'teach-model': 'ai-chat' };
 const STRONG = TOURS.filter((t) => t.kind === 'strong');
-/** Steps (from 0) whose switch the walk turns on instead of 下一步: the fake bridge starts with AI 对话 off, and its next row needs it on. */
+/** Steps (from 0) whose feature the walk turns on when it is off, since its next row needs it on. */
 const TURN_ON: Record<string, number> = { 'teach-model': 0 };
 
 /** A step's target, as the tour finds it: its `data-guide` (a feature card's head), else for `set-<row id>` the settings row. */
@@ -104,7 +104,9 @@ for (const tour of STRONG) {
       const last = i === tour.steps.length - 1;
       if (step.next && TURN_ON[tour.id] === i) {
         await expect(card.getByRole('button', { name: '下一步' })).toBeVisible();
-        await targetOf(page, step.target!).getByRole('switch').click();
+        // On 功能 the detail's key turns the feature on (开启, or 开启 with what it needs); already on, 下一步 moves on.
+        const turnOn = targetOf(page, step.target!).getByRole('button', { name: /^开启/ });
+        await ((await turnOn.count()) ? turnOn : card.getByRole('button', { name: '下一步' })).click();
       } else if (step.next) {
         await expect(targetOf(page, step.target!), `anchor ${step.target}`).toBeVisible();
         await card.getByRole('button', { name: last ? '完成' : '下一步' }).click();

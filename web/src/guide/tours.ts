@@ -109,7 +109,7 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-reading',
     page: 'features',
     kind: 'strong',
-    start: { page: 'features' },
+    start: { page: 'features', item: 'plugins.screen_reading' },
     steps: [
       { target: 'set-plugins.screen_reading', speaker: 'tip', next: true },
       { speaker: 'her' },
@@ -131,7 +131,7 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-model',
     page: 'features',
     kind: 'strong',
-    start: { page: 'features' },
+    start: { page: 'features', item: 'plugins.light_ai' },
     // 当前内核 shows only while AI 对话 is on; a link to it opens its folded step.
     steps: [
       { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
