@@ -1,62 +1,40 @@
-/* Step card: hollow large number, the 28 px title, the game title line and one lead line. */
+/* Step head: the faint large number with the question over its lower part, a short yellow bar, one lead line. */
 .card {
   position: relative;
   display: grid;
-  gap: 10px;
-  align-content: center;
+  align-content: start;
   justify-items: start;
   min-width: 0;
+  padding-top: var(--ef-sp-48);
 }
 
 .ghost {
-  margin: 0 0 -6px -6px;
-  color: transparent;
-  font: 800 132px / 0.8 var(--ef-font-num);
-  letter-spacing: -0.02em;
-  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ef-text-1) 16%, transparent);
+  margin-left: var(--ef-sp-6);
+  color: color-mix(in srgb, var(--ef-text-1) 10%, transparent);
+  font: 800 110px / 0.9 var(--ef-font-num);
+  letter-spacing: -0.03em;
   user-select: none;
 }
 
 .h1 {
-  margin: 0;
-  font: 700 28px / 36px var(--ef-font-sans);
+  margin: -34px 0 0;
+  font: 500 28px / 36px var(--ef-font-sans);
   letter-spacing: 0.01em;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
 }
 
-/* DecoLine01 + 02: a 1 px full-width rule, a 7×4 block at its left end and a 48×3 dash in the middle. */
+/* DecoLine01: a 70×3 yellow bar under the title. */
 .rule {
-  position: relative;
   display: block;
-  justify-self: stretch;
-  height: 6px;
-}
-
-.rule::before {
-  content: '';
-  position: absolute;
-  top: 2.5px;
-  right: 0;
-  left: 0;
-  height: 1px;
-  background: var(--ef-set-rule);
+  margin: var(--ef-sp-12) 0 var(--ef-sp-16);
 }
 
 .rule i {
-  position: absolute;
-  top: 1px;
-  left: 0;
-  width: 7px;
-  height: 4px;
-  background: var(--ef-text-1);
-}
-
-.rule b {
-  position: absolute;
-  top: 1.5px;
-  left: calc(50% - 24px);
-  width: 48px;
+  display: block;
+  width: 70px;
   height: 3px;
-  background: repeating-linear-gradient(90deg, var(--ef-text-1) 0 3px, transparent 3px 6px);
+  background: var(--ef-accent);
 }
 
 .lead {
@@ -67,12 +45,13 @@
   line-height: 22px;
 }
 
-/* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and rule hidden. */
+/* The smallest window: the title and its one-sentence lead side by side, the lead wrapping rather than cut; number and bar hidden. */
 @container setp (max-width: 1040px) {
   .card {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 12px;
+    padding-top: 0;
   }
 
   .ghost,
@@ -81,6 +60,7 @@
   }
 
   .h1 {
+    margin: 0;
     font-size: 20px;
     line-height: 28px;
   }

@@ -9,7 +9,7 @@ import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, CharacterArt, Empty, ErrBar, Field, Select, useGameClip } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, useGameClip } from '../../ui';
 import { isStill } from '../../ui/still';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
@@ -25,17 +25,16 @@ import { KeyCell, Masked } from '../settings/kit';
 import type { PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
-import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
 import { backendIndicator, doneCopy } from './copy';
+import { GuideCard } from './GuideCard';
 import { KernelRow } from './KernelRow';
 import { blockerText, type GuideSettings } from './useGuideSettings';
 import { backendReachable } from './useGuideBackend';
 import type { GuideVoice } from './useGuideVoice';
 import { baseText } from './StepVoice';
 import type { Desk, Onboarding } from './useOnboarding';
-import card from './GuideCard.module.css';
 import styles from './Steps.module.css';
 
 /** The media frame of a step; the step's number is the tabs' and the card's. */
@@ -82,13 +81,13 @@ const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting
 
 const QUALITIES = ['ultra', 'high', 'medium', 'low', 'light'] as const;
 
-/** 角色: the roster as standing figures the content area's height (a cell switches her), 导入 as the last cell, the drawing quality under it; whether she is on the desktop sits under the step card. */
+/** 角色: the roster as standing figures the content area's height (a cell switches her; the picked one says whether she is on the
+ *  desktop), 导入角色包 as the last cell, the drawing quality under them. */
 export function StepChar({ o }: { o: Onboarding }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const controls = useControls();
   const quality = String(useSettings().model.value('rnd.quality') ?? '');
   const list = o.characters ?? [];
-  const c = o.current;
   const importing = useImportState();
   const importingPackage = importing.running && importing.kind === 'package';
   // charListIn on the roster and charRowIn on its cells, as the game's character list comes in.
@@ -96,66 +95,48 @@ export function StepChar({ o }: { o: Onboarding }) {
   useGameClip(gameClips.charListIn, roll, { autoplay: !isStill() });
   useGameClip(gameClips.charRowIn, roll, { autoplay: !isStill() });
   return (
-    <>
-      <div ref={roll} className={styles.roll}>
-        <SetSection title={t('char.roster')}>
-          {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
-          {list.length === 0 ? (
-            !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
-          ) : (
-            <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
-              {list.map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
-                  <span className={styles.art}>
-                    <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={240} h={640} fallback={<DrawnHead id={r.id} />} />
-                    {r.active && (
-                      <span className={styles.chk} aria-hidden="true">
-                        ✓
-                      </span>
-                    )}
-                  </span>
-                  <span className={styles.foot}>
-                    <span className={styles.nm}>{r.name}</span>
-                    <span className={styles.en} aria-hidden="true">
-                      <MicroLabel>{r.en}</MicroLabel>
-                    </span>
-                  </span>
-                </button>
-              ))}
-              <button type="button" className={styles.rc} data-add="" data-g="row" disabled={importing.running} onClick={o.importPackage}>
-                <span className={styles.art}>
-                  <span className={styles.plus} aria-hidden="true">
-                    +
-                  </span>
-                  <span className={styles.addTx}>{t('char.importPack')}</span>
+    <div ref={roll} className={styles.roll}>
+      {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
+      {list.length === 0 ? (
+        !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+      ) : (
+        <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
+          {list.map((r) => (
+            <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
+              <span className={styles.art}>
+                <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={240} h={640} fallback={<DrawnHead id={r.id} />} />
+              </span>
+              {r.active && (
+                <span className={styles.chk} aria-hidden="true">
+                  <Icon name="check" size={12} />
                 </span>
-                <span className={styles.foot}>
-                  <span className={styles.nm}>{t('common:actions.import')}</span>
+              )}
+              <span className={styles.foot}>
+                <span className={styles.nm}>{r.name}</span>
+                <span className={styles.en} aria-hidden="true">
+                  <MicroLabel>{r.en}</MicroLabel>
                 </span>
-              </button>
-            </div>
-          )}
-        </SetSection>
-        {importingPackage && <ImportRun state={importing} />}
-        <SetRow
-          id="rnd.quality"
-          title={labelOf('rnd.quality')}
-          desc={t('char.qualityDesc')}
-          control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
-        />
-        {o.packageDialog}
-      </div>
-      {c && (
-        <div className={styles.picked} data-picked="">
-          <SetRow
-            id="onDesk"
-            title={t('char.selected', { name: c.name })}
-            desc={c.voice ? t('char.hasVoice') : t('char.noVoice')}
-            control={<StatusLamp size="sm" state={DESK[o.desk]} label={t(`desk.${o.desk}`)} />}
-          />
+                {r.active && <StatusLamp size="sm" wrap state={DESK[o.desk]} label={t(`desk.${o.desk}`)} onDark />}
+              </span>
+            </button>
+          ))}
+          <button type="button" className={styles.rc} data-add="" data-g="row" disabled={importing.running} onClick={o.importPackage}>
+            <span className={styles.plus} aria-hidden="true">
+              +
+            </span>
+            <span className={styles.addTx}>{t('char.importPack')}</span>
+          </button>
         </div>
       )}
-    </>
+      {importingPackage && <ImportRun state={importing} />}
+      <SetRow
+        id="rnd.quality"
+        title={labelOf('rnd.quality')}
+        desc={t('char.qualityDesc')}
+        control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+      />
+      {o.packageDialog}
+    </div>
   );
 }
 
@@ -395,25 +376,17 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
     ],
   ];
   return (
-    <div className={styles.done}>
-      <div className={styles.desk} data-g="frame" aria-hidden="true">
-        <span className={styles.wm}>{her?.name}</span>
-        {her && (
+    <>
+      <GuideCard n={4} title={copy.title} lead={copy.lead} />
+      {her && (
+        <div className={styles.desk} data-g="frame" data-under="" aria-hidden="true">
           <span className={styles.fig}>
             <CharacterArt src={her.head} kind="head" w={220} h={300} fallback={<DrawnHead id={her.id} />} />
           </span>
-        )}
-        <span className={styles.line} />
-      </div>
-      <div className={styles.side} data-g="text">
-        <h1 className={card.h1} data-g="title">
-          {copy.title}
-        </h1>
-        <span className={card.rule} data-g="rule" aria-hidden="true">
-          <i />
-          <b />
-        </span>
-        <p className={styles.lead}>{copy.lead}</p>
+          <span className={styles.line} />
+        </div>
+      )}
+      <div className={styles.side}>
         <Slab id="result" variant="plate" title={t('done.results')}>
           <div className={styles.kv}>
             {lines.map(([k, v, l]) => (
@@ -448,7 +421,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
           </div>
         </Slab>
       </div>
-    </div>
+    </>
   );
 }
 

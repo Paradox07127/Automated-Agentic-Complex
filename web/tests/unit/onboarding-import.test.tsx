@@ -38,11 +38,10 @@ describe('首次设置 · 01 角色', () => {
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const cells = within(roster).getAllByRole('radio');
-    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+|✓/g, ''))).toEqual(['示例乙', '示例甲', '示例丙']);
+    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+|已在桌面运行/g, ''))).toEqual(['示例乙', '示例甲', '示例丙']);
     expect(cells.map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
-    expect(within(roster).getByRole('button', { name: /导入/ })).toBeTruthy();
-    const desk = screen.getByRole('group', { name: '已选择 示例乙' });
-    expect(desk.textContent).toContain('包含角色声线');
+    expect(within(roster).getByRole('button', { name: '导入角色包' })).toBeTruthy();
+    expect(cells.map((c) => c.textContent?.includes('已在桌面运行'))).toEqual([true, false, false]);
   });
 
   it('a cell switches her through the bridge', async () => {
@@ -52,7 +51,7 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     fireEvent.click(within(roster).getAllByRole('radio')[1] as HTMLElement);
     await waitFor(() => expect(switchTo).toHaveBeenCalledWith('voice_a'));
-    await screen.findByRole('group', { name: '已选择 示例甲' });
+    await waitFor(() => expect(within(roster).getByRole('radio', { name: /示例甲/ }).getAttribute('aria-checked')).toBe('true'));
   });
 
   it('导入 checks the picked packages, asks in the relation dialog and reads the roster again after the install', async () => {
@@ -115,7 +114,7 @@ describe('首次设置 · 角色库为空', () => {
     installEmpty();
     mount();
     await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
-    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '下一步' })]);
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
     fireEvent.click(bar().getByRole('button', { name: '下一步' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
   });

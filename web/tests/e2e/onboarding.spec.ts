@@ -12,12 +12,13 @@ async function open(page: Page, query = '') {
 
 test('跳过引导 asks on white paper; Esc keeps the guide', async ({ page }) => {
   const guide = await open(page);
-  await guide.locator('header').getByRole('button', { name: '跳过引导' }).click();
+  const bar = guide.getByRole('group', { name: '首次设置操作' });
+  await bar.getByRole('button', { name: '跳过引导' }).click();
   const paper = page.getByRole('dialog', { name: '跳过首次设置？' });
   await expect(paper).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(paper).toHaveCount(0);
-  await guide.locator('header').getByRole('button', { name: '跳过引导' }).click();
+  await bar.getByRole('button', { name: '跳过引导' }).click();
   await page.getByRole('dialog', { name: '跳过首次设置？' }).getByRole('button', { name: '跳过' }).click();
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
 });
@@ -25,7 +26,7 @@ test('跳过引导 asks on white paper; Esc keeps the guide', async ({ page }) =
 test('1024: a long package name in the import progress ends in an ellipsis and the block stays inside the guide', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
   const guide = await open(page);
-  await guide.getByRole('button', { name: '导入角色包 导入' }).click();
+  await guide.getByRole('button', { name: '导入角色包' }).click();
   // The fake check finds five packages; the new one with the long name installs first.
   await page.getByRole('dialog').getByRole('button', { name: '导入 2 个' }).click();
   const run = guide.getByRole('status', { name: '导入进度' });

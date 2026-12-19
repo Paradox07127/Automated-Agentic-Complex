@@ -384,22 +384,19 @@
   },
   "src/pages/onboarding/GuideCard.module.css": {
     "fontPx": 5,
-    "space": 4
+    "space": 2
   },
   "src/pages/onboarding/Page.module.css": {
     "fontPx": 2,
     "space": 15
   },
   "src/pages/onboarding/Steps.module.css": {
-    "fontPx": 9,
-    "space": 20
+    "fontPx": 6,
+    "space": 9
   },
   "src/pages/onboarding/Steps.tsx": {
     "btn": 2,
     "color": 7
-  },
-  "src/pages/onboarding/contour.ts": {
-    "color": 1
   },
   "src/pages/overview/Charts.tsx": {
     "btn": 1

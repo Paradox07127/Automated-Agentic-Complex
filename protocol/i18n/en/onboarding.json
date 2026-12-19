@@ -7,7 +7,8 @@
     "steps": "First-time setup steps",
     "skipGuide": "Skip Setup",
     "actions": "First-time setup actions",
-    "back": "Back"
+    "back": "Back",
+    "stepOf": "Step {{n}} of {{total}}"
   },
   "skip": {
     "title": "Skip First-Time Setup?",
@@ -39,17 +40,17 @@
   "steps": {
     "char": {
       "label": "Operator",
-      "title": "Choose an Operator",
-      "lead": "Pick an Operator to show on your desktop."
+      "title": "Pick an Operator",
+      "lead": "The Operator will appear on your desktop. You can switch Operators or import another Operator Pack at any time."
     },
     "chat": {
       "label": "Chat",
-      "title": "Connect a Model Account",
+      "title": "How Will You Chat?",
       "lead": "Pick an AI Engine and sign in to chat. Your choice is tested automatically, which uses a little of your account’s quota. You can also skip this."
     },
     "voice": {
       "label": "Voice",
-      "title": "Voice Setup",
+      "title": "Talk Out Loud?",
       "lead": "Set up the Operator’s voice and Hold to Talk here, or later."
     },
     "done": {
@@ -74,9 +75,6 @@
     "none": "No Operators yet. Import an Operator Pack and the Operator will appear on your desktop.",
     "importPack": "Import Operator Pack",
     "rosterLabel": "Operator roster",
-    "selected": "Selected: {{name}}",
-    "hasVoice": "Has a voice: Operator Voice Output can be turned on",
-    "noVoice": "No voice included: replies are shown as text",
     "qualityDesc": "Chosen for this computer’s graphics card; lower it if things stutter"
   },
   "desk": {

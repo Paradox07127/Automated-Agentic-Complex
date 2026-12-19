@@ -158,12 +158,25 @@ describe('onboarding page', () => {
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
     expect(guide().textContent).toContain('示例乙 已就绪');
     expect(guide().textContent).toContain('已配置');
-    expect(within(guide().querySelector('header') as HTMLElement).queryByRole('button', { name: '跳过引导' })).toBeNull();
     expect(guide().textContent?.split('已在桌面运行')).toHaveLength(2);
-    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '完成' })]);
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '完成' })]);
+    expect(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '上一步' })).toBeTruthy();
     press('完成');
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
+  });
+
+  it('the bar counts the steps; the round key at the top left goes back one', async () => {
+    install();
+    mount();
+    await roster();
+    expect(bar().getByText('第 1 步，共 4 步')).toBeTruthy();
+    expect(within(guide().querySelector('header') as HTMLElement).queryByRole('button', { name: '上一步' })).toBeNull();
+    await toStep(2);
+    expect(bar().getByText('第 2 步，共 4 步')).toBeTruthy();
+    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '上一步' }));
+    await waitFor(() => expect(step()).toBe('1'));
+    expect(calls).toContain('back');
   });
 
   it('角色 saves the graphics quality with the roster', async () => {
@@ -182,7 +195,7 @@ describe('onboarding page', () => {
     await roster();
     await toStep(2);
     await waitFor(() => expect(within(guide()).queryByRole('button', { name: '模型' })).toBeTruthy());
-    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '下一步' })]);
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
     press('下一步');
     await waitFor(() => expect(step()).toBe('3'));
@@ -462,7 +475,7 @@ describe('onboarding page', () => {
       fireEvent.click(text);
       await waitFor(() => expect(text.getAttribute('aria-checked')).toBe('true'));
     }
-    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
+    press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
     expect(paper.textContent).toContain('对话已启用');
     expect(paper.textContent).toContain('仅文字回复');
@@ -478,7 +491,7 @@ describe('onboarding page', () => {
     await toStep(3);
     expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色语音输出、按住说话');
     expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
-    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
+    press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
     expect(paper.textContent).toContain('按住语音输入暂未启用');
     fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
@@ -492,7 +505,7 @@ describe('onboarding page', () => {
     install();
     mount();
     await waitFor(() => expect(step()).toBe('1'));
-    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
+    press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
     fireEvent.click(within(paper).getByRole('button', { name: '跳过' }));
     await waitFor(() => expect(calls).toContain('skip'));

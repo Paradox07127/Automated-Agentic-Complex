@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
@@ -7,12 +7,11 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { ActionBar, StatusLamp, YellowKey } from '../../ui/game';
+import { FootBar, RoundKey, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
 import { Loading } from './Bits';
-import { contourUrl } from './contour';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
@@ -55,8 +54,6 @@ export function OnboardingPage() {
     </SettingsCtx.Provider>
   );
 }
-
-let contour: string | undefined;
 
 function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const { t } = useTranslation(['onboarding', 'common']);
@@ -134,7 +131,12 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : <Loading tip={t('page.loading')} />}</Frame>
       </section>
     );
-  else if (step === 4) body = <StepDone o={o} g={g} v={v} missing={missing} goto={goto} />;
+  else if (step === 4)
+    body = (
+      <section className={styles.step} data-step={step}>
+        <StepDone o={o} g={g} v={v} missing={missing} goto={goto} />
+      </section>
+    );
   else
     body = (
       <section className={styles.step} data-step={step}>
@@ -162,12 +164,12 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const lamp = backendIndicator(g.backendStatus);
 
   return (
-    <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.title`) })}>
+    <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
       <div className={page.page}>
-        <div className={page.wall} data-g="blur" data-theme="dark" aria-hidden="true" />
         <div className={styles.win}>
           <header className={styles.cmd} data-theme="dark">
             <span className={styles.brand}>
+              {live && step > 1 && <RoundKey kind="back" size={32} label={t('page.back')} onClick={back} />}
               <b>{t('common:nav.firstTimeSetup')}</b>
             </span>
             <nav className={styles.plate} aria-label={t('page.steps')}>
@@ -188,42 +190,44 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
                   <StatusLamp state={lamp.tone} label={lamp.text} onDark />
                 </span>
               )}
-              {step !== 4 && (
-                <Btn disabled={!live} onClick={askSkip}>
-                  {t('page.skipGuide')}
-                </Btn>
-              )}
             </span>
           </header>
           <i className={styles.rule} aria-hidden="true" />
-          <div className={styles.stage} style={{ '--guide-contour': (contour ??= contourUrl(900, 700, 3.4)) } as CSSProperties}>
+          <div className={styles.stage}>
             <div key={at} ref={media} className={styles.view}>
               <MediaIn root={media} turned={shown.turned} />
               {body}
             </div>
           </div>
-          <ActionBar
-            label={t('page.actions')}
-            left={
-              <>
-                {live && step > 1 && (
-                  <Btn label={t('page.back')} disabled={o.busy !== null} onClick={back}>
-                    ‹ {t('page.back')}
-                  </Btn>
-                )}
-                {error && (
-                  <>
-                    <span className={styles.hint} data-g="hint" data-tone="bad" role="alert">
-                      {error}
-                    </span>
-                    {/* The line is cut short in a narrow bar; the ⓘ holds all of it. */}
-                    <InfoTip>{error}</InfoTip>
-                  </>
-                )}
-              </>
-            }
-            right={right}
-          />
+          <div className={styles.foot}>
+            <FootBar
+              label={t('page.actions')}
+              hint={
+                <span className={styles.left}>
+                  {step !== 4 && (
+                    <Btn variant="text" disabled={!live} onClick={askSkip}>
+                      {t('page.skipGuide')}
+                    </Btn>
+                  )}
+                  {error && (
+                    <>
+                      <span className={styles.hint} data-g="hint" data-tone="bad" role="alert">
+                        {error}
+                      </span>
+                      {/* The line is cut short in a narrow bar; the ⓘ holds all of it. */}
+                      <InfoTip>{error}</InfoTip>
+                    </>
+                  )}
+                </span>
+              }
+              actions={
+                <>
+                  {s && <span className={styles.count}>{t('page.stepOf', { n: step, total: STEP_IDS.length })}</span>}
+                  {right}
+                </>
+              }
+            />
+          </div>
         </div>
       </div>
     </div>

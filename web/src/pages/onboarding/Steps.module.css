@@ -131,28 +131,17 @@
   margin-bottom: 8px;
 }
 
-/* 01 角色 without a content frame: the roster section fills the column's height, its cells standing figures as tall as the
-   rest of it (the game's operator overview stands her about 80 % of the screen high). */
+/* 01 角色 without a content frame: the roster fills the column's height, its cells standing figures as tall as the rest of it
+   (the game's operator overview stands her about 80 % of the screen high). */
 .roll {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-12);
   min-width: 0;
   min-height: 0;
 }
 
-.roll > section {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.roll > section > [role='alert'] {
-  margin-bottom: var(--ef-sp-8);
-}
-
-/* Cells share the width up to 240 each; more than fit scroll sideways. */
+/* Cells share the width; more than fit scroll sideways. */
 .roster {
   display: flex;
   flex: 1;
@@ -169,11 +158,11 @@
   flex: 1 1 0;
   flex-direction: column;
   min-width: 120px;
-  max-width: 240px;
+  max-width: 260px;
   min-height: 0;
   overflow: hidden;
   background: var(--ef-plate-top);
-  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 30%, transparent);
   cursor: pointer;
 }
 
@@ -195,6 +184,15 @@
   height: 100%;
 }
 
+/* The cells not picked stand in grey until pointed at; the picked one in full colour. */
+.rc:not([aria-checked='true'], [data-add]) .art {
+  filter: grayscale(0.7) brightness(0.7);
+}
+
+.rc:not([aria-checked='true'], [data-add]):hover .art {
+  filter: none;
+}
+
 .drawn {
   display: block;
   width: 100%;
@@ -206,38 +204,30 @@
   position: relative;
   display: grid;
   gap: var(--ef-sp-2);
+  justify-items: start;
   margin-top: auto;
-  padding: var(--ef-sp-32) var(--ef-sp-12) var(--ef-sp-12);
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ef-g-state-ink) 72%, transparent));
+  padding: var(--ef-sp-48) var(--ef-sp-12) var(--ef-sp-12);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ef-g-state-ink) 85%, transparent));
 }
 
 .nm {
+  max-width: 100%;
   overflow: hidden;
   color: color-mix(in srgb, var(--ef-g-btn-hover) 78%, transparent);
-  font: 700 var(--ef-fs-title-1) / 1.33 var(--ef-font-sans);
+  font: 500 var(--ef-fs-title-1) / 1.33 var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .en {
+  max-width: 100%;
   overflow: hidden;
-  color: color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
+  color: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
   white-space: nowrap;
 }
 
 .rc[aria-checked='true'] .nm {
   color: var(--ef-g-btn-hover);
-}
-
-.rc[aria-checked='true'] .art::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: var(--ef-sp-24);
-  height: var(--ef-sp-24);
-  background: var(--ef-accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 /* The rim drawn over the art, which would cover the cell's own. */
@@ -249,34 +239,38 @@
   pointer-events: none;
 }
 
+/* The yellow corner with its check at the picked cell's top right. */
 .chk {
   position: absolute;
   z-index: 1;
-  top: var(--ef-sp-2);
-  right: var(--ef-sp-2);
+  top: 0;
+  right: 0;
+  display: flex;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: var(--ef-sp-4) var(--ef-sp-4) 0 0;
+  background: var(--ef-accent);
   color: var(--ef-on-accent);
-  font: 700 var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 .rc[data-add] {
-  background: repeating-linear-gradient(-45deg, var(--ef-contour) 0 1px, transparent 1px 6px);
-  box-shadow: inset 0 0 0 1px var(--ef-text-3);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--ef-sp-6);
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
   color: var(--ef-text-2);
 }
 
-.rc[data-add] .art {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 6px;
-}
-
-.rc[data-add] .foot {
-  background: none;
-}
-
-.rc[data-add] .nm {
+.rc[data-add]:hover:enabled {
   color: var(--ef-text-1);
+}
+
+.rc[data-add]:disabled {
+  cursor: default;
 }
 
 .plus {
@@ -286,52 +280,17 @@
 /* Longer than zh's one line: wraps centered, six CJK characters a line, at Japanese phrase breaks where it can. */
 .addTx {
   max-width: 6.5em;
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
 }
 
-/* Her desk state under the step card: the lamp takes its own width, the title the rest. */
-.picked {
-  --cw: auto;
-
-  min-width: 0;
-}
-
-/* The narrow column wraps her name and the line about her voice rather than cutting them, with the lamp under them. */
-.picked [data-stub='SRow'] {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--ef-sp-4);
-  padding-top: var(--ef-sp-12);
-  padding-bottom: var(--ef-sp-12);
-}
-
-.picked [data-stub='SRow'] > * {
-  justify-content: start;
-}
-
-.picked [data-stub='SRow'] :is([id$='-title'], [id$='-desc']) {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-/* 完成: a 400 wide desk stage, then the title, the result board and the ways to call her. */
-.done {
-  display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
-  gap: 48px;
-  align-items: center;
-  align-content: center;
-  max-width: 1180px;
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 28px 48px 28px 56px;
-}
-
+/* 完成: her figure under the step head. */
 .desk {
   position: relative;
-  height: 400px;
+  height: 300px;
+  margin-top: var(--ef-sp-24);
   overflow: hidden;
   background: var(--ef-g-guide-frame);
   box-shadow: inset 0 0 0 1px var(--ef-plate-rim);
@@ -341,22 +300,12 @@
   background: color-mix(in srgb, var(--ef-plate-top) 38%, transparent);
 }
 
-.wm {
-  position: absolute;
-  top: 6px;
-  left: 18px;
-  color: color-mix(in srgb, var(--ef-text-1) 16%, transparent);
-  font: 800 92px / 1 var(--ef-font-sans);
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-
 .fig {
   position: absolute;
-  bottom: 44px;
+  bottom: 24px;
   left: 50%;
-  width: 220px;
-  height: 300px;
+  width: 200px;
+  height: 260px;
   color: var(--ef-text-1);
   translate: -50% 0;
 }
@@ -369,7 +318,7 @@
 .line {
   position: absolute;
   right: 24px;
-  bottom: 44px;
+  bottom: 24px;
   left: 24px;
   height: 1px;
   background: var(--ef-set-rule);
@@ -378,15 +327,8 @@
 .side {
   display: grid;
   gap: 12px;
-  align-content: center;
+  align-content: start;
   min-width: 0;
-}
-
-.lead {
-  margin: 0;
-  color: var(--ef-text-2);
-  font-size: 14px;
-  line-height: 22px;
 }
 
 .kv {
@@ -466,12 +408,6 @@
     padding-bottom: var(--ef-sp-4);
   }
 
-  .picked [data-stub='SRow'] {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-top: var(--ef-sp-6);
-    padding-bottom: var(--ef-sp-6);
-  }
-
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -498,36 +434,6 @@
 
   .nm {
     font-size: var(--ef-fs-title-2);
-  }
-
-  .done {
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 20px;
-    align-items: start;
-    align-content: start;
-    padding: 10px 20px 14px 30px;
-  }
-
-  .desk {
-    height: 150px;
-  }
-
-  .wm {
-    font-size: 56px;
-  }
-
-  .fig {
-    bottom: 20px;
-    width: 110px;
-    height: 140px;
-  }
-
-  .line {
-    bottom: 20px;
-  }
-
-  .lead {
-    display: none;
   }
 
   .side {

@@ -1,12 +1,12 @@
-/* The guide window: the main window's dark command bar and its 1 px rule, the settings page's wall, the step, the action bar. */
+/* The guide window: the main window's dark command bar and its 1 px rule, the step, the foot band. */
 .root {
   height: 100dvh;
   overflow: hidden;
-  background: var(--ef-band);
+  background: var(--ef-canvas);
 }
 
 :global(html[data-window-glass]) .root {
-  background: color-mix(in srgb, var(--ef-band) var(--ef-glass-alpha), transparent);
+  background: color-mix(in srgb, var(--ef-canvas) var(--ef-glass-alpha), transparent);
 }
 
 .win {
@@ -39,7 +39,7 @@
 
 .brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
   font: 600 15px / 1 var(--ef-font-sans);
@@ -88,28 +88,10 @@
   background: var(--ef-line);
 }
 
-/* The settings page's wall shows through; the guide's large thin contour lines sit at the top right. */
 .stage {
   position: relative;
   min-height: 0;
   overflow: hidden;
-}
-
-.stage::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: -40px;
-  right: -60px;
-  width: 900px;
-  height: 700px;
-  background: var(--guide-contour) no-repeat;
-  opacity: 0.06;
-  pointer-events: none;
-}
-
-:global([data-theme='light']) .stage::before {
-  filter: invert(1);
 }
 
 /* Every step fits the smallest window; this scrolls only under a large page zoom. */
@@ -120,37 +102,60 @@
   scrollbar-width: thin;
 }
 
+/* The step's head at the left, its content in the rest of the width; whatever sits under the head goes in the second row. */
 .step {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: 250px minmax(0, 1fr);
-  gap: 40px;
+  gap: 0 40px;
   align-items: start;
-  align-content: start;
   max-width: 1260px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 28px 40px;
+  padding: 28px 60px;
 }
 
-/* 角色: the roster takes the content area's height beside the card; her desk state sits under the card. */
-.step[data-step='1'] {
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100%;
-}
-
-.step[data-step='1'] > aside {
+.step > aside {
   grid-area: 1 / 1;
 }
 
-.step[data-step='1'] > :not(aside) {
+.step > :not(aside) {
   grid-column: 2;
   grid-row: 1 / -1;
+}
+
+.step > [data-under] {
+  grid-area: 2 / 1;
+}
+
+/* 角色: the roster takes the content area's height. */
+.step[data-step='1'] {
+  height: 100%;
+}
+
+.step[data-step='1'] > :not(aside) {
   align-self: stretch;
 }
 
-.step[data-step='1'] > [data-picked] {
-  grid-area: 2 / 1;
-  align-self: start;
+/* The game's foot band: 跳过引导 at the left, the step count and the one yellow key at the right. */
+.foot > [data-stub='FootBar'] {
+  min-height: 64px;
+  padding: 0 var(--ef-sp-48);
+  border-top: 1px solid var(--ef-line);
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.count {
+  margin-right: var(--ef-sp-8);
+  color: color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
 }
 
 .primary {
@@ -159,40 +164,37 @@
 
 .hint {
   min-width: 0;
+  overflow: hidden;
   color: var(--ef-text-2);
   font-size: 13px;
   line-height: 18px;
+  text-overflow: ellipsis;
 }
 
 .hint[data-tone='bad'] {
   color: var(--ef-danger-text);
 }
 
-/* The smallest window: the step card folds to one line above the frame. */
+/* The smallest window: the step head folds to one line above the content. */
 @container setp (max-width: 1040px) {
   .step {
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    align-items: start;
-    align-content: start;
     padding: 10px 20px 14px 30px;
   }
 
-  /* The card's line, her desk state, then the roster in the rest of the height. */
-  .step[data-step='1'] {
-    grid-template-rows: auto auto minmax(0, 1fr);
+  .step > :not(aside) {
+    grid-area: 2 / 1;
   }
 
-  .step[data-step='1'] > :is(aside, [data-picked], :not(aside)) {
-    grid-area: auto / 1;
+  .step > [data-under] {
+    display: none;
   }
 
-  .step[data-step='1'] > [data-picked] {
-    grid-row: 2;
-  }
-
-  .step[data-step='1'] > :not(aside, [data-picked]) {
-    grid-row: 3;
+  .foot > [data-stub='FootBar'] {
+    min-height: 56px;
+    padding: 0 var(--ef-sp-20) 0 var(--ef-sp-32);
   }
 }
 
