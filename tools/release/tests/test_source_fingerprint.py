@@ -90,7 +90,7 @@ class SourceFingerprintTests(unittest.TestCase):
                 (root / relative).touch()
             props = root / '.local/props/cardtable.acchar'; props.parent.mkdir(parents=True); props.write_bytes(b'one')
             profile = root / 'private/release/release.json'; profile.parent.mkdir(parents=True)
-            profile.write_text(json.dumps(dict(props='.local/props/cardtable.acchar')))
+            profile.write_text(json.dumps(dict(props='.local/props/cardtable.acchar')), encoding='utf-8')
             with patch.dict(os.environ, AAC_RELEASE_PROFILE=''):
                 first = source_fingerprint.compute(root)
                 self.assertEqual(first[0]['@props/cardtable.acchar'], source_fingerprint.digest(props))

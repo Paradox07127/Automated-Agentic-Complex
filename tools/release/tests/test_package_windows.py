@@ -342,7 +342,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.stage(props=props)
         resources = self.output / 'Agentic Complex/resources'
         self.assertEqual((resources / 'components/props.cardtable/payload/cardtable.acchar').read_bytes(), b'props zip')
-        lock = json.loads((resources / 'composition.lock.json').read_text())
+        lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertIn('props.cardtable', [c['id'] for c in lock['components']])
 
     def test_without_ui_art_the_pages_have_none_and_the_exe_gets_only_its_version(self):
