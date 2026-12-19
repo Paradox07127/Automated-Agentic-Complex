@@ -118,7 +118,7 @@ REACTION_TRIGGERS = ("pat", "pinch", "greet")
 # A room's station and camera ids, as a display stage id.
 STATION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 # A room package's directory as host-common reads it: POSIX (/...), a drive (X:\ or X:/) or a \\ share.
-ROOM_DIR_RE = re.compile(r"/|[A-Za-z]:[\\/]|\\\\(?!\\)")
+ROOM_DIR_RE = re.compile(r"/|[A-Za-z]:[\\/]|\\\\[^\\]")
 ROOM_STAGES = ("band",)
 ROOM_RECT_FIELDS = ("head", "hand")
 
@@ -1410,7 +1410,7 @@ def check_capability(m, direction, caps):
         needs.append("camera_lens")
     if t == "set_render" and ("dof" in m or "photo" in m):
         needs.append("photo")
-    if t == "ack" and any(k in m for k in ROOM_RECT_FIELDS):
+    if t == "ack" and (any(k in m for k in ROOM_RECT_FIELDS) or m.get("error") == "unknown_station"):
         needs.append("room_switch")
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
 

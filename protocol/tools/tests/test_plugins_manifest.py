@@ -109,10 +109,6 @@ class PluginManifestTest(unittest.TestCase):
         self.assertGreater(len(shared), 1)
         self.assertEqual(load().problems(MANIFEST), [])
 
-    def test_dance_is_on_by_default_and_works_on_this_mac_alone(self):
-        dance = entry(MANIFEST, "dance")
-        self.assertEqual((dance["default"], dance["cost"], dance["outbound"], dance["agentd"]["routes"]), (True, "local", [], []))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ class RoomTests(unittest.TestCase):
     def test_an_open_names_an_absolute_directory_a_station_and_the_band(self):
         for path in ['/rooms/cardtable', 'C:\\rooms\\cardtable', 'C:/rooms/cardtable', '\\\\host\\share\\cardtable']:
             self.assertEqual(errors('c2a', type='room', req=1, open=path, station='cards', stage='band'), [], path)
-        for path in ['rooms/cardtable', '', 'C:rooms', '\\\\\\x', 5]:
+        for path in ['rooms/cardtable', '', 'C:rooms', '\\\\\\x', '\\\\', 5]:
             self.assertTrue(errors('c2a', type='room', req=1, open=path, station='cards', stage='band'), path)
         self.assertTrue(errors('c2a', type='room', req=1, open='/r', station='cards'))
         self.assertTrue(errors('c2a', type='room', req=1, open='/r', station='table_5', stage='band'))
@@ -44,6 +44,17 @@ class RoomTests(unittest.TestCase):
         companion = dict(v=1, type='hello', role='companion', pid=1, protocol=1, capabilities=[])
         raw = ''.join(json.dumps(m) + '\n' for m in [companion, dict(v=1, type='room', req=1, close=True)]).encode()
         self.assertTrue(validate.check_lines(raw, 'c2a', session=True))
+
+    def test_an_unknown_station_ack_needs_room_switch(self):
+        ack = dict(v=1, type='ack', req=1, ok=False, error='unknown_station')
+        for caps, ok in [(['ack'], False), (['ack', 'room_switch'], True)]:
+            hello = dict(v=1, type='hello', role='avatar', pid=1, protocol=1, capabilities=caps)
+            raw = ''.join(json.dumps(m) + '\n' for m in [hello, ack]).encode()
+            found = validate.check_lines(raw, 'a2c', session=True)
+            if ok:
+                self.assertEqual(found, [], caps)
+            else:
+                self.assertTrue(any("needs 'room_switch'" in e for e in found), found)
 
 
 if __name__ == '__main__':
