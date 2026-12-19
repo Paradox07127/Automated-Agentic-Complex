@@ -8,16 +8,20 @@ import time
 from live import provider, realtime
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
+WHEN = ("now", "after")
 BUDGET = 1.2  # seconds a request waits for the router before the local rules decide
 MAX_OUTPUT = 200
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
 TOOL = {"type": "function", "name": "route", "description": "Say where this request goes. Call it exactly once.",
-        "parameters": {"type": "object", "additionalProperties": False, "required": ["route", "view", "steps"], "properties": {
+        "parameters": {"type": "object", "additionalProperties": False, "required": ["route", "view", "steps", "when"],
+                       "properties": {
             "route": {"type": "string", "enum": list(ROUTES)},
             "view": {"type": "boolean", "description": "true when answering needs the user's screen"},
             "steps": {"type": "string", "enum": ["one", "many"],
-                      "description": "many: an act that goes on over several screens until its goal is reached"}}}}
+                      "description": "many: an act that goes on over several screens until its goal is reached"},
+            "when": {"type": "string", "enum": list(WHEN),
+                     "description": "after: wait until the operation in progress is done; always now when idle"}}}}
 
 INSTRUCTIONS = """You are a desktop companion in a live session: you can see the user's screen and operate their computer for them. Decide where one request goes. Call the function `route` once.
 route:
@@ -29,16 +33,23 @@ route:
 If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act".
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
 steps: "many" only for an act that is a whole task over several screens or fields until a goal is reached: finish this setup, fill in this form, keep going until X. "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
+when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
+- "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too"), or the user wants you to stop it at once and do something else instead.
+- "after": a separate new task, or a question that can wait until what you are doing is done.
 Examples:
-User: 帮我把右上角的通知关掉 -> act, view true, steps one
-User: 往下翻一点 -> act, view true, steps one
-User: 下一页 -> act, view true, steps one
-User: 接着来 -> act, view true, steps one
-User: 帮我把这个安装程序一路装完 -> act, view true, steps many
-User: Where do I change the font size? -> guide, view true, steps one
-User: 这个选项是什么意思 -> ask, view true, steps one
-User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false, steps one
-User: ストップ、今はいい -> stop, view false, steps one"""
+User: 帮我把右上角的通知关掉 -> act, view true, steps one, when now
+User: 往下翻一点 -> act, view true, steps one, when now
+User: 下一页 -> act, view true, steps one, when now
+User: 接着来 -> act, view true, steps one, when now
+User: 帮我把这个安装程序一路装完 -> act, view true, steps many, when now
+User: Where do I change the font size? -> guide, view true, steps one, when now
+User: 这个选项是什么意思 -> ask, view true, steps one, when now
+User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false, steps one, when now
+User: ストップ、今はいい -> stop, view false, steps one, when now
+Examples while operating:
+State: operating: 把这个注册表填完 | User: 不对，邮箱填我的工作邮箱 -> act, view true, steps one, when now
+State: operating: 点击保存草稿 | User: 这个按钮是干什么的 -> ask, view true, steps one, when after
+State: operating: fill in the signup form | User: When you're done, open my calendar -> act, view false, steps one, when after"""
 
 SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": INSTRUCTIONS,
            "reasoning": {"effort": "minimal"}, "max_output_tokens": MAX_OUTPUT,
@@ -47,14 +58,15 @@ SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": IN
 
 
 def parse(arguments):
-    """The call's arguments, strictly: one JSON object with the keys route and view, and steps when the model gave it;
-    None otherwise."""
+    """The call's arguments, strictly: one JSON object with the keys route and view, and steps and when when the model
+    gave them (a missing when is "now"); None otherwise."""
     try:
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) - {"steps"} != {"route", "view"} or value["route"] not in ROUTES or \
-            not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many"):
+    if not isinstance(value, dict) or set(value) - {"steps", "when"} != {"route", "view"} or value["route"] not in ROUTES or \
+            not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
+            value.get("when", "now") not in WHEN:
         return None
     return value
 

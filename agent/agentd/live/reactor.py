@@ -31,6 +31,7 @@ class Reactor:
         self._line = None  # line_id of the reply going out now
         self._relay = self._utterance = self._splitter = self._shown = None  # of that reply
         self._fed = 0  # characters of that reply fed to its splitter
+        self._said = ""  # what the bubble shows of that reply
         self._journal = self._first_clause = None
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
         self._pending = {}  # pen marks awaiting their spoken clause: id -> (mark, frame, characters fed before it)
@@ -102,6 +103,7 @@ class Reactor:
             shown = self._shown.feed(piece.text)
             if shown:
                 self._send(shown, False)
+                self._said += shown
             self._fed += len(piece.text)
             self._add(self._splitter.feed(piece.text))
         if piece.final:
@@ -121,6 +123,7 @@ class Reactor:
         self._send("" if cut else self._shown.close(), True, cut)
         self._line = self._relay = self._utterance = self._splitter = self._shown = None
         self._fed = 0
+        self._said = ""
 
     def target(self, frame, rect, title=None, *, pointing=True):
         """Lead with her gaze and a point, without waiting for locomotion or animation."""
@@ -322,20 +325,25 @@ class Reactor:
         self._guide.unmark(self, keep=keep)
 
     def interrupt(self):
+        """What the user took in of the reply this cuts: what was voiced of it, or shown when it is not voiced; None
+        when it cut nothing."""
+        heard = self._said if self._line is not None and self._utterance is None else None
         self.end(cut=True)
         if self._spoken is not None:
-            self._spoken[0].cancel_utterance(self._spoken[1], "client_cancel", immediate=True)
+            relay, utterance = self._spoken
             self._spoken = None
+            # Asked after the cut: only then is the clause playing marked interrupted, with its played share.
+            if relay.cancel_utterance(utterance, "client_cancel", immediate=True) and heard is None:
+                heard = relay.heard_utterance(utterance)
+        return heard
 
     def close(self, cut, *, keep_notes=False):
-        """The session ended: its marks go, and cut, what she still has to say of it too."""
+        """The session ended: its marks go, and cut, what she still has to say of it too: what interrupt() says."""
         self.bind(None)
         self.rest()
-        if cut:
-            self.interrupt()
-        else:
-            self.end()
+        heard = self.interrupt() if cut else self.end()
         self.unmark_all(("note", "sketch", "label", "hand") if keep_notes else ())
+        return heard
 
     def _add(self, clauses):
         if self._utterance is not None:

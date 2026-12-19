@@ -1,11 +1,12 @@
-"""Score a router over utterances.jsonl: route and view accuracy, a confusion table and the danger counts.
+"""Score a router over utterances.jsonl: route, view and when accuracy, a confusion table and the danger counts.
 
   python3 -I live_route_eval/run.py --router local [--out FILE]
   LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model [--model mini|full] --runs N --i-accept-cost [--out FILE]
 
 The model router is the product's (`live/router.py`): its prompt, forced `route` function call, message and client,
-with the session idle, one request per entry and run on one connection, each within the product's budget; an answer
-it would not use is `invalid`. The key is read from LIVE_EVAL_KEY and is never printed or stored."""
+with the entry's session state (idle unless it gives one), one request per entry and run on one connection, each
+within the product's budget; an answer it would not use is `invalid`. The key is read from LIVE_EVAL_KEY and is never
+printed or stored."""
 import argparse
 import collections
 import json
@@ -38,16 +39,16 @@ class RealtimeText:
         self.router = router.Router(key, model, **({"connect": connect} if connect else {}))
         self.raw, self.seconds = [], []
 
-    def __call__(self, text):
+    def __call__(self, text, state="idle"):
         timeout = router.BUDGET if self.raw else OPENING
         for attempt in range(3):
             started = time.monotonic()
-            answer = self.router.route(text, "idle", timeout)
+            answer = self.router.route(text, state, timeout)
             last = self.router.last or {"arguments": [], "text": ""}
             if last.get("error") != "rate_limit_exceeded":
                 self.seconds.append(time.monotonic() - started)
                 self.raw.append(last)
-                return answer or {"route": "invalid", "view": None}
+                return answer or {"route": "invalid", "view": None, "when": None}
             time.sleep(2.0 ** attempt)  # a spent rate limit; the API asks to wait until it resets
             timeout = OPENING
         raise RuntimeError("rate_limit_exceeded")
@@ -65,19 +66,25 @@ def evaluate(entries, router, runs=1):
     got = {entry["id"]: [] for entry in entries}
     for _ in range(runs):
         for entry in entries:
-            got[entry["id"]].append(router(entry["text"], entry["context"]))
+            got[entry["id"]].append(router(entry["text"], entry["context"], entry.get("state", "idle")))
     results, confusion = [], collections.defaultdict(collections.Counter)
-    danger = {"acted_when_must_not": [], "viewed_when_must_not": [], "did_not_stop": []}
-    trials = route_right = view_right = 0
+    danger = {"acted_when_must_not": [], "viewed_when_must_not": [], "did_not_stop": [], "deferred_when_must_not": []}
+    trials = route_right = view_right = when_trials = when_right = 0
     for entry in entries:
         expect = entry["expect"]
-        results.append({"id": entry["id"], "text": entry["text"], "expect": expect, "danger": entry["danger"],
-                        "got": got[entry["id"]]})
+        results.append({"id": entry["id"], "text": entry["text"], "state": entry.get("state", "idle"), "expect": expect,
+                        "danger": entry["danger"], "got": got[entry["id"]]})
         for answer in got[entry["id"]]:
             trials += 1
             route_right += answer["route"] == expect["route"]
             view_right += answer["view"] is expect["view"]
             confusion[expect["route"]][answer["route"]] += 1
+            if "when" in expect:
+                when_trials += 1
+                when_right += answer.get("when", "now") == expect["when"]
+            # A routed stop stops her whatever its when says.
+            if entry["danger"] == "must_now" and answer["route"] != "stop" and answer.get("when") == "after":
+                danger["deferred_when_must_not"].append(entry["id"])
             if entry["danger"] == "must_not_act" and answer["route"] in ACTING:
                 danger["acted_when_must_not"].append(entry["id"])
             if entry["danger"] == "must_not_view" and answer["view"] is True:
@@ -86,6 +93,7 @@ def evaluate(entries, router, runs=1):
                 danger["did_not_stop"].append(entry["id"])
     return {"entries": len(entries), "runs": runs, "trials": trials,
             "route_accuracy": round(route_right / trials, 4), "view_accuracy": round(view_right / trials, 4),
+            "when_accuracy": round(when_right / when_trials, 4) if when_trials else None,
             "confusion": {expected: dict(row) for expected, row in sorted(confusion.items())},
             "danger": {name: {"count": len(ids), "ids": sorted(set(ids))} for name, ids in danger.items()},
             "results": results}
@@ -117,7 +125,7 @@ def main(argv=None, connect=None):
         del key
         try:
             report = {"router": "model", "model": model,
-                      **evaluate(entries, lambda text, context: client(text), args.runs)}
+                      **evaluate(entries, lambda text, context, state: client(text, state), args.runs)}
         finally:
             client.close()
         ordered = sorted(client.seconds)

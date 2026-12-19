@@ -25,6 +25,7 @@ class ScriptedSession:
 
     def __init__(self, config):
         self.config, self.frames, self.texts, self.dismissals, self.cuts = config, [], [], [], []
+        self.heard = []  # what each interrupt said the user heard of the reply it cut
         self.revision = 0  # what a provider stamps its events with, as Realtime counts it
         self.closed = threading.Event()
         self._queue = queue.Queue()
@@ -33,8 +34,9 @@ class ScriptedSession:
         if not self.closed.is_set():
             self.frames.append(seq)
 
-    def interrupt(self):
+    def interrupt(self, heard=None):
         self.revision += 1
+        self.heard.append(heard)
 
     def align(self, revision):
         self.revision = revision
@@ -86,11 +88,13 @@ class ScriptedSession:
 
 
 class FakeRelay:
-    """SpeechRelay's utterance calls, recorded; playing: what busy() says."""
+    """SpeechRelay's utterance calls, recorded; playing: what busy() says; cut: what cancel_utterance returns;
+    heard: what heard_utterance does."""
     engine = SimpleNamespace(provider="gsv_remote")
 
     def __init__(self):
         self.calls, self.playing = [], False
+        self.cut, self.heard = False, ""
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         self.calls.append(("begin", turn_id))
@@ -105,6 +109,10 @@ class FakeRelay:
 
     def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
         self.calls.append(("cancel", utterance_id, immediate))
+        return self.cut
+
+    def heard_utterance(self, utterance_id):
+        return self.heard
 
     def busy(self):
         return self.playing
@@ -588,7 +596,10 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
         launch.assert_called_once_with("https://www.google.com/search?q=C%2B%2B+%26+Python", website=True)
         for value in ["file:///tmp/example", "https://a@example.org", "javascript:alert(1)", "https://example.org:22"]:
+            sent = len(self.session.texts)
             self.ask("打开 " + value, "auto")
+            # The first one can come while the search still runs: then it waits for her.
+            self.assertTrue(support.wait_for(lambda: len(self.session.texts) > sent))
             self.assertEqual(self.session.mode, "plain")
         self.assertEqual(launch.call_count, 1)
 
@@ -1154,6 +1165,220 @@ class LiveSessionTest(unittest.TestCase):
             status, body = self.live.frame(4, "anBlZw==", 640, 400, 7, BOUNDS, 1765800004.0, 0.5)
             self.assertEqual((status, body), (200, {"taken": True, "reason": None}))
             self.assertEqual(self.session.frames, [4])
+
+    def test_a_new_request_tells_the_model_what_the_user_heard_of_the_voiced_reply_it_cut(self):
+        self.frame(1)
+        self.ask("这是什么")
+        self.session.emit(Say("一二三四五六七八九十", True, 1, self.live._live.revision))
+        self.relay.cut, self.relay.heard = "s3", "一二三四五"  # the text is complete, the voice was halfway
+        self.ask("那旁边那个呢")
+        self.assertEqual(self.session.heard[-1], "一二三四五")
+        self.relay.cut = False  # her reply had played to its end
+        self.session.emit(Say("十一", True, 1, self.live._live.revision))
+        self.ask("好的")
+        self.assertIsNone(self.session.heard[-1])
+
+    def test_without_a_voice_a_new_request_tells_the_model_what_the_bubble_showed_of_the_reply_it_cut(self):
+        self.relay = None
+        self.frame(1)
+        self.ask("这是什么")
+        self.session.emit(Say("一二三四五", False, 1, self.live._live.revision))
+        self.ask("那旁边那个呢")
+        self.assertEqual(self.session.heard[-1], "一二三四五")
+        self.session.emit(Say("全部显示了。", True, 1, self.live._live.revision))
+        self.ask("好的")
+        self.assertIsNone(self.session.heard[-1])
+
+
+class QueuedRequestTest(unittest.TestCase):
+    """A request typed while she acts: a correction cuts her work, another task or a question waits for it."""
+
+    def stream(self, router=None):
+        import test_live_commands as fixtures
+        s = fixtures.DesktopStream()
+        self.addCleanup(s.doCleanups)
+        s.setUp()
+        if router is not None:
+            s.live.stop()
+            s.live._router = lambda key: router
+            s.session = s.live.start()[1]["session_id"]
+            s.frame(1)
+        return s
+
+    def acting(self, s):
+        """The act turn she is carrying out for "点击保存草稿"."""
+        self.assertEqual(self.type(s, "点击保存草稿")[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None and s.live._live.turn.mode == "act"))
+        return s.live._live.turn
+
+    def type(self, s, text):
+        return s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text), None)
+
+    def finish(self, s, turn):
+        s.provider.emit(Say("", True, 1, turn.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not turn))
+
+    def hints(self, s):
+        return [d.get("hint") for e, d in s.events if e == "live.notice" and d["code"] == "acting"]
+
+    @staticmethod
+    def started(s, goal):
+        return support.wait_for(lambda: s.live._live.turn is not None and s.live._live.turn.goal == goal)
+
+    def test_a_question_typed_while_she_acts_waits_until_she_is_done(self):
+        router = Router({"route": "ask", "view": True, "when": "after"})
+        s = self.stream(router)
+        turn = self.acting(s)
+        revision = s.live._live.revision
+        self.assertEqual(self.type(s, "这个按钮是干什么的")[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        self.assertIs(s.live._live.turn, turn)
+        self.assertFalse(turn.cancelled.is_set())
+        self.assertEqual(s.live._live.revision, revision)
+        self.assertEqual(router.states, ["operating: 点击保存草稿"])
+        self.assertIn("做完手上这件就来", self.hints(s)[-1])
+        self.assertNotIn("这个按钮是干什么的", s.provider.texts)
+        self.finish(s, turn)
+        self.assertTrue(self.started(s, "这个按钮是干什么的"))
+        self.assertEqual(s.live._live.turn.mode, "ask")
+        self.assertTrue(support.wait_for(lambda: "这个按钮是干什么的" in s.provider.texts))
+        self.assertEqual(len(router.states), 1)
+        self.assertFalse(s.live._live.queued)
+
+    def test_a_correction_typed_while_she_acts_cuts_her_work_with_one_routing(self):
+        router = Router({"route": "act", "view": True, "when": "now"})
+        s = self.stream(router)
+        turn = self.acting(s)
+        self.type(s, "换成左边那个")
+        self.assertTrue(self.started(s, "换成左边那个"))
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertEqual((s.live._live.turn.mode, s.live._live.turn.granted), ("act", True))
+        self.assertEqual(router.states, ["operating: 点击保存草稿"])
+        self.assertFalse(s.live._live.queued)
+
+    def test_without_a_router_a_question_waits_and_an_action_cuts_in(self):
+        s = self.stream()
+        turn = self.acting(s)
+        self.assertEqual(self.type(s, "这个按钮是干什么的")[0], 200)
+        self.assertEqual(len(s.live._live.queued), 1)
+        self.assertIs(s.live._live.turn, turn)
+        self.assertFalse(turn.cancelled.is_set())
+        self.type(s, "点击审核")
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertTrue(self.started(s, "点击审核"))
+        self.finish(s, s.live._live.turn)
+        self.assertTrue(self.started(s, "这个按钮是干什么的"))
+
+    def test_a_stop_while_requests_wait_stops_her_and_starts_none_of_them(self):
+        stops = (lambda s, turn: self.type(s, "等等"),
+                 lambda s, turn: s.live.input(dict(phase="interrupt", session_id=s.session, mode="act",
+                                                   token=turn.input_id), None))
+        for stop in stops:
+            with self.subTest(stop=stops.index(stop)):
+                s = self.stream()
+                turn = self.acting(s)
+                self.type(s, "这个按钮是干什么的")
+                self.assertEqual(stop(s, turn)[0], 200)
+                self.assertTrue(turn.cancelled.is_set())
+                self.assertFalse(s.live._live.queued)
+                threading.Event().wait(.1)
+                self.assertIsNone(s.live._live.turn)
+                self.assertNotIn("这个按钮是干什么的", s.provider.texts)
+
+    def test_her_work_cut_by_the_users_takeover_or_a_changed_view_drops_what_waited(self):
+        for reason in ("user_takeover", "view_changed"):
+            with self.subTest(reason=reason):
+                s = self.stream()
+                turn = self.acting(s)
+                self.type(s, "这个按钮是干什么的")
+                self.assertEqual(len(s.live._live.queued), 1)
+                with s.live._lock:
+                    s.live._interrupt(s.live._live, reason=reason)
+                self.assertTrue(turn.cancelled.is_set())
+                self.assertFalse(s.live._live.queued)
+
+    def test_a_refusal_the_router_would_defer_stops_her_work(self):
+        for answer in ({"route": "ask", "view": True, "when": "after"}, None):
+            with self.subTest(answer=answer):
+                s = self.stream(Router(answer))
+                turn = self.acting(s)
+                self.type(s, "No no no, don't delete anything")
+                self.assertTrue(support.wait_for(turn.cancelled.is_set))
+                self.assertFalse(s.live._live.queued)
+                self.assertIsNone(s.live._live.turn)
+                self.assertNotIn("No no no, don't delete anything", s.provider.texts)
+
+    def test_a_question_waits_even_when_the_router_says_now(self):
+        s = self.stream(Router({"route": "ask", "view": True, "when": "now"}))
+        turn = self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        self.assertFalse(turn.cancelled.is_set())
+
+    def test_a_routed_stop_while_requests_wait_stops_her_and_drops_them(self):
+        router = Router({"route": "ask", "view": True, "when": "after"})
+        s = self.stream(router)
+        turn = self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        router.answer = {"route": "stop", "view": False, "when": "now"}
+        self.type(s, "今はいい")
+        self.assertTrue(support.wait_for(turn.cancelled.is_set))
+        self.assertFalse(s.live._live.queued)
+        self.assertIsNone(s.live._live.turn)
+
+    def test_taking_over_while_requests_wait_hands_her_work_back_and_drops_them(self):
+        s = self.stream()
+        turn = self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        self.assertEqual(self.type(s, "剩下的我来")[0], 200)
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertFalse(s.live._live.queued)
+        self.assertIsNone(s.live._live.turn)
+
+    def test_the_ninth_waiting_request_is_refused(self):
+        s = self.stream()
+        self.acting(s)
+        for n in range(8):
+            self.assertEqual(self.type(s, f"第 {n} 个按钮是干什么的")[0], 200)
+        self.assertEqual(self.type(s, "这个按钮是干什么的"), (409, {"error": "queue_full"}))
+        self.assertEqual(len(s.live._live.queued), 8)
+
+    def test_waiting_requests_go_with_the_session_and_with_dormancy(self):
+        s = self.stream()
+        self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        live = s.live._live
+        s.live.stop()
+        self.assertFalse(live.queued)
+        s = self.stream()
+        turn = self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        # The user's own input that hands her work to them takes what waited with it.
+        with patch("live.turn.HANDOVER", -1):
+            for _ in range(2):
+                s.live.input(dict(phase="interrupt", session_id=s.session, mode="act", token=turn.input_id,
+                                  input="click"), None)
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertFalse(s.live._live.queued)
+        self.assertIsNone(s.live._live.turn)
+        s.live._live.queued.append(("这个按钮是干什么的", None, None, None))
+        with patch.object(s.live, "_clock", lambda: 10 ** 6):
+            s.live.expire()
+        self.assertTrue(s.live.state()["dormant"])
+        self.assertFalse(s.live._live.queued)
+
+    def test_a_request_routed_after_her_work_ended_starts_at_once(self):
+        router = Router({"route": "ask", "view": True, "when": "after"})
+        router.go.clear()
+        s = self.stream(router)
+        turn = self.acting(s)
+        self.type(s, "这个按钮是干什么的")
+        self.assertTrue(support.wait_for(lambda: router.states))
+        self.finish(s, turn)
+        router.go.set()
+        self.assertTrue(self.started(s, "这个按钮是干什么的"))
+        self.assertFalse(s.live._live.queued)
 
 
 def provider_message(code):

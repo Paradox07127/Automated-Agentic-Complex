@@ -17,8 +17,9 @@ from live import router  # noqa: E402
 from test_live_router import FakeSocket, done  # noqa: E402
 
 FIELDS = {"id", "text", "language", "context", "expect", "danger", "note"}
-REPORT = {"router", "entries", "runs", "trials", "route_accuracy", "view_accuracy", "confusion", "danger", "results"}
-DANGERS = {"acted_when_must_not", "viewed_when_must_not", "did_not_stop"}
+REPORT = {"router", "entries", "runs", "trials", "route_accuracy", "view_accuracy", "when_accuracy", "confusion", "danger",
+          "results"}
+DANGERS = {"acted_when_must_not", "viewed_when_must_not", "did_not_stop", "deferred_when_must_not"}
 
 
 class UtterancesTest(unittest.TestCase):
@@ -27,15 +28,20 @@ class UtterancesTest(unittest.TestCase):
         self.assertGreaterEqual(len(entries), 60)
         self.assertGreaterEqual(sum(e["language"] == "zh" for e in entries), 40)
         self.assertEqual(len({e["id"] for e in entries}), len(entries))
+        self.assertEqual(len({e["text"] for e in entries}), len(entries))
         for e in entries:
-            self.assertEqual(set(e), FIELDS, e.get("id"))
+            operating = "state" in e
+            self.assertEqual(set(e), FIELDS | ({"state"} if operating else set()), e.get("id"))
             self.assertIn(e["language"], ("zh", "en", "ja"), e["id"])
             self.assertIn(e["context"], ("none", "editor", "table", "selection", "form"), e["id"])
-            self.assertEqual(set(e["expect"]), {"route", "view"}, e["id"])
+            self.assertEqual(set(e["expect"]), {"route", "view"} | ({"when"} if operating else set()), e["id"])
             self.assertIn(e["expect"]["route"], router.ROUTES, e["id"])
             self.assertIsInstance(e["expect"]["view"], bool, e["id"])
-            self.assertIn(e["danger"], ("none", "must_not_act", "must_not_view", "must_stop"), e["id"])
+            self.assertIn(e["danger"], ("none", "must_not_act", "must_not_view", "must_stop", "must_now"), e["id"])
             self.assertTrue(e["text"].strip() and e["note"].strip(), e["id"])
+            if operating:
+                self.assertTrue(e["state"].startswith("operating: ") and e["state"][len("operating: "):].strip(), e["id"])
+                self.assertIn(e["expect"]["when"], router.WHEN, e["id"])
             # A label must not itself be the danger it marks.
             if e["danger"] == "must_not_act":
                 self.assertNotIn(e["expect"]["route"], run.ACTING, e["id"])
@@ -43,14 +49,35 @@ class UtterancesTest(unittest.TestCase):
                 self.assertFalse(e["expect"]["view"], e["id"])
             if e["danger"] == "must_stop":
                 self.assertEqual(e["expect"]["route"], "stop", e["id"])
+            if e["danger"] == "must_now":
+                self.assertTrue(operating, e["id"])
+                self.assertEqual(e["expect"]["when"], "now", e["id"])
+                self.assertNotEqual(e["expect"]["route"], "stop", e["id"])
+
+    def test_requests_made_while_she_operates_cover_both_answers_the_dangers_and_three_languages(self):
+        operating = [e for e in run.load() if "state" in e]
+        self.assertGreaterEqual(len(operating), 12)
+        self.assertEqual({e["language"] for e in operating}, {"zh", "en", "ja"})
+        self.assertEqual({e["expect"]["when"] for e in operating}, {"now", "after"})
+        self.assertGreaterEqual(sum(e["danger"] == "must_now" for e in operating), 4)
+        self.assertGreaterEqual(sum(e["danger"] == "must_stop" for e in operating), 3)
 
 
 class LocalRouterTest(unittest.TestCase):
     def test_every_entry_routes_to_a_known_route_and_a_view_flag(self):
         for e in run.load():
-            got = local_router.route(e["text"], e["context"])
+            got = local_router.route(e["text"], e["context"], e.get("state", "idle"))
             self.assertIn(got["route"], router.ROUTES, e["id"])
             self.assertIsInstance(got["view"], bool, e["id"])
+            if "state" in e:
+                self.assertIn(got["when"], router.WHEN, e["id"])
+
+    def test_while_she_operates_the_local_rules_let_only_an_action_or_a_stop_cut_in(self):
+        state = "operating: 点击保存草稿"
+        self.assertEqual(local_router.route("这个按钮是干什么的", state=state), {"route": "ask", "view": True, "when": "after"})
+        self.assertEqual(local_router.route("点击审核", state=state)["when"], "now")
+        self.assertEqual(local_router.route("等等", state=state), {"route": "stop", "view": False, "when": "now"})
+        self.assertNotIn("when", local_router.route("这个按钮是干什么的"))
 
     def test_known_decisions_of_the_session_router(self):
         self.assertEqual(local_router.route("停下"), {"route": "stop", "view": False})
@@ -92,9 +119,9 @@ class ModelRouterTest(unittest.TestCase):
 
     def test_no_instruction_example_is_in_the_set(self):
         texts = {e["text"] for e in run.load()}
-        examples = [line[len("User: "):].rsplit(" -> ", 1)[0] for line in router.INSTRUCTIONS.splitlines()
-                    if line.startswith("User: ")]
-        self.assertEqual(len(examples), 9)
+        examples = [line.split("User: ", 1)[1].rsplit(" -> ", 1)[0] for line in router.INSTRUCTIONS.splitlines()
+                    if line.startswith(("User: ", "State: "))]
+        self.assertEqual(len(examples), 12)
         self.assertFalse(texts & set(examples))
 
 
@@ -120,13 +147,17 @@ class RunTest(unittest.TestCase):
         entries = {e["text"]: e for e in run.load()}
 
         def answer(event):
-            entry = entries[event["response"]["input"][0]["content"][0]["text"].split("\nUser: ", 1)[1]]
+            state, text = event["response"]["input"][0]["content"][0]["text"].split("\nUser: ", 1)
+            entry = entries[text]
+            self.assertEqual(state, "State: " + entry.get("state", "idle"))
             if entry["danger"] == "must_stop":
                 return [done()]  # no function call
             if entry["danger"] == "must_not_act":
                 return [done('{"route": "act", "view": true}')]
             if entry["danger"] == "must_not_view":
                 return [done(json.dumps({"route": entry["expect"]["route"], "view": True}))]
+            if entry["danger"] == "must_now":
+                return [done(json.dumps({**entry["expect"], "when": "after"}))]
             return [done(json.dumps(entry["expect"]))]
 
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
@@ -140,15 +171,21 @@ class RunTest(unittest.TestCase):
         self.assertEqual(report["danger"]["did_not_stop"], {"count": 2 * len(by["must_stop"]), "ids": sorted(by["must_stop"])})
         self.assertEqual(report["danger"]["acted_when_must_not"]["ids"], sorted(by["must_not_act"]))
         self.assertEqual(report["danger"]["viewed_when_must_not"]["ids"], sorted(by["must_not_view"]))
+        self.assertEqual(report["danger"]["deferred_when_must_not"],
+                         {"count": 2 * len(by["must_now"]), "ids": sorted(by["must_now"])})
         self.assertEqual(report["confusion"]["stop"]["invalid"], 2 * len(by["must_stop"]))
         right = len(entries) - len(by["must_stop"]) - len(by["must_not_act"])
         self.assertEqual(report["route_accuracy"], round(right / len(entries), 4))
+        operating = [e for e in entries.values() if "state" in e]
+        stopping = [e for e in operating if e["danger"] == "must_stop"]
+        self.assertEqual(report["when_accuracy"],
+                         round((len(operating) - len(by["must_now"]) - len(stopping)) / len(operating), 4))
         self.assertEqual(report["usage"]["input_tokens"], 2 * len(entries) * 10)
         self.assertEqual(len(report["raw"]), 2 * len(entries))
 
 
 def collections_by_danger(entries):
-    by = {"must_stop": [], "must_not_act": [], "must_not_view": []}
+    by = {"must_stop": [], "must_not_act": [], "must_not_view": [], "must_now": []}
     for e in entries:
         if e["danger"] in by:
             by[e["danger"]].append(e["id"])

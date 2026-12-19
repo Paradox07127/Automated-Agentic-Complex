@@ -67,6 +67,8 @@ _MESSAGES = {
     "background_off": ("请先开启个人助理并设置后台任务模型。", "Enable the personal assistant and set a background model first.", "パーソナルアシスタントをオンにして、バックグラウンド用のモデルを設定してください。"),
     "job_done": ("后台任务有结果了，请到任务页查看。", "Your result is ready in Tasks.", "タスクに結果が届きました。"),
     "job_failed": ("后台任务没完成，原因在任务页里。", "The background task didn't finish. See Tasks for details.", "バックグラウンド処理は完了しませんでした。タスクで理由を確認できます。"),
+    "queued": ("做完手上这件就来（在等 {n} 件）", "I'll get to it after this one ({n} waiting).",
+               "今の作業が終わったらやります（{n} 件待ち）"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
     "chart_uncertain": ("我没能核实图表和最高柱，先停在这里。请放大图表并指明标题。", "I couldn't verify the tallest bar, so I stopped. Zoom in and name the chart.", "グラフの一番高い棒を確認できず、操作を止めました。拡大してタイトルを指定してください。"),
     "table_uncertain": ("没能核对表格的行列。请放大目标区域或提供原文。", "I couldn't verify the rows and columns. Zoom in or share the text.", "行と列を確認できません。表を拡大するか、原文を共有してください。"),

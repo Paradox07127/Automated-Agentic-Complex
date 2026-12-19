@@ -1,5 +1,5 @@
 """One user-started desktop or window session, separate from ambient observation and chat."""
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import hashlib
 import logging
 import secrets
@@ -34,6 +34,35 @@ FRAMES_KEPT = 64  # frames of the current window a reply or mark may still be ma
 PROMPT = ("The user started an explicit session to work together on {scope}. Only respond to their requests. "
           "Answer briefly in {language}. For a visible target use the latest picture's pixels. "
           "Black areas may be private windows or gaps between displays. Never infer their contents.")
+QUEUE = 8  # requests typed while she acts that may wait for her at most
+
+
+def _acts(text):
+    """The local rules' word on a typed request: something to do on the computer."""
+    return destination(text) is not None or classify(text) == "act"
+
+
+def _decision(text, answer, mode, route_ms):
+    """What the router's answer makes of an automatic text request, as _route takes it; mode: the local rules' decision,
+    kept when there is no answer."""
+    route = answer["route"] if answer else None
+    if route in ("act", "handoff") and (takes_over(text) or forbids_action(text)):
+        return ("guide", True, "model", route_ms, False, False, False)
+    if route in ("act", "handoff"):
+        return ("act", route == "act", "model", route_ms, True, route == "handoff", answer.get("steps") == "many")
+    if route:
+        return (route, True, "model", route_ms, False, False, False)
+    return (mode, True, "fallback", route_ms, False, False, False)
+
+
+def _decided(text, answer, route_ms):
+    """_decision for an answer the router gave already, None where _route decides by the local rules alone (and when
+    there is no answer)."""
+    target = destination(text)
+    mode = "act" if target else classify(text)
+    if answer is None or target or mode == "act" or no_view(text) or mode in ("ask", "guide") and lookup.requested(text):
+        return None
+    return _decision(text, answer, mode, route_ms)
 
 
 class _Live:
@@ -66,6 +95,8 @@ class _Live:
         # dormant: no capture and nothing sent until the user acts. offline: its provider connection ended meanwhile.
         self.dormant = self.offline = False
         self.backlog = None  # inputs held, in order, while a new provider connection opens
+        self.queued = deque()  # (goal, request_id, router answer, route ms) typed while she acted, to start in order
+        self.routing = []  # tickets of requests typed while she acted that the router is still placing
         self.last = None  # (seq, (pid, window_id)) of the last frame sent on
         self.pixels = None  # Only the newest encoded image. Never carry a match through a change and back.
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
@@ -92,6 +123,10 @@ class _Live:
         if turn is not None:
             self.receipts = [dict(e) for e in turn.receipts]
             turn.cancel(reason)
+
+    def drop_queue(self):
+        self.queued.clear()
+        self.routing.clear()
 
 
 class LiveSessions:
@@ -215,7 +250,9 @@ class LiveSessions:
                 live.jobs[ident] = None
 
     def _report_jobs(self, live):
-        """jobs: None while a job runs, its state until reported, "reported" for one waiting on the user."""
+        """jobs: None while a job runs, its state until reported, "reported" for one waiting on the user. A request
+        waiting for her goes first."""
+        self._dequeue(live)
         if live.turn or live.waiting or live.audio_mode or live.draft_id or not live.jobs or self._paused() or \
                 not self.enabled():
             return
@@ -231,6 +268,97 @@ class LiveSessions:
             code = {"succeeded": "job_done", "waiting_user": "job_waiting",
                     "needs_review": "job_waiting"}.get(state, "job_failed")
             live.reactor.say(Say(message(code, self._language()), True, live.high_water, live.revision))
+
+    def _dequeue(self, live):
+        """Once nothing runs or waits, the oldest request typed while she acted starts; one that cannot start is told
+        and the next one goes."""
+        while live.queued and not (live.turn or live.waiting or live.audio_mode or live.draft_id or live.notice or
+                                   live.dormant or live.backlog is not None or live.done.is_set() or self._paused()
+                                   or not self.enabled()):
+            goal, request, answer, route_ms = live.queued.popleft()
+            self._renew(live)
+            live.request_id = request
+            try:
+                self._request(live, goal, "auto", decided=_decided(goal, answer, route_ms))
+            except ProviderError as error:
+                live.session.finish(live.revision)
+                self._notice(live, error.code)
+
+    def _renew(self, live):
+        """A new request once nothing runs: as _interrupt, but what she still says goes on."""
+        live.new_request()
+        live.revision += 1
+        live.session.interrupt()
+        live.voice_anchor = live.operating = None
+        live.takeover = []
+
+    def _during(self, live, text, egress, request, accepted):
+        """A request typed while she acts. A correction or a change of mind cuts her work; another task or a question
+        waits until she is done, as the router says; without its answer the local rules do."""
+        goal = egress.user_text(text) if egress else text
+        turn = live.turn
+        waiting = len(live.queued) + len(live.routing)
+        if live.router and waiting < QUEUE:
+            ticket = object()
+            live.routing.append(ticket)
+            state = "operating: " + outside(turn.goal)[:80] if turn.goal else "operating"
+            threading.Thread(target=self._triage, args=(live, live.router, goal, state, request, ticket),
+                             name="live-route", daemon=True).start()
+            return accepted()
+        if waiting >= QUEUE and not _acts(goal):
+            return 409, {"error": "queue_full"}
+        self._place(live, goal, request, None, None)
+        return accepted()
+
+    def _triage(self, live, router, goal, state, request, ticket):
+        started = time.monotonic()
+        answer = router.route(goal, state, BUDGET)
+        route_ms = round((time.monotonic() - started) * 1000)
+        with self._lock:
+            # A stop, a takeover or the session's end dropped the ticket meanwhile.
+            if self._live is not live or ticket not in live.routing:
+                return
+            live.routing.remove(ticket)
+            try:
+                self._place(live, goal, request, answer, route_ms)
+            except ProviderError as error:
+                live.session.finish(live.revision)
+                self._notice(live, error.code)
+                self._dequeue(live)
+
+    def _place(self, live, goal, request, answer, route_ms):
+        """Under _lock: start, queue or stop on a request typed while she acted; answer: the router's, None for the
+        local rules. Her work may have ended meanwhile: then it starts at once."""
+        acting = live.turn is not None and live.turn.mode == "act"
+        route = answer["route"] if answer else None
+        # Only an act can be a correction of her work: a question waits, whatever the router says of when.
+        now = route in ("act", "handoff") and answer.get("when", "now") == "now" if answer else _acts(goal)
+        # A refusal ("don't delete anything") never waits behind the work it refuses.
+        if route == "stop" or acting and not now and forbids_action(goal):
+            live.drop_queue()
+            if live.turn or live.waiting or self._speaking():
+                self._interrupt(live, keep_notes=False, reason="stopped")
+                self._notice(live, "interrupted")
+            self._report_jobs(live)
+            return
+        # A recording holds the next request, as a typed one is refused during it.
+        if acting and not now or live.audio_mode or live.draft_id:
+            live.queued.append((goal, request, answer, route_ms))
+            turn = live.turn
+            if acting and live.notice and live.notice["code"] == "acting" and live.notice.get("token") == turn.input_id:
+                # The shell keeps watching for the user's input only through an acting notice with this token.
+                self._notice(live, "acting", token=turn.input_id,
+                             hint=message("queued", self._language()).format(n=len(live.queued)))
+            return
+        if live.turn or live.waiting:
+            live.operating = outside(live.turn.goal)[:80] if acting and live.turn.goal else None
+            live.new_request()
+            self._interrupt(live, keep_queue=True)
+            live.takeover = []
+        else:
+            self._renew(live)
+        live.request_id = request
+        self._request(live, goal, "auto", decided=_decided(goal, answer, route_ms))
 
     def test_connection(self):
         """Negotiate only. No character prompt, live feed, input, generation or capture for this probe."""
@@ -566,6 +694,7 @@ class LiveSessions:
                 if not live.notice or live.notice["code"] != "manual" or live.notice["token"] != data["token"]:
                     return 409, {"error": "stale_turn"}
                 self._notice(live, "ready")
+                self._dequeue(live)
                 return 200, {"ok": True}
             live.active = self._clock()
             if live.dormant and phase != "end":
@@ -587,6 +716,8 @@ class LiveSessions:
                 if phase == "nudge":
                     live.quiet_until = time.monotonic() + .18
                 else:
+                    if "input" not in data:
+                        live.drop_queue()
                     self._interrupt(live, reason="user_takeover")
                     self._notice(live, "interrupted")
                 return 200, {"ok": True}
@@ -610,7 +741,10 @@ class LiveSessions:
                 turn = live.turn
                 if not turn or turn.review_id or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
-                # The user's own input while she acts makes her step aside; a stop has no input kind.
+                # The user's own input while she acts makes her step aside; a stop has no input kind, and drops what
+                # waits for her too.
+                if "input" not in data:
+                    live.drop_queue()
                 if "input" in data and turn.yields:
                     began = turn.aside is None
                     if turn.step_aside(data["input"]):
@@ -691,13 +825,16 @@ class LiveSessions:
                     return 409, {"error": "stale_draft"}
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
+                    if was_acting and not draft and not takes_over(text):
+                        return self._during(live, text, egress, request, accepted)
                     if not draft:  # a draft's was taken when it began, and the turn it cut is gone
                         live.operating = outside(live.turn.goal)[:80] if was_acting and live.turn.goal else None
                     anchor = live.voice_anchor if draft else None
                     live.new_request()
-                    self._interrupt(live)
+                    self._interrupt(live, keep_queue=True)
                     live.request_id = request
                     if takes_over(text):
+                        live.drop_queue()
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
                     live.takeover = []
@@ -707,6 +844,7 @@ class LiveSessions:
                     return accepted()
                 # A stop phrase stops what she is doing or saying and the session goes on. With nothing to stop, only
                 # a plain stop command ends the session. A dictation that cut her work already stopped it.
+                live.drop_queue()
                 if live.turn or live.waiting or self._speaking() or draft and live.voice_cut:
                     live.voice_cut = False
                     self._interrupt(live, keep_notes=False, reason="stopped")
@@ -723,7 +861,7 @@ class LiveSessions:
                     live.operating = outside(live.turn.goal)[:80] if was_acting and live.turn.goal else None
                     live.voice_cut = bool(live.turn or live.waiting) or self._speaking()
                     live.new_request()
-                    self._interrupt(live)
+                    self._interrupt(live, keep_queue=True)
                     if was_acting:
                         live.takeover = live.receipts
                     if mode not in ("act", "auto"):
@@ -804,8 +942,11 @@ class LiveSessions:
         relay = self._voice()
         return relay is not None and relay.busy()
 
-    def _interrupt(self, live, *, keep_notes=True, reason="revoked"):
+    def _interrupt(self, live, *, keep_notes=True, reason="revoked", keep_queue=False):
+        """keep_queue: the user's next request cut her work, so what waited for her still does."""
         live.active = self._clock()
+        if not keep_queue:
+            live.drop_queue()
         if live.audio_mode == "draft":
             live.audio_mode = None
         live.voice_anchor = live.draft_id = live.draft_target = None
@@ -814,9 +955,9 @@ class LiveSessions:
         live.cancel_turn(reason)
         self._release_view(live, reason)
         live.quiet_until = 0
-        live.reactor.close(True, keep_notes=keep_notes)
+        heard = live.reactor.close(True, keep_notes=keep_notes)
         live.revision += 1
-        live.session.interrupt()
+        live.session.interrupt(heard)
         self._frames.notify_all()
 
     def _acknowledge(self, live, receipts):
@@ -947,6 +1088,7 @@ class LiveSessions:
             route = answer["route"] if answer else None
             if route == "stop":
                 journal.step("route", mode="stop", by="model", route_ms=route_ms)
+                live.drop_queue()
                 self._release_view(live)
                 live.voice_anchor = None
                 live.session.finish(live.revision)
@@ -966,19 +1108,13 @@ class LiveSessions:
                 self._report_jobs(live)
                 return
             # Every answer carries the view: the router sees no screen, so it cannot say when one is needed.
-            if route in ("act", "handoff") and (takes_over(text) or forbids_action(text)):
-                decided = ("guide", True, "model", route_ms, False, False, False)
-            elif route in ("act", "handoff"):
-                decided = ("act", route == "act", "model", route_ms, True, route == "handoff", answer.get("steps") == "many")
-            elif route:
-                decided = (route, True, "model", route_ms, False, False, False)
-            else:
-                decided = (mode, True, "fallback", route_ms, False, False, False)
+            decided = _decision(text, answer, mode, route_ms)
             try:
                 self._request(live, text, "auto", spoken=spoken, journal=journal, decided=decided)
             except ProviderError as error:
                 live.session.finish(live.revision)
                 self._notice(live, error.code)
+                self._dequeue(live)
 
     def _await_view(self, live, text, spoken, journal, decided=None):
         with self._frames:
@@ -1004,6 +1140,7 @@ class LiveSessions:
             except ProviderError as error:
                 live.session.finish(live.revision)
                 self._notice(live, error.code)
+                self._dequeue(live)
 
     def state(self):
         """{"on", "wanted": active sharing permission, "capture_id": current request for pixels, "ended": why the last
@@ -1041,6 +1178,7 @@ class LiveSessions:
             # Decided and done under one lock hold: an action arriving meanwhile wakes it again.
             live.dormant = True
             live.dormancies += 1
+            live.drop_queue()
             self._release_view(live, "idle")
             live.frames.clear()
             live.last = live.pixels = live.moving = None
@@ -1191,7 +1329,7 @@ class LiveSessions:
                     return
             if turn:
                 turn.journal.step("interrupted", "failed", reason=event.reason)
-                self._interrupt(live, reason=event.reason)
+                self._interrupt(live, reason=event.reason, keep_queue=True)
                 unknown = any(r.get("sent") is not False and not r.get("verified") for r in live.receipts)
                 text = message("sent" if unknown else event.reason, self._language())
                 live.reactor.say(Say(text, True, live.high_water, live.revision))
@@ -1202,6 +1340,7 @@ class LiveSessions:
             if turn and turn.mode == event.mode and turn.goal is None:
                 text = event.text.strip()
                 if takes_over(text):
+                    live.drop_queue()
                     self._interrupt(live)
                     self._acknowledge(live, live.takeover)
                     return
@@ -1215,6 +1354,7 @@ class LiveSessions:
                             raise ProviderError("short_audio")
                         if stops(goal):
                             # Speaking up already stopped her. With nothing cut, a plain stop command ends the session.
+                            live.drop_queue()
                             if live.voice_cut or parse_command(goal, names=()) != {"action": "stop"}:
                                 raise ProviderError("interrupted")
                             turn.journal.step("end", "cancelled", reason="stopped")
@@ -1232,6 +1372,7 @@ class LiveSessions:
                         live.reactor.rest()
                         live.reactor.end()
                         self._notice(live, error.code)
+                        self._dequeue(live)
                     return
                 turn.goal = goal
                 turn.transcribed.set()
@@ -1271,6 +1412,7 @@ class LiveSessions:
             live.audio_mode = live.voice_target = live.draft_id = live.draft_target = None
             live.done.set()
             live.panel_reply = live.request_id = None
+            live.drop_queue()
             live.cancel_turn(reason)
             self._release_view(live, reason)
             self._frames.notify_all()

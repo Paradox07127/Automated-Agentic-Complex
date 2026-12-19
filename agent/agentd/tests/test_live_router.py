@@ -156,6 +156,23 @@ class RouterTest(unittest.TestCase):
         self.assertEqual([e["type"] for e in sockets[0].sent if e["type"] == "response.create"], [])
 
 
+class WhenTest(unittest.TestCase):
+    def test_when_is_now_or_after_and_now_when_the_model_leaves_it_out(self):
+        self.assertEqual(router.parse('{"route": "ask", "view": true, "steps": "one", "when": "after"}')["when"], "after")
+        self.assertEqual(router.parse('{"route": "act", "view": true, "when": "now"}')["when"], "now")
+        self.assertEqual(router.parse('{"route": "ask", "view": false}').get("when", "now"), "now")
+        for when in ('"later"', '"NOW"', '""', 'null', 'true', '["now"]', '1'):
+            arguments = '{"route": "ask", "view": true, "when": %s}' % when
+            self.assertIsNone(router.parse(arguments), arguments)
+
+    def test_the_function_requires_when_and_the_state_line_is_unchanged(self):
+        parameters = router.TOOL["parameters"]
+        self.assertIn("when", parameters["required"])
+        self.assertEqual(parameters["properties"]["when"]["enum"], ["now", "after"])
+        self.assertEqual(router.message("这个是什么", "idle"), "State: idle\nUser: 这个是什么")
+        self.assertEqual(router.message("不对，左边那个", "operating: 点击 Next"), "State: operating: 点击 Next\nUser: 不对，左边那个")
+
+
 class IntentTest(unittest.TestCase):
     def test_a_coordinated_or_pictured_screen_prohibition_takes_no_view(self):
         from live.intent import needs_view, no_view

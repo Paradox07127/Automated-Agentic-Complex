@@ -86,8 +86,9 @@ class Session(Protocol):
     def audio(self, phase: str, pcm: str, mode: str) -> None:
         """Ordered PCM chunks for one explicitly opened microphone turn."""
 
-    def interrupt(self) -> None:
-        """A new local desktop command supersedes the current response."""
+    def interrupt(self, heard: str | None = None) -> None:
+        """A new local desktop command supersedes the current response. heard: what the user took in of her reply this
+        cut, None when it cut none."""
 
     def finish(self, revision: int) -> None:
         """Retire this turn's audio and any remaining generation, keeping the shared picture."""

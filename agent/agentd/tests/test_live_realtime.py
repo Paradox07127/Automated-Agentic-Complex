@@ -1038,6 +1038,41 @@ class LiveWireTest(unittest.TestCase):
             threading.Event().wait(.05)
             self.assertEqual(sum(isinstance(e, provider.Say) and e.final for e in received), ends)
 
+    def created(self):
+        """The next response.create, past the cancels of the replies cut before it."""
+        while True:
+            event = self.inbox.get(timeout=3)
+            if event["type"] == "response.create":
+                return event["response"]
+
+    def test_the_next_question_carries_only_what_the_user_heard_of_an_answer_cut_short(self):
+        answer = "一二三四五六七八九十"
+        # (the answer's text was complete, what the user heard of it, what the next prompt has, what it has not)
+        for completed, heard, kept, dropped in ((True, "一二三四五", "一二三四五", "六七八九十"),
+                                               (False, "一二三四五", "一二三四五", "六七八九十"),
+                                               (True, "", "这是什么", "一二三"),
+                                               (True, None, answer, None)):
+            with self.subTest(completed=completed, heard=heard):
+                client, received, drain = self.connected()
+                self.addCleanup(client.close)
+                client.text("这是什么", "ask")
+                request = self.created()
+                self.reply("response.created", response={"id": "first", "metadata": request["metadata"]})
+                self.reply("response.output_text.delta", response_id="first",
+                           delta=json.dumps(["say", answer], ensure_ascii=False) + "\n")
+                self.assertTrue(support.wait_for(lambda: any(getattr(e, "op", "") == "say" for e in received)))
+                if completed:
+                    self.reply("response.done", response={"id": "first", "status": "completed"})
+                    self.assertTrue(support.wait_for(lambda: any(isinstance(e, provider.Say) and e.final for e in received)))
+                client.interrupt(heard)
+                client.text("那旁边那个呢", "ask")
+                prompt = self.created()["input"][-1]["content"][0]["text"]
+                client.close()
+                self.assertIn("Prior context", prompt)
+                self.assertIn(kept, prompt)
+                if dropped:
+                    self.assertNotIn(dropped, prompt)
+
     def test_close_leaves_no_thread_of_the_client(self):
         before = set(threading.enumerate())
         client, received, drain = self.connected()
