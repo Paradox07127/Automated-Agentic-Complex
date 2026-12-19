@@ -79,6 +79,13 @@ describe('动作 outside 开发者模式', () => {
     expect(foot()).toBe('');
   });
 
+  it('draws each 开关 row on the dark plate', async () => {
+    await mount();
+    await openSwitches();
+    expect(switchRow('nod')!.getAttribute('data-theme')).toBe('dark');
+    expect(switchRow('talk')!.getAttribute('data-theme')).toBe('dark');
+  });
+
   it('a section chip jumps to that section', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     await mount();

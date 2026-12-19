@@ -86,6 +86,7 @@ describe('角色页 · 总览', () => {
     uninstall.focus();
     await click(uninstall);
     const confirm = screen.getByRole('dialog', { name: '卸载 示例甲？' });
+    expect(confirm.querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
     expect(confirm.contains(document.activeElement)).toBe(true);
     if (dismiss === 'Escape') {
       await act(async () => void fireEvent.keyDown(document.activeElement!, { key: 'Escape' }));

@@ -1293,10 +1293,10 @@ export interface Resources {
       "removed": "已卸载 {{name}}",
       "remove": {
         "title": "卸载 {{name}}？",
-        "note": "角色包会从本机删除。{{more}}",
         "last": "这是最后一个角色，卸载后桌面上不再显示角色。",
         "current": "卸载前会先切换到其他角色。",
-        "confirm": "卸载"
+        "confirm": "卸载",
+        "alarm_other": "角色包会从本机删除"
       },
       "batch": {
         "line": "{{name}}：{{reason}}",
@@ -1304,8 +1304,8 @@ export interface Resources {
         "sep": "；{{line}}",
         "sum_other": "已卸载 {{done}}/{{count}} 个角色{{lines}}",
         "title_other": "卸载 {{count}} 个角色？",
-        "note": "角色包会从本机删除{{freed}}。记忆只能一起保留或一起删除。{{more}}",
-        "freed": "，释放 {{size}}",
+        "note": "{{freed}}记忆只能一起保留或一起删除。{{more}}",
+        "freed": "释放 {{size}}。",
         "all": "这是全部角色，卸载后桌面上不再显示角色。",
         "confirm_other": "卸载 {{count}} 个"
       },

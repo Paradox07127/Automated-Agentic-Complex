@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
 import type { Toast } from '../../shell/feedback';
-import { Btn, ErrBar, Menu, Pill, Skel, type MenuItem } from '../../ui';
+import { Btn, ErrBar, Menu, Pill, Skel, ValueChip, type MenuItem } from '../../ui';
 import { failure } from './api';
 import { Panel } from './Panel';
 import styles from './PersonaPane.module.css';
@@ -178,11 +178,8 @@ function Catchphrases({ items, tail, onSave }: { items: Catchphrase[]; tail: Tai
         {draft.map((c, i) => {
           const label = t('persona.phrase', { n: i + 1 });
           return (
-            <li key={i} className={styles.pp} data-open={open === i || undefined}>
-              <button type="button" className={styles.ppKey} aria-label={t('persona.edit', { label })} aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
-                <b data-value="pill">{c.phrase}</b>
-                {c.when && <small>{c.when}</small>}
-              </button>
+            <li key={i} className={styles.pp}>
+              <ValueChip value={c.phrase} {...(c.when ? { note: c.when } : {})} title={t('persona.edit', { label })} expanded={open === i} onClick={() => setOpen(open === i ? null : i)} />
               <Menu
                 icon="more"
                 align="right"

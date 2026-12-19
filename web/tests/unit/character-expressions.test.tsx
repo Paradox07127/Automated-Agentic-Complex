@@ -78,6 +78,14 @@ describe('表情', () => {
     expect(screen.getByRole('status').textContent).toContain('没有名字含「zzz」的表情');
   });
 
+  it('draws each face as a cell without the row\'s lead mark', async () => {
+    render(<Expressions />);
+    const list = await screen.findByRole('list', { name: '表情' });
+    expect(list.querySelectorAll('[data-stub="DarkRow"]')).toHaveLength(20);
+    expect(list.querySelectorAll('[data-stub="DarkRow"]:not([data-no-lead])')).toHaveLength(0);
+    expect(list.querySelector('[data-lead]')).toBeNull();
+  });
+
   it('holds a row\'s pose on the preview and lights it; a second click lets it go', async () => {
     const facial = vi.spyOn(bridge.avatar.preview, 'facial');
     render(<Expressions />);

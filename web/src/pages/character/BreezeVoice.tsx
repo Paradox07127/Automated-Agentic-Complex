@@ -11,7 +11,7 @@ import { voiceUnsupported } from '../../domain/voiceState';
 import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../../domain/wire';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
-import { Btn, Dialog, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
+import { Btn, Dialog, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
@@ -301,7 +301,7 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
   const mine = clips.filter((c) => c.source === 'user');
 
   return (
-    <SRowFootScope>
+    <>
       <div className={styles.breeze} data-breeze-voice="">
         {error && <ErrBar message={error} actions={<IconBtn icon="close" size="sm" label={t('common:actions.close')} onClick={() => setError(null)} />} />}
         {clips.some((c) => c.source === 'package') && (
@@ -432,7 +432,6 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
             </div>
           </Fold>
         </Fold>
-        <SRowFoot />
       </div>
       <Dialog
         open={asking != null}
@@ -460,6 +459,6 @@ function BreezeBody({ characterId, lang }: { characterId: string; lang: Lang }) 
         {asking && <p>{t('breeze.deleteNote', { text: words1(asking) })}</p>}
         {asking && asking.id === chosen && <ErrBar tone="warning" message={t('breeze.deleteCurrent')} />}
       </Dialog>
-    </SRowFootScope>
+    </>
   );
 }

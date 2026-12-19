@@ -272,7 +272,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
                         <Switch size="row" label={a.label} checked={on} disabled={lockReason != null} {...(lockReason ? { disabledReason: lockReason } : {})} onChange={(v) => p.onToggle(a, v)} />
                       )
                     }
-                    data-theme="dark"
+                    tone="dark"
                     data-motion-switch={a.id}
                     data-off={!on || undefined}
                   />

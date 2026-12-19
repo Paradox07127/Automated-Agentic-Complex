@@ -942,6 +942,13 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       // The cell of an appearance with import notes carries the pending mark.
       expect(document.querySelector('[data-look="mod_1"] [data-pend]')).not.toBeNull();
       expect(document.querySelector('[data-look="default"] [data-pend]')).toBeNull();
+      // Wardrobe cards: a thumbnail, the source bar (own or imported) and the tick on the one she wears.
+      const card = (id: string) => document.querySelector<HTMLElement>(`[data-look="${id}"] [data-stub="IndexCell"]`)!;
+      expect(card('default').hasAttribute('data-thumb')).toBe(true);
+      expect(card('default').getAttribute('data-source')).toBe('own');
+      expect(card('mod_1').getAttribute('data-source')).toBe('imported');
+      expect(card('mod_1').querySelector('[data-tick]')).not.toBeNull();
+      expect(card('default').querySelector('[data-tick]')).toBeNull();
       const row = within(screen.getByRole('region', { name: '正在穿：野外装' }));
       const fold = row.getByRole('button', { name: '2 处导入提示' });
       expect(fold.getAttribute('aria-expanded')).toBe('false');

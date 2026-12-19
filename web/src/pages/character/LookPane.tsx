@@ -189,9 +189,11 @@ export function LookPane(p: LookPaneProps) {
                     return (
                       <div key={l.id} data-look={l.id} data-imported={imported || undefined}>
                         <IndexCell
-                          icon={<Icon name="look" size={20} />}
+                          // No appearance has a picture of its own yet: the cell shows the appearance mark.
+                          thumb={<Icon name="look" size={32} />}
                           label={l.name}
-                          {...(imported ? { count: 'MOD' } : {})}
+                          source={imported ? 'imported' : 'own'}
+                          {...(imported ? { tag: <Pill tone="info">MOD</Pill> } : {})}
                           pending={imported && (p.modsUnreadable || (l.warnings?.length ?? 0) > 0)}
                           pressed={l.id === p.lookId}
                           i={i}

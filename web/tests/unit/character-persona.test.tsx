@@ -166,8 +166,12 @@ describe('角色 › 设定', () => {
   it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
     await open();
     const list = () => row('catchphrases');
-    expect(within(list()).getAllByRole('listitem').map((li) => li.querySelector('[data-value="pill"]')?.textContent)).toEqual(['嗯！']);
-    await edit(await opened('口头禅 1'), '好！');
+    const chip = within(list()).getByRole('listitem').querySelector<HTMLElement>('[data-stub="ValueChip"]')!;
+    expect([...chip.children].map((c) => c.textContent)).toEqual(['嗯！', '同意的时候。']);
+    expect(chip.title).toBe('编辑「口头禅 1」');
+    await act(async () => void fireEvent.click(chip));
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }] } } }));
     await act(async () => void fireEvent.click(within(list()).getByRole('button', { name: '添加口头禅' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 2' }), '前辈');

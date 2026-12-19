@@ -219,6 +219,16 @@ describe('VoicePane mounting BreezeVoice', () => {
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
   });
 
+  it('says a Breeze row\'s sentence on the pane\'s one foot line', async () => {
+    const { container } = open('breeze_cpp');
+    await waitFor(() => expect(container.querySelector('#set-breeze_strength')).not.toBeNull());
+    const feet = container.querySelectorAll('[data-stub="SRowFoot"]');
+    expect(feet).toHaveLength(1);
+    expect(feet[0]!.closest('[data-breeze-voice]')).toBeNull();
+    fireEvent.mouseEnter(container.querySelector('#set-breeze_strength')!);
+    expect(feet[0]!.textContent).toBe('情绪强度数值越大，情绪越明显');
+  });
+
   it('says only the short status on the interface row for a language Breeze does not speak', async () => {
     const { container } = open('breeze_cpp', 'ja');
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());

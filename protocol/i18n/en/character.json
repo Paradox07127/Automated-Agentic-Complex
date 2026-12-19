@@ -608,10 +608,11 @@
     "removed": "Uninstalled {{name}}",
     "remove": {
       "title": "Uninstall {{name}}?",
-      "note": "The Operator pack will be deleted from this computer.{{more}}",
       "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
       "current": " It switches to another Operator first.",
-      "confirm": "Uninstall"
+      "confirm": "Uninstall",
+      "alarm_one": "The Operator pack will be deleted from this computer",
+      "alarm_other": "The Operator packs will be deleted from this computer"
     },
     "batch": {
       "line": "{{name}}: {{reason}}",
@@ -621,8 +622,8 @@
       "sum_other": "Uninstalled {{done}}/{{count}} Operators{{lines}}",
       "title_one": "Uninstall {{count}} Operator?",
       "title_other": "Uninstall {{count}} Operators?",
-      "note": "The Operator packs will be deleted from this computer{{freed}}. Memories can only be kept or deleted together.{{more}}",
-      "freed": ", freeing {{size}}",
+      "note": "{{freed}}Memories can only be kept or deleted together.{{more}}",
+      "freed": "Frees {{size}}. ",
       "all": " These are all your Operators; after uninstalling, no Operator appears on the desktop.",
       "confirm_one": "Uninstall {{count}}",
       "confirm_other": "Uninstall {{count}}"

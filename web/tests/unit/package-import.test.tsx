@@ -412,7 +412,8 @@ describe('the character page', () => {
     for (const name of ['示例甲', '示例丙']) await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
     const ask = within(screen.getByRole('dialog', { name: '卸载 2 个角色？' }));
-    expect(ask.getByText(/^角色包会从本机删除，释放 422 MB。记忆只能一起保留或一起删除。$/)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
+    expect(ask.getByText(/^释放 422 MB。记忆只能一起保留或一起删除。$/)).toBeTruthy();
     expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('示例甲276 MB示例丙146 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
     expect(keep.getAttribute('aria-checked')).toBe('true');

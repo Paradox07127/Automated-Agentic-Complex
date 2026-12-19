@@ -269,7 +269,8 @@ export function CharacterPage() {
     let forget = false;
     fb.ask({
       title: t('page.remove.title', { name: c.name }),
-      note: t('page.remove.note', { more: last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : '' }),
+      alarm: t('page.remove.alarm', { count: 1 }),
+      note: (last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : '').trim() || undefined,
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: t('page.remove.confirm'),
@@ -319,6 +320,7 @@ export function CharacterPage() {
     };
     fb.ask({
       title: t('page.batch.title', { count: cs.length }),
+      alarm: t('page.remove.alarm', { count: cs.length }),
       note: t('page.batch.note', {
         freed: freed !== null ? t('page.batch.freed', { size: sizeText(freed) }) : '',
         more: all ? t('page.batch.all') : withCur ? t('page.remove.current') : '',

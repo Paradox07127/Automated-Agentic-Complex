@@ -77,7 +77,7 @@ export function ExpressionList(p: ExpressionListProps) {
         <div className={styles.list} role="list" aria-label={t('common:nav.expressions')}>
           {rows.map((r) => (
             <div key={r.id} role="listitem" data-expression={r.id}>
-              <DarkRow compact mark="hollow" title={r.label} selected={p.playing === r.id} onPress={() => pick(r.id)} />
+              <DarkRow compact noLead title={r.label} selected={p.playing === r.id} onPress={() => pick(r.id)} />
             </div>
           ))}
         </div>
