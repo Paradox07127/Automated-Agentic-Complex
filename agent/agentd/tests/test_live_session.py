@@ -781,6 +781,20 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.live._live.turn)
         self.assertEqual((turns, self.session.texts), ([], []))
 
+    def test_the_idle_minute_starts_when_a_long_turn_ends(self):
+        self.frame(1)
+        live, waited = self.live._live, 0
+        live.turn = object()
+        while waited < IDLE_SECONDS - 10:
+            step = self.live.expire()
+            self.later(step)
+            waited += step
+        live.turn = None
+        self.live.expire()
+        self.later(IDLE_SECONDS - 10)
+        self.live.expire()
+        self.assertNotIn("dormant", self.live.state())
+
     def test_an_idle_session_goes_dormant_sends_nothing_and_wakes_on_presence(self):
         self.frame(1)
         self.later(IDLE_SECONDS - 1)

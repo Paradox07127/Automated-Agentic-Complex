@@ -992,7 +992,7 @@ class LiveSessions:
                 return IDLE_SECONDS
             if live.turn or live.waiting or live.audio_mode or None in live.jobs.values():
                 live.active = now
-                return IDLE_SECONDS
+                return 1  # busy: look again soon, so the idle minute counts from when the work ends
             left = live.active + IDLE_SECONDS - now
             if left > 0:
                 return left

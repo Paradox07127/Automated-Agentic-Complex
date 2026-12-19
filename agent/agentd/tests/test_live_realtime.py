@@ -95,6 +95,12 @@ class LiveWireTest(unittest.TestCase):
                      "在屏幕上标出气温", "How to check the weather", "Translate the weather report"):
             self.assertFalse(requested(text), text)
 
+    def test_a_question_about_what_is_on_the_screen_is_never_looked_up(self):
+        from live.lookup import eligible
+        for text in ("这个窗口里有几个按钮？", "现在显示第几步？", "这个按钮是做什么的", "What does this button do?",
+                     "How many buttons are in this window?", "このウィンドウのボタンはいくつ？"):
+            self.assertFalse(eligible(text), text)
+
     def test_unconfirmed_precise_readings_do_not_reach_the_panel_or_voice(self):
         from live.lookup import checked_answer
         answer = "上海小雨，9°C/14°C。更新时间为12:40。"

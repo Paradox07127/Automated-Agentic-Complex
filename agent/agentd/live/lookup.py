@@ -23,9 +23,9 @@ _FRESH = re.compile(
     r"\b(?:weather|forecast for (?:today|tomorrow)|temperature (?:in|outside)|will it rain|latest news|"
     r"current (?:price|rate|traffic)|exchange rate today)\b|天気|気温|降水確率|最新ニュース", re.I)
 _EXCLUDE = re.compile(
-    r"不要|不许|禁止|别查|不用|不联网|离线|怎么(?!样)|如何(?:查|搜|看|打开)|教学|教我|怎么用|翻译|解释|举例|写一|画一|标注|圈出|页面|屏幕|截图|"
-    r"しないで|とは|画面|翻訳|オフライン|\b(?:don't|do not|never|offline|without|how to|explain|translate|"
-    r"screen|screenshot|draw|write|highlight)\b", re.I)
+    r"不要|不许|禁止|别查|不用|不联网|离线|怎么(?!样)|如何(?:查|搜|看|打开)|教学|教我|怎么用|翻译|解释|举例|写一|画一|标注|圈出|页面|屏幕|截图|窗口|按钮|显示|第几步|"
+    r"しないで|とは|画面|翻訳|オフライン|ウィンドウ|ボタン|\b(?:don't|do not|never|offline|without|how to|explain|translate|"
+    r"screen|screenshot|draw|write|highlight|window|button)s?\b", re.I)
 
 
 def eligible(text):
