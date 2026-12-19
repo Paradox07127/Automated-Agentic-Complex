@@ -1,5 +1,5 @@
 // 角色 › 设定：角色的五项人设和口头禅在一张档案卡上，读角色包原文，改了离开即存为绑定覆盖（PUT /characters/:id/binding 整份替换）。
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
@@ -50,10 +50,11 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
     put<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
       (b) => {
         qc.setQueryData(key, b.persona);
+        toast(t('persona.saved'));
         return true;
       },
       (e: unknown) => {
-        toast(t('persona.saveFailed', { reason: failure(e).text }));
+        toast(t('persona.saveFailed', { reason: failure(e).text }), { severity: 'danger' });
         return false;
       },
     );
@@ -63,7 +64,7 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
       {body}
     </Panel>
   );
-  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} />);
+  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
   if (!p) return panel(<Skel rows={6} />);
   /** `value` for `k`: an override equal to her package's text is dropped. */
@@ -139,12 +140,23 @@ function ValueKey({ label, value, onOpen }: { label: string; value: string; onOp
 function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
   const empty = draft.trim() === '';
   const leave = () => {
-    if (empty) return;
-    void onSave(draft.trim()).then((ok) => ok && onDone());
+    if (empty || saving) return;
+    setSaving(true);
+    void onSave(draft.trim()).then((ok) => {
+      setSaving(false);
+      if (ok) onDone();
+    });
   };
-  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, value: draft, autoFocus: true, onBlur: leave };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !saving) {
+      e.preventDefault();
+      onDone();
+    }
+  };
+  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
   return (
     <>
       {single ? (
@@ -159,7 +171,7 @@ function TextEdit({ label, value, single, onSave, onDone }: { label: string; val
 
 /** 口头禅: one white capsule per phrase, the phrase and when it is said; pressing one opens both under the list. A change, an
  *  added line once its phrase is typed, or a removed line saves the list. */
-function Catchphrases({ items, tail, onSave }: { items: Catchphrase[]; tail: Tail; onSave: (v: Catchphrase[]) => void }) {
+function Catchphrases({ items, tail, onSave }: { items: Catchphrase[]; tail: Tail; onSave: (v: Catchphrase[]) => Promise<boolean> }) {
   const { t } = useTranslation(['character', 'common']);
   const [draft, setDraft] = useState(items);
   const [open, setOpen] = useState<number | null>(null);
@@ -170,14 +182,18 @@ function Catchphrases({ items, tail, onSave }: { items: Catchphrase[]; tail: Tai
     if (open == null) setDraft(items);
   }
   const at = (i: number, c: Catchphrase) => draft.map((x, j) => (j === i ? c : x));
-  const done = (list: Catchphrase[]) => onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() })));
+  const done = (list: Catchphrase[], fallback?: Catchphrase[]) =>
+    void onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() }))).then((ok) => {
+      if (!ok && fallback) setDraft(fallback);
+    });
   const cur = open == null ? undefined : draft[open];
   const title = t('persona.fields.catchphrases');
   const remove = (i: number) => {
+    const before = draft;
     const next = draft.filter((_, j) => j !== i);
     setDraft(next);
     setOpen(null);
-    done(next);
+    done(next, before);
   };
   return (
     <div className={styles.phrases} data-row="persona.catchphrases">

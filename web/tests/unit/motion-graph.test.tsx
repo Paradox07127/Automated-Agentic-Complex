@@ -109,7 +109,7 @@ describe('动作编排 · 选中连线', () => {
     expect(within(pane).getByRole('heading', { level: 2 }).textContent).toBe(`${FIDGET} → 对话站姿`);
     expect(pane.textContent).toContain('站 › 站');
     expect(pane.textContent).toContain('46 cm');
-    expect(pane.textContent).toContain('会硬切');
+    expect(pane.textContent).toContain('跳切');
     await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
     expect(wire('seg/fidget_a/fidget_a/0:o>back/fidget_a:i').hasAttribute('data-picked')).toBe(false);
     expect(inspector().querySelector('[data-inspector="wire"]')).toBeNull();
@@ -156,7 +156,7 @@ describe('动作编排 · 拖进画布', () => {
         }),
       ),
     );
-    expect(toast).not.toHaveBeenCalledWith('先选中图里的缺过渡、片段或触发，再点片段', expect.anything());
+    expect(toast).not.toHaveBeenCalledWith('请先在图中选中缺过渡、片段或触发节点，再点击片段', expect.anything());
   });
 
   it('refuses a clip the chain already plays, and adds no edit', async () => {
@@ -164,7 +164,7 @@ describe('动作编排 · 拖进画布', () => {
     await toView('思考');
     await dropOn('ponder_loop', node(/^ponder_end，/));
     expect(unsaved()).toBe('');
-    expect(toast).toHaveBeenLastCalledWith('「ponder_loop」已经在这条链里了', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('「ponder_loop」已存在于当前动作链中', { severity: 'warning' });
   });
 
   it('refuses a chain that starts in another posture than the trigger plays in', async () => {
@@ -173,9 +173,9 @@ describe('动作编排 · 拖进画布', () => {
     try {
       await mount();
       await toView('点击与进场');
-      await dropOn(FIDGET, nodes().find((n) => n.getAttribute('aria-label') === '触发：点头顶')!);
+      await dropOn(FIDGET, nodes().find((n) => n.getAttribute('aria-label') === '触发：点击头顶')!);
       expect(unsaved()).toBe('');
-      expect(toast).toHaveBeenLastCalledWith('「fidget_a」开头的姿势，不是「点头顶」开始播放时的姿势', { severity: 'warning' });
+      expect(toast).toHaveBeenLastCalledWith('「fidget_a」的起始姿态与「点击头顶」不匹配', { severity: 'warning' });
     } finally {
       delete use.posture;
     }
@@ -210,7 +210,7 @@ describe('动作编排 · 读取', () => {
         <MotionGraph character="" name="" switching={false} offline={false} toast={toast} ask={ask} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('没有可编辑的角色：桌面上没有正在使用的角色')).toBeTruthy();
+    expect(await screen.findByText('无可编辑的角色：当前桌面没有正在使用的角色')).toBeTruthy();
     expect(screen.queryByText('正在读取…')).toBeNull();
   });
 });
@@ -238,7 +238,7 @@ describe('动作编排 · 时间轴', () => {
   it('lists the selected chain’s clips in play order with how long each plays, and the whole', async () => {
     await mount();
     await toView('思考');
-    expect(timeline().textContent).toContain('先在图里选一条链');
+    expect(timeline().textContent).toContain('请先在图中选择一条动作链');
     await click(node(/^ponder_loop，/));
     expect(steps()).toEqual(['起ponder_start1.5 s', '循环ponder_loop2 s', '收ponder_end1.1 s']);
     expect(timeline().textContent).toContain('对话站姿›ponder_start›对话站姿');
@@ -265,7 +265,7 @@ describe('动作编排 · 触发的名字', () => {
   it('names an event trigger in words, not by its key', async () => {
     await mount();
     await toView('点击与进场');
-    expect(nodes().some((n) => n.getAttribute('aria-label') === '触发：点头顶')).toBe(true);
+    expect(nodes().some((n) => n.getAttribute('aria-label') === '触发：点击头顶')).toBe(true);
     expect(canvas().textContent).not.toContain('click.head');
     expect(library().textContent).not.toContain('click.head');
   });
@@ -342,8 +342,8 @@ describe('动作编排 · 检查', () => {
       await mount();
       await click(screen.getByRole('button', { name: /^检查/ }));
       const hard = within(inspector()).getAllByRole('button').find((b) => b.dataset.problem === 'hard')!;
-      expect(hard.textContent).toContain('差 40.1 cm');
-      expect(hard.title).toBe(`${FIDGET} → idle_a\n差 40.1 cm，接过去会跳`);
+      expect(hard.textContent).toContain('姿态偏差 40.1 cm');
+      expect(hard.title).toBe(`${FIDGET} → idle_a\n姿态偏差 40.1 cm，衔接时将跳切`);
     } finally {
       e.gap = 46;
     }

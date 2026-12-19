@@ -609,7 +609,7 @@ describe('switches, layers and motions around the page', () => {
       await turn(await switchOf('nod'), false);
       await click(rail('舞蹈'));
       const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
-      expect(ask.textContent).toContain('去舞蹈页');
+      expect(ask.textContent).toContain('前往舞蹈页');
       expect(router.state.location.search).toMatchObject({ pane: 'motion' });
       await click(within(ask).getByRole('button', { name: '放弃并前往' }));
       await waitFor(() => expect(router.state.location.search).toMatchObject({ pane: 'mmd' }));
@@ -956,7 +956,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           toast={noop}
         />,
       );
-      const row = within(screen.getByRole('region', { name: '正在穿：野外装' }));
+      const row = within(screen.getByRole('region', { name: '当前穿着：野外装' }));
       fireEvent.click(row.getByRole('button', { name: '1 处导入提示' }));
       expect(within(row.getByRole('list', { name: '「野外装」导入提示' })).getByRole('listitem').textContent).toBe('01没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关');
     });
@@ -996,7 +996,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       expect(card('mod_1').getAttribute('data-source')).toBe('imported');
       expect(card('mod_1').querySelector('[data-tick]')).not.toBeNull();
       expect(card('default').querySelector('[data-tick]')).toBeNull();
-      const row = within(screen.getByRole('region', { name: '正在穿：野外装' }));
+      const row = within(screen.getByRole('region', { name: '当前穿着：野外装' }));
       const fold = row.getByRole('button', { name: '2 处导入提示' });
       expect(fold.getAttribute('aria-expanded')).toBe('false');
       expect(row.queryByRole('list', { name: '「野外装」导入提示' })).toBeNull();

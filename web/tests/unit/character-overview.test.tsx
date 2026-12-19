@@ -86,7 +86,7 @@ describe('角色页 · 总览', () => {
     uninstall.focus();
     await click(uninstall);
     const confirm = screen.getByRole('alertdialog', { name: '卸载 佩丽卡？' });
-    expect(confirm.querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
+    expect(confirm.querySelector('[data-part="alarm"]')?.textContent).toBe('角色包将从本机永久删除，无法恢复');
     expect(confirm.contains(document.activeElement)).toBe(true);
     if (dismiss === 'Escape') {
       await act(async () => void fireEvent.keyDown(document.activeElement!, { key: 'Escape' }));
@@ -125,7 +125,7 @@ describe('角色页 · 总览', () => {
   }
   /** The toast queue is the window's and outlives a test: count what this one adds. */
   const toasts = (text: string | RegExp) => screen.queryAllByText(text).length;
-  const CHANGED = '角色目录有变化，已重新读取。请再确认一次卸载。';
+  const CHANGED = '角色目录已更新并重新加载，请再次确认卸载操作。';
   const locked = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
 
   it('reads the roster again when an uninstall finds the catalog changed, locks uninstall until it is read, then says so and asks anew', async () => {
@@ -170,7 +170,7 @@ describe('角色页 · 总览', () => {
       expect(toasts(/^已卸载 0\/2 个角色/)).toBe(before);
       expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
       await act(async () => (read === 'ok' ? settle().ok(roster) : settle().fail({ code: 'failed', detail: 'catalog gone' })));
-      const reason = read === 'ok' ? CHANGED : '角色目录有变化，未能重新读取。';
+      const reason = read === 'ok' ? CHANGED : '角色目录已更新，但未能重新加载。';
       expect(await screen.findByText(`已卸载 0/2 个角色；佩丽卡：${reason}；陈千语：${reason}`)).toBeTruthy();
       expect(removals()).toEqual([['voice_a', false], ['cedar', false]]);
       cleanup();

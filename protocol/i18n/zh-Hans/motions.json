@@ -4,7 +4,7 @@
     "processNotRunning": "角色进程未运行",
     "switching": "角色切换中",
     "unmeasured": "未测",
-    "loopTime": "一圈 {{time}}",
+    "loopTime": "单次循环 {{time}}",
     "holdTime": "保持 {{time}}",
     "listSep": "、",
     "poolFull": "单个动作池最多包含 {{max}} 条",
@@ -26,12 +26,12 @@
       "no_return": "部分动作链末端无法回到基础站姿",
       "stance_mismatch": "部分动作片段的姿态与动作池不一致"
     },
-    "noPlay": "当前版本暂不支持于桌面播放",
-    "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
+    "noPlay": "当前版本暂不支持桌面播放",
+    "noPackageKey": "无法读取角色包版本信息，无法校验或应用更改",
     "standby": {
       "stand": "站姿待机",
       "sit": "坐姿待机",
-      "floor": "坐地上待机",
+      "floor": "席地待机",
       "boss": "Boss 待机",
       "other": "{{stance}}待机"
     },
@@ -43,7 +43,7 @@
     "saving": "正在保存",
     "savedSkipped_other": "已保存 │ {{count}} 项未生效",
     "saveFailedToast": "动作设置保存失败：{{reason}}",
-    "storedNotApplied": "已保存，角色暂未应用",
+    "storedNotApplied": "设置已保存，角色进程暂未立即应用",
     "playing": "正在桌面端播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
     "keepOne": "动作池至少须保留一条动作链",
@@ -73,21 +73,21 @@
     "offline": "角色进程未运行 │ 只读"
   },
   "joints": {
-    "hard": "会硬切",
-    "postureBreaks": "站坐不一致"
+    "hard": "存在跳切",
+    "postureBreaks": "姿态不匹配"
   },
   "loop": {
     "stance": {
       "stand": "站",
       "sit": "坐",
-      "floor": "坐地上",
-      "lie": "躺",
+      "floor": "席地",
+      "lie": "卧",
       "boss": "Boss"
     },
     "when": {
-      "sit": "坐着时",
-      "floor": "坐地上时",
-      "lie": "躺着时",
+      "sit": "坐姿时",
+      "floor": "席地时",
+      "lie": "卧姿时",
       "boss": "Boss 姿态时"
     },
     "after": "{{range}} 后",
@@ -96,7 +96,7 @@
   "pool": {
     "adjusted": "上次保存未生效：{{reason}}",
     "weight": "「{{name}}」的权重",
-    "addLabel": "往「{{name}}」加链",
+    "addLabel": "向「{{name}}」添加动作链",
     "noCandidates": "无可用的同姿态动作链起始项",
     "add": "添加同姿态动作链起始项…",
     "locked": {
@@ -125,50 +125,50 @@
         "enter": "登场"
       },
       "click": {
-        "cheek": "点脸颊",
-        "chest": "点胸口",
-        "face": "点脸",
-        "hand": "点手",
-        "head": "点头顶",
-        "repeat": "连着点",
-        "single": "被点一下",
-        "waist": "点腰"
+        "cheek": "点击脸颊",
+        "chest": "点击胸口",
+        "face": "点击脸部",
+        "hand": "点击手部",
+        "head": "点击头顶",
+        "repeat": "连续点击",
+        "single": "单击",
+        "waist": "点击腰部"
       },
       "drag": {
-        "land": "拖完放下",
-        "lift": "被拖起来"
+        "land": "拖拽放下",
+        "lift": "拖拽提起"
       },
       "look": {
-        "left": "往左看",
-        "right": "往右看"
+        "left": "向左看",
+        "right": "向右看"
       },
       "pat": {
         "head": "摸头"
       },
       "pinch": {
-        "annoyed": "捏烦了",
+        "annoyed": "连续捏脸",
         "cheek": "捏脸"
       },
       "present": {
-        "snap": "给角色看东西"
+        "snap": "展示内容"
       },
       "rest": {
-        "sleep": "睡着"
+        "sleep": "入睡"
       },
       "session": {
         "approval": "待批准",
-        "background": "后台干活",
-        "done": "任务做完",
+        "background": "后台运行",
+        "done": "任务完成",
         "error": "任务出错",
         "input": "等待回应",
-        "stale": "任务卡住",
-        "subagent": "分出子任务",
+        "stale": "任务停滞",
+        "subagent": "派发子任务",
         "thinking": "思考中",
-        "tool": "在用工具"
+        "tool": "使用工具中"
       },
       "user": {
-        "greet": "跟你打招呼",
-        "hover": "鼠标停在身上"
+        "greet": "向你问候",
+        "hover": "光标悬停"
       }
     }
   },
@@ -190,7 +190,7 @@
       "relax": "放松站姿",
       "overview": "总览站姿",
       "sit": "坐姿",
-      "floor": "坐地上"
+      "floor": "席地姿态"
     },
     "role": {
       "loop": "循环",
@@ -241,9 +241,9 @@
     "unsaved_other": "未保存 {{count}} 处",
     "check": "检查",
     "problems_other": "{{count}} 处问题",
-    "play": "在桌面上试播",
-    "playPick": "先在图里选一条链",
-    "noCharacter": "没有可编辑的角色：桌面上没有正在使用的角色",
+    "play": "桌面试播",
+    "playPick": "请先在图中选择一条动作链",
+    "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",
     "library": "片段库",
     "search": "搜索片段或触发",
     "noMatch": "没有符合搜索的内容",
@@ -257,46 +257,46 @@
     "group": {
       "pose": "基础姿态",
       "game": "游戏片段",
-      "imported": "导入的",
-      "generated": "角色生成的",
+      "imported": "导入片段",
+      "generated": "生成片段",
       "trigger": "触发"
     },
     "groupName": {
       "base": "基础站姿与桥接",
       "session": {
         "thinking": "思考",
-        "tool": "用工具",
-        "subagent": "分出子任务",
+        "tool": "使用工具",
+        "subagent": "派发子任务",
         "approval": "待批准",
         "input": "等待回应",
         "done": "完成",
         "error": "出错"
       },
       "click": "点击与进场",
-      "idle": "空闲各档",
+      "idle": "空闲状态",
       "speech": "说话手势",
       "seat": "坐下与座位",
       "rest": "休息",
-      "unwired": "包里有但没接到任何地方的片段"
+      "unwired": "未接入动作图的片段"
     },
-    "more_other": "还有 {{count}} 项，输入名字搜",
+    "more_other": "还有 {{count}} 项，可输入名称搜索",
     "inspector": "检视",
     "trigger": "触发",
     "triggerLabel": "触发：{{name}}",
-    "pickHint": "点画布上的节点看它的参数。把左边的片段拖到缺过渡、片段或触发上，或者先选中节点再点片段。",
-    "pickTarget": "先选中图里的缺过渡、片段或触发，再点片段",
-    "notInView": "「{{name}}」不在这张图里",
-    "notChainStart": "「{{name}}」不是一条链的开头，不能加给触发",
-    "already": "「{{pool}}」已经会抽「{{name}}」",
-    "inChain": "「{{name}}」已经在这条链里了",
-    "wrongPose": "「{{name}}」开头的姿势，不是「{{pool}}」开始播放时的姿势",
-    "draws": "抽哪条",
-    "remove": "拿掉「{{name}}」",
-    "removeFrom": "从「{{name}}」拿掉",
+    "pickHint": "点击画布中的节点可查看参数。将左侧片段拖至缺过渡、片段或触发节点，或先选中节点再点击片段即可插入。",
+    "pickTarget": "请先在图中选中缺过渡、片段或触发节点，再点击片段",
+    "notInView": "当前视图不包含「{{name}}」",
+    "notChainStart": "「{{name}}」不是动作链起点，无法添加到触发器",
+    "already": "「{{pool}}」已包含「{{name}}」",
+    "inChain": "「{{name}}」已存在于当前动作链中",
+    "wrongPose": "「{{name}}」的起始姿态与「{{pool}}」不匹配",
+    "draws": "触发候选链",
+    "remove": "移除「{{name}}」",
+    "removeFrom": "从「{{name}}」移除",
     "origin": {
       "game": "游戏片段",
-      "imported": "导入的",
-      "generated": "角色生成的"
+      "imported": "导入片段",
+      "generated": "生成片段"
     },
     "gameKeeps": "游戏片段按游戏原本的时间播放",
     "badge": {
@@ -312,17 +312,17 @@
     "blendIn": "进入混合",
     "joints": "衔接",
     "joint": "衔接",
-    "from": "从「{{name}}」进来",
-    "to": "接「{{name}}」",
+    "from": "来自「{{name}}」",
+    "to": "衔接「{{name}}」",
     "swap": "替换或前插",
     "insertBefore": "前插",
-    "follow": "能接在后面的",
-    "chain": "这条链 │ {{name}}",
-    "weightIn": "「{{pool}}」抽「{{name}}」的权重",
+    "follow": "可衔接片段",
+    "chain": "所属动作链 │ {{name}}",
+    "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
     "gap": "缺过渡",
-    "gapNote": "补上之前，角色走到这里接不上「{{name}}」，会直接跳过去。",
-    "fixes": "能补的片段",
-    "noFix": "没有「{{pose}}」的片段：导入一段，或让角色生成一段",
+    "gapNote": "补齐过渡前，角色衔接至「{{name}}」时将直接跳切。",
+    "fixes": "可用过渡片段",
+    "noFix": "没有匹配「{{pose}}」的过渡片段，可导入或生成对应片段",
     "insert": "插入",
     "hub": "主站姿",
     "clipName": "片段名",
@@ -330,27 +330,27 @@
     "via": "经过",
     "resident": "常驻",
     "gapLabel": "缺过渡，{{pose}}",
-    "gapDrop": "拖一段过渡过来",
+    "gapDrop": "拖入过渡片段",
     "backTo": "回到 {{name}}",
-    "hardSlot": "{{gap}} │ 会硬切",
+    "hardSlot": "{{gap}} │ 存在跳切",
     "segs_other": "{{count}} 段",
     "legend": {
-      "joined": "接得上",
-      "hard": "会硬切"
+      "joined": "平滑衔接",
+      "hard": "存在跳切"
     },
     "sev": {
       "gap": "缺过渡",
-      "hard": "会硬切",
-      "refused": "不接受"
+      "hard": "跳切",
+      "refused": "未通过"
     },
-    "hardSub": "差 {{gap}} cm，接过去会跳",
-    "gapSub": "姿势接不上，补一段过渡",
-    "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处会硬切",
-    "closeCheck": "关上检查",
-    "fine_other": "其余 {{count}} 处都接得上",
+    "hardSub": "姿态偏差 {{gap}} cm，衔接时将跳切",
+    "gapSub": "姿态无法衔接，请补充过渡片段",
+    "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处跳切",
+    "closeCheck": "关闭检查",
+    "fine_other": "其余 {{count}} 处衔接正常",
     "leave": {
       "title": "放弃未保存的改动？",
-      "note_other": "还有 {{count}} 处没保存，离开后会丢掉。",
+      "note_other": "还有 {{count}} 处更改尚未保存，离开后将丢失。",
       "confirm": "放弃并返回"
     },
     "rebuild": {
@@ -360,12 +360,12 @@
     "timeline": "时间轴",
     "unknownTime": "未知",
     "wire": {
-      "label": "{{from}} 接 {{to}}",
-      "hardLabel": "{{from}} 接 {{to}}，会硬切",
-      "gap": "两头差",
+      "label": "{{from}} 衔接 {{to}}",
+      "hardLabel": "{{from}} 衔接 {{to}}（跳切）",
+      "gap": "姿态偏差",
       "via": "过渡片段",
-      "noVia": "不需要",
-      "noViaHard": "没有，直接跳过去"
+      "noVia": "无需过渡",
+      "noViaHard": "无过渡片段（将直接跳切）"
     }
   }
 }

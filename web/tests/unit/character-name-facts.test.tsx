@@ -46,11 +46,11 @@ describe('the name block facts', () => {
     expect(chipTexts()).toEqual(['性别女', '身份认证示例公司', '生日■■']);
   });
 
-  it('keeps each profile value on one line with its whole text as its title, and the voice in 这个角色包', () => {
+  it('keeps each profile value on one line with its whole text as its title, and the voice in 角色包信息', () => {
     render(<NameBlock name="祀" activity={null} offline={false} voice={{ voiceId: 'v_si', language: 'zh' }} facts={{ look: '夏装', profile: PROFILE }} />);
     const v = within(screen.getByRole('list', { name: '角色档案' })).getByText('示例公司');
     expect(v.title).toBe('示例公司');
-    const pack = screen.getByRole('region', { name: '这个角色包' });
+    const pack = screen.getByRole('region', { name: '角色包信息' });
     expect([...pack.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['外观', '声线']);
     expect(within(pack).getByText('v_si').parentElement?.textContent).toBe('v_siZH');
   });
@@ -58,7 +58,7 @@ describe('the name block facts', () => {
   it('names the whole voice id and its language in the voice title, so a cut id can be read in full', () => {
     const id = `v_si_${'x'.repeat(60)}`;
     render(<NameBlock name="祀" activity={null} offline={false} voice={{ voiceId: id, language: 'zh' }} />);
-    const voice = within(screen.getByRole('region', { name: '这个角色包' })).getByText(id).parentElement!;
+    const voice = within(screen.getByRole('region', { name: '角色包信息' })).getByText(id).parentElement!;
     expect(voice.title).toContain(id);
     expect(voice.title).toContain('ZH');
   });

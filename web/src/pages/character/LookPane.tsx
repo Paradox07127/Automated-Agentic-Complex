@@ -35,6 +35,8 @@ export interface LookPaneProps {
   modsUnreadable: boolean;
   /** The switch table could not be read for another reason: 模组设置 says only that. */
   modsFailed: boolean;
+  /** Retries reading the switch table after a failure. */
+  onRetryMods?: () => void;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
@@ -252,6 +254,7 @@ export function LookPane(p: LookPaneProps) {
                   <Btn
                     size="sm"
                     variant="secondary"
+                    loading={outfit.removing && removingId === shown.id}
                     disabled={outfitBusy || importing.running}
                     disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')}
                     onClick={() => setRemoveLook(shown)}
@@ -297,7 +300,7 @@ export function LookPane(p: LookPaneProps) {
           <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
-      {p.tab === 'mod' && !p.mods && p.modsFailed && <ErrBar message={t('look.modsFailed')} />}
+      {p.tab === 'mod' && !p.mods && p.modsFailed && <ErrBar message={t('look.modsFailed')} {...(p.onRetryMods ? { onRetry: p.onRetryMods } : {})} />}
       {p.tab === 'import' && (
         <>
           <div className={styles.scroll}>

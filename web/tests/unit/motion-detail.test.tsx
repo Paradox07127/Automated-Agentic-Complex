@@ -30,9 +30,9 @@ describe('动作编排 › 选中片段', () => {
     const ins = await pick(node(PONDER_LOOP));
     expect(ins.textContent).toContain('第 2 段 │ 共 3 段');
     expect(ins.textContent).toContain('循环');
-    expect(ins.textContent).toContain('一圈 2 s');
-    expect(ins.textContent).toContain(`从「${PONDER}」进来`);
-    expect(ins.textContent).toContain(`接「${PONDER_END}」`);
+    expect(ins.textContent).toContain('单次循环 2 s');
+    expect(ins.textContent).toContain(`来自「${PONDER}」`);
+    expect(ins.textContent).toContain(`衔接「${PONDER_END}」`);
     expect([...ins.querySelectorAll<HTMLElement>('[data-drawer]')].map((x) => x.dataset.drawer)).toEqual(['session.thinking', 'think']);
     // The activity pool is the behaviour system's: its weight cannot be changed here.
     expect((within(ins.querySelector<HTMLElement>('[data-drawer="think"]')!).getByRole('spinbutton') as HTMLInputElement).disabled).toBe(true);

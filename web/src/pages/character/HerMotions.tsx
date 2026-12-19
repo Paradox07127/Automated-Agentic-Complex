@@ -32,7 +32,8 @@ export function HerMotions(p: HerMotionsProps) {
   const [read, setRead] = useState<{ character: string; read: Read }>({ character: p.character, read: null });
   const [reads, setReads] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   // null: 收藏 while it has any, else 最近.
   const [view, setView] = useState<'kept' | 'recent' | null>(null);
   // The pick whose group was last shown.
@@ -62,15 +63,24 @@ export function HerMotions(p: HerMotionsProps) {
     });
   };
   const fail = (key: 'keep' | 'unkeep' | 'remove', reason: string) => p.toast(t(`herMotions.failed.${key}`, { reason }), { severity: 'danger' });
-  const keep = (m: HerMotion) =>
-    void keepHerMotion(m.id, !m.kept).then(again, (e: unknown) => {
-      fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e));
-      again();
-    });
+  const keep = (m: HerMotion) => {
+    setBusyId(m.id);
+    void keepHerMotion(m.id, !m.kept).then(
+      () => {
+        setBusyId((cur) => (cur === m.id ? null : cur));
+        again();
+      },
+      (e: unknown) => {
+        setBusyId((cur) => (cur === m.id ? null : cur));
+        fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e));
+        again();
+      },
+    );
+  };
   const add = (m: HerMotion) => {
-    setAdding(true);
+    setAddingId(m.id);
     void getBridge().character.addHerMotion(p.character, m.id, m.prompt).then((r) => {
-      setAdding(false);
+      setAddingId(null);
       if (!r.ok) {
         p.toast(t('herMotions.failed.add', { reason: motionImportReason(r.reason, r.detail) }), { severity: 'danger' });
         return;
@@ -79,16 +89,19 @@ export function HerMotions(p: HerMotionsProps) {
       // Her rebuilt pack: the 动作表 and 编排 read it again.
       for (const key of ['motions', 'importedMotions', 'motion-graph', 'motion-groups']) void qc.invalidateQueries({ queryKey: ['character', key] });
     }, (e: unknown) => {
-      setAdding(false);
+      setAddingId(null);
       p.toast(t('herMotions.failed.add', { reason: herMotionReason(e) }), { severity: 'danger' });
     });
   };
   const remove = (id: string) => {
     setRemoving(null);
+    setBusyId(id);
     void forgetHerMotion(id).then(() => {
+      setBusyId((cur) => (cur === id ? null : cur));
       if (id === p.selected) p.onSelect(null);
       again();
     }, (e: unknown) => {
+      setBusyId((cur) => (cur === id ? null : cur));
       fail('remove', herMotionReason(e));
       again();
     });
@@ -135,12 +148,12 @@ export function HerMotions(p: HerMotionsProps) {
                 end={
                   <>
                     {m.kept && (
-                      <Btn size="sm" disabled={adding} {...(adding ? { disabledReason: t('herMotions.adding') } : {})} onClick={() => add(m)}>
+                      <Btn size="sm" loading={addingId === m.id} disabled={addingId != null || busyId === m.id} {...(addingId != null ? { disabledReason: t('herMotions.adding') } : {})} onClick={() => add(m)}>
                         {t('herMotions.addToTable')}
                       </Btn>
                     )}
-                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} onClick={() => keep(m)} />
-                    <IconBtn icon="del" size="sm" label={t('common:actions.delete')} onClick={() => setRemoving(m.id)} />
+                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={busyId === m.id} onClick={() => keep(m)} />
+                    <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={busyId === m.id} onClick={() => setRemoving(m.id)} />
                   </>
                 }
               />

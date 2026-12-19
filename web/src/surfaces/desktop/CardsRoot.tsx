@@ -84,8 +84,10 @@ function useTable() {
   };
   const shop = (body: ShopAction, key: string) => void run(key, () => shopOn(body));
   const retry = () => {
+    if (running.current) return;
     setFailure(null);
-    void reread();
+    setBusy('retry');
+    void reread().finally(() => setBusy((b) => (b === 'retry' ? null : b)));
   };
   return { game, read, failure, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
@@ -228,7 +230,7 @@ export function CardsRoot() {
               {stand.shown && keyOf(stand.shown, stand.out)}
             </>
           ) : (
-            <TableKey tone="go" name="retry" state="normal" onPress={retry}>
+            <TableKey tone="go" name="retry" state={busy === 'retry' ? 'choice' : 'normal'} reason={t('reason.busy')} onPress={retry}>
               {t('common:actions.retry')}
             </TableKey>
           )}

@@ -9,7 +9,7 @@ import { click, mount, node, pick, PONDER, PONDER_LOOP, toView, trigger } from '
 let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 
-const playBtn = () => screen.getByRole('button', { name: '在桌面上试播' }) as HTMLButtonElement;
+const playBtn = () => screen.getByRole('button', { name: '桌面试播' }) as HTMLButtonElement;
 const off = () => playBtn().getAttribute('aria-disabled') === 'true' || playBtn().disabled;
 
 beforeEach(() => {
@@ -45,7 +45,7 @@ describe('动作编排 › 在桌面上试播', () => {
     await toView('思考');
     await pick(node(PONDER));
     await click(playBtn());
-    expect(toast).toHaveBeenLastCalledWith('当前版本暂不支持于桌面播放', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('当前版本暂不支持桌面播放', { severity: 'warning' });
     expect(off()).toBe(true);
     cleanup();
     await mount(toast, { offline: true });

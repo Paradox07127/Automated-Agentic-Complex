@@ -171,9 +171,9 @@ describe('SettingRows', () => {
     expect(physics.compareDocumentPosition(enhanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(enhanced.compareDocumentPosition(lightness) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(enhanced).getByText('舞蹈与动作复刻的增强物理')).toBeTruthy();
-    expect(within(enhanced).getByText('播放 MMD 舞蹈、生成动作和视频动捕时，衣服和头发不穿进身体、自然下垂，并随动作晃动')).toBeTruthy();
-    expect(enhanced.textContent).toContain('只影响导入的舞蹈和动作，角色自带动作不变；会多用少量 CPU');
-    expect(within(lightness).getByText('越高，衣服和飘带越容易被动作带起、飘得越久')).toBeTruthy();
+    expect(within(enhanced).getByText('播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动')).toBeTruthy();
+    expect(enhanced.textContent).toContain('仅作用于导入的舞蹈和动作，不影响角色自带动作；会增加少量处理器占用');
+    expect(within(lightness).getByText('数值越高，衣物与飘带越容易随动作扬起且滞空更久')).toBeTruthy();
     const slider = within(lightness).getByRole('slider', { name: '衣物轻盈度' }) as HTMLInputElement;
     expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['0', '100', '5', '0']);
     expect(enhanced.hasAttribute('aria-disabled')).toBe(false);
@@ -189,10 +189,10 @@ describe('SettingRows', () => {
     const n = await demoNative(null);
     const why = () => ['beh.importedPhysics', 'beh.clothLightness'].map((id) => document.getElementById(`set-${id}`)!.title);
     draw({ ...n, saved: { ...n.saved, 'beh.physics': false, 'beh.importedPhysics': false } }, 'behavior');
-    expect(why()).toEqual(['先打开「头发与衣物物理模拟」', '先打开「头发与衣物物理模拟」']);
+    expect(why()).toEqual(['请先开启「头发与衣物物理模拟」', '请先开启「头发与衣物物理模拟」']);
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.importedPhysics': false } }, 'behavior');
-    expect(why()).toEqual(['', '先打开「舞蹈与动作复刻的增强物理」']);
+    expect(why()).toEqual(['', '请先开启「舞蹈与动作复刻的增强物理」']);
   });
 
   it('keeps 画质总档 and all of 自定义\'s rows on 画面 outside developer mode, and 舞蹈播放 off it', async () => {

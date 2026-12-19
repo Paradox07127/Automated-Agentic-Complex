@@ -106,7 +106,7 @@ describe('角色的动作', () => {
     expect(items().map((el) => el.getAttribute('data-source'))).toEqual(['chat', 'ambient']);
     const long = item('gm-000000000000000b');
     expect(within(long).getByTitle(LONG).textContent).toBe(LONG);
-    expect(long.textContent).toContain('空闲时自己想的 │ 2.5 秒');
+    expect(long.textContent).toContain('空闲时自动生成 │ 2.5 秒');
     expect(within(long).getByRole('button', { name: '收藏' }).getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -129,7 +129,7 @@ describe('角色的动作', () => {
     await waitFor(() => expect(toast).toHaveBeenLastCalledWith('「A girl bows」已加入动作库'));
     expect(key().getAttribute('aria-disabled')).toBeNull();
     await click(key());
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没能加入动作库：该动作已导入', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('加入动作库失败：该动作已导入', { severity: 'danger' }));
     expect(calls).toEqual([]);
   });
 
@@ -225,7 +225,7 @@ describe('角色的动作', () => {
   it('says so in one line when there is none', async () => {
     library = [];
     render(<Her />);
-    expect((await screen.findByRole('status')).textContent).toContain('角色还没有自己的动作');
+    expect((await screen.findByRole('status')).textContent).toContain('角色尚未生成动作');
     expect(screen.queryByRole('list')).toBeNull();
   });
 });
@@ -254,7 +254,7 @@ describe('角色的动作 under 生成', () => {
     pluginsReset();
     const read = motionOn();
     render(<Try />);
-    await screen.findByRole('button', { name: /去开启/ });
+    await screen.findByRole('button', { name: /前往开启/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     // Off says where to turn it on and asks no service.
     expect(read).not.toHaveBeenCalled();
@@ -264,9 +264,9 @@ describe('角色的动作 under 生成', () => {
     vi.restoreAllMocks();
     pluginsOn('motion_generation');
     render(<Try />);
-    await screen.findByRole('button', { name: /去连接/ });
+    await screen.findByRole('button', { name: /前往连接/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByText('还没有连上动作生成服务')).toBeTruthy();
+    expect(screen.getByText('尚未连接动作生成服务')).toBeTruthy();
   });
 });

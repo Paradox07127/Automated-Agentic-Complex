@@ -37,12 +37,12 @@ describe('衔接', () => {
     const sit: ChainEdit[] = [{ op: 'replace', chain: PONDER, index: 1, clip: SIT }];
     expect(junctions(g, ix, PONDER, sit).map((j) => [j.where, j.from, j.to, j.gap, j.flags])).toEqual([
       ['entry', IDLE, PONDER, 12, []],
-      ['inner', PONDER, SIT, 1, ['站坐不一致']],
-      ['inner', SIT, PONDER_END, 1, ['站坐不一致']],
+      ['inner', PONDER, SIT, 1, ['姿态不匹配']],
+      ['inner', SIT, PONDER_END, 1, ['姿态不匹配']],
       ['exit', PONDER_END, IDLE, 30, []],
     ]);
     const far = junctions(g, ix, PONDER, [{ op: 'replace', chain: PONDER, index: 2, clip: WAVE }]);
-    expect(far.find((j) => j.to === WAVE)).toMatchObject({ gap: 54, flags: ['会硬切'] });
+    expect(far.find((j) => j.to === WAVE)).toMatchObject({ gap: 54, flags: ['存在跳切'] });
   });
 
   it('draws the return the check measures when the clip a chain now ends on has none of its own', () => {

@@ -130,7 +130,7 @@ describe('MMD list', () => {
     await add('mmd_a');
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a'], loop: 'off', speed: 1 });
     await waitFor(() => expect(row('mmd_a')).toBeNull());
-    expect(vi.mocked(pushToast)).toHaveBeenLastCalledWith('修改演出列表未完成：角色状态已变更，刷新后重试', { severity: 'danger' });
+    expect(vi.mocked(pushToast)).toHaveBeenLastCalledWith('保存演出列表失败：角色状态已变更，刷新后重试', { severity: 'danger' });
   });
 
   it('plays and stops the list from one key and marks the card playing now', async () => {

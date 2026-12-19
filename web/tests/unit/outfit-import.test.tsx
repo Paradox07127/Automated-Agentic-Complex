@@ -72,7 +72,7 @@ const look = async (name: string) => within((await screen.findByRole('button', {
 /** Puts `name` on from its cell and waits for its detail. */
 const wearing = async (name: string) => {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
-  return screen.findByRole('region', { name: `正在穿：${name}` });
+  return screen.findByRole('region', { name: `当前穿着：${name}` });
 };
 /** 删除… in the foot bar, once `name` is worn. */
 const delOf = async (name: string) => {
@@ -120,7 +120,7 @@ describe('角色页 · 导入外观', () => {
     const toast = vi.fn();
     const { show } = await mount(toast);
     fireEvent.click(await key());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「示例外观」，有 1 处要留意：该开关已在模组中固定，不支持切换', { severity: 'warning' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「示例外观」，有 1 处提示：该开关已在模组中固定，不支持切换', { severity: 'warning' }));
     // It has no switches, so it stays on 导入 and the banner waits on 外观.
     expect(screen.queryByRole('list', { name: '「示例外观」导入提示' })).toBeNull();
     show('look');
@@ -184,7 +184,7 @@ describe('角色页 · 导入外观', () => {
     fireEvent.click(await key());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        '导入外观没有完成：模组中的「TextureOverrideBody」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组',
+        '导入外观失败：模组中的「TextureOverrideBody」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组',
         { severity: 'danger' },
       ),
     );
@@ -200,7 +200,7 @@ describe('角色页 · 导入外观', () => {
     fireEvent.click(await key());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        '已导入「示例外观」，有 3 处要留意：贴图「Textures/Body-Emission.dds」未找到对应部件，未应用；贴图「Textures/Body-Diffuse.dds」缺少多级渐远纹理（Mipmaps），远景显示可能较模糊',
+        '已导入「示例外观」，有 3 处提示：贴图「Textures/Body-Emission.dds」未找到对应部件，未应用；贴图「Textures/Body-Diffuse.dds」缺少多级渐远纹理（Mipmaps），远景显示可能较模糊',
         { severity: 'warning' },
       ),
     );
@@ -414,7 +414,7 @@ describe('角色页 · 删除导入的外观', () => {
     await onLook(toast);
     fireEvent.click(await delOf('示例外观'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(`删除外观没有完成：${outfitImportReason('busy', undefined)}`, { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(`删除外观失败：${outfitImportReason('busy', undefined)}`, { severity: 'danger' }));
     expect(screen.getByRole('button', { name: '删除…' }).getAttribute('aria-disabled')).toBeNull();
   });
 

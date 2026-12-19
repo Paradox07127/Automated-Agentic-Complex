@@ -322,6 +322,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // Synthesized clips by text and tuning; they go with the pane.
   const [clips, setClips] = useState<Record<string, Clip>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [loadingRef, setLoadingRef] = useState(false);
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -390,11 +391,23 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   };
 
   const playReference = (ref: string) => {
+    if (player.at?.id === 'ref') {
+      player.stop();
+      return;
+    }
     const n = ++asked.current;
     setBusy(null);
+    setLoadingRef(true);
     return readVoiceReference(character, prof?.id ?? '', ref).then(
-      (r) => live.current && n === asked.current && player.play('ref', r.pcm_base64, r.sample_rate),
-      (e: unknown) => toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' }),
+      (r) => {
+        if (!live.current || n !== asked.current) return;
+        setLoadingRef(false);
+        player.play('ref', r.pcm_base64, r.sample_rate);
+      },
+      (e: unknown) => {
+        if (live.current && n === asked.current) setLoadingRef(false);
+        toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' });
+      },
     );
   };
 
@@ -609,7 +622,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         options={refs.map((r) => ({ value: r.id, label: `${r.text.slice(0, 12)} │ ${r.duration_s.toFixed(1)} s` }))}
         onChange={(v) => set({ reference_id: v })}
       />
-      <IconBtn icon="play" size="sm" label={t('voice.playReference')} disabled={ref === ''} onClick={() => void playReference(ref)} />
+      <IconBtn
+        icon={player.at?.id === 'ref' ? 'stop' : 'play'}
+        size="sm"
+        label={player.at?.id === 'ref' ? t('voice.stopReference') : t('voice.playReference')}
+        disabled={ref === '' || loadingRef}
+        disabledReason={ref === '' ? t('voice.noReference') : t('breeze.loading')}
+        onClick={() => void playReference(ref)}
+      />
     </span>,
   );
   const voices = voice.openai_voices ?? [];
@@ -644,7 +664,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             )}
             {provider === 'breeze_cpp' && (
               <div className={styles.engine} data-voice-engine="breeze_cpp">
-                <BreezeVoice characterId={character} language={voice.language} />
+                <BreezeVoice characterId={character} language={voice.language} toast={toast} />
               </div>
             )}
             {provider === 'gsv_cpp' && (

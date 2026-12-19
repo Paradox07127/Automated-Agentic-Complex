@@ -63,7 +63,7 @@ describe('视频动捕', () => {
     expect(start.getAttribute('title')).toBe(why);
     expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-disabled')).toBe('true');
     expect(read).not.toHaveBeenCalled();
-    await click(screen.getByRole('button', { name: /去开启/ }));
+    await click(screen.getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toContain('/features?item=plugins.motion_capture');
   });
 
@@ -110,7 +110,7 @@ describe('视频动捕', () => {
   it('when mocap service is off, directs user to the svc_mocap row on 功能', async () => {
     mocapService('off');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await click(await screen.findByRole('button', { name: /去连接/ }));
+    await click(await screen.findByRole('button', { name: /前往连接/ }));
     expect(window.location.hash).toContain('/features?item=svc_mocap');
   });
 

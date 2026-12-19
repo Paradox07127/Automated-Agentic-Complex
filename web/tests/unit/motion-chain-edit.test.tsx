@@ -250,7 +250,7 @@ describe('动作编排 › 改结构', () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     await editPonder();
     await pick(node(THINK));
-    await openFold('能接在后面的');
+    await openFold('可衔接片段');
     // THINK leaves at 1 cm, FIDGET starts at 5.
     const ghost = inspector().querySelector<HTMLElement>(`[data-ghost="${FIDGET}"]`)!;
     expect(ghost.textContent).toContain('4 cm');
@@ -290,7 +290,7 @@ describe('动作编排 › 改结构', () => {
     await openFold('替换或前插');
     await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
     await save();
-    expect(toast).toHaveBeenLastCalledWith('无法读取当前角色包的版本，无法检查或应用', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('无法读取角色包版本信息，无法校验或应用更改', { severity: 'warning' });
     expect(check).not.toHaveBeenCalled();
   });
 });

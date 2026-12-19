@@ -98,7 +98,7 @@ describe('character state reset', () => {
   it('says 后台服务未运行 only for offline, and no raw JSON for other codes', () => {
     expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'offline')).text).toBe('后台服务未运行');
     expect(failure(new AgentdCallError(0, 'route_class', undefined, null, 'x')).kind).toBe('other');
-    expect(failure(new AgentdCallError(503, 'no_state', undefined, { error: 'no_state' }, 'x')).text).toBe('还没有状态');
+    expect(failure(new AgentdCallError(503, 'no_state', undefined, { error: 'no_state' }, 'x')).text).toBe('尚未生成状态');
     expect(failure(new AgentdCallError(500, 'http_500', undefined, { error: 1 }, 'x')).text).not.toContain('{');
   });
 });
@@ -312,14 +312,14 @@ describe('switching', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('这次请求已被之后的请求取代');
     expect(alert.textContent).not.toMatch(/(?<!代码 )superseded/);
-    expect(alert.textContent).toContain('停在这里');
+    expect(alert.textContent).toContain('中止于此步骤');
   });
 
-  it('says 角色还没连上 when the shell has no avatar to switch', async () => {
-    vi.spyOn(bridge.character, 'switchTo').mockRejectedValue({ code: 'unavailable', detail: '角色还没连上' });
+  it('says 角色尚未连接 when the shell has no avatar to switch', async () => {
+    vi.spyOn(bridge.character, 'switchTo').mockRejectedValue({ code: 'unavailable', detail: '角色尚未连接' });
     render(<Harness />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
-    expect((await screen.findByRole('alert')).textContent).toContain('角色还没连上');
+    expect((await screen.findByRole('alert')).textContent).toContain('角色尚未连接');
   });
 
   it('shows the switch without made-up stage progress while it runs', async () => {

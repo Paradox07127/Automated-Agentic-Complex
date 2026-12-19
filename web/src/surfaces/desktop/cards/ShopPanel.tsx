@@ -257,7 +257,7 @@ function Good({ s, art, picked, busy, onPick, onLock }: {
         {s.state === 'sold' && <span className={styles.sold}>{t('shop.sold')}</span>}
       </button>
       {s.state !== 'sold' && (
-        <button type="button" data-lock aria-pressed={s.slot.locked} disabled={busy} onClick={onLock}>
+        <button type="button" data-lock aria-pressed={s.slot.locked} aria-busy={busy || undefined} disabled={busy} title={busy ? t('reason.busy') : undefined} onClick={onLock}>
           <img src={hud('icon_shopmain_lock_2')} alt="" draggable={false} />
           {s.slot.locked ? t('shop.unlock') : t('shop.lock')}
         </button>

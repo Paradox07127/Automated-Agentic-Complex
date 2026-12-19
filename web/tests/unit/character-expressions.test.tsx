@@ -75,7 +75,7 @@ describe('表情', () => {
     expect(rows().map((r) => r.textContent)).toEqual(['生气·中', '生气·强']);
     fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'zzz' } });
     expect(screen.queryByRole('list', { name: '表情' })).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('没有名字含「zzz」的表情');
+    expect(screen.getByRole('status').textContent).toContain('未找到包含「zzz」的表情');
   });
 
   it('draws each face as a cell without the row\'s lead mark', async () => {
@@ -164,7 +164,7 @@ describe('生成', () => {
     pluginsReset();
     motionOn();
     render(<Try character="si" />);
-    await click(await screen.findByRole('button', { name: /去开启/ }));
+    await click(await screen.findByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toContain('/features?item=plugins.motion_generation');
     expect(screen.queryByRole('textbox')).toBeNull();
   });
@@ -189,7 +189,7 @@ describe('生成', () => {
     expect(pick).toHaveBeenLastCalledWith({ id: 'gm-0123456789abcdef', seconds: 4 });
     expect(screen.queryByRole('button', { name: /播放/ })).toBeNull();
     generate.mockResolvedValue({ ok: true, id: 'gm-fedcba9876543210', seconds: 3 });
-    await click(screen.getByRole('button', { name: /再生成/ }));
+    await click(screen.getByRole('button', { name: /重新生成/ }));
     await waitFor(() => expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('3.0 秒'));
     expect(generate).toHaveBeenCalledTimes(2);
   });
@@ -200,13 +200,13 @@ describe('生成', () => {
     render(<Try character="si" />);
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '转一圈' } });
     await click(generateKey());
-    expect(screen.getByRole('alert').textContent).toContain('生成的动作套不到这个角色身上');
+    expect(screen.getByRole('alert').textContent).toContain('生成的动作无法适配当前角色的骨骼');
     expect(isDisabled(generateKey())).toBe(false);
   });
 
   it('shows only 去连接 while the motion model is off, and after the model answers no_service', async () => {
     render(<Try character="si" />);
-    const connect = await screen.findByRole('button', { name: /去连接/ });
+    const connect = await screen.findByRole('button', { name: /前往连接/ });
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
     await click(connect);
@@ -219,6 +219,6 @@ describe('生成', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '跳一下' } });
     await click(generateKey());
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /去连接/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /前往连接/ })).toBeTruthy();
   });
 });

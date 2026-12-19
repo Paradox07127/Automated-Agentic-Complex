@@ -134,7 +134,7 @@ describe('声线 tabs', () => {
     }
     // A row's sentence is in the foot bar, not under its title.
     fireEvent.mouseEnter(screen.getByRole('group', { name: '档位' }));
-    expect(screen.getByRole('group', { name: '声线说明' }).textContent).toContain('细腻更像角色本人');
+    expect(screen.getByRole('group', { name: '声线说明' }).textContent).toContain('细腻模式更贴近角色原声');
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
     const seg = screen.getByRole('radiogroup', { name: '档位' });
     expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速 turbo', '细腻 dev']);
@@ -183,7 +183,7 @@ describe('试听', () => {
     await open({ toast }, [fail]);
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('试听未完成：请求超时', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('试听失败：请求超时', { severity: 'danger' }));
     expect(line('早安').getAttribute('aria-pressed')).toBe('false');
   });
 });
@@ -238,7 +238,7 @@ describe('响度补偿', () => {
     await toCfg();
     const slider = screen.getByRole('slider', { name: '响度补偿' }) as HTMLInputElement;
     expect([slider.min, slider.max, slider.step, slider.getAttribute('aria-valuetext')]).toEqual(['-12', '12', '0.5', '0.0dB']);
-    expect(screen.getByRole('group', { name: '响度补偿' }).textContent).toContain('这个角色的声线偏响或偏轻时调整，让各角色音量一致');
+    expect(screen.getByRole('group', { name: '响度补偿' }).textContent).toContain('单独调节此角色的音量增益（-12 至 +12 dB），用于平衡不同角色间的响度差异');
     await act(async () => void fireEvent.change(slider, { target: { value: '6' } }));
     expect(slider.getAttribute('aria-valuetext')).toBe('6.0dB');
     // The draft's loudness is heard at once; the clip itself is synthesized without it.
@@ -276,13 +276,13 @@ describe('声线 failures', () => {
     // A refused save keeps the draft, so 应用 stays.
     const save = () => act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await save();
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('未能保存声线：请填写模型名称：语音服务需要它才能发声', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('保存声线失败：请填写模型名称：语音服务需要它才能发声', { severity: 'danger' }));
     detail = undefined;
     toast.mockClear();
     await save();
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     const [text] = toast.mock.calls[0]! as [string];
-    expect(text.startsWith('未能保存声线：')).toBe(true);
+    expect(text.startsWith('保存声线失败：')).toBe(true);
     expect(text).not.toContain('invalid_payload');
   });
 });
@@ -399,9 +399,9 @@ describe('声线包', () => {
     const press = () => act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     for (const [reason, text] of [
       ['invalid_pack', '声线包无效'],
-      ['base_mismatch', '口型同步接口的服务缺少这个声线需要的底模'],
+      ['base_mismatch', '口型同步服务缺少此声线所需的基础模型'],
       ['voice_id_mismatch', '声线包与上传目标不符'],
-      ['disk_full', '口型同步接口的服务磁盘空间不足'],
+      ['disk_full', '口型同步服务所在磁盘空间不足'],
       ['unreachable', '无法连接'],
     ]) {
       importPack.mockResolvedValueOnce({ ok: false, reason: reason! });
@@ -425,7 +425,7 @@ describe('声线包', () => {
     await act(async () => void (await importPack.mock.results[0]!.value));
     cleanup();
     await open({}, [voiceOf([])]);
-    await screen.findByText('口型同步接口上没有这个声线');
+    await screen.findByText('口型同步服务中未找到此声线');
     expect(screen.getByRole('button', { name: '导入声线包' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
   });
@@ -448,7 +448,7 @@ describe('声线 tab on each voice interface', () => {
   it('built in: the package\'s model, a pick of its references in her language saved with the tuning, then 高级参数', async () => {
     const iface = await openCfg('gsv_cpp', 'voice-builtin');
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
-    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    await waitFor(() => expect(lamp(iface)).toBe('可用'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference', 'voice_loudness']);
     expect(screen.getByRole('group', { name: '声音模型' }).querySelector('[data-stub="SRow"] > :nth-child(2)')?.textContent).toBe('角色包自带 │ 快速 turbo │ 中文');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '参考音频' })));
@@ -491,11 +491,11 @@ describe('声线 tab on each voice interface', () => {
 
   it('GPT-SoVITS 接口: her weights, reference and its language as text, saved with the tuning', async () => {
     const iface = await openCfg('gsv_api', 'voice-api');
-    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    await waitFor(() => expect(lamp(iface)).toBe('可用'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_gpt_weights', 'voice_sovits_weights', 'voice_ref_audio_path', 'voice_prompt_text', 'voice_prompt_lang', 'voice_loudness']);
     expect(box('GPT 权重').value).toBe('GPT_weights_v2/si-e15.ckpt');
-    expect(box('SoVITS 权重').placeholder).toBe('服务器上的文件路径，或 gsv.cpp/MLX 的声线名');
-    expect(box('参考音频').placeholder).toBe('服务器上的 wav 路径');
+    expect(box('SoVITS 权重').placeholder).toBe('填写服务器模型路径，或本地引擎的声线名称');
+    expect(box('参考音频').placeholder).toBe('填写服务器上的 WAV 音频路径');
     expect(within(screen.getByRole('radiogroup', { name: '参考音语言' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['中文', '日文']);
     expect(screen.getByRole('button', { name: /^高级参数/ })).toBeTruthy();
     await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
@@ -517,7 +517,7 @@ describe('声线 tab on each voice interface', () => {
 
   it('OpenAI 兼容接口: the model and a voice from the service\'s list, without 高级参数', async () => {
     const iface = await openCfg('openai_speech', 'voice-openai');
-    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    await waitFor(() => expect(lamp(iface)).toBe('可用'));
     expect(iface.textContent).toContain('OpenAI 兼容接口');
     expect(rowIds()).toEqual(['voice_interface', 'voice_openai_model', 'voice_openai_voice', 'voice_loudness']);
     expect(box('模型').value).toBe('kokoro');
@@ -568,7 +568,7 @@ describe('声线 tab on each voice interface', () => {
 
   it('OpenAI 兼容接口: 模型 is required once anything is filled in, and 应用 waits for it', async () => {
     const iface = await openCfg('openai_speech', 'voice-openai');
-    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    await waitFor(() => expect(lamp(iface)).toBe('可用'));
     expect(box('模型').getAttribute('aria-invalid')).not.toBe('true');
     await act(async () => void fireEvent.change(box('模型'), { target: { value: ' ' } }));
     expect(box('模型').getAttribute('aria-invalid')).toBe('true');
@@ -659,7 +659,7 @@ describe('声线 tab on each voice interface', () => {
   it('口型同步接口: the voice pack, 档位, 尾音处理 and the reference list as before', async () => {
     const iface = await openCfg('gsv_remote', 'voice-sync');
     expect(iface.textContent).toContain('口型同步接口');
-    await waitFor(() => expect(lamp(iface)).toBe('能念'));
+    await waitFor(() => expect(lamp(iface)).toBe('可用'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_reference', 'voice_profile', 'voice_postprocess', 'voice_loudness']);
     expect(screen.getByRole('button', { name: '参考音频' })).toBeTruthy();
   });

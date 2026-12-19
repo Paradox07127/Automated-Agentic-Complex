@@ -80,9 +80,9 @@ describe('画布节点', () => {
       const n = one({ kind: 'gap', chain: PONDER, junction: { from: IDLE, to: STAND_UP, gap: null, blend: null, flags: [], where: 'entry' }, index });
       return render(n.children as ReactElement).container.textContent;
     };
-    expect(at(0)).not.toContain('拖一段过渡过来');
+    expect(at(0)).not.toContain('拖入过渡片段');
     cleanup();
-    expect(at(1)).toContain('拖一段过渡过来');
+    expect(at(1)).toContain('拖入过渡片段');
   });
 
   it('says a chain does not return without a “back to” before it', () => {

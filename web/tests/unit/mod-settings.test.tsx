@@ -90,7 +90,7 @@ describe('角色页 · 模组设置', () => {
   it('opens 模组开关 from the worn imported appearance\'s key in the foot bar, where 导入外观… is the one yellow key', async () => {
     await bridge.avatar.setAppearance('imported_summer');
     render(<Op />, { wrapper: WithQuery });
-    const detail = await screen.findByRole('region', { name: '正在穿：夏装' });
+    const detail = await screen.findByRole('region', { name: '当前穿着：夏装' });
     await waitFor(() => expect(detail.textContent).toContain('2 个开关'));
     const look = screen.getByRole('region', { name: '角色外观' });
     expect([...look.querySelectorAll('[data-stub="Btn"][data-variant="primary"]')].map((b) => b.textContent)).toEqual(['导入外观…']);
@@ -401,7 +401,7 @@ describe('角色页 · 模组设置的对比、回滚和按键', () => {
     expect(row('color').nextElementSibling?.contains(alert)).toBe(true);
     // A change that did not land leaves no 对比 to the value it never left.
     expect(within(row('color')).queryByRole('button', { name: /对比/ })).toBeNull();
-    fireEvent.click(within(row('color').nextElementSibling as HTMLElement).getByRole('button', { name: '再试一次' }));
+    fireEvent.click(within(row('color').nextElementSibling as HTMLElement).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(shown('配色')).toBe('黑'));
     expect(set.mock.calls.map(([a]) => a.values.color)).toEqual([1, 1]);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -440,7 +440,7 @@ describe('角色页 · 模组设置表读不了', () => {
     render(<Op />, { wrapper: WithQuery });
     const looks = await screen.findByRole('group', { name: '外观' });
     // The worn one says why in its detail; each imported cell carries the pending mark, an original one none.
-    await waitFor(() => expect(within(screen.getByRole('region', { name: '正在穿：野外装' })).getByText('无法读取设置表：安装后的文件已被修改')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '当前穿着：野外装' })).getByText('无法读取设置表：安装后的文件已被修改')).toBeTruthy());
     expect(looks.querySelectorAll('[data-imported] [data-pend]')).toHaveLength(2);
     expect(screen.queryByRole('tab', { name: '模组开关' })).toBeNull();
     expect(within(looks).getByRole('button', { name: /日常/ }).hasAttribute('data-pend')).toBe(false);
@@ -454,7 +454,7 @@ describe('角色页 · 模组设置表读不了', () => {
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败');
     expect(bar.textContent).not.toContain('boom');
-    expect(within(bar).queryByRole('button')).toBeNull();
+    expect(within(bar).getByRole('button', { name: '重试' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: '模组设置' })).toBeNull();
   });
 });

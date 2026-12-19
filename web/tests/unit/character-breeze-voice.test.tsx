@@ -163,7 +163,7 @@ describe('BreezeVoice playing a clip', () => {
 describe('BreezeVoice upload draft', () => {
   const file = { handle: 'h1', displayName: 'take.wav' };
   const pickBtn = () => screen.findByRole('button', { name: /选择文件/ });
-  const wordsBox = () => screen.findByRole('textbox', { name: '音频里说的话' }) as Promise<HTMLInputElement>;
+  const wordsBox = () => screen.findByRole('textbox', { name: '参考音频台词' }) as Promise<HTMLInputElement>;
   const addBtn = () => screen.getByRole('button', { name: /添加/ });
   const cancelBtn = () => within(document.querySelector('[data-upload]') as HTMLElement).getByRole('button', { name: '取消' });
 
@@ -208,10 +208,10 @@ describe('BreezeVoice upload draft', () => {
     await click(await pickBtn());
     await wordsBox();
     expect(addBtn().getAttribute('aria-disabled')).toBe('true');
-    expect(addBtn().getAttribute('title')).toBe('先写下音频里说的话');
+    expect(addBtn().getAttribute('title')).toBe('请先填写参考音频台词');
     fireEvent.change(await wordsBox(), { target: { value: '   ' } });
     await click(addBtn());
-    expect(addBtn().getAttribute('title')).toBe('先写下音频里说的话');
+    expect(addBtn().getAttribute('title')).toBe('请先填写参考音频台词');
     expect(calls.some(([m]) => m === 'POST')).toBe(false);
   });
 });
@@ -252,10 +252,10 @@ describe('BreezeVoice clips', () => {
   });
 
   it.each([
-    ['too_short', '音频太短了，至少要 2 秒。'],
-    ['too_long', '音频太长了，最多 30 秒。'],
-    ['no_text', '还没有写音频里说的话。'],
-    ['unsupported_format', '只能用 WAV 格式的音频文件。'],
+    ['too_short', '音频时长不足，至少需要 2 秒。'],
+    ['too_long', '音频时长过长，最多支持 30 秒。'],
+    ['no_text', '尚未填写参考音频台词。'],
+    ['unsupported_format', '仅支持 WAV 格式的音频文件。'],
   ])('says the upload refusal %s as a sentence', async (error, sentence) => {
     draw();
     const file = { handle: 'h1', displayName: 'take.wav' };
@@ -263,7 +263,7 @@ describe('BreezeVoice clips', () => {
     addReply = { status: 400, body: { error } };
     await click(await screen.findByRole('button', { name: /选择文件/ }));
     expect(pick).toHaveBeenCalledWith({ purpose: 'voice_reference' });
-    fireEvent.change(await screen.findByRole('textbox', { name: '音频里说的话' }), { target: { value: '夜深了' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: '参考音频台词' }), { target: { value: '夜深了' } });
     await click(screen.getByRole('button', { name: /添加/ }));
     expect(await screen.findByText(sentence)).toBeTruthy();
     expect(calls.filter(([m]) => m === 'POST').map(([, , b]) => b)).toEqual([{ path: file, text: '夜深了', language: 'zh' }]);
@@ -367,14 +367,14 @@ describe('VoicePane mounting BreezeVoice', () => {
     expect(feet).toHaveLength(1);
     expect(feet[0]!.closest('[data-breeze-voice]')).toBeNull();
     fireEvent.mouseEnter(container.querySelector('#set-breeze_strength')!);
-    expect(feet[0]!.textContent).toBe('情绪强度数值越大，情绪越明显');
+    expect(feet[0]!.textContent).toBe('情绪强度数值越高，语调中的情绪表现越强烈');
   });
 
   it('says only the short status on the interface row for a language Breeze does not speak', async () => {
     const { container } = open('breeze_cpp', 'ja');
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
     const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    expect(within(row).getByText('不支持这种语言')).toBeTruthy();
+    expect(within(row).getByText('不支持此语言')).toBeTruthy();
     expect(within(row).queryByText(/还不会说/)).toBeNull();
   });
 

@@ -179,7 +179,7 @@ describe('the status column page', () => {
     expect(items()).toEqual(['mood']);
     expect(tip('mood')).toBe('平静');
     await c.push(presenceOf({ role: role('idle', { body: { activity: 'sleep', mood: 'normal' } }) }));
-    expect(screen.getByRole('img', { name: '睡着了' })).not.toBeNull();
+    expect(screen.getByRole('img', { name: '睡眠中' })).not.toBeNull();
   });
 
   it('orders the marks, counts them in their names, and opens what each stands for', async () => {

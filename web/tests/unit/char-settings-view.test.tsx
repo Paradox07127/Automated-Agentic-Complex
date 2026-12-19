@@ -297,7 +297,7 @@ describe('画质与性能\'s live load', () => {
   it('says no data has come yet, with no reading', async () => {
     vi.spyOn(getBridge().avatar, 'onStats').mockReturnValue(() => {});
     view('render');
-    await waitFor(() => expect(within(load()).getByText('还没有收到渲染数据')).toBeTruthy());
+    await waitFor(() => expect(within(load()).getByText('尚未收到渲染数据')).toBeTruthy());
     expect(within(load()).queryByRole('meter')).toBeNull();
     expect(load().textContent).not.toMatch(/\d/);
   });
@@ -326,7 +326,7 @@ describe('画质与性能\'s live load', () => {
     vi.spyOn(getBridge().app, 'runtime').mockResolvedValue(hidden);
     vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (queueMicrotask(() => cb(hidden)), () => {}));
     view('render');
-    expect(await within(await loaded()).findByText('角色已隐藏，读不到负载数据')).toBeTruthy();
+    expect(await within(await loaded()).findByText('角色已隐藏，无法获取负载数据')).toBeTruthy();
     expect(within(load()).queryByRole('meter')).toBeNull();
   });
 
@@ -336,7 +336,7 @@ describe('画质与性能\'s live load', () => {
     await within(await loaded()).findByRole('meter');
     fireEvent.click(screen.getByRole('button', { name: '画质总档' }));
     fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
-    expect(await within(load()).findByText('正在重新载入角色，载入后显示')).toBeTruthy();
+    expect(await within(load()).findByText('正在重新加载角色，加载完成后显示')).toBeTruthy();
     expect(within(load()).queryByRole('meter')).toBeNull();
   });
 });

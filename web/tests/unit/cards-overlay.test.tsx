@@ -156,7 +156,7 @@ describe('CardsRoot', () => {
     fireEvent.click(screen.getByRole('button', { name: '停牌' }));
     await settle();
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act']);
-    expect(screen.getByRole('status').textContent).toContain('这一轮你赢了，角色扣 2 萝卜点。');
+    expect(screen.getByRole('status').textContent).toContain('本轮你获胜，角色扣除 2 萝卜点。');
     expect(screen.getByRole('status').hasAttribute('data-settled')).toBe(true);
     expect(keyNames()).toEqual(['离场']);
   });
@@ -191,7 +191,7 @@ describe('CardsRoot', () => {
     const hand = screen.getByRole('list', { name: '你的手牌' });
     expect(hand.querySelector('svg, img')).toBeNull();
     expect([...hand.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
-    expect(screen.getByText('App 里没有游戏的牌面图，手牌只用文字显示。')).toBeTruthy();
+    expect(screen.getByText('当前应用未包含牌面素材，手牌将以文字形式显示。')).toBeTruthy();
     const exit = screen.getByRole('button', { name: '离场' }).querySelector('img');
     expect(exit?.getAttribute('src')).toBe('http://localhost:3000/game-ui/cardtable/hud/deco_mainhud_exit_icon.png');
     expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--deco_card_game_hud_232')).toBe('url("http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_232.png")');
@@ -277,7 +277,7 @@ describe('CardsRoot', () => {
     feed('blackjack');
     await settle();
     expect(paths).toEqual(['GET /play/blackjack', 'GET /play/blackjack']);
-    expect(screen.getByRole('status').textContent).toContain('时间到，你自动停牌了；角色还在抽牌。');
+    expect(screen.getByRole('status').textContent).toContain('决策超时，已自动停牌；等待角色行动。');
     expect(keyNames()).toEqual(['继续', '离场']);
   });
 
@@ -313,12 +313,12 @@ describe('CardsRoot', () => {
   it('says both lost when both went bust, and a tie when both ran out of HP at once', async () => {
     mount(game({ phase: 'round_over', legal_actions: [], choice_left_s: null, user: { busted: true, points: 25, hp_lost: 2, hp: 8 }, character: { busted: true, points: 23, hp_lost: 2, hp: 8 } }));
     await settle();
-    expect(screen.getByRole('status').textContent).toContain('这一轮双方都爆牌，各扣 2 萝卜点。');
+    expect(screen.getByRole('status').textContent).toContain('本轮双方均爆牌，各扣除 2 萝卜点。');
     expect(screen.getAllByRole('meter').map((m) => m.querySelectorAll('[data-cell="lost"]').length)).toEqual([2, 2]);
     cleanup();
     mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, settle_left_s: 6, user: { busted: true, hp: 0, hp_lost: 1 }, character: { busted: true, hp: 0, hp_lost: 1 } }));
     await settle();
-    expect(screen.getByRole('status').textContent).toContain('双方的萝卜点同时扣光，这一局平局。');
+    expect(screen.getByRole('status').textContent).toContain('双方萝卜点同时耗尽，本局平局。');
   });
 
   it('says why a refused step failed and reads the table again', async () => {
@@ -326,7 +326,7 @@ describe('CardsRoot', () => {
     await settle();
     fireEvent.click(screen.getByRole('button', { name: '抽牌' }));
     await settle();
-    expect(screen.getByRole('status').textContent).toBe('现在不能这样做，牌桌已重新读取。');
+    expect(screen.getByRole('status').textContent).toBe('当前无法执行此操作，已重新同步牌桌状态。');
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act', 'GET /play/blackjack']);
   });
 });
@@ -433,7 +433,7 @@ describe('CardsRoot shop', () => {
     const pop = screen.getByRole('dialog', { name: '卡牌变化（3选1）' });
     fireEvent.click(pop.querySelectorAll('ol button')[0]!);
     const options = screen.getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['变为红桃', '加上Gilded', '删除这张牌']);
+    expect(options.map((o) => o.textContent)).toEqual(['变为红桃', '附加「Gilded」', '删除这张牌']);
     expect((options[0] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(options[1]!);
     expect(pop.textContent).toContain('Pays when drawn');
@@ -447,7 +447,7 @@ describe('CardsRoot shop', () => {
     mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
     let request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
-    expect(screen.getByRole('dialog', { name: '请选择1个花色' }).textContent).toContain('上次选择为 红桃');
+    expect(screen.getByRole('dialog', { name: '请选择 1 个花色' }).textContent).toContain('上次选择为 红桃');
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['黑桃3 张', '红桃1 张', '梅花0 张', '方片0 张']);
     fireEvent.click(screen.getAllByRole('radio')[0]!);
     fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
@@ -490,7 +490,7 @@ describe('CardsRoot shop', () => {
     expect(rows.map((r) => r.getAttribute('data-who'))).toEqual(['user', 'character']);
     expect(rows[0]!.textContent).toContain('+6');
     expect(rows[1]!.textContent).toContain('-2');
-    expect(summary.textContent).toContain('即将进入商店...');
+    expect(summary.textContent).toContain('即将进入商店…');
     fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
     const info = screen.getByRole('dialog', { name: '你的玩家信息' });
     expect(info.textContent).toContain('Relic one');
@@ -519,7 +519,7 @@ describe('CardsRoot panels as the game\'s', () => {
     expect(mine!.textContent).toContain('21');
     expect(mine!.querySelector('[data-avatar]')?.getAttribute('data-avatar')).toBe('empty');
     expect([...mine!.querySelectorAll('[data-avatar] img')].map((i) => i.getAttribute('src'))).toEqual([HUD('icon_friend_cell_char_block'), HUD('icon_user_avatar_frame_endfield_1')]);
-    expect(within(mine!).getByRole('img', { name: '没有扣萝卜点' })).toBeTruthy();
+    expect(within(mine!).getByRole('img', { name: '未扣除萝卜点' })).toBeTruthy();
     expect(mine!.textContent).toContain('+6');
     expect(hers!.getAttribute('data-state')).toBe('bust');
     expect(hers!.querySelector('[data-avatar] img')?.getAttribute('src')).toBe(HER.head);
@@ -527,7 +527,7 @@ describe('CardsRoot panels as the game\'s', () => {
     expect(hers!.querySelector('[data-delta="lost"]')?.textContent).toBe('-2');
     expect(hers!.querySelector('[data-block="bust"]')?.textContent).toBe('爆牌');
     expect(within(hers!).getByRole('img', { name: '萝卜点 8/10' }).querySelectorAll('[data-cell="lost"]')).toHaveLength(2);
-    expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店...');
+    expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店…');
   });
 
   it('counts the summary down from agentd\'s settle_left_s once its rows have played, and leaves the move to agentd', async () => {
@@ -538,9 +538,9 @@ describe('CardsRoot panels as the game\'s', () => {
       const summary = screen.getByRole('region', { name: '2轮点数小结' });
       expect(summary.querySelector('footer')).toBeNull();
       await act(async () => vi.advanceTimersByTimeAsync(3000));
-      expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店...');
+      expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店…');
       await act(async () => vi.advanceTimersByTimeAsync(5000));
-      expect(summary.querySelector('footer')?.textContent).toBe('0即将进入商店...');
+      expect(summary.querySelector('footer')?.textContent).toBe('0即将进入商店…');
       expect(screen.getByRole('region', { name: '2轮点数小结' })).toBe(summary);
     } finally {
       vi.useRealTimers();
@@ -567,7 +567,7 @@ describe('CardsRoot panels as the game\'s', () => {
       const hers = summary.querySelector('li[data-who="character"]')!;
       expect(hers.getAttribute('data-state')).toBe('bustOut');
       expect(hers.querySelector('[data-block="out"]')?.textContent).toBe('淘汰');
-      expect(summary.querySelector('footer')?.textContent).toBe('3胜负已分...');
+      expect(summary.querySelector('footer')?.textContent).toBe('3胜负已分…');
       await act(async () => vi.advanceTimersByTimeAsync(5200));
       expect(screen.queryByRole('dialog', { name: '终局结算' })).toBeNull();  // agentd ends the summary, not the page
       answer.table = { ...over, settle_left_s: null };
@@ -617,10 +617,10 @@ describe('CardsRoot HUD', () => {
     agentdRequest().mockImplementationOnce(async () => READ_FAILED);
     feed('blackjack');
     await settle();
-    expect(screen.getByRole('status').textContent).toContain('读不到牌桌');
+    expect(screen.getByRole('status').textContent).toContain('无法读取牌桌状态');
     feed('blackjack');
     await settle();
-    expect(container.textContent).not.toContain('读不到牌桌');
+    expect(container.textContent).not.toContain('无法读取牌桌状态');
     expect(screen.getByRole('status').textContent).toContain('本轮失败惩罚×2');
     let fail: (a: Answer) => void = () => {};
     agentdRequest().mockImplementationOnce(() => new Promise<Answer>((r) => (fail = r)));
@@ -629,7 +629,7 @@ describe('CardsRoot HUD', () => {
     await settle();
     await act(async () => fail(READ_FAILED));
     await settle();
-    expect(container.textContent).not.toContain('读不到牌桌');
+    expect(container.textContent).not.toContain('无法读取牌桌状态');
   });
 
   it('says why 再来一局 failed on the final results', async () => {
@@ -638,7 +638,7 @@ describe('CardsRoot HUD', () => {
     fireEvent.click(screen.getByRole('button', { name: '再来一局' }));
     await settle();
     expect(screen.getByRole('dialog', { name: '终局结算' })).toBeTruthy();
-    expect(document.body.textContent).toContain('现在不能这样做，牌桌已重新读取。');
+    expect(document.body.textContent).toContain('当前无法执行此操作，已重新同步牌桌状态。');
   });
 
   it('says why a pick was refused over the open choice, in the shop and during play', async () => {
@@ -648,15 +648,15 @@ describe('CardsRoot HUD', () => {
     await settle();
     fireEvent.click(screen.getByRole('button', { name: '放弃' }));
     await settle();
-    expect(shown('现在不能这样做，牌桌已重新读取。', screen.getByRole('dialog', { name: '卡包' }))).toBe(true);
+    expect(shown('当前无法执行此操作，已重新同步牌桌状态。', screen.getByRole('dialog', { name: '卡包' }))).toBe(true);
     cleanup();
     mount(game({ legal_actions: [], pending: { kind: 'rewind', card: { ...card(4), enh: 'rewind' } } }), { status: 409, body: { error: 'illegal_action' } }, SEAT, FACES);
     await settle();
     const dialog = screen.getByRole('button', { name: '丢弃' }).closest('[role="dialog"]') as HTMLElement;
     fireEvent.click(screen.getByRole('button', { name: '丢弃' }));
     await settle();
-    expect(shown('现在不能这样做，牌桌已重新读取。', dialog)).toBe(true);
-    expect(screen.getAllByText('现在不能这样做，牌桌已重新读取。')).toHaveLength(1);
+    expect(shown('当前无法执行此操作，已重新同步牌桌状态。', dialog)).toBe(true);
+    expect(screen.getAllByText('当前无法执行此操作，已重新同步牌桌状态。')).toHaveLength(1);
   });
 
   it('closes a seat\'s details when a choice arrives, so the choice and its countdown show', async () => {
@@ -685,7 +685,7 @@ describe('CardsRoot HUD', () => {
   it('does not say the user stood while they answer a choice during play', async () => {
     const { container } = mount(game({ legal_actions: [], pending: { kind: 'peek', offer: [card(2), card(7, 'hearts')] } }), undefined, SEAT, FACES);
     await settle();
-    expect(container.textContent).not.toContain('你已停牌，角色还在抽牌。');
+    expect(container.textContent).not.toContain('你已停牌，等待角色行动。');
   });
 
   it('names the user\'s gold for assistive tech', async () => {
@@ -709,7 +709,7 @@ describe('CardsRoot HUD', () => {
   it('says the card art is missing when face2d.json is not JSON, and names each card in words', async () => {
     mount(game(), undefined, SEAT, { face2d: '{' });
     await settle();
-    expect(screen.getByText('App 里没有游戏的牌面图，手牌只用文字显示。')).toBeTruthy();
+    expect(screen.getByText('当前应用未包含牌面素材，手牌将以文字形式显示。')).toBeTruthy();
     expect([...screen.getByRole('list', { name: '你的手牌' }).querySelectorAll('li')].map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
   });
 

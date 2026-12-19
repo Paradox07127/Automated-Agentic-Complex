@@ -18,7 +18,7 @@
   },
   "wheel": {
     "label": "Quick Wheel",
-    "cancelHint": "Release or click to close",
+    "cancelHint": "Release or click outside to close",
     "run": "Run",
     "select": "Select"
   },

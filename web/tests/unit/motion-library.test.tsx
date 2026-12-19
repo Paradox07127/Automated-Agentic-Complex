@@ -90,10 +90,10 @@ describe('motion library', () => {
     expect(Array.from(document.querySelectorAll('[data-motion]')).map((r) => r.getAttribute('data-motion'))).toEqual([ID]);
     // Her own rows have no 改名.
     await click(screen.getByRole('radio', { name: '自带' }));
-    expect(within(screen.getByRole('grid', { name: '全部动作' })).queryByRole('button', { name: '改名' })).toBeNull();
+    expect(within(screen.getByRole('grid', { name: '全部动作' })).queryByRole('button', { name: '重命名' })).toBeNull();
     await click(screen.getByRole('radio', { name: '全部' }));
 
-    await click(within(rowOf()!).getByRole('button', { name: '改名' }));
+    await click(within(rowOf()!).getByRole('button', { name: '重命名' }));
     let dialog = screen.getByRole('dialog', { name: '重命名' });
     let input = within(dialog).getByRole('textbox') as HTMLInputElement;
     expect(input.value).toBe('示例舞蹈');
@@ -103,7 +103,7 @@ describe('motion library', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(rowOf()?.textContent).toContain('慢舞'));
 
-    await click(within(rowOf()!).getByRole('button', { name: '改名' }));
+    await click(within(rowOf()!).getByRole('button', { name: '重命名' }));
     dialog = screen.getByRole('dialog', { name: '重命名' });
     input = within(dialog).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '不要' } });
@@ -114,7 +114,7 @@ describe('motion library', () => {
 
     await click(within(rowOf()!).getByRole('button', { name: '删除' }));
     dialog = screen.getByRole('dialog', { name: '删除动作' });
-    expect(dialog.textContent).toContain('删除后角色会重新载入一次');
+    expect(dialog.textContent).toContain('删除后将无法恢复，角色会自动重新加载');
     await click(within(dialog).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(rowOf()).toBeNull());
     expect(bridge.character.removeMotion).toHaveBeenCalledWith('si', ID);
@@ -127,10 +127,10 @@ describe('motion library', () => {
     await screen.findAllByText('点头附和');
     await waitFor(() => expect(list).toHaveBeenCalled());
     expect(screen.queryByRole('radiogroup', { name: '筛选动作' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '改名' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重命名' })).toBeNull();
     await click(screen.getByRole('button', { name: '导入动作…' }));
     expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.queryByRole('button', { name: '改名' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重命名' })).toBeNull();
   });
 
   it('greys out 改名 and 删除 while the avatar is not running', () => {
@@ -144,8 +144,8 @@ describe('motion library', () => {
         lock={false}
       />,
     );
-    expect(isDisabled(screen.getByRole('button', { name: '改名' }))).toBe(true);
-    const why = screen.getByRole('button', { name: '改名' }).getAttribute('aria-describedby')!;
+    expect(isDisabled(screen.getByRole('button', { name: '重命名' }))).toBe(true);
+    const why = screen.getByRole('button', { name: '重命名' }).getAttribute('aria-describedby')!;
     expect(document.getElementById(why)?.textContent).toBe('角色未运行');
     expect(isDisabled(screen.getByRole('button', { name: '删除' }))).toBe(true);
   });

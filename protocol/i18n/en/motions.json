@@ -171,7 +171,7 @@
       },
       "user": {
         "greet": "Greets you",
-        "hover": "Pointer rests on her"
+        "hover": "Pointer hovers over Operator"
       }
     }
   },
@@ -235,8 +235,8 @@
     "applied": "Applied to the Operator pack (version {{version}})"
   },
   "graph": {
-    "title": "Motion editor",
-    "back": "Back to the character",
+    "title": "Motion Editor",
+    "back": "Back to Operator",
     "canvas": "Motion graph",
     "viewLabel": "Graph group",
     "undo": "Undo",
@@ -246,9 +246,9 @@
     "check": "Check",
     "problems_other": "{{count}} problems",
     "problems_one": "{{count}} problem",
-    "play": "Try on desktop",
+    "play": "Try on Desktop",
     "playPick": "Select a chain in the graph first",
-    "noCharacter": "No character to edit: none is active on the desktop",
+    "noCharacter": "No Operator to edit: none is active on the desktop",
     "library": "Clip library",
     "search": "Search clips or triggers",
     "noMatch": "Nothing matches the search",
@@ -263,7 +263,7 @@
       "pose": "Base poses",
       "game": "Game clips",
       "imported": "Imported",
-      "generated": "Made by the character",
+      "generated": "Generated",
       "trigger": "Triggers"
     },
     "groupName": {
@@ -282,32 +282,32 @@
       "speech": "Speaking gestures",
       "seat": "Sitting down and seats",
       "rest": "Rest",
-      "unwired": "Clips in the pack that nothing uses"
+      "unwired": "Unconnected clips in package"
     },
     "more_other": "{{count}} more: type a name",
     "more_one": "{{count}} more: type a name",
     "inspector": "Inspector",
     "trigger": "Trigger",
     "triggerLabel": "Trigger: {{name}}",
-    "pickHint": "Click a node to see its settings. Drag a clip from the left onto a missing transition, a clip or a trigger, or select a node and click a clip.",
-    "pickTarget": "Select a missing transition, a clip or a trigger in the graph first",
-    "notInView": "“{{name}}” is not in this graph",
+    "pickHint": "Click a node to view its settings. Drag a clip from the left onto a missing transition, a clip, or a trigger, or select a node and click a clip to insert.",
+    "pickTarget": "Select a missing transition, a clip, or a trigger in the graph first",
+    "notInView": "“{{name}}” is not in this view",
     "notChainStart": "“{{name}}” does not start a chain, so a trigger cannot draw it",
-    "already": "“{{pool}}” already draws “{{name}}”",
+    "already": "“{{pool}}” already includes “{{name}}”",
     "inChain": "“{{name}}” is already in this chain",
-    "wrongPose": "“{{name}}” doesn’t start in the pose “{{pool}}” plays from",
-    "draws": "Draws",
+    "wrongPose": "“{{name}}” does not start in the pose required by “{{pool}}”",
+    "draws": "Candidate chains",
     "remove": "Remove “{{name}}”",
     "removeFrom": "Remove from “{{name}}”",
     "origin": {
       "game": "Game clip",
       "imported": "Imported",
-      "generated": "Made by the character"
+      "generated": "Generated"
     },
     "gameKeeps": "Game clips keep the game’s timing",
     "badge": {
       "imported": "Imported",
-      "generated": "Made"
+      "generated": "Generated"
     },
     "segOf": "Part {{n}} of {{count}} │ {{name}}",
     "segLabel": "{{name}}, {{role}}, {{length}}",
@@ -326,9 +326,9 @@
     "chain": "Chain │ {{name}}",
     "weightIn": "Weight of “{{name}}” in “{{pool}}”",
     "gap": "Missing transition",
-    "gapNote": "Until it is filled, the character jumps here instead of moving on to “{{name}}”.",
-    "fixes": "Clips that fit",
-    "noFix": "No clip goes {{pose}}: import one, or have the character make one",
+    "gapNote": "Until a transition is added, the Operator will jump directly to “{{name}}”.",
+    "fixes": "Matching transition clips",
+    "noFix": "No transition clip matches {{pose}}; import or generate one",
     "insert": "Insert",
     "hub": "Main stance",
     "clipName": "Clip name",
@@ -342,7 +342,7 @@
     "segs_other": "{{count}} parts",
     "segs_one": "{{count}} part",
     "legend": {
-      "joined": "Joins",
+      "joined": "Smooth join",
       "hard": "Hard cut"
     },
     "sev": {
@@ -350,12 +350,12 @@
       "hard": "Hard cut",
       "refused": "Refused"
     },
-    "hardSub": "{{gap}} cm apart: it jumps",
-    "gapSub": "The poses do not meet: add a transition",
+    "hardSub": "{{gap}} cm pose offset; will jump on transition",
+    "gapSub": "Poses do not connect; add a transition clip",
     "checkSum": "{{gaps}} missing │ {{hard}} hard cuts",
-    "closeCheck": "Close the check",
-    "fine_other": "The other {{count}} joints are fine",
-    "fine_one": "The other {{count}} joint is fine",
+    "closeCheck": "Close check",
+    "fine_other": "The other {{count}} joints are smooth",
+    "fine_one": "The other {{count}} joint is smooth",
     "leave": {
       "title": "Discard unsaved changes?",
       "note_other": "{{count}} changes are not saved and will be lost.",
@@ -371,11 +371,11 @@
     "unknownTime": "Unknown",
     "wire": {
       "label": "{{from}} into {{to}}",
-      "hardLabel": "{{from}} into {{to}}, hard cut",
-      "gap": "Apart by",
+      "hardLabel": "{{from}} into {{to}} (hard cut)",
+      "gap": "Pose offset",
       "via": "Transition clip",
       "noVia": "Not needed",
-      "noViaHard": "None: it jumps"
+      "noViaHard": "None (jumps directly)"
     }
   }
 }

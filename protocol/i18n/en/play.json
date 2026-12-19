@@ -30,19 +30,19 @@
     "stood": "Stood"
   },
   "status": {
-    "none": "Get closer to the point cap of 21 than the character, each drawing from your own deck of 10. Going over the cap is a bust; whoever doesn't end a round on top loses carrot points, bust or not, and whoever runs out first is eliminated.",
-    "turn": "Decide quickly: when time runs out, you stand.",
-    "wait": "You stood. The character is still drawing.",
-    "timedOut": "Time's up, so you stood. The character is still drawing.",
+    "none": "Aim closer to the 21-point cap than the character, each drawing from a 10-card deck. Going over the cap is a bust; any side that busts or does not hold the highest score loses carrot points, and the first to run out is eliminated.",
+    "turn": "Decide quickly: when time runs out, you stand automatically.",
+    "wait": "You stood. Waiting for the character to finish drawing.",
+    "timedOut": "Time expired—you stood automatically. Waiting for the character.",
     "roundWon": "You won this round. The character loses {{n}} carrot points.",
     "roundLost": "The character won this round. You lose {{n}} carrot points.",
     "roundTie": "This round is a tie. Nobody loses carrot points.",
-    "roundBothLost": "You both went bust this round. Each loses {{n}} carrot points.",
-    "gameWon": "The character is out of carrot points. You win the game.",
-    "gameLost": "You're out of carrot points. The character wins the game.",
-    "gameTie": "You both ran out of carrot points at once. The game is a tie.",
-    "shop": "The shop is open: you and the character each shop.",
-    "shopWait": "You finished shopping; waiting for the character."
+    "roundBothLost": "Both sides went bust this round. Each loses {{n}} carrot points.",
+    "gameWon": "The character is out of carrot points. You win the match.",
+    "gameLost": "You are out of carrot points. The character wins the match.",
+    "gameTie": "Both sides ran out of carrot points simultaneously. The match is a tie.",
+    "shop": "Shop open: choose your upgrades before the next round.",
+    "shopWait": "Shopping complete. Waiting for the character to ready up."
   },
   "key": {
     "start": "Start",
@@ -53,14 +53,14 @@
     "leave": "Leave"
   },
   "reason": {
-    "busy": "Waiting for the table",
-    "notNow": "Not available right now"
+    "busy": "Waiting for table response",
+    "notNow": "Action unavailable in the current phase"
   },
   "error": {
-    "read": "Couldn't read the table: {{reason}}",
-    "noGame": "This game has already ended. The table was read again.",
-    "illegal": "That move isn't available now. The table was read again.",
-    "other": "{{reason}} The table was read again."
+    "read": "Could not load table state: {{reason}}",
+    "noGame": "This match has already ended. Table state refreshed.",
+    "illegal": "That action is not allowed right now. Table state refreshed.",
+    "other": "{{reason}} Table state refreshed."
   },
   "cap": "Point cap {{n}}",
   "tip": {
@@ -70,7 +70,7 @@
     "noCards": "Deck is empty",
     "full": "Hand is full"
   },
-  "artMissing": "The app has no game card art, so your hand is shown in words.",
+  "artMissing": "Card artwork is not installed; hands are shown as text.",
   "shop": {
     "title": "Shop",
     "sub": "Spend witch gold here",
@@ -153,13 +153,13 @@
     "extra": "Extra points {{v}}",
     "gold": "Witch gold {{v}}",
     "hp": "Carrot points {{v}}",
-    "rank": "A card changed its rank",
-    "suit": "A card changed its suit",
-    "enh": "A card got an enhance",
-    "enhNamed": "A card got {{name}}",
-    "delete": "A card was removed",
-    "gain": "A card was gained",
-    "copy": "A card was copied"
+    "rank": "Card rank changed",
+    "suit": "Card suit changed",
+    "enh": "Card enhancement applied",
+    "enhNamed": "Card gained {{name}}",
+    "delete": "Card removed",
+    "gain": "Card gained",
+    "copy": "Card copied"
   },
   "settle": {
     "title": "Round {{round}} points",
@@ -171,8 +171,8 @@
     "gold": "+{{n}}",
     "out": "Eliminated",
     "outAlready": "Already eliminated",
-    "toShop": "Entering the shop...",
-    "over": "The game is decided..."
+    "toShop": "Entering shop…",
+    "over": "Match decided…"
   },
   "final": {
     "title": "Final results",

@@ -90,6 +90,7 @@ export function MocapTry(p: MocapTryProps) {
   // A clip belongs to the video and settings it was made from.
   const [run, setRun] = useState<{ character: string; inputs: string; run: Run }>({ character: p.character, inputs: '', run: { phase: 'idle' } });
   const [sources, setSources] = useState<MocapScreenSource[]>([]);
+  const [sourcesLoaded, setSourcesLoaded] = useState(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>('');
   const [loadingSources, setLoadingSources] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -111,7 +112,7 @@ export function MocapTry(p: MocapTryProps) {
   liveOptsRef.current = { includeHands, includeFace, animeStyle };
   const enabled = usePlugins().motion_capture;
 
-  const stopLiveStream = (notifyHost = true) => {
+  const stopLiveStream = (notifyHost = true, reportError = false) => {
     const wasStarted = hostStartedRef.current;
     hostStartedRef.current = false;
     liveActiveRef.current = false;
@@ -123,7 +124,11 @@ export function MocapTry(p: MocapTryProps) {
       setLiveStats(null);
     }
     if (notifyHost && wasStarted) {
-      void getBridge().mocap.stopLive({ streamId: streamIdRef.current }).catch(() => {});
+      void getBridge()
+        .mocap.stopLive({ streamId: streamIdRef.current })
+        .catch((e: unknown) => {
+          if (reportError) p.toast(t('mocap.stopFailed', { reason: mocapReason(codeOf(e)) }), { severity: 'danger' });
+        });
     }
   };
 
@@ -163,17 +168,22 @@ export function MocapTry(p: MocapTryProps) {
 
   const refreshSources = () => {
     setLoadingSources(true);
+    setLiveError(null);
     void getBridge()
       .mocap.listSources()
       .then(
         (list) => {
           if (!live.current) return;
           setSources(list);
+          setSourcesLoaded(true);
           setSelectedSourceId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ''));
           setLoadingSources(false);
         },
-        () => {
-          if (live.current) setLoadingSources(false);
+        (e: unknown) => {
+          if (!live.current) return;
+          setSourcesLoaded(true);
+          setLoadingSources(false);
+          setLiveError(mocapReason(codeOf(e) || 'capture_unavailable'));
         },
       );
   };
@@ -358,7 +368,7 @@ export function MocapTry(p: MocapTryProps) {
           : row(
               'mocap_screen',
               t('mocap.screen'),
-              t('mocap.screenDesc'),
+              sourcesLoaded && !loadingSources && sources.length === 0 && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
               <Btn variant="secondary" disabled={pluginOff != null || liveActive || loadingSources} disabledReason={pluginOff ?? undefined} onClick={refreshSources}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
@@ -416,7 +426,7 @@ export function MocapTry(p: MocapTryProps) {
           {liveActive && preview && <img src={preview} className={styles.preview} alt={t('mocap.previewAria')} />}
           <div className={styles.keys}>
             {liveActive ? (
-              <WhiteCapsule label={t('mocap.stopLive')} icon="stop" size="lg" onClick={() => stopLiveStream(true)} />
+              <WhiteCapsule label={t('mocap.stopLive')} icon="stop" size="lg" onClick={() => stopLiveStream(true, true)} />
             ) : (
               <Btn variant="primary" icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false} disabledReason={pluginOff ?? t('mocap.noLivePose')} onClick={() => void startLive()}>
                 {t('mocap.startLive')}

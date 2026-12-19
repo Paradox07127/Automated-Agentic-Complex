@@ -213,9 +213,9 @@ describe('motion import', () => {
       .mockResolvedValueOnce({ ok: false, reason: 'internal', detail: 'unknown_character: cedar' });
     await motionImport();
     await click(await screen.findByRole('button', { name: /^导入动作…/ }));
-    expect(line()).toBe('导入没有完成动作数量已达上限（192 条），出错');
+    expect(line()).toBe('导入失败动作数量已达上限（192 条），出错');
     await click(importKey());
-    expect(line()).toBe('导入没有完成unknown_character: cedar，出错');
+    expect(line()).toBe('导入失败unknown_character: cedar，出错');
   });
 
   it('names the format and counts the warnings of a non-VMD import', async () => {
@@ -242,7 +242,7 @@ describe('motion import', () => {
       .mockImplementationOnce(() => new Promise((r) => (finish = r)));
     await motionImport();
     await click(importKey());
-    expect(line()).toContain('导入没有完成');
+    expect(line()).toContain('导入失败');
     await click(importKey());
     expect(document.querySelector('[data-motion-import]')).toBeNull();
     await act(async () => finish({ ok: false, reason: 'cancelled' }));

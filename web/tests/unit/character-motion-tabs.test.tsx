@@ -169,7 +169,7 @@ describe('生成 on the bar', () => {
     await tab('生成');
     await waves();
     await act(async () => void fireEvent.click(preview()!));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('角色没能做这个动作：角色正忙，稍后再试', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('播放动作失败：角色正忙，请稍后重试', { severity: 'danger' }));
   });
 
   it('offers 停止 on 生成 while a loop from 动作表 still runs, which agentd would put before her motion', async () => {

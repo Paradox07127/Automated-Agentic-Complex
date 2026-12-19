@@ -90,9 +90,9 @@ describe('DarkRow', () => {
   it('without onPress it is a static row; a missing resource is spoken after the name', () => {
     render(<DarkRow title="思考" mark="missing" />);
     expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByText('，缺资源')).toBeTruthy();
+    expect(screen.getByText('，缺少资源')).toBeTruthy();
     render(<DarkRow title="被拖起" mark="missing" onPress={() => undefined} />);
-    expect(screen.getByRole('button', { name: /被拖起.*缺资源/ }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: /被拖起.*缺少资源/ }).getAttribute('aria-pressed')).toBe('false');
   });
 });
 

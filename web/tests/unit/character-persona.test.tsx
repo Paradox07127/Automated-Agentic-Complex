@@ -119,13 +119,13 @@ describe('角色 › 设定', () => {
     expect(row('user_title').querySelector('[data-value="line"]')?.textContent).toBe('管理员');
     expect(row('identity').querySelector('[data-value="line"]')?.textContent).toBe('示例工业公司的外勤人员。');
     expect(row('tone_rules').querySelector('[data-value="line"]')?.textContent).toBe('日常一到两句。\n不写动作旁白。');
-    expect(await opened('说话')).toHaveProperty('value', '日常一到两句。\n不写动作旁白。');
-    expect(within(row('identity')).queryByText('已改')).toBeNull();
+    expect(await opened('说话风格')).toHaveProperty('value', '日常一到两句。\n不写动作旁白。');
+    expect(within(row('identity')).queryByText('已修改')).toBeNull();
   });
 
   it('saves a changed row on leaving it, with the overrides already saved', async () => {
     await open({ identity: '自设的身份。' });
-    await edit(await opened('称呼你'), '前辈');
+    await edit(await opened('对你的称呼'), '前辈');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。', user_title: '前辈' } } }]));
   });
 
@@ -138,7 +138,7 @@ describe('角色 › 设定', () => {
   it('marks an overridden field 已改, and 恢复角色包原文 in its ··· sends the overrides without it', async () => {
     await open({ identity: '自设的身份。', personality: '急躁。' });
     expect(row('personality').querySelector('[data-value]')?.textContent).toBe('急躁。');
-    expect(within(row('personality')).getByText('已改')).toBeTruthy();
+    expect(within(row('personality')).getByText('已修改')).toBeTruthy();
     await restore('性格');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。' } } }]));
     await waitFor(() => expect(row('personality').querySelector('[data-value]')?.textContent).toBe('温和、认真。'));
@@ -152,14 +152,14 @@ describe('角色 › 设定', () => {
 
   it('refuses an empty row and keeps what is saved', async () => {
     await open();
-    await edit(await opened('和你'), '  ');
+    await edit(await opened('与你的关系'), '  ');
     expect(puts()).toEqual([]);
     expect(within(row('relationship')).getByText('不能为空')).toBeTruthy();
   });
 
   it('saves 说话 as one rule per line, without blank lines', async () => {
     await open();
-    await edit(await opened('说话'), '短一点。\n\n 别用敬称。 ');
+    await edit(await opened('说话风格'), '短一点。\n\n 别用敬称。 ');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { tone_rules: ['短一点。', '别用敬称。'] } } }]));
   });
 
@@ -175,7 +175,7 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }] } } }));
     await act(async () => void fireEvent.click(within(list()).getByRole('button', { name: '添加口头禅' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 2' }), '前辈');
-    await edit(screen.getByRole('textbox', { name: '口头禅 2 什么时候说' }), '他答应以后。');
+    await edit(screen.getByRole('textbox', { name: '口头禅 2 使用场景' }), '他答应以后。');
     await waitFor(() =>
       expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '同意的时候。' }, { phrase: '前辈', when: '他答应以后。' }] } } }),
     );
@@ -189,8 +189,8 @@ describe('角色 › 设定', () => {
     const list = () => row('catchphrases');
     await act(async () => void fireEvent.click(within(list()).getByRole('listitem').querySelector<HTMLElement>('[data-stub="ValueChip"]')!));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
-    await waitFor(() => expect(within(list()).getByText('已改')).toBeTruthy());
-    await edit(screen.getByRole('textbox', { name: '口头禅 1 什么时候说' }), '答应的时候。');
+    await waitFor(() => expect(within(list()).getByText('已修改')).toBeTruthy());
+    await edit(screen.getByRole('textbox', { name: '口头禅 1 使用场景' }), '答应的时候。');
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '答应的时候。' }] } } }));
   });
 
@@ -251,7 +251,7 @@ describe('角色 › 设定', () => {
     );
     await waitFor(() => expect(row('identity')).toBeTruthy());
     await edit(await opened('身份'), '新的身份。');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^设定没有保存：/)));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
   });
 

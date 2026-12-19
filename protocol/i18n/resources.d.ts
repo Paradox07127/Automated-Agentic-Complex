@@ -710,16 +710,16 @@ export interface Resources {
   "character": {
     "api": {
       "reason": {
-        "no_state": "还没有状态",
-        "invalid_character_id": "没有读到当前角色",
-        "invalid_since": "时间范围不对",
+        "no_state": "尚未生成状态",
+        "invalid_character_id": "未能读取当前角色",
+        "invalid_since": "时间范围无效",
         "invalid_limit": "条数超出范围",
-        "not_found": "后台没有这个接口"
+        "not_found": "后台服务不支持此操作"
       },
       "offline": "后台服务未运行",
-      "notSent": "请求没有发出",
-      "status": "后台返回 {{status}}",
-      "noReason": "没有给出原因"
+      "notSent": "请求未能发送",
+      "status": "后台服务返回错误（{{status}}）",
+      "noReason": "未返回原因"
     },
     "scene": {
       "failed": "{{what}}未完成：{{reason}}"
@@ -742,16 +742,16 @@ export interface Resources {
     },
     "outfitImport": {
       "done": "已导入「{{name}}」",
-      "doneWarned_other": "已导入「{{name}}」，有 {{count}} 处要留意：{{words}}",
+      "doneWarned_other": "已导入「{{name}}」，有 {{count}} 处提示：{{words}}",
       "warningJoin": "；",
-      "failed": "导入外观没有完成：{{reason}}",
+      "failed": "导入外观失败：{{reason}}",
       "removed": "已删除「{{name}}」",
-      "removeFailed": "删除外观没有完成：{{reason}}"
+      "removeFailed": "删除外观失败：{{reason}}"
     },
     "switch": {
       "refused": {
-        "not_implemented": "这个版本还不能从这里切换角色",
-        "unavailable": "角色还没连上"
+        "not_implemented": "当前版本暂不支持在此切换角色",
+        "unavailable": "角色尚未连接"
       },
       "title": "切换至 {{name}}？",
       "confirm": "切换",
@@ -792,10 +792,10 @@ export interface Resources {
         "pitch": "俯仰"
       },
       "adjustView": "调整镜头",
-      "offWhy": "先打开「{{name}}」",
+      "offWhy": "请先开启「{{name}}」",
       "touch": {
         "title": "触碰互动",
-        "desc": "点角色身上不同的部位、在头顶来回抚摸时，角色会有反应"
+        "desc": "点击角色不同部位或在头顶来回抚摸时，角色会作出互动反应"
       }
     },
     "sections": {
@@ -818,25 +818,25 @@ export interface Resources {
     "rowDesc": {
       "beh": {
         "sit": "坐在窗口顶部边缘",
-        "push": "拖至窗边松手，Mac 需辅助功能权限",
+        "push": "拖至窗口边缘松手即可吸附，macOS 需开启辅助功能权限",
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
         "inertia": "松开后惯性滑行一段距离",
-        "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，衣服和头发不穿进身体、自然下垂，并随动作晃动",
-        "clothLightness": "越高，衣服和飘带越容易被动作带起、飘得越久",
+        "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
+        "clothLightness": "数值越高，衣物与飘带越容易随动作扬起且滞空更久",
         "mood": "精力较低时移动速度降低"
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击角色即可输入文本",
       "rnd": {
         "dof": "半身、近景或镜头放大到脚部出画时，虚化焦点外区域",
         "sway": "镜头放大到脚部出画后，画面缓慢轻微浮动",
-        "bustEdge": "贴着屏幕底边时直切，抬起来后渐隐",
-        "quality": "基础款 M1 先选低档，仍卡顿时选轻量",
-        "aa": "抚平轮廓和发丝，关闭可减少处理步骤",
+        "bustEdge": "贴近屏幕底边时直切显示，抬起后边缘渐隐过渡",
+        "quality": "基础款 M1 建议先选低档，若仍卡顿可选轻量",
+        "aa": "抚平轮廓与发丝锯齿，关闭可减少画面处理开销",
         "sharpen": "最终合成前加强边缘清晰度，0 与游戏默认一致",
-        "texture": "斜着看的衣服和饰品纹理更清楚",
-        "scale": "保持角色大小，比例越低，边缘越模糊",
-        "detail": "调整衣服、头发和身体的三角形数量，保留面部细节",
+        "texture": "提升倾斜视角下服装与饰品纹理的清晰度",
+        "scale": "保持角色大小不变，比例越低边缘越模糊",
+        "detail": "调整身体、头发与服装的模型精细度，同时保留面部细节",
         "texLimit": "限制大贴图的分辨率，减少显存占用",
         "bloom": "让发光区域周围产生柔光",
         "particles": "显示外观和动作附带的粒子，不影响天气",
@@ -846,12 +846,12 @@ export interface Resources {
     },
     "rowTip": {
       "beh": {
-        "importedPhysics": "只影响导入的舞蹈和动作，角色自带动作不变；会多用少量 CPU"
+        "importedPhysics": "仅作用于导入的舞蹈和动作，不影响角色自带动作；会增加少量处理器占用"
       },
       "rnd": {
         "quality": "轻量使用 50% 渲染比例，低档和中档用 85%，高和极高用 100%。切换预设也会调整模型、贴图、画面增强、阴影、泛光和角色粒子，锐化归零。帧率、天气和纹理过滤单独设置。",
         "aa": "超采样 SSAA 最耗资源。时域 TAA 在快速动作中可能出现拖影。空间 SMAA 只处理当前画面。关闭会保留锯齿。",
-        "texture": "倍率越高，斜着看时衣服和饰品的花纹越清楚。要减少大贴图的内存占用，请调低「贴图分辨率」。",
+        "texture": "倍率越高，倾斜视角下服装与饰品花纹越清晰。若需降低大贴图的显存占用，请调低「贴图分辨率」。",
         "scale": "50% 表示宽高各减半。只改变桌面角色的绘制精度，不改变点击范围、动作速度或帧率上限。",
         "detail": "按选定比例简化较大的身体、头发和服装网格。为保留接缝、脸部和局部替换的服装，实际总面数可能高于目标。",
         "texLimit": "限制带多级贴图的压缩纹理长边。近景可能看不清细小图案。原始文件不会被修改。"
@@ -920,43 +920,43 @@ export interface Resources {
       "search": "搜索表情",
       "searchPlaceholder": "搜索表情名",
       "readFailed": "读取表情失败：{{error}}",
-      "none": "这个角色的包里没有表情",
-      "noMatch": "没有名字含「{{q}}」的表情",
+      "none": "当前角色包未包含表情数据",
+      "noMatch": "未找到包含「{{q}}」的表情",
       "holding": "正在预览的表情",
       "onPreview": "正在页内预览",
       "stopKey": "停止表情"
     },
     "generate": {
       "reason": {
-        "invalid": "动作生成服务不接受这段描述，换个说法再试",
+        "invalid": "动作生成服务无法识别这段描述，请换一种表述重试",
         "offline": "后台服务未运行",
-        "setup": "动作生成服务没有设置好或连不上，去「功能 › 动作生成」检查",
-        "busy": "动作生成服务正在启动或正忙，稍后再试",
-        "generate_failed": "动作生成服务出错了，换个描述或稍后再试",
-        "retarget_failed": "生成的动作套不到这个角色身上"
+        "setup": "动作生成服务未配置或无法连接，请前往「功能 › 动作生成」检查",
+        "busy": "动作生成服务正在启动或繁忙，请稍后重试",
+        "generate_failed": "动作生成服务发生错误，请更换描述或稍后重试",
+        "retarget_failed": "生成的动作无法适配当前角色的骨骼"
       },
       "play": "播放生成的动作",
-      "turnOn": "去开启",
-      "connect": "去连接",
+      "turnOn": "前往开启",
+      "connect": "前往连接",
       "prompt": "动作描述",
       "placeholder": "开心地挥手，再转一圈",
       "busy": "正在生成动作",
       "result": "生成的动作",
       "seconds": "{{seconds}} 秒",
-      "again": "再生成",
-      "failed": "没有生成出来",
-      "needPrompt": "先写一句动作描述",
-      "noService": "还没有连上动作生成服务",
+      "again": "重新生成",
+      "failed": "动作生成失败",
+      "needPrompt": "请先输入动作描述",
+      "noService": "尚未连接动作生成服务",
       "madeSeconds": "生成的动作 │ {{seconds}} 秒"
     },
     "herMotions": {
       "title": "角色的动作",
-      "empty": "角色还没有自己的动作",
-      "readFailed": "没能读出角色的动作：{{error}}",
+      "empty": "角色尚未生成动作",
+      "readFailed": "读取角色动作失败：{{error}}",
       "source": {
-        "chat": "聊天时想出的",
-        "ambient": "空闲时自己想的",
-        "try": "你让角色试的"
+        "chat": "对话中生成",
+        "ambient": "空闲时自动生成",
+        "try": "手动生成试播"
       },
       "kept": "收藏",
       "recent": "最近",
@@ -964,21 +964,21 @@ export interface Resources {
       "unkeep": "取消收藏",
       "addToTable": "加入动作库",
       "added": "「{{title}}」已加入动作库",
-      "remove": "删除这个动作？",
-      "removeNote": "删除后角色不会再做这个动作。",
+      "remove": "确认删除此动作？",
+      "removeNote": "删除后将无法恢复，角色也不会再触发此动作。",
       "failed": {
-        "keep": "没能收藏：{{reason}}",
-        "unkeep": "没能取消收藏：{{reason}}",
-        "remove": "没能删除：{{reason}}",
-        "play": "角色没能做这个动作：{{reason}}",
-        "add": "没能加入动作库：{{reason}}"
+        "keep": "收藏失败：{{reason}}",
+        "unkeep": "取消收藏失败：{{reason}}",
+        "remove": "删除失败：{{reason}}",
+        "play": "播放动作失败：{{reason}}",
+        "add": "加入动作库失败：{{reason}}"
       },
       "reason": {
         "offline": "后台服务未运行",
         "plugin_off": "动作生成已关闭",
-        "unknown_motion": "这个动作已经不在了",
+        "unknown_motion": "该动作已不存在",
         "library_full": "收藏已满，最多 200 个",
-        "busy": "角色正忙，稍后再试",
+        "busy": "角色正忙，请稍后重试",
         "other": "{{reason}}"
       },
       "group": "收藏或最近",
@@ -1005,22 +1005,22 @@ export interface Resources {
       "importFailed": "导入未完成：{{reason}}"
     },
     "importPane": {
-      "busy": "上一个改动还没完成",
+      "busy": "上一项更改尚未完成",
       "running": "导入中…",
       "start": "导入动作…",
-      "hint": "选动作文件，可再配一首背景音乐",
-      "drop": "也可以把动作文件拖到桌面上的角色身上",
+      "hint": "选择动作文件，可选配一首背景音乐",
+      "drop": "也可直接将动作文件拖放到桌面角色上",
       "progress": "导入进度",
       "untitled": "动作",
       "stage": "导入动作 │ {{stage}}",
-      "failed": "导入没有完成",
+      "failed": "导入失败",
       "readFailed": "读取导入的动作失败：{{error}}",
-      "rename": "改名",
-      "removeNote": "删除后角色会重新载入一次"
+      "rename": "重命名",
+      "removeNote": "删除后将无法恢复，角色会自动重新加载"
     },
     "packages": {
       "relation": {
-        "older": "比已装版本旧",
+        "older": "低于已安装版本",
         "same_version_different_content": "版本相同、内容不同",
         "damaged": "已安装的角色包损坏"
       },
@@ -1028,25 +1028,25 @@ export interface Resources {
         "outfits_other": "{{count}} 套服装",
         "motions_other": "{{count}} 个动作",
         "join": "、",
-        "text": "你导入的 {{parts}}会装到新版本上"
+        "text": "你导入的 {{parts}}将自动迁移至新版本"
       },
       "title_other": "导入 {{count}} 个角色包？",
       "nothing": "没有要导入的角色包",
       "install_other": "导入 {{count}} 个",
-      "intro": "已选的包都检查过了。已装的角色要不要覆盖，逐个选。",
+      "intro": "已完成所选角色包校验，请逐项确认是否覆盖已安装的角色。",
       "list": "角色包",
       "noteJoin": "；",
-      "repair": "修复已装的包",
-      "replace": "覆盖已装版本",
+      "repair": "修复已安装角色包",
+      "replace": "覆盖已安装版本",
       "new": "新角色",
-      "version": "已装 {{from}} → {{to}}",
+      "version": "当前 {{from}} → {{to}}",
       "switch": "{{action}}：{{name}}",
       "notSupported": "当前版本暂不支持该功能",
       "sum": {
         "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
         "pending": "、同步待确认 {{count}}",
         "detail": "；{{name}}：{{reason}}",
-        "lost": "；「{{name}}」没能装到新版本上"
+        "lost": "；「{{name}}」未能迁移至新版本"
       },
       "canceled": "已取消导入"
     },
@@ -1058,7 +1058,7 @@ export interface Resources {
       "freed": "│ 释放 {{size}}",
       "selectAll": "全选",
       "leave": "取消选择",
-      "pickFirst": "先勾选要卸载的角色",
+      "pickFirst": "请先勾选要卸载的角色",
       "removePicked": "卸载所选",
       "import": "导入角色包…",
       "importFolder": "导入文件夹…",
@@ -1094,7 +1094,7 @@ export interface Resources {
       "fail": "「{{name}}」未能更改：{{reason}}，已还原为「{{value}}」",
       "resetDone": "「{{title}}」已恢复默认",
       "resetFail": "「{{title}}」未能恢复默认：{{reason}}",
-      "retry": "再试一次",
+      "retry": "重试",
       "sync": {
         "unread": "无法读取已保存的设置（当前只读）",
         "applying": "正在应用「{{what}}」…",
@@ -1139,7 +1139,7 @@ export interface Resources {
         "imported": "导入",
         "generated": "生成"
       },
-      "when": "什么时候做"
+      "when": "触发时机"
     },
     "look": {
       "landed": {
@@ -1160,7 +1160,7 @@ export interface Resources {
       "deleting": "删除中…",
       "delete": "删除…",
       "layers": "服装分层",
-      "allShown": "都已显示",
+      "allShown": "已全部显示",
       "showAll": "全部显示",
       "importMod": "导入外观模组",
       "pickFolder": "选择模组目录…",
@@ -1169,9 +1169,9 @@ export interface Resources {
       "pausePreview": "导入期间将暂停动作预览",
       "reloadAfter": "完成后角色将重新加载",
       "removeTitle": "删除「{{name}}」",
-      "removeNote": "将删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
+      "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
       "wardrobe": "衣柜",
-      "worn": "正在穿：{{name}}",
+      "worn": "当前穿着：{{name}}",
       "switchCount_other": "{{count}} 个开关",
       "actions": "外观操作"
     },
@@ -1193,7 +1193,7 @@ export interface Resources {
       "stepDone": "，已完成",
       "hidden": "角色已隐藏",
       "show": "显示角色",
-      "pack": "这个角色包",
+      "pack": "角色包信息",
       "recordsText": "档案全文"
     },
     "stage": {
@@ -1203,7 +1203,7 @@ export interface Resources {
       "offlinePaused": "角色进程未运行，实时预览已暂停",
       "none": "无角色，选择角色或重新导入",
       "resetView": "镜头回正",
-      "stoppedHere": "停在这里",
+      "stoppedHere": "中止于此步骤",
       "done": "完成",
       "switchFailed": "切换至 {{name}} 未完成",
       "hiddenPaused": "角色已隐藏，实时预览已暂停"
@@ -1214,10 +1214,10 @@ export interface Resources {
       "requesting": "正在请求实时预览",
       "leave": {
         "title": "放弃未保存的动作开关？",
-        "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
+        "note_other": "有 {{count}} 项动作开关尚未保存，前往舞蹈页将丢失这些更改。",
         "confirm": "放弃并前往",
-        "toChain_other": "{{count}} 项动作开关还没保存，打开动作编排会丢掉这些改动。",
-        "toFeatures_other": "{{count}} 项动作开关还没保存，去功能页会丢掉这些改动。"
+        "toChain_other": "有 {{count}} 项动作开关尚未保存，打开动作编排将丢失这些更改。",
+        "toFeatures_other": "有 {{count}} 项动作开关尚未保存，前往功能页将丢失这些更改。"
       },
       "tab": {
         "outfits": "服装",
@@ -1251,11 +1251,11 @@ export interface Resources {
       "saved_other": "动作开关已保存 │ {{count}} 项"
     },
     "preview": {
-      "noPick": "没有选中动作",
+      "noPick": "未选中动作",
       "missing": "{{reason}} │ 不支持预览",
       "looping": "循环中 │ {{label}}",
       "playing": "桌面播放中 │ {{label}}",
-      "bgm": "带背景音乐 │ 只能 1× 播放",
+      "bgm": "含背景音乐 │ 仅支持 1× 播放",
       "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
       "unconfirmed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
       "stopFailed": "停止失败：{{reason}}"
@@ -1297,36 +1297,36 @@ export interface Resources {
       "restarting": "正在重启角色进程…",
       "restartFailed": "未能重启角色：{{reason}}",
       "removeFailed": "卸载未完成：{{reason}}",
-      "removedUnclean": "已卸载 {{name}}，清理未完成",
+      "removedUnclean": "已卸载 {{name}}，但数据清理未完成",
       "removed": "已卸载 {{name}}",
       "remove": {
         "title": "卸载 {{name}}？",
         "last": "这是最后一个角色，卸载后桌面上不再显示角色。",
         "current": "卸载前会先切换到其他角色。",
         "confirm": "卸载",
-        "alarm_other": "角色包会从本机删除"
+        "alarm_other": "角色包将从本机永久删除，无法恢复"
       },
       "batch": {
         "line": "{{name}}：{{reason}}",
-        "unclean": "{{name}}：已卸载，清理未完成",
+        "unclean": "{{name}}：已卸载，数据清理未完成",
         "sep": "；{{line}}",
         "sum_other": "已卸载 {{done}}/{{count}} 个角色{{lines}}",
         "title_other": "卸载 {{count}} 个角色？",
-        "note": "{{freed}}记忆只能一起保留或一起删除。{{more}}",
+        "note": "{{freed}}所选角色的记忆将统一保留或一并删除。{{more}}",
         "freed": "释放 {{size}}。",
         "all": "这是全部角色，卸载后桌面上不再显示角色。",
         "confirm_other": "卸载 {{count}} 个"
       },
       "exportFailed": "导出未完成：{{reason}}",
       "exported": "已导出到 {{file}}{{stripped}}",
-      "stripped_other": "，本机导入的 {{count}} 套外观没有导出",
+      "stripped_other": "，本机导入的 {{count}} 套外观未包含在导出文件中",
       "listFailed": "读取角色列表失败：角色目录不可用",
       "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "empty": "当前无可用角色",
       "importOperator": "导入角色",
       "importFolder": "导入文件夹",
-      "catalogChanged": "角色目录有变化，已重新读取。请再确认一次卸载。",
-      "catalogChangedUnread": "角色目录有变化，未能重新读取。",
+      "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
+      "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
       "agentd": "后台服务",
@@ -1358,30 +1358,30 @@ export interface Resources {
         "timeout": "请求超时",
         "no_voice": "当前角色没有声线",
         "no_tts": "语音合成未启用",
-        "other": "试听未通过"
+        "other": "语音试听失败"
       },
       "pack": {
         "failure": {
           "invalid_pack": "声线包无效",
-          "base_mismatch": "口型同步接口的服务缺少这个声线需要的底模",
+          "base_mismatch": "口型同步服务缺少此声线所需的基础模型",
           "voice_id_mismatch": "声线包与上传目标不符",
-          "disk_full": "口型同步接口的服务磁盘空间不足",
+          "disk_full": "口型同步服务所在磁盘空间不足",
           "offline": "后台服务未运行",
           "internal_error": "后台服务回复异常"
         },
         "failed": "导入声线包失败：{{reason}}",
         "done": "已导入声线包 {{version}}",
         "import": "导入声线包",
-        "notTaken": "这个语音服务不使用声线包",
+        "notTaken": "当前语音服务无需导入声线包",
         "title": "声线包"
       },
       "readFailed": "读取声线失败：{{error}}",
       "settingsFailed": "读取设置失败：{{error}}",
-      "notOnService": "口型同步接口上没有这个声线",
-      "previewFailed": "试听未完成：{{reason}}",
-      "refFailed": "未能播放参考音频：{{error}}",
+      "notOnService": "口型同步服务中未找到此声线",
+      "previewFailed": "试听失败：{{reason}}",
+      "refFailed": "播放参考音频失败：{{error}}",
       "saved": "已保存声线",
-      "saveFailed": "未能保存声线：{{error}}",
+      "saveFailed": "保存声线失败：{{error}}",
       "line": "试听台词",
       "linePlaceholder": "输入一句台词试听",
       "lineFirst": "请先输入台词",
@@ -1391,20 +1391,22 @@ export interface Resources {
       "draft": "改动后",
       "firstAudio": "首音 <b>{{seconds}} s</b>",
       "loudness": "响度补偿",
-      "loudnessTip": "这个角色的声线偏响或偏轻时调整，让各角色音量一致",
+      "loudnessTip": "单独调节此角色的音量增益（-12 至 +12 dB），用于平衡不同角色间的响度差异",
       "advanced": "高级参数",
       "interface": "接口",
       "toServices": "功能 › 语音",
       "unsupported": "不支持：{{reason}}",
-      "canSpeak": "能念",
+      "canSpeak": "可用",
       "model": "声音模型",
       "fromPack": "角色包自带",
       "reference": "参考音频",
       "playReference": "播放参考音频",
+      "stopReference": "停止参考音频",
+      "noReference": "当前没有可用的参考音频",
       "gptWeights": "GPT 权重",
       "sovitsWeights": "SoVITS 权重",
-      "weightsPlaceholder": "服务器上的文件路径，或 gsv.cpp/MLX 的声线名",
-      "wavPlaceholder": "服务器上的 wav 路径",
+      "weightsPlaceholder": "填写服务器模型路径，或本地引擎的声线名称",
+      "wavPlaceholder": "填写服务器上的 WAV 音频路径",
       "referenceText": "参考文本",
       "referenceLang": "参考音语言",
       "openaiModel": "模型",
@@ -1418,32 +1420,32 @@ export interface Resources {
       "changes": "声线改动",
       "synthesis": "语音合成",
       "toSetup": "前往配置",
-      "pluginOff": "打开语音后才能试听和调整声线。",
+      "pluginOff": "开启语音功能后即可试听并调整声线。",
       "notes": "声线说明",
-      "advancedDefault": "都是服务默认",
-      "advancedSet_other": "已调 {{count}} 项",
+      "advancedDefault": "全部使用服务默认",
+      "advancedSet_other": "已自定义 {{count}} 项",
       "sec": {
         "sound": "声音",
         "style": "风格"
       },
       "desc": {
-        "interface": "用哪个语音服务在「功能 › 语音」里换；这里只调这个角色的声线。",
+        "interface": "语音服务请在「功能 › 语音」中切换；此处仅调整当前角色的声线配置。",
         "model": "角色包自带的声音模型。",
-        "pack": "口型同步接口用的声线；导入一个声线包就换成它。",
-        "reference": "合成时模仿的那段录音；点 ▶ 听一遍。",
-        "referenceText": "参考音频里说的那句话，要一字不差。",
-        "referenceLang": "参考音频是哪种语言。",
-        "weights": "服务器上的模型文件，两个都要填。",
-        "openaiModel": "服务上的语音模型名称。",
-        "openaiVoice": "用服务里的哪个音色念。",
-        "profile": "快速出声快；细腻更像角色本人，开口前要多等一会儿。",
-        "postprocess": "句尾的气声和拖音收短一点。"
+        "pack": "口型同步服务使用的声线；导入新声线包后将自动切换。",
+        "reference": "语音合成时模仿的音色样本；点击播放按钮可试听原声。",
+        "referenceText": "请一字不差地填写参考音频中的台词，用于对齐发音。",
+        "referenceLang": "选择参考音频对应的语种。",
+        "weights": "语音服务器上的模型文件路径，两项均需填写。",
+        "openaiModel": "语音服务上的模型名称。",
+        "openaiVoice": "选择语音服务提供的朗读音色。",
+        "profile": "快速模式响应更快；细腻模式更贴近角色原声，但等待开口时间稍长。",
+        "postprocess": "自动修剪句尾多余的气声与拖音，使收尾更干脆。"
       },
       "paramDesc": {
-        "temperature": "越高语气变化越多，也越不稳定。",
-        "top_k": "每一步从多少个候选里挑；越少越稳。",
-        "sample_steps": "步数越多声音越细，合成越慢。",
-        "cfg_rate": "越高越贴近参考音频的音色。"
+        "temperature": "控制语气的自然波动程度：调高更富变化，但可能出现跑调或不稳定；调低更平稳一致。",
+        "top_k": "限制每一步可选的发音候选范围：调小更稳定规整，调大更有表现力但易出错。",
+        "sample_steps": "细化音质的迭代步数：调高音质更细腻自然，但语音生成耗时更长。",
+        "cfg_rate": "控制音色贴合参考音频的紧密度：调高更贴近参考音色，过高可能导致声音发紧或失真。"
       }
     },
     "profile": {
@@ -1456,24 +1458,25 @@ export interface Resources {
     "persona": {
       "title": "设定",
       "fields": {
-        "user_title": "称呼你",
+        "user_title": "对你的称呼",
         "identity": "身份",
         "personality": "性格",
-        "relationship": "和你",
-        "tone_rules": "说话",
+        "relationship": "与你的关系",
+        "tone_rules": "说话风格",
         "catchphrases": "口头禅"
       },
       "empty": "不能为空",
       "phrase": "口头禅 {{n}}",
-      "when": "口头禅 {{n}} 什么时候说",
+      "when": "口头禅 {{n}} 使用场景",
       "add": "添加口头禅",
       "edit": "编辑「{{label}}」",
       "remove": "删除口头禅 {{n}}",
-      "saveFailed": "设定没有保存：{{reason}}",
-      "readFailed": "未能读取设定：{{reason}}",
-      "changed": "已改",
+      "saved": "设定已保存",
+      "saveFailed": "保存设定失败：{{reason}}",
+      "readFailed": "读取设定失败：{{reason}}",
+      "changed": "已修改",
       "restore": "恢复角色包原文",
-      "asPackage": "这一项还是角色包原文",
+      "asPackage": "此项与角色包原文一致",
       "more": "「{{label}}」的更多操作"
     },
     "renderLoad": {
@@ -1483,12 +1486,12 @@ export interface Resources {
       "gpu": "显卡每帧",
       "gpuValue": "{{ms}} / {{budget}} ms",
       "gpuMeter": "显卡每帧用时占帧预算的比例",
-      "gpuNone": "渲染器没有报告显卡用时",
+      "gpuNone": "渲染器未报告显卡用时",
       "ok": "显卡负载正常",
-      "hidden": "角色已隐藏，读不到负载数据",
-      "down": "角色没有运行，读不到负载数据",
-      "reloading": "正在重新载入角色，载入后显示",
-      "waiting": "还没有收到渲染数据",
+      "hidden": "角色已隐藏，无法获取负载数据",
+      "down": "角色未运行，无法获取负载数据",
+      "reloading": "正在重新加载角色，加载完成后显示",
+      "waiting": "尚未收到渲染数据",
       "impact": {
         "gpu": "显卡",
         "gpuSmall": "显卡（小）",
@@ -1500,54 +1503,58 @@ export interface Resources {
     },
     "breeze": {
       "packageClips": "角色包自带",
-      "userClips": "我上传的",
+      "userClips": "已上传",
       "current": "当前",
       "use": "使用",
       "play": "播放",
       "stop": "停止",
       "delete": "删除",
+      "loading": "正在加载参考音频",
+      "deleting": "正在删除参考音频",
+      "uploaded": "已添加参考音频",
+      "deleted": "已删除参考音频",
       "clipDesc": "{{text}} │ {{seconds}} 秒",
-      "deleteTitle": "删除这个参考音频？",
-      "deleteNote": "「{{text}}」的音频和文字一起删除，不能恢复。",
-      "deleteCurrent": "这是正在用的参考音频。删除后，如果还有别的参考音频，就换用其中一段。",
+      "deleteTitle": "确认删除此参考音频？",
+      "deleteNote": "将永久删除「{{text}}」的音频及对应文本，无法恢复。",
+      "deleteCurrent": "此音频正在使用中。删除后将自动切换为其余可用的参考音频。",
       "upload": "上传参考音频",
-      "uploadDesc": "选一段 WAV 音频，再写下里面说的话",
-      "uploadTip": "好的参考音频是几秒钟清楚的说话，用角色平常的声音，不带音乐和杂音。长度 2 到 30 秒，3 到 15 秒最好。",
+      "uploadDesc": "选择 WAV 音频文件并填写对应台词",
+      "uploadTip": "建议选择 3–15 秒（支持 2–30 秒）无背景音乐和杂音的清晰人声，使用角色日常语气效果最佳。",
       "pickFile": "选择文件",
-      "pickFirst": "先选一个音频文件",
-      "words": "音频里说的话",
-      "wordsDesc": "{{file}}：一字不差地写下这段音频里说的话",
-      "wordsPlaceholder": "一字不差地写下音频里说的话",
-      "wordsFirst": "先写下音频里说的话",
+      "pickFirst": "请先选择音频文件",
+      "words": "参考音频台词",
+      "wordsDesc": "{{file}}：请一字不差地填写音频中的台词",
+      "wordsPlaceholder": "请一字不差地输入音频中的台词",
+      "wordsFirst": "请先填写参考音频台词",
       "add": "添加",
       "cancel": "取消",
       "refused": {
-        "too_short": "音频太短了，至少要 2 秒。",
-        "too_long": "音频太长了，最多 30 秒。",
-        "no_text": "还没有写音频里说的话。",
-        "unsupported_format": "只能用 WAV 格式的音频文件。"
+        "too_short": "音频时长不足，至少需要 2 秒。",
+        "too_long": "音频时长过长，最多支持 30 秒。",
+        "no_text": "尚未填写参考音频台词。",
+        "unsupported_format": "仅支持 WAV 格式的音频文件。"
       },
-      "failed": "{{what}}没有完成：{{error}}",
+      "failed": "{{what}}失败：{{error}}",
       "readFailed": "读取 Breeze 设置失败：{{error}}",
       "strength": "情绪强度",
-      "strengthDesc": "数值越大，情绪越明显",
-      "strengthTip": "调大情绪更明显，调小更平稳；换参考音频的影响通常比这一项大得多。",
+      "strengthDesc": "数值越高，语调中的情绪表现越强烈",
+      "strengthTip": "调高可增强语气情绪，调低则更平稳；更换参考音频对整体音色与表现的影响通常更大。",
       "reset": "恢复默认",
       "advanced": "高级参数",
       "default": "默认",
       "temperature": "随机性",
-      "temperatureDesc": "越高念得越多变，越低越稳定",
+      "temperatureDesc": "控制语调变化幅度：调高更富表现力但较不稳定，调低更平稳一致",
       "topK": "候选数",
-      "topKDesc": "每一步从多少个候选里挑",
+      "topKDesc": "限制每步可选的发音候选数量：数值越小越稳定，越大越具变化",
       "seed": "随机种子",
-      "seedDesc": "固定一个数时，同一句话每次念得一样",
+      "seedDesc": "固定数值可让相同台词每次生成一致的朗读效果，设为随机则每次不同",
       "seedRandom": "每句随机",
       "instructions": "情绪指令",
       "instructionLang": {
         "zh": "中文",
         "en": "英文"
       },
-      "noInstruction": "不加说明",
+      "noInstruction": "无额外指令",
       "toServices": "功能 › 语音",
       "emotion": {
         "happy": "开心",
@@ -1568,7 +1575,7 @@ export interface Resources {
       },
       "saveWhat": "保存 Breeze 参数",
       "allDefault": "当前均为默认值",
-      "languageShort": "不支持这种语言"
+      "languageShort": "不支持此语言"
     }
   };
   "charts": {
@@ -4164,7 +4171,7 @@ export interface Resources {
       "label": "关闭窗口"
     },
     "darkRow": {
-      "missing": "缺资源",
+      "missing": "缺少资源",
       "auto": "自动触发",
       "markSuffix": "，{{word}}"
     },
@@ -4173,9 +4180,9 @@ export interface Resources {
     },
     "wheel": {
       "label": "快捷轮盘",
-      "cancelHint": "松开或点一下就关",
+      "cancelHint": "松开或点击空白处关闭",
       "run": "直接执行",
-      "select": "选"
+      "select": "选择"
     },
     "indexCell": {
       "pending": "有待处理"
@@ -4188,12 +4195,12 @@ export interface Resources {
       "troubled": "烦恼",
       "asking": "等待回应",
       "busy": "在处理任务",
-      "asleep": "睡着了",
+      "asleep": "睡眠中",
       "normal": "平静",
       "happy": "开心",
       "sad": "难过",
       "surprised": "惊讶",
-      "sleepy": "困了",
+      "sleepy": "困倦",
       "low": "低落"
     },
     "news": {
@@ -4756,6 +4763,7 @@ export interface Resources {
       "saveFailed": "未能保存「{{label}}」",
       "playFailed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
       "stopFailed": "停止失败：{{reason}}",
+      "previewControlFailed": "预览控制失败：{{reason}}",
       "rosterFailedCached": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "rosterFailed": "读取角色列表失败：角色目录不可用",
       "importBusy": "导入中…",
@@ -4771,12 +4779,12 @@ export interface Resources {
       "playDesk": "桌面播放",
       "notSynced": "「{{title}}」{{why}}，同步后才能播放",
       "deskOn": "桌面上",
-      "danceOnly": "跳舞期间角色只跳舞：视线跟随、转头、点击反应和角色自己的其他动作都暂停，跳完恢复",
+      "danceOnly": "跳舞期间将暂停视线跟随、转头、点击互动及日常动作，舞蹈结束后自动恢复",
       "danceTrack": "舞蹈播放",
-      "removeNote": "将从所有角色中删除该舞蹈，完成后角色将重新加载",
+      "removeNote": "将从所有角色中永久删除此舞蹈且无法恢复，完成后角色将重新加载",
       "onDesk": "正在桌面端播放",
       "retryPreview": "重试预览",
-      "importTip": "导入 MMD 舞蹈作品：VMD 动作文件（身体、镜头、口型），或装着它们的工程文件夹、ZIP；可一并带上 WAV、MP3 等音乐。PMX 模型不在这里导入。"
+      "importTip": "支持导入 VMD 动作文件（身体、镜头、口型），或包含这些文件的工程文件夹、ZIP 压缩包，并可附带 WAV、MP3 等音频；暂不支持在此导入 PMX 模型。"
     },
     "library": {
       "awaitingSync": "待同步",
@@ -4848,10 +4856,10 @@ export interface Resources {
       "later": "后移",
       "last": "已位于末位",
       "takeOut": "移出",
-      "readFailed": "读取演出列表未完成：{{reason}}",
-      "saveFailed": "修改演出列表未完成：{{reason}}",
-      "stopFailed": "停止连播未完成：{{reason}}",
-      "playFailed": "连播未完成：{{reason}}",
+      "readFailed": "读取演出列表失败：{{reason}}",
+      "saveFailed": "保存演出列表失败：{{reason}}",
+      "stopFailed": "停止连播失败：{{reason}}",
+      "playFailed": "开始连播失败：{{reason}}",
       "emptyList": "无法开始连播：列表中无舞蹈",
       "refused": "无法开始连播：角色进程未接受请求",
       "reading": "正在读取演出列表",
@@ -4918,32 +4926,34 @@ export interface Resources {
         "no_mocap": "后台服务未启用视频动捕",
         "permission_denied": "未获得屏幕录制权限：请在系统设置的隐私设置中允许本应用录制屏幕，然后重试"
       },
-      "pickFailed": "选择视频文件未完成：{{reason}}",
-      "playFailed": "播放动捕片段未完成：{{reason}}",
+      "pickFailed": "选择视频文件失败：{{reason}}",
+      "playFailed": "播放动捕片段失败：{{reason}}",
+      "stopFailed": "停止实时跟跳失败：{{reason}}",
       "noStage": "舞台预览未显示，无法播放",
-      "turnOn": "去开启",
-      "connect": "去连接",
+      "turnOn": "前往开启",
+      "connect": "前往连接",
       "sourceHead": "视频来源",
       "source": "来源",
-      "sourceDesc": "跟屏幕上在放的视频，或读视频文件",
+      "sourceDesc": "实时跟随屏幕中播放的视频，或从本地视频文件提取动作",
       "video": "视频文件",
       "noVideo": "未选择视频",
       "pickVideo": "选择视频…",
       "screen": "共享画面",
-      "screenDesc": "选择一块屏幕或一个网页窗口",
+      "screenDesc": "选择要采集的屏幕或窗口（仅用于实时姿态识别，画面不会保存）",
+      "noSources": "未检测到可共享的屏幕或窗口，请点击「刷新画面」重试",
       "refreshing": "刷新中",
       "refresh": "刷新画面",
       "sourcesAria": "可共享的屏幕与窗口",
       "lockedSource": "实时跟跳中不可切换画面",
       "recognition": "识别",
       "hands": "3D 手指",
-      "handsDesc": "识别手指动作，慢一些",
+      "handsDesc": "识别精细手指动作，会略微增加处理耗时",
       "face": "表情与眼神",
-      "faceDesc": "跟着视频里的人做表情、看方向",
+      "faceDesc": "同步视频中人物的面部表情与视线方向",
       "anime": "二次元修正",
-      "animeDesc": "按二次元角色的身形修正动作",
+      "animeDesc": "按二次元角色体型比例优化动作姿态",
       "engine": "识别方式",
-      "engineDesc": "高精度要连接显卡服务",
+      "engineDesc": "自动按环境选择；高精度模式需连接显卡服务",
       "previewAria": "实时共享画面预览",
       "stopLive": "停止跟跳",
       "noLivePose": "当前渲染器不支持实时跟跳",
@@ -4960,11 +4970,11 @@ export interface Resources {
       "extracting": "提取动捕",
       "extracted": "提取的动作",
       "clipTitle": "{{seconds}} 秒 │ {{engine}}",
-      "clipSub": "自碰撞 {{frames}} │ 指畸变 {{deg}}°",
+      "clipSub": "自穿模 {{frames}} 帧 │ 手指偏角 {{deg}}°",
       "again": "再提取",
       "pickFirst": "请先选择视频",
       "start": "开始提取",
-      "nothing": "没有提取出来",
+      "nothing": "动作提取失败",
       "unread": "读取视频动捕服务状态失败"
     }
   };
@@ -4974,7 +4984,7 @@ export interface Resources {
       "processNotRunning": "角色进程未运行",
       "switching": "角色切换中",
       "unmeasured": "未测",
-      "loopTime": "一圈 {{time}}",
+      "loopTime": "单次循环 {{time}}",
       "holdTime": "保持 {{time}}",
       "listSep": "、",
       "poolFull": "单个动作池最多包含 {{max}} 条",
@@ -4996,12 +5006,12 @@ export interface Resources {
         "no_return": "部分动作链末端无法回到基础站姿",
         "stance_mismatch": "部分动作片段的姿态与动作池不一致"
       },
-      "noPlay": "当前版本暂不支持于桌面播放",
-      "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
+      "noPlay": "当前版本暂不支持桌面播放",
+      "noPackageKey": "无法读取角色包版本信息，无法校验或应用更改",
       "standby": {
         "stand": "站姿待机",
         "sit": "坐姿待机",
-        "floor": "坐地上待机",
+        "floor": "席地待机",
         "boss": "Boss 待机",
         "other": "{{stance}}待机"
       },
@@ -5013,7 +5023,7 @@ export interface Resources {
       "saving": "正在保存",
       "savedSkipped_other": "已保存 │ {{count}} 项未生效",
       "saveFailedToast": "动作设置保存失败：{{reason}}",
-      "storedNotApplied": "已保存，角色暂未应用",
+      "storedNotApplied": "设置已保存，角色进程暂未立即应用",
       "playing": "正在桌面端播放「{{name}}」",
       "playFailed": "播放失败：{{reason}}",
       "keepOne": "动作池至少须保留一条动作链",
@@ -5043,21 +5053,21 @@ export interface Resources {
       "offline": "角色进程未运行 │ 只读"
     },
     "joints": {
-      "hard": "会硬切",
-      "postureBreaks": "站坐不一致"
+      "hard": "存在跳切",
+      "postureBreaks": "姿态不匹配"
     },
     "loop": {
       "stance": {
         "stand": "站",
         "sit": "坐",
-        "floor": "坐地上",
-        "lie": "躺",
+        "floor": "席地",
+        "lie": "卧",
         "boss": "Boss"
       },
       "when": {
-        "sit": "坐着时",
-        "floor": "坐地上时",
-        "lie": "躺着时",
+        "sit": "坐姿时",
+        "floor": "席地时",
+        "lie": "卧姿时",
         "boss": "Boss 姿态时"
       },
       "after": "{{range}} 后",
@@ -5066,7 +5076,7 @@ export interface Resources {
     "pool": {
       "adjusted": "上次保存未生效：{{reason}}",
       "weight": "「{{name}}」的权重",
-      "addLabel": "往「{{name}}」加链",
+      "addLabel": "向「{{name}}」添加动作链",
       "noCandidates": "无可用的同姿态动作链起始项",
       "add": "添加同姿态动作链起始项…",
       "locked": {
@@ -5095,50 +5105,50 @@ export interface Resources {
           "enter": "登场"
         },
         "click": {
-          "cheek": "点脸颊",
-          "chest": "点胸口",
-          "face": "点脸",
-          "hand": "点手",
-          "head": "点头顶",
-          "repeat": "连着点",
-          "single": "被点一下",
-          "waist": "点腰"
+          "cheek": "点击脸颊",
+          "chest": "点击胸口",
+          "face": "点击脸部",
+          "hand": "点击手部",
+          "head": "点击头顶",
+          "repeat": "连续点击",
+          "single": "单击",
+          "waist": "点击腰部"
         },
         "drag": {
-          "land": "拖完放下",
-          "lift": "被拖起来"
+          "land": "拖拽放下",
+          "lift": "拖拽提起"
         },
         "look": {
-          "left": "往左看",
-          "right": "往右看"
+          "left": "向左看",
+          "right": "向右看"
         },
         "pat": {
           "head": "摸头"
         },
         "pinch": {
-          "annoyed": "捏烦了",
+          "annoyed": "连续捏脸",
           "cheek": "捏脸"
         },
         "present": {
-          "snap": "给角色看东西"
+          "snap": "展示内容"
         },
         "rest": {
-          "sleep": "睡着"
+          "sleep": "入睡"
         },
         "session": {
           "approval": "待批准",
-          "background": "后台干活",
-          "done": "任务做完",
+          "background": "后台运行",
+          "done": "任务完成",
           "error": "任务出错",
           "input": "等待回应",
-          "stale": "任务卡住",
-          "subagent": "分出子任务",
+          "stale": "任务停滞",
+          "subagent": "派发子任务",
           "thinking": "思考中",
-          "tool": "在用工具"
+          "tool": "使用工具中"
         },
         "user": {
-          "greet": "跟你打招呼",
-          "hover": "鼠标停在身上"
+          "greet": "向你问候",
+          "hover": "光标悬停"
         }
       }
     },
@@ -5160,7 +5170,7 @@ export interface Resources {
         "relax": "放松站姿",
         "overview": "总览站姿",
         "sit": "坐姿",
-        "floor": "坐地上"
+        "floor": "席地姿态"
       },
       "role": {
         "loop": "循环",
@@ -5211,9 +5221,9 @@ export interface Resources {
       "unsaved_other": "未保存 {{count}} 处",
       "check": "检查",
       "problems_other": "{{count}} 处问题",
-      "play": "在桌面上试播",
-      "playPick": "先在图里选一条链",
-      "noCharacter": "没有可编辑的角色：桌面上没有正在使用的角色",
+      "play": "桌面试播",
+      "playPick": "请先在图中选择一条动作链",
+      "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",
       "library": "片段库",
       "search": "搜索片段或触发",
       "noMatch": "没有符合搜索的内容",
@@ -5227,46 +5237,46 @@ export interface Resources {
       "group": {
         "pose": "基础姿态",
         "game": "游戏片段",
-        "imported": "导入的",
-        "generated": "角色生成的",
+        "imported": "导入片段",
+        "generated": "生成片段",
         "trigger": "触发"
       },
       "groupName": {
         "base": "基础站姿与桥接",
         "session": {
           "thinking": "思考",
-          "tool": "用工具",
-          "subagent": "分出子任务",
+          "tool": "使用工具",
+          "subagent": "派发子任务",
           "approval": "待批准",
           "input": "等待回应",
           "done": "完成",
           "error": "出错"
         },
         "click": "点击与进场",
-        "idle": "空闲各档",
+        "idle": "空闲状态",
         "speech": "说话手势",
         "seat": "坐下与座位",
         "rest": "休息",
-        "unwired": "包里有但没接到任何地方的片段"
+        "unwired": "未接入动作图的片段"
       },
-      "more_other": "还有 {{count}} 项，输入名字搜",
+      "more_other": "还有 {{count}} 项，可输入名称搜索",
       "inspector": "检视",
       "trigger": "触发",
       "triggerLabel": "触发：{{name}}",
-      "pickHint": "点画布上的节点看它的参数。把左边的片段拖到缺过渡、片段或触发上，或者先选中节点再点片段。",
-      "pickTarget": "先选中图里的缺过渡、片段或触发，再点片段",
-      "notInView": "「{{name}}」不在这张图里",
-      "notChainStart": "「{{name}}」不是一条链的开头，不能加给触发",
-      "already": "「{{pool}}」已经会抽「{{name}}」",
-      "inChain": "「{{name}}」已经在这条链里了",
-      "wrongPose": "「{{name}}」开头的姿势，不是「{{pool}}」开始播放时的姿势",
-      "draws": "抽哪条",
-      "remove": "拿掉「{{name}}」",
-      "removeFrom": "从「{{name}}」拿掉",
+      "pickHint": "点击画布中的节点可查看参数。将左侧片段拖至缺过渡、片段或触发节点，或先选中节点再点击片段即可插入。",
+      "pickTarget": "请先在图中选中缺过渡、片段或触发节点，再点击片段",
+      "notInView": "当前视图不包含「{{name}}」",
+      "notChainStart": "「{{name}}」不是动作链起点，无法添加到触发器",
+      "already": "「{{pool}}」已包含「{{name}}」",
+      "inChain": "「{{name}}」已存在于当前动作链中",
+      "wrongPose": "「{{name}}」的起始姿态与「{{pool}}」不匹配",
+      "draws": "触发候选链",
+      "remove": "移除「{{name}}」",
+      "removeFrom": "从「{{name}}」移除",
       "origin": {
         "game": "游戏片段",
-        "imported": "导入的",
-        "generated": "角色生成的"
+        "imported": "导入片段",
+        "generated": "生成片段"
       },
       "gameKeeps": "游戏片段按游戏原本的时间播放",
       "badge": {
@@ -5282,17 +5292,17 @@ export interface Resources {
       "blendIn": "进入混合",
       "joints": "衔接",
       "joint": "衔接",
-      "from": "从「{{name}}」进来",
-      "to": "接「{{name}}」",
+      "from": "来自「{{name}}」",
+      "to": "衔接「{{name}}」",
       "swap": "替换或前插",
       "insertBefore": "前插",
-      "follow": "能接在后面的",
-      "chain": "这条链 │ {{name}}",
-      "weightIn": "「{{pool}}」抽「{{name}}」的权重",
+      "follow": "可衔接片段",
+      "chain": "所属动作链 │ {{name}}",
+      "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
       "gap": "缺过渡",
-      "gapNote": "补上之前，角色走到这里接不上「{{name}}」，会直接跳过去。",
-      "fixes": "能补的片段",
-      "noFix": "没有「{{pose}}」的片段：导入一段，或让角色生成一段",
+      "gapNote": "补齐过渡前，角色衔接至「{{name}}」时将直接跳切。",
+      "fixes": "可用过渡片段",
+      "noFix": "没有匹配「{{pose}}」的过渡片段，可导入或生成对应片段",
       "insert": "插入",
       "hub": "主站姿",
       "clipName": "片段名",
@@ -5300,27 +5310,27 @@ export interface Resources {
       "via": "经过",
       "resident": "常驻",
       "gapLabel": "缺过渡，{{pose}}",
-      "gapDrop": "拖一段过渡过来",
+      "gapDrop": "拖入过渡片段",
       "backTo": "回到 {{name}}",
-      "hardSlot": "{{gap}} │ 会硬切",
+      "hardSlot": "{{gap}} │ 存在跳切",
       "segs_other": "{{count}} 段",
       "legend": {
-        "joined": "接得上",
-        "hard": "会硬切"
+        "joined": "平滑衔接",
+        "hard": "存在跳切"
       },
       "sev": {
         "gap": "缺过渡",
-        "hard": "会硬切",
-        "refused": "不接受"
+        "hard": "跳切",
+        "refused": "未通过"
       },
-      "hardSub": "差 {{gap}} cm，接过去会跳",
-      "gapSub": "姿势接不上，补一段过渡",
-      "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处会硬切",
-      "closeCheck": "关上检查",
-      "fine_other": "其余 {{count}} 处都接得上",
+      "hardSub": "姿态偏差 {{gap}} cm，衔接时将跳切",
+      "gapSub": "姿态无法衔接，请补充过渡片段",
+      "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处跳切",
+      "closeCheck": "关闭检查",
+      "fine_other": "其余 {{count}} 处衔接正常",
       "leave": {
         "title": "放弃未保存的改动？",
-        "note_other": "还有 {{count}} 处没保存，离开后会丢掉。",
+        "note_other": "还有 {{count}} 处更改尚未保存，离开后将丢失。",
         "confirm": "放弃并返回"
       },
       "rebuild": {
@@ -5330,12 +5340,12 @@ export interface Resources {
       "timeline": "时间轴",
       "unknownTime": "未知",
       "wire": {
-        "label": "{{from}} 接 {{to}}",
-        "hardLabel": "{{from}} 接 {{to}}，会硬切",
-        "gap": "两头差",
+        "label": "{{from}} 衔接 {{to}}",
+        "hardLabel": "{{from}} 衔接 {{to}}（跳切）",
+        "gap": "姿态偏差",
         "via": "过渡片段",
-        "noVia": "不需要",
-        "noViaHard": "没有，直接跳过去"
+        "noVia": "无需过渡",
+        "noViaHard": "无过渡片段（将直接跳切）"
       }
     }
   };
@@ -6765,19 +6775,19 @@ export interface Resources {
       "stood": "停牌"
     },
     "status": {
-      "none": "和角色比谁更接近点数上限 21，各自从自己的 10 张牌库里抽牌。超过上限就爆牌；每轮点数不是最高的一方扣萝卜点，爆牌也扣，先扣光萝卜点的一方被淘汰。",
+      "none": "与角色比拼谁的点数更接近上限 21（双方各自从 10 张专属牌库抽牌）。超过上限即爆牌；每轮非最高点数的一方或爆牌方扣除萝卜点，先耗尽萝卜点者淘汰。",
       "turn": "请尽快完成决策，超时将自动停牌。",
-      "wait": "你已停牌，角色还在抽牌。",
-      "timedOut": "时间到，你自动停牌了；角色还在抽牌。",
-      "roundWon": "这一轮你赢了，角色扣 {{n}} 萝卜点。",
-      "roundLost": "这一轮角色赢了，你扣 {{n}} 萝卜点。",
-      "roundTie": "这一轮平局，双方都不扣萝卜点。",
-      "roundBothLost": "这一轮双方都爆牌，各扣 {{n}} 萝卜点。",
-      "gameWon": "角色的萝卜点扣光了，你赢下这一局。",
-      "gameLost": "你的萝卜点扣光了，这一局角色赢了。",
-      "gameTie": "双方的萝卜点同时扣光，这一局平局。",
-      "shop": "商店开着：你和角色各自选购。",
-      "shopWait": "你已结束购买，等角色准备。"
+      "wait": "你已停牌，等待角色行动。",
+      "timedOut": "决策超时，已自动停牌；等待角色行动。",
+      "roundWon": "本轮你获胜，角色扣除 {{n}} 萝卜点。",
+      "roundLost": "本轮角色获胜，你扣除 {{n}} 萝卜点。",
+      "roundTie": "本轮平局，双方均不扣除萝卜点。",
+      "roundBothLost": "本轮双方均爆牌，各扣除 {{n}} 萝卜点。",
+      "gameWon": "角色萝卜点已耗尽，你赢得本局胜利。",
+      "gameLost": "你的萝卜点已耗尽，本局由角色获胜。",
+      "gameTie": "双方萝卜点同时耗尽，本局平局。",
+      "shop": "商店已开启，你与角色可各自选购商品。",
+      "shopWait": "你已完成选购，等待角色准备。"
     },
     "key": {
       "start": "开始",
@@ -6788,14 +6798,14 @@ export interface Resources {
       "leave": "离场"
     },
     "reason": {
-      "busy": "正在等牌桌回应",
-      "notNow": "现在不能这样做"
+      "busy": "正在等待牌桌响应",
+      "notNow": "当前阶段无法执行此操作"
     },
     "error": {
-      "read": "读不到牌桌：{{reason}}",
-      "noGame": "这一局已经结束，牌桌已重新读取。",
-      "illegal": "现在不能这样做，牌桌已重新读取。",
-      "other": "{{reason}}牌桌已重新读取。"
+      "read": "无法读取牌桌状态：{{reason}}",
+      "noGame": "本局已结束，已重新同步牌桌状态。",
+      "illegal": "当前无法执行此操作，已重新同步牌桌状态。",
+      "other": "{{reason}} 已重新同步牌桌状态。"
     },
     "cap": "点数上限 {{n}}",
     "tip": {
@@ -6805,7 +6815,7 @@ export interface Resources {
       "noCards": "牌库已耗尽",
       "full": "手牌已满"
     },
-    "artMissing": "App 里没有游戏的牌面图，手牌只用文字显示。",
+    "artMissing": "当前应用未包含牌面素材，手牌将以文字形式显示。",
     "shop": {
       "title": "商店",
       "sub": "消耗巫术金块选购",
@@ -6844,19 +6854,19 @@ export interface Resources {
       "skip": "放弃",
       "confirm": "确认选择",
       "chooseCard": "请选择卡牌",
-      "deckNow": "当前牌库数量:",
+      "deckNow": "当前牌库数量：",
       "pack": {
         "title": "卡包",
-        "line": "请选择{{n}}张牌放入牌库"
+        "line": "请选择 {{n}} 张牌加入牌库"
       },
       "peek": {
         "title": "选择卡牌",
-        "line": "请选择1张卡牌打出"
+        "line": "请选择 1 张卡牌打出"
       },
       "change": {
         "title": "卡牌变化（{{n}}选1）",
-        "line": "请选择1张卡牌参与变化",
-        "need": "请选择1张卡牌和1种变化",
+        "line": "请选择 1 张卡牌进行变化",
+        "need": "请选择 1 张卡牌与 1 种变化",
         "options": "变化方式",
         "cards": "可变化的卡牌",
         "same": "当前卡牌不可应用"
@@ -6865,18 +6875,18 @@ export interface Resources {
         "suit": "变为{{suit}}",
         "rank": "点数变为{{rank}}",
         "delete": "删除这张牌",
-        "enh": "加上{{name}}",
-        "enhPlain": "加上一种附术"
+        "enh": "附加「{{name}}」",
+        "enhPlain": "附加一种附术"
       },
       "suit": {
-        "title": "请选择1个花色",
-        "need": "请选择1个花色",
+        "title": "请选择 1 个花色",
+        "need": "请选择 1 个花色",
         "count": "{{n}} 张",
         "last": "上次选择为 {{suit}}"
       },
       "rewind": {
         "title": "附术卡牌·回溯",
-        "line": "刚抽到的这张可以留下，也可以丢弃",
+        "line": "可选择保留刚抽到的卡牌，或将其丢弃",
         "keep": "留下",
         "discard": "丢弃"
       }
@@ -6888,13 +6898,13 @@ export interface Resources {
       "extra": "额外点数 {{v}}",
       "gold": "巫术金块 {{v}}",
       "hp": "萝卜点 {{v}}",
-      "rank": "牌的点数变了",
-      "suit": "牌的花色变了",
-      "enh": "牌加上了附术",
-      "enhNamed": "牌加上了{{name}}",
-      "delete": "删掉了牌",
-      "gain": "得到了牌",
-      "copy": "复制了牌"
+      "rank": "卡牌点数已变更",
+      "suit": "卡牌花色已变更",
+      "enh": "卡牌已附加附术",
+      "enhNamed": "卡牌已附加「{{name}}」",
+      "delete": "已移除卡牌",
+      "gain": "已获得卡牌",
+      "copy": "已复制卡牌"
     },
     "settle": {
       "title": "{{round}}轮点数小结",
@@ -6902,12 +6912,12 @@ export interface Resources {
       "pattern": "本局牌型",
       "extra": "额外点数",
       "hp": "-{{n}}",
-      "kept": "没有扣萝卜点",
+      "kept": "未扣除萝卜点",
       "gold": "+{{n}}",
       "out": "淘汰",
       "outAlready": "已淘汰",
-      "toShop": "即将进入商店...",
-      "over": "胜负已分..."
+      "toShop": "即将进入商店…",
+      "over": "胜负已分…"
     },
     "final": {
       "title": "终局结算",
@@ -6935,8 +6945,8 @@ export interface Resources {
       "close": "关闭",
       "slots": "常规祝福 {{n}}/{{max}}",
       "extraSlots": "附加祝福 {{n}}",
-      "noRelics": "还没有巫术祝福",
-      "noHand": "手里没有牌",
+      "noRelics": "尚未获得巫术祝福",
+      "noHand": "当前无手牌",
       "handNow": "当前手牌",
       "deckCount": "总计 {{n}}",
       "temp": "临时牌 {{n}}",

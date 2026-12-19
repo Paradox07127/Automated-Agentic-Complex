@@ -8,7 +8,7 @@
     "label": "关闭窗口"
   },
   "darkRow": {
-    "missing": "缺资源",
+    "missing": "缺少资源",
     "auto": "自动触发",
     "markSuffix": "，{{word}}"
   },
@@ -17,9 +17,9 @@
   },
   "wheel": {
     "label": "快捷轮盘",
-    "cancelHint": "松开或点一下就关",
+    "cancelHint": "松开或点击空白处关闭",
     "run": "直接执行",
-    "select": "选"
+    "select": "选择"
   },
   "indexCell": {
     "pending": "有待处理"
@@ -32,12 +32,12 @@
     "troubled": "烦恼",
     "asking": "等待回应",
     "busy": "在处理任务",
-    "asleep": "睡着了",
+    "asleep": "睡眠中",
     "normal": "平静",
     "happy": "开心",
     "sad": "难过",
     "surprised": "惊讶",
-    "sleepy": "困了",
+    "sleepy": "困倦",
     "low": "低落"
   },
   "news": {

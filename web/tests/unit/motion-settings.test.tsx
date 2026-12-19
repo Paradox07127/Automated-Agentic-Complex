@@ -49,7 +49,7 @@ describe('动作编排 › 触发', () => {
     const t1 = poolsOf(MOTION_GRAPH as unknown as MotionGraph).find((p) => p.key === 'idle.t1')!;
     expect(t1).toMatchObject({ after_s: [20, 40], interval_s: [25, 60], no_repeat: 4 });
     expect(triggerWhen(t1)).toBe('20–40 s 后 │ 每 25–60 s');
-    expect(triggerWhen({ ...t1, posture: 'sit', after_s: [120, 240], interval_s: [90, 180] })).toBe('坐着时 │ 2–4 m 后 │ 每 1.5–3 m');
+    expect(triggerWhen({ ...t1, posture: 'sit', after_s: [120, 240], interval_s: [90, 180] })).toBe('坐姿时 │ 2–4 m 后 │ 每 1.5–3 m');
     await mount(toast);
     expect(tier().textContent).toContain('20–40 s 后 │ 每 25–60 s');
     await pick(tier());
@@ -79,15 +79,15 @@ describe('动作编排 › 触发', () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await pick(tier());
-    await click(within(inspector()).getByRole('button', { name: '往「T1 站姿待机」加链' }));
+    await click(within(inspector()).getByRole('button', { name: '向「T1 站姿待机」添加动作链' }));
     const offered = screen.getAllByRole('option').map((o) => o.textContent);
     expect(offered).toContain('挥手');
     expect(offered).not.toContain(FIDGET);
     await click(screen.getByRole('option', { name: '挥手' }));
     expect(entries()).toEqual([FIDGET, WAVE]);
-    await click(within(inspector()).getByRole('button', { name: `拿掉「${FIDGET}」` }));
+    await click(within(inspector()).getByRole('button', { name: `移除「${FIDGET}」` }));
     expect(entries()).toEqual([WAVE]);
-    expect(within(inspector()).getByRole('button', { name: '拿掉「挥手」' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(inspector()).getByRole('button', { name: '移除「挥手」' }).getAttribute('aria-disabled')).toBe('true');
     await save();
     expect(set).toHaveBeenCalledWith('si', { chains: {}, pools: { 'idle.t1': [{ clip: WAVE, weight: 1 }] }, blend_in: {} });
   });
@@ -143,7 +143,7 @@ describe('动作编排 › 触发', () => {
     await pick(tier());
     await setNumber(weight(FIDGET), '4');
     await save();
-    expect(toast).toHaveBeenLastCalledWith('已保存，角色暂未应用', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('设置已保存，角色进程暂未立即应用', { severity: 'warning' });
     expect(unsaved()).toBe('');
     expect(weight(FIDGET).value).toBe('4');
   });

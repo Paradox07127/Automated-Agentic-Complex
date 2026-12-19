@@ -1,16 +1,16 @@
 {
   "api": {
     "reason": {
-      "no_state": "No state yet",
-      "invalid_character_id": "Couldn’t read the current Operator",
-      "invalid_since": "The time range isn’t valid",
-      "invalid_limit": "Too many entries requested",
-      "not_found": "The background service doesn’t offer this"
+      "no_state": "No state available yet",
+      "invalid_character_id": "Could not read the current Operator",
+      "invalid_since": "Invalid time range",
+      "invalid_limit": "Entry limit out of range",
+      "not_found": "The background service does not support this action"
     },
-    "offline": "The background service isn’t running",
-    "notSent": "The request wasn’t sent",
-    "status": "The background service returned {{status}}",
-    "noReason": "No reason given"
+    "offline": "The background service is not running",
+    "notSent": "The request could not be sent",
+    "status": "The background service returned error {{status}}",
+    "noReason": "No reason provided"
   },
   "scene": {
     "failed": "{{what}} didn’t finish: {{reason}}"
@@ -34,17 +34,17 @@
   },
   "outfitImport": {
     "done": "Imported “{{name}}”",
-    "doneWarned_one": "Imported “{{name}}”; {{count}} thing to check: {{words}}",
-    "doneWarned_other": "Imported “{{name}}”; {{count}} things to check: {{words}}",
+    "doneWarned_one": "Imported “{{name}}”; {{count}} note to review: {{words}}",
+    "doneWarned_other": "Imported “{{name}}”; {{count}} notes to review: {{words}}",
     "warningJoin": "; ",
-    "failed": "Appearance import didn’t finish: {{reason}}",
+    "failed": "Appearance import failed: {{reason}}",
     "removed": "Deleted “{{name}}”",
-    "removeFailed": "Deleting the appearance didn’t finish: {{reason}}"
+    "removeFailed": "Could not delete appearance: {{reason}}"
   },
   "switch": {
     "refused": {
-      "not_implemented": "This version can’t switch Operators from here yet",
-      "unavailable": "The Operator isn’t connected yet"
+      "not_implemented": "This version does not support switching Operators here",
+      "unavailable": "The Operator is not connected yet"
     },
     "title": "Switch to {{name}}?",
     "confirm": "Switch",
@@ -82,7 +82,7 @@
     },
     "camera": {
       "title": "Camera Angle",
-      "desc": "Drag the dot to turn the camera; double-click to face her again",
+      "desc": "Drag the dot to rotate the camera; double-click to return to the front",
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
@@ -117,26 +117,26 @@
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "Glides on a little after you let go",
-      "importedPhysics": "In MMD dances, generated motions and motion capture, clothes and hair stay out of her body, hang naturally and sway with her",
-      "clothLightness": "Higher lets clothes and ribbons lift with the motion more easily and float longer",
+      "importedPhysics": "In MMD dances, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
+      "clothLightness": "Higher lets clothes and ribbons lift more easily and float longer with motion",
       "mood": "Moves more slowly when Energy is low"
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
     "rnd": {
       "dof": "Blurs what’s out of focus in Upper Body, in close-ups, or when zoomed in until the feet leave the frame",
       "sway": "Once zoomed in until the feet leave the frame, the view drifts slowly and slightly",
-      "bustEdge": "Cuts straight at the bottom of the screen and fades once she is raised",
+      "bustEdge": "Cuts cleanly along the bottom edge of the screen and fades softly when raised",
       "quality": "Try Low on a base M1, then Light if motion still stutters.",
       "aa": "Smooth edges and hair or turn off to reduce processing",
       "sharpen": "Sharpens edges before the final composite; 0 matches the game’s default",
       "texture": "Clothing and accessory patterns stay sharp when seen at an angle",
-      "scale": "Lower scales soften edges without changing the character’s size",
-      "detail": "Reduce triangles on clothing, hair and body while keeping the face intact",
+      "scale": "Lower scales soften edges without changing the Operator’s size",
+      "detail": "Adjust model detail for clothing, hair, and body while preserving facial detail",
       "texLimit": "Limit large textures to save graphics memory",
       "bloom": "Soften the light around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
-      "selfShadow": "Cast shadows from hair and clothing onto the character",
-      "lights": "Use character-specific lighting for the face and outfit"
+      "selfShadow": "Cast shadows from hair and clothing onto the Operator",
+      "lights": "Use Operator-specific lighting for the face and outfit"
     }
   },
   "rowTip": {
@@ -214,21 +214,21 @@
     "stop": "Stopping the expression",
     "search": "Search Expressions",
     "searchPlaceholder": "Search by name",
-    "readFailed": "Couldn’t read the expressions: {{error}}",
-    "none": "This Operator’s pack has no expressions",
-    "noMatch": "No expression names contain “{{q}}”",
+    "readFailed": "Could not read expressions: {{error}}",
+    "none": "This Operator pack contains no expressions",
+    "noMatch": "No expressions match “{{q}}”",
     "holding": "Expression on the preview",
     "onPreview": "Showing on the preview",
     "stopKey": "Stop Expression"
   },
   "generate": {
     "reason": {
-      "invalid": "The motion generation service didn’t accept this description; try wording it differently",
-      "offline": "The background service isn’t running",
-      "setup": "The motion generation service isn’t set up or can’t be reached; check it in Features › Motion Generation",
-      "busy": "The motion generation service is starting up or busy; try again in a moment",
-      "generate_failed": "The motion generation service ran into a problem; try another description or try again later",
-      "retarget_failed": "The generated motion doesn’t fit this Operator"
+      "invalid": "The motion generation service could not accept this description; please rephrase and try again",
+      "offline": "The background service is not running",
+      "setup": "The motion generation service is not set up or unreachable; check Features › Motion Generation",
+      "busy": "The motion generation service is starting up or busy; try again shortly",
+      "generate_failed": "The motion generation service encountered an error; try another description or retry later",
+      "retarget_failed": "The generated motion could not be adapted to this Operator"
     },
     "play": "Playing the generated motion",
     "turnOn": "Turn On",
@@ -239,19 +239,19 @@
     "result": "Generated motion",
     "seconds": "{{seconds}} s",
     "again": "Regenerate",
-    "failed": "Nothing was generated",
-    "needPrompt": "Write a description first",
-    "noService": "No motion generation service is connected yet",
+    "failed": "Motion generation failed",
+    "needPrompt": "Enter a motion description first",
+    "noService": "Motion generation service is not connected",
     "madeSeconds": "Generated motion │ {{seconds}} s"
   },
   "herMotions": {
     "title": "Operator’s Motions",
-    "empty": "The Operator has no motions of their own yet",
-    "readFailed": "Couldn’t read the Operator’s motions: {{error}}",
+    "empty": "No generated motions for this Operator yet",
+    "readFailed": "Could not read Operator’s motions: {{error}}",
     "source": {
-      "chat": "Came up in chat",
-      "ambient": "Made up while idle",
-      "try": "You had the Operator try it"
+      "chat": "Generated in chat",
+      "ambient": "Generated while idle",
+      "try": "Generated in preview"
     },
     "kept": "Kept",
     "recent": "Recent",
@@ -260,20 +260,20 @@
     "addToTable": "Add to Library",
     "added": "“{{title}}” added to the Library",
     "remove": "Delete this motion?",
-    "removeNote": "The Operator won’t do this motion again once it’s deleted.",
+    "removeNote": "Once deleted, this motion cannot be restored and the Operator will no longer perform it.",
     "failed": {
-      "keep": "Couldn’t add to favorites: {{reason}}",
-      "unkeep": "Couldn’t remove from favorites: {{reason}}",
-      "remove": "Couldn’t delete: {{reason}}",
-      "play": "The Operator couldn’t do this motion: {{reason}}",
-      "add": "Couldn’t add to the Library: {{reason}}"
+      "keep": "Could not favorite: {{reason}}",
+      "unkeep": "Could not remove favorite: {{reason}}",
+      "remove": "Could not delete: {{reason}}",
+      "play": "Could not play motion: {{reason}}",
+      "add": "Could not add to Library: {{reason}}"
     },
     "reason": {
-      "offline": "The background service isn’t running",
+      "offline": "The background service is not running",
       "plugin_off": "Motion generation is off",
-      "unknown_motion": "This motion is gone",
-      "library_full": "Favorites are full (200 at most)",
-      "busy": "The Operator is busy; try again in a moment",
+      "unknown_motion": "This motion no longer exists",
+      "library_full": "Favorites are full (200 maximum)",
+      "busy": "The Operator is busy; try again shortly",
       "other": "{{reason}}"
     },
     "group": "Kept or recent",
@@ -304,15 +304,15 @@
     "busy": "The last change hasn’t finished yet",
     "running": "Importing…",
     "start": "Import Motion…",
-    "hint": "Pick a motion file, and a background track if you like",
-    "drop": "You can also drop motion files onto the Operator on your desktop",
+    "hint": "Choose a motion file, with an optional background music track",
+    "drop": "You can also drag and drop motion files onto the Operator on your desktop",
     "progress": "Import progress",
     "untitled": "Motion",
     "stage": "Importing Motion │ {{stage}}",
-    "failed": "Import didn’t finish",
-    "readFailed": "Couldn’t read the imported motions: {{error}}",
+    "failed": "Import failed",
+    "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
-    "removeNote": "The Operator reloads once after the deletion"
+    "removeNote": "Deleted motions cannot be restored; the Operator will reload afterward"
   },
   "packages": {
     "relation": {
@@ -333,7 +333,7 @@
     "nothing": "No Operator packs to import",
     "install_one": "Import {{count}}",
     "install_other": "Import {{count}}",
-    "intro": "All the selected packs have been checked. For each installed Operator, choose whether to replace it.",
+    "intro": "All selected packs have been verified. For each installed Operator, choose whether to replace it.",
     "list": "Operator packs",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
@@ -346,7 +346,7 @@
       "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": ", awaiting sync confirmation {{count}}",
       "detail": "; {{name}}: {{reason}}",
-      "lost": "; “{{name}}” couldn’t carry over to the new version"
+      "lost": "; “{{name}}” could not be carried over to the new version"
     },
     "canceled": "Import canceled"
   },
@@ -358,7 +358,7 @@
     "freed": "│ Frees {{size}}",
     "selectAll": "Select All",
     "leave": "Cancel Selection",
-    "pickFirst": "Check the Operators to uninstall first",
+    "pickFirst": "Select the Operators to uninstall first",
     "removePicked": "Uninstall Selected",
     "import": "Import Operator Pack…",
     "importFolder": "Import Folder…",
@@ -395,7 +395,7 @@
     "fail": "Couldn’t change “{{name}}”: {{reason}}. Restored to “{{value}}”",
     "resetDone": "Reset “{{title}}” to default",
     "resetFail": "Couldn’t reset “{{title}}” to default: {{reason}}",
-    "retry": "Try Again",
+    "retry": "Retry",
     "sync": {
       "unread": "Can’t read the saved settings (read-only for now)",
       "applying": "Applying “{{what}}”…",
@@ -440,7 +440,7 @@
       "imported": "Imported",
       "generated": "Generated"
     },
-    "when": "When it plays"
+    "when": "Trigger timing"
   },
   "look": {
     "landed": {
@@ -472,7 +472,7 @@
     "pausePreview": "Motion preview pauses during the import",
     "reloadAfter": "The Operator reloads when it’s done",
     "removeTitle": "Delete “{{name}}”",
-    "removeNote": "This deletes the appearance and its mod settings and returns the Operator pack to how it was before the import. The Operator reloads when it’s done.",
+    "removeNote": "Permanently deletes this appearance and its mod settings, restoring the Operator pack to its state before import. The Operator will reload afterward.",
     "wardrobe": "Wardrobe",
     "worn": "Wearing: {{name}}",
     "switchCount_one": "{{count}} switch",
@@ -497,7 +497,7 @@
     "stepDone": ", done",
     "hidden": "Operator Hidden",
     "show": "Show Operator",
-    "pack": "This Package",
+    "pack": "Operator Package",
     "recordsText": "Full File"
   },
   "stage": {
@@ -613,8 +613,8 @@
       "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
       "current": " It switches to another Operator first.",
       "confirm": "Uninstall",
-      "alarm_one": "The Operator pack will be deleted from this computer",
-      "alarm_other": "The Operator packs will be deleted from this computer"
+      "alarm_one": "The Operator pack will be permanently deleted from this computer",
+      "alarm_other": "The Operator packs will be permanently deleted from this computer"
     },
     "batch": {
       "line": "{{name}}: {{reason}}",
@@ -672,30 +672,30 @@
       "timeout": "The request timed out",
       "no_voice": "The current Operator has no voice",
       "no_tts": "Voice Synthesis is off",
-      "other": "The preview didn’t work"
+      "other": "Voice preview failed"
     },
     "pack": {
       "failure": {
-        "invalid_pack": "The voice pack isn’t valid",
-        "base_mismatch": "The Lip Sync API service is missing the base model this voice needs",
-        "voice_id_mismatch": "The voice pack doesn’t match the upload target",
+        "invalid_pack": "The voice pack is invalid",
+        "base_mismatch": "The Lip Sync API service is missing the base model required by this voice",
+        "voice_id_mismatch": "The voice pack does not match the upload target",
         "disk_full": "The Lip Sync API service is out of disk space",
-        "offline": "The background service isn’t running",
-        "internal_error": "The background service sent an unexpected reply"
+        "offline": "The background service is not running",
+        "internal_error": "The background service returned an unexpected reply"
       },
-      "failed": "Couldn’t import the voice pack: {{reason}}",
+      "failed": "Could not import voice pack: {{reason}}",
       "done": "Imported voice pack {{version}}",
       "import": "Import Voice Pack",
-      "notTaken": "This voice service takes no voice pack",
+      "notTaken": "This voice service does not use voice packs",
       "title": "Voice Pack"
     },
-    "readFailed": "Couldn’t read the voice: {{error}}",
-    "settingsFailed": "Couldn’t read the settings: {{error}}",
-    "notOnService": "The Lip Sync API doesn’t have this voice",
-    "previewFailed": "Preview didn’t finish: {{reason}}",
-    "refFailed": "Couldn’t play the reference audio: {{error}}",
+    "readFailed": "Could not read voice settings: {{error}}",
+    "settingsFailed": "Could not read settings: {{error}}",
+    "notOnService": "This voice was not found on the Lip Sync API",
+    "previewFailed": "Preview failed: {{reason}}",
+    "refFailed": "Could not play reference audio: {{error}}",
     "saved": "Voice saved",
-    "saveFailed": "Couldn’t save the voice: {{error}}",
+    "saveFailed": "Could not save voice: {{error}}",
     "line": "Preview Line",
     "linePlaceholder": "Type a line to preview",
     "lineFirst": "Type a line first",
@@ -705,26 +705,28 @@
     "draft": "Edited",
     "firstAudio": "First audio <b>{{seconds}} s</b>",
     "loudness": "Loudness Adjustment",
-    "loudnessTip": "Adjust this when this Operator’s voice is too loud or too quiet, so every Operator sounds equally loud",
+    "loudnessTip": "Adjust volume offset (-12 to +12 dB) for this Operator so volume stays balanced across Operators",
     "advanced": "Advanced Parameters",
     "interface": "API",
     "toServices": "Features › Voice",
     "unsupported": "Unsupported: {{reason}}",
-    "canSpeak": "Can Speak",
+    "canSpeak": "Ready",
     "model": "Voice Model",
     "fromPack": "From Operator Pack",
     "reference": "Reference Audio",
     "playReference": "Play Reference Audio",
+    "stopReference": "Stop Reference Audio",
+    "noReference": "No reference audio available",
     "gptWeights": "GPT Weights",
     "sovitsWeights": "SoVITS Weights",
-    "weightsPlaceholder": "A file path on the server, or a gsv.cpp/MLX voice name",
-    "wavPlaceholder": "A wav path on the server",
+    "weightsPlaceholder": "Model file path on the server, or local engine voice name",
+    "wavPlaceholder": "WAV audio path on the server",
     "referenceText": "Reference Text",
     "referenceLang": "Reference Language",
     "openaiModel": "Model",
     "modelNeeded": "Enter a model name",
     "openaiVoice": "Voice",
-    "openaiVoicePlaceholder": "A voice name the service supports",
+    "openaiVoicePlaceholder": "A voice name supported by the service",
     "profile": "Mode",
     "defaultProfile": "Default",
     "postprocess": "Tail Cleanup",
@@ -735,30 +737,30 @@
     "pluginOff": "Turn on Voice to preview and adjust voice styles.",
     "notes": "Voice notes",
     "advancedDefault": "All service defaults",
-    "advancedSet_one": "{{count}} adjusted",
-    "advancedSet_other": "{{count}} adjusted",
+    "advancedSet_one": "{{count}} customized",
+    "advancedSet_other": "{{count}} customized",
     "sec": {
       "sound": "Voice",
       "style": "Style"
     },
     "desc": {
       "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice.",
-      "model": "The voice model that comes with the Operator package.",
-      "pack": "The voice the Lip Sync API speaks with; importing a voice pack switches to it.",
-      "reference": "The recording the voice imitates; press ▶ to hear it.",
-      "referenceText": "The exact words spoken in the reference audio.",
-      "referenceLang": "The language of the reference audio.",
-      "weights": "Model files on the server; both are needed.",
-      "openaiModel": "The speech model’s name on the service.",
-      "openaiVoice": "Which of the service’s voices reads aloud.",
-      "profile": "Fast starts speaking sooner; Detailed sounds closer to the Operator but takes longer to start.",
-      "postprocess": "Shortens breathy, drawn-out sentence endings."
+      "model": "The voice model included with the Operator package.",
+      "pack": "The voice used by the Lip Sync API; importing a voice pack switches to it.",
+      "reference": "The voice sample imitated during synthesis; press Play to audition it.",
+      "referenceText": "The exact words spoken in the reference audio, used for pronunciation alignment.",
+      "referenceLang": "The language spoken in the reference audio.",
+      "weights": "Model files on the speech server; both paths are required.",
+      "openaiModel": "The speech model name on the service.",
+      "openaiVoice": "The voice name used for speech synthesis.",
+      "profile": "Fast responds sooner; Detailed sounds closer to the Operator but takes longer to start.",
+      "postprocess": "Trims trailing breathiness and drawn-out endings for cleaner phrasing."
     },
     "paramDesc": {
-      "temperature": "Higher gives more varied, less steady delivery.",
-      "top_k": "How many candidates each step picks from; fewer is steadier.",
-      "sample_steps": "More steps sound finer and synthesize slower.",
-      "cfg_rate": "Higher stays closer to the reference audio’s timbre."
+      "temperature": "Controls delivery variation: higher sounds more expressive but less predictable; lower stays steady and consistent.",
+      "top_k": "Limits how many pronunciation candidates are considered at each step: lower is steadier, higher allows more variety.",
+      "sample_steps": "Refinement passes for audio quality: more steps produce finer detail but synthesize more slowly.",
+      "cfg_rate": "Controls how closely output matches the reference voice: higher follows reference timbre more tightly, but setting it too high can sound strained."
     }
   },
   "profile": {
@@ -771,24 +773,25 @@
   "persona": {
     "title": "Persona",
     "fields": {
-      "user_title": "Calls you",
+      "user_title": "Addresses you as",
       "identity": "Identity",
       "personality": "Personality",
-      "relationship": "With you",
+      "relationship": "Relationship",
       "tone_rules": "Speech style",
       "catchphrases": "Catchphrases"
     },
-    "empty": "Can’t be empty",
+    "empty": "Cannot be empty",
     "phrase": "Catchphrase {{n}}",
-    "when": "When to say catchphrase {{n}}",
+    "when": "When to use catchphrase {{n}}",
     "add": "Add a catchphrase",
     "edit": "Edit “{{label}}”",
     "remove": "Delete catchphrase {{n}}",
-    "saveFailed": "Persona not saved: {{reason}}",
-    "readFailed": "Couldn’t read the persona: {{reason}}",
+    "saved": "Persona saved",
+    "saveFailed": "Could not save persona: {{reason}}",
+    "readFailed": "Could not read persona: {{reason}}",
     "changed": "Edited",
     "restore": "Restore package text",
-    "asPackage": "This is still the package text",
+    "asPackage": "Already matches the package default",
     "more": "More for “{{label}}”"
   },
   "renderLoad": {
@@ -800,9 +803,9 @@
     "gpuMeter": "GPU time per frame as a share of the frame budget",
     "gpuNone": "The renderer does not report GPU time",
     "ok": "GPU load is normal",
-    "hidden": "Character hidden, no data",
-    "down": "Character not running, no data",
-    "reloading": "Reloading the character; data shows once she is back",
+    "hidden": "Operator hidden; no load data available",
+    "down": "Operator not running; no load data available",
+    "reloading": "Reloading the Operator; load data will appear once ready",
     "waiting": "No render data received yet",
     "impact": {
       "gpu": "GPU",
@@ -815,54 +818,58 @@
   },
   "breeze": {
     "packageClips": "From Operator Pack",
-    "userClips": "Uploaded by You",
+    "userClips": "Uploaded",
     "current": "Current",
     "use": "Use",
     "play": "Play",
     "stop": "Stop",
     "delete": "Delete",
+    "loading": "Loading reference audio",
+    "deleting": "Deleting reference audio",
+    "uploaded": "Reference audio added",
+    "deleted": "Reference audio deleted",
     "clipDesc": "{{text}} │ {{seconds}} s",
     "deleteTitle": "Delete this reference audio?",
-    "deleteNote": "The audio of “{{text}}” and its words are deleted for good.",
-    "deleteCurrent": "This is the reference audio in use. After deleting it, another clip is used, if there is one.",
+    "deleteNote": "The audio and transcript for “{{text}}” will be permanently deleted and cannot be restored.",
+    "deleteCurrent": "This reference clip is currently in use. After deletion, another available clip will be selected automatically.",
     "upload": "Upload Reference Audio",
-    "uploadDesc": "Pick a WAV file, then type the words spoken in it",
-    "uploadTip": "A good clip is a few seconds of clear speech in the character's normal voice, with no music or noise. 2 to 30 seconds long; 3 to 15 seconds works best.",
+    "uploadDesc": "Choose a WAV file and enter its exact transcript",
+    "uploadTip": "Best results come from 3–15 s (2–30 s supported) of clear speech in the Operator's normal voice, with no background music or noise.",
     "pickFile": "Choose File",
     "pickFirst": "Choose an audio file first",
-    "words": "Words Spoken",
-    "wordsDesc": "{{file}}: type exactly the words spoken in it",
-    "wordsPlaceholder": "Type exactly the words spoken",
-    "wordsFirst": "Type what the clip says first",
+    "words": "Reference Transcript",
+    "wordsDesc": "{{file}}: enter the exact words spoken in this clip",
+    "wordsPlaceholder": "Enter the exact words spoken",
+    "wordsFirst": "Enter the reference transcript first",
     "add": "Add",
     "cancel": "Cancel",
     "refused": {
-      "too_short": "The audio is too short: it needs at least 2 seconds.",
-      "too_long": "The audio is too long: 30 seconds at most.",
-      "no_text": "The words spoken in the audio are not entered yet.",
-      "unsupported_format": "Only WAV audio files can be used."
+      "too_short": "Audio is too short; it must be at least 2 seconds.",
+      "too_long": "Audio is too long; maximum length is 30 seconds.",
+      "no_text": "Please enter the words spoken in this clip.",
+      "unsupported_format": "Only WAV audio files are supported."
     },
-    "failed": "{{what}} did not finish: {{error}}",
-    "readFailed": "Could not read the Breeze settings: {{error}}",
+    "failed": "{{what}} failed: {{error}}",
+    "readFailed": "Could not read Breeze settings: {{error}}",
     "strength": "Emotion Strength",
-    "strengthDesc": "Higher values make emotions more pronounced",
-    "strengthTip": "Higher makes emotion stronger, lower makes it calmer; changing the reference audio usually matters far more.",
+    "strengthDesc": "Higher values make vocal emotion more expressive",
+    "strengthTip": "Higher intensifies emotion, lower keeps delivery calmer; switching the reference audio usually has a much larger effect.",
     "reset": "Reset to Default",
     "advanced": "Advanced Parameters",
     "default": "Default",
     "temperature": "Randomness",
-    "temperatureDesc": "Higher varies the delivery more; lower keeps it steady",
+    "temperatureDesc": "Controls vocal variety: higher is more expressive yet less predictable, lower is steadier",
     "topK": "Candidates",
-    "topKDesc": "How many candidates each step picks from",
+    "topKDesc": "Limits how many pronunciation candidates are considered per step: lower is steadier, higher allows more variety",
     "seed": "Random Seed",
-    "seedDesc": "A fixed number reads the same line the same way each time",
+    "seedDesc": "Set a fixed number to reproduce the same reading for the same line, or leave random for variation",
     "seedRandom": "Random per Line",
     "instructions": "Emotion Instructions",
     "instructionLang": {
       "zh": "Chinese",
       "en": "English"
     },
-    "noInstruction": "No instruction",
+    "noInstruction": "No extra instruction",
     "toServices": "Features › Voice",
     "emotion": {
       "happy": "Happy",
@@ -881,8 +888,8 @@
       "sleepy": "Sleepy",
       "calm": "Calm"
     },
-    "saveWhat": "Saving the Breeze parameters",
+    "saveWhat": "Saving Breeze parameters",
     "allDefault": "All are at their defaults",
-    "languageShort": "This language is not supported"
+    "languageShort": "Language not supported"
   }
 }

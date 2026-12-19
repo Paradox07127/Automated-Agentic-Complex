@@ -24,10 +24,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SETUP = '动作生成服务没有设置好或连不上，去「功能 › 动作生成」检查';
-const BUSY = '动作生成服务正在启动或正忙，稍后再试';
-const FAILED = '动作生成服务出错了，换个描述或稍后再试';
-const RETARGET = '生成的动作套不到这个角色身上';
+const SETUP = '动作生成服务未配置或无法连接，请前往「功能 › 动作生成」检查';
+const BUSY = '动作生成服务正在启动或繁忙，请稍后重试';
+const FAILED = '动作生成服务发生错误，请更换描述或稍后重试';
+const RETARGET = '生成的动作无法适配当前角色的骨骼';
 
 const READS: Array<[string, string]> = [
   ['unreachable', SETUP],
@@ -36,7 +36,7 @@ const READS: Array<[string, string]> = [
   ['a_reason_not_known_yet', FAILED],
   ['retarget_failed', RETARGET],
   ['offline', '后台服务未运行'],
-  ['invalid', '动作生成服务不接受这段描述，换个说法再试'],
+  ['invalid', '动作生成服务无法识别这段描述，请换一种表述重试'],
 ];
 
 const motionOn = () => {

@@ -72,13 +72,13 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
       </section>
       <div className={styles.keys}>
         <span className={styles.lobby}>
-          <button type="button" disabled={busy} onClick={onLobby}>
+          <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={onLobby}>
             <img src={hud('icon_settlement_5')} alt="" draggable={false} />
             <span>{t('final.lobby')}</span>
           </button>
         </span>
         <span className={styles.again}>
-          <button type="button" disabled={busy} onClick={onAgain}>
+          <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={onAgain}>
             <img src={hud('deco_card_game_hud_158')} alt="" draggable={false} />
             <span>{t('final.again')}</span>
           </button>

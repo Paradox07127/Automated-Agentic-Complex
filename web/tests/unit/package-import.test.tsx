@@ -49,21 +49,21 @@ describe('the import confirm', () => {
     expect(replace(0)).toBeNull();
     expect(row(0).textContent).toContain('新角色');
     expect(replace(1)?.getAttribute('aria-checked')).toBe('true');
-    expect(row(1).textContent).toContain('已装 1.2.1 → 1.2.2');
+    expect(row(1).textContent).toContain('当前 1.2.1 → 1.2.2');
     expect(replace(2)?.getAttribute('aria-checked')).toBe('false');
-    expect(row(2).textContent).toContain('比已装版本旧');
+    expect(row(2).textContent).toContain('低于已安装版本');
     expect(replace(3)?.getAttribute('aria-checked')).toBe('false');
     expect(row(3).textContent).toContain('版本相同、内容不同');
     // The same package again is skipped by the install, so it has no switch.
     expect(replace(4)).toBeNull();
-    expect(row(4).textContent).toContain('已装 1.0.0 → 1.0.0');
+    expect(row(4).textContent).toContain('当前 1.0.0 → 1.0.0');
     expect(replace(5)).toBeNull();
     expect(row(5).textContent).toContain('notes.acchar');
     expect(row(5).textContent).toContain('缺少 character.json');
     // The new one and the newer one.
     expect(within(dialog).getByRole('button', { name: '导入 2 个' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较旧' }));
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较新' }));
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
     expect(installed()).toEqual([{ index: 0, replace: false }, { index: 2, replace: true }]);
   });
@@ -71,14 +71,14 @@ describe('the import confirm', () => {
   it('says which of the user\'s imports a replace carries onto the new package, while 覆盖 is on', async () => {
     const imported = (i: number, outfits: number, motions: number) => ({ ...CANDIDATES[i]!, installedImports: { outfits, motions } }) as PackageCandidate;
     await confirm([imported(1, 2, 1), imported(2, 0, 3), imported(3, 0, 0)]);
-    expect(row(1).textContent).toContain('你导入的 2 套服装、1 个动作会装到新版本上');
-    expect(row(2).textContent).toContain('比已装版本旧');
+    expect(row(1).textContent).toContain('你导入的 2 套服装、1 个动作将自动迁移至新版本');
+    expect(row(2).textContent).toContain('低于已安装版本');
     expect(row(2).textContent).not.toContain('你导入的');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较旧' }));
-    expect(row(2).textContent).toContain('比已装版本旧；你导入的 3 个动作会装到新版本上');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：同版本' }));
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
+    expect(row(2).textContent).toContain('低于已安装版本；你导入的 3 个动作将自动迁移至新版本');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：同版本' }));
     expect(row(3).textContent).not.toContain('你导入的');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已装版本：较新' }));
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
     expect(row(1).textContent).not.toContain('你导入的');
   });
 
@@ -138,7 +138,7 @@ describe('usePackageImport', () => {
     render(<Harness toast={noop} onInstalled={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
-    const repair = within(dialog).getByRole('switch', { name: '修复已装的包：损坏角色' });
+    const repair = within(dialog).getByRole('switch', { name: '修复已安装角色包：损坏角色' });
     expect(repair.getAttribute('aria-checked')).toBe('false');
     expect(requests(calls)).toEqual([{ step: 'check', folder: false }]);
     fireEvent.click(repair);
@@ -186,7 +186,7 @@ describe('usePackageImport', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0；「雨衣」没能装到新版本上；「跳舞」没能装到新版本上',
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0；「雨衣」未能迁移至新版本；「跳舞」未能迁移至新版本',
       { severity: 'warning', persistent: true }));
   });
 
@@ -412,8 +412,8 @@ describe('the character page', () => {
     for (const name of ['佩丽卡', '陈千语']) await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
     const ask = within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }));
-    expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
-    expect(ask.getByText(/^释放 422 MB。记忆只能一起保留或一起删除。$/)).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包将从本机永久删除，无法恢复');
+    expect(ask.getByText(/^释放 422 MB。所选角色的记忆将统一保留或一并删除。$/)).toBeTruthy();
     expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('佩丽卡276 MB陈千语146 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
     expect(keep.getAttribute('aria-checked')).toBe('true');
@@ -542,7 +542,7 @@ describe('the character page', () => {
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: `导出 ${other.name}` })));
     expect(exported).toHaveBeenCalledWith(other.id);
-    await waitFor(() => expect(document.body.textContent).toContain('已导出到 /Users/demo/Downloads/x.acchar，本机导入的 2 套外观没有导出'));
+    await waitFor(() => expect(document.body.textContent).toContain('已导出到 /Users/demo/Downloads/x.acchar，本机导入的 2 套外观未包含在导出文件中'));
   });
 
   it('reads her actions again once her own package was replaced under the same id', async () => {

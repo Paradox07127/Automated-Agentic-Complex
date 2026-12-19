@@ -212,13 +212,13 @@ describe('声线 without a voice for her', () => {
 
   it('says this voice service takes no voice pack, with no import, for a service other than the lip-sync one', async () => {
     open('gsv_cpp');
-    expect(await screen.findByText('这个语音服务不使用声线包')).toBeTruthy();
+    expect(await screen.findByText('当前语音服务无需导入声线包')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /导入声线包/ })).toBeNull();
   });
 
   it('offers the import for the lip-sync service, without that line', async () => {
     open('gsv_remote');
     expect(await screen.findByRole('button', { name: /导入声线包/ })).toBeTruthy();
-    expect(screen.queryByText('这个语音服务不使用声线包')).toBeNull();
+    expect(screen.queryByText('当前语音服务无需导入声线包')).toBeNull();
   });
 });

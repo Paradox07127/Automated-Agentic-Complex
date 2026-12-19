@@ -185,7 +185,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         }
       : null;
   const desk = picked != null && transport.progress?.id === picked.id ? transport.progress : null;
-  const controlStage = (c: PreviewControl) => void getBridge().avatar.preview.control(c).catch(() => {});
+  const controlStage = (c: PreviewControl) =>
+    void getBridge().avatar.preview.control(c).catch((e: unknown) => {
+      const code = codeOf(e);
+      toast(t('page.previewControlFailed', { reason: t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+    });
   const onDesk = desk != null || (looping?.character === current && looping.id === picked?.id);
   // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's.
   const anyBaked = picked?.characters.some((c) => c.state === 'baked') ?? false;

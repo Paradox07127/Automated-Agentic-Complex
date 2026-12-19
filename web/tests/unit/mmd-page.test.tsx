@@ -143,7 +143,7 @@ describe('MMD page', () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
     await waitFor(() => expect(within(deck()).getByRole('button', { name: '桌面播放' })).toBeTruthy());
-    expect(deck().querySelector('[data-stub="InfoTip"] [role="tooltip"]')!.textContent).toMatch(/^跳舞期间角色只跳舞：视线跟随、转头、点击反应/);
+    expect(deck().querySelector('[data-stub="InfoTip"] [role="tooltip"]')!.textContent).toMatch(/^跳舞期间将暂停视线跟随、转头、点击互动/);
   });
 
   it('names the list after the character and draws no play bar before a dance is picked', async () => {
@@ -910,7 +910,7 @@ describe('MMD desk playback and setlist races', () => {
       const set = vi.spyOn(bridge.character, 'setPlaylist').mockResolvedValue({ ok: true });
       await mount();
       const list = await screen.findByRole('region', { name: '演出列表' });
-      await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('读取演出列表未完成：角色渲染进程无响应'));
+      await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('读取演出列表失败：角色渲染进程无响应'));
       expect(list.textContent).not.toContain('列表为空');
       expect(speed2(list).disabled).toBe(true);
       expect(speed2(list).title).toBe('演出列表未能读取，请先重试');
@@ -991,7 +991,7 @@ describe('MMD desk playback and setlist races', () => {
       await act(async () => result.current.put(['mmd_a', 'mmd_b']));
       await act(async () => first.reject({ code: 'failed' }));
       expect(result.current.items).toEqual(['mmd_a', 'mmd_b']);
-      expect(toast).toHaveBeenCalledWith('修改演出列表未完成：角色渲染进程无响应', { severity: 'danger' });
+      expect(toast).toHaveBeenCalledWith('保存演出列表失败：角色渲染进程无响应', { severity: 'danger' });
     });
   });
 });

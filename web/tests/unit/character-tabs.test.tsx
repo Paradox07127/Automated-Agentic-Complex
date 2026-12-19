@@ -63,7 +63,7 @@ describe('角色页 · MMD', () => {
     const read = vi.spyOn(window.agenticComplex!.services, 'read');
     await mount('&pane=mmd&view=mocap');
     expect(tab('视频动捕').getAttribute('aria-selected')).toBe('true');
-    expect(await within(panel()).findByRole('button', { name: /去开启/ })).toBeTruthy();
+    expect(await within(panel()).findByRole('button', { name: /前往开启/ })).toBeTruthy();
     expect(screen.queryByRole('group', { name: '桌面演出' })).toBeNull();
     expect(read).not.toHaveBeenCalled();
     cleanup();
@@ -112,7 +112,7 @@ describe('角色页 · 页签', () => {
     expect((await screen.findByText(/已修改/)).textContent).toContain('已修改 2 项');
     await click(tab('动作编排'));
     const ask = await screen.findByRole('dialog', { name: '放弃未保存的动作开关？' });
-    expect(ask.textContent).toContain('打开动作编排会丢掉这些改动');
+    expect(ask.textContent).toContain('打开动作编排将丢失这些更改');
     expect(pane(router)).toBe('motion');
     await click(within(ask).getByRole('button', { name: '放弃并前往' }));
     await waitFor(() => expect(pane(router)).toBe('chain'));
