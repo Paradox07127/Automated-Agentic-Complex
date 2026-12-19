@@ -21,6 +21,18 @@ def targets(port):
         connection.close()
 
 
+def browser(port):
+    """The debugging port's browser-wide websocket URL (/json/version); None while it does not answer."""
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
+    try:
+        connection.request('GET', '/json/version')
+        return json.loads(connection.getresponse().read().decode('utf-8')).get('webSocketDebuggerUrl')
+    except (OSError, ValueError, AttributeError):
+        return None
+    finally:
+        connection.close()
+
+
 class Page:
     """One target's websocket; call() sends a method and returns its result, skipping the events between."""
 
@@ -116,6 +128,12 @@ class Page:
             down['text'] = down['unmodifiedText'] = text
         self.call('Input.dispatchKeyEvent', **down)
         self.call('Input.dispatchKeyEvent', type='keyUp', key=key, code=code, windowsVirtualKeyCode=keycode)
+
+    def select_all(self):
+        """Control+A in the focused field, so the next typed text replaces what it holds."""
+        self.call('Input.dispatchKeyEvent', type='rawKeyDown', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2,
+                  commands=['selectAll'])
+        self.call('Input.dispatchKeyEvent', type='keyUp', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2)
 
     def type_text(self, text):
         self.call('Input.insertText', text=text)

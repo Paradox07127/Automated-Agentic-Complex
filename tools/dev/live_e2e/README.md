@@ -1,6 +1,6 @@
 # 实时协作端到端实测
 
-用真东西跑一遍屏幕协作并量出来：开发控制台起的真外壳（agentd、渲染器、helper）、真实实时模型（Mini）、本工具自建的目标窗口、在真协作栏里输入请求，结果从日志、agentd 的记录和目标窗口的辅助功能树独立读回。只在 macOS、有人登录的桌面会话里跑。
+用真东西跑一遍屏幕协作并量出来：开发控制台起的真外壳（agentd、渲染器、helper）、真实实时模型（Mini）、本工具自建的目标窗口、在真协作栏里输入请求，结果从日志、agentd 的记录和目标窗口的辅助功能树独立读回。在 macOS 有人登录的桌面会话里跑；Windows 构建主机见下面「Windows 构建主机」。
 
 ```sh
 bash tools/platform/gpu-lock.sh live-e2e \
@@ -24,9 +24,13 @@ bash tools/platform/gpu-lock.sh live-e2e \
 | act-one | 「点击 Next」 | 宣布行、首次派发、目标收到点击、核实、结果行；读回步数；有没有确认卡 |
 | act-many | 「一直点击 Next，直到显示 Step 12 of 12」 | 核实步数、目标收到点击数、进度行数和时间、总用时、模型坏行与忽略行、最后读回步数 |
 | stop | 同上，目标收到第三次点击后输入「等等」 | 「等等」回车到最后一次点击；之后又点了几次；会话是否仍开着 |
-| dormant-wake | 空闲到会话待命，再等 10 s，然后在栏里按一次 Shift，再输入一句 | 空闲到待命的秒数、待命时收到的帧和开流次数、按键到醒来、到请求受理 |
+| dormant-wake | 先点一下输入框（它保持焦点），空闲到会话待命，再等 10 s，然后在栏里按一次 Shift，再输入一句；10 s 内没醒就记下焦点和状态，改为点一下输入框 | 空闲到待命的秒数、待命时收到的帧和开流次数、按键唤醒与否、按键到醒来、到请求受理 |
 
-每次还记：`/live/state` 的用量差（请求、输入 / 图像 / 缓存 / 输出 token）、`unknown` 结果、拒绝原因，以及这段时间 agentd 和外壳日志里所有 WARNING / ERROR 行。总预算 150 次模型请求，每次场景开始前按上限估算，超了就记「未运行：预算」。
+一个请求算结束，要同时满足：`/live/state` 的 `phase` 是 `sharing`、`waiting` 或 `dormant`（agentd 的 `live/session.py` `_state`：没有请求在跑，也没有进度提示或卡片），并且栏里在回车之后出现了回答或结果（不是空、「发送中…」、进度行或卡片）。agentd 已空闲而栏里 10 s 都没有回答，也算结束，并记进备注。`phase` 是 `review` 或 `manual` 时栏里有卡片、输入框藏起来：本工具像提问的用户那样点卡片的按钮（代操作场景里点测试窗口的确认卡按「执行」，别的确认卡按「取消」，代填卡按「关闭」），记下卡片文字和按了什么，再接着等。
+
+输入的文字没进到输入框时，先记下输入框（值、只读、禁用、是否显示、焦点在哪）、栏的状态行、`/live/state` 的 `phase` 和是否待命、桌面上哪个窗口有焦点，栏里有卡片就先按上面的规则答掉，再重试一次；还不行才记「未运行」。
+
+每次还记：`/live/state` 的用量差（请求、输入 / 图像 / 缓存 / 输出 token）、`unknown` 结果、拒绝原因，以及这段时间 agentd 和外壳日志里所有 WARNING / ERROR 行。总预算 60 次模型请求，每次场景开始前按上限估算，超了就记「未运行：预算」。
 
 ## 规则
 
@@ -36,6 +40,21 @@ bash tools/platform/gpu-lock.sh live-e2e \
 - 不打印、不保存 API 密钥；只读 agentd 的 `ui-runtime.json` 来查 `/live/state`。
 - 结束时用协作栏的「结束协作」结束会话，再按自己启动的进程号停开发控制台和目标窗口。
 - 某个场景没法如实驱动（例如输入没进到栏里），就记「未运行」和原因，不拿别的东西顶替。
+
+## Windows 构建主机
+
+在 Mac 上，先对同一个任务做 `private/remote/winhost.py sync`、`build --target web`、`build --target electron`（默认任务名 `live-e2e`，都加 `--task live-e2e`），再：
+
+```sh
+python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出目录> [--wait-for-key <秒>] [--timeout <秒>]
+```
+
+`winrun.py` 经 winhost 的 W0 执行器在主机登录用户的控制台会话里跑 `run.py`，跑完把 `<任务>\e2e-out` 取回成 `<输出目录>/e2e-out`，最后一行是一个 JSON，带 `exit`、`left`（任务留下的进程数，必须是 0）和各场景结果。和 macOS 的不同：
+
+- 目标窗口是 `fixture/fixture.cs`：Windows PowerShell 5.1 的 `Add-Type -OutputType WindowsApplication` 编成 `LiveE2EFixture.exe`（WinForms，按钮经 UI 自动化可「调用」），窗口的 app id 是 `livee2efixture.exe`。读回用它自己的账本和状态文件，截图由它自己画（`DrawToBitmap`）。
+- 外壳由 `run.py` 按 `run --electron` 的方式直接起（`electron.exe app\electron --config ...`，测试用纯文字角色库，不起渲染器），结束时经调试端口 `Browser.close`，一分钟不退就结束它自己的进程树。
+- 支持目录固定为 `<root>\shared\live-e2e-support`，跨运行、跨任务保留（`winhost.py clean` 不删它）。`config.json`、agentd 的屏蔽名单都写在这里，不恢复；首次说明框记为已同意。
+- 协作专用的模型密钥由 agentd 用 DPAPI 存在这个目录的 agentd 状态里，只能由主机登录用户在控制台会话里保存。没有密钥时，打开轮盘、找到「协作」之后就停，记「未运行：没有实时模型密钥」。要保存一次：带 `--wait-for-key 900` 跑，在主机上打开这次外壳的设置「实时桌面协作」填 OpenAI API Key，保存后运行接着走；以后的运行都沿用它。
 
 ## 读报告
 

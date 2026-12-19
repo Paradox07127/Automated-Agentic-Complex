@@ -1,10 +1,15 @@
-"""The live end-to-end run's pure parts: log and journal parsing, read-back checks and the report's maths."""
+"""The live end-to-end run's pure parts: log and journal parsing, read-back checks and the report's maths, and the
+Windows run's setup and host script."""
 from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import evidence  # noqa: E402
+import windows  # noqa: E402
+
+HOST_RUNNER = HERE.parents[2] / 'private/remote/winhost.py'
 
 AGENTD = """2026-12-18T10:00:00.000-05:00 pid=7 INFO live.session: live session on
 2026-12-18T10:01:05.500-05:00 pid=7 INFO live.session: live session dormant
@@ -113,6 +118,37 @@ class ReadBackTest(unittest.TestCase):
         self.assertIsNone(evidence.first_status(record, 6, lambda r: True))
 
 
+class TurnOverTest(unittest.TestCase):
+    BUSY = ('发送中…',)
+    RECORD = [{'t': 10.0, 'text': '发送中…', 'progress': True, 'review': False, 'manual': False, 'reply': False},
+              {'t': 10.5, 'text': '正在选查询方式…', 'progress': True, 'review': False, 'manual': False, 'reply': False},
+              {'t': 11.0, 'text': '核对操作和目标', 'progress': False, 'review': True, 'manual': False, 'reply': False}]
+
+    def test_a_progress_notice_or_a_card_is_no_finished_turn(self):
+        for phase in ('choosing', 'lookingUp', 'readingView', 'acting', 'transcribing', 'responding', 'waking', 'paused'):
+            self.assertIsNone(evidence.turn_over({'on': True, 'phase': phase}, self.RECORD[:2], 9, self.BUSY), phase)
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'review', 'pending': 1}, self.RECORD, 9, self.BUSY), 'card')
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'manual', 'pending': 1}, self.RECORD, 9, self.BUSY), 'card')
+
+    def test_over_needs_the_bars_result_after_the_request(self):
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'sharing'}, self.RECORD, 9, self.BUSY), 'quiet')
+        answer = {'t': 12.0, 'text': '这个窗口里有 3 个按钮。', 'progress': False, 'review': False, 'manual': False, 'reply': True}
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'sharing'}, self.RECORD + [answer], 9, self.BUSY), 'over')
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'dormant', 'dormant': True}, [answer], 9, self.BUSY), 'over')
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'sharing'}, [answer], 13, self.BUSY), 'quiet')
+        self.assertEqual(evidence.turn_over({'on': True, 'phase': 'waiting'}, [], None, self.BUSY), 'over')
+        self.assertIsNone(evidence.turn_over({'on': True, 'phase': 'responding'}, [answer], 9, self.BUSY))
+
+    def test_card_button_answers_as_the_user_who_asked(self):
+        search = {'review': True, 'manual': False, 'summary': '仅本次在浏览器用 Google 搜索并核对共享画面？\n这个窗口里有几个按钮？'}
+        click = {'review': True, 'manual': False, 'summary': 'Live E2E Fixture\n点击  Next'}
+        self.assertEqual(evidence.card_button(search, True, 'Live E2E Fixture'), 'decline')
+        self.assertEqual(evidence.card_button(click, False, 'Live E2E Fixture'), 'decline')
+        self.assertEqual(evidence.card_button(click, True, 'Live E2E Fixture'), 'approve')
+        self.assertEqual(evidence.card_button({'review': False, 'manual': True, 'summary': ''}, True, 'Live E2E Fixture'), 'dismiss')
+        self.assertIsNone(evidence.card_button({'review': False, 'manual': False, 'summary': ''}, True, 'Live E2E Fixture'))
+
+
 class ReportTest(unittest.TestCase):
     def test_usage_delta_restarts_with_a_new_session(self):
         before = {'_session': 's1', 'requests': 4, 'input_tokens': 100, 'model': 'm'}
@@ -143,6 +179,112 @@ class ReportTest(unittest.TestCase):
         self.assertIn('| 中位数 |  | 5 | 1/1 |', text)
         self.assertIn('未运行：预算', text)
         self.assertIn('- `agentd: x`', text)
+
+
+class BarMarkupTest(unittest.TestCase):
+    def test_what_the_run_reads_is_in_the_bar(self):
+        import re
+        panel = (HERE.parents[2] / 'app/electron/src/main/stream/panel.ts').read_text(encoding='utf-8')
+        markup = panel[panel.index('<body>'):panel.index('</body>')]
+        run_text = (HERE / 'run.py').read_text(encoding='utf-8')
+        self.assertIn("document.querySelector('main>span[role=status]')", run_text)
+        self.assertRegex(markup, r'<main><b role="img"></b><span role="status"></span>')
+        for name in re.findall(r"querySelector\('#(\w+)'\)", run_text):
+            self.assertIn(f'id="{name}"', markup, name)
+        self.assertIn('textarea id="request"', markup)
+
+
+class WindowsSetupTest(unittest.TestCase):
+    ROOT, SUPPORT = 'D:\\Build\\t\\src', 'D:\\Build\\shared\\live-e2e-support'
+
+    def test_config_keeps_the_users_settings_and_sets_the_runs(self):
+        existing = {'live_provider': 'other', 'plugins': {'screen_live': False, 'voice': True}, 'guide_seen': ['home'],
+                    'voice_provider': 'gsv_api'}
+        config = windows.config(existing, self.ROOT, self.SUPPORT, 'D:\\py\\python.exe', 48790, 'mini')
+        self.assertEqual((config['live_provider'], config['live_scope'], config['voice_provider']), ('mini', 'window', 'gsv_api'))
+        self.assertEqual(config['plugins'], {'voice': True, 'screen_live': True, 'screen_reading': True, 'computer_use': True,
+                                             'screen_awareness': True})
+        self.assertEqual(config['guide_seen'], ['home', 'live_consent'])
+        self.assertEqual(config['ui_language'], 'zh-Hans')
+        self.assertEqual(config['agentd_state_dir'], self.SUPPORT + '\\agentd')
+        self.assertEqual(config['agentd_dir'], self.ROOT + '\\agent\\agentd')
+        self.assertEqual(config['character_catalog'], self.ROOT + '\\agent\\agentd\\tests\\fixtures\\characters\\current.json')
+        self.assertFalse(config['share_screenshots'])
+        again = windows.config(config, self.ROOT, self.SUPPORT, 'D:\\py\\python.exe', 48790, 'mini')
+        self.assertEqual(again['guide_seen'], ['home', 'live_consent'])
+
+    def test_allow_list_has_only_the_fixture(self):
+        rules = windows.allow_only_fixture({'schema': 1, 'mode': 'deny', 'bundle_ids': ['x'],
+                                            'allow': {'bundle_ids': ['chrome.exe'], 'app_names': ['A'], 'domains': ['a.com']}})
+        self.assertEqual(rules['allow'], {'bundle_ids': ['livee2efixture.exe'], 'app_names': [], 'domains': []})
+        self.assertEqual((rules['mode'], rules['bundle_ids']), ('allow', ['x']))
+        self.assertEqual(windows.allow_only_fixture(None)['schema'], 1)
+
+    def test_shell_command(self):
+        command = windows.shell_command(self.ROOT, self.SUPPORT + '\\config.json', 48797, 20)
+        self.assertEqual(command[:4], [self.ROOT + '\\app\\electron\\node_modules\\electron\\dist\\electron.exe',
+                                       self.ROOT + '\\app\\electron', '--config', self.SUPPORT + '\\config.json'])
+        self.assertIn('--remote-debugging-port=48797', command)
+        self.assertIn('--open-desktop-command=ring@20', command)
+        self.assertIn('--no-push-to-talk', command)
+        self.assertNotIn('--no-attention', command)
+
+    def test_build_command_quotes_paths(self):
+        line = windows.build_command("D:\\a b\\fixture.cs", "D:\\o'k\\LiveE2EFixture.exe")
+        self.assertIn("-LiteralPath 'D:\\a b\\fixture.cs'", line)
+        self.assertIn("-OutputAssembly 'D:\\o''k\\LiveE2EFixture.exe'", line)
+        self.assertIn('-OutputType WindowsApplication', line)
+
+    def test_person_present_leaves_out_the_runs_own_input(self):
+        self.assertTrue(windows.person_present(5, 1000, 0))
+        self.assertFalse(windows.person_present(61, 1000, 0))
+        self.assertFalse(windows.person_present(5, 1000, 996))
+        self.assertTrue(windows.person_present(5, 1000, 994))
+        self.assertFalse(windows.person_present(None, 1000, 0))
+
+    def test_fixture_state_reads_back_as_a_tree(self):
+        tree = windows.tree({'title': 'Live E2E Fixture', 'buttons': ['Back', 'Next', 'Reset'], 'text': 'Step 4 of 12',
+                             'notes': '', 'step': 4, 'total': 12})
+        self.assertEqual(evidence.step_of(tree), (4, 12))
+        self.assertEqual(evidence.content_buttons(tree, 'Live E2E Fixture'), ['Back', 'Next', 'Reset'])
+        self.assertEqual(windows.tree(None), {'windows': []})
+
+
+@unittest.skipUnless(HOST_RUNNER.is_file(), 'needs the Windows build-host runner')
+class WindowsHostScriptTest(unittest.TestCase):
+    HOST = {'ssh': 'h', 'root': 'D:\\Build', 'deny': ['D:\\Build\\denied'],
+            'tools': {'python': 'D:\\Build\\tools\\py\\python.exe', 'node': 'D:\\Build\\tools\\node', 'git': 'E:\\Git\\cmd\\git.exe'}}
+
+    @classmethod
+    def setUpClass(cls):
+        import winrun
+        cls.winrun = winrun
+
+    def test_run_lines(self):
+        lines = self.winrun.run_lines(self.HOST, 'live-e2e', {'names': ['a.lock'], 'key': 'abc'}, 'open', 2, 600)
+        text = '\n'.join(lines)
+        self.assertIn('set "AGENTD_PYTHON=D:\\Build\\shared\\agentd-python-abc\\python.exe"', text)
+        self.assertIn('if exist "D:\\Build\\live-e2e\\e2e-out\\" rmdir /s /q "D:\\Build\\live-e2e\\e2e-out"', text)
+        run_line = next(line for line in lines if 'run.py' in line)
+        self.assertEqual(run_line, '"D:\\Build\\tools\\py\\python.exe" -I -X utf8 tools\\dev\\live_e2e\\run.py --scenario open --repeats 2 '
+                                   '--out "D:\\Build\\live-e2e\\e2e-out" --work "D:\\Build\\live-e2e\\e2e-work" '
+                                   '--support "D:\\Build\\shared\\live-e2e-support" --wait-for-key 600')
+        self.assertIn('set "PATH=E:\\Git\\cmd;%PATH%"', lines)
+        self.assertEqual(lines[-3:-1], ['echo exit=%RC%', 'ping -n 3 127.0.0.1 >nul'])
+        self.assertNotIn('--wait-for-key', '\n'.join(self.winrun.run_lines(self.HOST, 'live-e2e', {'names': [], 'key': 'k'},
+                                                                         'all', 1, 0)))
+
+    def test_session_counts_the_fixture_as_left(self):
+        lines = self.winrun.session_lines(self.HOST, 'live-e2e', 'D:\\Build\\.winhost\\x.bat', 900)
+        self.assertIn("'LiveE2EFixture.exe'", lines[-2])
+        self.assertIn('-TimeoutSec 900', '\n'.join(lines))
+        self.assertTrue(lines[-1].startswith('exit /b'))
+
+    def test_summary(self):
+        report = {'aborted': None, 'totals': {'requests': 3},
+                  'scenarios': {'open': {'repeats': [{'status': 'ran'}, {'status': 'not run'}]}, 'ask': {'not_run': '没有密钥'}}}
+        self.assertEqual(self.winrun.summary(report), {'aborted': None, 'requests': 3,
+                                                       'scenarios': {'open': ['ran', 'not run'], 'ask': '没有密钥'}})
 
 
 if __name__ == '__main__':

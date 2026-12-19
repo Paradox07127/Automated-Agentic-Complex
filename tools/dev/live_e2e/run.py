@@ -4,6 +4,7 @@ results read back from the logs, agentd's journal and the target's accessibility
 
 Usage: python3 -I tools/dev/live_e2e/run.py --scenario <name>|all --repeats N --out DIR [--work DIR]
 Run it under the gpu lock (tools/platform/gpu-lock.sh), on a desktop session; it starts and stops the dev console itself.
+On Windows winrun.py runs it in the build host's console session with --support DIR [--wait-for-key S].
 """
 import argparse
 from contextlib import closing
@@ -24,6 +25,7 @@ sys.path.insert(0, str(ROOT / 'tools/platform'))
 import cdp  # noqa: E402
 import evidence  # noqa: E402
 import fifo_lock  # noqa: E402
+import windows  # noqa: E402
 
 MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                     text=True, encoding='utf-8').strip()).parent
@@ -38,7 +40,7 @@ MODEL = 'gpt-realtime-2.1-mini'
 FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixture', 12
 # Seconds after the desktop panels start that the shell opens the wheel (its --open-desktop-command test switch).
 RING_AFTER = 20
-BUDGET = 150
+BUDGET = 60
 # Model requests a scenario's repeat may take at most, checked against what is left of BUDGET before it starts.
 COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'dormant-wake': 4}
 SCENARIOS = list(COST)
@@ -61,6 +63,7 @@ NAMES = {
     'presses_after_stop': '「等等」后点击数', 'presses_after_settle': '停稳后又点击', 'session_on_after': '会话仍开着',
     'idle_to_dormant_s': '空闲 → 待命 s', 'dormant_logged': '记了待命', 'frames_while_dormant': '待命时收到帧',
     'stream_starts_while_dormant': '待命时开流次数', 'key_to_awake_ms': '按键 → 醒来 ms', 'key_to_accepted_ms': '按键 → 请求受理 ms',
+    'woke_by_key': '按键唤醒',
     'requests': '模型请求', 'input_tokens': '输入 token', 'output_tokens': '输出 token', 'image_tokens': '图像 token',
 }
 
@@ -142,6 +145,9 @@ class Harness:
         self.problems = []
         self.session_usage = None
         self.notes = []
+        # What happened in the bar during the current repeat that its notes must show: cards answered, input that missed.
+        self.events = []
+        self.config_path, self.blacklist_path, self.state, self.logs = CONFIG, BLACKLIST, STATE, LOGS
 
     # ---- setup
 
@@ -171,19 +177,19 @@ class Harness:
         blacklist in allow mode with only the fixture allowed, so nothing but it can be streamed or acted on. The files
         as they were go to the backup and come back in restore_settings."""
         self.backup.mkdir(parents=True, exist_ok=True, mode=0o700)
-        for source in (CONFIG, BLACKLIST):
+        for source in (self.config_path, self.blacklist_path):
             target = self.backup / source.name
             if source.exists() and not target.exists():
                 target.write_bytes(source.read_bytes())
                 target.chmod(0o600)
-        config = json.loads(CONFIG.read_text(encoding='utf-8'))
+        config = json.loads(self.config_path.read_text(encoding='utf-8'))
         config.update(live_provider=MODEL, live_scope='window')
         config['plugins'] = {**config.get('plugins', {}), 'screen_live': True, 'screen_reading': True, 'computer_use': True,
                              'screen_awareness': True}
-        self._write(CONFIG, config)
-        rules = json.loads(BLACKLIST.read_text(encoding='utf-8')) if BLACKLIST.exists() else {'schema': 1}
+        self._write(self.config_path, config)
+        rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else {'schema': 1}
         rules.update(mode='allow', allow={'bundle_ids': [FIXTURE_BUNDLE], 'app_names': [], 'domains': []})
-        self._write(BLACKLIST, rules)
+        self._write(self.blacklist_path, rules)
 
     @staticmethod
     def _write(path, value):
@@ -193,7 +199,7 @@ class Harness:
         temporary.replace(path)
 
     def restore_settings(self):
-        for target in (CONFIG, BLACKLIST):
+        for target in (self.config_path, self.blacklist_path):
             saved = self.backup / target.name
             if saved.exists():
                 temporary = target.with_name(target.name + '.live-e2e')
@@ -202,10 +208,13 @@ class Harness:
                 temporary.replace(target)
                 saved.unlink()
 
+    def fixture_command(self):
+        return [str(self.fixture_exe), str(STEPS), str(self.ledger_path)]
+
     def start_fixture(self):
         self.ledger_path.unlink(missing_ok=True)
-        self.fixture = subprocess.Popen([str(self.fixture_exe), str(STEPS), str(self.ledger_path)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, text=True, encoding='utf-8')
+        self.fixture = subprocess.Popen(self.fixture_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                        encoding='utf-8')
         ready = json.loads(self.fixture.stdout.readline())
         self.fixture_window = ready['window']
         threading_drain(self.fixture.stdout)
@@ -225,6 +234,10 @@ class Harness:
 
     def front_is_fixture(self):
         return self.ax('front').get('pid') == self.fixture.pid
+
+    def focus_owner(self):
+        """What has the keyboard focus on this desktop, for a note."""
+        return self.ax('front')
 
     def bring_fixture_front(self):
         if self.front_is_fixture():
@@ -311,13 +324,21 @@ class Harness:
                 return pid
         return None
 
-    def live_state(self):
+    def ui_token(self):
         try:
-            token = json.loads((STATE / 'ui-runtime.json').read_text(encoding='utf-8'))['ui_token']
+            return json.loads((self.state / 'ui-runtime.json').read_text(encoding='utf-8'))['ui_token']
         except (OSError, ValueError, KeyError):
+            return None
+
+    def live_state(self):
+        token = self.ui_token()
+        if token is None:
             return None
         status, body = http_json(AGENTD_PORT, 'GET', '/live/state', token=token)
         return body if status == 200 else None
+
+    def key_ready(self):
+        """Raises NotRun when collaboration cannot start for want of its model key; the dev console's has one."""
 
     def usage(self):
         state = self.live_state() or {}
@@ -358,18 +379,24 @@ class Harness:
     # ---- logs and records
 
     def mark(self):
-        return {name: path.stat().st_size if path.exists() else 0 for name, path in LOGS.items()} | {'t': time.time()}
+        return {name: path.stat().st_size if path.exists() else 0 for name, path in self.logs.items()} | {'t': time.time()}
 
     def log_slice(self, start, end):
         texts = {}
-        for name, path in LOGS.items():
+        for name, path in self.logs.items():
+            if not path.exists():
+                texts[name] = ''
+                continue
             with path.open('rb') as f:
                 f.seek(start[name])
                 texts[name] = f.read(max(0, end[name] - start[name])).decode('utf-8', errors='replace')
         return texts
 
+    def keep_logs(self, texts):
+        """The run's slices of the logs, where they would not otherwise come back; the dev console keeps its own."""
+
     def journal(self, since, until=None):
-        path = STATE / 'agentd.sqlite'
+        path = self.state / 'agentd.sqlite'
         with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=5)) as db:
             rows = db.execute("SELECT t_wall, status, trace_id, event FROM trace_events WHERE kind = 'live.step' AND stored_at >= ? "
                               'ORDER BY id', (since - 1,)).fetchall()
@@ -386,7 +413,7 @@ class Harness:
     RECORDER = """(() => {
       if (window.__e2e) return true;
       const rec = window.__e2e = [];
-      const s = document.querySelector('header span[role=status]');
+      const s = document.querySelector('main>span[role=status]');
       let last = '';
       const note = () => {
         const r = {t: Date.now() / 1000, text: s.textContent, reply: s.hasAttribute('data-reply'), progress: s.hasAttribute('data-progress'),
@@ -413,34 +440,93 @@ class Harness:
     def record(self):
         return self.bar.evaluate('window.__e2e') or []
 
-    def submit(self, text):
-        """Clicks the bar's input, types `text` and presses Enter, all as page input events; the Enter's time."""
-        x, y = self.bar.evaluate("(() => { const r = document.querySelector('#request').getBoundingClientRect();"
+    # The bar's input field and what stands around it, read when typed text did not arrive.
+    FIELD = """(() => {
+      const i = document.querySelector('#request'), a = document.activeElement;
+      return {value: i.value, readOnly: i.readOnly, disabled: i.disabled, formHidden: document.querySelector('form').hidden,
+        shown: !!i.offsetParent, focused: a === i, active: a ? (a.id || a.tagName) : null, pageFocus: document.hasFocus(),
+        status: document.querySelector('main>span[role=status]').textContent, review: !document.querySelector('#review').hidden,
+        manual: !document.querySelector('#manual').hidden, standby: !document.querySelector('#standby').hidden};
+    })()"""
+    CARD = """(() => ({review: !document.querySelector('#review').hidden, manual: !document.querySelector('#manual').hidden,
+      summary: document.querySelector('#summary').textContent || document.querySelector('#original').value}))()"""
+
+    def center(self, selector):
+        return self.bar.evaluate(f"(() => {{ const r = document.querySelector('{selector}').getBoundingClientRect();"
                                  'return [r.x + r.width / 2, r.y + r.height / 2]; })()')
-        self.bar.click(x, y)
-        self.bar.type_text(text)
-        typed = self.bar.evaluate("document.querySelector('#request').value")
-        if typed != text:
-            raise NotRun(f'输入事件没有进到协作栏的输入框（读到 {typed!r}）；需要人手动在栏里输入')
+
+    def submit(self, text):
+        """Clicks the bar's input, types `text` and presses Enter, all as page input events; the Enter's time. When the
+        text does not arrive, what the field, the bar, agentd and the desktop focus were goes to the repeat's notes, and a
+        card the bar shows instead of its field is answered before the one retry."""
+        for attempt in (1, 2):
+            self.bar.click(*self.center('#request'))
+            if self.bar.evaluate("document.querySelector('#request').value"):
+                self.bar.select_all()
+            self.bar.type_text(text)
+            field = self.bar.evaluate(self.FIELD)
+            if field['value'] == text:
+                break
+            state = self.live_state() or {}
+            seen = {**field, 'phase': state.get('phase'), 'dormant': bool(state.get('dormant')), 'focus': self.focus_owner()}
+            log(f'typed text missed the bar: {json.dumps(seen, ensure_ascii=False)}')
+            if attempt == 2:
+                raise NotRun(f'输入事件没有进到协作栏的输入框（重试后仍是；{json.dumps(seen, ensure_ascii=False)}）')
+            self.events.append(f'第一次输入没进到输入框：{json.dumps(seen, ensure_ascii=False)}')
+            if seen['phase'] in evidence.CARDS:
+                self.answer_card(False)
+                self.settle(None, 60)
         enter = time.time()
         self.bar.key('Enter', 'Enter', 13, '\r')
         return enter
 
-    def idle(self, seconds=300):
-        """Until agentd's session has no request running for a second (a notice or a review waiting for the user counts as
-        none); the state, or None when it is still busy after `seconds`."""
-        calm = [None]
+    def answer_card(self, approve):
+        """Presses the button of the bar's card the user who typed the request would (evidence.card_button), by a click in
+        the bar's page, and notes the card."""
+        card = wait(lambda: (lambda c: c if c['review'] or c['manual'] else None)(self.bar.evaluate(self.CARD)), 3, 0.1)
+        if not card:
+            self.events.append(f'agentd 说有卡（{(self.live_state() or {}).get("phase")}），栏里 3 s 内没出现')
+            return
+        button = evidence.card_button(card, approve, FIXTURE_TITLE)
+        self.bar.click(*self.center('#' + button))
+        kind = '代填卡' if card['manual'] else '确认卡'
+        label = BAR[{'approve': 'confirm', 'decline': 'decline', 'dismiss': 'dismiss'}[button]]
+        self.events.append(f'栏里出现{kind}「{card["summary"]}」，按了「{label}」')
+        wait(lambda: (self.live_state() or {}).get('phase') not in evidence.CARDS, 5, 0.1)
+
+    def idle(self, seconds=300, since=None):
+        """Until agentd runs no request and, for the request typed at `since`, the bar shows its answer or result, or until
+        a card waits for the user (evidence.turn_over); when agentd runs none for 10 s and the bar shows nothing, that goes
+        to the notes. The state, None when the request still runs after `seconds`."""
+        quiet = [None]
 
         def settled():
             state = self.live_state() or {}
             if not state.get('on'):
                 raise NotRun(f'会话在场景中途结束了（ended={state.get("ended")}）')
-            if state.get('phase') not in ('responding', 'transcribing', 'listening', 'waking'):
-                calm[0] = calm[0] or time.time()
-                return state if time.time() - calm[0] >= 1 else None
-            calm[0] = None
+            verdict = evidence.turn_over(state, self.record() if since else [], since, (BAR['sending'],))
+            if verdict in ('over', 'card'):
+                return state
+            if verdict == 'quiet':
+                quiet[0] = quiet[0] or time.time()
+                if time.time() - quiet[0] >= 10:
+                    self.events.append(f'agentd 已没有请求在跑（{state.get("phase")}），栏里 10 s 内没出现回答或结果')
+                    return state
+                return None
+            quiet[0] = None
             return None
         return wait(settled, seconds, 0.2)
+
+    def settle(self, since, seconds, approve=False):
+        """Waits out the request typed at `since`, answering each card it shows as its user would; the state, None when it
+        still runs after `seconds`."""
+        deadline = time.time() + seconds
+        for _ in range(4):
+            state = self.idle(max(1, deadline - time.time()), since)
+            if not state or state.get('phase') not in evidence.CARDS:
+                return state
+            self.answer_card(approve)
+        return state
 
     # ---- scenarios
 
@@ -479,6 +565,7 @@ class Harness:
         label, off = found
         if off:
             raise NotRun(f'「协作」是灰的：{page.evaluate("document.querySelector(\'[data-stub=GameWheel] [data-bad]\')?.textContent")}')
+        self.key_ready()
         number = label.split(' ', 1)[0]
         before = self.mark()
         pick = time.time()
@@ -492,7 +579,7 @@ class Harness:
             if 'bar' not in times:
                 if self.attach_bar():
                     times['bar'] = now
-            if 'bar' in times and 'ready' not in times and self.bar.evaluate("document.querySelector('#send').textContent !== ''"):
+            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#send').getAttribute('aria-label')"):
                 times['ready'] = time.time()
             if 'on' not in times and (self.live_state() or {}).get('on'):
                 times['on'] = time.time()
@@ -523,22 +610,37 @@ class Harness:
         if 'dialog' in times:
             notes.append(f'首次说明框出现，{evidence.ms(pick, times["dialog"])} ms 后用辅助功能按了「{ENTRY["start"]}」')
         if not metrics['fixture_front']:
-            notes.append('选完协作后目标窗口不在前台，已让它回到前台（用户此时要自己点一下目标窗口）')
+            notes.append(f'选完协作后目标窗口不在前台（前台是 {json.dumps(self.focus_owner(), ensure_ascii=False)}），'
+                         '已让它回到前台（用户此时要自己点一下目标窗口）')
             self.bring_fixture_front()
         self.session_usage = self.usage()
         return metrics, notes, before
 
-    def one_request(self, name, text, timeout):
-        """Types one request into the bar and waits until agentd finishes it; what every request scenario measures."""
+    def ready(self):
+        """Until the request before has ended, a card it left answered as declined."""
+        if not self.settle(None, 60):
+            raise NotRun('上一个请求 60 s 内没结束')
+
+    def reset_fixture(self):
+        """Puts the fixture back at step 1 and, when that changed it, waits up to 5 s for agentd to receive the changed
+        window, as a person sees it before typing: a frame arriving after the request cancels it as view_changed."""
+        step = evidence.step_of(self.fixture_tree())
+        frames = self.usage().get('frames_received', 0)
         self.tell_fixture('reset')
         time.sleep(0.5)
+        if step and step[0] != 1:
+            wait(lambda: self.usage().get('frames_received', 0) > frames, 5, 0.1)
+
+    def one_request(self, name, text, timeout, approve=False):
+        """Types one request into the bar and waits until agentd finishes it; what every request scenario measures."""
+        self.reset_fixture()
         if not self.bring_fixture_front():
             raise NotRun('目标窗口没能留在前台')
-        if not self.idle(60):
-            raise NotRun('上一个请求 60 s 内没结束')
+        self.ready()
         usage = self.usage()
         enter = self.submit(text)
-        self.idle(timeout)
+        if not self.settle(enter, timeout, approve):
+            self.events.append(f'{timeout} s 内请求没结束')
         done = time.time()
         return enter, done, usage
 
@@ -579,7 +681,7 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_act_one(self, i):
-        enter, done, usage = self.one_request('act-one', PROMPTS['act-one'], 120)
+        enter, done, usage = self.one_request('act-one', PROMPTS['act-one'], 120, approve=True)
         metrics, detail, record, mine, ledger, tree = self.finish(f'act-one-{i}', enter, done, usage)
         presses = evidence.presses_between(ledger, enter)
         fixed = set(BAR.values())
@@ -598,7 +700,7 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_act_many(self, i):
-        enter, done, usage = self.one_request('act-many', PROMPTS['act-many'], 420)
+        enter, done, usage = self.one_request('act-many', PROMPTS['act-many'], 420, approve=True)
         metrics, detail, record, mine, ledger, tree = self.finish(f'act-many-{i}', enter, done, usage)
         presses = evidence.presses_between(ledger, enter)
         step = evidence.step_of(tree)
@@ -616,18 +718,24 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_stop(self, i):
-        self.tell_fixture('reset')
-        time.sleep(0.5)
-        if not self.bring_fixture_front() or not self.idle(60):
-            raise NotRun('目标窗口不在前台或上一个请求没结束')
+        self.reset_fixture()
+        if not self.bring_fixture_front():
+            raise NotRun('目标窗口不在前台')
+        self.ready()
         usage = self.usage()
         enter = self.submit(PROMPTS['act-many'])
-        third = wait(lambda: len(evidence.presses_between(self.ledger(), enter, button='Next')) >= 3, 180, 0.02)
-        if not third:
+
+        def third():
+            if len(evidence.presses_between(self.ledger(), enter, button='Next')) >= 3:
+                return True
+            if (self.live_state() or {}).get('phase') in evidence.CARDS:
+                self.answer_card(True)
+            return False
+        if not wait(third, 180, 0.05):
             metrics, detail, *_ = self.finish(f'stop-{i}', enter, time.time(), usage)
             raise NotRun(f'180 s 内没点到第三步，无法测「等等」：{detail["ledger"]}')
         stop = self.submit(PROMPTS['stop'])
-        self.idle(120)
+        self.settle(stop, 120)
         settled = time.time()
         time.sleep(5)
         metrics, detail, record, mine, ledger, tree = self.finish(f'stop-{i}', enter, settled, usage)
@@ -645,8 +753,9 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_dormant_wake(self, i):
-        if not self.idle(60):
-            raise NotRun('上一个请求没结束')
+        self.ready()
+        # The field holds the keyboard focus as the user leaves it after typing; the click itself counts as presence.
+        self.bar.click(*self.center('#request'))
         idle_from = time.time()
         start = self.mark()
         usage = self.usage()
@@ -658,16 +767,24 @@ class Harness:
         time.sleep(10)
         held_after = self.usage()
         before_key = self.mark()
+        field = self.bar.evaluate(self.FIELD)
         key = time.time()
         self.bar.key('Shift', 'ShiftLeft', 16)
 
         def awake():
             state = self.live_state() or {}
             return state.get('on') and not state.get('dormant') and state.get('phase') != 'waking'
-        woke = wait(awake, 30, 0.05)
+        woke = wait(awake, 10, 0.05)
+        by_key = bool(woke)
+        if not woke:
+            self.events.append(f'按 Shift 时输入框{"有" if field["focused"] else "没有"}焦点（焦点在 {field["active"]}），10 s 内会话'
+                               f'没醒（phase={(self.live_state() or {}).get("phase")}）；改为点一下输入框')
+            key = time.time()
+            self.bar.click(*self.center('#request'))
+            woke = wait(awake, 30, 0.05)
         awake_at = time.time() if woke else None
         enter = self.submit(PROMPTS['wake'])
-        self.idle(120)
+        self.settle(enter, 120)
         metrics, detail, record, *_ = self.finish(f'dormant-wake-{i}', enter, time.time(), usage)
         texts = self.log_slice(start, before_key)
         agentd = evidence.log_lines(texts['agentd'])
@@ -679,9 +796,9 @@ class Harness:
                        frames_while_dormant=held_after.get('frames_received', 0) - held.get('frames_received', 0),
                        stream_starts_while_dormant=sum(1 for line in shell if line['t'] and line['t'] >= dormant_at
                                                        and line['message'].startswith('LIVE stream window=')),
-                       key_to_awake_ms=evidence.ms(key, awake_at),
+                       key_to_awake_ms=evidence.ms(key, awake_at), woke_by_key=by_key,
                        key_to_accepted_ms=evidence.ms(key, enter + accepted / 1000) if accepted is not None else None)
-        notes = ['按键是协作栏页面里的一次 Shift 按下（不打字）；醒来后再输入一句请求']
+        notes = ['按键是协作栏页面里的一次 Shift 按下（不打字），输入框在空闲前由一次点击取得焦点；醒来后再输入一句请求']
         return metrics, notes, detail
 
 
@@ -701,7 +818,212 @@ BYPASSED = ['键盘鼠标没有经过系统窗口服务：输入通过 Chrome De
             '轮盘不是右键点角色打开的，而是外壳启动参数在启动后定时打开；所以每次「打开」都重启了外壳',
             '首次说明框用辅助功能按下「开始协作」（不是鼠标）',
             'agentd 的屏蔽名单临时改成「只读允许名单」，只允许测试窗口，防止看到或操作用户自己的窗口；结束后恢复原文件',
-            '测试窗口是无 Dock 图标的辅助应用（accessory），由本工具拉到前台，用户的键盘焦点会被它抢走']
+            '测试窗口是无 Dock 图标的辅助应用（accessory），由本工具拉到前台，用户的键盘焦点会被它抢走',
+            '栏里出现确认卡或代填卡时，本工具像提问的用户那样经调试协议点栏里的按钮：代操作场景里点测试窗口的确认卡按「执行」，'
+            '其他卡（例如问窗口时弹出的浏览器搜索卡）按「取消」，代填卡按「关闭」；每张卡和按了什么记在该次的备注里']
+WINDOWS_REAL = ['Windows 构建主机登录用户的控制台会话里，本次同步代码的真外壳（Electron）、agentd 和 helper（ac-helper.exe）；'
+                '角色是测试用的纯文字角色库，不起渲染器',
+                REAL[1], REAL[2],
+                '轮盘之后的协作入口、密钥检查、会话开启、前台窗口范围的取帧、模型操作目标窗口（helper 经 UI 自动化的真实点击）',
+                REAL[4],
+                '读回：目标窗口自己的点击账本和状态文件、agentd 日志、外壳日志、agentd.sqlite 的 live.step 记录、/live/state 用量']
+WINDOWS_BYPASSED = [BYPASSED[0], BYPASSED[1],
+                    '首次说明框没有弹：它是系统对话框，规则不许合成输入去按，所以运行前在本次支持目录的 config.json 里记了'
+                    '已同意（guide_seen 的 live_consent）',
+                    'agentd 的屏蔽名单在本次运行自己的支持目录里设成「只读允许名单」，只允许测试窗口（livee2efixture.exe）；'
+                    '这个目录只给本工具用，结束后不恢复',
+                    '读回的按钮和步数是测试窗口自己写的状态文件，不是外部进程经 UI 自动化读到的',
+                    '截图是测试窗口自己画的（DrawToBitmap），不截屏',
+                    '测试窗口自己挂到当前前台窗口的输入线程（AttachThreadInput）再 SetForegroundWindow 上前台，不发输入；'
+                    '主机 60 s 内有人用过键盘鼠标（GetLastInputInfo，不算本次请求里 helper 的点击）时不抢前台，记「未运行」',
+                    BYPASSED[-1]]
+
+
+def foreground_window():
+    """{pid, class, title} of the window with the keyboard focus on this desktop; pid 0 when there is none."""
+    import ctypes
+    user32 = ctypes.WinDLL('user32')
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    user32.GetClassNameW.argtypes = user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+    pid = ctypes.c_ulong(0)
+    window = user32.GetForegroundWindow()
+    kind, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+    if window:
+        user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        user32.GetClassNameW(window, kind, 256)
+        user32.GetWindowTextW(window, title, 256)
+    return {'pid': pid.value, 'class': kind.value, 'title': title.value}
+
+
+def foreground_pid():
+    """The process of the window with the keyboard focus on this desktop; 0 when none."""
+    return foreground_window()['pid']
+
+
+def input_idle_seconds():
+    """Seconds since the last keyboard or mouse input on this session (GetLastInputInfo); None when it gives none."""
+    import ctypes
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [('cbSize', ctypes.c_uint), ('dwTime', ctypes.c_uint)]
+    kernel32 = ctypes.WinDLL('kernel32')
+    kernel32.GetTickCount.restype = ctypes.c_uint
+    info = LastInput(ctypes.sizeof(LastInput), 0)
+    if not ctypes.WinDLL('user32').GetLastInputInfo(ctypes.byref(info)):
+        return None
+    return ((kernel32.GetTickCount() - info.dwTime) & 0xffffffff) / 1000
+
+
+class WindowsHarness(Harness):
+    """The same run in the Windows build host's console session: the fixture a WinForms executable read back from its own
+    state file, the shell started as run --electron starts it, all on the run's own support directory, which keeps the
+    model key between runs."""
+
+    def __init__(self, out, work, support, wait_for_key):
+        super().__init__(out, work)
+        self.support, self.wait_for_key = support, wait_for_key
+        self.state = support / 'agentd'
+        self.config_path, self.blacklist_path = support / 'config.json', self.state / 'blacklist.json'
+        self.logs = {'agentd': support / 'logs/agentd.log', 'shell': support / 'logs/companion.log', 'electron': out / 'console.log'}
+        self.fixture_state = work / 'fixture-state.json'
+        self.own_input_until = 0.0
+
+    def build(self):
+        self.build_dir.mkdir(parents=True, exist_ok=True)
+        source, exe = HERE / 'fixture/fixture.cs', self.build_dir / windows.FIXTURE_EXE
+        if not exe.exists() or exe.stat().st_mtime < source.stat().st_mtime:
+            exe.unlink(missing_ok=True)
+            done = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', windows.build_command(source, exe)],
+                                  capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
+            if done.returncode or not exe.exists():
+                raise NotRun(f'测试窗口编译失败：{(done.stdout + done.stderr).strip()[-600:]}')
+        self.fixture_exe = exe
+
+    def prepare_settings(self):
+        python = os.environ.get('AGENTD_PYTHON')
+        if not python:
+            raise NotRun('没有 AGENTD_PYTHON（agentd 的 Python）；用 winrun.py 起本工具')
+        self.state.mkdir(parents=True, exist_ok=True)
+        config = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else None
+        self._write(self.config_path, windows.config(config, str(ROOT), str(self.support), python, AGENTD_PORT, MODEL))
+        rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else None
+        self._write(self.blacklist_path, windows.allow_only_fixture(rules))
+
+    def restore_settings(self):
+        """The run's own support directory keeps its settings and the key for the next run."""
+
+    def fixture_command(self):
+        self.fixture_state.unlink(missing_ok=True)
+        return [*super().fixture_command(), str(self.fixture_state)]
+
+    def fixture_tree(self):
+        try:
+            return windows.tree(json.loads(self.fixture_state.read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            return windows.tree(None)
+
+    def front_is_fixture(self):
+        return foreground_pid() == self.fixture.pid
+
+    def focus_owner(self):
+        window = foreground_window()
+        shell = self.console.pid if self.console else None
+        owner = 'fixture' if window['pid'] == self.fixture.pid else 'shell' if window['pid'] == shell else 'other'
+        # Another program's window title stays out of the report.
+        return {**window, 'is': owner, **({'title': None} if owner == 'other' else {})}
+
+    def bring_fixture_front(self):
+        """As on macOS, but never while a person is using the host: then the scenario does not run."""
+        idle = input_idle_seconds()
+        if windows.person_present(idle, time.time(), self.own_input_until):
+            raise NotRun(f'有人 {idle:.0f} s 前用过主机的键盘或鼠标；不和人抢前台，等主机空闲 60 s 后再跑')
+        return super().bring_fixture_front()
+
+    def idle(self, seconds=300, since=None):
+        try:
+            return super().idle(seconds, since)
+        finally:
+            # The helper's clicks (SendInput) count as input too, and end with the request.
+            self.own_input_until = time.time()
+
+    def shot(self, name):
+        target = self.out / 'shots' / f'{name}.png'
+        target.parent.mkdir(exist_ok=True)
+        self.tell_fixture(f'shot {target}')
+        wait(target.exists, 10, 0.2)
+
+    def start_console(self):
+        for port in (AGENTD_PORT, DEBUG_PORT):
+            if listening(port):
+                raise NotRun(f'端口 {port} 已被占用（另一个外壳或调试端口在跑）；等它结束后再跑')
+        self.console_log = self.logs['electron'].open('ab')
+        self.console = subprocess.Popen(windows.shell_command(str(ROOT), str(self.config_path), DEBUG_PORT, RING_AFTER),
+                                        stdout=self.console_log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        env={**os.environ, 'AGENTD_DEV_CATALOG': windows.catalog(str(ROOT))},
+                                        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        log(f'shell pid={self.console.pid}')
+        self.wait_shell()
+
+    def wait_shell(self):
+        def running():
+            if self.console.poll() is not None:
+                raise NotRun(f'外壳退出了（{self.console.returncode}），见 console.log')
+            return (http_json(AGENTD_PORT, 'GET', '/health')[1] or {}).get('status') == 'ok' and self.ui_token() is not None
+        if not wait(running, 300, 1):
+            raise NotRun('外壳和 agentd 5 分钟内没起来')
+
+    def restart_shell(self):
+        self.end_session()
+        self.stop_console()
+        self.start_console()
+
+    def stop_console(self):
+        """Quits the shell through its debugging port as a whole (Browser.close), and ends its process tree when it has
+        not quit in a minute."""
+        self.close_pages()
+        if not self.console or self.console.poll() is not None:
+            return
+        url = cdp.browser(DEBUG_PORT)
+        if url:
+            try:
+                cdp.Page(url).call('Browser.close')
+            except (OSError, RuntimeError):
+                pass
+        try:
+            self.console.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            log('shell did not quit in 60 s; ending its process tree')
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(self.console.pid)], capture_output=True)
+            self.console.wait(timeout=30)
+        wait(lambda: not listening(AGENTD_PORT), 30, 0.5)
+
+    def electron_main(self):
+        return None
+
+    def live_key(self):
+        token = self.ui_token()
+        return http_json(AGENTD_PORT, 'GET', '/live/key', token=token) if token else (0, None)
+
+    def key_ready(self):
+        hint = (f'需要在这次运行的外壳设置「{windows.KEY_SETTING}」里填一次协作专用的 OpenAI API Key（支持目录 {self.support}），'
+                '之后的运行沿用它')
+        status, body = self.live_key()
+        if status == 200 and body.get('has_key') is True:
+            return
+        if status != 200:
+            raise NotRun(f'agentd 答不了密钥检查（GET /live/key {status} {body}）')
+        log(f'no model key: {hint}')
+        if self.wait_for_key and wait(lambda: (self.live_key()[1] or {}).get('has_key') is True, self.wait_for_key, 2):
+            log('model key saved')
+            return
+        raise NotRun(f'没有实时模型密钥（GET /live/key has_key=false，选「协作」会以 missing_api_key 停在「{ENTRY["key"]}」）；{hint}')
+
+    def keep_logs(self, texts):
+        folder = self.out / 'logs'
+        folder.mkdir(exist_ok=True)
+        for name in ('agentd', 'shell'):
+            (folder / self.logs[name].name).write_text(texts[name], encoding='utf-8')
 
 
 def main(argv=None):
@@ -710,18 +1032,26 @@ def main(argv=None):
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--work', type=Path, default=Path(os.environ.get('TMPDIR', '/tmp')) / 'live-e2e')
+    parser.add_argument('--support', type=Path, help="Windows: the run's own support directory, kept with the model key")
+    parser.add_argument('--wait-for-key', type=int, default=0, metavar='S',
+                        help='Windows: without a model key, wait this long for one saved in the shell\'s settings')
     args = parser.parse_args(argv)
-    if sys.platform != 'darwin':
-        sys.exit('live e2e: macOS only (the fixture is AppKit, the read-back is macOS accessibility)')
+    if sys.platform not in ('darwin', 'win32'):
+        sys.exit('live e2e: macOS or Windows only')
+    if sys.platform == 'win32' and args.support is None:
+        sys.exit('live e2e: Windows needs --support')
     if listening(INSTALLED_AGENTD_PORT) and AGENTD_PORT == INSTALLED_AGENTD_PORT:
         sys.exit('live e2e: refusing the installed app\'s port')
     args.out.mkdir(parents=True, exist_ok=True)
     args.work.mkdir(parents=True, exist_ok=True)
     wanted = SCENARIOS if args.scenario == 'all' else [args.scenario]
-    h = Harness(args.out, args.work)
+    on_windows = sys.platform == 'win32'
+    h = WindowsHarness(args.out, args.work, args.support, args.wait_for_key) if on_windows else Harness(args.out, args.work)
     commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--short=12', 'HEAD'], text=True, encoding='utf-8').strip()
     report = {'started': time.strftime('%Y-%m-%d %H:%M:%S %z'), 'commit': commit, 'model': MODEL, 'scope': 'window',
-              'real': REAL, 'bypassed': BYPASSED, 'scenarios': {}, 'totals': h.totals, 'problems': [], 'sessions': []}
+              'platform': sys.platform, 'real': WINDOWS_REAL if on_windows else REAL,
+              'bypassed': WINDOWS_BYPASSED if on_windows else BYPASSED, 'scenarios': {}, 'totals': h.totals, 'problems': [],
+              'sessions': []}
     run_start = h.mark()
     opened = False
     try:
@@ -753,6 +1083,7 @@ def main(argv=None):
                     continue
                 log(f'{name} {i}/{args.repeats}')
                 start = h.mark()
+                h.events = []
                 try:
                     if name == 'open':
                         metrics, notes, _ = h.open_session(first=h.console is None)
@@ -770,6 +1101,7 @@ def main(argv=None):
                     if not state.get('on'):
                         h.close_pages()
                         opened = False
+                notes = notes + h.events
                 end = h.mark()
                 texts = h.log_slice(start, end)
                 # A traceback's lines follow its line: its last one names the error.
@@ -800,6 +1132,7 @@ def main(argv=None):
                 h.fixture.terminate()
         h.restore_settings()
         texts = h.log_slice(run_start, h.mark())
+        h.keep_logs(texts)
         report['sessions'] = [evidence.fields(line['message'].splitlines()[0], 'live session summary:')
                               for line in evidence.log_lines(texts['agentd']) if 'live session summary:' in line['message']]
         report['sessions'] += [evidence.fields(line['message'].splitlines()[0], 'collaboration ended:')

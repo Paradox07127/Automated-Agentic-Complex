@@ -117,6 +117,42 @@ def first_status(record, since, test):
     return None
 
 
+# /live/state phases (agent/agentd/live/session.py _state) with no request running and no card waiting; every other
+# phase of a session that is on is a request at work (its progress notices too) or a pause.
+SETTLED = ('sharing', 'waiting', 'dormant')
+# Phases that wait for the user to answer a card; the bar hides its input field until then.
+CARDS = ('review', 'manual')
+
+
+def bar_result(record, since, busy):
+    """The first status change at or after `since` that shows an answer or a result: not empty, not one of the `busy`
+    texts, no progress line and no card."""
+    return next((r for r in status_after(record, since) if r['text'] and r['text'] not in busy and not r.get('progress')
+                 and not r.get('review') and not r.get('manual')), None)
+
+
+def turn_over(state, record, since, busy):
+    """Where the request typed at `since` (None: whatever ran before) stands by /live/state and the bar's record: 'card'
+    when a card waits for the user, 'over' when agentd runs no request and the bar shows its answer or result, 'quiet'
+    when agentd runs none but the bar shows none, None while it runs."""
+    phase = state.get('phase')
+    if phase in CARDS:
+        return 'card'
+    if phase not in SETTLED:
+        return None
+    return 'over' if since is None or bar_result(record, since, busy) else 'quiet'
+
+
+def card_button(card, approve, title):
+    """The button the user who typed the request presses on the bar's card ({review, manual, summary}): a manual card is
+    closed; a review is approved only in an act scenario (`approve`) and only when it names the window `title`."""
+    if card.get('manual'):
+        return 'dismiss'
+    if card.get('review'):
+        return 'approve' if approve and title in card.get('summary', '') else 'decline'
+    return None
+
+
 def ms(start, end):
     return round((end - start) * 1000) if start is not None and end is not None else None
 
@@ -138,11 +174,12 @@ def step_of(tree):
 
 
 def content_buttons(tree, title):
-    """The titles of the buttons in the window titled `title`, the title bar's own buttons left out."""
+    """The titles of the buttons in the window titled `title` (macOS accessibility's AXButton, the Windows fixture's
+    Button), the title bar's own buttons left out."""
     for window in tree.get('windows', []):
         if window.get('title') == title:
             return [c.get('title', '') for c in window.get('controls', [])
-                    if c['role'] == 'AXButton' and c.get('subrole') not in ('AXCloseButton', 'AXMinimizeButton',
+                    if c['role'] in ('AXButton', 'Button') and c.get('subrole') not in ('AXCloseButton', 'AXMinimizeButton',
                                                                             'AXZoomButton', 'AXFullScreenButton')]
     return []
 
