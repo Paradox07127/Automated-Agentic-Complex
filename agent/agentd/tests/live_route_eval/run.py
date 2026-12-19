@@ -1,10 +1,10 @@
 """Score a router over utterances.jsonl: route and view accuracy, a confusion table and the danger counts.
 
   python3 -I live_route_eval/run.py --router local [--out FILE]
-  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model --runs N --i-accept-cost [--out FILE]
+  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model [--model mini|full] --runs N --i-accept-cost [--out FILE]
 
-The model router makes one text-only realtime request per entry and run, on one connection; the key is read from
-LIVE_EVAL_KEY and is never printed or stored."""
+The model router makes one realtime request per entry and run, on one connection, and reads the forced `route` function
+call; the key is read from LIVE_EVAL_KEY and is never printed or stored."""
 import argparse
 import collections
 import json
@@ -30,7 +30,8 @@ def load(path=UTTERANCES):
 
 
 class RealtimeText:
-    """One text-only realtime connection: each call is an out-of-band response with no conversation history."""
+    """One realtime connection: each call is an out-of-band response with no conversation history that must call the
+    `route` function. `raw` keeps what the model sent for each call and `seconds` how long each took."""
 
     def __init__(self, key, model):
         from live import realtime
@@ -39,6 +40,7 @@ class RealtimeText:
         self._instructions = None
         self._wait = 0.0
         self.usage = collections.Counter(input_tokens=0, output_tokens=0, total_tokens=0)
+        self.raw, self.seconds = [], []
         self._expect("session.created")
 
     def _send(self, kind, **payload):
@@ -65,6 +67,7 @@ class RealtimeText:
             self._send("session.update", session={
                 "type": "realtime", "output_modalities": ["text"], "instructions": instructions,
                 "reasoning": {"effort": "minimal"}, "max_output_tokens": MAX_OUTPUT,
+                "tools": [model_router.TOOL], "tool_choice": {"type": "function", "name": "route"},
                 "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None}}})
             self._expect("session.updated")
             self._instructions = instructions
@@ -72,12 +75,14 @@ class RealtimeText:
             if self._wait:
                 time.sleep(self._wait)  # a rate limit reported as spent; the API asks to wait until it resets
                 self._wait = 0.0
+            started = time.monotonic()
             self._send("response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
                 {"type": "message", "role": "user", "content": [{"type": "input_text", "text": user_text}]}]})
             text, error = self._collect()
             if error != "rate_limit_exceeded":
                 if error:
                     raise RuntimeError(error)
+                self.seconds.append(time.monotonic() - started)
                 return text
             self._wait = max(self._wait, 2.0 ** attempt)
         raise RuntimeError("rate_limit_exceeded")
@@ -87,7 +92,7 @@ class RealtimeText:
         while True:
             event = self._recv(deadline)
             if event["type"] == "error":
-                return text, event["error"].get("code") or "realtime_error"
+                return "", event["error"].get("code") or "realtime_error"
             if event["type"] == "response.output_text.delta":
                 text += event["delta"]
             elif event["type"] == "response.done":
@@ -95,8 +100,11 @@ class RealtimeText:
                 usage = response.get("usage") or {}
                 self.usage.update({k: usage.get(k) or 0 for k in ("input_tokens", "output_tokens", "total_tokens")})
                 if response.get("status") == "failed":
-                    return text, ((response.get("status_details") or {}).get("error") or {}).get("code") or "failed"
-                return text, None
+                    return "", ((response.get("status_details") or {}).get("error") or {}).get("code") or "failed"
+                calls = [item.get("arguments") or "" for item in response.get("output") or []
+                         if item.get("type") == "function_call" and item.get("name") == "route"]
+                self.raw.append({"arguments": calls, "text": text})
+                return (calls[0] if len(calls) == 1 else ""), None
 
     def close(self):
         self._ws.close()
@@ -135,6 +143,7 @@ def evaluate(entries, router, runs=1):
 def main(argv=None, send=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--router", choices=("local", "model"), required=True)
+    parser.add_argument("--model", choices=("mini", "full"), default="mini")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--i-accept-cost", action="store_true", help="required by --router model: it calls a paid API")
     parser.add_argument("--out")
@@ -146,24 +155,27 @@ def main(argv=None, send=None):
     else:
         if not args.i_accept_cost:
             parser.error("--router model calls a paid API; pass --i-accept-cost")
-        from live.provider import REALTIME
+        from live import provider
+        model = provider.MINI if args.model == "mini" else provider.REALTIME
         if send is None:
             key = os.environ.get("LIVE_EVAL_KEY")
             if not key:
                 parser.error("set LIVE_EVAL_KEY")
-            send = client = RealtimeText(key, REALTIME)
+            send = client = RealtimeText(key, model)
             del key
         try:
-            report = {"router": "model", "model": REALTIME,
+            report = {"router": "model", "model": model,
                       **evaluate(entries, lambda text, context: model_router.route(text, context, send), args.runs)}
         finally:
             if client:
                 client.close()
         if client:
-            report["usage"] = dict(client.usage)
+            ordered = sorted(client.seconds)
+            report.update(usage=dict(client.usage), raw=client.raw, seconds={
+                "median": round(ordered[len(ordered) // 2], 3), "p95": round(ordered[max(0, -(-95 * len(ordered) // 100) - 1)], 3)})
     if args.out:
         Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({k: v for k, v in report.items() if k != "results"}, indent=1))
+    print(json.dumps({k: v for k, v in report.items() if k not in ("results", "raw")}, indent=1))
     if client:
         print("tokens: input {input_tokens}, output {output_tokens}, total {total_tokens}".format(**report["usage"]))
     return report

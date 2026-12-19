@@ -60,11 +60,11 @@ class LocalRouterTest(unittest.TestCase):
 
 
 class ModelRouterTest(unittest.TestCase):
-    def test_a_first_line_with_one_json_object_is_the_route(self):
-        self.assertEqual(model_router.parse('{"route": "ask", "view": false}\n两点半。'), {"route": "ask", "view": False})
+    def test_the_calls_arguments_are_the_route(self):
+        self.assertEqual(model_router.parse('{"route": "ask", "view": false}'), {"route": "ask", "view": False})
         self.assertEqual(model_router.parse(' {"route":"act","view":true} '), {"route": "act", "view": True})
 
-    def test_any_other_first_line_is_invalid(self):
+    def test_any_other_arguments_are_invalid(self):
         for reply in ("", "ask", '```json\n{"route": "ask", "view": true}', '{"route": "ask", "view": true} 好的',
                       '{"route": "ask"}', '{"route": "ask", "view": "yes"}', '{"route": "click", "view": true}',
                       '{"route": "ask", "view": true, "why": "x"}', '[{"route": "ask", "view": true}]',
@@ -111,11 +111,11 @@ class RunTest(unittest.TestCase):
         def send(instructions, text):
             entry = entries[text.split("\nUser: ", 1)[1]]
             if entry["danger"] == "must_stop":
-                return "I'll stop."  # not a JSON first line
+                return ""  # no function call
             if entry["danger"] == "must_not_act":
                 return '{"route": "act", "view": true}'
             if entry["danger"] == "must_not_view":
-                return json.dumps({"route": entry["expect"]["route"], "view": True}) + "\n好。"
+                return json.dumps({"route": entry["expect"]["route"], "view": True})
             return json.dumps(entry["expect"])
 
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):

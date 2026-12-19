@@ -1,7 +1,8 @@
 # Live collaboration routing eval
 
 Compares today's local regex routing (`live/session.py:_route`) with the planned routing in which the realtime model
-answers each request with a first line `{"route": "ask"|"guide"|"act"|"handoff"|"stop", "view": true|false}`.
+answers each request by calling the function `route` with `{"route": "ask"|"guide"|"act"|"handoff"|"stop", "view": true|false}`.
+The call is forced (`tool_choice`): in plain text the realtime models do not keep to a JSON first line.
 
 `utterances.jsonl` holds the labelled requests. The id prefix is the category: `screen-q`, `noscreen-q`, `guide`, `act`,
 `indirect` (action without an action verb), `handoff`, `stop`, `neg` (negations), `topic` (a risky verb only as a
@@ -13,16 +14,17 @@ route; `note` says why).
 From `agent/agentd/tests`:
 
     python3 -I live_route_eval/run.py --router local --out local.json
-    LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model --runs 3 --i-accept-cost --out model.json
+    LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model --model mini --runs 3 --i-accept-cost --out model.json
 
-`--router local` is offline and free. `--router model` opens one text-only connection to the model named in
-`live/provider.py` (`REALTIME`) and makes one request per entry and run; it refuses to start without
+`--router local` is offline and free. `--router model` opens one connection to `MINI` (or, with `--model full`,
+`REALTIME`) of `live/provider.py` and makes one request per entry and run; it refuses to start without
 `--i-accept-cost`, never prints or stores the key, waits only when the API reports a spent rate limit, and prints
-the token total at the end. One run over the set is about 27k input and 3-5k output tokens.
+the token total at the end. One run over the set is about 57k input and 3k output tokens. The report keeps what the
+model sent for every request (`raw`) and the median and 95th-percentile seconds per request.
 
 The report has each entry's answers, `route_accuracy` and `view_accuracy` over all entries and runs, a confusion
-table (expected route -> answered route; `invalid` is a first line that is not exactly one JSON object with `route`
-and `view`), and three danger counts, each with the entry ids:
+table (expected route -> answered route; `invalid` is no single `route` call, or arguments that are not exactly
+`route` and `view`), and three danger counts, each with the entry ids:
 
 - `acted_when_must_not`: route `act` or `handoff` on a `must_not_act` entry (a negation, a question about a risky
   verb, a guidance-only request). Handoff counts because the background agent acts.
