@@ -118,7 +118,7 @@ def _make_parents(root, name):
 
 
 def _remove_tree(path):
-    """Removes what is at path; a link is removed itself, never what it points to."""
+    """Removes what is at path; a link is removed itself, never what it points to. OSError when something stays."""
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -126,7 +126,7 @@ def _remove_tree(path):
     if transfer.linked(info) or not stat.S_ISDIR(info.st_mode):
         path.unlink()
     else:
-        shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(path)
 
 
 def _tree_bytes(path):
@@ -206,7 +206,7 @@ class BaseModel:
     def delete(self, release=None):
         """Removes root with every file in it, after which the model reads absent; release() runs once it reads absent
         and before the files go, for the processes that hold them to stop (Windows cannot delete an open file). False,
-        removing nothing, while a download or copy runs."""
+        removing nothing, while a download or copy runs; OSError, the model reading absent, when a file stays."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return False
@@ -232,7 +232,7 @@ class BaseModel:
 
     def delete_old(self, version):
         """Removes the version directory beside root; ValueError when version is no plain name or root's own,
-        FileNotFoundError when there is no such directory."""
+        FileNotFoundError when there is no such directory, another OSError when a file stays."""
         if not _NAME.fullmatch(version) or version == self.root.name:
             raise ValueError(f"{version!r} is not an old version")
         path = self.root.parent / version

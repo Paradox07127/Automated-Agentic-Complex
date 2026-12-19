@@ -34,6 +34,9 @@ IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ond
 LOCAL_IDLE = 600.0  # seconds without local gsv.cpp speech before stopping its processes to release VRAM and RAM
 HIDDEN_IDLE = 30.0  # the same while she is hidden: longer than the pause between two clauses of one reply
 HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
+# seconds unload() waits for the clause being synthesized before it unloads anyway: long enough for one clause, while a
+# stream that hangs (breeze_cpp.STREAM_S) would hold motion generation for minutes
+HANDOFF_WAIT = 5.0
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 BASE_POLL_S = 0.5  # seconds between reads of a running base model download
@@ -231,6 +234,7 @@ class EngineVoice(VoiceProvider):
         self._base_lock = threading.Lock()
         self._base_watch = None
         self._warm_lock = threading.Lock()
+        self._streams_end = threading.Condition(self._warm_lock)  # notified as the last stream ends and at close()
         self._proc_op_lock = threading.Lock()
         self._closed = False
         self._muted = bool(muted)
@@ -239,6 +243,9 @@ class EngineVoice(VoiceProvider):
         self._idle_timer = None
         self._stream_active = False
         self._mute_gen = 0
+        self._unloaded = False  # unload() holds the engine off until load()
+        self._resume = False  # load() starts the engine: it ran at unload(), or a warm-up was asked meanwhile
+        self._woken = False  # wake() started it while she is hidden, and no clause has ended since
         if processes is not None:
             speech.engine.on_activity = self._on_engine_activity
         if ensurer is not None:
@@ -253,6 +260,7 @@ class EngineVoice(VoiceProvider):
         super().on_speech(kind, attrs)
         if self.processes is not None and kind in ("speech.finished", "speech.failed"):
             with self._warm_lock:
+                self._woken = False
                 self._schedule_idle_locked()
 
     def _cancel_idle_locked(self):
@@ -262,10 +270,12 @@ class EngineVoice(VoiceProvider):
 
     def _schedule_idle_locked(self):
         self._cancel_idle_locked()
-        if (self.processes is None or self._closed or self._muted or self._stream_active
+        if (self.processes is None or self._closed or self._muted or self._stream_active or self._unloaded
                 or self._local_idle is None or self._local_idle <= 0):
             return
-        timer = threading.Timer(min(self._local_idle, HIDDEN_IDLE) if self._hidden else self._local_idle, self._idle_stop)
+        # Woken while hidden, she still writes the reply: HIDDEN_IDLE runs from the end of a clause only.
+        hidden = self._hidden and not self._woken
+        timer = threading.Timer(min(self._local_idle, HIDDEN_IDLE) if hidden else self._local_idle, self._idle_stop)
         timer.daemon = True
         self._idle_timer = timer
         timer.start()
@@ -276,6 +286,8 @@ class EngineVoice(VoiceProvider):
             if self._stream_active:
                 self._cancel_idle_locked()
             else:
+                self._woken = False
+                self._streams_end.notify_all()
                 self._schedule_idle_locked()
 
     def _idle_stop(self):
@@ -284,6 +296,9 @@ class EngineVoice(VoiceProvider):
                 if self._closed or self._stream_active or self._muted:
                     return
                 self._idle_timer = None
+                if self._unloaded:
+                    self._resume = False  # load() leaves it stopped, as this stop would have
+                    return
             if self.processes.status().state == STOPPED:
                 return
             self.processes.stop()
@@ -300,12 +315,14 @@ class EngineVoice(VoiceProvider):
         showing her does not."""
         with self._warm_lock:
             self._hidden = bool(hidden)
+            self._woken = False
             if self.processes is None or self._closed:
                 return
             if not self._hidden or self._stream_active:
                 self._schedule_idle_locked()  # the idle stop's wait follows her visibility
                 return
             self._cancel_idle_locked()
+            self._resume = False  # an unloaded engine stays stopped at load()
         threading.Thread(target=self._idle_stop, name="local-engine-hide", daemon=True).start()
 
     def set_muted(self, muted):
@@ -313,10 +330,10 @@ class EngineVoice(VoiceProvider):
         with self._warm_lock:
             prev = self._muted
             self._muted = want
-            self._mute_gen += 1
-            gen = self._mute_gen
             if self.processes is None or self._closed or (want == prev and not want):
                 return
+            self._mute_gen += 1
+            gen = self._mute_gen
             if want:
                 self._cancel_idle_locked()
         threading.Thread(target=self._apply_mute, args=(gen, prev), name="gsv-cpp-mute", daemon=True).start()
@@ -339,7 +356,7 @@ class EngineVoice(VoiceProvider):
     def warm(self):
         """Starts a local engine's processes ahead of its first line once its base model, if any, is ready, unmuted,
         shown and a voice is bound, and a thread that readies the engine for her voice once they are ready; never after
-        close(), whose processes.stop() ends that thread too."""
+        close(), whose processes.close() ends that thread too. While unloaded, load() starts them instead."""
         self._warm(hidden_too=False)
 
     def _warm(self, hidden_too):
@@ -347,6 +364,10 @@ class EngineVoice(VoiceProvider):
             if (self.processes is None or self._closed or self._muted or self._hidden and not hidden_too
                     or self.base is not None and self.base.state().name != "ready"
                     or getattr(self.speech, "character", None) is None):
+                return
+            self._woken = self._hidden
+            if self._unloaded:
+                self._resume = True
                 return
             self._cancel_idle_locked()
             self.processes.start()
@@ -363,35 +384,48 @@ class EngineVoice(VoiceProvider):
             self._warm(hidden_too=True)
 
     def unload(self):
-        """Frees the local engine's model memory until load(), a line meanwhile waiting for it; False, doing nothing,
-        once closed or while muted, when no line starts the engine."""
+        """Frees the local engine's model memory until load(), muted too, once the clause being synthesized has ended,
+        or after HANDOFF_WAIT; a line meanwhile waits for load(). False, doing nothing, once closed."""
         with self._proc_op_lock:
             with self._warm_lock:
-                if self.processes is None or self._closed or self._muted:
+                if self.processes is None or self._closed:
                     return False
-            self.processes.unload()
+                self._streams_end.wait_for(lambda: self._closed or not self._stream_active, HANDOFF_WAIT)
+                if self._closed:
+                    return False
+                self._cancel_idle_locked()
+                self._unloaded = True
+                self._resume = self.processes.status().state in (STARTING, READY)
+                # Under the lock, so a clause that begins now finds the server unloaded and waits for load().
+                self.processes.unload()
             return True
 
     def load(self):
-        """Ends unload(): the engine starts again, and stops at once when muted or she was hidden meanwhile; nothing
-        once closed."""
+        """Ends unload(): the engine runs again, with its idle stop, when a line waits for it or, unless muted or
+        stopped meanwhile, it ran before or a warm-up was asked; nothing once closed."""
         with self._proc_op_lock:
             with self._warm_lock:
                 if self._closed:
                     return
-                quiet = self._muted or self._hidden
-            self.processes.load()
-            if quiet:
-                self.processes.stop()
+                self._unloaded = False
+                self.processes.load()
+                if not self._muted and (self._stream_active or self._resume):
+                    self.processes.start()
+                    self._schedule_idle_locked()
+                self._resume = False
 
     def close(self):
+        """Ends the provider for good: a line its relay speaks or has queued is cut, and its processes never start
+        again."""
         self._base_watch = None  # its watcher ends at its next read
         if self.processes is not None:
             with self._warm_lock:
                 self._closed = True
                 self._cancel_idle_locked()
+                self._streams_end.notify_all()
+            self.speech.cancel("voice_closed", immediate=True)
             with self._proc_op_lock:
-                self.processes.stop()
+                self.processes.close()
 
     def reset(self, why):
         if self.ensurer is not None:
@@ -402,7 +436,7 @@ class EngineVoice(VoiceProvider):
 
     def probe(self):
         """The engine's health in a background thread, which it returns: ready when healthy, probing while a local
-        engine's processes start, settled as they end starting; otherwise cold when the ensurer, or a local engine that has not failed, can start the
+        engine's processes start, settled as they end starting; otherwise cold when the ensurer, or a local engine that has neither failed nor hung, can start the
         TTS, unreachable else. Leaves the ensurer's
         negative cache and a base_* reason alone."""
         self._apply(lambda s, now: _probed(s, "probe_started", now))
@@ -412,7 +446,9 @@ class EngineVoice(VoiceProvider):
 
     def _probe(self, settling=False):
         ok, why = self.speech.engine.health()
-        startable = self.ensurer is not None or self.processes is not None and why != f"engine_{FAILED}"
+        # start() restarts neither a failed engine nor a hung one, which runs but does not answer.
+        startable = self.ensurer is not None or self.processes is not None and why not in (f"engine_{FAILED}",
+                                                                                            "engine_unresponsive")
         starting = self.processes is not None and why == f"engine_{STARTING}"
         event = ("probe_ready" if ok else "probe_started" if starting else "probe_cold" if startable
                  else "probe_unreachable")
@@ -615,15 +651,16 @@ def _breeze_model(models):
 
 
 def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None, muted=False, hidden=False,
-                  local_idle=LOCAL_IDLE):
+                  local_idle=LOCAL_IDLE, handoff=None):
     """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINE_INFO lacks means
     NoVoice("unknown_provider:<provider>"), one ENGINES lacks NoVoice("not_configured:<provider>"); gsv_cpp without
     --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), breeze_cpp without
     --breeze-server or a current model in models (BreezeModels) NoVoice("not_configured:breeze_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
     gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
     character it cannot speak NoVoice(unsupported(...)). token: the remote service's; tuning: the VoiceTuning Breeze
-    speaks each character with. A local engine's processes start here when its base model, if any, is ready, not
-    muted and she is shown, else when unmuted, download ends, or with the first voiced line."""
+    speaks each character with; handoff: the VramHandoff a Breeze provider is adopted by. A local engine's processes
+    start here when its base model, if any, is ready, not muted, she is shown and no hold of handoff takes the card,
+    else when unmuted, download or hold ends, or with the first voiced line."""
     provider = bindings.provider(character)
     if provider not in ENGINE_INFO:
         return NoVoice(f"unknown_provider:{provider}")
@@ -674,6 +711,8 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
                          token=token, ensurer=ensurer, engine=engine, package=bindings.package(character))
     made = EngineVoice(speech, ensurer, base=base, processes=processes, muted=muted, hidden=hidden,
                        local_idle=local_idle)
+    if breeze and handoff is not None:
+        handoff.adopt(made)
     if local and not muted:
         made.warm()
     return made
@@ -681,15 +720,18 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
 
 class VramHandoff:
     """Local motion generation takes the graphics card from Breeze when the card breeze-server runs on (its first GPU,
-    else its first iGPU) has at most HANDOFF_GIB: each hold() unloads the Breeze model of the current provider until
-    no hold is left. voice(): the current VoiceProvider; devices(): breeze-server's list_devices, read once."""
+    else its first iGPU) has at most HANDOFF_GIB: each hold() unloads the Breeze model of the current provider, and of
+    any built meanwhile, until no hold is left. voice(): the current VoiceProvider; devices(): breeze-server's
+    list_devices, read once it listed a device."""
 
     def __init__(self, voice, devices):
         self._voice, self._devices = voice, devices
         self._lock = threading.Lock()
         self._small = None  # whether the card is that small, once read
         self._holds = 0
-        self._held = None  # the provider whose model is unloaded
+        self._taken = False  # the holds took the card: a provider built meanwhile is unloaded too
+        self._held = []  # the providers whose model is unloaded
+        self._latest = None  # the last provider adopt() saw, which may not be voice() yet
 
     def hold(self, limit):
         """Unloads the model unless another hold did; returns the release, which loads it again once no hold is left,
@@ -697,9 +739,11 @@ class VramHandoff:
         with self._lock:
             self._holds += 1
             if self._holds == 1 and self._card_small():
-                voice = self._voice()
-                if voice.unload():
-                    self._held = voice
+                self._taken = True
+                voices = [self._voice()]
+                if self._latest is not None and self._latest is not voices[0]:
+                    voices.append(self._latest)  # built, but not yet made voice()
+                self._held = [voice for voice in voices if voice.unload()]
         once = threading.Lock()
 
         def release():
@@ -708,25 +752,39 @@ class VramHandoff:
             timer.cancel()
             with self._lock:
                 self._holds -= 1
-                if self._holds or self._held is None:
+                if self._holds:
                     return
-                held, self._held = self._held, None
-                held.load()
+                self._taken = False
+                held, self._held = self._held, []
+                for voice in held:
+                    voice.load()
         timer = threading.Timer(limit, release)
         timer.daemon = True
         timer.start()
         return release
 
+    def adopt(self, voice):
+        """make_provider's new Breeze provider: unloaded at once while the holds take the card, until the last
+        release."""
+        with self._lock:
+            self._latest = voice
+            if self._taken and voice.unload():
+                self._held.append(voice)
+
     def unloaded(self):
         with self._lock:
-            return self._held is not None
+            return bool(self._held)
 
     def _card_small(self):
+        """Whether the card is that small; a listing that failed counts as small, unloading being the safe side, and is
+        read again at the next hold."""
         if self._small is None:
             try:
                 devices = self._devices()
-            except OSError:  # breeze-server cannot be started: it runs on no card either
+            except OSError:  # breeze-server cannot be started
                 devices = []
+            if not devices:
+                return True
             card = next((d for kind in ("GPU", "iGPU") for d in devices if d.type == kind), None)
             self._small = card is not None and card.total_gib <= HANDOFF_GIB
         return self._small

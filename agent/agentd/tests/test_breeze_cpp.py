@@ -364,6 +364,54 @@ class UnloadedTest(Case):
         self.assertEqual(pcm, server.pcm)
 
 
+class CloseTest(Case):
+    def supervised(self, processes, url):
+        """processes, whose supervisor runs no program: ready at url at once until it is stopped."""
+        processes.spawned = 0
+
+        def supervise(stop):
+            processes.spawned += 1
+            processes._set(state=READY, url=url, token=TOKEN, server_pid=1)
+            stop.wait()
+        processes._supervise = supervise
+        return processes
+
+    def test_a_closed_voice_never_starts_its_server_again_and_its_queued_clause_ends_quietly(self):
+        from voice.providers.gsv_cpp_proc import GsvCppProcesses
+        from voice.speech import SpeechRelay
+        server = FakeBreeze(self, splits=[64, 64])
+        server.hold.set()
+        processes = self.supervised(BreezeCppProcesses("/opt/breeze-server", self.dir / "m.gguf", self.dir / "state"),
+                                    server.url)
+        relay = SpeechRelay(None, 1, "voice", "zh",
+                            engine=lambda relay: BreezeCppEngine(processes, self.tuning, self.resolver))
+        events = []
+        relay.on_event = lambda kind, speech_id, attrs: events.append(kind)
+        voice = EngineVoice(relay, processes=processes)
+        utterance = relay.begin_utterance("t1")
+        relay.add_clause(utterance, "你好。")
+        relay.add_clause(utterance, "再见。")
+        relay.end_utterance(utterance)
+        support.until(self, lambda: server.speeches)  # the first clause streams
+
+        voice.close()  # renew_voice
+        server.go.set()
+
+        self.assertTrue(relay._utterances[utterance].finished.wait(5))
+        self.assertEqual((processes.spawned, processes.status().state), (1, STOPPED), "no server after close()")
+        self.assertEqual([clause["state"] for clause in relay.utterance(utterance)][1], "cancelled")
+        self.assertNotIn("speech.failed", events)
+        processes.start()
+        self.assertEqual((processes.spawned, processes.status().state), (1, STOPPED))
+        gsv = self.supervised(GsvCppProcesses("/opt/gsv_server", "/opt/python3", "/opt/text_sidecar.py",
+                                              models_dir=self.dir / "base", library_dir=self.dir,
+                                              state_dir=self.dir / "state"), server.url)
+        gsv.start()
+        gsv.close()
+        gsv.start()
+        self.assertEqual((gsv.spawned, gsv.status().state), (1, STOPPED), "GPT-SoVITS alike")
+
+
 def wav(path, seconds=3, rate=24000):
     with wave.open(str(path), "wb") as clip:
         clip.setnchannels(1)
@@ -503,7 +551,8 @@ class WiringTest(Case):
 
 
 class Counted:
-    """A BreezeCppProcesses double that counts start() and stop() and records set_model()'s paths."""
+    """A BreezeCppProcesses double that counts start() and stop(), close() as a stop, and records set_model()'s
+    paths."""
 
     def __init__(self, server, model_path, state_dir):
         self.model_path, self.starts, self.stops, self.models = model_path, 0, 0, []
@@ -513,6 +562,8 @@ class Counted:
 
     def stop(self):
         self.stops += 1
+
+    close = stop
 
     def set_model(self, path):
         self.models.append(path)
@@ -599,6 +650,7 @@ class RealServerTest(unittest.TestCase):
         self.processes.start()
         self.assertIsNone(self.processes.wait_for(lambda s: s.state != STOPPED, 1))
         self.processes.load()
+        self.processes.start()
         self.ready(other_than=first.server_pid)
 
     def test_lists_the_devices(self):

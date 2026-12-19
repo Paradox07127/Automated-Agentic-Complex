@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -351,12 +352,12 @@ class Held:
 
 
 class Processes:
-    """A local engine's processes; stop() records what the base reads and whether its file is still there."""
+    """A local engine's processes; close() records what the base reads and whether its file is still there."""
 
     def __init__(self, base):
         self.base, self.stops = base, []
 
-    def stop(self):
+    def close(self):
         self.stops.append((self.base.state().name, (self.base.root / "a.bin").exists()))
 
 
@@ -419,6 +420,15 @@ class ServerBaseManageTest(FeedServerCase):
         status, body = self.request("DELETE", "/voice/base/old/v0")
         self.assertEqual((status, body["state"], body["old"]), (200, "ready", []))
         self.assertFalse(self.old.exists())
+
+    def test_a_delete_that_leaves_files_answers_delete_incomplete(self):
+        from voice import base_model
+        with mock.patch.object(base_model.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
+            current = self.request("DELETE", "/voice/base")
+            old = self.request("DELETE", "/voice/base/old/v0")
+        self.assertEqual([(status, body.get("error")) for status, body in (current, old)],
+                         [(500, "delete_incomplete")] * 2)
+        self.assertTrue((self.base.root / "a.bin").exists() and self.old.exists())
 
 
 if __name__ == "__main__":

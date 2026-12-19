@@ -3,6 +3,7 @@ imports of a local .gguf, the current model, and its /voice/models routes."""
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -317,6 +318,60 @@ class BreezeModelsTest(Case):
         with self.assertRaises(KeyError):
             models.delete(gone)
 
+    def test_a_delete_waits_for_the_server_to_leave_the_model_and_keeps_its_entry_until_the_files_are_gone(self):
+        models = self.models()
+        old = self.imported(models, self.gguf("a.gguf"))
+        new = self.imported(models, self.gguf("b.gguf"))
+        stopping, stopped, seen = threading.Event(), threading.Event(), []
+
+        def on_current(path):  # set_model(new) stops the server that has old's file open
+            seen.append(path)
+            if path is not None and path.parent.name == new:
+                stopping.set()
+                stopped.wait(5)
+        models._on_current = on_current
+        activating = threading.Thread(target=models.activate, args=(new,))
+        activating.start()
+        self.assertTrue(stopping.wait(5))
+        deleting = threading.Thread(target=models.delete, args=(old,))
+        deleting.start()
+        deleting.join(0.2)
+        self.assertTrue((models.root / old / "model.gguf").exists(), "removed while the server still had it open")
+        stopped.set()
+        activating.join(5)
+        deleting.join(5)
+        self.assertFalse((models.root / old).exists())
+
+        real = os.unlink
+
+        def unlink(path, *args, **kwargs):  # a file Windows keeps while a process has it open
+            if Path(path).name == "model.gguf":
+                raise PermissionError(13, "in use", str(path))
+            return real(path, *args, **kwargs)
+        with mock.patch.object(os, "unlink", unlink):
+            with self.assertRaises(OSError):
+                models.delete(new)
+        self.assertEqual(seen[-1], None, "the server stopped before the files went")
+        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [new], "its entry stays")
+        self.assertTrue((models.root / new / "model.gguf").exists())
+        models.delete(new)
+        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [])
+
+    def test_a_failed_import_whose_folder_stays_says_so(self):
+        models = self.models()
+        self.chunked(lambda: models.cancel())  # the copy ends cancelled: its folder goes
+        real = os.unlink
+
+        def unlink(path, *args, **kwargs):
+            if Path(path).name.startswith("model.gguf"):
+                raise PermissionError(13, "in use", str(path))
+            return real(path, *args, **kwargs)
+        with mock.patch.object(os, "unlink", unlink):
+            models.import_file(self.gguf("a.gguf"))
+            self.finish(models)
+        job = models.state()["job"]
+        self.assertEqual((job and job["state"], job and job["reason"]), ("failed", "error:PermissionError"))
+
     def test_a_bad_models_json_reads_as_empty(self):
         models = self.models()
         self.imported(models, self.gguf("a.gguf"))
@@ -405,6 +460,11 @@ class VoiceModelsRoutesTest(Case):
         self.assertEqual((status, body["current"], [m["id"] for m in body["models"] if m["installed"]]),
                          (200, None, [first]))
         self.assertEqual(self.request("DELETE", f"/voice/models/{second}"), (404, {"error": "unknown_model"}))
+
+        with mock.patch.object(breeze_models.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
+            status, body = self.request("DELETE", f"/voice/models/{first}")
+        self.assertEqual((status, body["error"]), (500, "delete_incomplete"))
+        self.assertIn(first, [m["id"] for m in self.request("GET", "/voice/models")[1]["models"] if m["installed"]])
 
 
 if __name__ == "__main__":

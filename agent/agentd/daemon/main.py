@@ -343,7 +343,8 @@ def use_voice(server, args, cid):
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
                                      models=getattr(server, "breeze_models", None),
                                      tuning=getattr(server, "voice_tuning", None), muted=server.muted,
-                                     hidden=not server.avatar["visible"])
+                                     hidden=not server.avatar["visible"],
+                                     handoff=getattr(server, "vram_handoff", None))
         server.voice_kind = kind
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event

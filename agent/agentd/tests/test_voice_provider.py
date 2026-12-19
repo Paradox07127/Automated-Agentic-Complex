@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
 from voice.providers.gsv_remote import GsvRemoteEngine  # noqa: E402
+from voice.providers.local_proc import READY, STOPPED  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice import voice_provider  # noqa: E402
 from voice.base_model import Manifest, ManifestFile, State  # noqa: E402
@@ -522,7 +523,14 @@ class LocalEngineTest(unittest.TestCase):
         procs = StartingProcesses()
         engine = GsvCppEngine(None, procs, None, "v5turbo")
         engine.health = lambda: (True, None) if procs.state == "ready" else (False, f"engine_{procs.state}")
-        return EngineVoice(Namespace(engine=engine), clock=Clock(), processes=procs), procs
+        return EngineVoice(Namespace(engine=engine, cancel=lambda reason, immediate: False), clock=Clock(),
+                           processes=procs), procs
+
+    def test_a_hung_engine_probes_unreachable(self):
+        voice = self.voice((False, "engine_unresponsive"))
+        voice.probe().join(5)
+        self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "probe:engine_unresponsive"),
+                         "start() cannot restart a server that runs but does not answer")
 
     def test_a_probe_while_its_processes_start_is_probing(self):
         voice, _ = self.starting()
@@ -605,7 +613,8 @@ class LocalEngineTest(unittest.TestCase):
 
 
 class Processes:
-    """A GsvCppProcesses double that counts start() and stop(); ready after more starts than stops, else stopped."""
+    """A GsvCppProcesses double that counts start() and stop(), close() as a stop; ready after more starts than
+    stops, else stopped."""
 
     def __init__(self, *args, **kwargs):
         self.starts = self.stops = 0
@@ -616,12 +625,14 @@ class Processes:
     def stop(self):
         self.stops += 1
 
+    close = stop
+
     def status(self):
         return Namespace(state="ready" if self.starts > self.stops else "stopped")
 
 
 class StartingProcesses:
-    """A GsvCppProcesses double that is starting until the test sets its state; stop() sets it stopped."""
+    """A GsvCppProcesses double that is starting until the test sets its state; stop() and close() set it stopped."""
 
     def __init__(self):
         self.state, self.waiting, self._cond = "starting", 0, threading.Condition()
@@ -644,6 +655,8 @@ class StartingProcesses:
 
     def stop(self):
         self.set("stopped")
+
+    close = stop
 
 
 def model_repository(catalog):
@@ -808,7 +821,6 @@ class BreezeProcesses(Processes):
 
     def load(self):
         self.loads += 1
-        self.start()
 
 
 FIXTURE = Path(__file__).resolve().parents[3] / "protocol" / "character-library" / "fixtures" / "voice-model-package"
@@ -918,7 +930,7 @@ class MakeBreezeProviderTest(unittest.TestCase):
         self.assertEqual(voice.processes.starts, 0)
         self.warm.assert_not_called()
 
-    def test_unload_holds_the_model_off_until_load_unless_muted_hidden_or_closed(self):
+    def test_unload_holds_the_model_off_until_load_unless_hidden_meanwhile_or_closed(self):
         voice = self.provider()
         processes = voice.processes
         self.assertTrue(voice.unload())
@@ -927,13 +939,142 @@ class MakeBreezeProviderTest(unittest.TestCase):
         self.assertTrue(voice.unload())
         voice.set_hidden(True)
         voice.load()
-        self.assertEqual((processes.loads, processes.status().state), (2, "stopped"), "loaded, then stopped again")
+        self.assertEqual((processes.loads, processes.status().state), (2, "stopped"), "loaded, left stopped")
         voice.set_muted(True)
         support.until(self, lambda: voice.state().reason == "probe:muted")
-        self.assertFalse(voice.unload(), "a muted engine speaks no line")
+        self.assertTrue(voice.unload(), "held off muted too, so an unmute starts nothing")
         voice.close()
         voice.load()
-        self.assertEqual((processes.unloads, processes.loads), (2, 2))
+        self.assertEqual((processes.unloads, processes.loads), (3, 2))
+
+    def test_no_breeze_voice_starts_beside_generation_until_the_last_hold_ends(self):
+        voice = self.provider(muted=True)
+        handoff = voice_provider.VramHandoff(lambda: voice, small_card)
+        release = handoff.hold(30)
+        self.assertTrue(handoff.unloaded(), "muted, it is held off all the same")
+        voice.set_muted(False)
+        time.sleep(0.3)  # the unmute's worker warms it
+        self.assertEqual(voice.processes.starts, 0, "unmuted during the hold")
+        built = self.provider(handoff=handoff)
+        self.assertEqual(built.processes.starts, 0, "built during the hold")
+        release()
+        self.assertEqual((voice.processes.starts, built.processes.starts), (1, 1), "both start once it ends")
+
+
+def supervised(test):
+    """A BreezeCppProcesses whose supervisor runs no program: ready at once until it is stopped; spawned counts runs."""
+    from voice.providers.breeze_cpp_proc import BreezeCppProcesses
+    tmp = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, tmp, True)
+    processes = BreezeCppProcesses("/opt/breeze-server", Path(tmp) / "model.gguf", tmp)
+    processes.spawned = 0
+
+    def supervise(stop):
+        processes.spawned += 1
+        processes._set(state=READY, url="http://127.0.0.1:1", token="t", server_pid=1)
+        stop.wait()
+    processes._supervise = supervise
+    return processes
+
+
+def breeze_speech():
+    """A SpeechRelay double for an EngineVoice over Breeze processes."""
+    engine = Namespace(wire_provider="local-breeze", on_activity=None, warm=lambda *args: None,
+                       health=lambda: (False, "engine_stopped"))
+    return Namespace(engine=engine, character="voice", language="zh", package="cid",
+                     cancel=lambda reason="client_cancel", immediate=False: False)
+
+
+def small_card():
+    from voice.providers.breeze_cpp_proc import Device
+    return [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)]
+
+
+class BreezeRuntimeTest(unittest.TestCase):
+    """EngineVoice over BreezeCppProcesses that run no program: hand-offs, idle stops and mute."""
+
+    def voice(self, **kwargs):
+        processes = supervised(self)
+        voice = EngineVoice(breeze_speech(), processes=processes, **kwargs)
+        self.addCleanup(voice.close)
+        return voice, processes
+
+    def ready(self, processes):
+        self.assertIsNotNone(processes.wait_for(lambda s: s.state == READY, 2), processes.status())
+
+    def test_a_hold_waits_for_the_clause_being_synthesized_before_it_unloads(self):
+        voice, processes = self.voice()
+        voice.warm()
+        self.ready(processes)
+        handoff = voice_provider.VramHandoff(lambda: voice, small_card)
+        voice._on_engine_activity(True)  # a clause streams
+        released = []
+        holding = threading.Thread(target=lambda: released.append(handoff.hold(30)))
+        holding.start()
+        time.sleep(0.2)
+        self.assertEqual(processes.status().state, READY, "the clause streams on")
+        voice._on_engine_activity(False)
+        holding.join(5)
+        self.assertEqual(processes.status()[:2], (STOPPED, "unloaded"))
+        released[0]()
+        self.ready(processes)
+        voice._on_engine_activity(True)  # a clause that does not end
+        with mock.patch.object(voice_provider, "HANDOFF_WAIT", 0.2):
+            began = time.monotonic()
+            release = handoff.hold(30)
+        self.assertLess(time.monotonic() - began, 2.0, "bounded")
+        self.assertEqual(processes.status()[:2], (STOPPED, "unloaded"))
+        release()
+
+    def test_a_line_that_waits_through_a_hold_while_she_is_hidden_is_spoken_after_it(self):
+        voice, processes = self.voice(hidden=True)
+        voice.wake()
+        self.ready(processes)
+        self.assertTrue(voice.unload())
+        voice._on_engine_activity(True)  # the clause's start() does nothing while unloaded; it waits for READY
+        processes.start()
+        voice.load()
+        self.assertNotEqual(processes.status().state, STOPPED, "the waiting clause gets its server")
+        self.ready(processes)
+        with mock.patch.object(voice_provider, "HIDDEN_IDLE", 0.05):
+            voice._on_engine_activity(False)
+            voice.on_speech("speech.finished", {"total_samples": 10})
+        self.assertIsNotNone(processes.wait_for(lambda s: s.state == STOPPED, 2), "the hidden idle stop follows")
+
+    def test_a_hold_leaves_an_idle_stopped_engine_stopped_and_a_running_one_with_its_idle_timer(self):
+        voice, processes = self.voice()
+        voice.warm()
+        self.ready(processes)
+        voice._idle_timer.cancel()
+        voice._idle_stop()  # LOCAL_IDLE ran out
+        self.assertTrue(voice.unload())
+        voice.load()
+        self.assertEqual((processes.status().state, processes.spawned), (STOPPED, 1), "stopped before the hold")
+        voice.warm()
+        self.ready(processes)
+        self.assertTrue(voice.unload())
+        voice.load()
+        self.ready(processes)
+        self.assertIsNotNone(voice._idle_timer, "the idle stop still comes")
+
+    def test_waking_her_while_hidden_leaves_the_engine_running_until_her_reply_has_spoken(self):
+        with mock.patch.object(voice_provider, "HIDDEN_IDLE", 0.1):
+            voice, processes = self.voice(hidden=True)
+            voice.wake()
+            self.ready(processes)
+            time.sleep(0.3)  # the model still writes the reply
+            self.assertEqual(processes.status().state, READY, "no hidden idle stop before her first clause")
+            voice._on_engine_activity(True)
+            voice._on_engine_activity(False)
+            voice.on_speech("speech.finished", {"total_samples": 10})
+            self.assertIsNotNone(processes.wait_for(lambda s: s.state == STOPPED, 2), "hidden idle after the clause")
+
+    def test_a_repeated_unmute_keeps_the_warm_up(self):
+        voice, processes = self.voice(muted=True)
+        with voice._proc_op_lock:  # a stop under way: the unmute's worker waits for it
+            voice.set_muted(False)
+            voice.set_muted(False)  # apply_live_settings on any other setting change
+        self.ready(processes)
 
 
 class VramHandoffTest(unittest.TestCase):
@@ -996,6 +1137,20 @@ class VramHandoffTest(unittest.TestCase):
                     self.assertIsNone(main.vram_handoff(Namespace(**{**vars(given), **change}), Namespace(), True))
         with mock.patch.object(main, "MODEL_MEMORY", "mac_ram_gib"):
             self.assertIsNone(main.vram_handoff(given, Namespace(), True), "unified memory")
+
+    def test_a_failed_listing_counts_as_small_and_is_listed_again_at_the_next_hold(self):
+        from voice.providers import breeze_cpp_proc
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, True)
+        crashed = subprocess.CompletedProcess([], 3221225477, b"GPU Vulkan0 RTX 3070 (7.0/24.0 GiB free)\n", b"")
+        with mock.patch.object(breeze_cpp_proc.subprocess, "run", return_value=crashed):
+            self.assertEqual(breeze_cpp_proc.list_devices("/opt/breeze-server", state), [], "a crash lists nothing")
+        handoff = self.handoff([])
+        handoff.hold(30)()
+        self.assertEqual((self.voice.unloads, self.voice.loads), (1, 1), "unknown counts as small")
+        handoff._devices = lambda: [breeze_cpp_proc.Device("GPU", "Vulkan0", "RTX 4090", 20.0, 24.0)]
+        handoff.hold(30)()
+        self.assertEqual((self.voice.unloads, self.voice.loads), (1, 1), "listed again: a large card")
 
     def test_a_large_card_or_none_keeps_breeze_loaded(self):
         for devices in ([("GPU", "Vulkan0", "RTX 4090", 20.0, 24.0), ("iGPU", "Vulkan1", "AMD", 1.0, 2.0)],

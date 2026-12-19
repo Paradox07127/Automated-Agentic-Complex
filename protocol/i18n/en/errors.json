@@ -231,6 +231,10 @@
     "reason": "This task has already been accepted and can’t continue",
     "next": "Ask again in the conversation"
   },
+  "delete_incomplete": {
+    "reason": "Some model files couldn’t be deleted; another program may have them open",
+    "next": "Delete again in a moment; if it still fails, restart the app and delete again"
+  },
   "http_4xx": {
     "reason": "The background service didn’t accept this request",
     "next": "Check what you entered and try again; if it keeps happening, copy the diagnostics"

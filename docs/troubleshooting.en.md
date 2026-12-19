@@ -175,6 +175,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 重置本地数据，或装回更新版本的 app | `open_data_settings` |
 | `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在对话里把要做的事再说一次 | `open_tasks` |
+| `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `restart_backend`, `copy_diagnostics` |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | `retest_voice`, `open_voice_settings` |

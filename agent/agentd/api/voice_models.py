@@ -1,6 +1,7 @@
 """GET /voice/models, POST /voice/models/download, /voice/models/cancel, /voice/models/import and
 /voice/models/activate, and DELETE /voice/models/<id>: the Breeze model library (voice.breeze_models). Each answers
 the library's state, but for import, which answers its started job."""
+from infra.errors_generated import DETAIL_MAX
 from voice.breeze_models import Busy
 
 
@@ -57,4 +58,7 @@ class VoiceModelsMixin:
             self.server.breeze_models.delete(model_id)
         except KeyError:
             return self._json(404, {"error": "unknown_model"})
+        except OSError as error:  # a file stays, held open or refused; the model stays listed
+            return self._json(500, {"error": "delete_incomplete",
+                                    "detail": f"{type(error).__name__}: {error}"[:DETAIL_MAX]})
         self._json(200, self.server.breeze_models.state())

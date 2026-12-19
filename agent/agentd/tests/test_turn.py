@@ -127,6 +127,8 @@ class StoppedProcesses:
     def stop(self):
         self.state = STOPPED
 
+    close = stop
+
     def status(self):
         return GsvCppStatus(self.state, None, None, None, None, None, None)
 

@@ -75,6 +75,9 @@ class BreezeModels:
         self._opener = opener or urllib.request.build_opener()
         self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
         self._lock = threading.Lock()  # the job and models.json
+        # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
+        # in the order of the writes and no file goes while a server the callback stops still has it open.
+        self._changes = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
         self._job = None  # the running download or import, or the last one when it failed
@@ -129,27 +132,36 @@ class BreezeModels:
 
     def activate(self, model_id):
         """Makes an installed model current; KeyError when it is not installed."""
-        with self._lock:
-            index = _read_index(self.root / INDEX)
-            if model_id not in index["models"]:
-                raise KeyError(model_id)
-            index["current"] = model_id
-            self._write(index)
-        self._current(self.root / model_id / MODEL_FILE)
+        with self._changes:
+            with self._lock:
+                index = _read_index(self.root / INDEX)
+                if model_id not in index["models"]:
+                    raise KeyError(model_id)
+                index["current"] = model_id
+                self._write(index)
+            self._current(self.root / model_id / MODEL_FILE)
 
     def delete(self, model_id):
-        """Removes an installed model's file and entry; when it was current, none is. KeyError when it is not
-        installed."""
-        with self._lock:
-            index = _read_index(self.root / INDEX)
-            del index["models"][model_id]
-            was_current = index["current"] == model_id
+        """Removes an installed model's folder, then its entry; when it was current, none is from the start, and the
+        server that ran it has stopped before its file goes, as Windows cannot delete a file a process holds open.
+        KeyError when it is not installed; OSError, its entry kept, when a file stays."""
+        with self._changes:
+            with self._lock:
+                index = _read_index(self.root / INDEX)
+                if model_id not in index["models"]:
+                    raise KeyError(model_id)
+                was_current = index["current"] == model_id
+                if was_current:
+                    index["current"] = None
+                    self._write(index)
             if was_current:
-                index["current"] = None
-            self._write(index)
-        if was_current:
-            self._current(None)  # before the file goes: Windows cannot delete a file a server holds open
-        shutil.rmtree(self.root / model_id)
+                self._current(None)
+            if os.path.lexists(self.root / model_id):  # a folder removed by hand leaves nothing to remove
+                shutil.rmtree(self.root / model_id)
+            with self._lock:
+                index = _read_index(self.root / INDEX)
+                del index["models"][model_id]
+                self._write(index)
 
     def _start(self, job, work, arg):
         """Runs work(arg) for job on the background thread; the caller holds the lock."""
@@ -211,7 +223,7 @@ class BreezeModels:
                 self._copy(path, partial)
             os.replace(partial, folder / MODEL_FILE)
         except Exception:
-            shutil.rmtree(folder, ignore_errors=True)
+            shutil.rmtree(folder)  # a folder that stays fails the job by its own error
             raise
         self._install({"id": self._job.id, "name": path.stem, "source": "imported",
                        "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
@@ -228,15 +240,16 @@ class BreezeModels:
 
     def _install(self, entry):
         """Records entry's model, made current when none is."""
-        with self._lock:
-            index = _read_index(self.root / INDEX)
-            index["models"][entry["id"]] = entry
-            first = index["current"] is None
+        with self._changes:
+            with self._lock:
+                index = _read_index(self.root / INDEX)
+                index["models"][entry["id"]] = entry
+                first = index["current"] is None
+                if first:
+                    index["current"] = entry["id"]
+                self._write(index)
             if first:
-                index["current"] = entry["id"]
-            self._write(index)
-        if first:
-            self._current(self.root / entry["id"] / MODEL_FILE)
+                self._current(self.root / entry["id"] / MODEL_FILE)
 
     def _write(self, index):
         atomic_write_json(self.root / INDEX, {"current": index["current"], "models": list(index["models"].values())},

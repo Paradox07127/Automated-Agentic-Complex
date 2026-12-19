@@ -156,6 +156,7 @@ class GsvCppProcesses:
         self._thread = None
         self._stop = None
         self._device = None
+        self._closed = False  # close() holds the processes off for good
 
     def status(self):
         with self._cond:
@@ -169,12 +170,12 @@ class GsvCppProcesses:
             return None
 
     def start(self):
-        """Starts the supervisor unless it runs or a stop() is under way; returns at once."""
+        """Starts the supervisor unless it runs, a stop() is under way or the processes are closed; returns at once."""
         if not self._life.acquire(blocking=False):
             return
         try:
             with self._cond:
-                if self._thread is not None and self._thread.is_alive():
+                if self._closed or self._thread is not None and self._thread.is_alive():
                     return
                 self._stop = threading.Event()
                 self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
@@ -187,14 +188,23 @@ class GsvCppProcesses:
     def stop(self):
         """Stops both processes and waits until they have exited."""
         with self._life:
-            with self._cond:
-                thread, self._thread = self._thread, None
-                if self._stop is not None:
-                    self._stop.set()
-            if thread is not None:
-                thread.join()
-            with self._cond:
-                self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
+            self._halt()
+
+    def close(self):
+        """Stops both processes as stop() does, for good: no start() runs them again."""
+        with self._life:
+            self._closed = True
+            self._halt()
+
+    def _halt(self):
+        with self._cond:
+            thread, self._thread = self._thread, None
+            if self._stop is not None:
+                self._stop.set()
+        if thread is not None:
+            thread.join()
+        with self._cond:
+            self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
 
     def _set(self, **fields):
         with self._cond:

@@ -980,6 +980,12 @@ class PackageRoutesTest(Case):
                          ("早上好。", "voiced", "zh", request_fields(tuning), "voiced"))
         self.assertEqual(self.server.speech.lines.since(0), [], "a preview never reaches the renderer")
 
+    def test_preview_without_the_base_model_starts_nothing_and_says_so(self):
+        self.engine.health = lambda: (False, "base_not_ready")
+        status, reply = self.request("POST", "/voice/preview", {"character": "voiced", "text": "早上好。", "tuning": EMPTY})
+        self.assertEqual((status, reply["ok"], reply["reason"]), (200, False, "base_not_ready"))
+        self.assertEqual(self.engine.requests, [], "gsv_server is not started without its base model")
+
 
 class Credential:
     """A TtsCredential double that counts its reads."""

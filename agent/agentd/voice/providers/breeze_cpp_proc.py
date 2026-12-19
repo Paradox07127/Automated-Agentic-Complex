@@ -35,8 +35,8 @@ _DEVICE_LINE = re.compile(r"^(\S+)\s+(\S+)\s+(.*?)\s+\(([\d.]+)/([\d.]+) GiB fre
 
 def list_devices(server, state_dir):
     """The devices breeze-server can run on, as `server --list-devices` run under state_dir's breeze_cpp/work prints
-    them; [] when it timed out. OSError when it cannot be started. breeze-server runs on the first GPU, else the first
-    iGPU, else the CPU."""
+    them; [] when it timed out or failed. OSError when it cannot be started. breeze-server runs on the first GPU, else
+    the first iGPU, else the CPU."""
     root = Path(state_dir).absolute() / "breeze_cpp"
     for directory in (root, root / "work", root / "tmp"):
         make_private_dir(directory)
@@ -46,6 +46,9 @@ def list_devices(server, state_dir):
                               cwd=root / "work", **new_group_options())
     except subprocess.TimeoutExpired:
         logging.getLogger(__name__).warning("breeze-server --list-devices timed out")
+        return []
+    if done.returncode != 0:
+        logging.getLogger(__name__).warning("breeze-server --list-devices exited %s", done.returncode)
         return []
     devices = []
     for line in done.stdout.decode("utf-8", "replace").splitlines():
@@ -79,6 +82,7 @@ class BreezeCppProcesses:
         self._thread = None
         self._stop = None
         self._unloaded = False  # unload() holds the server off until load()
+        self._closed = False  # close() holds it off for good
 
     def status(self):
         with self._cond:
@@ -92,12 +96,13 @@ class BreezeCppProcesses:
             return None
 
     def start(self):
-        """Starts the supervisor unless it runs, a stop is under way or the model is unloaded; returns at once."""
+        """Starts the supervisor unless it runs, a stop is under way, the model is unloaded or the processes are closed;
+        returns at once."""
         if not self._life.acquire(blocking=False):
             return
         try:
             with self._cond:
-                if self._unloaded or self._thread is not None and self._thread.is_alive():
+                if self._closed or self._unloaded or self._thread is not None and self._thread.is_alive():
                     return
                 self._stop = threading.Event()
                 self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None)
@@ -110,6 +115,12 @@ class BreezeCppProcesses:
     def stop(self):
         """Stops the server and waits until it has exited."""
         with self._life:
+            self._halt()
+
+    def close(self):
+        """Stops the server as stop() does, for good: no start() runs it again."""
+        with self._life:
+            self._closed = True
             self._halt()
 
     def set_model(self, path):
@@ -129,10 +140,9 @@ class BreezeCppProcesses:
             self._halt(reason="unloaded")
 
     def load(self):
-        """Ends an unload() and starts the server again."""
+        """Ends an unload(); starts nothing, as the caller knows whether the server should run."""
         with self._life:
             self._unloaded = False
-        self.start()
 
     def _halt(self, reason=None):
         with self._cond:

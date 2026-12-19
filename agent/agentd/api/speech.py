@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
+from infra.errors_generated import DETAIL_MAX
 from infra.secrets import ModelError
 from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
@@ -23,7 +24,7 @@ from character_agent.turn_context import SURFACE_NAMES
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
-from voice.voice_provider import SERVICES, EngineVoice, base_wire, unsupported
+from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, base_wire, unsupported
 from voice.voice_test import check, engine_preview, preview, synthesized
 
 PLAYBACK_STATES = ("started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded")
@@ -54,6 +55,11 @@ def clause(relay, text, voice, language, tuning, character, package):
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
     return ClauseRequest(text, voice, language, ids, None, int(time.time() * 1000) + EXPIRES_MS, tuning,
                          character=character, package=package)
+
+
+def _incomplete(error):
+    """The error body of a delete that left a file behind."""
+    return {"error": "delete_incomplete", "detail": f"{type(error).__name__}: {error}"[:DETAIL_MAX]}
 
 
 def engine_check(relay, character, engine):
@@ -335,8 +341,11 @@ class SpeechMixin:
         if base is None:
             return self._json(404, {"error": "no_base"})
         release = self.server.renew_voice if isinstance(voice, EngineVoice) and voice.base is base else None
-        if not base.delete(release):
-            return self._json(409, {"error": "busy"})
+        try:
+            if not base.delete(release):
+                return self._json(409, {"error": "busy"})
+        except OSError as error:  # a file stays, held open or refused
+            return self._json(500, _incomplete(error))
         self._base_reply(base)
 
     def _voice_base_delete_old(self, version):
@@ -353,6 +362,8 @@ class SpeechMixin:
             return self._json(400, {"error": "invalid_payload"})
         except FileNotFoundError:
             return self._json(404, {"error": "unknown_version"})
+        except OSError as error:
+            return self._json(500, _incomplete(error))
         self._base_reply(base)
 
     def _voice_test(self, body):
@@ -513,6 +524,9 @@ class SpeechMixin:
             return self._json(200, started(relay, lambda: preview(relay_url(relay), relay.token, *voice, text, fields),
                                            lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
+        if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
+                and relay.engine.health()[1] == "base_not_ready":  # as engine_check: nothing to start
+            reason = "base_not_ready"
         if reason is not None:
             return self._json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
         self._json(200, engine_preview(relay.engine, clause(relay, text, *voice, fields, cid, bindings.package(cid))))

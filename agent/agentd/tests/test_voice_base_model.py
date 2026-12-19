@@ -675,6 +675,29 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in base.iterdir()), ["stray.txt", "v1"])
         self.assertEqual(model.old(), [])
 
+    def test_a_delete_that_leaves_a_file_fails(self):
+        model = self.model()
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        old = self.support / "voice-base" / "v0"
+        old.mkdir()
+        (old / "kept.bin").write_bytes(b"x")
+        real = os.unlink
+
+        def unlink(path, *args, **kwargs):  # a file Windows keeps while a process has it open
+            if Path(path).name in ("model.bin", "kept.bin"):
+                raise PermissionError(13, "in use", str(path))
+            return real(path, *args, **kwargs)
+        with mock.patch.object(os, "unlink", unlink):
+            with self.assertRaises(OSError):
+                model.delete()
+            with self.assertRaises(OSError):
+                model.delete_old("v0")
+        self.assertTrue((model.root / "model.bin").exists() and (old / "kept.bin").exists())
+        self.assertTrue(model.delete())
+        model.delete_old("v0")
+        self.assertFalse(model.root.exists() or old.exists())
+
     def test_old_is_empty_before_anything_is_downloaded(self):
         self.assertEqual(self.model().old(), [])
 
