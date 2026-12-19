@@ -1854,6 +1854,25 @@ class StepLoop(unittest.TestCase):
         self.assertEqual(self.asked[0][0][0]["reason"], "no_effect")
         self.assertEqual((s.dispatches, s.state), (["3"] * 5, "Step 5 of 5"))
 
+    def test_a_press_the_user_s_input_stopped_before_it_went_out_does_not_block_the_next(self):
+        s = self.s
+        self.wizard(5)
+        advance = s.after
+        s.after = lambda args: {"error": {"code": "user_paused", "dispatched": False}} if len(s.dispatches) == 2 else advance(args)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            s.request("Click Next until it says Step 5 of 5")
+            s.emit("click", "Next")
+            s.emit("click", "Next")
+            self.assertTrue(support.wait_for(
+                lambda: any(d["code"] == "yielding" for e, d in s.events if e == "live.notice")))
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            for _ in range(3):
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+            s.provider.emit(provider.Say("", True, self.seq, s.revision))
+            self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual((s.dispatches, s.state), (["3"] * 5, "Step 5 of 5"))
+
     def test_input_that_goes_on_past_the_limit_hands_the_request_over(self):
         s = self.s
         self.wizard(5)

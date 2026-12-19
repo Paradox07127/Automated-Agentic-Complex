@@ -584,8 +584,9 @@ class Turn:
                 old = latest
         button = op == "click" and bool(action.title)
         if button:
-            # A press the fresh picture showed had no effect is not the step before this one.
-            prior = next((r for r in reversed(self.receipts[:-1]) if r.get("reason") != "no_effect"), None)
+            # A press the fresh picture showed had no effect, or one that never went out, is not the step before this one.
+            prior = next((r for r in reversed(self.receipts[:-1])
+                          if r.get("reason") != "no_effect" and r.get("sent") is not False), None)
             self.clicks.check(action, old, prior)
         if action.toggle:
             receipt["format"], receipt["on"] = action.toggle
@@ -1427,7 +1428,7 @@ class Turn:
         if self.aside is None or exc.code not in ("user_input", "user_paused", "pointer_moved", "target_changed", "stale_snapshot"):
             return False
         if exc.code != "user_input" and self.receipts and self.receipts[-1].get("sent") is not True:
-            self._record(self.receipts[-1], reason=exc.code)
+            self._record(self.receipts[-1], reason=exc.code, **({"sent": False} if exc.dispatched is False else {}))
         return True
 
     def _step_aside(self):
