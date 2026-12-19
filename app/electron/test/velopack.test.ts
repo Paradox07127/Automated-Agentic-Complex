@@ -15,6 +15,27 @@ test('the startup handling returns the failure of a missing package or native mo
   assert.equal(await velopackStartup(async () => ({ VelopackApp: { build: () => ({ run: () => {} }) } })), null);
 });
 
+test('velopackStartup disables auto-apply by default and enables it only when explicitly requested after instance locking', async () => {
+  const events: string[] = [];
+  const fakeSdk = async () => ({
+    VelopackApp: {
+      build: () => ({
+        setAutoApplyOnStartup: (v: boolean) => { events.push(`autoApply:${v}`); },
+        onBeforeUninstallFastCallback: (cb: () => void) => { events.push('uninstallHook'); cb(); },
+        run: () => { events.push('run'); },
+      }),
+    },
+  });
+  let cleaned = 0;
+  assert.equal(await velopackStartup(fakeSdk, () => { cleaned += 1; }), null);
+  assert.equal(cleaned, 1);
+  assert.deepEqual(events, ['autoApply:false', 'uninstallHook', 'run']);
+
+  events.length = 0;
+  assert.equal(await velopackStartup(fakeSdk, undefined, true), null);
+  assert.deepEqual(events, ['autoApply:true', 'run']);
+});
+
 test('the shell depends on the velopack package of the locked vpk version, with its win-x64 and macOS modules', () => {
   const lock = json(resolve(ELECTRON, '../packaging/velopack.lock.json'));
   assert.equal(lock.npm_version, lock.version);

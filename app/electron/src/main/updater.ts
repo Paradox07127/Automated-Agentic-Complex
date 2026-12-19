@@ -50,9 +50,11 @@ export interface UpdaterOptions {
   packed: string | null;
   /** 更新渠道, read at each check. */
   channel(): UpdateChannel;
-  /** Made at the first check and again when 更新渠道 changed; a failure (a missing native module) fails the checks until then.
+  /** Made at the first check and again when 更新渠道 changed or after a manager creation failure.
    *  Beta releases are GitHub prereleases; a stable manager must not read them, as Velopack reads only the newest 10 releases. */
   manager(prerelease: boolean, options: UpdateOptions): Promise<UpdateManagerPort>;
+  /** Called after an update is downloaded for `channel` so a beta build without a saved channel keeps `'beta'` across updates. */
+  preserveChannel?(channel: UpdateChannel): void;
   /** A native message box; the index of the button pressed. */
   ask(message: string, detail: string, buttons: string[]): Promise<number>;
   quit(): void;
@@ -118,8 +120,13 @@ export class Updater {
         const packed = this.o.packed!;
         const explicit = `${packed.replace(/-(stable|beta)$/, '')}-${channel}`;
         // 稳定版 on a beta build moves to the newest stable release, which may be older; 开发版 never goes down a version.
-        this.manager = { channel, made: this.o.manager(channel === 'beta',
-          { ExplicitChannel: explicit, AllowVersionDowngrade: channel === 'stable' && explicit !== packed, MaximumDeltasBeforeFallback: 10 }) };
+        const made = this.o.manager(channel === 'beta',
+          { ExplicitChannel: explicit, AllowVersionDowngrade: channel === 'stable' && explicit !== packed, MaximumDeltasBeforeFallback: 10 });
+        const slot = { channel, made };
+        this.manager = slot;
+        made.catch(() => {
+          if (this.manager === slot) this.manager = null;
+        });
       }
       manager = await this.manager.made;
       found = await manager.checkForUpdatesAsync();
@@ -153,16 +160,17 @@ export class Updater {
         return;
       }
       this.downloaded = version;
+      this.o.preserveChannel?.(channel);
       this.o.log(`update ${version} downloaded`);
     }
     if (this.stopped) return;
-    if (await this.o.ask(i18n.t('appMain:updater.downloaded', { version }), '', [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')]) !== 0) return;
+    if (await this.o.ask(i18n.t('appMain:updater.downloaded', { version }), '', [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')]) !== 0 || this.stopped) return;
     if (moved()) return this.run();
     try {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {
       this.o.log(`update apply failed: ${message(e)}`);
-      await this.o.ask(i18n.t('appMain:updater.applyFailed'), message(e), [i18n.t('appMain:updater.ok')]);
+      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), message(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
     this.o.quit();

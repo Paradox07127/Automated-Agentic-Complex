@@ -879,16 +879,15 @@ test('a file filter names its extensions, which the Windows open panel shows onl
     { name: '导入角色 (*.acchar;*.json)', extensions: ['acchar', 'json'] });
 });
 
-test('open.* takes a POSIX absolute path on macOS and drive or UNC paths on Windows', () => {
+test('open.* takes a POSIX absolute path on macOS and drive-absolute paths only on Windows (rejecting UNC)', () => {
   assert.ok(localPath('/Users/a/out.md', 'darwin'));
   assert.ok(!localPath('C:\\Users\\a\\out.md', 'darwin'));
   assert.ok(localPath('C:\\Users\\a\\out.md', 'win32'));
   assert.ok(localPath('C:/Users/a/out.md', 'win32'));
   assert.ok(localPath('d:\\x', 'win32'));
-  assert.ok(localPath('\\\\server\\share\\a.md', 'win32'));
-  for (const bad of ['/tmp/a.md', '\\\\server', '\\\\server\\', 'C:a.md', 'a.md', 'C:\\a\\..\\b.md', 'C:\\a/../b.md', 'C:\\a\u0007.md',
-    `C:\\${'x'.repeat(4094)}`, '\\\\.\\pipe\\a.md', '\\\\.\\PhysicalDrive0\\a.md', '\\\\?\\C:\\a.md', '\\\\?\\UNC\\server\\share\\a.md',
-    '\\\\?/C:/a.md']) {
+  for (const bad of ['/tmp/a.md', '\\\\server\\share\\a.md', '//server/share/a.md', '\\\\server', '\\\\server\\', 'C:a.md', 'a.md',
+    'C:\\a\\..\\b.md', 'C:\\a/../b.md', 'C:\\a\u0007.md', `C:\\${'x'.repeat(4094)}`, '\\\\.\\pipe\\a.md',
+    '\\\\.\\PhysicalDrive0\\a.md', '\\\\?\\C:\\a.md', '\\\\?\\UNC\\server\\share\\a.md', '\\\\?/C:/a.md']) {
     assert.ok(!localPath(bad, 'win32'), bad);
   }
 });

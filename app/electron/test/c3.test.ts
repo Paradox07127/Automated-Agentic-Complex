@@ -186,3 +186,20 @@ test('Frames that stop growing while active for 4 s kill; idle does not', () => 
     assert.equal(idle.check(t, false), null);
   }
 });
+
+test('Watchdog.reset restarts heartbeat and render-progress clocks across system sleep', () => {
+  const w = new Watchdog(0);
+  w.heartbeat(beat(false, { frames: 10, render: 'active' }), 1);
+  // Sleep for 1 hour (3600 s); without reset this would immediately fire heartbeat_timeout.
+  w.reset(3601);
+  assert.equal(w.check(3601.1, false), null);
+  assert.deepEqual(w.check(3601.4, false), { log: 'stale' });
+  assert.equal(w.check(3604.9, false), null);
+  assert.deepEqual(w.check(3609.1, false), { kill: 'heartbeat_timeout' });
+
+  // Also resets first-heartbeat deadline when no heartbeat arrived before sleep.
+  const first = new Watchdog(0);
+  first.reset(500);
+  assert.equal(first.check(509.9, false), null);
+  assert.deepEqual(first.check(510.1, false), { kill: 'first_heartbeat_timeout' });
+});

@@ -106,9 +106,9 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   };
 
   const missing = () =>
-    new Response(null, { status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8' } });
+    new Response(null, { status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
   const found = (mime: string, cache: string, size: number, body: BodyInit) => new Response(body, { status: 200,
-    headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache } });
+    headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' } });
   const serve: UiServe = async (url) => {
     const parts = partsOf(url);
     const art = parts && characterArt(parts);

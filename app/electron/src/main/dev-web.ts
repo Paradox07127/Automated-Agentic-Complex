@@ -23,10 +23,10 @@ export async function devWebResponse(server: string, request: Request, fetchUrl:
   } catch (e) {
     log(`DEV_WEB ${target} unreachable: ${e instanceof Error ? e.message : String(e)}`);
     return new Response(`vite dev server unreachable at ${server}`, { status: 502,
-      headers: { 'Content-Security-Policy': devCsp(server), 'Content-Type': 'text/plain; charset=utf-8' } });
+      headers: { 'Content-Security-Policy': devCsp(server), 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
   }
   if (page) log(`DEV_WEB ${new URL(request.url).pathname} <- ${target} ${reply.status}`);
   const type = reply.headers.get('content-type');
   return new Response(await reply.arrayBuffer(), { status: reply.status,
-    headers: { 'Content-Security-Policy': devCsp(server), ...(type === null ? {} : { 'Content-Type': type }) } });
+    headers: { 'Content-Security-Policy': devCsp(server), 'X-Content-Type-Options': 'nosniff', ...(type === null ? {} : { 'Content-Type': type }) } });
 }

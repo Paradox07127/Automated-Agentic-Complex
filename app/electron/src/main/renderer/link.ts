@@ -312,6 +312,8 @@ export class HostLink {
   private cursorMovedPending = false;
   /** Lock or sleep, as setSystemPaused last said; kept across reconnects. */
   private systemPaused = false;
+  /** Host is sleeping: watchdog ticks stay suspended and clocks reset on wake. */
+  private suspended = false;
   private lastTraceEpoch = 0;
   private character: string | null = null;
   private appearance: string | null = null;
@@ -1091,7 +1093,7 @@ export class HostLink {
 
   private tick(): void {
     const c = this.conn;
-    if (!c?.watchdog || c.watchdogFired) return;
+    if (this.suspended || !c?.watchdog || c.watchdogFired) return;
     const verdict = c.watchdog.check(now(), this._hidden);
     if (verdict === null) return;
     if ('log' in verdict) {
@@ -1222,6 +1224,16 @@ export class HostLink {
     return true;
   }
 
+  /** Suspends heartbeat watchdog checks while the host sleeps; on wake, resets the active watchdog's clocks. */
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (!suspended && this.conn?.watchdog) {
+      this.conn.watchdog.reset(now());
+      this.conn.staleLogged = false;
+    }
+    this.syncLinkTimers();
+  }
+
   /** `rect` in window points, null without a target window; false without an avatar. */
   sendPointAt(nudgeId: string, rect: Box | null): boolean {
     return this.send({ v: 1, type: 'point_at', nudge_id: nudgeId, kind: 'alert', rect });
@@ -1229,8 +1241,9 @@ export class HostLink {
 
   private syncLinkTimers(): void {
     const connected = !this.stopped && this.conn?.hello != null;
-    if (connected && this.tickTimer === null) this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
-    else if (!connected && this.tickTimer !== null) {
+    const watching = connected && !this.suspended;
+    if (watching && this.tickTimer === null) this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
+    else if (!watching && this.tickTimer !== null) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
     }

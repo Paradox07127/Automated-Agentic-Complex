@@ -132,7 +132,7 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   /** `want` stands in `args` as consecutive items. */
   const has = (args: string[], ...want: string[]) => assert.ok(` ${args.join(' ')} `.includes(` ${want.join(' ')} `), `${want.join(' ')} in ${args.join(' ')}`);
   const base = agentdArguments(config(), ctx);
-  assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
+  assert.deepEqual(base.slice(0, base.indexOf('--') + 2), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--', '--no-exit-with-parent']);
   for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--character', 'aster'],
     ['--component-store', '/st/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
     ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'breeze_cpp'], ['--tts-token-file', '/s/tts-token'],

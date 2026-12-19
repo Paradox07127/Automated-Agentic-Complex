@@ -1,9 +1,8 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, the imported motions, the playlist in
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -1268,9 +1267,9 @@ function mmdDetail(line: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-/** Where the app instance of `supportDir` unpacks its MMD scans: instances of other support dirs run beside it. */
+/** Where the app instance of `supportDir` unpacks its MMD scans, under its own private temp dir. */
 export function mmdScanRoot(supportDir: string): string {
-  return join(tmpdir(), 'agentic-complex-mmd-scan', createHash('sha256').update(supportDir).digest('hex').slice(0, 16));
+  return join(supportDir, 'tmp', 'mmd-scan');
 }
 
 /** Deletes every scan under `scanRoot`: at start-up none is waiting for its import, at quit none will be imported. */
@@ -1290,7 +1289,7 @@ export function handDroppedDance(ctx: OpsContext, paths: string[]): string {
 
 /** `mmd.scan` unpacks into a fresh folder under `scanRoot`; the one scan waiting for its import keeps its folder until a new
  *  scan, its import or `mmd.dropScan`. Without a support dir there is no library to scan for. */
-export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, scanRoot = mmdScanRoot(ctx.config.supportDir ?? '')): Ops {
+export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, scanRoot = ctx.config.supportDir ? mmdScanRoot(ctx.config.supportDir) : ''): Ops {
   let pending: { token: string; dir: string; scan: MmdScan } | null = null;
   const drop = () => {
     if (pending !== null) rmSync(pending.dir, { recursive: true, force: true });
@@ -1368,8 +1367,9 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
             extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
         }
         if (paths.length === 0) return { ok: false, reason: 'cancelled' };
+        if (!scanRoot) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
         const token = randomUUID(), dir = join(scanRoot, token);
-        mkdirSync(scanRoot, { recursive: true });
+        mkdirSync(scanRoot, { recursive: true, mode: 0o700 });
         try {
           const { last, status, stderr } = await library.runTool('motion_tool.py', mmdScanArgs(paths, dir), undefined, quitting.signal);
           if (status !== 0) throw new MotionFailureError(toolFailure(stderr));

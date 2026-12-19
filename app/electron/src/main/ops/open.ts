@@ -15,11 +15,12 @@ const ARTIFACT_EXTENSIONS = new Set([
 ]);
 
 /** An absolute deliverable (see ARTIFACT_EXTENSIONS) that is a regular, non-executable file
- *  reached without a trailing symlink on the file itself. Asynchronous, as a UNC path can wait on the network. */
+ *  reached without a trailing symlink on the file itself. */
 async function existingArtifact(path: string): Promise<string | null> {
   if (!localPath(path) || !ARTIFACT_EXTENSIONS.has(extname(path).toLowerCase())) return null;
   try {
     const real = await realpath(path);
+    if (!localPath(real)) return null;
     if (real !== join(await realpath(dirname(path)), basename(path))) return null;
     const st = await stat(real);
     return st.isFile() && (st.mode & 0o111) === 0 ? real : null;

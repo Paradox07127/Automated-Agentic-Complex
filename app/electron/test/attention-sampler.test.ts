@@ -845,7 +845,7 @@ test('screen awareness off: the log gets no coarse values, only a failed coarse 
   assert.ok(t.logs.every((l) => !/fullscreen|camera|mic|speaking/.test(l)));
 });
 
-test('BlacklistFile: none is the empty allow list; reread when the mtime changes; a half-written file keeps the last rules', () => {
+test('BlacklistFile: none, invalid JSON, or non-object JSON fails closed; cache invalidates on (ino, size, mtimeNs)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'attention-blacklist-'));
   try {
     const path = join(dir, 'blacklist.json');
@@ -853,13 +853,28 @@ test('BlacklistFile: none is the empty allow list; reread when the mtime changes
     assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
     writeFileSync(path, JSON.stringify({ v: 1, mode: 'deny', incognito: true, bundle_ids: ['a'] }));
     utimesSync(path, 1000, 1000);
+    assert.equal(file.rules().mode, 'deny');
     assert.equal(file.rules().incognito, true);
+    // Malformed JSON fails closed (empty allow list) instead of keeping stale deny rules.
     writeFileSync(path, '{"incognito": fal');
     utimesSync(path, 2000, 2000);
-    assert.equal(file.rules().incognito, true);
+    assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
+    // Valid file recovers immediately.
     writeFileSync(path, JSON.stringify({ mode: 'deny', incognito: false }));
     utimesSync(path, 3000, 3000);
+    assert.equal(file.rules().mode, 'deny');
     assert.equal(file.rules().incognito, false);
+    // Non-object JSON also fails closed.
+    writeFileSync(path, '["not", "an", "object"]');
+    utimesSync(path, 3000, 3000);
+    assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
+    // Same mtimeNs with changed size invalidates the cache and reloads.
+    writeFileSync(path, JSON.stringify({ mode: 'deny', incognito: false, bundle_ids: ['b'] }));
+    utimesSync(path, 4000, 4000);
+    assert.equal(file.rules().bundles.has('b'), true);
+    writeFileSync(path, JSON.stringify({ mode: 'deny', incognito: false, bundle_ids: ['b', 'c'] }));
+    utimesSync(path, 4000, 4000);
+    assert.equal(file.rules().bundles.has('c'), true);
     rmSync(path);
     assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
   } finally {

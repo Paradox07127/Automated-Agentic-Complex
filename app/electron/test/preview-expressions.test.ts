@@ -190,6 +190,7 @@ const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSessi
   handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page);
 
 test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
+  assert.equal(generatedClipDir(dir), join(dir, 'tmp', 'generated'));
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
   const ctx = context(host);

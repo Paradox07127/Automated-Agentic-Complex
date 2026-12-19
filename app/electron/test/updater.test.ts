@@ -11,7 +11,8 @@ const UPDATE = { TargetFullRelease: { Version: '0.3.0' } } as UpdateInfo;
 
 /** An updater whose dialogs answer from `answers` (by message), whose calls land in `calls` and whose managers' arguments in `made`. */
 function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Record<string, number>; manager?: (prerelease: boolean) => Promise<UpdateManagerPort>;
-  checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean; packed?: string; channel?: () => UpdateChannel } = {}) {
+  checked?: Promise<void>; download?: () => Promise<void>; auto?: () => boolean; packed?: string; channel?: () => UpdateChannel;
+  preserveChannel?: (channel: UpdateChannel) => void; ask?: (message: string, detail: string, buttons: string[]) => Promise<number> } = {}) {
   const calls: string[] = [];
   const made: [boolean, UpdateOptions][] = [];
   const manager: UpdateManagerPort = {
@@ -36,10 +37,11 @@ function harness(o: { found?: UpdateInfo | null; enabled?: boolean; answers?: Re
       made.push([prerelease, options]);
       return manager;
     }),
-    ask: async (message, detail, buttons) => {
+    preserveChannel: o.preserveChannel,
+    ask: o.ask ?? (async (message, detail, buttons) => {
       calls.push(`ask ${message}${detail ? ` (${detail})` : ''} [${buttons.join('/')}]`);
       return o.answers?.[message] ?? buttons.length - 1;
-    },
+    }),
     quit: () => calls.push('quit'),
     log: (line) => calls.push(`log ${line}`),
   });
@@ -273,4 +275,72 @@ test('an older stable release found on a beta build (IsDowngrade) is only logged
   await h.updater.check(true);
   assert.deepEqual(h.calls, ['check', 'log update check: 0.2.0-20261210.548 available, older than this build',
     'ask 稳定版最新是 0.2.0-20261210.548，比当前版本旧 [下载/以后再说]']);
+});
+
+test('a rejected manager creation clears the cached slot so a later check retries and succeeds', async () => {
+  let attempts = 0;
+  const h = harness({
+    found: null,
+    manager: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('transient load error');
+      return {
+        checkForUpdatesAsync: async () => null,
+        downloadUpdateAsync: async () => {},
+        waitExitThenApplyUpdate: () => {},
+      };
+    },
+  });
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['log update check failed: transient load error']);
+  h.calls.length = 0;
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['log update check: up to date']);
+  assert.equal(attempts, 2);
+});
+
+test('stopping the updater while the restart confirmation dialog is open skips waitExitThenApplyUpdate and quit', async () => {
+  let releaseRestart = () => {};
+  const restartOpen = Promise.withResolvers<void>();
+  const h = harness({
+    ask: async (message, _detail, buttons) => {
+      h.calls.push(`ask ${message} [${buttons.join('/')}]`);
+      if (message.includes('已下载')) {
+        restartOpen.resolve();
+        await new Promise<void>((r) => { releaseRestart = r; });
+        return 0;
+      }
+      return 0;
+    },
+  });
+  const pending = h.updater.check(false);
+  await restartOpen.promise;
+  h.updater.stop();
+  releaseRestart();
+  await pending;
+  assert.ok(!h.calls.some((c) => c.startsWith('apply')));
+  assert.ok(!h.calls.includes('quit'));
+});
+
+test('preserveChannel is called after a successful download (for both restartNow and nextLaunch) and not when download fails', async () => {
+  const preserved: UpdateChannel[] = [];
+  const ok = harness({
+    packed: 'osx-arm64-beta',
+    channel: () => 'beta',
+    answers: { '发现新版本 0.3.0': 0, '新版本 0.3.0 已下载': 1 },
+    preserveChannel: (ch) => { preserved.push(ch); },
+  });
+  await ok.updater.check(false);
+  assert.deepEqual(preserved, ['beta']);
+
+  preserved.length = 0;
+  const fail = harness({
+    packed: 'osx-arm64-beta',
+    channel: () => 'beta',
+    answers: { '发现新版本 0.3.0': 0 },
+    download: async () => { throw new Error('network'); },
+    preserveChannel: (ch) => { preserved.push(ch); },
+  });
+  await fail.updater.check(false);
+  assert.deepEqual(preserved, []);
 });

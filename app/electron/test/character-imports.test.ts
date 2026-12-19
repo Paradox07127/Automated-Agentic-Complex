@@ -371,10 +371,10 @@ test('mmd.scan keeps one scan: a new scan or mmd.dropScan deletes the folder of 
   }
 });
 
-test('each support dir has its own scan root under the temporary folder; dropMmdScans deletes every scan under one', async () => {
+test('each support dir has its own private scan root under supportDir/tmp; dropMmdScans deletes every scan under one', async () => {
   const f = fixture();
   try {
-    assert.equal(mmdScanRoot(f.dir).startsWith(tmpdir()), true);
+    assert.equal(mmdScanRoot(f.dir), join(f.dir, 'tmp', 'mmd-scan'));
     assert.equal(mmdScanRoot(f.dir), mmdScanRoot(f.dir));
     assert.notEqual(mmdScanRoot(join(f.dir, 'a')), mmdScanRoot(join(f.dir, 'b')));
     scanTool(f);

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
-import { CharacterPackage } from './character-package.ts';
+import { CharacterPackage, MAX_JSON_ENTRY_BYTES } from './character-package.ts';
 
 export interface CatalogEntry {
   id: string;
@@ -53,7 +53,7 @@ function readJsonObject(file: string, onNonObject?: () => Error): Record<string,
 
 /** Reads and parses package entry `name` as a JSON object. */
 export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?: () => Error): Record<string, unknown> {
-  return parseJsonObject(pkg.read(name).toString('utf8'), onNonObject);
+  return parseJsonObject(pkg.read(name, MAX_JSON_ENTRY_BYTES).toString('utf8'), onNonObject);
 }
 
 /** Reads and validates a library catalog document and its resolved root directory. */

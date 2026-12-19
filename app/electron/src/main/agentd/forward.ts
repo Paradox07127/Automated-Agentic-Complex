@@ -151,6 +151,9 @@ export interface ForwardPorts {
 /** ms between posts of a body_state agentd refused. */
 export const BODY_STATE_RETRY_MS = 1000;
 
+/** Maximum queued forwarding posts; when saturated, the oldest non-critical state update is dropped. */
+export const MAX_FORWARD_QUEUE = 512;
+
 /** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onUnitState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
  *  and `onDragBegin`. */
 export function agentdForwarding(o: ForwardPorts) {
@@ -170,7 +173,43 @@ export function agentdForwarding(o: ForwardPorts) {
     }
     return status;
   }, undefined, () => o.agentdRunning?.() ?? true);
-  let tail: Promise<void> = Promise.resolve();
+  const queue: { critical: boolean; run: () => Promise<void> }[] = [];
+  let scheduled = false;
+  let draining = false;
+  let stopped = false;
+  const drain = async () => {
+    scheduled = false;
+    if (draining) return;
+    draining = true;
+    try {
+      while (!stopped && queue.length > 0) {
+        const next = queue.shift()!;
+        try {
+          await next.run();
+        } catch (e) {
+          o.log(`forward error: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    } finally {
+      draining = false;
+      if (!stopped && queue.length > 0 && !scheduled) {
+        scheduled = true;
+        queueMicrotask(() => { void drain(); });
+      }
+    }
+  };
+  const enqueue = (critical: boolean, run: () => Promise<void>) => {
+    if (stopped) return;
+    if (queue.length >= MAX_FORWARD_QUEUE) {
+      const dropAt = queue.findIndex((item) => !item.critical);
+      queue.splice(dropAt >= 0 ? dropAt : 0, 1);
+    }
+    queue.push({ critical, run });
+    if (!draining && !scheduled) {
+      scheduled = true;
+      queueMicrotask(() => { void drain(); });
+    }
+  };
   // The renderer link's latest body_state: agentd forgets her body_state when her capabilities arrive, and the
   // renderer sends one only when it changes, so one agentd refused goes again while it is the latest.
   let body: BodyState | null = null;
@@ -180,41 +219,42 @@ export function agentdForwarding(o: ForwardPorts) {
   /** `missed`: the post before this one did not reach agentd. */
   const postBody = (state: BodyState, missed = false) => {
     const sentLink = link;
-    tail = tail.then(async () => {
+    enqueue(false, async () => {
       // Before agentd runs her latest waits for bodyStateAgain, which follows her capabilities in its run.
-      if (sentLink !== link || !(o.agentdRunning?.() ?? true)) return;
+      if (stopped || sentLink !== link || !(o.agentdRunning?.() ?? true)) return;
       const { status } = await o.post('/behavior/body_state', state);
       if (status === 204) return;
       o.log(`body_state forward rev=${state.rev} status=${status}`);
       // 400 is the state's own fault; agentd unreachable twice in a row (0) gets it again once its capabilities arrive
-      if (status !== 400 && !(status === 0 && missed)) {
-        void wait(BODY_STATE_RETRY_MS).then(() => { if (body === state && sentLink === link) postBody(state, status === 0); });
+      if (!stopped && status !== 400 && !(status === 0 && missed)) {
+        void wait(BODY_STATE_RETRY_MS).then(() => { if (!stopped && body === state && sentLink === link) postBody(state, status === 0); });
       }
     });
   };
   const record = (kind: ReactionTrigger | 'drag') => {
+    if (stopped) return;
     void o.post('/interaction/record', { kind }).then(({ status }) => {
       if (status !== 204) o.log(`record forward kind=${kind} status=${status}`);
     });
   };
   return {
-    onTrace: (events: Event[]) => trace.add(events),
+    onTrace: (events: Event[]) => { if (!stopped) trace.add(events); },
     /** TurnMarks' emit: a `ui.*` mark of a line the shell handed to agentd. */
-    mark: (kind: string, traceId: string, turnId: string, generation: number, at: Mark) => trace.emit(kind, traceId, turnId, generation, at),
+    mark: (kind: string, traceId: string, turnId: string, generation: number, at: Mark) => { if (!stopped) trace.emit(kind, traceId, turnId, generation, at); },
     onBehaviorReceipt: (body: Event) => {
-      tail = tail.then(async () => {
+      enqueue(true, async () => {
         const { status } = await o.post('/behavior/receipts', body);
         if (status !== 200) o.log(`behavior receipt forward behavior_id=${String(body.behavior_id ?? '')} status=${status}`);
       });
     },
     onMotionState: (body: Event) => {
-      tail = tail.then(async () => {
+      enqueue(false, async () => {
         const { status } = await o.post('/behavior/motion_state', body);
         if (status !== 204) o.log(`motion_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
       });
     },
     onUnitState: (body: Event) => {
-      tail = tail.then(async () => {
+      enqueue(false, async () => {
         const { status } = await o.post('/behavior/unit_states', body);
         if (status !== 200) o.log(`unit_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
       });
@@ -234,7 +274,7 @@ export function agentdForwarding(o: ForwardPorts) {
     },
     onBodyAction: (body: BodyAction) => {
       const sentLink = link;
-      tail = tail.then(async () => {
+      enqueue(true, async () => {
         if (sentLink !== link) return;
         const { status } = await o.post('/behavior/body_action', body);
         if (status !== 204) o.log(`body_action forward kind=${body.kind} phase=${body.phase} status=${status}`);
@@ -242,18 +282,23 @@ export function agentdForwarding(o: ForwardPorts) {
     },
     /** HostLink's `onUserPlay`, in the same queue: agentd's stand-down starts before her user `started` and ends after it. */
     onUserPlay: (playing: boolean) => {
-      tail = tail.then(async () => {
+      enqueue(true, async () => {
         const { status } = await o.post('/behavior/user_play', { playing });
         if (status !== 204) o.log(`user_play forward playing=${playing} status=${status}`);
       });
     },
     onMotionRequest: (body: Event) => {
+      if (stopped) return;
       void o.post('/motions/generate', body).then(({ status }) => {
         if (status !== 202) o.log(`motion request forward request_id=${String(body.request_id ?? '')} status=${status}`);
       });
     },
     onReaction: record,
     onDragBegin: () => record('drag'),
-    stop: () => trace.stop(),
+    stop: () => {
+      stopped = true;
+      queue.length = 0;
+      trace.stop();
+    },
   };
 }

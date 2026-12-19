@@ -7,13 +7,20 @@ export function writeAtomic(path: string, text: string, mode?: number): void {
   // Whatever an earlier process left at this name goes first; `wx` then refuses anything put back in between.
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx', mode);
+  let closed = false;
   try {
     writeFileSync(fd, text);
     fsyncSync(fd);
-  } finally {
     closeSync(fd);
+    closed = true;
+    renameRetrying(temp, path);
+  } catch (e) {
+    if (!closed) {
+      try { closeSync(fd); } catch { /* already closed */ }
+    }
+    try { rmSync(temp, { force: true }); } catch { /* best-effort cleanup */ }
+    throw e;
   }
-  renameRetrying(temp, path);
 }
 
 /** `renameSync`, tried up to 5 times 100 ms apart while the file is held: on Windows a virus scanner or indexer can hold

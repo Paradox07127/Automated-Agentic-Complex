@@ -180,7 +180,7 @@ export type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_tim
 
 /** Heartbeat watchdog for one connection. Use seconds from a single clock. */
 export class Watchdog {
-  private readonly helloAt: number;
+  private helloAt: number;
   private readonly startedAt: number | null;
   private last: { at: number; clickThrough: boolean } | null = null;
   private stale = false;
@@ -207,6 +207,14 @@ export class Watchdog {
     if (!this.stale) return null;
     this.stale = false;
     return { log: 'resumed' };
+  }
+
+  /** Reset heartbeat and render-progress clocks after system sleep so wake latency is not treated as a hang. */
+  reset(now: number): void {
+    this.helloAt = now;
+    if (this.last !== null) this.last = { ...this.last, at: now };
+    this.progressAt = now;
+    this.stale = false;
   }
 
   /** `receiving`: the window takes the mouse (the last heartbeat's click_through false and not hidden), or a drag runs. */

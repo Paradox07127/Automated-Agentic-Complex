@@ -8,6 +8,12 @@ import { join, relative, sep } from 'node:path';
 export class PackageError extends Error {}
 
 const MAX_NAME = 120;
+/** Upper bound on central directory size before allocating a buffer. */
+export const MAX_CD_BYTES = 16 * 1024 * 1024;
+/** Upper bound on a JSON entry read from a character package. */
+export const MAX_JSON_ENTRY_BYTES = 16 * 1024 * 1024;
+/** Default upper bound on any single entry read into memory from a character package. */
+export const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 const EOCD = 0x06054b50, CENTRAL = 0x02014b50, LOCAL = 0x04034b50;
 const EOCD_SIZE = 22, CENTRAL_SIZE = 46, LOCAL_SIZE = 30;
@@ -46,6 +52,7 @@ function readIndex(fd: number, fileSize: number): Map<string, Entry> {
     throw new PackageError('multi-disk zip');
   }
   if (count === 0xffff || cdSize === ZIP64 || cdOffset === ZIP64) throw new PackageError('zip64 is not a package');
+  if (cdSize > MAX_CD_BYTES) throw new PackageError('central directory too large');
   if (cdOffset + cdSize > start + at) throw new PackageError('central directory runs past its end');
   const cd = readAt(fd, cdOffset, cdSize);
   const index = new Map<string, Entry>();
@@ -114,13 +121,17 @@ export class CharacterPackage {
     return entryNameOk(name) && (this.index.has(name) || this.changed(name) !== null);
   }
 
-  /** Entry `name`'s bytes: the overlay's file when it has one, else the package's. */
-  read(name: string): Buffer {
+  /** Entry `name`'s bytes: the overlay's file when it has one, else the package's. Refuses entries larger than `maxBytes`. */
+  read(name: string, maxBytes: number = MAX_ENTRY_BYTES): Buffer {
     if (!entryNameOk(name)) throw new PackageError(`entry name not allowed: ${name}`);
     const changed = this.changed(name);
-    if (changed !== null) return readFileSync(changed);
+    if (changed !== null) {
+      if (statSync(changed).size > maxBytes) throw new PackageError(`entry too large: ${name}`);
+      return readFileSync(changed);
+    }
     const entry = this.index.get(name);
     if (entry === undefined) throw new PackageError(`missing entry: ${name}`);
+    if (entry.size > maxBytes) throw new PackageError(`entry too large: ${name}`);
     const fd = openSync(this.path, 'r');
     try {
       const local = readAt(fd, entry.header, entry.offset - entry.header);

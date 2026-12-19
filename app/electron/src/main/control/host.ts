@@ -65,7 +65,7 @@ export class ControlHost {
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
     input: number | null; takeover: number; streaming: boolean; focused: unknown }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
-  private readonly cancels = new Map<string, AbortController>();
+  private readonly cancels = new Map<string, { controller: AbortController; pending: number }>();
   /** Sessions that observed, acted or verified since agentd last released them. */
   private readonly sessions = new Set<string>();
   /** Sessions that acted since agentd last released them: while there are any, the user's input is watched. */
@@ -244,7 +244,8 @@ export class ControlHost {
         return okResponse(id, { released: true });
       });
     }
-    const signal = validSession(session) ? this.signalOf(session) : undefined;
+    const cancelEntry = validSession(session) ? this.acquireCancel(session) : undefined;
+    const signal = cancelEntry?.controller.signal;
     return this.enqueue(async () => {
       this.actSent = false;
       try {
@@ -270,6 +271,8 @@ export class ControlHost {
         this.ports.log(`computer control: ${String(e)}`);
         this.publish('failed', i18n.t('appMain:control.failed'));
         return errorResponse(id, 'native_error', '桌面工具未能完成', false);
+      } finally {
+        if (cancelEntry !== undefined && session !== null) this.releaseCancel(session, cancelEntry);
       }
     });
   }
@@ -692,17 +695,24 @@ export class ControlHost {
     for (const [id, o] of this.observed) if (which(o)) this.observed.delete(id);
   }
 
-  /** The signal `session`'s requests from now until its next cancel carry. */
-  private signalOf(session: string): AbortSignal {
-    let c = this.cancels.get(session);
-    if (c === undefined) this.cancels.set(session, c = new AbortController());
-    return c.signal;
+  /** Acquires the cancel controller for a queued `session` call; released once the call finishes. */
+  private acquireCancel(session: string): { controller: AbortController; pending: number } {
+    let entry = this.cancels.get(session);
+    if (entry === undefined) this.cancels.set(session, entry = { controller: new AbortController(), pending: 0 });
+    entry.pending += 1;
+    return entry;
+  }
+
+  /** Removes `session`'s cancel controller once its last in-flight call completes normally. */
+  private releaseCancel(session: string, entry: { controller: AbortController; pending: number }): void {
+    entry.pending -= 1;
+    if (entry.pending <= 0 && this.cancels.get(session) === entry) this.cancels.delete(session);
   }
 
   /** Every request `session` sent so far stops with `why` at its next step, the act at hand at once. */
   private cancel(session: string, why: ControlError): void {
     if (this.writer === session) this.writer = null;
-    this.cancels.get(session)?.abort(why);
+    this.cancels.get(session)?.controller.abort(why);
     this.cancels.delete(session);
   }
 

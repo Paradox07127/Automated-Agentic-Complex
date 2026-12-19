@@ -81,7 +81,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     return feed.video;
   });
   const at = Date.now();
-  const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion'
+  const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion' && masks.length === 0 && allowed === undefined
     ? { x: 0, y: 0, width: videos[i].videoWidth, height: videos[i].videoHeight } : b);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(videos[i].videoWidth / b.width, videos[i].videoHeight / b.height)));

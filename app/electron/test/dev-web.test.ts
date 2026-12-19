@@ -68,6 +68,7 @@ test('answers from vite carry its type and body under the dev CSP, with the page
     assert.equal(page!.status, 200);
     assert.equal(page!.headers.get('content-type'), 'text/html');
     assert.equal(page!.headers.get('content-security-policy'), devCsp(vite));
+    assert.equal(page!.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(await page!.text(), 'served /main.html');
     assert.equal(seen[0]!.accept, 'text/html');
     const css = await devWebResponse(vite, new Request(`${ORIGIN}/src/a.css`, { headers: { Accept: 'text/css', Cookie: 'x' } }), fetch,
@@ -84,6 +85,7 @@ test('answers from vite carry its type and body under the dev CSP, with the page
   const down = await devWebResponse(vite, new Request(`${ORIGIN}/main.html`), fetch, (l) => lines.push(l));
   assert.equal(down!.status, 502);
   assert.equal(down!.headers.get('content-security-policy'), devCsp(vite));
+  assert.equal(down!.headers.get('x-content-type-options'), 'nosniff');
   assert.match(lines.at(-1)!, /^DEV_WEB .*\/main\.html unreachable: /);
 });
 

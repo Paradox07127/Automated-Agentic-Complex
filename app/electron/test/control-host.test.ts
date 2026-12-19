@@ -1741,3 +1741,22 @@ test('a helper that went gives the input watch up, so that no new helper is aske
     assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }, { enabled: true }]);
   } finally { h.cleanup(); }
 });
+
+test('per-session cancel controllers are cleaned up once session calls finish normally', async () => {
+  const h = await setup();
+  try {
+    const cancels = (h.host as unknown as { cancels: Map<string, unknown> }).cancels;
+    for (let i = 0; i < 10; i += 1) {
+      const r = await h.ask('desktop_status', {}, { session_id: `ephemeral-${i}` });
+      assert.ok(r.result);
+    }
+    assert.equal(cancels.size, 0, 'completed sessions do not leak AbortControllers');
+
+    // Concurrent calls for the same session keep their controller until all finish.
+    const a = h.ask('desktop_status', {}, { session_id: 'concurrent-1' });
+    const b = h.ask('desktop_status', {}, { session_id: 'concurrent-1' });
+    assert.equal(cancels.size, 1);
+    await Promise.all([a, b]);
+    assert.equal(cancels.size, 0);
+  } finally { h.cleanup(); }
+});

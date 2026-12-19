@@ -153,11 +153,13 @@ import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
   refreshRoster, webMissing } from './wiring.ts';
 
-// Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
+// Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
+// Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
+// only after singleInstance() acquires the lock.
 const windowsLauncher = installedWindowsLauncher();
-const velopackFailure = await velopackStartup(undefined, windowsLauncher
+let velopackFailure = await velopackStartup(undefined, windowsLauncher
   ? () => app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false })
-  : undefined);
+  : undefined, false);
 
 /** Put in by build.mjs: the checkout's commit, the release profile's UI art and game UI art directories relative to the
  *  checkout, and the GitHub repository whose releases update the app. */
@@ -234,6 +236,10 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   on: (event, listener) => app.on(event as 'second-instance', listener),
   ready: shellStarted, showMain: () => openMain(), pid: process.pid, appPath: app.getAppPath(),
   log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
+// Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
+if (velopackFailure === null && !explicitConfig) {
+  velopackFailure = await velopackStartup(undefined, undefined, true);
+}
 appendLog(supportDir, 'companion', `STARTED pid=${process.pid} app=${app.getAppPath()} config=${configPath}`);
 if (velopackFailure !== null) appendLog(supportDir, 'companion', `velopack startup failed: ${velopackFailure}`);
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -898,8 +904,8 @@ function attentionMediaNeeded(): boolean {
 
 function syncAttentionDemand(): void {
   const recovering = visibility.reason === 'fullscreen';
-  // Collaboration needs the lock and focus signals even during renderer startup. It never enables /context/attention.
-  const needed = collaborating || attentionMediaNeeded() || recovering || plan().has('context');
+  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
+  const needed = collaborating || mocapLiveActive || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
@@ -1365,19 +1371,25 @@ function opsContext(surface: Surface): OpsContext {
     preview,
     mocapLive: {
       listSources: async () => {
+        if (!frames || !supervisor?.plugins.motion_capture || hostLink?.hidden) {
+          motionSources = new Set();
+          return [];
+        }
         const sources = await desktopCapturer.getSources({
           types: ['window', 'screen'],
           thumbnailSize: { width: 240, height: 150 },
           fetchWindowIcons: false,
         });
-        const choices = sources
-          .filter((s) => !s.id.startsWith('window:') || s.name !== 'Agentic Complex')
-          .map((s) => ({
-            id: s.id,
-            name: s.name || s.id,
-            kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
-            thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
-          }));
+        const choices = await frames.filterMotionSources(
+          sources
+            .filter((s) => !s.id.startsWith('window:') || s.name !== 'Agentic Complex')
+            .map((s) => ({
+              id: s.id,
+              name: s.name || s.id,
+              kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
+              thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
+            })),
+        );
         motionSources = new Set(choices.map(c => c.id));
         return choices;
       },
@@ -1394,6 +1406,7 @@ function opsContext(surface: Surface): OpsContext {
       setActive: (active) => {
         if (!active && mocapLiveActive) mocapLiveEndedAt = Date.now();
         mocapLiveActive = active;
+        syncAttentionDemand();
       },
     },
     helper,
@@ -1674,12 +1687,24 @@ const menus = shellMenus({
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });
 const updatesOn = updatesEnabled({ packagedRun: CONTENTS !== null && !explicitConfig, repo: typeof AAC_UPDATE_REPO === 'string', packed: PACKED_CHANNEL });
+/** Persists `'beta'` when a beta build has no saved `update_channel`, so installing a stable release mirrored to the beta
+ *  feed does not silently flip the user back to `'stable'`. */
+const preserveBetaChannel = (channel: UpdateChannel): void => {
+  if (channel !== 'beta' || readObject(configPath).update_channel !== undefined) return;
+  try {
+    saveSettings(configPath, { update_channel: 'beta' });
+  } catch (e) {
+    appendLog(config?.supportDir ?? supportDir, 'companion', `update_channel not saved: ${e instanceof Error ? e.message : String(e)}`);
+  }
+};
+if (updatesOn && config !== null) preserveBetaChannel(PACKED_UPDATE_CHANNEL);
 const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject(configPath).auto_update_check !== false,
   packed: PACKED_CHANNEL,
   channel: () => current(settingValues(readObject(configPath)), null, shellPlatform(), {}, PACKED_UPDATE_CHANNEL).values.update_channel as UpdateChannel,
   manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
+  preserveChannel: preserveBetaChannel,
   ask: async (message, detail, buttons) =>
     (await dialog.showMessageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true })).response,
   quit: () => app.quit(),
@@ -1977,8 +2002,12 @@ void app.whenReady().then(async () => {
   app.on('before-quit', () => desktop?.stop());
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
-  powerMonitor.on('suspend', () => attention?.setSystemSleep(true));
+  powerMonitor.on('suspend', () => {
+    hostLink?.setSuspended(true);
+    attention?.setSystemSleep(true);
+  });
   powerMonitor.on('resume', () => {
+    hostLink?.setSuspended(false);
     attention?.setSystemSleep(false);
     // An end of quiet or the pause may have passed while the timers slept.
     refreshObservation();

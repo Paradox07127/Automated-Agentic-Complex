@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
 import { loadCatalogCharacter, parseJsonObject, readCatalogDocument } from '../src/main/catalog.ts';
-import { CharacterPackage, entryNameOk, PackageError } from '../src/main/character-package.ts';
+import { CharacterPackage, entryNameOk, MAX_CD_BYTES, PackageError } from '../src/main/character-package.ts';
 import { packageBytes, writeLibrary, writePackage } from './character-package.ts';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-helper-'));
@@ -100,4 +100,26 @@ test('a v2 catalog\'s entries name their package file; other rows are skipped an
   assert.equal(loadCatalogCharacter(catalog, 'nobody'), null);
   writeFileSync(catalog, JSON.stringify({ ...doc, schema: 'endfield-character-library/v1' }));
   assert.throws(() => readCatalogDocument(catalog), { message: 'unsupported_catalog_schema' });
+});
+
+test('packages enforce size caps on central directory and read entries before allocating', () => {
+  const bytes = packageBytes({ 'character.json': '{"id":"a"}' });
+  const oversizedCd = Buffer.from(bytes);
+  // EOCD is the last 22 bytes: offset +12 is cdSize (uint32 LE).
+  oversizedCd.writeUInt32LE(MAX_CD_BYTES + 1, oversizedCd.length - 22 + 12);
+  const badCdFile = join(tmp, 'huge-cd.acchar');
+  writeFileSync(badCdFile, oversizedCd);
+  assert.throws(() => CharacterPackage.open(badCdFile), /central directory too large/);
+
+  const smallFile = join(tmp, 'capped.acchar');
+  const overlay = join(tmp, 'capped-overlay');
+  writePackage(smallFile, { 'character.json': '{"id":"a","pad":"0123456789"}' });
+  const pkg = CharacterPackage.open(smallFile);
+  assert.throws(() => pkg.read('character.json', 8), /entry too large: character\.json/);
+  assert.equal(pkg.read('character.json', 64).toString('utf8'), '{"id":"a","pad":"0123456789"}');
+
+  mkdirSync(overlay, { recursive: true });
+  writeFileSync(join(overlay, 'character.json'), '{"id":"overlay-larger-than-8"}');
+  const withOverlay = CharacterPackage.open(smallFile, overlay);
+  assert.throws(() => withOverlay.read('character.json', 8), /entry too large: character\.json/);
 });

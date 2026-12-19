@@ -1,8 +1,6 @@
 // `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
 // `not_implemented`, after the argument checks.
-import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -43,9 +41,9 @@ export interface PreviewHost {
 /** agentd's id of a generated (`GET /motions/<id>/meta|keys`) or mocap (`GET /mocap/clips/<id>/meta|keys`) clip. */
 const GENERATED_ID = /^(?:gm|mc)-[0-9a-f]{16}$/;
 
-/** Where the app instance of `supportDir` keeps the generated clip it plays last, in a folder of its id. */
+/** Where the app instance of `supportDir` keeps the generated clip it plays last, in a folder of its id under its private temp dir. */
 export function generatedClipDir(supportDir: string): string {
-  return join(tmpdir(), 'agentic-complex-generated', createHash('sha256').update(supportDir).digest('hex').slice(0, 16));
+  return join(supportDir, 'tmp', 'generated');
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -117,12 +115,14 @@ export function previewOps(ctx: OpsContext): Ops {
           parts.push(reply.body);
         }
         // A clip's files are never rewritten: a load still reading one clip's pair cannot get another's.
-        const root = generatedClipDir(ctx.config.supportDir ?? ''), dir = join(root, id);
+        const supportDir = ctx.config.supportDir;
+        if (!supportDir) throw new BridgeFailure('failed', 'support dir missing');
+        const root = generatedClipDir(supportDir), dir = join(root, id);
         rmSync(root, { recursive: true, force: true });
-        mkdirSync(dir, { recursive: true });
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
         const files: GeneratedFiles = { meta: join(dir, 'meta.json'), keys: join(dir, 'keys.bin') };
-        writeFileSync(files.meta, parts[0]!);
-        writeFileSync(files.keys, parts[1]!);
+        writeFileSync(files.meta, parts[0]!, { mode: 0o600 });
+        writeFileSync(files.keys, parts[1]!, { mode: 0o600 });
         return files;
       });
     },

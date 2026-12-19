@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,19 @@ test('writeAtomic writes through no file already at a guessable temporary name',
     writeAtomic(target, 'new', 0o600);
     assert.equal(readFileSync(other, 'utf8'), 'kept');
     assert.equal(readFileSync(target, 'utf8'), 'new');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeAtomic unlinks its temporary file when rename fails', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'write-atomic-err-'));
+  try {
+    const target = join(dir, 'as-dir');
+    mkdirSync(target);
+    writeFileSync(join(target, 'keep'), 'x');
+    assert.throws(() => writeAtomic(target, 'payload', 0o600));
+    assert.equal(existsSync(`${target}.${process.pid}.tmp`), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

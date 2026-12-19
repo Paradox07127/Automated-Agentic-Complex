@@ -1090,3 +1090,39 @@ test('hiding reaps the renderer and screens out restarts until shown', async () 
     s.done();
   }
 });
+
+test('HostLink.setSuspended pauses watchdog ticks during sleep and resets watchdog timestamps on wake', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'link-suspend-'));
+  const events: LinkEvent[] = [];
+  const link = new HostLink({
+    ...linkEnd(dir), pid: 4242, build: { version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: false }),
+    log: () => {},
+  });
+  link.on((e) => events.push(e));
+  await link.start();
+  const a = new FakeAvatar(link, { replies: true });
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack'] });
+    assert.ok(await until(2, () => a.types().includes('fps_tier')));
+    a.send({ type: 'heartbeat', seq: 1, click_through: false });
+    await sleep(30);
+    link.setSuspended(true);
+    // Simulate a long system sleep by advancing performance.now() past WATCHDOG.receiving (8s).
+    const baseNow = performance.now();
+    const fakeNow = mock.method(performance, 'now', () => baseNow + (WATCHDOG.receiving + 60) * 1000);
+    try {
+      await sleep(150);
+      assert.equal(events.some((e) => e.kind === 'watchdog'), false, 'no watchdog kill while suspended');
+      link.setSuspended(false);
+      await sleep(150);
+      assert.equal(events.some((e) => e.kind === 'watchdog'), false, 'no immediate watchdog kill right after wake');
+    } finally {
+      fakeNow.mock.restore();
+    }
+  } finally {
+    a.close();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -27,6 +27,7 @@ test('serves files under the root with their type and the CSP', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('Content-Type'), 'text/html; charset=utf-8');
   assert.equal(r.headers.get('Content-Security-Policy'), CSP);
+  assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(await r.text(), '<!doctype html>');
   const js = await serve('agentic-complex-ui://app/./assets/app.js?v=1#x');
   assert.equal(js.status, 200);
@@ -92,6 +93,7 @@ test('refuses paths that leave the root, odd bytes, other hosts and unknown type
     assert.equal(r.status, 404, url);
     assert.equal((await r.arrayBuffer()).byteLength, 0, url);
     assert.equal(r.headers.get('Content-Security-Policy'), CSP, url);
+    assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff', url);
     assert.equal(r.headers.get('Content-Type'), 'text/plain; charset=utf-8', url);
     assert.equal(r.headers.get('Cache-Control'), null, url);
   }

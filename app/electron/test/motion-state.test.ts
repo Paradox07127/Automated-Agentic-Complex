@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type BodyAction, type BodyState, decodeLine } from '../src/common/c3.ts';
-import { agentdForwarding, BODY_STATE_RETRY_MS } from '../src/main/agentd/forward.ts';
+import { agentdForwarding, BODY_STATE_RETRY_MS, MAX_FORWARD_QUEUE } from '../src/main/agentd/forward.ts';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -336,4 +336,52 @@ test('a body_state agentd refused is posted again while it is her latest', async
   } finally {
     fw.stop();
   }
+});
+
+test('forwarding caps its pending queue, dropping oldest non-critical state updates before receipts, and stop clears queued work', async () => {
+  const posted: { path: string; body: unknown }[] = [];
+  let releaseFirst: (() => void) | null = null;
+  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    posted.push({ path, body });
+    if (posted.length === 1) await new Promise<void>((r) => { releaseFirst = r; });
+    return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
+  } });
+  try {
+    fw.onBehaviorReceipt({ behavior_id: 'first', phase: 'running' });
+    assert.ok(await until(1, () => releaseFirst !== null));
+    // Flood beyond MAX_FORWARD_QUEUE with non-critical motion_state updates and one critical receipt.
+    fw.onBehaviorReceipt({ behavior_id: 'keep-me', phase: 'completed' });
+    for (let i = 0; i < MAX_FORWARD_QUEUE + 50; i += 1) {
+      fw.onMotionState({ behavior_id: `m-${i}`, phase: 'tick' });
+    }
+    releaseFirst!();
+    assert.ok(await until(2, () => posted.length === 1 + MAX_FORWARD_QUEUE));
+    await sleep(20);
+    assert.equal(posted.length, 1 + MAX_FORWARD_QUEUE);
+    assert.ok(posted.some((p) => p.path === '/behavior/receipts' && (p.body as { behavior_id: string }).behavior_id === 'keep-me'),
+      'critical receipt survives non-critical state flood');
+    const motionIds = posted.filter((p) => p.path === '/behavior/motion_state').map((p) => (p.body as { behavior_id: string }).behavior_id);
+    assert.equal(motionIds[0], 'm-51', 'oldest non-critical state updates were dropped');
+    assert.equal(motionIds.at(-1), `m-${MAX_FORWARD_QUEUE + 49}`);
+  } finally {
+    fw.stop();
+  }
+
+  // stop() drops queued items and prevents subsequent posts.
+  const afterStop: string[] = [];
+  let releaseStop: (() => void) | null = null;
+  const fw2 = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+    afterStop.push(path);
+    if (afterStop.length === 1) await new Promise<void>((r) => { releaseStop = r; });
+    return { status: 200, body: null };
+  } });
+  fw2.onBehaviorReceipt({ behavior_id: 'a', phase: 'running' });
+  assert.ok(await until(1, () => releaseStop !== null));
+  fw2.onBehaviorReceipt({ behavior_id: 'b', phase: 'running' });
+  fw2.onMotionState({ behavior_id: 'c', phase: 'started' });
+  fw2.stop();
+  fw2.onBehaviorReceipt({ behavior_id: 'd', phase: 'running' });
+  releaseStop!();
+  await sleep(20);
+  assert.deepEqual(afterStop, ['/behavior/receipts']);
 });

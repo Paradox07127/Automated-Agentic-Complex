@@ -64,6 +64,7 @@ interface Snapshot {
   masks: Rect[];
   blocked: Rect[];
   allowed: Rect[] | undefined;
+  visibleWindows: Map<number, Rect>;
   target: DesktopFrame['target'];
   windows: ReturnType<typeof decodeWindows>;
   source: DesktopFrame['left'];
@@ -98,6 +99,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
     : { host: null, incognito: false };
   const rules = p.blacklist(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
+  const visibleWindows = new Map<number, Rect>();
   const panel = p.panelBounds?.();
   if (panel) masks.push(panel);
   if (avatar && !p.avatarUncaptured?.()) {
@@ -118,6 +120,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
       if (!own.includes(w.pid)) blocked.push(w.bounds);
     } else {
       visible.push(w.bounds);
+      visibleWindows.set(w.windowId, w.bounds);
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
   }
@@ -133,7 +136,16 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
     windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { panel: barFocused, masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
+  return { panel: barFocused, masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, visibleWindows, target, windows, source, page };
+}
+
+const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
+
+function motionWindowId(id: string): number | null {
+  const m = WINDOW_SOURCE.exec(id);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 function viewKey(id: string, s: Snapshot) {
@@ -307,7 +319,33 @@ export class FrameHub {
     return stop;
   }
 
+  /** Filters live-mocap sources against observation pause and blacklist/incognito rules before titles or thumbnails reach the UI. */
+  async filterMotionSources<T extends { id: string; kind: 'screen' | 'window'; name: string; thumbnailDataUrl: string }>(
+    sources: readonly T[],
+  ): Promise<T[]> {
+    if (this.p.paused()) return [];
+    let view: Snapshot;
+    try {
+      view = await snapshot(this.p);
+    } catch {
+      return [];
+    }
+    const hideScreenThumb = view.blocked.length > 0 || view.allowed !== undefined;
+    const out: T[] = [];
+    for (const s of sources) {
+      if (s.kind === 'window' || s.id.startsWith('window:')) {
+        const wid = motionWindowId(s.id);
+        if (wid === null || !view.visibleWindows.has(wid)) continue;
+        out.push(s);
+      } else {
+        out.push(hideScreenThumb ? { ...s, thumbnailDataUrl: '' } : s);
+      }
+    }
+    return out;
+  }
+
   async startMotion(stream: string, id: string) {
+    if (this.p.paused()) throw new Error('paused');
     const ticket = { id, stream, last: 0 };
     this.motion = ticket;
     try {
@@ -338,10 +376,40 @@ export class FrameHub {
       this.stopMotion(stream);
       throw new Error('stream_ended');
     }
-    const bounds = { x: 0, y: 0, width: 1, height: 1 };
-    const picture = await this.p.reader.read({ tiles: [{ id: ticket.id, bounds }], crop: null, masks: [],
+    if (this.p.paused()) throw new Error('paused');
+    const wid = motionWindowId(ticket.id);
+    const tile = wid === null ? (await this.p.displays()).find(d => d.id === ticket.id) ?? null : null;
+    if (ticket !== this.motion) throw new Error('stream_ended');
+    if (wid === null && tile === null) throw new Error('stream_ended');
+    const before = await snapshot(this.p);
+    if (ticket !== this.motion) throw new Error('stream_ended');
+    let reqTile: SourceTile;
+    let masks: Rect[];
+    let allowed: Rect[] | undefined;
+    if (wid !== null) {
+      const winBounds = before.visibleWindows.get(wid);
+      if (!winBounds) throw new Error('paused');
+      reqTile = { id: ticket.id, bounds: winBounds };
+      masks = [];
+      allowed = undefined;
+    } else {
+      reqTile = tile!;
+      masks = before.masks;
+      allowed = before.allowed;
+    }
+    const beforeKey = viewKey(ticket.id, before);
+    const beforeMasks = JSON.stringify(masks);
+    const picture = await this.p.reader.read({ tiles: [reqTile], crop: null, masks, allowed,
       side: 512, purpose: 'motion', generation: 0 });
     if (!picture || ticket !== this.motion) throw new Error('stream_ended');
+    const after = await snapshot(this.p);
+    if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
+    if (wid !== null) {
+      const isFront = before.target?.windowId === wid || after.target?.windowId === wid;
+      if (!after.visibleWindows.has(wid) || (isFront && after.page !== before.page)) throw new Error('paused');
+    } else if (viewKey(ticket.id, after) !== beforeKey || JSON.stringify(after.masks) !== beforeMasks) {
+      throw new Error('paused');
+    }
     const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 24;
     ticket.last = picture.at;
     return { data: picture.data, dt };

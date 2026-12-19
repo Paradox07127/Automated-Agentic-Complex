@@ -5,7 +5,7 @@ import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../../comm
 
 export class BlacklistFile {
   private readonly path: string;
-  private mtime: bigint | null = null;
+  private stamp: string | null = null;
   private current: BlacklistRules = EMPTY_BLACKLIST;
   private dirty = true;
   private watcher: FSWatcher | null = null;
@@ -35,20 +35,21 @@ export class BlacklistFile {
     this.dirty = true;
   }
 
-  /** Read again when the mtime changes; no file is the empty allow list, which reads nothing. An unreadable or
-   *  half-written file keeps the previous rules and is retried on the next call. */
+  /** Read again when `(ino, size, mtimeNs)` changes; no file, an unreadable file, or invalid/non-object JSON fails
+   *  closed to the empty allow list, which reads nothing. */
   rules(): BlacklistRules {
     if (this.watcher !== null && !this.dirty) return this.current;
-    let mtime: bigint;
+    let stamp: string;
     try {
-      mtime = statSync(this.path, { bigint: true }).mtimeNs;
+      const st = statSync(this.path, { bigint: true });
+      stamp = `${st.ino}:${st.size}:${st.mtimeNs}`;
     } catch {
-      this.mtime = null;
+      this.stamp = null;
       this.current = EMPTY_BLACKLIST;
       this.dirty = false;
       return this.current;
     }
-    if (mtime === this.mtime) {
+    if (stamp === this.stamp) {
       this.dirty = false;
       return this.current;
     }
@@ -56,11 +57,17 @@ export class BlacklistFile {
     try {
       json = JSON.parse(readFileSync(this.path, 'utf8'));
     } catch {
+      this.stamp = null;
+      this.current = EMPTY_BLACKLIST;
       return this.current;
     }
-    if (typeof json !== 'object' || json === null || Array.isArray(json)) return this.current;
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+      this.stamp = null;
+      this.current = EMPTY_BLACKLIST;
+      return this.current;
+    }
     this.current = parseBlacklist(json);
-    this.mtime = mtime;
+    this.stamp = stamp;
     this.dirty = false;
     return this.current;
   }
