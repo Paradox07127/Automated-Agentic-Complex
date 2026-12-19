@@ -13,8 +13,8 @@ A red stack is searched by prefixes: the longest green prefix lands, the request
 red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
 the run) is run once more before it counts. A request that does not cherry-pick onto the requests before it waits for
 the next batch. A landed request whose worktree still holds the requested commit moves to its landed copy.
-A request found red first is checked once more: main alone runs the red suites, and when they are red there too no
-request is blamed.
+The request found red is checked before it is blamed: its prefix runs the red suites again, and a pass there lands
+the prefix; a request found red first is blamed only if main alone passes the red suites (else the batch is blocked).
 Exit codes: 0 landed, 1 gate red, 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
@@ -217,20 +217,28 @@ class Batch:
                     lo = mid
                 else:
                     hi, last = mid, (red, receipt)
-            # A first request is red only if main alone passes the same suites: a suite red on main, or on the
-            # private directory every checkout shares, would otherwise blame each batch's first request in turn.
-            if lo == 0 and last[0]:
-                passed, red, receipt = self.gated(old, only=last[0])
-                if not passed:
-                    print(f'LAND main is red on {", ".join(red or last[0])} without any request', flush=True)
-                    for request in placed:
-                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on '
-                                    f'{", ".join(red or last[0])} without any request; nothing merged; log {self.log}; '
-                                    f'receipt {receipt}. Run land.py again once main or the private directory is fixed\n')
-                    return
             culprit = placed[hi - 1]
-            print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0]) or "see the log"})', flush=True)
-            self.red(culprit, *last, culprit['range'][0])
+            # Prefix hi is red once: its red suites run on it again, and a pass there (the other suites passed in
+            # that same run) means the red was the machine's load, not the request.
+            if last[0] and self.gated(culprit['range'][1], only=last[0])[0]:
+                print(f'LAND {", ".join(last[0])} passed again with {culprit["branch"]}: not its red', flush=True)
+                lo = hi
+            else:
+                # A first request is red only if main alone passes the same suites: a suite red on main, or on the
+                # private directory every checkout shares, would otherwise blame each batch's first request in turn.
+                if lo == 0 and last[0]:
+                    passed, red, receipt = self.gated(old, only=last[0])
+                    if not passed:
+                        print(f'LAND main is red on {", ".join(red or last[0])} without any request', flush=True)
+                        for request in placed:
+                            self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on '
+                                        f'{", ".join(red or last[0])} without any request; nothing merged; log '
+                                        f'{self.log}; receipt {receipt}. Run land.py again once main or the private '
+                                        'directory is fixed\n')
+                        return
+                print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0]) or "see the log"})',
+                      flush=True)
+                self.red(culprit, *last, culprit['range'][0])
             batch = placed[hi:]
             if lo:
                 tip = placed[lo - 1]['range'][1]

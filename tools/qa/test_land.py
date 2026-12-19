@@ -15,8 +15,8 @@ LAND = QA / 'land.py'
 sys.path.insert(0, str(QA))
 import main_moved  # noqa: E402
 
-# Red on the suites named in $LAND_STUB_CTL/red, and on web-unit when the checkout has the file named in
-# $LAND_STUB_CTL/red-file. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
+# Red on the suites named in $LAND_STUB_CTL/red, on those in $LAND_STUB_CTL/red-once in the next run only, and on
+# web-unit when the checkout has the file named in $LAND_STUB_CTL/red-file. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
 # main in the main checkout and counts it down. Writes the checkout's dev receipt as gate.py
 # does, elsewhere while $LAND_STUB_CTL/no-receipt exists.
 STUB = '''import json, os, subprocess, sys
@@ -35,6 +35,9 @@ if moves:
     main = Path(git(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')).parent
     git(main, 'commit', '-q', '--allow-empty', '-m', f'moved {moves}')
 red = (ctl / 'red').read_text().split() if (ctl / 'red').exists() else []
+if (ctl / 'red-once').exists():
+    red += (ctl / 'red-once').read_text().split()
+    (ctl / 'red-once').unlink()
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
 n = sum(1 for _ in open(ctl / 'calls.jsonl'))
@@ -192,8 +195,21 @@ class LandTest(unittest.TestCase):
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (0, 1), out1 + out2)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        self.assertEqual([c['head'] for c in self.calls()][1:], [self.work])
+        # The prefix without the second request, then the second request's red suites once more.
+        self.assertEqual([c['head'] for c in self.calls()][1:2], [self.work])
+        self.assertEqual(self.calls()[2]['argv'][-2:], ['--only', 'web-unit'])
         self.assertIn('web-unit', out2)
+
+    def test_a_red_that_its_suites_do_not_repeat_blames_no_request(self):
+        (self.ctl / 'red-once').write_text('web-unit')
+        wt2, _ = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        results = self.finish(*lands)
+        self.assertEqual([code for code, _ in results], [0, 0], results)
+        self.assertEqual(self.git(self.main, 'show', 'main:feature2.txt'), 'feature 2')
+        self.assertEqual(len(self.calls()), 3)
 
     def test_a_red_first_request_is_found_and_the_rest_land_without_it(self):
         (self.ctl / 'red-file').write_text('bad.txt')
@@ -205,7 +221,7 @@ class LandTest(unittest.TestCase):
         release()
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (1, 0), out1 + out2)
-        self.assertEqual(len(self.calls()), 4)
+        self.assertEqual(len(self.calls()), 5)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work2)
         self.assertIn('web-unit', out1)
 
