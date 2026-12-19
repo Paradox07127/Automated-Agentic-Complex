@@ -65,7 +65,7 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from tools import agentic_complex, install_hooks
-from motion.provider import GENERATE_TIMEOUT, HttpMotionProvider
+from motion.provider import GENERATE_TIMEOUT, HttpMotionProvider, ServiceError
 from voice.providers.breeze_cpp_proc import BreezeSpeed, list_devices
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.breeze_models import BreezeModels
@@ -394,11 +394,20 @@ class HandedOff:
         self.client, self.handoff = client, handoff
 
     def generate(self, *args, timeout=None, **kwargs):
-        release = self.handoff.hold(GENERATE_TIMEOUT if timeout is None else timeout)
+        budget = GENERATE_TIMEOUT if timeout is None else timeout
+        deadline = time.monotonic() + budget
+        release = self.handoff.hold(budget)
         try:
-            return self.client.generate(*args, timeout=timeout, **kwargs)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise ServiceError("timeout")
+            return self.client.generate(*args, timeout=left, **kwargs)
         finally:
             release()
+
+    def warm(self, *args, **kwargs):
+        """Nothing: its text encoder loads inside generate's hold, not beside a resident Breeze."""
+        return None
 
     def __getattr__(self, name):
         return getattr(self.client, name)

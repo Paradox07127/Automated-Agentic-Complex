@@ -50,6 +50,11 @@ class GreetingTest(unittest.TestCase):
         self.assertEqual("".join(line["text_delta"] for line in lines), "A model reply.")
         self.assertEqual(len(self.server.mouth.calls), 1)
 
+    def test_a_greeting_during_a_dance_answers_busy(self):
+        self.server.spatial.dancing = lambda: True
+        self.assertEqual(self.request("POST", "/character/greeting", {}), (409, {"error": "busy"}))
+        self.assertEqual(self.server.mouth.calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

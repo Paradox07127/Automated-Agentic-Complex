@@ -790,6 +790,31 @@ class ThoughtWiringTest(unittest.TestCase):
                                         ("needs_input", {"session_id": "claude:A", "state": "awaiting_approval"}),
                                         ("finished", {"session_id": "claude:A", "state": "done"})])
 
+    def voice_thought(self):
+        """The languages of the clauses speech got for one thought; the thought is on /feed either way."""
+        import test_server
+        relay = self.server.speech = test_server.FakeRelay()
+        self.server._proactive_publish("thought", {"id": "t1", "reason": "started", "text": "順調ですね。",
+                                                   "at": "2026-11-02T12:00:00"})
+        self.assertEqual([i["data"]["text"] for i in self.server.feed.since(0) if i["event"] == "thought"][-1:],
+                         ["順調ですね。"])
+        return relay.languages
+
+    def test_a_thought_is_not_voiced_during_a_switch_or_a_reset(self):
+        self.assertEqual(len(self.voice_thought()), 1)
+        for name, value in (("switch", {"to": "birch"}), ("resetting", True), ("closing", True)):
+            with self.subTest(during=name):
+                with patch.object(self.server, name, value):
+                    self.assertEqual(self.voice_thought(), [])
+
+    def test_a_thought_is_voiced_in_its_reply_language_and_an_announcement_in_the_ui_language(self):
+        self.server.character_agent = NS(semantic=NS(reply=lambda: "ja"), busy=lambda: False,
+                                         close=lambda: None)
+        self.server.reply_language_code = lambda: "zh-Hans"
+        self.assertEqual(self.voice_thought(), ["ja"])
+        self.server._voice_announcement(1, "构建失败了", "gate_fail")
+        self.assertEqual(self.server.speech.languages, ["ja", "zh"])
+
     def test_spatial_situation_shows_thoughts_the_scene(self):
         scene = {"activity": "reading", "related_session_ids": []}
         self.server.activity = lambda: scene

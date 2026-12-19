@@ -290,6 +290,15 @@ class ReturnWelcomeTapTest(unittest.TestCase):
         self.server.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
         self.assertEqual(self.tap(), "morning")
 
+    def test_a_ritual_whose_line_is_refused_answers_busy_and_stays_pending(self):
+        start_line = self.server.start_line
+        self.server.start_line = lambda *args, **kwargs: False
+        self.assertEqual(support.request(self, "POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00"}),
+                         (409, {"error": "busy", "while": "dancing"}))
+        self.assertIn("morning", self.server.rituals.pending())
+        self.server.start_line = start_line
+        self.assertEqual(self.tap(), "morning")
+
     def test_a_welcome_that_played_today_leaves_no_morning_greeting(self):
         self.back("engaged")
         self.assertEqual(self.server.spatial.diag()["return"]["played"], ["welcome"])

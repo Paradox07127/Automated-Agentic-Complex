@@ -489,14 +489,15 @@ class AnnounceMixin:
                 with self._announce_lock:
                     self._reported_tasks.discard(task_id)
 
-    def _voice_announcement(self, seq, headline, kind):
+    def _voice_announcement(self, seq, headline, kind, text_language=None):
+        """text_language: the headline's, for text not in the fixed text's language."""
         if not self.voice.voiced():  # her engine's base model is not ready
             self._text_announcement(seq, headline, kind)
             return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
         # A headline is in the fixed text's language, whatever "auto" pinned the replies to.
-        self._speaking = self.speech.add_clause(utterance, headline,
-                                                text_language=TEXT_LANGUAGES[self.reply_language_code() or "zh-Hans"])
+        self._speaking = self.speech.add_clause(utterance, headline, text_language=text_language
+                                                or TEXT_LANGUAGES[self.reply_language_code() or "zh-Hans"])
         self.speech.end_utterance(utterance)
 
     def _text_announcement(self, seq, headline, kind):

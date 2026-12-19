@@ -1353,6 +1353,7 @@ class KernelLines:
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
         self.reply_language = ReplyLanguage()
+        self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
         # each attention beat ticks it, and each turn the user starts is heard
         self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time, heard=lambda text, line_id: None)
         from tool_gateway.desktop import DesktopLeases
@@ -4568,6 +4569,14 @@ class ObservationControlTest(FeedServerCase):
         self.now -= 3600
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0}), (200, {"paused_until": None}))
         self.assertIsNone(restarted())
+
+    def test_a_restart_ends_the_meeting_the_last_run_left_on(self):
+        server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        self.addCleanup(server.server_close)
+        traced = []
+        server._trace = lambda kind, trace_id, **fields: traced.append((kind, fields.get("attrs")))
+        server.load_pause()
+        self.assertEqual([t for t in traced if t[0] == "meeting.changed"], [("meeting.changed", {"on": False})])
 
     def test_quiet_outlives_a_restart_with_its_pause_until_it_ends(self):
         from personal.memory import Memory

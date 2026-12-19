@@ -368,7 +368,8 @@ class TurnsMixin:
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                remember=remember, voice_timing=voice_timing, reason=reason, on_voiced=on_voiced)
                 return
-            if not side and remember and source in ("text", "voice") and self.character_agent.memory_pipeline:
+            if not side and remember and source in ("text", "voice") and self.character_agent.memory_pipeline \
+                    and not self._stale(cancel, generation) and not self.resetting:
                 # A name asked for here is the one this reply already uses.
                 self.character_agent.memory_pipeline.heard(text, line_id)
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
@@ -532,6 +533,7 @@ class TurnsMixin:
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
             changed = False  # a fact this line was made from changed before one of its clauses was voiced
             shown_intent = False  # this line's one shown-only clause_intent went out
+            shown_none = False  # that one was emotion-only 'none': an intent marker arriving later still goes out
             asked = False  # the line asked its delivery check
             framed = 0  # count of element markers a text-only line already framed
             performed = 0  # count of motion markers already dispatched
@@ -638,7 +640,7 @@ class TurnsMixin:
             def show(text):
                 """A line shown only as text: text_line started at its first visible text, then its shown_cue as its
                 clause_intent, so the host's body talks with the words; each line it points at framed as it shows."""
-                nonlocal shown, shown_intent, framed
+                nonlocal shown, shown_intent, shown_none, framed
                 if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
                         or self._stale(cancel, generation) or not delivered(text):
                     return
@@ -650,9 +652,10 @@ class TurnsMixin:
                         for _, element in markers.elements[framed:]:
                             self.guide.show(trace["snapshot_id"], element)
                     framed = len(markers.elements)
-                cued = shown_cue(False) if shown is not None and (intents or felt) and not shown_intent else None
+                cued = shown_cue(False) if shown is not None and (intents or felt) \
+                    and (not shown_intent or shown_none and intents) else None
                 if cued is not None:
-                    shown_intent = True
+                    shown_intent, shown_none = True, not intents
                     self._clause_intent(line_id, *cued, generation, trace["trace_id"], None)
 
             _, consent_epoch = self.sync_privacy()
@@ -777,8 +780,8 @@ class TurnsMixin:
                 if reply_language in SUPPORTED:  # only a language the user picked is checked
                     self.language_lines += 1
                     self.language_mismatched += mismatch(reply_language, words)
-            if utterance is None and (intents or felt) and state == "completed" and not shown_intent \
-                    and not self._stale(cancel, generation):
+            if utterance is None and (intents or felt) and state == "completed" \
+                    and (not shown_intent or shown_none and intents) and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)  # shown only
             self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), *tail[1:3], cancel, generation, source,
                        final=True, error=error, reason=reason)

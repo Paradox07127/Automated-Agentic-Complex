@@ -924,6 +924,21 @@ class TurnTest(test_server.FeedServerCase):
                 self.assertEqual(waited, "view-1")
                 self.assertEqual(reads, [] if initially_stale else ["view-1"])
 
+    def test_a_turn_cancelled_during_its_look_saves_no_name(self):
+        self.server.capture = CaptureManager(
+            self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: test_capture.CODE, None,
+            vision=test_capture.FakeVision())
+        heard = []
+        self.server.character_agent.memory_pipeline.heard = lambda text, line_id: heard.append(text)
+
+        def cancelled_look(wait, cancel, generation, waiter):
+            self.server.cancel_turn("client_cancel", generation)
+            return wait
+        self.server._await_look = cancelled_look
+        self.assertEqual(self.request("POST", "/say", {"text": "叫我阿岚", "look": True})[1].get("command"), "look")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(heard, [])
+
     def test_a_cancel_of_the_old_generation_leaves_a_line_said_meanwhile_alone(self):
         server, main = self.server, threading.current_thread()
         rows = []
@@ -1035,6 +1050,13 @@ class ClauseEmotionTest(test_server.FeedServerCase):
                          [(None, "greet", None)])
         self.assertEqual(self.cues(["[intent:greet]你好，管理员。", "[emotion:happy]今天先看构建。"]),
                          [(None, "greet", None)] * 2)
+
+    def test_a_line_shown_only_as_text_sends_an_intent_that_comes_after_its_first_emotion(self):
+        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
+        self.assertEqual(self.cues(["[emotion:happy]好的，我这就来。[intent:greet]我们开始吧。"]),
+                         [(None, "greet", "happy")])
+        self.assertEqual(self.cues(["[emotion:happy]好的，我这就来。", "[intent:greet]我们开始吧。"])[1:],
+                         [(None, "none", "happy"), (None, "greet", "happy")])
 
 
 class BreezeLineTest(test_server.FeedServerCase):

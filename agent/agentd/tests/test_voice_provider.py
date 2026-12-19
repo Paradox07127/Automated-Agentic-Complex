@@ -1120,12 +1120,30 @@ class VramHandoffTest(unittest.TestCase):
         from motion.provider import GENERATE_TIMEOUT
         holds = []
         handoff = Namespace(hold=lambda limit: holds.append(limit) or (lambda: holds.append("released")))
-        client = Namespace(generate=lambda *args, timeout=None, **kwargs: ("npz", timeout), warm=lambda: "warmed")
+        client = Namespace(generate=lambda *args, timeout=None, **kwargs: ("npz", timeout))
         motion = HandedOff(client, handoff)
-        self.assertEqual(motion.generate("url", "token", "wave", 2.0, timeout=12.5), ("npz", 12.5))
-        self.assertEqual(motion.generate("url", "token", "wave", 2.0), ("npz", None))
+        self.assertEqual(motion.generate("url", "token", "wave", 2.0, timeout=12.5)[0], "npz")
+        self.assertEqual(motion.generate("url", "token", "wave", 2.0)[0], "npz")
         self.assertEqual(holds, [12.5, "released", GENERATE_TIMEOUT, "released"])
-        self.assertEqual(motion.warm(), "warmed")
+
+    def test_a_generate_gets_what_its_hold_left_of_its_timeout(self):
+        from daemon.main import HandedOff
+        from motion.provider import ServiceError
+        now = [100.0]
+        handoff = Namespace(hold=lambda limit: now.__setitem__(0, now[0] + 3) or (lambda: None))
+        client = Namespace(generate=lambda *args, timeout=None, **kwargs: timeout)
+        with mock.patch("daemon.main.time.monotonic", lambda: now[0]):
+            self.assertAlmostEqual(HandedOff(client, handoff).generate("url", "token", "wave", 2.0, timeout=5), 2)
+            with self.assertRaises(ServiceError) as raised:
+                HandedOff(client, handoff).generate("url", "token", "wave", 2.0, timeout=3)
+        self.assertEqual(str(raised.exception), "timeout")
+
+    def test_a_handed_off_motion_client_warms_nothing(self):
+        from daemon.main import HandedOff
+        calls = []
+        client = Namespace(warm=lambda *args, **kwargs: calls.append(args))
+        self.assertIsNone(HandedOff(client, Namespace(hold=lambda limit: lambda: None)).warm("url", "token", 5))
+        self.assertEqual(calls, [])
 
     def test_only_a_local_motion_service_beside_breeze_in_graphics_memory_takes_the_card(self):
         from daemon import main

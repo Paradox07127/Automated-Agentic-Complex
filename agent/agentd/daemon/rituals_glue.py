@@ -8,6 +8,7 @@ from brain.persona import BASE_LANGUAGE, cue
 from daemon.constants import FEEDBACK
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
+from voice.speech import TEXT_LANGUAGES
 from infra.localtime import wall
 
 # The renderer's touch regions; left and right are hers.
@@ -88,16 +89,19 @@ class RitualsGlueMixin:
                 line_id = secrets.token_hex(6)
                 place = TAP_REGION_TEXT[region] if region is not None else "you"
                 facts = facts.format(count=count, place=place, user_title=self.user_title())
-                self.start_line(line_id, cue("tap", facts, aim, region=region, count=count),
-                                reason={"code": "tap"}, source="tap", scripted=scripted)
+                if self.start_line(line_id, cue("tap", facts, aim, region=region, count=count),
+                                   reason={"code": "tap"}, source="tap", scripted=scripted) is False:
+                    return 409, {"error": "busy", "while": "dancing"}
                 return 202, {"line_id": line_id, "kind": "tap"}
             kind, data = picked
             facts, aim = TEMPLATES[kind]
             line_id = secrets.token_hex(6)
             self.rituals.begin(kind, line_id)  # before the line: it may settle before start_line returns
-            self.start_line(line_id, cue(kind, facts.format(**data, user_title=self.user_title()), aim),
-                            reason={"code": "ritual", "kind": kind}, source="ritual", scripted=scripted,
-                            material=f"Today so far: {data['arc']}" if kind == "report" else None)
+            if self.start_line(line_id, cue(kind, facts.format(**data, user_title=self.user_title()), aim),
+                               reason={"code": "ritual", "kind": kind}, source="ritual", scripted=scripted,
+                               material=f"Today so far: {data['arc']}" if kind == "report" else None) is False:
+                self.rituals.settled(line_id, "cancelled")  # left pending for the next tap
+                return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": kind}
 
     def greet(self):
@@ -110,12 +114,14 @@ class RitualsGlueMixin:
             scripted = self._scripted_line("greeting_morning")
             if scripted is None and (self.mouth is None or lane is None):
                 return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
-            if self.resetting or self.live.active() or self.busy() or self._live_lines:
+            if self.resetting or self.spatial.dancing() or self.live.active() or self.busy() or self._live_lines:
                 return 409, {"error": "busy"}
             facts, aim = GREETING
             line_id = secrets.token_hex(6)
-            self.start_line(line_id, cue("first_meeting", facts.format(user_title=self.user_title()), aim),
-                            reason={"code": "ritual", "kind": "greeting"}, source="ritual", scripted=scripted)
+            if self.start_line(line_id, cue("first_meeting", facts.format(user_title=self.user_title()), aim),
+                               reason={"code": "ritual", "kind": "greeting"}, source="ritual",
+                               scripted=scripted) is False:
+                return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id}
 
     def gift(self, body):
@@ -214,11 +220,16 @@ class RitualsGlueMixin:
                                      data.get("offer"), data.get("reply"),
                                      datetime.datetime.fromisoformat(data["at"]).timestamp())
         item = self.feed.publish(event, data)
+        if event != "thought":
+            return item
         # A thought she cannot say now stays text; it is not queued.
-        if event == "thought" and self.speech is not None and not self._text_only("proactive") \
-                and not self.spatial.dancing() and not self.live.active() and not self.busy() and not self._live_lines:
-            with self._announce_lock:
-                self._voice_announcement(item["seq"], data["text"], event)
+        with self._announce_lock:
+            if self.speech is not None and not self._text_only("proactive") and not self.closing \
+                    and not self.resetting and self.switch is None and not self.spatial.dancing() \
+                    and not self.live.active() and not self.busy() and not self._live_lines:
+                agent = self.character_agent  # a thought is written in the reply language
+                language = (agent.semantic.reply() if agent is not None else None) or self.reply_language_code()
+                self._voice_announcement(item["seq"], data["text"], event, TEXT_LANGUAGES[language or "zh-Hans"])
         return item
 
     def _log_proactive_line(self, line_id, text, reason):

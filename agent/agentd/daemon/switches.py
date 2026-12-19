@@ -260,7 +260,9 @@ class SwitchesMixin:
             self.desk.count("greet")
 
     def load_pause(self):
-        """At start: a saved quiet, and a saved pause, that has not ended yet holds again."""
+        """At start: a saved quiet, and a saved pause, that has not ended yet holds again. A meeting is not kept: its
+        off closes the span the last run may have left open."""
+        self._trace("meeting.changed", new_trace_id(), attrs={"on": False})
         if self.memory is None:
             return
         saved, quiet = self.memory.setting("observation_paused_until"), self.memory.setting("quiet_until")
