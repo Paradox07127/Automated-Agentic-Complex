@@ -994,6 +994,9 @@
     "space": 10,
     "radius": 1
   },
+  "src/ui/game/RoundKey.tsx": {
+    "btn": 1
+  },
   "src/ui/game/Slab.module.css": {
     "color": 15
   },

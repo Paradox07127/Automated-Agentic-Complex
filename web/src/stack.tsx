@@ -8,9 +8,11 @@ import { trackKeyboardFocus } from './design/keyboardFocus';
 import { LanguageRoot } from './shell/LanguageRoot';
 import { StackErrorBoundary } from './surfaces/stack/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
+import { loadKit } from './ui/kit/sprites';
 
 await loadFakeBridge();
 applyInitialTheme();
+void loadKit();
 trackKeyboardFocus();
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

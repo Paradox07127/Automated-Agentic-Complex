@@ -16,6 +16,7 @@ import { RootErrorBoundary } from './shell/ErrorPage';
 import { LanguageRoot } from './shell/LanguageRoot';
 import { createAppRouter } from './shell/router';
 import { applyInitialTheme } from './shell/useSystemTheme';
+import { loadKit } from './ui/kit/sprites';
 
 declare global {
   interface Window {
@@ -35,6 +36,7 @@ resetOnAccessChange(queryClient, (cb) => getBridge().settings.onChange(cb));
 // Text the shell and agentd send (settings rows, errors) comes in the display language.
 i18n.on('languageChanged', () => void queryClient.invalidateQueries());
 applyInitialTheme();
+void loadKit();
 trackKeyboardFocus();
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

@@ -20,6 +20,7 @@ export * from './OptionStack';
 export * from './PowerState';
 export * from './RailCell';
 export * from './Readout';
+export * from './RoundKey';
 export * from './Slab';
 export * from './StateGlyph';
 export * from './StateStrip';
