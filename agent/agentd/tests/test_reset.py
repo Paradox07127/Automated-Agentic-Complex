@@ -329,12 +329,12 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(paths.focus(self.state).exists())
         self.assertFalse(server.gate.focus)
         reset_at = clock[0]
-        server.desk.tick()  # the span still visible starts again on a fresh row
+        server.desk.tick()  # within a tick of the reset: no row yet
         server.desk.count("pat")
         clock[0] += TICK
-        server.desk.tick()
+        server.desk.tick()  # the span still visible starts again on a fresh row
         self.assertEqual(server.desk.db.execute("SELECT kind, at, until FROM desk_log ORDER BY id").fetchall(),
-                         [("visible", reset_at, clock[0]), ("pat", reset_at, None)])
+                         [("pat", reset_at, None), ("visible", clock[0], clock[0])])
 
     def test_reset_lets_her_raise_a_subject_she_said_before_it(self):
         gate = self.server.gate

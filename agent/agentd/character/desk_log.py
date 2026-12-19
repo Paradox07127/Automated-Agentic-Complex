@@ -52,11 +52,12 @@ class DeskLog:
 
     def reset(self, clear):
         """POST /reset: clear() deletes the rows under the lock; each running span keeps running without a row (a later
-        insert could take a deleted row's id), and the next tick starts it again."""
+        insert could take a deleted row's id), and the tick TICK seconds later starts it again: an earlier one would
+        write a row before /reset has counted the tables it emptied."""
         with self.lock:
             clear()
             self._running = dict.fromkeys(self._running)
-            self._ticked = None
+            self._ticked = self.clock()
 
     def running(self):
         """The row ids of the spans that run now."""
