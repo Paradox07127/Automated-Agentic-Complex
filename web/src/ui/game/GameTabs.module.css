@@ -96,6 +96,36 @@
   pointer-events: none;
 }
 
+/* Sprite hatch (tab_bg_1), drawn only with the game's sprites; the plate covers it on the current tab. */
+.hatch {
+  display: none;
+}
+
+/* With the game's sprites: tab_bg_1's hatch in place of the drawn one, and deco_num03 for the corner barcode. */
+:global(html[data-kit]) .tab {
+  background: var(--gt-cell);
+}
+
+:global(html[data-kit]) .hatch {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: color-mix(in srgb, var(--gt-ink) 12%, transparent);
+  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .tab::after {
+  top: 5px;
+  right: 10px;
+  width: 24px;
+  height: 6px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
+  mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
+}
+
 .tab[hidden],
 .moreBox[hidden] {
   display: none;

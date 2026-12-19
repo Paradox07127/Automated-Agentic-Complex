@@ -96,6 +96,14 @@
   mask: url('/art/common/btn-contour.png') right 12px center / auto 100% no-repeat;
 }
 
+/* Holder of the sprite shadow and outline; paints nothing without the sprites. */
+.base {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+
 .btn::after {
   background-color: var(--btn-wash);
   opacity: 0;
@@ -156,7 +164,7 @@
   display: grid;
   place-items: center;
   width: 36px;
-  filter: drop-shadow(1px 2px 0 color-mix(in srgb, var(--ef-popup-text) 45%, transparent));
+  filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--ef-popup-text) 45%, transparent));
 }
 
 .label {
@@ -301,6 +309,67 @@
   background: var(--btn-fg);
   -webkit-mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+}
+
+/* With the game's sprites, capsules lay the game's layers: btn_common_bg_shadow and line_common_btn_bg_outline under the
+   fill, btn_common_normal_bg (fill, gap and ring) tinted the fill colour, deco_btn_contour_lines over it and deco_btnline as
+   the short line. --k is one sprite pixel: the sprite's 77 px capsule spans the ring box (the fill rect grown 2.5 px). */
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) {
+  --k: calc((var(--ef-h-md) - 6px) / 77);
+}
+
+:global(html[data-kit]) .lg:not(.sm, .text, .link, .dark) {
+  --k: calc((var(--ef-h-lg) - 6px) / 77);
+}
+
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark)::before,
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before {
+  inset: calc(2px - 7 * var(--k)) calc(3px - 13 * var(--k)) calc(4px - 16 * var(--k)) calc(3px - 11 * var(--k));
+  border-radius: 0;
+}
+
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark)::before {
+  outline: 0;
+  box-shadow: none;
+  -webkit-mask-box-image: url('/game-ui/kit/btn_common_normal_bg.png') 2 59 2 59 fill / calc(2 * var(--k)) calc(59 * var(--k));
+  mask-border: url('/game-ui/kit/btn_common_normal_bg.png') 2 59 2 59 fill / calc(2 * var(--k)) calc(59 * var(--k));
+}
+
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before,
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::after {
+  content: '';
+  position: absolute;
+}
+
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::before {
+  border: 0 solid transparent;
+  border-image: url('/game-ui/kit/btn_common_bg_shadow.png') 2 58 2 58 fill / calc(2 * var(--k)) calc(58 * var(--k));
+}
+
+/* The outline's 77 px capsule spans the ring box grown 1 px, so 1 px of it shows outside the ring. */
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark) > .base::after {
+  inset: calc(1px - 4 * var(--k)) calc(2px - 5 * var(--k)) calc(3px - 3 * var(--k)) calc(2px - 3 * var(--k));
+  background-color: var(--btn-edge);
+  -webkit-mask-box-image: url('/game-ui/kit/line_common_btn_bg_outline.png') 2 50 2 50 fill / calc(2 * var(--k)) calc(50 * var(--k));
+  mask-border: url('/game-ui/kit/line_common_btn_bg_outline.png') 2 50 2 50 fill / calc(2 * var(--k)) calc(50 * var(--k));
+}
+
+:global(html[data-kit]) .btn:not(.sm, .text, .link, .dark):focus-visible > .base::after,
+:global(html[data-kit]) :global([data-force='focus']) > .btn:not(.sm, .text, .link, .dark) > .base::after {
+  background-color: var(--ef-focus);
+}
+
+:global(html[data-kit]) .btn:not(.sm) .contour {
+  background-color: color-mix(in srgb, var(--btn-contour-ink) var(--btn-contour-alpha), transparent);
+  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+}
+
+:global(html[data-kit]) .dash {
+  height: 6px;
+  background: currentColor;
+  -webkit-mask-box-image: url('/game-ui/kit/deco_btnline.png') 1 14 1 12 fill / 0.5px 7px 0.5px 6px;
+  mask-border: url('/game-ui/kit/deco_btnline.png') 1 14 1 12 fill / 0.5px 7px 0.5px 6px;
 }
 
 /* Capsules: hover lays an 8% white wash over the fill, press sinks the capsule 2.5 px under a shade.

@@ -42,6 +42,17 @@
   background: repeating-linear-gradient(90deg, var(--cell-deco) 0 2px, transparent 2px 4px);
 }
 
+/* With the game's sprites the hatch is deco_wiki_group_22, its 8 px column squeezed to the cell's height. */
+:global(html[data-kit]) .cell::before {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  height: auto;
+  background: var(--cell-deco);
+  -webkit-mask: url('/game-ui/kit/deco_wiki_group_22.png') center / 8px 100% no-repeat;
+  mask: url('/game-ui/kit/deco_wiki_group_22.png') center / 8px 100% no-repeat;
+}
+
 .cell:hover {
   filter: brightness(1.06);
 }

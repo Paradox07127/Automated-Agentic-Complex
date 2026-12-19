@@ -206,6 +206,7 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                 data-dormant={t.dormant ? '' : undefined}
                 onClick={() => t.id !== current && setCurrent(t.id)}
               >
+                <i className={styles.hatch} aria-hidden="true" />
                 {(on || t.id === leaving) && (
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}

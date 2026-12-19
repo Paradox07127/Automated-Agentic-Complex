@@ -119,6 +119,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       onKeyDown={blockKeys}
       onKeyUp={blockKeys}
     >
+      <span className={styles.base} aria-hidden="true" />
       {lead}
       {size === 'lg' && <span className={styles.dash} aria-hidden="true" />}
       <span className={styles.label}>{children}</span>

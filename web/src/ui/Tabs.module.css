@@ -299,6 +299,20 @@
   background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
 
+/* With the game's sprites the icon strip lies on pc_tab_bg, the game's hatched strip fading out at both ends. */
+:global(html[data-kit]) .tabs:has(> .tab[data-icon]) {
+  position: relative;
+}
+
+:global(html[data-kit]) .tabs:has(> .tab[data-icon])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('/game-ui/kit/pc_tab_bg.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
 .ic {
   position: relative;
   display: flex;

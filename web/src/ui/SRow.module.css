@@ -59,6 +59,32 @@
   opacity: 0.4;
 }
 
+/* With the game's sprites: deco_settings_bg_contour 131 px in at half scale, white at 15%; a row at the page-foot pitch
+   also takes deco_settings_texture's stripes at its left end, white at 10%. */
+:global(html[data-kit]) .row::after {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  right: 0;
+  max-width: none;
+  background: var(--ef-text-1);
+  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 236px 48px no-repeat;
+  mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 236px 48px no-repeat;
+  opacity: 0.15;
+}
+
+:global(html[data-kit]) .row[data-foot]::before {
+  inset: 1px auto 1px 1px;
+  width: 56px;
+  max-height: none;
+  border-radius: 2px 0 0 2px;
+  background: var(--ef-text-1);
+  -webkit-mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
+  mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
+  opacity: 0.1;
+}
+
 /* A page can set --sub-indent for its narrow layout. */
 .row[data-sub] {
   margin-left: var(--sub-indent, var(--ef-sp-24));

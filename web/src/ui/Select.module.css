@@ -55,6 +55,40 @@
   cursor: not-allowed;
 }
 
+/* With the game's sprites the caption is btn_dropdown_bg (the pill with its own shadow, sprite 54 px tall over the 27 px pill);
+   hover and press tint a pill-shaped layer over it. */
+:global(html[data-kit]) .head {
+  background: none;
+  box-shadow: none;
+}
+
+:global(html[data-kit]) .head::before,
+:global(html[data-kit]) .head::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .head::before {
+  inset: -4.5px -4px -2.5px -3px;
+  border: 0 solid transparent;
+  border-image: url('/game-ui/kit/btn_dropdown_bg.png') 2 35 2 34 fill / 1px 17.5px 1px 17px;
+}
+
+:global(html[data-kit]) .head::after {
+  inset: 0;
+  border-radius: inherit;
+}
+
+:global(html[data-kit]) .head:hover:not(:disabled)::after {
+  background: var(--ef-field-hover);
+}
+
+:global(html[data-kit]) .head:active:not(:disabled)::after {
+  background: var(--press);
+}
+
 .prefix {
   flex: none;
   color: color-mix(in srgb, var(--ef-dropdown-text) 72%, var(--ef-dropdown-field));

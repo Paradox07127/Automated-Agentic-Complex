@@ -53,3 +53,20 @@
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
+
+/* With the game's sprites the bar ends in the game's barcode: deco_num03 over a strip of pup_up_bg_deco08, white at 22%. */
+:global(html[data-kit]) .head::after {
+  content: '';
+  flex: none;
+  width: 58px;
+  height: 14px;
+  margin-left: auto;
+  background: color-mix(in srgb, var(--ef-text-1) 22%, transparent);
+  -webkit-mask:
+    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
+    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
+  mask:
+    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
+    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
+  pointer-events: none;
+}

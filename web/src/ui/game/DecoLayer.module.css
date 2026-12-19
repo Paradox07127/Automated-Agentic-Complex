@@ -1,6 +1,8 @@
 /* Edge ornaments over a whole screen, kept to the 30 px side margins and the 16 px bottom margin where no screen puts
-   content: white at half strength on dark grounds, ink on paper. */
+   content (the lattice sits in the top bar's right end): the game's decoration sprites in white on dark grounds, ink on
+   paper, each at the strength the game lays it. */
 .layer {
+  --ink: var(--ef-text-1);
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -13,11 +15,11 @@
 }
 
 .layer[data-tone='paper'] {
+  --ink: var(--ef-paper-text);
   color: var(--ef-paper-text-2);
 }
 
-.layer i,
-.layer > span {
+.layer i {
   position: absolute;
 }
 
@@ -51,80 +53,87 @@
   border-width: 0 2px 2px 0;
 }
 
-/* Left edge: a short yellow bar, the product name set vertically, a tick ruler under it. */
-.left {
-  top: 250px;
-  left: 9px;
-  width: 10px;
-  writing-mode: vertical-rl;
-}
-
-.left::before {
-  content: '';
-  position: absolute;
-  top: -150px;
-  left: -9px;
+/* Left edge: a short yellow bar, the HUD mark deco_mainhud_line, a ruler of deco_bg_line01 under it. */
+.bar {
+  top: 100px;
+  left: 0;
   width: 3px;
   height: 44px;
   background: var(--ef-accent);
 }
 
-.layer[data-tone='paper'] .left::before {
+.layer[data-tone='paper'] .bar {
   background: var(--ef-paper-text);
 }
 
-.left::after,
-.right::after {
-  content: '';
-  position: absolute;
-  left: 2px;
-  width: 6px;
-  background:
-    repeating-linear-gradient(currentColor 0 1px, transparent 1px 48px) left top / 6px 100% no-repeat,
-    repeating-linear-gradient(currentColor 0 1px, transparent 1px 8px) left top / 3px 100% no-repeat;
+.sprite {
+  background: color-mix(in srgb, var(--ink) var(--a), transparent);
+  -webkit-mask: var(--s) center / 100% 100% no-repeat;
+  mask: var(--s) center / 100% 100% no-repeat;
 }
 
-.left::after {
-  top: calc(100% + 12px);
+.markL {
+  --a: 60%;
+  --s: url('/game-ui/kit/deco_mainhud_line.png');
+  top: 250px;
+  left: 9px;
+  width: 10px;
+  height: 33px;
+}
+
+.ruleL,
+.ruleR {
+  --s: url('/game-ui/kit/deco_bg_line01.png');
+  width: 6px;
+  -webkit-mask-size: 6px 48px;
+  mask-size: 6px 48px;
+  -webkit-mask-position: top center;
+  mask-position: top center;
+  -webkit-mask-repeat: repeat-y;
+  mask-repeat: repeat-y;
+}
+
+.ruleL {
+  --a: 50%;
+  top: 294px;
+  left: 11px;
   height: 240px;
 }
 
-/* Right edge: the game's vertical ENDFIELD mark (deco_endfield01), a tick ruler under it. */
-.right {
-  top: 50%;
+/* Right edge: the game's vertical ENDFIELD mark (deco_endfield01), a ruler under it. */
+.markR {
+  --a: 35%;
+  --s: url('/game-ui/kit/deco_endfield01.png');
+  top: calc(50% - 43px);
   right: 6px;
   width: 18px;
   height: 86px;
-  translate: 0 -50%;
 }
 
-/* The mask sits on a pseudo-element, so the ruler under the mark is not clipped by it. */
-.right::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-  -webkit-mask: url('/game-ui/kit/deco_endfield01.png') center / contain no-repeat;
-  mask: url('/game-ui/kit/deco_endfield01.png') center / contain no-repeat;
-}
-
-.right::after {
-  top: calc(100% + 14px);
-  left: 6px;
+.ruleR {
+  --a: 40%;
+  top: calc(50% + 57px);
+  right: 12px;
   height: 120px;
 }
 
-/* Bottom edge: two barcodes at the left, a thin rule fading in the middle, a serial at the right. */
-.codes {
+/* Bottom edge: two barcodes at the left, a rule fading in the middle under a stretch of code, a serial at the right. */
+.code {
+  --a: 70%;
+  --s: url('/game-ui/kit/deco_mail_barcode_icon.png');
   bottom: 4px;
   left: 31px;
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
+  width: 62px;
+  height: 10px;
 }
 
-.codes :global([data-stub='Barcode']) svg {
-  opacity: 1;
+.code2 {
+  --a: 50%;
+  --s: url('/game-ui/kit/deco_mail_barcode_icon02.png');
+  bottom: 6px;
+  left: 103px;
+  width: 100px;
+  height: 6px;
 }
 
 .rule {
@@ -135,13 +144,31 @@
   background: linear-gradient(90deg, currentColor, transparent 30%, transparent 70%, currentColor);
 }
 
-.serial {
-  right: 31px;
-  bottom: 3px;
+.hud {
+  --a: 50%;
+  --s: url('/game-ui/kit/deco_hud_03.png');
+  bottom: 5px;
+  left: calc(50% - 17px);
+  width: 104px;
+  height: 7px;
 }
 
-.layer :global([data-stub='MicroLabel']) {
-  opacity: 1;
+.serial {
+  --a: 65%;
+  --s: url('/game-ui/kit/deco_num04.png');
+  right: 31px;
+  bottom: 2px;
+  width: 82px;
+  height: 15px;
+}
+
+.lattice {
+  --a: 24%;
+  --s: url('/game-ui/kit/deco_lattice_title.png');
+  top: 66px;
+  right: 26px;
+  width: 142px;
+  height: 66px;
 }
 
 /* The catalog shows the layer over a screen-sized stage of its tone. */

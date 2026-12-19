@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { Barcode, MicroLabel } from './Marks';
 import styles from './DecoLayer.module.css';
 
-/** 整屏装饰层：只画在两侧 30 px 和底部 16 px 的留白里——四角角标、左缘竖排字标和刻度、右缘竖字、底边条码和编号。铺满最近的定位祖先、不占布局、不接指针、读屏跳过。只在有游戏贴图时画，没有时整层不渲染。 */
+/** 整屏装饰层：只画在两侧 30 px 和底部 16 px 的留白里——四角角标、左缘黄条、字标和刻度、右缘竖字和刻度、底边条码、码纹和编号、右上点阵。铺满最近的定位祖先、不占布局、不接指针、读屏跳过。只在有游戏贴图时画，没有时整层不渲染。 */
 export interface DecoLayerProps {
   /** dark：深色底上画白（默认）；paper：纸面底上画墨色 */
   tone?: 'dark' | 'paper';
@@ -26,18 +25,17 @@ export function DecoLayer({ tone = 'dark' }: DecoLayerProps) {
           <i className={styles.corner} data-deco="corner" data-at="tr" />
           <i className={styles.corner} data-deco="corner" data-at="bl" />
           <i className={styles.corner} data-deco="corner" data-at="br" />
-          <span className={styles.left} data-deco="left">
-            <MicroLabel>Agentic Complex</MicroLabel>
-          </span>
-          <i className={styles.right} data-deco="right" />
-          <span className={styles.codes} data-deco="barcode">
-            <Barcode width={62} height={10} />
-            <Barcode width={100} height={6} />
-          </span>
+          <i className={styles.bar} data-deco="bar" />
+          <i className={`${styles.sprite} ${styles.markL}`} data-deco="left" />
+          <i className={`${styles.sprite} ${styles.ruleL}`} data-deco="ruler" />
+          <i className={`${styles.sprite} ${styles.markR}`} data-deco="right" />
+          <i className={`${styles.sprite} ${styles.ruleR}`} data-deco="ruler" />
+          <i className={`${styles.sprite} ${styles.code}`} data-deco="barcode" />
+          <i className={`${styles.sprite} ${styles.code2}`} data-deco="barcode" />
           <i className={styles.rule} data-deco="rule" />
-          <span className={styles.serial} data-deco="serial">
-            <MicroLabel>EF-0451</MicroLabel>
-          </span>
+          <i className={`${styles.sprite} ${styles.hud}`} data-deco="rule" />
+          <i className={`${styles.sprite} ${styles.serial}`} data-deco="serial" />
+          <i className={`${styles.sprite} ${styles.lattice}`} data-deco="lattice" />
         </>
       )}
     </div>

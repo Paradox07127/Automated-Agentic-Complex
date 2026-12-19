@@ -139,10 +139,39 @@
   pointer-events: none;
 }
 
+/* With the game's sprites the strip is the game's own lit bar, white core and glow: bg_mission_select_yellow, _blue for the
+   blue categories; other categories take the yellow one's shape in their colour. */
 :global(html[data-kit]) .lit {
+  background: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .row:is([data-category='mission'], [data-category='doing']):not([data-attention]) .lit {
+  background-image: url('/game-ui/kit/bg_mission_select_blue.png');
+}
+
+:global(html[data-kit]) .row:is([data-category='ext'], [data-category='timed'], [data-attention]) .lit {
   background: var(--row-cat);
-  -webkit-mask: url('/game-ui/kit/bg_mission_select_blue.png') center / 100% 100% no-repeat;
-  mask: url('/game-ui/kit/bg_mission_select_blue.png') center / 100% 100% no-repeat;
+  -webkit-mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
+}
+
+/* Twill: bg_mission_select_twill_cell in the category colour at full strength. */
+:global(html[data-kit]) .row::after {
+  width: 94px;
+  background: var(--row-cat);
+  -webkit-mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
+  mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
+}
+
+:global(html[data-kit]) .row[aria-pressed='true']::after {
+  opacity: 1;
+}
+
+/* Track mark: icon_mission_blue's two rings at 36 px in the mark's colour. */
+:global(html[data-kit]) .trk {
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
+  mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
 }
 
 .row[aria-pressed='true'] .lit {

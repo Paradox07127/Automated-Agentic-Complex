@@ -76,6 +76,34 @@
   text-align: center;
 }
 
+/* With the game's sprites the yellow band ends in deco_btn_contour_lines at the right, the dark band carries tab_bg_1's
+   hatch; both on a layer under the title. */
+:global(html[data-kit]) .head {
+  position: relative;
+  isolation: isolate;
+}
+
+:global(html[data-kit]) .head::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ef-on-accent) 33%, transparent);
+  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .pop[data-head='dark'] .head {
+  background: var(--ef-pop-head-dark);
+}
+
+:global(html[data-kit]) .pop[data-head='dark'] .head::before {
+  background: color-mix(in srgb, var(--ef-pop-head-dark-text) 8%, transparent);
+  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+}
+
 .body {
   flex: 1 1 auto;
   min-height: 0;

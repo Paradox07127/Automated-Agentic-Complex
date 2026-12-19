@@ -720,14 +720,14 @@
   },
   "src/ui/Btn.module.css": {
     "color": 1,
-    "space": 4,
+    "space": 12,
     "radius": 1
   },
   "src/ui/Btn.tsx": {
     "btn": 1
   },
   "src/ui/CountBadge.module.css": {
-    "space": 6,
+    "space": 14,
     "radius": 1
   },
   "src/ui/DevMark.module.css": {
@@ -735,7 +735,7 @@
   },
   "src/ui/Dialog.module.css": {
     "color": 2,
-    "space": 7
+    "space": 10
   },
   "src/ui/ErrBar.module.css": {
     "space": 1
@@ -788,7 +788,8 @@
     "btn": 1
   },
   "src/ui/Pill.module.css": {
-    "fontPx": 1
+    "fontPx": 1,
+    "space": 4
   },
   "src/ui/Plate.module.css": {
     "space": 1
@@ -808,8 +809,8 @@
   "src/ui/SRow.module.css": {
     "fontPx": 2,
     "color": 4,
-    "space": 7,
-    "radius": 3
+    "space": 10,
+    "radius": 5
   },
   "src/ui/SearchField.module.css": {
     "space": 1,
@@ -823,7 +824,7 @@
   },
   "src/ui/Select.module.css": {
     "color": 1,
-    "space": 2,
+    "space": 6,
     "radius": 9
   },
   "src/ui/Select.tsx": {
@@ -895,7 +896,7 @@
   },
   "src/ui/game/DarkRow.module.css": {
     "fontPx": 1,
-    "space": 5
+    "space": 6
   },
   "src/ui/game/DarkRow.tsx": {
     "btn": 1
@@ -964,7 +965,7 @@
   "src/ui/game/Marks.module.css": {
     "fontPx": 1,
     "color": 1,
-    "space": 1
+    "space": 2
   },
   "src/ui/game/MoodMark.module.css": {
     "color": 3

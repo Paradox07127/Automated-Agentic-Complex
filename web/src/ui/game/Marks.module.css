@@ -57,3 +57,22 @@
   fill: currentColor;
   opacity: 0.2;
 }
+
+/* With the game's sprites the orange diamond is red_dot (its shadow becomes an orange glow), as wide as the drawn diamond and
+   its edge: the sprite's diamond is 22 of its 52 px. */
+:global(html[data-kit]) .diamond[data-tone='orange'] {
+  position: relative;
+  border: 0;
+  background: none;
+  transform: none;
+}
+
+:global(html[data-kit]) .diamond[data-tone='orange']::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--d) - 3.342 * (var(--d) + 3px)) / 2);
+  background: var(--ef-new-mark);
+  -webkit-mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}

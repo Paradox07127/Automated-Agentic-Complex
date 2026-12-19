@@ -40,6 +40,31 @@
   border-image: url('/art/pages/common/toast-plate.png') 17 48 17 49 fill / 8.5px 24px 8.5px 24.5px;
 }
 
+/* With the game's sprites: a dot 3 px in from each end, 2 px from the top and the bottom, and deco_toast_frame's small square
+   14 px in at the left, in the text colour. */
+:global(html[data-kit]) .toast:not([data-kind='system']) {
+  background:
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px top 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px top 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px bottom 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px bottom 2px / 2px 2px no-repeat,
+    var(--toast-plate);
+}
+
+:global(html[data-kit]) .toast:not([data-kind='system'])::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 6px);
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-image: none;
+  background: var(--ef-toast-text);
+  -webkit-mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
 .toast[data-leaving] {
   pointer-events: none;
 }

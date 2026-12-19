@@ -59,6 +59,26 @@
   font-weight: 800;
 }
 
+/* With the game's sprites a filled tag is bg_mission_tag (the capsule and its soft glow, 26 sprite px tall over 17 px) in the
+   tag's colour. */
+:global(html[data-kit]) .pill:not([data-line], [data-dashed], [data-icon-only], [data-size='lg']) {
+  --k: calc(17px / 26);
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+
+:global(html[data-kit]) .pill:not([data-line], [data-dashed], [data-icon-only], [data-size='lg'])::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1px - 4 * var(--k)) calc(-1px - 12 * var(--k)) calc(-1px - 18 * var(--k)) calc(-1px - 9 * var(--k));
+  z-index: -1;
+  background: var(--pill-bg);
+  -webkit-mask-box-image: url('/game-ui/kit/bg_mission_tag.png') 2 33 2 31 fill / calc(2 * var(--k)) calc(33 * var(--k)) calc(2 * var(--k)) calc(31 * var(--k));
+  mask-border: url('/game-ui/kit/bg_mission_tag.png') 2 33 2 31 fill / calc(2 * var(--k)) calc(33 * var(--k)) calc(2 * var(--k)) calc(31 * var(--k));
+  pointer-events: none;
+}
+
 .pill[data-line] {
   --pill-bg: transparent;
   --pill-fg: var(--ef-accent-text);

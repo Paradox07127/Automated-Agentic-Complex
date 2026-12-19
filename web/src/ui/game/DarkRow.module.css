@@ -215,6 +215,29 @@ button.hit:focus-visible {
   padding: 0 var(--ef-sp-12) 0 var(--ef-sp-4);
 }
 
+/* With the game's sprites a row without end controls ends in the game's barcode: deco_num03 over a strip of
+   pup_up_bg_deco08, white at 22%; the text keeps clear of it. */
+:global(html[data-kit]) .row:not(:has(> .end))::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 7px);
+  right: 14px;
+  width: 58px;
+  height: 14px;
+  background: color-mix(in srgb, var(--dr-ink) 22%, transparent);
+  -webkit-mask:
+    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
+    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
+  mask:
+    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
+    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .row:not(:has(> .end)) .body {
+  padding-right: 84px;
+}
+
 /* A title holding marks that must stay whole ([data-keep]) keeps its room. */
 .row:not([data-compact]):has(.title [data-keep]) :is(.hit, .body) {
   min-width: auto;
