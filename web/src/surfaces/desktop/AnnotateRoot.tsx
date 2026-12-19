@@ -6,6 +6,7 @@ import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
 import { useRegions } from './hooks/useRegions';
+import { type BrushLine, type InkDrop, inkReach, inkRendererNow, useInkRenderer } from './inkBrush';
 import styles from './AnnotateRoot.module.css';
 
 /** Room between a ring and what it circles. */
@@ -143,6 +144,8 @@ interface Stroke {
   band: number;
   at: number;
   span: number;
+  /** The whole brush pass this stroke starts, for the textured brush; on the first stroke of each pass only. */
+  tex?: BrushLine;
 }
 
 /** A stroke along `line`, `w[i]` wide at point i, under a faint bleed of its ink. From the fraction `dry` of its points on the
@@ -151,7 +154,7 @@ function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span
   const last = line.length - 1, wide = Math.max(...w);
   if (dry >= 1) {
     const fills = [{ d: ribbon(line, w.map((v) => v * 1.3 + 0.6)), o: 0.16 }, { d: ribbon(line, w), o: 1 }];
-    return [{ fills, line, band: wide * 1.6 + 4, at, span }];
+    return [{ fills, line, band: wide * 1.6 + 4, at, span, tex: { line, w, dry: 1, at, span } }];
   }
   const i0 = Math.round(dry * last), i1 = Math.min(last, Math.round((dry + 0.06) * last));
   const thinning = w.slice(0, i1 + 1).map((v, i) => v * (1 - 0.85 * smooth(dry, dry + 0.06, i / last)));
@@ -170,7 +173,7 @@ function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span
     }
   }
   const tail = { fills: streaks, line: line.slice(Math.max(0, i0 - 2)), band: wide * 2 + 4, at: at + (span * i0) / last, span: (span * (last - i0)) / last };
-  return [body!, tail];
+  return [{ ...body!, tex: { line, w, dry, at, span } }, tail];
 }
 
 /** One hand-drawn loop round `r`, from its upper left, clockwise and a little past its start, which it passes outside, never
@@ -240,8 +243,9 @@ function inkArrow(from: Point, r: Rect, rand: Rand, w: number): Stroke[] {
   return [...brush(shaft, nib(shaft, shaftW), 1, rand, 0, 0.7), ...brush(head, nib(head, headW), 0.75, rand, 0.7, 0.3)];
 }
 
-/** A drop of ink just off the side of `r` facing `from` (lower left without one), and a few small splashes off its far side. */
-function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number, framed: boolean): string[] {
+/** A drop of ink just off the side of `r` facing `from` (lower left without one), and a few small splashes off its far side;
+ *  `at` its centre and `R` its radius. */
+function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number, framed: boolean): { paths: string[]; at: Point; R: number } {
   const c = center(r), R = framed ? w * 1.1 + 2 : Math.min(POINTER_R, r.width / 2, r.height / 2);
   const dx = from ? from.x - c.x : -0.6, dy = from ? from.y - c.y : 0.8, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
   // A button's drop sits outside its frame. A standalone pointer marks a precise point,
@@ -260,7 +264,7 @@ function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number, framed
     const t = g + (rand() - 0.5) * 2, s = R * (1.5 + rand() * 1.3);
     return blob({ x: p.x + Math.cos(t) * s, y: p.y + Math.sin(t) * s }, R * (0.12 + rand() * 0.18), 8);
   });
-  return [blob(p, R, 28), ...splashes];
+  return { paths: [blob(p, R, 28), ...splashes], at: p, R };
 }
 
 /** A short stroke under a `width`×`height` label, from its left. */
@@ -350,8 +354,55 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
   </>;
 }
 
-/** `strokes` in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. */
-function InkStrokes({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen?: boolean }) {
+/** `strokes` (and `drops`) in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. With the
+ *  game's brush art and a hex color they are drawn with its textures, else as filled outlines. */
+function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen }: {
+  strokes: Stroke[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
+}) {
+  const brush = useInkRenderer();
+  if (brush === undefined) return null;
+  if (brush !== null && /^#[0-9a-f]{6}$/i.test(color)) {
+    return <InkCanvas lines={strokes.flatMap((s) => (s.tex ? [s.tex] : []))} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
+  }
+  return <InkOutlines strokes={strokes} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
+}
+
+/** The textured brush: one canvas over the strokes' box, drawn in frame by frame and then left as it is. */
+function InkCanvas({ lines, drops, color, drawMs, calm, pen = false }: {
+  lines: BrushLine[]; drops: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const pad = inkReach(lines, drops), points = [...lines.flatMap((l) => l.line), ...drops.map((d) => d.c)];
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + 2 * pad,
+    height: Math.max(...ys) - Math.min(...ys) + 2 * pad };
+  // Strokes rebuilt on a re-render are the same strokes: only a different shape restarts the draw.
+  const shape = `${lines.map((l) => `${poly(l.line, false)}:${l.at}:${l.dry}`).join('|')}#${drops.map((d) => `${d.c.x},${d.c.y},${d.r}`).join('|')}`;
+  useLayoutEffect(() => {
+    // No canvas for a stroke set with nothing to draw.
+    const canvas = ref.current, ctx = canvas?.getContext('2d'), brush = inkRendererNow();
+    if (!canvas || !ctx || !brush) return;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.ceil(box.width * scale);
+    canvas.height = Math.ceil(box.height * scale);
+    const rgb = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16) / 255) as [number, number, number];
+    const start = performance.now(), ms = calm ? 0 : drawMs;
+    let request = 0;
+    const frame = (now: number) => {
+      if (brush.paint(ctx, box, lines, drops, rgb, now - start, ms, pen)) request = requestAnimationFrame(frame);
+    };
+    frame(start);
+    return () => cancelAnimationFrame(request);
+  }, [shape, color, drawMs, calm, pen]);
+  if (points.length === 0) return null;
+  return (
+    <foreignObject x={box.x} y={box.y} width={box.width} height={box.height} data-brush="textured">
+      <canvas ref={ref} style={{ display: 'block', width: box.width, height: box.height }} />
+    </foreignObject>
+  );
+}
+
+function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen?: boolean }) {
   const uid = useId().replace(/[^\w-]/g, '');
   return strokes.map((s, i) => {
     const fills = s.fills.map((f, k) => <path key={k} d={f.d} fillOpacity={f.o === 1 ? undefined : f.o} />);
@@ -377,10 +428,17 @@ function InkShape({ a, color, calm, annotations }: {
   const strokes = useMemo(() => inkStrokes(a), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
   const framed = a.kind === 'pointer' && annotations.some(({ kind, rect }) =>
     (kind === 'box' || kind === 'ring') && rect.x === r.x && rect.y === r.y && rect.width === r.width && rect.height === r.height);
-  const drop = useMemo(() => a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r), framed) : [],
+  const brush = useInkRenderer();
+  const drop = useMemo(() => a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r), framed) : null,
     [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy, framed]);
-  if (a.kind === 'pointer') {
-    const [blob, ...splashes] = drop;
+  if (drop) {
+    if (brush && /^#[0-9a-f]{6}$/i.test(color)) {
+      // The splat sheet's drops are ragged and holed: wider than the round one to carry as much ink.
+      const rand = seeded(`${a.id}:drop`);
+      return <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
+        color={color} drawMs={a.drawMs} calm={calm} />;
+    }
+    const [blob, ...splashes] = drop.paths;
     return (
       <g className={calm ? undefined : styles.splat} style={{ '--draw-ms': `${a.drawMs}ms` } as CSSProperties} fill={color}>
         <path d={blob} />
