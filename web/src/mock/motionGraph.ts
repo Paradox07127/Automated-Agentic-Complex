@@ -103,7 +103,7 @@ export const MOTION_GRAPH = {
     // An MMD dance: played on the dance page only, never part of the motion editor.
     {
       name: DANCE, group: 'idle', length_s: 12, loop: false, origin: 'imported', stance: STAND,
-      uses: [{ type: 'action', key: 'mmd_dance_a', name: '舞蹈甲', active: true }], chains: [],
+      uses: [{ type: 'action', key: 'mmd_dance_a', group: 'idle', via: 'actions', weight: 1, active: true }], chains: [],
     },
   ],
   edges: [
@@ -140,7 +140,7 @@ export const MOTION_GRAPH = {
     [FIDGET]: [{ clip: FIDGET, length_s: 2.6, loop: false }],
     [SIT_DOWN]: [
       { clip: SIT_DOWN, length_s: 1.6, loop: false },
-      { clip: SIT, length_s: 3, loop: true, hold_range_s: [3, 5], blend_in_s: 0.25 },
+      { clip: SIT, length_s: 3, loop: true, hold_range_s: [3, 5], note: '坐姿循环 3–5 秒', blend_in_s: 0.25 },
       { clip: HEART, length_s: 3.2, loop: false, blend_in_s: 0.3 },
     ],
   },

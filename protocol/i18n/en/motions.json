@@ -264,7 +264,7 @@
     "checkSum": "{{gaps}} missing │ {{hard}} hard cuts",
     "closeCheck": "Close the check",
     "fine_other": "The other {{count}} joints are fine",
-    "fine_one": "The other joint is fine",
+    "fine_one": "The other {{count}} joint is fine",
     "leave": {
       "title": "Discard unsaved changes?",
       "note_other": "{{count}} changes are not saved and will be lost.",
