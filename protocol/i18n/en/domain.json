@@ -212,7 +212,7 @@
     "baseAbsent": "Base model not downloaded",
     "baseDownloading": "Downloading base model",
     "unsupported": "Not supported: {{why}}",
-    "unloaded": "Breeze lent its memory to local motion generation; she speaks again when it ends",
+    "unloaded": "Breeze lent its memory to local motion generation; voice comes back when it ends",
     "startFailed": "Failed to start: {{why}}",
     "unreachableBecause": "Can’t connect: {{why}}",
     "retryIn_one": "{{text}} │ retry in {{count}} second",

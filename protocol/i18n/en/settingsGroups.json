@@ -883,7 +883,7 @@
       "errorInfo": "Error type: {{type}}"
     },
     "deleteTitle": "Delete the model “{{name}}”?",
-    "deleteCurrent": "This is the model in use. Once it is deleted she replies in text only until you set another model as current.",
+    "deleteCurrent": "This is the model in use. Once it is deleted, replies are text only until you set another model as current.",
     "deleteNote": "Frees about {{size}} of disk space; you can download it again later.",
     "import": "Import a local model",
     "importDesc": "Copies it into the app; the original stays as it is",
@@ -893,7 +893,7 @@
     "sourceInfo": "Automatic tries Hugging Face first and uses the mirror if it doesn’t answer within 5 seconds. Both serve the same files, checked after each download.",
     "licence": "Breeze’s model weights are released under BreezeBlue’s non-commercial licence, for non-commercial use only.",
     "licenceLink": "Read the licence",
-    "soundsDesc": "Lets her laugh, sigh or cough now and then",
+    "soundsDesc": "Adds a laugh, sigh or cough now and then",
     "soundsInfo": "Works with Breeze only, in Chinese and English replies, not Japanese. The chat text never shows these sounds.",
     "actFailed": "{{what}} failed: {{error}}"
   },
