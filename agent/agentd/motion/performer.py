@@ -660,9 +660,10 @@ class Performer:
             retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
             constraints = self._stand_constraints(url, retarget, seconds)
+            began = self.clock()
             for seed in (None, secrets.randbelow(2**31 - 1)):
                 stage = "generate"
-                npz = self._foreground_generate(lambda: TRY_BUDGET, lambda timeout: self.client.generate(
+                npz = self._foreground_generate(lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
                     url, token, prompt, seconds, seed=seed, timeout=timeout, **constraints))
                 stage = "retarget"
                 motion_id = "gm-" + secrets.token_hex(8)
@@ -673,6 +674,8 @@ class Performer:
                 checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
                 if "skin" not in checks:
                     break
+                if TRY_BUDGET - (self.clock() - began) <= RETARGET_RESERVE + 0.5:
+                    raise ServiceError("retarget_failed")
             else:  # a stretched or twitching motion is not shown even by hand
                 raise ServiceError("retarget_failed")
         except ServiceError:

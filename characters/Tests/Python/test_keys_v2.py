@@ -84,6 +84,11 @@ class Codec1Tests(unittest.TestCase):
             self.assertEqual(keys_v2.HEADER.unpack_from(packed)[1], keys_v2.LZFSE)
             self.assertEqual(keys_v2.decode(packed), clip(*shape)[0], shape)
 
+    def test_raw_payloads_decode_to_the_efkey001_keys_also_without_curves(self):
+        for shape in [(0, 10), (3, 10)]:
+            raw, doc = clip(*shape)
+            self.assertEqual(keys_v2.decode(keys_v2.encode(raw, doc)), raw, shape)
+
     def test_a_payload_longer_than_its_header_says_is_refused(self):
         packed = bytearray(base64.b64decode(VECTORS[8, 200]))
         fields = list(keys_v2.HEADER.unpack_from(packed))

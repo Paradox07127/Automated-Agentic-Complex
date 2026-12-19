@@ -77,9 +77,10 @@ class TryRouteTest(base.MotionCase):
             self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (502, {"error": "retarget_failed"}),
                              length)
 
-    def quality_case(self, *qualities):
-        """A try whose retarget answers qualities in turn, each over FakeRetarget's; (status, reply, seeds sent)."""
-        self.performer()
+    def quality_case(self, *qualities, **client):
+        """A try whose retarget answers qualities in turn, each over FakeRetarget's, with FakeClient(**client);
+        (status, reply, seeds sent)."""
+        self.performer(**client)
         seeds, qualities = [], list(qualities)
         generate = self.client.generate
 
@@ -111,6 +112,15 @@ class TryRouteTest(base.MotionCase):
         self.assertEqual(len(seeds), 2)
         [row] = self.server.motion.tried.rows(PACKAGE)
         self.assertEqual((row["id"], row["checks"]), (reply["motion"]["id"], []))
+
+    def test_a_retry_after_a_stretched_try_gets_only_what_is_left_of_the_budget(self):
+        status, reply, seeds = self.quality_case({"skin_offset_ratio": 4.0}, {}, delay=20.0)
+        self.assertEqual((status, len(seeds)), (200, 2))
+        self.assertAlmostEqual(self.client.timeout, 10.0)
+
+    def test_a_stretched_try_with_no_budget_left_is_not_retried(self):
+        status, reply, seeds = self.quality_case({"skin_offset_ratio": 4.0}, {}, delay=29.5)
+        self.assertEqual((status, reply, len(seeds)), (502, {"error": "retarget_failed"}, 1))
 
     def test_a_try_whose_toes_sink_is_kept_with_its_failed_check(self):
         status, reply, seeds = self.quality_case({"toe_min_cm": -7.0})

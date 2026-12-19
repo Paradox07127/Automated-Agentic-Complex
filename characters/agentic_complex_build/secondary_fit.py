@@ -327,7 +327,9 @@ def weights(x, query, low, high):
 
 def _blend(w, t, r):
     """(positions (F, B, 3), unit turns (F, B, 4)): the w-weighted means of the samples' t (S, B, 3) and r (S, B, 4)."""
-    out = (w@r.reshape(len(r), -1)).reshape(len(w), -1, 4)
+    # Each sample on the hemisphere of the query's heaviest one: turns near a half turn otherwise cancel.
+    side = np.where(np.einsum('sbc,fbc->fsb', r, r[w.argmax(1)]) < 0, -1., 1.)
+    out = np.einsum('fsb,sbc->fbc', w[:, :, None]*side, r)
     return (w@t.reshape(len(t), -1)).reshape(len(w), -1, 3), out/np.linalg.norm(out, axis=-1, keepdims=True)
 
 

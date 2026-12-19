@@ -198,6 +198,13 @@ class GeneratedImportTests(unittest.TestCase):
         q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.stack([1.5*np.sin(s),1.5*np.cos(s),.5*s-1],1)))
         self.assertLess(np.linalg.norm(np.diff(t[:,j],axis=0),axis=1).max(),1e-3)
         self.assertLess(steps(q[:,j]).max(),.5)
+    def testTurnsAroundAHalfTurnBlendToAHalfTurn(self):
+        # 179 and 181 degrees about x; stored with w >= 0 they point opposite ways and an unaligned mean cancels to rest.
+        half=np.radians([179,181])/2
+        r=np.stack([np.sin(half),0*half,0*half,np.cos(half)],1)
+        r=np.where(r[:,3:]<0,-r,r)[:,None]
+        _,turn=secondary_fit._blend(np.array([[.5,.5],[.9,.1]]),np.zeros((2,1,3)),r)
+        self.assertLess(rotation_angles(turn[:,0],np.array([1.,0,0,0])).max(),1.5)
     def testABatchOfCurvesSamplesAsEachCurveAlone(self):
         """sample_clip agrees with evaluate_curve on each curve: hermite, stepped, single-key, looping and ping-pong."""
         rows=[]

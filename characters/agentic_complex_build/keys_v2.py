@@ -232,7 +232,7 @@ def decode(efkey002):
         """The dtype values at the byte offsets where of the payload, which need not be aligned."""
         width = np.dtype(dtype).itemsize
         return np.ascontiguousarray(data[where[:, None]+np.arange(width)]).view(dtype).ravel()
-    first = np.concatenate([[0], np.cumsum(n)[:-1]])
+    first = np.cumsum(n)-n
     k, curve = np.arange(n.sum())-np.repeat(first, n), np.repeat(np.arange(count), n)
     kl, ko, kn = layout[curve], offset[curve], n[curve]
     keys = np.zeros(len(k), KEY)
