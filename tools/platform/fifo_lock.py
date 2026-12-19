@@ -43,7 +43,7 @@ def lock_dir(directory=None):
         return Path(os.environ['AAC_LOCK_DIR'])
     here = Path(__file__).resolve().parent
     common = subprocess.run(['git', '-C', str(here), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                            capture_output=True, text=True).stdout.strip()
+                            capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.strip()
     # Without git (an exported tree) the repo root is the one holding this file.
     return (Path(common).parent if common else here.parents[1]) / '.local/cache'
 
@@ -114,7 +114,7 @@ def entering(folder):
     # POSIX only: on Windows the gate and the dev console import this module but queue no ticket.
     import fcntl
     folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / '.lock', 'w') as lock:
+    with open(folder / '.lock', 'w', encoding='utf-8') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 

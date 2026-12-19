@@ -33,11 +33,11 @@ class DevDeployTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.web = self.root / 'web-dist'; (self.web / 'assets').mkdir(parents=True)
         for name in ['main.html', 'stack.html', 'assets/main.js']:
-            (self.web / name).write_text('synthetic ' + name)
+            (self.web / name).write_text('synthetic ' + name, encoding='utf-8')
         self.art = self.root / 'art'
         (self.art / 'common').mkdir(parents=True); (self.art / 'common/contour.png').write_bytes(b'contour')
         (self.art / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=[
-            dict(key='common/contour', file='common/contour.png', sha256=package_app.digest(self.art / 'common/contour.png'))])))
+            dict(key='common/contour', file='common/contour.png', sha256=package_app.digest(self.art / 'common/contour.png'))])), encoding='utf-8')
         self.base = self.root / 'dev-runtime'
         fake_meshoptimizer_license(self, self.root)
 
@@ -48,8 +48,8 @@ class DevDeployTests(unittest.TestCase):
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True); (python / 'lib/python3.12').mkdir(parents=True)
-        (python / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (python / 'bin/python3').chmod(0o755)
-        fbx_tool = self.root / 'fbx-motion'; fbx_tool.write_text('#!/bin/sh\n'); fbx_tool.chmod(0o755)
+        (python / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8'); (python / 'bin/python3').chmod(0o755)
+        fbx_tool = self.root / 'fbx-motion'; fbx_tool.write_text('#!/bin/sh\n', encoding='utf-8'); fbx_tool.chmod(0o755)
         lzfse_lib = self.root / 'liblzfse-decode.dylib'; lzfse_lib.write_bytes(b'library')
         args = SimpleNamespace(output=self.root / 'out', library=Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library',
             python=python, **electron_fields(self, binaries),
@@ -59,7 +59,7 @@ class DevDeployTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), patch.object(package_app, 'sign_payload', create=True):
             package_app.stage(args)
         resources = args.output / 'Agentic Complex.app/Contents/Resources'
-        staged = json.loads((args.output / 'staging-manifest.json').read_text())
+        staged = json.loads((args.output / 'staging-manifest.json').read_text(encoding='utf-8'))
         for part, second in [('all', 0), ('web', 1), ('agentd', 2)]:
             with self.subTest(part=part):
                 receipt = self.deploy(part, second)
@@ -72,7 +72,7 @@ class DevDeployTests(unittest.TestCase):
                 self.assertEqual(sorted(p.name for p in current.iterdir()), ['dev-receipt.json', 'runtime', 'ui', 'ui-bridge'])
                 self.assertEqual(receipt['ui_sha256'], staged['ui_sha256'])
                 self.assertEqual(receipt['agentd_sha256'], component_manifest.tree_sha256(resources / 'components/agentd/payload/agentd'))
-                self.assertEqual(json.loads((current / 'dev-receipt.json').read_text()), receipt)
+                self.assertEqual(json.loads((current / 'dev-receipt.json').read_text(encoding='utf-8')), receipt)
                 self.assertRegex(receipt['commit'], r'^[0-9a-f]{40}$')
                 self.assertIsInstance(receipt['dirty'], bool)
                 self.assertEqual(Path(os.readlink(current)).name.endswith('-dirty'), receipt['dirty'])

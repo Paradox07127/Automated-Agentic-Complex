@@ -34,7 +34,7 @@ HALVES = {'web': ['ui', 'ui-bridge'], 'agentd': ['runtime']}
 
 
 def git(*args):
-    return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True).strip()
+    return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True, encoding='utf-8', errors='replace').strip()
 
 
 def deployments(base):
@@ -62,7 +62,7 @@ def stage_web(target, web_dist, ui_art):
     if web_dist is not None:
         receipt = build_components.stage_ui(web_dist, ui_art, target)
     else:
-        art = json.loads(default_profile(ROOT).read_text()).get('ui_art')
+        art = json.loads(default_profile(ROOT).read_text(encoding='utf-8')).get('ui_art')
         art = ROOT / art if art else None
         if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
         with tempfile.TemporaryDirectory() as tmp:

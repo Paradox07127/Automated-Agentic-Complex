@@ -19,17 +19,17 @@ from character_agent.harness.pi_install_runtime import bundle_runtime
 def distribution(site, name, version, payload=None):
     info = site / (name.replace('-', '_') + '-' + version + '.dist-info')
     info.mkdir(parents=True)
-    (info / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n')
+    (info / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n', encoding='utf-8')
     records = [str((info / 'METADATA').relative_to(site)), str((info / 'RECORD').relative_to(site))]
     for path, content in (payload or {}).items():
-        target = site / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_text(content); records.append(path)
-    (info / 'RECORD').write_text('\n'.join(record + ',,' for record in records) + '\n')
+        target = site / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_text(content, encoding='utf-8'); records.append(path)
+    (info / 'RECORD').write_text('\n'.join(record + ',,' for record in records) + '\n', encoding='utf-8')
 
 
 def write_manifest(directory):
     manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(),
                 'node_version': '24.22.1', 'pi_version': pi_version(), 'files': inventory_tree(directory)}
-    (directory / 'manifest.json').write_text(json.dumps(manifest))
+    (directory / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
 
 
 def prepared_fixture(directory, platform=HOST):
@@ -37,14 +37,14 @@ def prepared_fixture(directory, platform=HOST):
     directory.mkdir(parents=True)
     for name, version in python_pins().items(): distribution(directory / 'python-site', name, version)
     notice = directory / 'python-site' / ('numpy-' + python_pins()['numpy'] + '.dist-info/licenses/LICENSE.txt')
-    notice.parent.mkdir(); notice.write_text('synthetic numpy notice')
+    notice.parent.mkdir(); notice.write_text('synthetic numpy notice', encoding='utf-8')
     node = directory / LAYOUT[platform]['node']; node.parent.mkdir(parents=True)
     node.write_bytes(b'synthetic executable'); node.chmod(0o755)
-    (directory / 'node/LICENSE').write_text('synthetic node notice')
+    (directory / 'node/LICENSE').write_text('synthetic node notice', encoding='utf-8')
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
-    (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}))
-    (directory / 'pi-runtime/runtime-manifest.json').write_text('{}')
-    (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices')
+    (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}), encoding='utf-8')
+    (directory / 'pi-runtime/runtime-manifest.json').write_text('{}', encoding='utf-8')
+    (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices', encoding='utf-8')
     write_manifest(directory)
     return directory
 
@@ -52,7 +52,7 @@ def prepared_fixture(directory, platform=HOST):
 def requirements(lock, root=ROOT):
     """{normalized name: (version, win32 only, hashes)} of a hashed requirements lock."""
     found = {}
-    for line in (root / lock).read_text().splitlines():
+    for line in (root / lock).read_text(encoding='utf-8').splitlines():
         if not line.strip() or line.startswith('#'): continue
         match = re.fullmatch(r'([A-Za-z0-9_.-]+)==(\S+)( ; sys_platform == "win32")?((?: --hash=sha256:[0-9a-f]{64})+)', line)
         found[normalized(match[1])] = (match[2], bool(match[3]), re.findall('[0-9a-f]{64}', match[4]))
@@ -61,7 +61,7 @@ def requirements(lock, root=ROOT):
 
 def wheels_lock(root, wheels):
     path = root / 'app/packaging/voice-frontend-wheels.lock.json'; path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': wheels}))
+    path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': wheels}), encoding='utf-8')
 
 
 class VoiceLockTests(unittest.TestCase):
@@ -177,12 +177,12 @@ class HarnessPackagingTests(unittest.TestCase):
         def esbuild(command, cwd, **_):
             out = Path(next(arg for arg in command if arg.startswith('--outdir='))[len('--outdir='):]); out.mkdir(exist_ok=True)
             for name in ('index.js', 'chunk-A.js') if '--splitting' in command else ('codemode-worker.js',):
-                (out / name).write_text(name)
+                (out / name).write_text(name, encoding='utf-8')
 
         with tempfile.TemporaryDirectory() as temporary, patch('subprocess.run', side_effect=esbuild) as run:
             root = Path(temporary)
             for relative in own + kept + dropped + [host]:
-                (root / relative).parent.mkdir(parents=True, exist_ok=True); (root / relative).write_text(relative)
+                (root / relative).parent.mkdir(parents=True, exist_ok=True); (root / relative).write_text(relative, encoding='utf-8')
             bundle_runtime(root, 'win32-x64')
             files = {path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_file()}
         bundle = [pi + 'dist/' + name for name in ('index.js', 'chunk-A.js', 'codemode-worker.js',
@@ -205,7 +205,7 @@ class HarnessPackagingTests(unittest.TestCase):
                 (root / name).parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ROOT / name, root / name)
             directory = prepared_fixture(Path(temporary) / 'runtime')
             validate_runtime(directory, root)
-            (root / recipe).write_text((ROOT / recipe).read_text() + "\nENTRIES['new'] = PI + '/dist/new.js'\n")
+            (root / recipe).write_text((ROOT / recipe).read_text(encoding='utf-8') + "\nENTRIES['new'] = PI + '/dist/new.js'\n", encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'locks_stale'): validate_runtime(directory, root)
 
     def test_runtime_always_carries_node_and_pi(self):
@@ -218,7 +218,7 @@ class HarnessPackagingTests(unittest.TestCase):
     def test_external_symlink_is_not_a_bundled_dependency(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); directory = root / 'runtime'; directory.mkdir()
-            (root / 'outside').write_text('external')
+            (root / 'outside').write_text('external', encoding='utf-8')
             (directory / 'escape').symlink_to(root / 'outside')
             with self.assertRaisesRegex(ValueError, 'external_symlink'): inventory_tree(directory)
 
@@ -247,10 +247,10 @@ class HarnessPackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); overlay = root / 'overlay'; target = root / 'out'
             distribution(overlay, 'pydantic', '2.14.1', {'pydantic/__init__.py': 'new'})
-            (overlay / 'bin').mkdir(); (overlay / 'bin/uvicorn.exe').write_text('#!D:\\build\\host\\python.exe')
+            (overlay / 'bin').mkdir(); (overlay / 'bin/uvicorn.exe').write_text('#!D:\\build\\host\\python.exe', encoding='utf-8')
             copy_python_site(overlay, target)
             self.assertFalse((target / 'bin').exists())
-            self.assertEqual((target / 'pydantic/__init__.py').read_text(), 'new')
+            self.assertEqual((target / 'pydantic/__init__.py').read_text(encoding='utf-8'), 'new')
 
 
 if __name__ == '__main__': unittest.main()

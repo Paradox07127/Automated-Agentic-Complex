@@ -628,7 +628,7 @@ def first_capture_checks(exe, checks):
     capture.window of the replay's own window (ac-helper-testwindow) answers and leaves the helper running. The pixels are
     checked for their size only."""
     screen = granted('screenRecording')
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     try:
         ready, _, _ = select.select([window.stdout], [], [], 10)
         first = (window.stdout.readline() if ready else '').split()
@@ -672,7 +672,7 @@ def stream_checks(exe, checks):
     checks.expect(helper.exit_code() == 0, 'bad stream params session exit', '')
 
     screen = granted('screenRecording')
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
         ready, _, _ = select.select([window.stdout], [], [], 10)
@@ -972,7 +972,7 @@ def window_checks(exe, checks, trusted):
     if not trusted:
         print('note: no Accessibility grant; the control ops on the replay window are not checked', flush=True)
         return
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
         ready, _, _ = select.select([window.stdout], [], [], 10)
@@ -1191,7 +1191,7 @@ def ax_watch_checks(exe, checks, trusted):
     if not trusted:
         print('note: no Accessibility grant; ax.watch on the replay window is not checked', flush=True)
         return
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
         ready, _, _ = select.select([window.stdout], [], [], 10)
@@ -1305,7 +1305,7 @@ def window_text_checks(exe, checks, trusted):
     if not trusted:
         print('note: no Accessibility grant; ax.window_text on the replay window is not checked', flush=True)
         return
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
         ready, _, _ = select.select([window.stdout], [], [], 10)

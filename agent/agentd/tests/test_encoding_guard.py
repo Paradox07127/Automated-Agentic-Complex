@@ -1,4 +1,4 @@
-"""Text I/O in agent/ and protocol/ names its encoding: on Windows the default is the ANSI code page, not UTF-8.
+"""Text I/O in agent/, protocol/, tools/release/, tools/platform/ and app/helpers/ names its encoding: on Windows the default is the ANSI code page, not UTF-8.
 
 The suites run with -X warn_default_encoding -W error::EncodingWarning, which only sees the test process; this
 static pass also covers code that only runs in child processes (runners, MCP bridges, drive.py)."""
@@ -54,7 +54,7 @@ def default_encoding(call):
 
 
 def sources():
-    for top in ("agent", "protocol"):
+    for top in ("agent", "protocol", "tools/release", "tools/platform", "app/helpers"):
         for directory, subdirs, files in os.walk(REPO / top):
             subdirs[:] = [d for d in subdirs if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
             yield from (Path(directory, name) for name in files if name.endswith(".py"))

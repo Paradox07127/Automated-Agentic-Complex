@@ -26,7 +26,7 @@ def entry(id="engine.fixture", version="1.2.0", kind="engine"):
 
 
 def run(*args):
-    return subprocess.run([sys.executable, "-I", str(TOOL), *map(str, args)], capture_output=True, text=True, check=True)
+    return subprocess.run([sys.executable, "-I", str(TOOL), *map(str, args)], capture_output=True, text=True, check=True, encoding="utf-8", errors="replace")
 
 
 class FileOpener:
@@ -79,12 +79,12 @@ class RoundTripTest(unittest.TestCase):
                                   ("no title", {"title": None}), ("bytes 0", {"bytes": 0})):
                 with self.subTest(label):
                     path = directory / "entry.json"
-                    path.write_text(json.dumps({k: v for k, v in {**entry(), **change}.items() if v is not None}))
+                    path.write_text(json.dumps({k: v for k, v in {**entry(), **change}.items() if v is not None}), encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, "engine.fixture"):
                         component_index.index([path], BASE_URL, directory / "index")
                     self.assertFalse((directory / "index/components-index.json").exists())
             path = directory / "entry.json"
-            path.write_text(json.dumps(entry()))
+            path.write_text(json.dumps(entry()), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "twice"):
                 component_index.index([path, path], BASE_URL, directory / "index")
             with self.assertRaisesRegex(ValueError, "https"):

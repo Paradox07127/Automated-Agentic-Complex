@@ -20,7 +20,7 @@ class ElectronHostStageTests(unittest.TestCase):
 
     def test_host_manifest_and_lock_hash_the_fused_framework(self):
         stage(self.args)
-        host = json.loads((self.components / 'host/component.json').read_text())
+        host = json.loads((self.components / 'host/component.json').read_text(encoding='utf-8'))
         payload = self.root / 'unsigned-host'
         for source, placed in host['placed'].items():
             path = self.contents / placed
@@ -31,7 +31,7 @@ class ElectronHostStageTests(unittest.TestCase):
         framework = 'Frameworks/Electron Framework.framework/Electron Framework'
         (payload / framework).write_bytes(b'fused')
         expected = component_manifest.tree_sha256(payload)
-        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertEqual(host['tree_sha256'], expected)
         self.assertEqual(lock['host']['tree_sha256'], expected)
         self.assertEqual((self.contents / framework).read_bytes(), b'fused')
@@ -55,7 +55,7 @@ class ElectronHostStageTests(unittest.TestCase):
                           'node_modules/velopack/lib/index.js', 'node_modules/velopack/lib/load.js',
                           'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/velopack/package.json', 'package.json'])
         self.assertEqual(package_app.VELOPACK_SDK_FILES, package_windows.velopack_sdk_files('velopack_nodeffi_osx.node'))
-        self.assertEqual(json.loads((app / 'package.json').read_text()), dict(name='agentic-complex-electron',
+        self.assertEqual(json.loads((app / 'package.json').read_text(encoding='utf-8')), dict(name='agentic-complex-electron',
             productName='Agentic Complex', version='0.3.0', private=True, type='module', main='dist/main.mjs'))
         for dropped in ['default_app.asar', 'electron.icns']: self.assertFalse((self.resources / dropped).exists(), dropped)
         self.assertEqual((self.resources / 'AppIcon.icns').read_bytes(), b'icon')
@@ -68,7 +68,7 @@ class ElectronHostStageTests(unittest.TestCase):
                    for p in (contents / 'Frameworks').glob('*.app')}
         self.assertEqual(helpers, {name + '.app': package_app.build_components.DEFAULT_ID + suffix for name, suffix in ELECTRON_HELPERS.items()})
         self.assertFalse((contents / 'XPCServices').exists())
-        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
+        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(receipt['companion_sha256'], package_app.digest(contents / 'MacOS/AgenticComplex'))
 
     def test_only_the_kept_languages_and_stripped_binaries_are_staged(self):
@@ -92,7 +92,7 @@ class ElectronHostStageTests(unittest.TestCase):
     def test_electron_info_plist_is_the_host_identity_without_electron_defaults(self):
         stage(self.args)
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
-        source = json.loads((self.args.output / 'source-manifest.json').read_text())
+        source = json.loads((self.args.output / 'source-manifest.json').read_text(encoding='utf-8'))
         self.assertEqual({key: info[key] for key in ['CFBundleIdentifier', 'CFBundleName', 'CFBundleDisplayName', 'CFBundleExecutable',
                 'CFBundleIconFile', 'CFBundlePackageType', 'CFBundleShortVersionString', 'CFBundleVersion', 'LSMinimumSystemVersion',
                 'LSUIElement', 'AgenticComplexBuildFingerprint']},

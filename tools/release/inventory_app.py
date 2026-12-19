@@ -30,4 +30,4 @@ def inventory(app):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    args=p.parse_args();args.output.write_text(json.dumps(inventory(args.app),indent=2)+'\n')
+    args=p.parse_args();args.output.write_text(json.dumps(inventory(args.app),indent=2)+'\n', encoding='utf-8')

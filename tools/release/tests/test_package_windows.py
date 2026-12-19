@@ -42,43 +42,43 @@ class PackageWindowsTests(unittest.TestCase):
                          'Lib/os.py', 'Lib/encodings/__init__.py', 'Lib/__pycache__/os.cpython-312.pyc', 'Lib/test/test_os.py',
                          'Lib/site-packages/host_only.py', 'Scripts/pip.exe', 'include/Python.h', 'libs/python312.lib',
                          'Doc/python.chm', 'Tools/i18n/msgfmt.py', 'LICENSE.txt'):
-            (python / relative).parent.mkdir(parents=True, exist_ok=True); (python / relative).write_text('# python ' + relative)
+            (python / relative).parent.mkdir(parents=True, exist_ok=True); (python / relative).write_text('# python ' + relative, encoding='utf-8')
         self.python = python
         self.prepared = prepared_fixture(self.root / 'harness', platform='win32-x64')
         # pywin32's IDE and help file, which every Windows site has.
         for relative in ('pythonwin/win32ui.pyd', 'PyWin32.chm'):
             (self.prepared / 'python-site' / relative).parent.mkdir(exist_ok=True)
-            (self.prepared / 'python-site' / relative).write_text('site ' + relative)
+            (self.prepared / 'python-site' / relative).write_text('site ' + relative, encoding='utf-8')
         write_manifest(self.prepared)
         self.web = self.root / 'web'; self.web.mkdir()
-        for name in ('main.html', 'stack.html'): (self.web / name).write_text('web ' + name)
+        for name in ('main.html', 'stack.html'): (self.web / name).write_text('web ' + name, encoding='utf-8')
         electron = self.root / 'electron-v45.4.1-win32-x64'
         for relative in ('electron.exe', 'ffmpeg.dll', 'icudtl.dat', 'locales/en-US.pak', 'locales/en-GB.pak', 'locales/fr.pak',
                          'locales/ja.pak', 'locales/zh-CN.pak', 'locales/zh-TW.pak', 'resources/default_app.asar', 'LICENSE'):
-            (electron / relative).parent.mkdir(parents=True, exist_ok=True); (electron / relative).write_text('electron ' + relative)
+            (electron / relative).parent.mkdir(parents=True, exist_ok=True); (electron / relative).write_text('electron ' + relative, encoding='utf-8')
         self.electron_runtime = electron
         self.electron_dir = self.root / 'app/electron'; (self.electron_dir / 'dist').mkdir(parents=True)
         (self.electron_dir / 'package.json').write_text(json.dumps(dict(name='agentic-complex-electron', type='module',
-                                                                        main='dist/main.mjs', devDependencies={})))
+                                                                        main='dist/main.mjs', devDependencies={})), encoding='utf-8')
         for name in ('main.mjs', 'main.mjs.map', 'preload.cjs', 'native/preview.node'):
-            (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('shell ' + name)
+            (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('shell ' + name, encoding='utf-8')
         # npm ci's velopack, with the native modules of every platform, and its loader.
         for relative in (*package_windows.VELOPACK_SDK_FILES, 'node_modules/velopack/lib/index.d.ts',
                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/esbuild/package.json'):
-            (self.electron_dir / relative).parent.mkdir(parents=True, exist_ok=True); (self.electron_dir / relative).write_text('npm ' + relative)
-        self.helper = self.root / 'ac-helper.exe'; self.helper.write_text('helper')
+            (self.electron_dir / relative).parent.mkdir(parents=True, exist_ok=True); (self.electron_dir / relative).write_text('npm ' + relative, encoding='utf-8')
+        self.helper = self.root / 'ac-helper.exe'; self.helper.write_text('helper', encoding='utf-8')
         # build.bat puts the speech runtime's DLLs beside ac-helper.exe.
-        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): (self.root / name).write_text('dll ' + name)
+        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): (self.root / name).write_text('dll ' + name, encoding='utf-8')
         self.renderer = self.root / 'renderer'; self.renderer.mkdir()
         # run.bat's build directory: the QA build efw-qa.exe and the objects beside efw.exe and its .spv stay out of the release.
         for name in ('efw.exe', 'efw-qa.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
-            (self.renderer / name).write_text('renderer ' + name)
-        self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx')
-        self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music')
-        self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse')
+            (self.renderer / name).write_text('renderer ' + name, encoding='utf-8')
+        self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx', encoding='utf-8')
+        self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music', encoding='utf-8')
+        self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse', encoding='utf-8')
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
-        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')))
+        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')), encoding='utf-8')
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
 
@@ -116,7 +116,7 @@ class PackageWindowsTests(unittest.TestCase):
         (art / 'common/tab.png').write_bytes(b'tab')
         files = [dict(key=f[:-4], file=f, sha256=package_windows.digest(art / f))
                  for f in ('brand/AppIcon-1024.png', 'common/tab.png')]
-        (art / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=files)))
+        (art / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=files)), encoding='utf-8')
         return art
 
     def files(self, root):
@@ -136,11 +136,11 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual({f for f in files if f.startswith('bin/')},
                          {'bin/' + name for name in ('ac-helper.exe', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'efw.exe',
                                                      'depth_copy.spv', 'premultiply_alpha.spv')})
-        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / 'bin' / name).read_text(), 'dll ' + name)
+        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / 'bin' / name).read_text(encoding='utf-8'), 'dll ' + name)
         self.assertEqual(sorted(p.name for p in (package / 'licenses').iterdir()),
                          ['lzfse-LICENSE.txt', 'onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'sherpa-onnx-LICENSE.txt',
                           'volk-LICENSE.md'])
-        self.assertEqual((package / 'Agentic Complex.exe').read_text(), 'electron electron.exe')
+        self.assertEqual((package / 'Agentic Complex.exe').read_text(encoding='utf-8'), 'electron electron.exe')
         # Chromium's strings only in the languages kept; it falls back to en-US.pak for the others.
         self.assertEqual({f for f in files if f.startswith('locales/')},
                          {'locales/en-US.pak', 'locales/ja.pak', 'locales/zh-CN.pak', 'locales/zh-TW.pak'})
@@ -149,7 +149,7 @@ class PackageWindowsTests(unittest.TestCase):
                          {'resources/app/package.json', 'resources/app/dist/main.mjs', 'resources/app/dist/preload.cjs',
                           'resources/app/dist/native/preview.node', *('resources/app/' + f for f in package_windows.VELOPACK_SDK_FILES)})
         self.assertIn('resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node', files)
-        app = json.loads((package / 'resources/app/package.json').read_text())
+        app = json.loads((package / 'resources/app/package.json').read_text(encoding='utf-8'))
         self.assertEqual(app, dict(name='agentic-complex-electron', productName='Agentic Complex', version='0.2.0', private=True,
                                    type='module', main='dist/main.mjs'))
         self.assertEqual((package / 'resources/parent_watch.py').read_bytes(), (ROOT / 'app/Resources/parent_watch.py').read_bytes())
@@ -180,10 +180,10 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_runtime_python_leaves_out_tests_stubs_pythonwin_and_the_stdlib_agentd_never_imports(self):
         for relative in ('Lib/ensurepip/__init__.py', 'Lib/venv/__init__.py', 'Lib/pydoc_data/topics.py', 'Lib/lib2to3/__init__.py'):
-            (self.python / relative).parent.mkdir(parents=True); (self.python / relative).write_text('# python ' + relative)
+            (self.python / relative).parent.mkdir(parents=True); (self.python / relative).write_text('# python ' + relative, encoding='utf-8')
         site = self.prepared / 'python-site'
         for relative in ('numpy/core.py', 'numpy/core.pyi', 'numpy/tests/test_core.py'):
-            (site / relative).parent.mkdir(parents=True, exist_ok=True); (site / relative).write_text('site ' + relative)
+            (site / relative).parent.mkdir(parents=True, exist_ok=True); (site / relative).write_text('site ' + relative, encoding='utf-8')
         write_manifest(self.prepared)
         self.stage()
         files = self.files(self.output / 'Agentic Complex/resources/components/runtime.python/payload')
@@ -195,11 +195,11 @@ class PackageWindowsTests(unittest.TestCase):
     def test_every_manifest_and_the_lock_are_windows_x64_and_compose(self):
         self.stage()
         resources = self.output / 'Agentic Complex/resources'
-        lock = json.loads((resources / 'composition.lock.json').read_text())
+        lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertEqual((lock['platform'], lock['edition'], lock['host']['id']), ('windows-x64', 'portable', 'host'))
         ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'voice.breeze', 'web-ui', 'renderer'}
         self.assertEqual({ref['id'] for ref in lock['components']}, ids)
-        manifests = {path.parent.name: json.loads(path.read_text()) for path in (resources / 'components').glob('*/component.json')}
+        manifests = {path.parent.name: json.loads(path.read_text(encoding='utf-8')) for path in (resources / 'components').glob('*/component.json')}
         self.assertEqual(set(manifests), ids | {'host'})
         self.assertEqual({doc['platform'] for doc in manifests.values()}, {'windows-x64'})
         c11 = component_manifest.c11
@@ -239,17 +239,17 @@ class PackageWindowsTests(unittest.TestCase):
             payload = resources / 'components' / id / 'payload'
             self.assertEqual(manifests[id]['tree_sha256'], component_manifest.tree_sha256(payload), id)
             for relative in manifests[id]['entrypoints'].values(): self.assertTrue((payload / relative).is_file(), relative)
-        self.assertEqual((resources / 'components/agentd/payload/tools/fbx-motion.exe').read_text(), 'fbx')
-        self.assertEqual((resources / 'components/agentd/payload/tools/music-decode.exe').read_text(), 'music')
-        self.assertEqual((resources / 'components/agentd/payload/tools/lzfse-decode.dll').read_text(), 'lzfse')
+        self.assertEqual((resources / 'components/agentd/payload/tools/fbx-motion.exe').read_text(encoding='utf-8'), 'fbx')
+        self.assertEqual((resources / 'components/agentd/payload/tools/music-decode.exe').read_text(encoding='utf-8'), 'music')
+        self.assertEqual((resources / 'components/agentd/payload/tools/lzfse-decode.dll').read_text(encoding='utf-8'), 'lzfse')
         self.assertTrue((resources / 'components/agentd/payload/licenses/lzfse').is_file())
         self.assertEqual((resources / 'components/harness.pi/payload/node/node.exe').read_bytes(), b'synthetic executable')
         self.assertFalse(list(self.output.glob('.components*')))
 
     def test_distribution_names_the_portable_layout_and_the_build(self):
         self.stage()
-        distribution = json.loads((self.output / 'Agentic Complex/resources/distribution.json').read_text())
-        catalog = json.loads((LIBRARY / 'current.json').read_text())
+        distribution = json.loads((self.output / 'Agentic Complex/resources/distribution.json').read_text(encoding='utf-8'))
+        catalog = json.loads((LIBRARY / 'current.json').read_text(encoding='utf-8'))
         self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion',
                                             layout='portable', port=48800, buildVersion='20261121.1',
                                             defaultCharacter=catalog.get('default_character')))
@@ -281,14 +281,14 @@ class PackageWindowsTests(unittest.TestCase):
     def test_a_file_past_max_path_under_the_longest_installed_root_is_refused(self):
         prefix = 'resources/components/web-ui/payload/ui/'
         at_limit = 'a' * (192 - len(prefix))
-        (self.web / at_limit).write_text('web')
+        (self.web / at_limit).write_text('web', encoding='utf-8')
         self.stage()
         shutil.rmtree(self.output)
-        (self.web / at_limit).unlink(); (self.web / (at_limit + 'b')).write_text('web')
+        (self.web / at_limit).unlink(); (self.web / (at_limit + 'b')).write_text('web', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, f'^package_path_too_long: 1 over 192, longest {prefix}a+b$'): self.stage()
 
     def test_a_profile_of_another_schema_is_refused(self):
-        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')))
+        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')), encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'Unsupported release profile'): self.stage()
         self.assertFalse(self.output.exists())
 
@@ -356,7 +356,7 @@ class PackageWindowsTests(unittest.TestCase):
         big = os.urandom(2 * 1024 * 1024)
         for relative in ('resources/components/harness.pi/payload/pi-runtime/node_modules/a/big.bin', 'big copy.bin'):
             (package / relative).parent.mkdir(parents=True, exist_ok=True); (package / relative).write_bytes(big)
-        (package / 'resources/app/dist/main.mjs.map').write_text('map')
+        (package / 'resources/app/dist/main.mjs.map').write_text('map', encoding='utf-8')
         with patch.object(package_windows, 'LARGE_FILE', 2 * 1024 * 1024):
             found = package_windows.contents(package)
         files = self.files(package)
@@ -461,16 +461,16 @@ class PackageWindowsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'build_version_not_numeric'): self.stage(build_version='x')
         self.assertFalse(self.output.exists())
         # No default: two builds of one app_version must not publish the same version.
-        done = subprocess.run([sys.executable, '-I', str(ROOT / 'tools/release/package_windows.py')], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, '-I', str(ROOT / 'tools/release/package_windows.py')], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(done.returncode, 2)
         required = done.stderr.splitlines()[-1].split('required: ')[1].split(', ')
         self.assertTrue({'--build-version', '--profile'} <= set(required), required)
 
     def test_the_velopack_lock_pins_vpk_to_the_shell_package(self):
-        lock = json.loads((ROOT / 'app/packaging/velopack.lock.json').read_text())
+        lock = json.loads((ROOT / 'app/packaging/velopack.lock.json').read_text(encoding='utf-8'))
         self.assertEqual(lock['version'], lock['npm_version'])
         # The other dependencies are bundled into dist/main.mjs; velopack is the one package_windows ships from node_modules.
-        self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text())['dependencies']['velopack'], lock['npm_version'])
+        self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text(encoding='utf-8'))['dependencies']['velopack'], lock['npm_version'])
         # The SDK vpk runs on: win-x64 at the top, as the Windows host reads it, and osx-arm64 for release.py.
         sdk = lock['dotnet_sdk']
         for platform, entry in (('win-x64', sdk), ('osx-arm64', sdk['platforms']['osx-arm64'])):

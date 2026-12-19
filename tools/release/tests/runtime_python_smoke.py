@@ -44,7 +44,7 @@ class RuntimePythonSmokeTests(unittest.TestCase):
     def test_standalone_imports(self):
         started = time.monotonic()
         main = Path(subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                                           cwd=ROOT, text=True).strip()).parent
+                                           cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()).parent
         python = main / 'agent/.venv/bin/python'
         if not python.exists():
             self.skipTest('No agent/.venv in ' + str(main))
@@ -55,7 +55,7 @@ class RuntimePythonSmokeTests(unittest.TestCase):
         for path in (python, prepared / 'manifest.json', prepared / 'python-site'):
             self.assertTrue(path.exists(), 'Missing release input: ' + str(path))
         runtime = Path(subprocess.check_output([str(python), '-I', '-B', '-c',
-            'import sys; print(sys.base_prefix)'], text=True).strip())
+            'import sys; print(sys.base_prefix)'], text=True, encoding='utf-8', errors='replace').strip())
         self.assertTrue((runtime / 'bin/python3').is_file(), 'Missing release input: ' + str(runtime / 'bin/python3'))
         pins = python_pins()
         distributions = {normalized(dist.metadata['Name']): dist
@@ -77,7 +77,7 @@ class RuntimePythonSmokeTests(unittest.TestCase):
             payload = stage / component['id'] / 'payload'
             run = subprocess.run([str(payload / component['entrypoints']['python']), '-I', '-c', PROBE,
                                   str(payload), json.dumps(sorted(modules))],
-                                 cwd=stage, capture_output=True, text=True, timeout=30)
+                                 cwd=stage, capture_output=True, text=True, timeout=30, encoding='utf-8', errors='replace')
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             print(run.stdout.strip())
         elapsed = time.monotonic() - started

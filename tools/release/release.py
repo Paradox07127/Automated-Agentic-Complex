@@ -19,7 +19,7 @@ import source_fingerprint
 
 
 def git(root,*args):
-    return subprocess.check_output(['git','-C',str(root),*args],text=True).strip()
+    return subprocess.check_output(['git','-C',str(root),*args],text=True, encoding='utf-8', errors='replace').strip()
 
 
 PROFILE_ENV='AAC_RELEASE_PROFILE'
@@ -70,7 +70,7 @@ def build_web(root,ui):
     """Builds web into ui with the node on PATH, on the packages web/package-lock.json names."""
     web=root/'web'
     floor=json.loads((web/'package.json').read_text(encoding='utf-8'))['engines']['node']
-    try:version=subprocess.check_output(['node','--version'],text=True).strip()
+    try:version=subprocess.check_output(['node','--version'],text=True, encoding='utf-8', errors='replace').strip()
     except OSError:version='none'
     if not version.startswith('v') or tuple(map(int,version[1:].split('.')))<tuple(map(int,floor.removeprefix('>=').split('.'))):
         raise ValueError(f'web build needs node {floor} on PATH; found '+version)
@@ -92,7 +92,7 @@ def signing_identity(root):
     line of the main checkout's .local/signing-identity, else ad hoc."""
     if os.environ.get('AAC_SIGN_IDENTITY'):return os.environ['AAC_SIGN_IDENTITY']
     common=Path(git(root,'rev-parse','--path-format=absolute','--git-common-dir'))
-    try:return (common.parent/'.local/signing-identity').read_text().splitlines()[0] or '-'
+    try:return (common.parent/'.local/signing-identity').read_text(encoding='utf-8').splitlines()[0] or '-'
     except (OSError,IndexError):return '-'
 
 
@@ -114,7 +114,7 @@ def prepare_vpk(cache,root=ROOT):
     """vpk at velopack.lock.json's version, installed by `dotnet tool install` into cache with the lock's osx-arm64 .NET SDK
     (its official archive, sha512 checked); each is kept while its version is there. Returns vpk's path and the environment
     it runs in: the SDK's and NuGet's homes and caches in cache, no telemetry."""
-    lock=json.loads((Path(root)/VELOPACK_LOCK).read_text());sdk=lock['dotnet_sdk']['platforms']['osx-arm64']
+    lock=json.loads((Path(root)/VELOPACK_LOCK).read_text(encoding='utf-8'));sdk=lock['dotnet_sdk']['platforms']['osx-arm64']
     cache=Path(cache).resolve();home=cache/'home'
     dotnet=cache/f'dotnet-sdk-{sdk["version"]}-{sdk["platform"]}';tool=cache/f'vpk-{lock["version"]}'
     env=dict(DOTNET_ROOT=str(dotnet),DOTNET_CLI_HOME=str(home/'dotnet-home'),NUGET_PACKAGES=str(home/'nuget-packages'),
@@ -139,7 +139,7 @@ def prepare_vpk(cache,root=ROOT):
         if tool.exists():shutil.rmtree(tool)
         # NuGet reads only this config: nuget.org and no user or machine source.
         config=home/'nuget.config'
-        config.write_text('<configuration><packageSources><clear /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources></configuration>')
+        config.write_text('<configuration><packageSources><clear /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources></configuration>', encoding='utf-8')
         subprocess.run([str(dotnet/'dotnet'),'tool','install','vpk','--version',lock['version'],'--tool-path',str(tool),
             '--allow-roll-forward','--configfile',str(config)],env=os.environ|env,check=True)
     return tool/'vpk',env
@@ -224,10 +224,10 @@ def build(args,root=ROOT):
     # Removed when build() returns or raises.
     web=tempfile.TemporaryDirectory(prefix='endfield-web-')
     ui=build_web(root,Path(web.name)/'ui')
-    python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True).strip())
+    python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True, encoding='utf-8', errors='replace').strip())
     # The app ships no characters: an empty directory is a library without characters to package_app.py.
     library=Path(web.name)/'library';library.mkdir()
-    runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True).strip())
+    runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True, encoding='utf-8', errors='replace').strip())
     if getattr(args,'harness_runtime',None):validate_runtime(harness,root,execute=True)
     else:prepare(harness,python,root)
     helper=root/'app/helpers/mac'
@@ -240,7 +240,7 @@ def build(args,root=ROOT):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
     tools=tempfile.TemporaryDirectory(prefix='endfield-fbx-')
     fbx_tool=build_fbx_tool(root,tools.name);lzfse_lib=build_lzfse_lib(root,tools.name)
-    def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True).strip())
+    def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
     import electron_runtime
     electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root)
     build_electron(root)
@@ -255,8 +255,8 @@ def build(args,root=ROOT):
         *(['--game-ui',str(game_ui)] if game_ui else []),'--build-version',build_version]
     # The packager signs the component payloads with sign_bundle.sh.
     subprocess.run(command,check=True,env=signing)
-    if json.loads((output/'source-manifest.json').read_text())['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)
-    staged=json.loads((output/'staging-manifest.json').read_text());app=output/staged['app']
+    if json.loads((output/'source-manifest.json').read_text(encoding='utf-8'))['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)
+    staged=json.loads((output/'staging-manifest.json').read_text(encoding='utf-8'));app=output/staged['app']
     sign_bundle=['bash',str(root/'tools/platform/sign_bundle.sh')]
     subprocess.run([*sign_bundle,str(app)],check=True,env=signing)
     vpk,vpk_env=prepare_vpk(root/'.local/cache/velopack',root)
@@ -282,25 +282,25 @@ def build(args,root=ROOT):
     subprocess.run([str(python),'-I',str(root/'tools/release/inventory_app.py'),'--app',str(app),'--output',str(output/'bundle-manifest.json')],check=True)
     smoke_path=Path(web.name)/'artifact-smoke.json'
     subprocess.run([str(python),'-I',str(root/'tools/qa/artifact_smoke.py'),'--app',str(app),'--fingerprint',fingerprint,'--output',str(smoke_path)])
-    smoke=json.loads(smoke_path.read_text()) if smoke_path.is_file() else {}
+    smoke=json.loads(smoke_path.read_text(encoding='utf-8')) if smoke_path.is_file() else {}
     if smoke.get('result')!='PASS':raise ValueError('Artifact smoke failed: '+str(smoke.get('error') or 'no result in '+str(smoke_path)))
     smoke.pop('support_dir',None)
     smoke['app']=app.name
-    (output/'artifact-smoke.json').write_text(json.dumps(smoke,indent=2)+'\n')
+    (output/'artifact-smoke.json').write_text(json.dumps(smoke,indent=2)+'\n', encoding='utf-8')
     if gate:
         _,receipt=gate
         public={k:v for k,v in receipt.items() if k!='checkout'}
         for suite in public.get('suites',[]):
             for key in ('log','lines'):suite.pop(key,None)
             if suite.get('cached'):suite['cached'].pop('from_checkout',None)
-        (output/gate_receipt.LATEST).write_text(json.dumps(public,indent=1)+'\n')
+        (output/gate_receipt.LATEST).write_text(json.dumps(public,indent=1)+'\n', encoding='utf-8')
         gated['gate_receipt']=gate_receipt.LATEST
     if sources_moved(state,source_state(root)):raise ValueError('Sources changed while building')
     (output/'release-receipt.json').write_text(json.dumps(dict(schema='endfield-canonical-release/v1',**state,
         layout='portable',app=app.name,dmg=dmg.name,distribution='portable',
         velopack=dict(pack_id=package_windows.PACK_ID,version=version,channel='osx-arm64-'+args.channel),
         electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
-        host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n')
+        host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n', encoding='utf-8')
     print(json.dumps(dict(release_ready=True,app=str(app),dmg=str(dmg),**state)))
 
 

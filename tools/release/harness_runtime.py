@@ -54,13 +54,13 @@ def lock_hashes(root=ROOT):
 
 def pi_version(root=ROOT):
     """The Pi SDK version pi-runtime's package-lock.json pins."""
-    return json.loads((root / LOCKS[2]).read_text())['packages']['node_modules/@earendil-works/pi-coding-agent']['version']
+    return json.loads((root / LOCKS[2]).read_text(encoding='utf-8'))['packages']['node_modules/@earendil-works/pi-coding-agent']['version']
 
 
 def voice_wheels(root=ROOT, platform=HOST):
     """The built wheels platform installs: name, version, sdist and the platform's file, sha256 and toolchain. Each
     platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
-    lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text())
+    lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text(encoding='utf-8'))
     if lock.get('schema') != 'endfield-built-wheels/v1': raise ValueError('invalid_voice_wheels_lock')
     return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
 
@@ -68,7 +68,7 @@ def voice_wheels(root=ROOT, platform=HOST):
 def python_pins(root=ROOT):
     pins = {}
     for name in (*PYTHON_LOCKS, VOICE_LOCK):
-        for line in (root / name).read_text().splitlines():
+        for line in (root / name).read_text(encoding='utf-8').splitlines():
             if not line.strip() or line.lstrip().startswith('#'): continue
             match = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^ ]+)( ; sys_platform == "win32")? (--hash=sha256:[0-9a-f]{64})(?: --hash=sha256:[0-9a-f]{64})*', line.strip())
             if not match: raise ValueError('unhashed_python_dependency')
@@ -109,10 +109,10 @@ def verify_node(node, version, platform=HOST):
     windows = platform.startswith('win32')
     # node.exe aborts at start without SYSTEMROOT.
     env = {'SYSTEMROOT': os.environ['SYSTEMROOT']} if windows else {'PATH': '/usr/bin:/bin', 'HOME': '/var/empty'}
-    actual = subprocess.check_output([str(node), '--version'], text=True, timeout=10, env=env).strip()
+    actual = subprocess.check_output([str(node), '--version'], text=True, timeout=10, env=env, encoding='utf-8', errors='replace').strip()
     if actual != 'v' + version: raise ValueError('node_version_mismatch')
     if windows: return
-    dependencies = subprocess.check_output(['/usr/bin/otool', '-L', str(node)], text=True, timeout=10)
+    dependencies = subprocess.check_output(['/usr/bin/otool', '-L', str(node)], text=True, timeout=10, encoding='utf-8', errors='replace')
     for line in dependencies.splitlines()[1:]:
         dependency = line.strip().split(' (', 1)[0]
         if not dependency.startswith(('/usr/lib/', '/System/Library/')):
@@ -121,14 +121,14 @@ def verify_node(node, version, platform=HOST):
 
 def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
     directory = Path(directory).resolve()
-    manifest = json.loads((directory / 'manifest.json').read_text())
+    manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
     if manifest.get('schema') != 'endfield-personal-agent-runtime/v1' or manifest.get('locks') != lock_hashes(root):
         raise ValueError('harness_runtime_locks_stale')
     if inventory_tree(directory) != manifest.get('files'): raise ValueError('harness_runtime_integrity_mismatch')
     verify_python_site(directory / 'python-site', python_pins(root))
-    lock = json.loads((root / LOCKS[3]).read_text())
+    lock = json.loads((root / LOCKS[3]).read_text(encoding='utf-8'))
     if manifest.get('node_version') != lock['version']: raise ValueError('node_version_mismatch')
-    package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text())
+    package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text(encoding='utf-8'))
     if package.get('version') != pi_version(root): raise ValueError('pi_sdk_version_mismatch')
     for relative in (LAYOUT[platform]['node'], 'node/LICENSE', 'pi-runtime/runtime-manifest.json', 'pi-runtime/THIRD-PARTY-LICENSES.txt'):
         if not (directory / relative).is_file(): raise ValueError('harness_runtime_incomplete')
@@ -171,7 +171,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
     destination = Path(destination).resolve(); python = Path(python).absolute()
     if destination.exists():
         return validate_runtime(destination, root, execute=True)
-    lock = locked(json.loads((root / LOCKS[3]).read_text()))
+    lock = locked(json.loads((root / LOCKS[3]).read_text(encoding='utf-8')))
     layout = LAYOUT[HOST]
     if lock['schema'] != 'endfield-node-runtime/v1' or not lock['url'].startswith('https://nodejs.org/dist/'):
         raise ValueError('invalid_node_lock')
@@ -206,7 +206,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
         manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(root),
                     'node_version': lock['version'], 'pi_version': pi_version(root),
                     'files': inventory_tree(staging)}
-        (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+        (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
         validate_runtime(staging, root, execute=True)
         shutil.move(staging, destination)
     return manifest

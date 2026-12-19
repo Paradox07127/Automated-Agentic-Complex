@@ -29,42 +29,42 @@ class CanonicalReleaseTests(unittest.TestCase):
         script=Path(__file__).resolve().parents[1]/'release.py'
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);profile=root/'app/packaging/release.json'
-            profile.parent.mkdir(parents=True);profile.write_text('{"schema":"endfield-release-config/v1","ui_art":".local/output/ui-art-20261031/art"}')
+            profile.parent.mkdir(parents=True);profile.write_text('{"schema":"endfield-release-config/v1","ui_art":".local/output/ui-art-20261031/art"}', encoding='utf-8')
             code='import runpy,sys;from pathlib import Path;runpy.run_path(sys.argv[1])["build"](None,root=Path(sys.argv[2]))'
-            result=subprocess.run([sys.executable,'-I','-c',code,str(script),str(root)],capture_output=True,text=True)
+            result=subprocess.run([sys.executable,'-I','-c',code,str(script),str(root)],capture_output=True,text=True, encoding='utf-8', errors='replace')
             self.assertNotEqual(result.returncode,0)
             self.assertIn('UI art missing: '+str(root/'.local/output/ui-art-20261031/art'),result.stderr)
     def test_release_refuses_to_ship_without_app_icon(self):
         script=Path(__file__).resolve().parents[1]/'release.py'
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);profile=root/'app/packaging/release.json'
-            profile.parent.mkdir(parents=True);profile.write_text('{"schema":"endfield-release-config/v1","ui_art":".local/output/ui-art-20261031b/art"}')
-            art=root/'.local/output/ui-art-20261031b/art';art.mkdir(parents=True);(art/'art-manifest.json').write_text('{}')
+            profile.parent.mkdir(parents=True);profile.write_text('{"schema":"endfield-release-config/v1","ui_art":".local/output/ui-art-20261031b/art"}', encoding='utf-8')
+            art=root/'.local/output/ui-art-20261031b/art';art.mkdir(parents=True);(art/'art-manifest.json').write_text('{}', encoding='utf-8')
             code='import runpy,sys;from pathlib import Path;runpy.run_path(sys.argv[1])["build"](None,root=Path(sys.argv[2]))'
-            result=subprocess.run([sys.executable,'-I','-c',code,str(script),str(root)],capture_output=True,text=True)
+            result=subprocess.run([sys.executable,'-I','-c',code,str(script),str(root)],capture_output=True,text=True, encoding='utf-8', errors='replace')
             self.assertNotEqual(result.returncode,0)
             self.assertIn('App icon missing: '+str(art/'brand/AppIcon.icns'),result.stderr)
     def test_default_profile_is_the_local_one_when_the_checkout_has_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);public=root/'app/packaging/release.json';local=root/'private/release/release.json'
             for path in (public,local):path.parent.mkdir(parents=True)
-            public.write_text('{}')
+            public.write_text('{}', encoding='utf-8')
             self.assertEqual(release.default_profile(root),public)
-            local.write_text('{}')
+            local.write_text('{}', encoding='utf-8')
             self.assertEqual(release.default_profile(root),local)
         script=Path(__file__).resolve().parents[1]/'release.py'
-        result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True)
+        result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True, encoding='utf-8', errors='replace')
         self.assertEqual((result.returncode,result.stdout),(0,str(release.default_profile())+'\n'),result.stderr)
 
     def test_the_release_profile_variable_names_the_profile_of_every_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'checkout';root.mkdir();self.repo(root);electron=Path(tmp)/'electron.json'
-            local=root/'private/release/release.json';local.parent.mkdir(parents=True);local.write_text('{}')
-            electron.write_text('{}')
+            local=root/'private/release/release.json';local.parent.mkdir(parents=True);local.write_text('{}', encoding='utf-8')
+            electron.write_text('{}', encoding='utf-8')
             with mock.patch.dict('os.environ',{'AAC_RELEASE_PROFILE':str(electron)}):
                 self.assertEqual(release.default_profile(root),electron)
             script=Path(__file__).resolve().parents[1]/'release.py'
-            result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True,env=dict(os.environ,AAC_RELEASE_PROFILE=str(electron)))
+            result=subprocess.run([sys.executable,'-I',str(script),'--print-profile'],capture_output=True,text=True,env=dict(os.environ,AAC_RELEASE_PROFILE=str(electron)), encoding='utf-8', errors='replace')
             self.assertEqual((result.returncode,result.stdout),(0,str(electron)+'\n'),result.stderr)
 
     def test_staging_imports_guard_in_isolated_python_used_by_release_entry(self):
@@ -73,14 +73,14 @@ class CanonicalReleaseTests(unittest.TestCase):
 
     def repo(self,root):
         self.git(root,'init','-b','main');self.git(root,'config','user.name','Fixture');self.git(root,'config','user.email','fixture@example.invalid')
-        path=root/'app/electron/src/main/index.ts';path.parent.mkdir(parents=True);path.write_text('initial')
+        path=root/'app/electron/src/main/index.ts';path.parent.mkdir(parents=True);path.write_text('initial', encoding='utf-8')
         self.git(root,'add','.');self.git(root,'commit','-m','fixture');return path
-    def git(self,root,*args):return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL,text=True)
+    def git(self,root,*args):return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL,text=True, encoding='utf-8', errors='replace')
     def test_dirty_shipping_refused_but_unrelated_research_does_not_block(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);source=self.repo(root);(root/'research.md').write_text('unrelated')
+            root=Path(tmp);source=self.repo(root);(root/'research.md').write_text('unrelated', encoding='utf-8')
             self.assertTrue(release_guard(root)['shipping_sources_clean'])
-            source.write_text('changed')
+            source.write_text('changed', encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'Uncommitted'):release_guard(root)
             self.assertFalse(source_state(root)['shipping_sources_clean'])
     def test_web_sources_ship_but_web_build_products_do_not(self):
@@ -88,41 +88,41 @@ class CanonicalReleaseTests(unittest.TestCase):
             root=Path(tmp);self.repo(root)
             for generated in ['web/node_modules/vite/index.js','web/dist/main.html','web/test-results/a.png',
                     'web/.shots/webkit/a.png','web/playwright-report/index.html']:
-                path=root/generated;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('generated')
+                path=root/generated;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('generated', encoding='utf-8')
             self.assertTrue(release_guard(root)['shipping_sources_clean'])
-            source=root/'web/src/main.tsx';source.parent.mkdir(parents=True);source.write_text('new')
+            source=root/'web/src/main.tsx';source.parent.mkdir(parents=True);source.write_text('new', encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'Uncommitted.*web/src/main.tsx'):release_guard(root)
     def test_unmerged_feature_head_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature');self.git(root,'add','.');self.git(root,'commit','-m','feature')
+            root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature', encoding='utf-8');self.git(root,'add','.');self.git(root,'commit','-m','feature')
             with self.assertRaisesRegex(ValueError,'not on main'):release_guard(root)
     def test_a_head_main_has_moved_past_can_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);source=self.repo(root);source.write_text('later');self.git(root,'commit','-qam','later');self.git(root,'switch','-q','--detach','HEAD~1')
+            root=Path(tmp);source=self.repo(root);source.write_text('later', encoding='utf-8');self.git(root,'commit','-qam','later');self.git(root,'switch','-q','--detach','HEAD~1')
             state=release_guard(root)
             self.assertNotEqual(state['head'],state['main'])
     def test_build_survives_main_moving_but_not_its_own_head_or_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-q','--detach')
             before=release_guard(root)
-            self.git(root,'switch','-q','main');source.write_text('other session');self.git(root,'commit','-qam','moved');self.git(root,'switch','-q','--detach','HEAD~1')
+            self.git(root,'switch','-q','main');source.write_text('other session', encoding='utf-8');self.git(root,'commit','-qam','moved');self.git(root,'switch','-q','--detach','HEAD~1')
             self.assertFalse(sources_moved(before,source_state(root)))
-            source.write_text('edited mid-build')
+            source.write_text('edited mid-build', encoding='utf-8')
             self.assertTrue(sources_moved(before,source_state(root)))
             self.git(root,'checkout','-q','--',str(source));self.git(root,'switch','-q','--detach','main')
             self.assertTrue(sources_moved(before,source_state(root)))
     def release_repo(self,root,renderer=True):
         self.repo(root)
         if renderer:(root/'private/renderer/host').mkdir(parents=True)
-        catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text('{}')
+        catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text('{}', encoding='utf-8')
         profile=dict(schema='endfield-release-config/v1',character_catalog='library/current.json',
             ui_art='.local/art',output_root='out')
         for name in [*release.source_fingerprint.RELEASE_TOOLS,'tools/qa/suites.json']:
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
-        path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile))
-        (root/'app/packaging/entitlements').mkdir();(root/'app/packaging/entitlements/main.plist').write_text('main entitlements')
+        path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile), encoding='utf-8')
+        (root/'app/packaging/entitlements').mkdir();(root/'app/packaging/entitlements/main.plist').write_text('main entitlements', encoding='utf-8')
         self.git(root,'add','.');self.git(root,'commit','-m','release fixture')
-        art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'art-manifest.json').write_text('{}');(art/'brand/AppIcon.icns').write_text('icon')
+        art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'art-manifest.json').write_text('{}', encoding='utf-8');(art/'brand/AppIcon.icns').write_text('icon', encoding='utf-8')
     def receipt(self,root,profile='commit',**fields):
         def sha(*names):
             h=hashlib.sha256()
@@ -168,7 +168,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             root=Path(tmp);self.release_repo(root);store=gate_receipt.store_dir(root)
             for bad,reason in [(dict(source=dict(fingerprint='0'*64,changed_during_run=False)),'fingerprint'),(dict(result='FAIL'),'result'),
                     (dict(partial=True),'partial'),(dict(profile='web'),'profile'),(dict(runner_sha256='0'*64),'runner')]:
-                path=root/'bad.json';path.write_text(json.dumps(self.receipt(root,**bad)))
+                path=root/'bad.json';path.write_text(json.dumps(self.receipt(root,**bad)), encoding='utf-8')
                 with self.assertRaisesRegex(ValueError,'gate receipt.*'+reason):self.build(root,self.args(gate_receipt=path))
                 if reason not in ('profile','runner'):gate_receipt.write(self.receipt(root,**bad),store=store)
             with self.assertRaisesRegex(ValueError,'gate receipt'):self.build(root,self.args())
@@ -215,15 +215,15 @@ class CanonicalReleaseTests(unittest.TestCase):
 
     def test_gate_receipt_covers_private_suites_when_present(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);(root/'private/suites.json').write_text('{"private":1}')
+            root=Path(tmp);self.release_repo(root);(root/'private/suites.json').write_text('{"private":1}', encoding='utf-8')
             def sha(*names):
                 h=hashlib.sha256()
                 for name in names:h.update((root/name).read_bytes())
                 return h.hexdigest()
             path=root/'receipt.json'
-            path.write_text(json.dumps(self.receipt(root)))
+            path.write_text(json.dumps(self.receipt(root)), encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'gate receipt.*suites'):self.build(root,self.args(gate_receipt=path))
-            path.write_text(json.dumps(self.receipt(root,suites_sha256=sha('tools/qa/suites.json','private/suites.json'))))
+            path.write_text(json.dumps(self.receipt(root,suites_sha256=sha('tools/qa/suites.json','private/suites.json'))), encoding='utf-8')
             with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args(gate_receipt=path))
     def test_check_reports_gate_receipt_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -234,7 +234,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 shutil.copyfile(Path(release.__file__).with_name(name),root/'tools/release'/name)
             self.git(root,'add','.');self.git(root,'commit','-m','release check fixture')
             command=[sys.executable,'-I',str(root/'tools/release/release.py'),'--check']
-            result=subprocess.run(command,capture_output=True,text=True)
+            result=subprocess.run(command,capture_output=True,text=True, encoding='utf-8', errors='replace')
             report=json.loads(result.stdout)
             self.assertEqual(report['layout'],'portable')
             self.assertIn('gate.py --profile commit',report['gate_receipt_error'])
@@ -242,7 +242,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             receipt=self.receipt(root)
             receipt['source']['fingerprint']=report['source_fingerprint']
             path=gate_receipt.write(receipt,store=gate_receipt.store_dir(root))
-            result=subprocess.run(command,capture_output=True,text=True)
+            result=subprocess.run(command,capture_output=True,text=True, encoding='utf-8', errors='replace')
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(json.loads(result.stdout)['gate_receipt'],str(path.resolve()))
     def test_release_receipt_records_the_gate_receipt(self):
@@ -250,9 +250,9 @@ class CanonicalReleaseTests(unittest.TestCase):
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
             path=gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
             with mock.patch('sys.stdout',new_callable=io.StringIO) as out:self.build(root,self.args(output=output),run=self.packaging(output,'PASS'))
-            receipt=json.loads((output/'release-receipt.json').read_text())
+            receipt=json.loads((output/'release-receipt.json').read_text(encoding='utf-8'))
             self.assertEqual((receipt['gate_receipt'],receipt['source_fingerprint'],receipt['gate_profile'],receipt['gate_result']),(gate_receipt.LATEST,'F'*64,'commit','PASS'))
-            self.assertEqual((output/'gate-receipt.json').read_text(),path.read_text())
+            self.assertEqual((output/'gate-receipt.json').read_text(encoding='utf-8'),path.read_text(encoding='utf-8'))
             self.assertEqual(receipt['artifact_smoke'],dict(result='PASS',error=None,app='Agentic Complex.app'))
             self.assertEqual((receipt['layout'],receipt['distribution']),('portable','portable'))
             self.assertIn('release_ready',out.getvalue())
@@ -277,11 +277,11 @@ class CanonicalReleaseTests(unittest.TestCase):
             def run(argv,**kwargs):
                 result=package(argv,**kwargs)
                 if len(argv)>2 and 'artifact_smoke.py' in argv[2]:
-                    Path(argv[8]).write_text(json.dumps(dict(result='PASS',app=argv[4],support_dir=str(root/'temp'))))
+                    Path(argv[8]).write_text(json.dumps(dict(result='PASS',app=argv[4],support_dir=str(root/'temp'))), encoding='utf-8')
                 return result
             self.build(root,self.args(output=output),run=run)
             for name in ('release-receipt.json','gate-receipt.json','artifact-smoke.json'):
-                self.assertNotIn(str(root),(output/name).read_text(),name)
+                self.assertNotIn(str(root),(output/name).read_text(encoding='utf-8'),name)
 
     def packaging(self,output,smoke_result):
         """Stub of the packaging subprocesses; the artifact smoke run must name the app and the gated fingerprint."""
@@ -294,8 +294,8 @@ class CanonicalReleaseTests(unittest.TestCase):
                 fuses=dict(file='f',version='1',fuses={'RunAsNode':'disabled'}) if '--electron-app' in argv else None
                 output.mkdir(parents=True);(output/'Agentic Complex.app/Contents').mkdir(parents=True)
                 (output/'staging-manifest.json').write_text(json.dumps(dict(
-                    app='Agentic Complex.app',layout='portable',host=host,components=components,electron_fuses=fuses)))
-                (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)))
+                    app='Agentic Complex.app',layout='portable',host=host,components=components,electron_fuses=fuses)), encoding='utf-8')
+                (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)), encoding='utf-8')
             if argv[1:2]==['pack']:
                 releases=Path(argv[argv.index('--outputDir')+1]);releases.mkdir()
                 (releases/f"AgenticComplex-{argv[argv.index('--channel')+1]}-Portable.zip").write_bytes(b'portable')
@@ -303,16 +303,16 @@ class CanonicalReleaseTests(unittest.TestCase):
             if argv[:2]==['hdiutil','create']:Path(argv[-1]).write_bytes(b'dmg')
             if 'artifact_smoke.py' in argv[2]:
                 self.assertEqual(argv[3:8],['--app',str(output/'Agentic Complex.app'),'--fingerprint','F'*64,'--output'])
-                Path(argv[8]).write_text(json.dumps(dict(result=smoke_result,error=None if smoke_result=='PASS' else 'no HOSTLINK hello character= within 180 s')))
+                Path(argv[8]).write_text(json.dumps(dict(result=smoke_result,error=None if smoke_result=='PASS' else 'no HOSTLINK hello character= within 180 s')), encoding='utf-8')
             return subprocess.CompletedProcess(argv,0 if smoke_result=='PASS' else 1)
         return run
     def profile_release(self,root,ui_art,build_version='1',**fields):
         """Runs a full stubbed release on a profile whose ui_art and fields are given; returns the package_app.py argv."""
-        doc=json.loads((root/'app/packaging/release.json').read_text());doc['ui_art']=ui_art;doc.update(fields)
+        doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));doc['ui_art']=ui_art;doc.update(fields)
         return self.release_command(root,doc,build_version)
     def release_command(self,root,doc,build_version='1'):
         """Runs a full stubbed release on the profile document doc; returns the package_app.py argv."""
-        output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
+        output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc), encoding='utf-8')
         commands=[];package=self.packaging(output,'PASS')
         def run(argv,**k):
             commands.append(argv);return package(argv,**k)
@@ -335,7 +335,7 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_a_profile_without_ui_art_ships_without_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
-            doc=json.loads((root/'app/packaging/release.json').read_text());del doc['ui_art']
+            doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));del doc['ui_art']
             command=self.release_command(root,doc)
             self.assertNotIn('--ui-art',command)
     def test_profile_game_ui_is_passed_to_the_packager_and_absent_without_one(self):
@@ -362,8 +362,8 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertFalse((output/'release-receipt.json').exists())
     def shell_release(self,root,identity='-',status='Accepted',skip=False,observe=None,channel='stable',**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
-        doc=json.loads((root/'app/packaging/release.json').read_text());doc.update(fields)
-        output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
+        doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));doc.update(fields)
+        output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc), encoding='utf-8')
         commands=[];package=self.packaging(output,'PASS')
         def run(argv,**k):
             commands.append((argv,k))
@@ -377,7 +377,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
             self.build(root,self.args(output=output,skip_notarization=skip,channel=channel),run=run)
-        return commands,json.loads((output/'release-receipt.json').read_text())
+        return commands,json.loads((output/'release-receipt.json').read_text(encoding='utf-8'))
     def test_a_release_builds_the_main_process_and_helper_and_stages_the_locked_electron(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
@@ -418,11 +418,11 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_existing_web_dependencies_are_installed_from_the_lock_before_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);web=root/'web';(web/'node_modules').mkdir(parents=True);ui=root/'ui'
-            (web/'package.json').write_text(json.dumps(dict(engines=dict(node='>=24'))))
+            (web/'package.json').write_text(json.dumps(dict(engines=dict(node='>=24'))), encoding='utf-8')
             def run(argv,**k):
                 if argv[1]=='build':
                     ui.mkdir()
-                    for name in release.WEB_PAGES:(ui/name).write_text('page')
+                    for name in release.WEB_PAGES:(ui/name).write_text('page', encoding='utf-8')
             with mock.patch.object(subprocess,'check_output',return_value='v24.1.0\n'),mock.patch.object(subprocess,'run',side_effect=run) as called:
                 self.assertEqual(release.build_web(root,ui),ui)
             self.assertEqual(called.call_args_list,[
@@ -431,9 +431,9 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_a_web_build_without_a_page_or_with_an_inlined_font_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             ui=Path(tmp)
-            for name in release.WEB_PAGES:(ui/name).write_text('page')
+            for name in release.WEB_PAGES:(ui/name).write_text('page', encoding='utf-8')
             release.check_web(ui)
-            (ui/'assets').mkdir();(ui/'assets/a.css').write_text('src:url(data:font/ttf;base64,AA)')
+            (ui/'assets').mkdir();(ui/'assets/a.css').write_text('src:url(data:font/ttf;base64,AA)', encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'^web build inlines data:font in assets/a.css$'):release.check_web(ui)
             (ui/release.WEB_PAGES[-1]).unlink()
             with self.assertRaisesRegex(ValueError,'^web build lacks '+release.WEB_PAGES[-1]+'$'):release.check_web(ui)
@@ -464,7 +464,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             seen={}
             def entitlements(argv):
                 if argv[1:2]==['pack']:
-                    path=Path(argv[argv.index('--signEntitlements')+1]);seen['entitlements']=(path.name,path.read_text())
+                    path=Path(argv[argv.index('--signEntitlements')+1]);seen['entitlements']=(path.name,path.read_text(encoding='utf-8'))
             commands,receipt=self.shell_release(root,identity,notary_keychain_profile='ac-notary',app_version='0.3.0',observe=entitlements)
             argvs=[argv for argv,_ in commands]
             sign=self.step(argvs,lambda argv:argv==['bash',str(root/'tools/platform/sign_bundle.sh'),str(app)])
@@ -589,12 +589,12 @@ class PrepareVpkTests(unittest.TestCase):
         mac=dict(version='10.0.404',platform='osx-arm64',archive='dotnet-sdk-10.0.404-osx-arm64.tar.gz',
                  url='https://example.invalid/dotnet-sdk-10.0.404-osx-arm64.tar.gz',sha512=hashlib.sha512(archive).hexdigest())
         path=root/release.VELOPACK_LOCK;path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(dict(schema='endfield-velopack/v1',version='1.3.39-g8d2844f',dotnet_sdk=dict(sdk,platforms={'osx-arm64':mac}))))
+        path.write_text(json.dumps(dict(schema='endfield-velopack/v1',version='1.3.39-g8d2844f',dotnet_sdk=dict(sdk,platforms={'osx-arm64':mac}))), encoding='utf-8')
     def prepare(self,root,cache,archive):
         calls=[]
         def run(argv,**kwargs):
             calls.append((argv,kwargs))
-            if argv[0]=='tar':(Path(argv[4])/'sdk/10.0.404').mkdir(parents=True);(Path(argv[4])/'dotnet').write_text('dotnet')
+            if argv[0]=='tar':(Path(argv[4])/'sdk/10.0.404').mkdir(parents=True);(Path(argv[4])/'dotnet').write_text('dotnet', encoding='utf-8')
             else:(Path(argv[argv.index('--tool-path')+1])/'.store/vpk/1.3.39-g8d2844f').mkdir(parents=True)
             return subprocess.CompletedProcess(argv,0)
         with mock.patch.object(release.urllib.request,'urlopen',side_effect=lambda url,timeout:io.BytesIO(archive)) as fetch,\
@@ -611,7 +611,7 @@ class PrepareVpkTests(unittest.TestCase):
             config=cache/'home/nuget.config'
             self.assertEqual(calls[1][0],[str(sdk/'dotnet'),'tool','install','vpk','--version','1.3.39-g8d2844f','--tool-path',str(cache/'vpk-1.3.39-g8d2844f'),
                                           '--allow-roll-forward','--configfile',str(config)])
-            self.assertIn('<clear />',config.read_text())
+            self.assertIn('<clear />',config.read_text(encoding='utf-8'))
             self.assertEqual((vpk,env['DOTNET_ROOT'],env['DOTNET_CLI_TELEMETRY_OPTOUT'],env['DOTNET_ADD_GLOBAL_TOOLS_TO_PATH']),
                              (cache/'vpk-1.3.39-g8d2844f/vpk',str(sdk),'1','false'))
             self.assertEqual(calls[1][1]['env']['DOTNET_ROOT'],str(sdk))

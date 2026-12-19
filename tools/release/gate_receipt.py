@@ -36,7 +36,7 @@ def write(receipt, logs=None, store=None):
     """Writes <logs>/gate-receipt.json and the store copy; returns the store path (None without a store)."""
     text = json.dumps(receipt, indent=1) + '\n'
     if logs is not None:
-        Path(logs, LATEST).write_text(text)
+        Path(logs, LATEST).write_text(text, encoding='utf-8')
     if store is None:
         return None
     folder = Path(store, receipt['profile'])
@@ -47,7 +47,7 @@ def write(receipt, logs=None, store=None):
     path, n = folder / f'{stem}.json', 1
     while True:
         try:
-            with open(path, 'x') as stream:
+            with open(path, 'x', encoding='utf-8') as stream:
                 stream.write(text)
             break
         except FileExistsError:
@@ -77,7 +77,7 @@ def runs(folder):
 
 def _full_runs(store, profile, fingerprint):
     for path in reversed(runs(Path(store, profile))):
-        receipt = json.loads(path.read_text())
+        receipt = json.loads(path.read_text(encoding='utf-8'))
         if receipt.get('schema') != SCHEMA or receipt.get('profile') != profile or receipt.get('partial') is not False:
             continue
         if fingerprint is None or receipt['source']['fingerprint'] == fingerprint:
@@ -158,7 +158,7 @@ def require(root, fingerprint, path=None):
                              f'in {store_dir(root)}; {run}')
         path, receipt = found[0]
     else:
-        receipt = json.loads(Path(path).read_text())
+        receipt = json.loads(Path(path).read_text(encoding='utf-8'))
     problems = vouch(receipt)
     if explicit and not problems:
         for _, stored in _full_runs(store_dir(root), receipt['profile'], fingerprint):

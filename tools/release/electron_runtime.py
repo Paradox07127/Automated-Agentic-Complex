@@ -26,7 +26,7 @@ RELEASES = 'https://github.com/electron/electron/releases/download/'
 def prepare(cache_dir, root=ROOT, platform=HOST):
     """Return the unpacked `Electron.app` (on Windows the root holding `electron.exe`) and its manifest;
     reuse a cached archive whose hash matches."""
-    lock = locked(json.loads((Path(root) / LOCK).read_text()), platform)
+    lock = locked(json.loads((Path(root) / LOCK).read_text(encoding='utf-8')), platform)
     if lock.get('schema') != SCHEMA or not lock['url'].startswith(RELEASES):
         raise ValueError('invalid_electron_lock')
     cache_dir = Path(cache_dir).resolve(); cache_dir.mkdir(parents=True, exist_ok=True)

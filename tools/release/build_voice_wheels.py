@@ -32,16 +32,16 @@ VERSIONS = ('import json, platform; from importlib.metadata import version; '
 def toolchain(python, source, platform=HOST):
     """What built the wheel in source: Python and setuptools, and where CMake ran, Cython, CMake, the C compiler and on
     macOS the SDK."""
-    found = json.loads(subprocess.check_output([str(python), '-I', '-c', VERSIONS], text=True))
+    found = json.loads(subprocess.check_output([str(python), '-I', '-c', VERSIONS], text=True, encoding='utf-8', errors='replace'))
     compilers = sorted(source.glob('**/CMakeFiles/*/CMakeCCompiler.cmake'))
     if not compilers:
         del found['cython']
         return found
-    text = compilers[0].read_text()
+    text = compilers[0].read_text(encoding='utf-8')
     field = lambda name: re.search(rf'set\({name} "([^"]*)"\)', text)[1]
     found |= dict(cmake=compilers[0].parent.name, compiler=field('CMAKE_C_COMPILER_ID') + ' ' + field('CMAKE_C_COMPILER_VERSION'))
     if platform == 'darwin-arm64':
-        found['sdk'] = subprocess.check_output(['/usr/bin/xcrun', '--show-sdk-version'], text=True).strip()
+        found['sdk'] = subprocess.check_output(['/usr/bin/xcrun', '--show-sdk-version'], text=True, encoding='utf-8', errors='replace').strip()
     return found
 
 

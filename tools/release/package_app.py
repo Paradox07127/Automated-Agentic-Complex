@@ -40,7 +40,7 @@ def strip_local_symbols(binary):
 
 def usage_descriptions(language):
     """The permission prompts' texts in a display language, from the shell's own table."""
-    return json.loads((ROOT / 'protocol/i18n' / language / 'appMain.json').read_text())['permissions']['usage']
+    return json.loads((ROOT / 'protocol/i18n' / language / 'appMain.json').read_text(encoding='utf-8'))['permissions']['usage']
 
 
 # Info.plist holds zh-Hans; <language>.lproj/InfoPlist.strings overrides it, and other languages get en (the default region).
@@ -79,7 +79,7 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
             raise ValueError('electron_helper_id_unexpected: ' + info['CFBundleIdentifier'])
         info['CFBundleIdentifier'] = identity + info['CFBundleIdentifier'][len(electron_id):]
         plist.write_bytes(plistlib.dumps(info))
-    source = json.loads((Path(electron_dir) / 'package.json').read_text())
+    source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
     if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
     app = host / 'Resources/app'
     for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
@@ -141,7 +141,7 @@ def stage(args):
         if getattr(args, 'ui_art', None):
             ui_art = dict(files=sum(path.is_file() for path in (ui / 'art').rglob('*')),
                           manifest_sha256=digest(args.ui_art / 'art-manifest.json'))
-        node_version = subprocess.check_output(['node', '--version'], text=True).strip()
+        node_version = subprocess.check_output(['node', '--version'], text=True, encoding='utf-8', errors='replace').strip()
         # Without --host (a public checkout has no renderer) the app has no renderer component and runs text-only characters.
         renderer = component_stage / 'renderer/payload' if args.host else None
         renderer_paths = []
@@ -150,7 +150,7 @@ def stage(args):
             shutil.copy2(args.host.resolve(), renderer / 'MacOS/AgenticComplexMetalAvatar')
             strip_local_symbols(renderer / 'MacOS/AgenticComplexMetalAvatar')
             renderer_paths = ['MacOS/AgenticComplexMetalAvatar']
-        baseline = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        baseline = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()
         sources, fingerprint = source_fingerprint.compute(ROOT)
         write_json(out / 'source-manifest.json', dict(schema='endfield-release-source/v1', baseline=baseline, files=sources, fingerprint=fingerprint))
         common = dict(CFBundlePackageType='APPL', LSMinimumSystemVersion='15.0', LSUIElement=True,
@@ -161,7 +161,7 @@ def stage(args):
         # @electron/fuses takes an .app; point its Contents at the unsigned payload the manifest will hash.
         fuse_app = component_stage / app.name
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
-        fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True))
+        fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True, encoding='utf-8', errors='replace'))
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
         write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', port, args.build_version, catalog))
         components.extend([

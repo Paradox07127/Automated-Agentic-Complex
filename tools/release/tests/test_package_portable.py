@@ -33,15 +33,15 @@ class PortableComponentStageTests(unittest.TestCase):
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True)
-        (python / 'bin/python3.12').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n')
+        (python / 'bin/python3.12').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8')
         (python / 'bin/python3.12').chmod(0o751)
         (python / 'bin/python3').symlink_to('python3.12')
         (python / 'lib/python3.12').mkdir(parents=True)
-        web = self.root / 'web'; web.mkdir(); (web / 'main.html').write_text('synthetic web')
+        web = self.root / 'web'; web.mkdir(); (web / 'main.html').write_text('synthetic web', encoding='utf-8')
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
         (art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-            dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])))
+            dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])), encoding='utf-8')
         # The app ships no characters: an empty directory is a library without characters.
         library = self.root / 'library'; library.mkdir()
         self.args = SimpleNamespace(output=self.root / 'out',
@@ -57,29 +57,29 @@ class PortableComponentStageTests(unittest.TestCase):
     def test_stage_ignores_developer_site_packages(self):
         site = self.root / 'developer-site'
         site.mkdir()
-        (site / 'local-startup.pth').write_text('# developer environment')
+        (site / 'local-startup.pth').write_text('# developer environment', encoding='utf-8')
         self.args.site_packages = site
         stage(self.args)
         runtime = self.components / 'runtime.python/payload/lib/python3.12/site-packages'
         self.assertFalse((runtime / 'local-startup.pth').exists(), 'staged developer startup file')
 
     def test_an_empty_library_stages_no_character_and_an_empty_seed(self):
-        (self.args.python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n')
+        (self.args.python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n', encoding='utf-8')
         stage(self.args)
-        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertFalse([ref['id'] for ref in lock['components'] if ref['id'].startswith('characters.')])
-        distribution = json.loads((self.resources / 'distribution.json').read_text())
+        distribution = json.loads((self.resources / 'distribution.json').read_text(encoding='utf-8'))
         self.assertIsNone(distribution['defaultCharacter'])
         python = self.components / 'runtime.python'
         agentd = self.components / 'agentd'
-        python_entry = json.loads((python / 'component.json').read_text())['entrypoints']['python']
-        tool_entry = json.loads((agentd / 'component.json').read_text())['entrypoints']['character_tool']
+        python_entry = json.loads((python / 'component.json').read_text(encoding='utf-8'))['entrypoints']['python']
+        tool_entry = json.loads((agentd / 'component.json').read_text(encoding='utf-8'))['entrypoints']['character_tool']
         composed = self.root / 'composed'
         result = subprocess.run([str(python / 'payload' / python_entry), str(agentd / 'payload' / tool_entry), 'compose',
-                                 '--output', str(composed)], capture_output=True, text=True)
+                                 '--output', str(composed)], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(distribution['buildVersion'], self.args.build_version)
-        self.assertEqual(json.loads((composed / 'current.json').read_text())['characters'], [])
+        self.assertEqual(json.loads((composed / 'current.json').read_text(encoding='utf-8'))['characters'], [])
 
     def test_component_manifests_cover_payloads_and_fixed_placements(self):
         stage(self.args)
@@ -93,7 +93,7 @@ class PortableComponentStageTests(unittest.TestCase):
         for directory in sorted(self.components.iterdir()):
             with self.subTest(component=directory.name):
                 self.assertTrue((directory / 'component.json').is_file())
-                doc = json.loads((directory / 'component.json').read_text())
+                doc = json.loads((directory / 'component.json').read_text(encoding='utf-8'))
                 self.assertEqual(doc['id'], directory.name)
                 payload = directory / 'payload'
                 if directory.name in placements:
@@ -119,7 +119,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertEqual((python / 'python3').readlink(), Path('python3.12'))
         self.assertEqual((python / 'python3.12').stat().st_mode & 0o777, 0o751)
         self.assertTrue((python / 'agentic-complex-python').stat().st_mode & 0o111)
-        source = json.loads((self.args.output / 'source-manifest.json').read_text())
+        source = json.loads((self.args.output / 'source-manifest.json').read_text(encoding='utf-8'))
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['AgenticComplexBuildFingerprint'], source['fingerprint'])
         self.assertTrue(info['NSSpeechRecognitionUsageDescription'])
@@ -128,7 +128,7 @@ class PortableComponentStageTests(unittest.TestCase):
     def test_agentd_names_the_fbx_tool_it_ships(self):
         stage(self.args)
         payload = self.components / 'agentd/payload'
-        doc = json.loads((payload.parent / 'component.json').read_text())
+        doc = json.loads((payload.parent / 'component.json').read_text(encoding='utf-8'))
         self.assertEqual(doc['entrypoints']['fbx_tool'], 'tools/fbx-motion')
         self.assertTrue(os.access(payload / 'tools/fbx-motion', os.X_OK))
         self.assertEqual((payload / 'tools/fbx-motion').read_bytes(), self.args.fbx_tool.read_bytes())
@@ -143,7 +143,7 @@ class PortableComponentStageTests(unittest.TestCase):
             (payload.parent.name, (payload / 'bin/gsv_server').is_file() and os.access(payload / 'bin/gsv_server', os.X_OK)))
         stage(self.args)
         self.assertIn(('voice.gsv', True), signed)
-        doc = json.loads((self.components / 'voice.gsv/component.json').read_text())
+        doc = json.loads((self.components / 'voice.gsv/component.json').read_text(encoding='utf-8'))
         # app/electron/src/main/components.ts passes these to agentd as --gsv-server and --gsv-sidecar-script.
         self.assertEqual(doc['entrypoints'], {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'})
         self.assertEqual(doc['requires'], {'runtime.python': '3.12.99'})
@@ -151,7 +151,7 @@ class PortableComponentStageTests(unittest.TestCase):
         for relative in doc['entrypoints'].values(): self.assertTrue((payload / relative).is_file(), relative)
         self.assertTrue(os.access(payload / 'bin/gsv_server', os.X_OK))
         self.assertTrue((payload / 'LICENSES/gsv.cpp-MIT.txt').is_file())
-        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertIn('voice.gsv', {ref['id'] for ref in lock['components']})
 
     def test_voice_breeze_ships_its_server_signed_with_its_payload_and_no_model(self):
@@ -160,13 +160,13 @@ class PortableComponentStageTests(unittest.TestCase):
             (payload.parent.name, (payload / 'bin/breeze-server').is_file() and os.access(payload / 'bin/breeze-server', os.X_OK)))
         stage(self.args)
         self.assertIn(('voice.breeze', True), signed)
-        doc = json.loads((self.components / 'voice.breeze/component.json').read_text())
+        doc = json.loads((self.components / 'voice.breeze/component.json').read_text(encoding='utf-8'))
         # app/electron/src/main/components.ts passes it to agentd as --breeze-server.
         self.assertEqual((doc['version'], doc['entrypoints'], doc['requires']), ('20261106.5', {'server': 'bin/breeze-server'}, {}))
         payload = self.components / 'voice.breeze/payload'
         self.assertEqual(sorted(path.relative_to(payload).as_posix() for path in payload.rglob('*') if path.is_file()),
                          ['LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt', 'bin/breeze-server'])
-        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertIn('voice.breeze', {ref['id'] for ref in lock['components']})
 
     def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
@@ -182,13 +182,13 @@ class PortableComponentStageTests(unittest.TestCase):
         lock_path = self.resources / 'composition.lock.json'
         manifests = sorted(self.components.glob('*/component.json'))
         result = subprocess.run(['python3', '-I', str(package_app.ROOT / 'protocol/C11-components/validate.py'),
-                                 str(lock_path), *(str(path) for path in manifests)], capture_output=True, text=True)
+                                 str(lock_path), *(str(path) for path in manifests)], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        lock = json.loads(lock_path.read_text())
+        lock = json.loads(lock_path.read_text(encoding='utf-8'))
         self.assertEqual(lock['edition'], 'portable')
         self.assertEqual(lock['host']['id'], 'host')
         self.assertEqual({ref['id'] for ref in lock['components']}, self.payload_ids | {'renderer'})
-        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
+        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(receipt['layout'], 'portable')
         self.assertEqual(receipt['host'], lock['host'])
         self.assertEqual(receipt['components'], lock['components'])
@@ -211,6 +211,6 @@ class PortableComponentStageTests(unittest.TestCase):
             payload = self.components / id / 'payload'
             self.assertEqual((payload / 'signed').read_bytes(), b'synthetic signature')
             self.assertEqual((payload / 'signed').stat().st_mode & 0o777, 0o751)
-            doc = json.loads((payload.parent / 'component.json').read_text())
+            doc = json.loads((payload.parent / 'component.json').read_text(encoding='utf-8'))
             self.assertEqual(doc['tree_sha256'], component_manifest.tree_sha256(payload))
         self.assertTrue(all(not call.args[0].exists() for call in self.sign.call_args_list))

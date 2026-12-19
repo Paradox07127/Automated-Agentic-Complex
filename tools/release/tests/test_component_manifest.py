@@ -148,7 +148,7 @@ class TreeHashTest(unittest.TestCase):
                 doc = write_component(self.root, "host", "1", {"executable": "MacOS/AgenticComplex"}, {}, {}, placed=placed)
                 self.assertIsNone(validate.check_component(doc))
                 self.assertEqual(doc["placed"], placed)
-                self.assertEqual(json.loads((self.directory / "component.json").read_text())["placed"], placed)
+                self.assertEqual(json.loads((self.directory / "component.json").read_text(encoding="utf-8"))["placed"], placed)
                 self.assertEqual(doc["tree_sha256"], before)
 
     def test_write_component_refuses_a_manifest_c11_rejects(self):

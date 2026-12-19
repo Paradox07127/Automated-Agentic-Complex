@@ -79,7 +79,7 @@ def stage_ui(web_dist, ui_art, target, skipped_art=(), game_ui=None):
 def stage_agentd(service):
     """Copy the files git tracks in agent/agentd (no tests or caches) into service."""
     service.mkdir(parents=True)
-    tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', 'agent/agentd'], cwd=ROOT, text=True).split('\0')[:-1]
+    tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', 'agent/agentd'], cwd=ROOT, text=True, encoding='utf-8', errors='replace').split('\0')[:-1]
     for name in sorted(tracked):
         path = ROOT / name
         relative = path.relative_to(ROOT / 'agent/agentd')
@@ -108,7 +108,7 @@ def stage_content(content):
 
 def python_version(executable):
     return subprocess.check_output([str(executable), '-I', '-B', '-c', 'import platform; print(platform.python_version())'],
-                                   text=True).strip()
+                                   text=True, encoding='utf-8', errors='replace').strip()
 
 
 # Standard library left out of python312.zip: getpath finds the prefix by os.py, and venv copies the scripts beside its __file__.
@@ -178,14 +178,14 @@ def stage_runtime_python(stage, *, python, prepared_site, pins):
         or name.startswith(PYTHON_SKIPPED_PREFIXES.get(Path(directory).relative_to(python).as_posix(), ()))])
     # The installer rewrote the build prefixes to its install path; /install is the prefix python-build-standalone builds with.
     for sysconfig in (runtime / 'lib/python3.12').glob('_sysconfigdata_*.py'):
-        sysconfig.write_text(sysconfig.read_text().replace(str(python), '/install'))
+        sysconfig.write_text(sysconfig.read_text(encoding='utf-8').replace(str(python), '/install'), encoding='utf-8')
     zip_stdlib(python / 'bin/python3', runtime / 'lib/python3.12', runtime / 'lib/python312.zip')
     runtime_site = runtime / 'lib/python3.12/site-packages'
     copy_python_site(prepared_site, runtime_site)
     strip_python_site(runtime_site)
     compile_tree(python / 'bin/python3', runtime_site)
     wrapper = runtime / 'bin/agentic-complex-python'
-    wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n'); wrapper.chmod(0o755)
+    wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n', encoding='utf-8'); wrapper.chmod(0o755)
     shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
     return dict(id='runtime.python', version=version, entrypoints={'python': 'bin/agentic-complex-python'},
                 provides={}, requires={})

@@ -19,7 +19,7 @@ class PublishGithubTests(unittest.TestCase):
     def releases(self, root, channel):
         path = Path(root) / channel; path.mkdir()
         for name in (f'releases.{channel}.json', f'assets.{channel}.json', f'AgenticComplex-{VERSION}-{channel}-full.nupkg'):
-            (path / name).write_text('{}')
+            (path / name).write_text('{}', encoding='utf-8')
         return path
 
     def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
@@ -51,7 +51,7 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
-            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text('notes')
+            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text('notes', encoding='utf-8')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
@@ -116,7 +116,7 @@ class PublishGithubTests(unittest.TestCase):
 
             def run(command, **kwargs):
                 if command[:3] == ['gh', 'release', 'upload']:
-                    uploaded[Path(command[4]).name] = (json.loads(Path(command[4]).read_text()), command, kwargs)
+                    uploaded[Path(command[4]).name] = (json.loads(Path(command[4]).read_text(encoding='utf-8')), command, kwargs)
                 return subprocess.CompletedProcess(command, 0)
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
@@ -130,19 +130,19 @@ class PublishGithubTests(unittest.TestCase):
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-beta')
-            (win / 'releases.win-x64-stable.json').write_text('{"Assets": [{"Version": "%s"}]}' % VERSION)
+            (win / 'releases.win-x64-stable.json').write_text('{"Assets": [{"Version": "%s"}]}' % VERSION, encoding='utf-8')
             uploaded = {}
 
             def run(command, **kwargs):
                 if command[:3] == ['gh', 'release', 'upload']:
-                    uploaded[Path(command[4]).name] = (Path(command[4]).read_text(), command, kwargs)
+                    uploaded[Path(command[4]).name] = (Path(command[4]).read_text(encoding='utf-8'), command, kwargs)
                 return subprocess.CompletedProcess(command, 0)
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 for path in (win, mac):
                     publish_github.publish(VERSION, [path], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
             # A 开发版 updater reads releases.<arch>-beta.json across every release, prereleases too.
             text, command, kwargs = uploaded['releases.win-x64-beta.json']
-            self.assertEqual(text, (win / 'releases.win-x64-stable.json').read_text())
+            self.assertEqual(text, (win / 'releases.win-x64-stable.json').read_text(encoding='utf-8'))
             self.assertEqual(command[:4] + command[5:], ['gh', 'release', 'upload', 'v' + VERSION,
                                                          '--repo', 'example/test-releases', '--clobber'])
             self.assertEqual(kwargs['env']['GH_TOKEN'], 'secret-token')

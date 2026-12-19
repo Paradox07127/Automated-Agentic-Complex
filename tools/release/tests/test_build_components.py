@@ -55,7 +55,7 @@ def fake_studio(test, root):
     studio = Path(root) / 'Visual Studio'
     for relative in VC_RUNTIME:
         path = studio / 'VC/Redist/MSVC/14.44.1/x64' / relative
-        path.parent.mkdir(parents=True, exist_ok=True); path.write_text('vc ' + relative)
+        path.parent.mkdir(parents=True, exist_ok=True); path.write_text('vc ' + relative, encoding='utf-8')
     test.enterContext(patch.object(build_components, 'visual_studios', return_value=[Path(root) / 'Other Studio', studio]))
     return dict(redist='14.44.1', files={relative: sha256(studio / 'VC/Redist/MSVC/14.44.1/x64' / relative) for relative in VC_RUNTIME})
 
@@ -64,12 +64,12 @@ def fake_gsv(test, root):
     """Points build_components at a synthetic voice/gsv under root (the build scripts and the frontend stager above and
     licenses), a Visual Studio redist under root and a gsv cache under root; returns the synthetic voice/gsv."""
     gsv = Path(root) / 'gsv'; (gsv / 'LICENSES/windows').mkdir(parents=True)
-    (gsv / 'build_mac.sh').write_text(FAKE_GSV_BUILD)
-    (gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD)
-    (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND)
-    (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT')
-    (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms')
-    (gsv / 'lock.json').write_text(json.dumps(dict(version='0.1.3', vc_runtime=fake_studio(test, root))))
+    (gsv / 'build_mac.sh').write_text(FAKE_GSV_BUILD, encoding='utf-8')
+    (gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD, encoding='utf-8')
+    (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND, encoding='utf-8')
+    (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT', encoding='utf-8')
+    (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms', encoding='utf-8')
+    (gsv / 'lock.json').write_text(json.dumps(dict(version='0.1.3', vc_runtime=fake_studio(test, root))), encoding='utf-8')
     test.enterContext(patch.object(build_components, 'GSV', gsv))
     test.enterContext(patch.object(build_components, 'GSV_CACHE', Path(root) / 'gsv cache'))
     return gsv
@@ -79,11 +79,11 @@ def fake_breeze(test, root):
     """Points build_components at a synthetic voice/breeze under root (the build scripts above and licenses), a Visual
     Studio redist under root and a breeze cache under root; returns the synthetic voice/breeze."""
     breeze = Path(root) / 'breeze'; (breeze / 'LICENSES/windows').mkdir(parents=True)
-    (breeze / 'build_mac.sh').write_text(FAKE_BREEZE_BUILD)
-    (breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD)
-    (breeze / 'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt').write_text('Breeze-TTS-2.cpp Apache-2.0')
-    (breeze / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms')
-    (breeze / 'lock.json').write_text(json.dumps(dict(vc_runtime=fake_studio(test, root))))
+    (breeze / 'build_mac.sh').write_text(FAKE_BREEZE_BUILD, encoding='utf-8')
+    (breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD, encoding='utf-8')
+    (breeze / 'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt').write_text('Breeze-TTS-2.cpp Apache-2.0', encoding='utf-8')
+    (breeze / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms', encoding='utf-8')
+    (breeze / 'lock.json').write_text(json.dumps(dict(vc_runtime=fake_studio(test, root))), encoding='utf-8')
     test.enterContext(patch.object(build_components, 'BREEZE', breeze))
     test.enterContext(patch.object(build_components, 'BREEZE_CACHE', Path(root) / 'breeze cache'))
     return breeze
@@ -91,7 +91,7 @@ def fake_breeze(test, root):
 
 def fake_meshoptimizer_license(test, root):
     """Points build_components at a synthetic meshoptimizer license under root: a public checkout lacks the renderer sources."""
-    license = Path(root) / 'meshoptimizer-LICENSE.md'; license.write_text('meshoptimizer MIT')
+    license = Path(root) / 'meshoptimizer-LICENSE.md'; license.write_text('meshoptimizer MIT', encoding='utf-8')
     test.enterContext(patch.object(build_components, 'MESHOPTIMIZER_LICENSE', license))
 
 
@@ -103,11 +103,11 @@ class BuildComponentsTests(unittest.TestCase):
         self.stage = self.root / 'stage'; self.stage.mkdir()
         self.python = self.root / 'python'; (self.python / 'bin').mkdir(parents=True)
         # The test's own interpreter compiles the standard library zip.
-        (self.python / 'bin/python3.12').write_text(FAKE_PYTHON)
+        (self.python / 'bin/python3.12').write_text(FAKE_PYTHON, encoding='utf-8')
         (self.python / 'bin/python3.12').chmod(0o755)
         (self.python / 'bin/python3').symlink_to('python3.12')
         inherited = self.python / 'lib/python3.12/site-packages'; inherited.mkdir(parents=True)
-        (inherited / 'inherited.py').write_text('must be replaced')
+        (inherited / 'inherited.py').write_text('must be replaced', encoding='utf-8')
         self.prepared = prepared_fixture(self.root / 'prepared')
         self.pins = python_pins()
         site = self.prepared / 'python-site'
@@ -115,12 +115,12 @@ class BuildComponentsTests(unittest.TestCase):
                                         'shared/dependency.py': "'shared dependency'"})
         self.web = self.root / 'web'; (self.web / 'assets').mkdir(parents=True)
         for name in ('main.html', 'stack.html', 'assets/main.js'):
-            (self.web / name).write_text('web ' + name)
+            (self.web / name).write_text('web ' + name, encoding='utf-8')
         self.art = self.root / 'art'; (self.art / 'brand').mkdir(parents=True)
         icon = self.art / 'brand/AppIcon.icns'; icon.write_bytes(b'icon')
         (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-            dict(file='brand/AppIcon.icns', sha256=hashlib.sha256(icon.read_bytes()).hexdigest())])))
-        self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n'); self.fbx_tool.chmod(0o755)
+            dict(file='brand/AppIcon.icns', sha256=hashlib.sha256(icon.read_bytes()).hexdigest())])), encoding='utf-8')
+        self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n', encoding='utf-8'); self.fbx_tool.chmod(0o755)
         self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
         self.gsv = fake_gsv(self, self.root)
         self.breeze = fake_breeze(self, self.root)
@@ -129,18 +129,18 @@ class BuildComponentsTests(unittest.TestCase):
 
     def add_files(self, site, name, files):
         info = site / (name.replace('-', '_') + '-' + self.pins[name] + '.dist-info')
-        with (info / 'RECORD').open('a', newline='') as stream:
+        with (info / 'RECORD').open('a', newline='', encoding='utf-8') as stream:
             writer = csv.writer(stream)
             for relative, text in files.items():
                 target = site / relative; target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text)
+                target.write_text(text, encoding='utf-8')
                 writer.writerow([relative, '', ''])
 
     def update_prepared_manifest(self):
         path = self.prepared / 'manifest.json'
-        manifest = json.loads(path.read_text())
+        manifest = json.loads(path.read_text(encoding='utf-8'))
         manifest['files'] = inventory_tree(self.prepared)
-        path.write_text(json.dumps(manifest))
+        path.write_text(json.dumps(manifest), encoding='utf-8')
 
     def stage_components(self):
         return build_components.stage_components(self.stage, python=self.python,
@@ -184,12 +184,12 @@ class BuildComponentsTests(unittest.TestCase):
         runtime = self.stage / 'runtime.python/payload'
         self.assertTrue((runtime / 'bin/python3').is_symlink())
         wrapper = runtime / 'bin/agentic-complex-python'
-        self.assertEqual(wrapper.read_text(), '#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n')
+        self.assertEqual(wrapper.read_text(encoding='utf-8'), '#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n')
         self.assertTrue(wrapper.stat().st_mode & 0o111)
-        self.assertEqual((runtime / 'licenses/numpy/LICENSE.txt').read_text(), 'synthetic numpy notice')
+        self.assertEqual((runtime / 'licenses/numpy/LICENSE.txt').read_text(encoding='utf-8'), 'synthetic numpy notice')
         runtime_site = runtime / 'lib/python3.12/site-packages'
-        self.assertEqual((runtime_site / 'pydantic/__init__.py').read_text(), "'locked pydantic'")
-        self.assertEqual((runtime_site / 'shared/dependency.py').read_text(), "'shared dependency'")
+        self.assertEqual((runtime_site / 'pydantic/__init__.py').read_text(encoding='utf-8'), "'locked pydantic'")
+        self.assertEqual((runtime_site / 'shared/dependency.py').read_text(encoding='utf-8'), "'shared dependency'")
         self.assertFalse((runtime_site / 'inherited.py').exists())
         self.assertEqual(list(runtime_site.rglob('obsolete.py')), [])
         actual = {normalized(dist.metadata['Name']): dist.version for dist in metadata.distributions(path=[str(runtime_site)])}
@@ -226,18 +226,18 @@ class BuildComponentsTests(unittest.TestCase):
             'text-frontend/frontend/__init__.py': b'frontend frontend/__init__.py',
             'text-frontend/LICENSES/gsv.cpp-LICENSE': b'frontend LICENSES/gsv.cpp-LICENSE',
             'LICENSES/gsv.cpp-MIT.txt': b'gsv.cpp MIT'})
-        run = subprocess.run([str(payload / 'bin/gsv_server'), '--version'], capture_output=True, text=True)
+        run = subprocess.run([str(payload / 'bin/gsv_server'), '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(run.stdout, 'gsv_server 0.1.3\n')
 
     def test_the_macos_server_is_built_once_per_lock_and_build_script(self):
         first = build_components.gsv_server_macos()
         self.assertEqual(build_components.gsv_server_macos(), first)
-        self.assertEqual((self.gsv / 'builds').read_text(), 'built\n')
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n')
         for name in ('lock.json', 'build_mac.sh'):
             with self.subTest(changed=name):
-                (self.gsv / name).write_text((self.gsv / name).read_text() + '\n')
+                (self.gsv / name).write_text((self.gsv / name).read_text(encoding='utf-8') + '\n', encoding='utf-8')
                 self.assertNotEqual(build_components.gsv_server_macos(), first)
-        self.assertEqual((self.gsv / 'builds').read_text(), 'built\n' * 3)
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n' * 3)
         # Only the finished builds stay in the cache.
         self.assertEqual(len(list((self.root / 'gsv cache').iterdir())), 3)
 
@@ -256,17 +256,17 @@ class BuildComponentsTests(unittest.TestCase):
         # The server is built once per lock and build script.
         build_components.stage_gsv(self.root / 'again', 'windows-x64', '3.12.10')
         self.assertEqual(self.files(self.root / 'again'), files)
-        self.assertEqual((self.gsv / 'windows-builds').read_text(), 'built\n')
-        (self.gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD + '\n')
+        self.assertEqual((self.gsv / 'windows-builds').read_text(encoding='utf-8'), 'built\n')
+        (self.gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD + '\n', encoding='utf-8')
         build_components.stage_gsv(self.root / 'changed', 'windows-x64', '3.12.10')
-        self.assertEqual((self.gsv / 'windows-builds').read_text(), 'built\n' * 2)
+        self.assertEqual((self.gsv / 'windows-builds').read_text(encoding='utf-8'), 'built\n' * 2)
 
     def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
         build = self.gsv / 'build_windows.py'
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
         for damage, change, error in (
-                ('build fails', lambda: build.write_text('raise SystemExit(3)\n'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
-                ('runtime bytes', lambda: dll.write_text('other'), 'voice_gsv_vc_runtime_mismatch: .*vcomp140.dll'),
+                ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
+                ('runtime bytes', lambda: dll.write_text('other', encoding='utf-8'), 'voice_gsv_vc_runtime_mismatch: .*vcomp140.dll'),
                 ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'), 'voice_gsv_vc_runtime_missing: 14.44.1')):
             with self.subTest(damage):
                 saved = {path: path.read_bytes() for path in (build, dll)}
@@ -281,8 +281,8 @@ class BuildComponentsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'voice_gsv_frontend_missing: .*stage_frontend.py'):
             self.stage_components()
         shutil.rmtree(self.stage); self.stage.mkdir()
-        (self.gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND)
-        (self.gsv / 'build_mac.sh').write_text('#!/bin/bash\nexit 3\n')
+        (self.gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND, encoding='utf-8')
+        (self.gsv / 'build_mac.sh').write_text('#!/bin/bash\nexit 3\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'voice_gsv_build_failed: .*build_mac.sh exited 3'):
             self.stage_components()
 
@@ -307,18 +307,18 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual(self.files(payload), {
             'bin/breeze-server': b'#!/bin/sh\necho "breeze-server"\n',
             'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt': b'Breeze-TTS-2.cpp Apache-2.0'})
-        run = subprocess.run([str(payload / 'bin/breeze-server')], capture_output=True, text=True)
+        run = subprocess.run([str(payload / 'bin/breeze-server')], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(run.stdout, 'breeze-server\n')
 
     def test_the_macos_breeze_server_is_built_once_per_lock_and_build_script(self):
         first = build_components.breeze_server_macos()
         self.assertEqual(build_components.breeze_server_macos(), first)
-        self.assertEqual((self.breeze / 'builds').read_text(), 'built\n')
+        self.assertEqual((self.breeze / 'builds').read_text(encoding='utf-8'), 'built\n')
         for name in ('lock.json', 'build_mac.sh'):
             with self.subTest(changed=name):
-                (self.breeze / name).write_text((self.breeze / name).read_text() + '\n')
+                (self.breeze / name).write_text((self.breeze / name).read_text(encoding='utf-8') + '\n', encoding='utf-8')
                 self.assertNotEqual(build_components.breeze_server_macos(), first)
-        self.assertEqual((self.breeze / 'builds').read_text(), 'built\n' * 3)
+        self.assertEqual((self.breeze / 'builds').read_text(encoding='utf-8'), 'built\n' * 3)
         # Only the finished builds stay in the cache, apart from gsv_server's.
         self.assertEqual(len(list((self.root / 'breeze cache').iterdir())), 3)
         self.assertFalse((self.root / 'gsv cache').exists())
@@ -336,17 +336,17 @@ class BuildComponentsTests(unittest.TestCase):
         # The server is built once per lock and build script.
         build_components.stage_breeze(self.root / 'again', 'windows-x64', '20261121.1')
         self.assertEqual(self.files(self.root / 'again'), files)
-        self.assertEqual((self.breeze / 'windows-builds').read_text(), 'built\n')
-        (self.breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD + '\n')
+        self.assertEqual((self.breeze / 'windows-builds').read_text(encoding='utf-8'), 'built\n')
+        (self.breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD + '\n', encoding='utf-8')
         build_components.stage_breeze(self.root / 'changed', 'windows-x64', '20261121.1')
-        self.assertEqual((self.breeze / 'windows-builds').read_text(), 'built\n' * 2)
+        self.assertEqual((self.breeze / 'windows-builds').read_text(encoding='utf-8'), 'built\n' * 2)
 
     def test_a_failed_breeze_build_or_a_vc_runtime_off_its_pin_is_refused_and_named(self):
         build = self.breeze / 'build_windows.py'
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
         for damage, change, error in (
-                ('build fails', lambda: build.write_text('raise SystemExit(3)\n'), 'voice_breeze_build_failed: .*build_windows.py exited 3'),
-                ('runtime bytes', lambda: dll.write_text('other'), 'voice_breeze_vc_runtime_mismatch: .*vcomp140.dll'),
+                ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_breeze_build_failed: .*build_windows.py exited 3'),
+                ('runtime bytes', lambda: dll.write_text('other', encoding='utf-8'), 'voice_breeze_vc_runtime_mismatch: .*vcomp140.dll'),
                 ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'),
                  'voice_breeze_vc_runtime_missing: 14.44.1, the MSVC redist voice/breeze/lock.json pins')):
             with self.subTest(damage):
@@ -356,7 +356,7 @@ class BuildComponentsTests(unittest.TestCase):
                     build_components.stage_breeze(self.root / damage, 'windows-x64', '20261121.1')
                 for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
                 shutil.rmtree(self.root / 'breeze cache', ignore_errors=True)
-        (self.breeze / 'build_mac.sh').write_text('#!/bin/bash\nexit 3\n')
+        (self.breeze / 'build_mac.sh').write_text('#!/bin/bash\nexit 3\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'voice_breeze_build_failed: .*build_mac.sh exited 3'):
             self.stage_components()
 
@@ -372,7 +372,7 @@ class BuildComponentsTests(unittest.TestCase):
                  'build_components.stage_content(Path(sys.argv[2]))')
         run = subprocess.run([sys.executable, '-I', '-X', 'warn_default_encoding', '-W', 'error::EncodingWarning', '-c', probe,
                               str(Path(build_components.__file__).parent), str(self.root / 'content')],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_runtime_python_leaves_out_libpython_tk_ensurepip_and_tests(self):
@@ -383,7 +383,7 @@ class BuildComponentsTests(unittest.TestCase):
                    'lib/python3.12/config-3.12-darwin/Makefile', 'lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so']
         kept = ['lib/python3.12/os.py', 'lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so']
         for relative in dropped + kept:
-            (self.python / relative).parent.mkdir(parents=True, exist_ok=True); (self.python / relative).write_text(relative)
+            (self.python / relative).parent.mkdir(parents=True, exist_ok=True); (self.python / relative).write_text(relative, encoding='utf-8')
         self.add_files(self.prepared / 'python-site', 'pydantic', {'tested/__init__.py': 'keep', 'tested/tests/test_x.py': 'drop',
                                                   'tested/sub/tests/data/x.txt': 'drop'})
         build_components.stage_runtime_python(self.stage, python=self.python,
@@ -401,13 +401,13 @@ class BuildComponentsTests(unittest.TestCase):
         (stdlib / '__pycache__').mkdir(parents=True)
         (stdlib / '__pycache__/os.cpython-312.pyc').write_bytes(str(stdlib / 'os.py').encode())
         (stdlib / '_sysconfigdata__darwin_darwin.py').write_text(
-            f"build_time_vars = {{'BINDIR': '{self.python.resolve()}/bin', 'CC': 'clang'}}\n")
+            f"build_time_vars = {{'BINDIR': '{self.python.resolve()}/bin', 'CC': 'clang'}}\n", encoding='utf-8')
         build_components.stage_runtime_python(self.stage, python=self.python,
                                               prepared_site=self.prepared / 'python-site', pins=self.pins)
         runtime = self.stage / 'runtime.python/payload'
         self.assertFalse((runtime / 'lib/python3.12/__pycache__').exists())
         self.assertFalse([path for path in runtime.rglob('*.pyc') if str(self.root).encode() in path.read_bytes()])
-        self.assertEqual((runtime / 'lib/python3.12/_sysconfigdata__darwin_darwin.py').read_text(),
+        self.assertEqual((runtime / 'lib/python3.12/_sysconfigdata__darwin_darwin.py').read_text(encoding='utf-8'),
                          "build_time_vars = {'BINDIR': '/install/bin', 'CC': 'clang'}\n")
 
     def test_site_and_agentd_ship_the_bytecode_a_read_only_runtime_imports_without_compiling(self):
@@ -424,7 +424,7 @@ class BuildComponentsTests(unittest.TestCase):
         for relative in ('json/__init__.py', 'json/decoder.py', 'os.py', 'venv/__init__.py', '_sysconfigdata__darwin_darwin.py',
                          'email/architecture.rst', 'lib-dynload/_ssl.cpython-312-darwin.so'):
             (stdlib / relative).parent.mkdir(parents=True, exist_ok=True)
-            (stdlib / relative).write_text(f'NAME = {relative!r}\n')
+            (stdlib / relative).write_text(f'NAME = {relative!r}\n', encoding='utf-8')
 
     def assert_stdlib_zipped(self, stdlib, archive, outside):
         with zipfile.ZipFile(archive) as packed:
@@ -447,7 +447,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.add_files(site, 'pydantic', {'typed/__init__.py': 'keep', 'typed/__init__.pyi': 'drop', 'typed/py.typed': 'drop'})
         info = site / ('pydantic-' + self.pins['pydantic'] + '.dist-info')
         for name in ('INSTALLER', 'REQUESTED', 'WHEEL', 'entry_points.txt', 'licenses/LICENSE'):
-            (info / name).parent.mkdir(exist_ok=True); (info / name).write_text(name)
+            (info / name).parent.mkdir(exist_ok=True); (info / name).write_text(name, encoding='utf-8')
         return info.name
 
     def assert_site_stripped(self, site, info):
@@ -471,12 +471,12 @@ class BuildComponentsTests(unittest.TestCase):
     def test_windows_runtime_python_zips_its_standard_library_beside_python_exe_and_strips_the_site(self):
         python = self.root / 'Python312'
         self.write_stdlib(python / 'Lib')
-        (python / 'python.exe').write_text(FAKE_PYTHON); (python / 'python.exe').chmod(0o755)
-        (python / 'DLLs').mkdir(); (python / 'DLLs/_ssl.pyd').write_text('extension')
+        (python / 'python.exe').write_text(FAKE_PYTHON, encoding='utf-8'); (python / 'python.exe').chmod(0o755)
+        (python / 'DLLs').mkdir(); (python / 'DLLs/_ssl.pyd').write_text('extension', encoding='utf-8')
         info = self.write_typed_site()
         for relative in ('pythonwin/win32ui.pyd', 'PyWin32.chm'):
             (self.prepared / 'python-site' / relative).parent.mkdir(exist_ok=True)
-            (self.prepared / 'python-site' / relative).write_text(relative)
+            (self.prepared / 'python-site' / relative).write_text(relative, encoding='utf-8')
         build_components.stage_runtime_python_windows(self.stage, python=python,
                                                       prepared_site=self.prepared / 'python-site', pins=self.pins)
         runtime = self.stage / 'runtime.python/payload'
@@ -493,7 +493,7 @@ class BuildComponentsTests(unittest.TestCase):
         for name in ('../outside.png', str(outside), 'brand/../../outside.png', 'link.png'):
             with self.subTest(name=name):
                 (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-                    dict(file=name, sha256=hashlib.sha256(outside.read_bytes()).hexdigest())])))
+                    dict(file=name, sha256=hashlib.sha256(outside.read_bytes()).hexdigest())])), encoding='utf-8')
                 target = self.root / 'ui-art'
                 with self.assertRaisesRegex(ValueError, 'UI art file outside its directory: ' + re.escape(name)):
                     build_components.copy_ui_art(self.art, target)
@@ -513,7 +513,7 @@ class BuildComponentsTests(unittest.TestCase):
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'
         for name, text in {'a.py': 'tracked', 'tests/t.py': 'tests', 'credentials.json': 'secret', 'brain/x.json': '{}'}.items():
-            (agentd / name).parent.mkdir(parents=True, exist_ok=True); (agentd / name).write_text(text)
+            (agentd / name).parent.mkdir(parents=True, exist_ok=True); (agentd / name).write_text(text, encoding='utf-8')
         subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
         subprocess.run(['git', 'add', '--', 'agent/agentd/a.py', 'agent/agentd/tests/t.py', 'agent/agentd/brain'], cwd=root, check=True)
         service = self.root / 'service'
@@ -534,19 +534,19 @@ class BuildComponentsTests(unittest.TestCase):
         for entry, ref in zip(components, references):
             with self.subTest(component=entry['id']):
                 path = self.stage / entry['id'] / 'component.json'
-                doc = json.loads(path.read_text())
+                doc = json.loads(path.read_text(encoding='utf-8'))
                 self.assertEqual(ref, {key: doc[key] for key in ('id', 'version', 'tree_sha256')})
                 self.assertEqual({key: doc[key] for key in entry}, entry)
                 self.assertEqual(doc['tree_sha256'], component_manifest.tree_sha256(path.parent / 'payload'))
                 if entry['id'] == 'runtime.python': self.assertNotEqual(doc['tree_sha256'], before)
                 result = subprocess.run(['python3', '-I', str(ROOT / 'protocol/C11-components/validate.py'), str(path)],
-                                        capture_output=True, text=True)
+                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse((path.parent / 'payload/component.json').exists())
 
     def test_manifest_rejects_missing_or_escaping_entry(self):
         payload = self.stage / 'agentd/payload'; payload.mkdir(parents=True)
-        outside = self.root / 'outside.py'; outside.write_text('outside')
+        outside = self.root / 'outside.py'; outside.write_text('outside', encoding='utf-8')
         entry = payload / 'agentd_launcher.py'
         component = dict(id='agentd', version='1', entrypoints={'launcher': entry.name}, provides={}, requires={})
         for damage in ('missing', 'symlink'):

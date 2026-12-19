@@ -36,7 +36,7 @@ class BuildVoiceWheelsTests(unittest.TestCase):
         path = self.root / 'app/packaging/voice-frontend-wheels.lock.json'; path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': [
             {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/x/pkg-1.0.tar.gz', 'sha256': sha(self.sdist)},
-             'platforms': {platform: pinned}}]}))
+             'platforms': {platform: pinned}}]}), encoding='utf-8')
 
     def build(self, platform):
         calls = []
@@ -101,7 +101,7 @@ class BuildVoiceWheelsTests(unittest.TestCase):
                                  {'python': '3.12.15', 'setuptools': '84.2.1'})
             record = source / 'lib/open_jtalk/src/build/CMakeFiles/4.5.1/CMakeCCompiler.cmake'; record.parent.mkdir(parents=True)
             record.write_text('set(CMAKE_C_COMPILER "/usr/bin/cc")\nset(CMAKE_C_COMPILER_ID "AppleClang")\n'
-                              'set(CMAKE_C_COMPILER_VERSION "21.0.0.21000401")\n')
+                              'set(CMAKE_C_COMPILER_VERSION "21.0.0.21000401")\n', encoding='utf-8')
             with patch('build_voice_wheels.subprocess.check_output', side_effect=[VERSIONS, '27.2\n']):
                 self.assertEqual(build_voice_wheels.toolchain('/venv/python', source, 'darwin-arm64'),
                                  {'python': '3.12.15', 'setuptools': '84.2.1', 'cython': '3.3.2', 'cmake': '4.5.1',

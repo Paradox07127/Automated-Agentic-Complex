@@ -31,7 +31,7 @@ import character_library
 
 def synthetic_fbx_tool(directory):
     tool = Path(directory) / 'fbx-motion'
-    tool.write_text('#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n'); tool.chmod(0o755)
+    tool.write_text('#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n', encoding='utf-8'); tool.chmod(0o755)
     return tool
 
 
@@ -49,7 +49,7 @@ def electron_fields(test, directory):
     node.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo v24; exit 0; fi\n'
         'case "$1" in */flip_fuses.mjs) ;; *) exit 1;; esac\n'
         'printf fused > "$2/Contents/Frameworks/Electron Framework.framework/Electron Framework" || exit 1\n'
-        'echo \'{"file":"Contents/Frameworks/Electron Framework.framework/Electron Framework","fuses":{"RunAsNode":"disabled"}}\'\n')
+        'echo \'{"file":"Contents/Frameworks/Electron Framework.framework/Electron Framework","fuses":{"RunAsNode":"disabled"}}\'\n', encoding='utf-8')
     node.chmod(0o755)
     test.enterContext(patch.dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH']))
     return dict(electron_app=synthetic_electron_app(directory), electron_dir=synthetic_electron_dir(directory), helper=helper,
@@ -73,11 +73,11 @@ class SingleAppStageTests(unittest.TestCase):
             (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
             fbx_tool = synthetic_fbx_tool(binaries)
             runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
+            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
             (runtime / 'bin/python3').chmod(0o755)
             web = root / 'web-dist'; (web / 'assets').mkdir(parents=True)
             for name in ['main.html', 'stack.html', 'assets/main.js']:
-                (web / name).write_text('synthetic ' + name)
+                (web / name).write_text('synthetic ' + name, encoding='utf-8')
             harness = prepared_fixture(root / 'harness')
             with contextlib.redirect_stdout(io.StringIO()):
                 out = root / 'out'
@@ -105,15 +105,15 @@ class SingleAppStageTests(unittest.TestCase):
                 self.assertTrue((service / 'agentd_launcher.py').is_file())
                 self.assertTrue((pi / 'node/bin/node').is_file())
                 self.assertTrue((pi / 'licenses/Node-LICENSE').is_file())
-                self.assertEqual((runtime_payload / 'licenses/numpy/LICENSE.txt').read_text(), 'synthetic numpy notice')
+                self.assertEqual((runtime_payload / 'licenses/numpy/LICENSE.txt').read_text(encoding='utf-8'), 'synthetic numpy notice')
                 self.assertTrue((service / 'content/import_vmd.py').is_file())
                 self.assertTrue((service / 'content/mmd/rotation.py').is_file())
                 self.assertFalse((components / 'harness.claude').exists())
                 self.assertFalse((components / 'harness.codex').exists())
                 self.assertTrue((pi / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').is_file())
-                receipt = json.loads((out / 'staging-manifest.json').read_text())
+                receipt = json.loads((out / 'staging-manifest.json').read_text(encoding='utf-8'))
                 self.assertEqual(receipt['personal_agent_runtime']['node_version'], '24.22.1')
-                source_document = json.loads((out / 'source-manifest.json').read_text())
+                source_document = json.loads((out / 'source-manifest.json').read_text(encoding='utf-8'))
                 self.assertEqual(source_fingerprint.compute(package_app.ROOT)[1], source_document['fingerprint'])
                 source_manifest = source_document['files']
                 self.assertIn('agent/agentd/character_agent/harness/pi_runner.mjs', source_manifest)
@@ -132,11 +132,11 @@ class SingleAppStageTests(unittest.TestCase):
                 self.assertIn('web/package-lock.json', source_manifest)
                 self.assertFalse([p for p in source_manifest if '/node_modules/' in p])
                 self.assertFalse((resources / 'characters').exists())
-                manifest = json.loads((resources / 'distribution.json').read_text())
+                manifest = json.loads((resources / 'distribution.json').read_text(encoding='utf-8'))
                 self.assertEqual(manifest['schema'], 'endfield-distribution/v3')
                 self.assertEqual(manifest['layout'], 'portable')
                 self.assertEqual(manifest['defaultCharacter'], 'fixture')
-                host = json.loads((components / 'host/component.json').read_text())
+                host = json.loads((components / 'host/component.json').read_text(encoding='utf-8'))
                 self.assertNotIn('Resources/AppIcon.icns', host['placed'])
                 self.assertEqual([p.name for p in out.iterdir() if p.suffix != '.json'], ['Agentic Complex.app'])
 
@@ -148,18 +148,18 @@ class SingleAppStageTests(unittest.TestCase):
             (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
             fbx_tool = synthetic_fbx_tool(binaries)
             runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
+            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
             (runtime / 'bin/python3').chmod(0o755)
             web = root / 'web-dist'; web.mkdir()
             for name in ['main.html', 'stack.html']:
-                (web / name).write_text('synthetic ' + name)
+                (web / name).write_text('synthetic ' + name, encoding='utf-8')
             art = root / 'art'
             files = {'pages/overview/complete-halo.png': b'halo', 'common/contour.png': b'contour', 'brand/AppIcon.icns': b'icns'}
             for name, data in files.items():
                 (art / name).parent.mkdir(parents=True, exist_ok=True); (art / name).write_bytes(data)
             manifest = dict(schema='endfield-ui-art/v1', files=[dict(key=name[:-4], file=name, sha256=package_app.digest(art / name))
                                                                for name in files])
-            (art / 'art-manifest.json').write_text(json.dumps(manifest))
+            (art / 'art-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
             args = SimpleNamespace(output=root / 'out', library=library, python=runtime,
                 harness_runtime=prepared_fixture(root / 'harness'),
                 host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, ui_art=art, fbx_tool=fbx_tool,
@@ -169,14 +169,14 @@ class SingleAppStageTests(unittest.TestCase):
                  patch.object(source_fingerprint, 'compute', return_value=({'x': 'y'}, 'sentinel')) as compute:
                 stage(args)
             compute.assert_called_once_with(package_app.ROOT)
-            source_document = json.loads((args.output / 'source-manifest.json').read_text())
+            source_document = json.loads((args.output / 'source-manifest.json').read_text(encoding='utf-8'))
             self.assertEqual((source_document['files'], source_document['fingerprint']), ({'x': 'y'}, 'sentinel'))
             ui = args.output / 'Agentic Complex.app/Contents/Resources/components/web-ui/payload/ui'
             for name, data in files.items():
                 self.assertEqual((ui / 'art' / name).read_bytes(), data)
             shipped = {p.relative_to(ui).as_posix(): package_app.digest(p) for p in sorted(ui.rglob('*')) if p.is_file()}
             self.assertIn('art/pages/overview/complete-halo.png', shipped)
-            receipt = json.loads((args.output / 'staging-manifest.json').read_text())
+            receipt = json.loads((args.output / 'staging-manifest.json').read_text(encoding='utf-8'))
             self.assertEqual(receipt['ui_sha256'], component_manifest.tree_sha256(ui))
             self.assertEqual(receipt['ui_art'], dict(files=3, manifest_sha256=package_app.digest(art / 'art-manifest.json')))
             contents = args.output / 'Agentic Complex.app/Contents'
@@ -205,7 +205,7 @@ class SingleAppStageTests(unittest.TestCase):
                 'for name in names: importlib.import_module(name)',
                 'print(json.dumps({k: m.__file__ for k, m in sys.modules.items() if getattr(m, "__file__", None)}))'])
             run = subprocess.run([sys.executable, '-I', '-B', '-c', probe, tmp + '/runtime', str(content),
-                                  str(package_app.ROOT / 'agent/agentd')], capture_output=True, text=True)
+                                  str(package_app.ROOT / 'agent/agentd')], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(run.returncode, 0, run.stderr)
             files = json.loads(run.stdout)
             self.assertTrue(Path(files['content.import_vmd']).is_relative_to(content))
@@ -227,7 +227,7 @@ class SingleAppStageTests(unittest.TestCase):
                 'for name in sys.argv[4:]: importlib.import_module("content.motion_import." + name)',
                 'print("ok")'])
             run = subprocess.run([sys.executable, '-I', '-c', code, str(runtime), str(content),
-                                  str(package_app.ROOT / 'agent/agentd')] + names, capture_output=True, text=True)
+                                  str(package_app.ROOT / 'agent/agentd')] + names, capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout.splitlines()[-1], 'ok')
 
@@ -266,7 +266,7 @@ class SingleAppStageTests(unittest.TestCase):
             sha.update((package_app.ROOT / 'characters/agentic_complex_build/motion_import/native' / name).read_bytes())
         dev = package_app.ROOT / 'characters/.build/fbx-motion' / sha.hexdigest()[:16] / 'fbx-motion'
         with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('')
+            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('', encoding='utf-8')
             for agentd, expected in ((motion_tool.AGENTD, dev), (app / 'agentd', app / 'tools/fbx-motion')):
                 with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
                         patch.object(motion_tool, 'AGENTD', agentd):
@@ -286,7 +286,7 @@ class SingleAppStageTests(unittest.TestCase):
         from agentic_complex_build import keys_v2
         self.assertTrue(ctypes.CDLL(str(keys_v2.dev_library())).lzfse_decode_buffer)
         with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('')
+            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('', encoding='utf-8')
             for agentd, expected in ((motion_tool.AGENTD, None), (app / 'agentd', str(app / 'tools/liblzfse-decode.dylib'))):
                 with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
                         patch.object(motion_tool, 'AGENTD', agentd):
@@ -352,7 +352,7 @@ def synthetic_electron_dir(directory):
                      'node_modules/velopack/lib/index.d.ts', 'node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
                      'node_modules/esbuild/package.json']:
         (electron / relative).parent.mkdir(parents=True, exist_ok=True)
-        (electron / relative).write_text('synthetic ' + relative)
+        (electron / relative).write_text('synthetic ' + relative, encoding='utf-8')
     (electron / 'package.json').write_text(json.dumps(dict(name='agentic-complex-electron', version='0.0.0', private=True,
-        type='module', main='dist/main.mjs', scripts=dict(build='node build.mjs'), devDependencies=dict(electron='45.4.1'))))
+        type='module', main='dist/main.mjs', scripts=dict(build='node build.mjs'), devDependencies=dict(electron='45.4.1'))), encoding='utf-8')
     return electron

@@ -23,7 +23,7 @@ class SignBundleTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.log = self.root / "codesign.jsonl"
-        self.log.write_text("")
+        self.log.write_text("", encoding="utf-8")
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         codesign = bin_dir / "codesign"
@@ -42,7 +42,7 @@ if args[0] == "--force" and Path(args[-1]).is_file():
         target.write(b"\\nfake signature\\n")
 if args[0] == "-d":
     print("designated => fake requirement")
-""")
+""", encoding="utf-8")
         codesign.chmod(0o755)
         self.env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
                         CODESIGN_LOG=str(self.log), AAC_SIGN_IDENTITY=SIGN[-1], LC_ALL="C")
@@ -77,7 +77,7 @@ if args[0] == "-d":
             self.bundle(contents / f"Frameworks/Agentic Complex Helper{suffix}.app", f"Agentic Complex Helper{suffix}")
         self.bundle(contents / "XPCServices/local.example.preview.xpc", "AgenticComplexMetalPreview")
         self.macho(contents / "Resources/app/dist/native/preview.node")
-        (contents / "Resources/app/dist/main.mjs").write_text("")
+        (contents / "Resources/app/dist/main.mjs").write_text("", encoding="utf-8")
         self.macho(contents / "Resources/components/harness.pi/payload/node/bin/node")
         return app
 
@@ -85,16 +85,16 @@ if args[0] == "-d":
         python = self.root / "runtime.python/payload"
         self.macho(python / "bin/python3.12")
         (python / "bin/python3").symlink_to("python3.12")
-        (python / "bin/python3.12-config").write_text("#!/bin/sh\n")
+        (python / "bin/python3.12-config").write_text("#!/bin/sh\n", encoding="utf-8")
         self.macho(python / "lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so")
         node = self.macho(self.root / "harness.pi/payload/node/bin/node").parents[2]
         return python, node, self.electron_app()
 
     def sign(self, *args, identity=SIGN[-1]):
         result = subprocess.run(["bash", str(SCRIPT), *map(str, args)], cwd=self.root,
-                                env=dict(self.env, AAC_SIGN_IDENTITY=identity), capture_output=True, text=True)
+                                env=dict(self.env, AAC_SIGN_IDENTITY=identity), capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(result.returncode, 0, result.stderr)
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
         return result, calls
 
     def test_payload_signs_only_its_contents_inside_out(self):
@@ -107,7 +107,7 @@ if args[0] == "-d":
         worker = self.macho(inner / "Contents/MacOS/worker")
         tool = self.macho(payload / "bin/tool")
         library = self.macho(payload / "lib/extension.so")
-        (payload / "README").write_text("not Mach-O")
+        (payload / "README").write_text("not Mach-O", encoding="utf-8")
         outside = self.macho(self.root / "outside")
         outside_hash = hashlib.sha256(outside.read_bytes()).hexdigest()
         self.bundle(self.root / "Outside.app")
@@ -158,11 +158,11 @@ if args[0] == "-d":
         app = self.bundle(self.root / "Example.app")
         env = {key: value for key, value in self.env.items() if key != "AAC_SIGN_IDENTITY"}
 
-        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True)
+        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AAC_SIGN_IDENTITY", result.stderr)
-        self.assertEqual(self.log.read_text(), "")
+        self.assertEqual(self.log.read_text(encoding="utf-8"), "")
 
     def test_developer_id_adds_runtime_timestamp_and_entitlements_per_executable(self):
         python, node, app = self.electron_payloads()
@@ -195,17 +195,17 @@ if args[0] == "-d":
         app = self.electron_app()
         env = dict(self.env, PATH=os.environ["PATH"], AAC_SIGN_IDENTITY="-")
 
-        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True)
+        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        verify = subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], capture_output=True, text=True)
+        verify = subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(verify.returncode, 0, verify.stderr)
 
     def test_entitlements_lint_and_never_request_get_task_allow(self):
         files = sorted(ENTITLEMENTS.glob("*.plist"))
         for path in files:
             with self.subTest(path=path.name):
-                lint = subprocess.run(["plutil", "-lint", str(path)], capture_output=True, text=True)
+                lint = subprocess.run(["plutil", "-lint", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
                 self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
                 self.assertNotIn("com.apple.security.get-task-allow", plistlib.loads(path.read_bytes()))
 

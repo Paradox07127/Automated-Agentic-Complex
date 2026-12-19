@@ -56,7 +56,7 @@ def fixture_root(directory, url=URL, sha256=None, data=None, windows=None):
         lock['platforms'] = {'win32-x64': {'archive': WINDOWS_ARCHIVE, 'sha256': hashlib.sha256(windows).hexdigest(),
                                            'url': 'https://github.com/electron/electron/releases/download/v45.4.1/' + WINDOWS_ARCHIVE}}
     path = directory / 'app/packaging/electron-runtime.lock.json'; path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(lock))
+    path.write_text(json.dumps(lock), encoding='utf-8')
     return directory
 
 
@@ -66,8 +66,8 @@ def serve(data):
 
 class ElectronRuntimeTests(unittest.TestCase):
     def test_lock_pins_the_electron_version_of_the_shell_on_both_platforms(self):
-        lock = json.loads((ROOT / 'app/packaging/electron-runtime.lock.json').read_text())
-        package = json.loads((ROOT / 'app/electron/package.json').read_text())
+        lock = json.loads((ROOT / 'app/packaging/electron-runtime.lock.json').read_text(encoding='utf-8'))
+        package = json.loads((ROOT / 'app/electron/package.json').read_text(encoding='utf-8'))
         for platform in ('darwin-arm64', 'win32-x64'):
             self.assertEqual(locked(lock, platform)['version'], package['devDependencies']['electron'], platform)
 
@@ -99,7 +99,7 @@ class ElectronRuntimeTests(unittest.TestCase):
             self.assertTrue((framework / 'Versions/Current').is_symlink())
             self.assertEqual(os.readlink(framework / 'Versions/Current'), 'A')
             self.assertEqual(os.readlink(framework / 'Electron Framework'), 'Versions/Current/Electron Framework')
-            self.assertEqual((framework / 'Electron Framework').read_text(), 'synthetic library')
+            self.assertEqual((framework / 'Electron Framework').read_text(encoding='utf-8'), 'synthetic library')
             self.assertTrue(os.access(app / 'Contents/MacOS/Electron', os.X_OK))
             self.assertTrue((app.parent / 'LICENSE').is_file())
             self.assertEqual(manifest['sha256'], hashlib.sha256(data).hexdigest())
@@ -124,7 +124,7 @@ class ElectronRuntimeTests(unittest.TestCase):
             download.assert_called_once_with(
                 'https://github.com/electron/electron/releases/download/v45.4.1/' + WINDOWS_ARCHIVE, timeout=60)
             self.assertEqual(app, (cache / 'electron-v45.4.1-win32-x64').resolve())
-            self.assertEqual((app / 'electron.exe').read_text(), 'synthetic executable')
+            self.assertEqual((app / 'electron.exe').read_text(encoding='utf-8'), 'synthetic executable')
             self.assertTrue((app / 'LICENSE').is_file())
             self.assertEqual(sorted(manifest['files']), ['LICENSE', 'electron.exe', 'locales/en-US.pak'])
             self.assertEqual((manifest['platform'], manifest['sha256']), ('win32-x64', hashlib.sha256(windows).hexdigest()))

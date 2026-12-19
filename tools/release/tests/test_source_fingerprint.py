@@ -30,7 +30,7 @@ class SourceFingerprintTests(unittest.TestCase):
             root = Path(tmp)
             for relative in inside + outside + source_fingerprint.EXTRA_FILES:
                 (root / relative).parent.mkdir(parents=True, exist_ok=True)
-                (root / relative).write_text('content of ' + relative)
+                (root / relative).write_text('content of ' + relative, encoding='utf-8')
             os.symlink(root / 'elsewhere', root / 'agent/agentd/linked')
             os.symlink(root / 'missing.py', root / 'agent/agentd/broken.py')
             files, fingerprint = source_fingerprint.compute(root)
@@ -41,7 +41,7 @@ class SourceFingerprintTests(unittest.TestCase):
 
     def test_the_fingerprint_hashes_every_tracked_shipping_file_and_only_shipping_files(self):
         tracked = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], check=True, capture_output=True,
-                                 text=True).stdout.split('\0')
+                                 text=True, encoding='utf-8', errors='replace').stdout.split('\0')
         files = source_fingerprint.source_files(ROOT, profile_dirs=False)
         self.assertEqual(sorted(p for p in tracked if p and source_fingerprint.shipping_path(p) and p not in files), [])
         self.assertEqual(sorted(p for p in files if not p.startswith('@') and not source_fingerprint.shipping_path(p)), [])
@@ -59,9 +59,9 @@ class SourceFingerprintTests(unittest.TestCase):
             external = Path(tmp) / 'electron.json'
             for profile in (private, external):
                 with self.subTest(profile=profile.name), patch.dict(os.environ, AAC_RELEASE_PROFILE='' if profile == private else str(external)):
-                    profile.write_text(json.dumps(dict(notary_keychain_profile='first')))
+                    profile.write_text(json.dumps(dict(notary_keychain_profile='first')), encoding='utf-8')
                     first = source_fingerprint.compute(root)[1]
-                    profile.write_text(json.dumps(dict(notary_keychain_profile='second')))
+                    profile.write_text(json.dumps(dict(notary_keychain_profile='second')), encoding='utf-8')
                     self.assertNotEqual(first, source_fingerprint.compute(root)[1])
 
     def test_profile_dirs_false_leaves_out_the_profile_directories_and_nothing_else(self):
@@ -71,7 +71,7 @@ class SourceFingerprintTests(unittest.TestCase):
                 (root / relative).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative).touch()
             profile = root / 'private/release/release.json'; profile.parent.mkdir(parents=True)
-            profile.write_text(json.dumps(dict(ui_art='.local/ui-art')))
+            profile.write_text(json.dumps(dict(ui_art='.local/ui-art')), encoding='utf-8')
             with patch.dict(os.environ, AAC_RELEASE_PROFILE=''):
                 files = source_fingerprint.compute(root, profile_dirs=False)[0]
                 self.assertIn(source_fingerprint.PROFILE_KEY, files)

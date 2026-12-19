@@ -1168,7 +1168,7 @@ def host_ocr_languages():
         script = ('[void][Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]; '
                   '[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag }')
         run = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
-                             capture_output=True, text=True, timeout=120)
+                             capture_output=True, text=True, timeout=120, encoding='utf-8', errors='replace')
         _host_ocr.append([line.strip() for line in run.stdout.splitlines() if line.strip()])
         print(f'note: Windows has OCR recognizer languages {_host_ocr[0]}', flush=True)
     return _host_ocr[0]
@@ -2550,7 +2550,7 @@ def end_sleepers(stop, pids):
     kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    stop.write_text('stop')
+    stop.write_text('stop', encoding='utf-8')
     for pid in pids:
         process = kernel.OpenProcess(0x100001, False, pid)  # SYNCHRONIZE | PROCESS_TERMINATE
         if process:
@@ -2581,7 +2581,7 @@ def console_jump(exe, checks):
     deadline = time.monotonic() + 20
     while not all((work / f'{n}.pid').exists() for n in names) and time.monotonic() < deadline:
         time.sleep(0.2)
-    pids = {n: int((work / f'{n}.pid').read_text()) for n in names if (work / f'{n}.pid').exists()}
+    pids = {n: int((work / f'{n}.pid').read_text(encoding='utf-8')) for n in names if (work / f'{n}.pid').exists()}
     checks.expect(len(pids) == len(names), 'console jump: the sessions\' processes start', f'started {sorted(pids)}')
     time.sleep(1)  # the terminal shows the titles
     helper = Helper(exe)
