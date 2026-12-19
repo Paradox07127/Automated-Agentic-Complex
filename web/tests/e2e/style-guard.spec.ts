@@ -36,6 +36,8 @@ for (let part = 0; part < PARTS; part++) {
   }) => {
     test.setTimeout(300_000);
     await page.goto('tests/fixtures/catalog/index.html#?');
+    // src/i18n.ts awaits the display language at top level, so the catalog's module can finish after the load event.
+    await page.waitForFunction(() => window.__EF_CATALOG__ !== undefined);
     const entries = await page.evaluate(() => window.__EF_CATALOG__ ?? []);
     expect(entries.length).toBeGreaterThan(0);
     const hits: string[] = [];
