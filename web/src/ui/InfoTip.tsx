@@ -79,7 +79,10 @@ export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >
-        <span aria-hidden="true">i</span>
+        {/* The ring holds the i itself (.g-info): no plate of its own between them. */}
+        <span className={styles.ring} aria-hidden="true">
+          i
+        </span>
       </button>
       {/* The tips panel is dark in both themes, so its text reads dark-theme tokens. Open, it goes to <body>: a row's own stacking
           context would otherwise paint the rows after it over the tip. */}

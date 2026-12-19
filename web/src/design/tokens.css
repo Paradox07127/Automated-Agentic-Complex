@@ -409,6 +409,9 @@
   --ef-kit-input-icon: #777777;
   --ef-kit-info-mark: #FFFFFF;
   --ef-kit-info-mark-rim: rgba(255,255,255,.6);
+  --ef-kit-title-tick: #9A9A9A;
+  --ef-kit-radio-rim: #777777;
+  --ef-kit-radio-on: #222222;
   --ef-kit-wr-mid: rgba(0,0,0,.82);
   --ef-kit-wr-ink: #FFFFFF;
   --ef-kit-wr-en: rgba(255,255,255,.5);
@@ -847,6 +850,9 @@
   --ef-kit-input-icon: #777777;
   --ef-kit-info-mark: #161616;
   --ef-kit-info-mark-rim: rgba(22,22,22,.6);
+  --ef-kit-title-tick: #4A4A4A;
+  --ef-kit-radio-rim: #777777;
+  --ef-kit-radio-on: #222222;
   --ef-kit-wr-mid: rgba(0,0,0,.82);
   --ef-kit-wr-ink: #FFFFFF;
   --ef-kit-wr-en: rgba(255,255,255,.5);
@@ -1137,6 +1143,7 @@
   --ef-shadow-kit-wrow: 0 2px 4px -2px rgba(0,0,0,.3);
   --ef-shadow-kit-mark: 0 2px 3px -1px rgba(0,0,0,.45);
   --ef-shadow-hud-ico: 0 2px 4px rgba(0,0,0,.5);
+  --ef-shadow-kit-opt: 0 1px 3px rgba(0,0,0,.18);
   --ef-z-raised: 10;
   --ef-z-sticky: 100;
   --ef-z-dropdown: 1000;

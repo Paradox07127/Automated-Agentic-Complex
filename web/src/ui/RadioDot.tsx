@@ -9,6 +9,8 @@ export interface RadioDotProps {
   label: string;
   /** 18 / 14，默认 md；表格行里用 sm */
   size?: 'md' | 'sm';
+  /** paper：白纸上的细圈（提问卡选项 .t-opt::before）：透明底、#777 圈，选中墨色圈加墨色实心点 */
+  tone?: 'paper';
   /** 禁用 */
   disabled?: boolean;
   /** 选中；不给时圆点不进 Tab 顺序，由外层（如表格行）负责点选 */
@@ -17,7 +19,7 @@ export interface RadioDotProps {
   tabStop?: boolean;
 }
 
-export function RadioDot({ checked, label, size = 'md', disabled, onSelect, tabStop }: RadioDotProps) {
+export function RadioDot({ checked, label, size = 'md', tone, disabled, onSelect, tabStop }: RadioDotProps) {
   const pick = () => {
     if (!disabled && !checked) onSelect?.();
   };
@@ -28,6 +30,7 @@ export function RadioDot({ checked, label, size = 'md', disabled, onSelect, tabS
       className={styles.dot}
       data-stub="RadioDot"
       data-size={size}
+      data-tone={tone}
       aria-checked={checked}
       aria-label={label}
       aria-disabled={disabled || undefined}

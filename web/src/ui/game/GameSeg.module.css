@@ -1,10 +1,11 @@
 /* The game's white segmented switch (board .g-seg), also drawn by Switch: a see-through grey rounded track with a dark
    hairline, every option an equal column, the chosen one under a white block casting straight down. */
+/* A light plate around it (SRow in the light theme) hands down --plate-seg-*: the paper look below (.cr-band .fg .g-seg). */
 .seg {
-  --gs-track: var(--ef-kit-seg-track);
-  --gs-knob: var(--ef-kit-seg-knob);
-  --gs-knob-ink: var(--ef-kit-seg-knob-ink);
-  --gs-ink: var(--ef-kit-seg-ink);
+  --gs-track: var(--plate-seg-track, var(--ef-kit-seg-track));
+  --gs-knob: var(--plate-seg-knob, var(--ef-kit-seg-knob));
+  --gs-knob-ink: var(--plate-seg-knob-ink, var(--ef-kit-seg-knob-ink));
+  --gs-ink: var(--plate-seg-ink, var(--ef-kit-seg-ink));
   --gs-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--ef-g-btn-hover) 8%, transparent) 4px 5px);
   /* SelectedLight (commontoggle_btn): a white plate at .298 × the clip's alpha, .25 hovered, .1 at rgb .651 pressed. */
   --gs-light: var(--ef-g-btn-hover);
@@ -62,41 +63,42 @@
   }
 }
 
-/* Over the block, under the labels. Highlighted replays from its first frame when the press ends; Pressed is a 100 ms fade. */
+/* Over the block, under the labels. Highlighted replays from its first frame when the press ends; Pressed is a 100 ms fade.
+   At rest the layer has no colour (it keeps the last one through the fade-out), so the track paints only its own ground. */
 .track::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background-color: var(--gs-light);
+  background-color: transparent;
   opacity: 0;
   pointer-events: none;
   transition:
     opacity var(--ef-dur-g-btn) linear,
-    background-color var(--ef-dur-g-btn) linear;
+    background-color 0s linear var(--ef-dur-g-btn);
 }
 
 .track:where(:has(.opt:not(:disabled):hover):not(:has(.opt:active)))::after {
+  background-color: var(--gs-light);
   opacity: var(--gs-lit);
+  transition:
+    opacity var(--ef-dur-g-btn) linear,
+    background-color var(--ef-dur-g-btn) linear;
   animation: gs-hover var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .track:where(:has(.opt:active))::after {
   background-color: var(--gs-light-press);
   opacity: var(--gs-lit-press);
+  transition:
+    opacity var(--ef-dur-g-btn) linear,
+    background-color var(--ef-dur-g-btn) linear;
 }
 
-/* The white block fills the chosen column and slides 200 ms to another. */
-.knob {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--i) * 100% / var(--n));
-  width: calc(100% / var(--n));
-  border-radius: var(--ef-r-seg-knob);
-  background: var(--gs-knob);
-  box-shadow: var(--ef-shadow-kit-knob);
-  transition: left 200ms var(--ef-ease-g-enter);
+@keyframes gs-slide {
+  from {
+    transform: translateX(calc(var(--gs-from) * 100%));
+  }
 }
 
 .opt {
@@ -122,6 +124,18 @@
 
 .opt[aria-checked='true'] {
   color: var(--gs-knob-ink);
+}
+
+/* The white block is the chosen option's own plate (.g-seg > .on), under its label; it slides 200 ms in from the last pick. */
+.opt[aria-checked='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--ef-r-seg-knob);
+  background: var(--gs-knob);
+  box-shadow: var(--ef-shadow-kit-knob);
+  animation: gs-slide 200ms var(--ef-ease-g-enter);
 }
 
 /* The default option: a small dot under its label. */
@@ -160,7 +174,7 @@
 
 /* sm: the control lines inside panels (24 high, 12.5 px words); xs: table heads and narrow rows (22 high, 12 px). */
 .seg[data-size='sm']:not([data-tone]) {
-  --gs-track: var(--ef-kit-seg-track-sm);
+  --gs-track: var(--plate-seg-track, var(--ef-kit-seg-track-sm));
 }
 
 .seg[data-size='sm'] .track {
@@ -178,17 +192,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .knob,
   .opt {
     transition: none;
   }
 
+  .opt::before,
   .track::after {
     transition: none;
     animation: none;
   }
 }
 
+:global(.still) .opt::before,
 :global(.still) .track::after {
   transition: none;
   animation: none;

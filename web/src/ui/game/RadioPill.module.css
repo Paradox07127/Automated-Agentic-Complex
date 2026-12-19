@@ -1,4 +1,4 @@
-/* Option capsule (.t-opt): 30 high, white, a drop of 18 % black under it; the chosen one adds a 1.5 px ink ring inside. */
+/* Option capsule (.t-opt): 30 high, white, 15 round, a drop of 18 % black under it; the chosen one adds a 1.5 px ink ring inside. */
 .pill {
   display: flex;
   align-items: center;
@@ -9,7 +9,7 @@
   padding: 0 var(--ef-sp-14);
   border-radius: var(--ef-r-input);
   background: var(--ef-raised);
-  box-shadow: var(--ef-shadow-kit-drop);
+  box-shadow: var(--ef-shadow-kit-opt);
   color: var(--ef-paper-text);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.4 var(--ef-font-sans);
   white-space: nowrap;
@@ -18,14 +18,14 @@
 
 .pill[data-on] {
   box-shadow:
-    inset 0 0 0 1.5px var(--ef-paper-text),
-    var(--ef-shadow-kit-drop);
+    inset 0 0 0 1.5px var(--ef-kit-radio-on),
+    var(--ef-shadow-kit-opt);
 }
 
 .pill:hover:not([data-off]) {
   box-shadow:
     inset 0 0 0 1px var(--ef-paper-text-2),
-    var(--ef-shadow-kit-drop);
+    var(--ef-shadow-kit-opt);
 }
 
 .pill[data-off] {

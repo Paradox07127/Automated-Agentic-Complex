@@ -24,6 +24,17 @@
   background: radial-gradient(circle, var(--ef-seg-knob-text) 0 3px, var(--ef-seg-knob) 3.5px);
 }
 
+/* paper (.t-opt::before): no fill, a #777 ring; checked, an ink ring round an ink dot 45 % of the ring. */
+.dot[data-tone='paper'] {
+  border-color: var(--ef-kit-radio-rim);
+  background: none;
+}
+
+.dot[data-tone='paper'][aria-checked='true'] {
+  border-color: var(--ef-kit-radio-on);
+  background: radial-gradient(circle, var(--ef-kit-radio-on) 45%, transparent 50%);
+}
+
 .dot:focus-visible {
   outline: 2px solid var(--ef-accent);
   outline-offset: 2px;

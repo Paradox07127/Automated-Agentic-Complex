@@ -28,6 +28,11 @@
   --sr-ink: var(--ef-text-1);
   --sr-ink-2: var(--ef-text-2);
   --sr-deco: var(--ef-text-1);
+  /* A segmented switch on this light plate takes the paper look (.cr-band .fg .g-seg). */
+  --plate-seg-track: var(--ef-kit-seg-paper-track);
+  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
+  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
+  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
 }
 
 /* The character panel's row: a darker flat plate, 14.5 px titles, a 12 px right end. */

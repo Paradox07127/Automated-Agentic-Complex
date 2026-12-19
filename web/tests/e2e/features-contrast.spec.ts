@@ -11,9 +11,9 @@ const VIEWS = [
   ['list', 'features?view=list&plugins=all&still=1'],
 ] as const;
 
-// The shared GameSeg's unchosen labels on a light page (the top bar's 画布 / 列表, the detail's 均衡 / 高频) read at
-// about 2.6 and 1.9; that is the shared control's own light look, outside this page, so only those are let through.
-const SHARED_SEG_LIGHT = new Set(['画布', '列表', '均衡', '高频']);
+// The shared GameSeg's unchosen labels in the top bar's 画布 / 列表 on a light page read at about 2.6; the bar's ground is
+// the shell's, so only those are let through.
+const SHARED_SEG_LIGHT = new Set(['画布', '列表']);
 
 type Probe = { text: string; fg: [number, number, number, number]; boxes: [number, number, number, number][] };
 

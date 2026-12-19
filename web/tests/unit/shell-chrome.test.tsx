@@ -230,13 +230,21 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
-  it("puts the game's icon left of the title where the page's screen has one: 角色's dossier mark, 记忆's file mark", async () => {
-    for (const [id, glyph] of [['character', 'charinfo_icon'], ['memory', 'narrate'], ['tasks', null]] as const) {
+  it("puts the game's icon left of the title where the page's screen has one: 角色's dossier mark, 记忆's file mark, 每日简报's book", async () => {
+    for (const [id, glyph] of [['character', 'charinfo_icon'], ['memory', 'narrate'], ['overview', 'adventurebook_icon'], ['tasks', null]] as const) {
       const { nav } = await mountCommandBar(id);
-      const icon = nav.querySelector('[data-stub="KitGlyph"]');
+      const icon = nav.querySelector('[data-stub="KitGlyph"]:not([data-name="deco_assembly07"])');
       expect([id, icon?.getAttribute('data-name') ?? null]).toEqual([id, glyph]);
       // The game's icon stands in for the line icon, not beside it.
       if (glyph) expect(icon!.parentElement!.querySelectorAll(':scope > svg')).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it('draws the tick over a page mark (// 任务) and over no other title', async () => {
+    for (const [id, tick] of [['tasks', true], ['settings', true], ['memory', false], ['character', false]] as const) {
+      const { nav } = await mountCommandBar(id);
+      expect([id, !!nav.querySelector('[data-stub="KitGlyph"][data-name="deco_assembly07"]')]).toEqual([id, tick]);
       cleanup();
     }
   });

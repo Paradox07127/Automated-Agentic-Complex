@@ -7,17 +7,24 @@
 
 .btn {
   display: inline-grid;
-  place-items: center;
   width: 15px;
   height: 15px;
   padding: 0;
-  border: 1px solid var(--ef-kit-info-mark-rim);
+  border: 0;
   border-radius: 50%;
   background: none;
   color: var(--ef-kit-info-mark);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
   opacity: 0.8;
   cursor: help;
+}
+
+.ring {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--ef-kit-info-mark-rim);
+  border-radius: 50%;
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
 }
 
 .btn:hover {

@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import { Icon, type IconName } from '../Icon';
 import styles from './KitGlyph.module.css';
 
-/** Game sprite → the line icon drawn in its place without the game's sprites. Keys other than the first four are the sprite's file name. */
+/** Game sprite → the line icon drawn in its place without the game's sprites (null: a decoration, nothing in its place). Keys other
+ *  than the first four are the sprite's file name. */
 const PLAIN = {
   mission: 'g-task',
   narrate: 'file',
@@ -26,7 +27,11 @@ const PLAIN = {
   icon_settings_other: 'info',
   icon_settings_computer: 'tool',
   ui_main_menu_notice_btn: 'bell',
-} as const satisfies Record<string, IconName>;
+  icon_profile_voice: 'voice',
+  sns_icon_chat: 'g-chat',
+  adventurebook_icon: 'sun',
+  deco_assembly07: null,
+} as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;
 
@@ -36,7 +41,7 @@ export const isKitGlyph = (name: string): name is KitGlyphName => Object.hasOwn(
 /** The four first names' sprite files. */
 const FILE: Partial<Record<KitGlyphName, string>> = { mission: 'mission_icon', narrate: 'narrate_icon', hubdata: 'btn_hubdata', location: 'deco_mission_location' };
 
-/** 游戏小图标（贴图当遮罩，取当前字色）：mission 任务格的任务图标、narrate 文档、hubdata 表格数据、location 任务的位置标，其余按游戏贴图名（角色页入口格、页签、设置页签的图标）。没有游戏贴图时画同义的线框图标。 */
+/** 游戏小图标（贴图当遮罩，取当前字色）：mission 任务格的任务图标、narrate 文档、hubdata 表格数据、location 任务的位置标，其余按游戏贴图名（角色页入口格、页签、设置页签的图标）。没有游戏贴图时画同义的线框图标。deco_assembly07 是页名「// 任务」上方的刻线（32×8，灰），贴在所在行的顶上、不占宽，没有游戏贴图时不画。 */
 export interface KitGlyphProps {
   /** 哪一个图标 */
   name: KitGlyphName;
@@ -59,7 +64,7 @@ export function KitGlyph({ name, size = 25, height = size, label }: KitGlyphProp
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />
+      {PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />}
     </span>
   );
 }

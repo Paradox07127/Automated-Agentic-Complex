@@ -54,8 +54,8 @@ const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overvi
 /** The look of a page's top; on `stage` the page's own ground runs on under it. */
 export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LOOK[id ?? ''] ?? 'mark';
 
-/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark on its path. */
-const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate' };
+/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark and 每日简报's book on their paths. */
+const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate', overview: 'adventurebook_icon' };
 
 /** Pages whose screen has no 帮助 key at the top. */
 const NO_HELP = new Set(['settings', 'memory', 'overview', 'character', 'onboarding']);
@@ -280,6 +280,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         ) : (
           <div className={styles.title}>
             {look === 'stage' && glyph && <KitGlyph name={glyph} size={38} />}
+            {look === 'mark' && <KitGlyph name="deco_assembly07" size={32} height={8} />}
             {menu}
             {lower.map((l, i) => (
               <span key={i} className={styles.level}>

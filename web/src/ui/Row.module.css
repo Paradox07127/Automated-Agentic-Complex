@@ -174,9 +174,12 @@
   opacity: 1;
 }
 
-/* Track mark: icon_mission_blue's two rings at 36 px in the mark's colour. */
+/* Track mark: icon_mission_blue's own blue rings at 36 px times the mark's colour (white at 40 % at rest; yellow, which
+   makes them green, on the selected row and the rows waiting on the user). */
 :global(html[data-kit]) .trk {
-  background: currentColor;
+  background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
+  background-blend-mode: multiply;
+  opacity: 0.4;
   -webkit-mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
   mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
 }
@@ -195,8 +198,14 @@
   color: var(--ef-k-w40);
 }
 
-.row[aria-pressed='true'] .trk {
+.row[aria-pressed='true'] .trk,
+.row[data-category='yours'] .trk {
   color: var(--ef-accent);
+}
+
+:global(html[data-kit]) .row:is([aria-pressed='true'], [data-category='yours']) .trk {
+  background-color: var(--ef-accent);
+  opacity: 1;
 }
 
 .inner {

@@ -39,6 +39,13 @@ export function GameSeg({ options, value, defaultValue, size = 'md', width, tone
   const track = useRef<HTMLDivElement>(null);
   const enabled = disabled ? [] : options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
   const sel = options.findIndex((o) => o.value === current);
+  // How many columns the white block slides in from: the last pick's column minus this one.
+  const last = useRef(sel);
+  const from = useRef(0);
+  if (last.current !== sel) {
+    from.current = last.current >= 0 && sel >= 0 ? last.current - sel : 0;
+    last.current = sel;
+  }
   const tabStop = sel >= 0 && enabled.includes(sel) ? sel : (enabled[0] ?? sel);
   // Two options play toggleToLeft / toggleToRight (the knob's nudge and the labels' fade) on each flip.
   useToggleClip(track, options.length === 2 ? sel <= 0 : true);
@@ -61,7 +68,7 @@ export function GameSeg({ options, value, defaultValue, size = 'md', width, tone
   };
 
   const wide = width ?? (options.length > 2 ? 220 : 120);
-  const place = { '--n': options.length, '--i': Math.max(0, sel), width: wide } as CSSProperties;
+  const place = { '--gs-from': from.current, width: wide } as CSSProperties;
   // The shell's Q / E steps page tabs by data-tab and data-on.
   const pageTabs = 'data-page-tabs' in data;
   return (
@@ -73,7 +80,6 @@ export function GameSeg({ options, value, defaultValue, size = 'md', width, tone
         </span>
       )}
       <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={styles.track} style={place} onKeyDown={onKeyDown}>
-        {sel >= 0 && <i className={styles.knob} data-g="knob" aria-hidden="true" />}
         {options.map((o, i) => (
           <button
             key={o.value}
