@@ -12,6 +12,7 @@ enum Attention {
     private static let videoTypes: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
     private static let captureIndicator = "com.apple.menuextra.audiovideo"
     private static let menuBarAgent = "com.apple.MenuBarAgent"
+    static let screenSaverEngine = "com.apple.ScreenSaver.Engine"
     private static let lock = NSLock()
     private static var categories: [String: String?] = [:]
     private static var gpuBase: (pid: pid_t, gpuNs: UInt64, wallNs: UInt64)?
@@ -69,7 +70,7 @@ enum Attention {
             "ts": Date().timeIntervalSince1970, "front": front ?? NSNull(),
             "mouse_window": under.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(),
             "idle_s": CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!),
-            "locked": locked(CGSessionCopyCurrentDictionary() as? [String: Any]), "secure_input": IsSecureEventInputEnabled(),
+            "locked": locked(CGSessionCopyCurrentDictionary() as? [String: Any], screenSaverActive: screenSaverActive()), "secure_input": IsSecureEventInputEnabled(),
             "focus_role": JSON.optional(focus.role), "focus_native_role": JSON.optional(focus.role),
             "focus_window_role": JSON.optional(focus.windowRole), "focus_window_native_role": JSON.optional(focus.windowRole),
             "focus_window_subrole": JSON.optional(focus.windowSubrole),
@@ -96,10 +97,14 @@ enum Attention {
         return .success(result)
     }
 
-    /// `locked` of the session dictionary `CGSessionCopyCurrentDictionary` gives: the screen is locked, or fast user
-    /// switching took the session off the console, which `presence.watch` also sends as `lock`.
-    static func locked(_ session: [String: Any]?) -> Bool {
-        session?["CGSSessionScreenIsLocked"] as? Bool == true || session?[kCGSessionOnConsoleKey] as? Bool == false
+    /// `locked` of the session dictionary `CGSessionCopyCurrentDictionary` gives, or an active screen saver without a
+    /// lock: the screen is locked, fast user switching took the session off the console, or ScreenSaverEngine is active.
+    static func locked(_ session: [String: Any]?, screenSaverActive: Bool = false) -> Bool {
+        screenSaverActive || session?["CGSSessionScreenIsLocked"] as? Bool == true || session?[kCGSessionOnConsoleKey] as? Bool == false
+    }
+
+    private static func screenSaverActive() -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: screenSaverEngine).contains { !$0.isTerminated }
     }
 
     /// A `front`; `focused_window_title` only when titles were asked (`focusedWindowTitle` not nil).

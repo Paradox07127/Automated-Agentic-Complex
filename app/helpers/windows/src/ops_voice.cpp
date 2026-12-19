@@ -589,6 +589,7 @@ struct Session {
     bool silence_sent = false;              // partial_sender's: mic.silence went out
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
+    std::atomic<bool> stream_lost{false};  // capture_thread could not recover the audio device
     HANDLE go = CreateEventW(nullptr, TRUE, FALSE, nullptr);    // set when it may record, or with stop to end
     HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // set with stop
     std::thread capture, level_sender, partial_sender;
@@ -648,8 +649,46 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     api->free_wave(wave);
 }
 
+// Activates and initializes the asked capture endpoint, or the default console one, for 16 kHz mono float.
+// Sets endpoint_found once open_endpoint succeeds, and endpoint_out to its endpoint id when requested.
+HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HANDLE ready,
+                     ComPtr<IAudioClient>& client, ComPtr<IAudioCaptureClient>& reader,
+                     bool* endpoint_found = nullptr, std::string* endpoint_out = nullptr) {
+    reader.Reset();
+    client.Reset();
+    ComPtr<IMMDevice> device;
+    HRESULT hr = open_endpoint(devices, asked, &device);
+    if (FAILED(hr)) return hr;
+    if (endpoint_found) *endpoint_found = true;
+    if (endpoint_out) *endpoint_out = utf8(endpoint_id(device.Get()));
+    hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                          reinterpret_cast<void**>(client.GetAddressOf()));
+    const REFERENCE_TIME buffer = 2000000;  // 200 ms in 100 ns
+    WAVEFORMATEX format{};
+    format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+    format.nChannels = 1;
+    format.nSamplesPerSec = kSampleRate;
+    format.wBitsPerSample = 32;
+    format.nBlockAlign = 4;
+    format.nAvgBytesPerSec = kSampleRate * 4;
+    if (SUCCEEDED(hr)) {
+        hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+                                    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                                buffer, 0, &format, nullptr);
+    }
+    if (SUCCEEDED(hr)) hr = client->SetEventHandle(ready);
+    if (SUCCEEDED(hr)) hr = client->GetService(IID_PPV_ARGS(&reader));
+    if (FAILED(hr)) {
+        reader.Reset();
+        client.Reset();
+    }
+    return hr;
+}
+
 // Initializes the asked capture endpoint, or the default one, for 16 kHz mono float, tells mic.start how that went,
-// waits for go and records until stop. All WASAPI calls stay on this thread.
+// waits for go and records until stop. Recovers from device hot-swap/invalidation when a default input is available,
+// or signals stream_lost so the session ends cleanly. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     std::wstring wav(32768, L'\0');
     wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
@@ -657,71 +696,121 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     {
         ComPtr<IMMDeviceEnumerator> devices;
-        ComPtr<IMMDevice> device;
         ComPtr<IAudioClient> client;
         ComPtr<IAudioCaptureClient> reader;
         HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        WAVEFORMATEX format{};
-        format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-        format.nChannels = 1;
-        format.nSamplesPerSec = kSampleRate;
-        format.wBitsPerSample = 32;
-        format.nBlockAlign = 4;
-        format.nAvgBytesPerSec = kSampleRate * 4;
         Opened result;
-        HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
-        if (SUCCEEDED(hr)) {
-            hr = open_endpoint(devices.Get(), s->device, &device);
-            if (FAILED(hr)) result = {"no_audio_device", "there is no default audio input device"};
-            else result.device = utf8(endpoint_id(device.Get()));
+        bool endpoint_found = false;
+        HRESULT hr = E_FAIL;
+        if (!ready) {
+            result = {"internal", "cannot create the capture event"};
+        } else {
+            hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
+            if (SUCCEEDED(hr)) {
+                hr = open_capture(devices.Get(), s->device, ready, client, reader, &endpoint_found, &result.device);
+                if (FAILED(hr) && !endpoint_found) result = {"no_audio_device", "there is no default audio input device"};
+            }
+            if (FAILED(hr) && result.code.empty()) {
+                // The microphone privacy switches make WASAPI refuse with access denied; no dialog is shown.
+                if (hr == E_ACCESSDENIED) result = {"permission_denied", "Windows' microphone privacy setting denies access"};
+                else if (hr == AUDCLNT_E_DEVICE_INVALIDATED || hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
+                    result = {"no_audio_device", "the audio input device is gone"};
+                else result = {"internal", "WASAPI capture failed with " + hresult_text(hr)};
+            }
         }
-        if (SUCCEEDED(hr)) {
-            hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                                  reinterpret_cast<void**>(client.GetAddressOf()));
-        }
-        const REFERENCE_TIME buffer = 2000000;  // 200 ms in 100 ns
-        if (SUCCEEDED(hr)) {
-            hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                                    AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
-                                        AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                                    buffer, 0, &format, nullptr);
-        }
-        if (SUCCEEDED(hr) && ready) hr = client->SetEventHandle(ready);
-        if (SUCCEEDED(hr)) hr = client->GetService(IID_PPV_ARGS(&reader));
-        if (FAILED(hr) && result.code.empty()) {
-            // The microphone privacy switches make WASAPI refuse with access denied; no dialog is shown.
-            if (hr == E_ACCESSDENIED) result = {"permission_denied", "Windows' microphone privacy setting denies access"};
-            else if (hr == AUDCLNT_E_DEVICE_INVALIDATED || hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
-                result = {"no_audio_device", "the audio input device is gone"};
-            else result = {"internal", "WASAPI capture failed with " + hresult_text(hr)};
-        }
-        if (SUCCEEDED(hr) && !ready) result = {"internal", "cannot create the capture event"};
         bool usable = result.code.empty();
         opened.set_value(std::move(result));
         if (usable) WaitForSingleObject(s->go, INFINITE);
-        if (usable && !s->stop) hr = client->Start();
-        if (usable && !s->stop && SUCCEEDED(hr)) {
+        if (usable && !s->stop) {
             {
                 std::lock_guard<std::mutex> hold(s->lock);
                 s->started_ms = GetTickCount64();
             }
+            hr = client->Start();
+            constexpr DWORD kReopenDelaysMs[] = {0, 150, 300};
+            constexpr int kMaxEmptyReopens = 3;
+            int reopens_without_audio = 0;
             while (!s->stop) {
-                WaitForSingleObject(ready, 100);
+                if (FAILED(hr)) {
+                    HRESULT lost_hr = hr;
+                    if (client) client->Stop();
+                    reader.Reset();
+                    client.Reset();
+                    bool recovered = false;
+                    if (reopens_without_audio < kMaxEmptyReopens) {
+                        ++reopens_without_audio;
+                        for (DWORD delay : kReopenDelaysMs) {
+                            if (delay > 0 && WaitForSingleObject(s->done, delay) != WAIT_TIMEOUT) break;
+                            if (s->stop) break;
+                            if (lost_hr == AUDCLNT_E_SERVICE_NOT_RUNNING || !devices) {
+                                devices.Reset();
+                                hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                                      IID_PPV_ARGS(&devices));
+                                if (FAILED(hr)) {
+                                    lost_hr = hr;
+                                    continue;
+                                }
+                            }
+                            ResetEvent(ready);
+                            hr = open_capture(devices.Get(), s->device, ready, client, reader);
+                            if (SUCCEEDED(hr)) hr = client->Start();
+                            if (SUCCEEDED(hr)) {
+                                recovered = true;
+                                break;
+                            }
+                            lost_hr = hr;
+                            if (client) client->Stop();
+                            reader.Reset();
+                            client.Reset();
+                        }
+                    }
+                    if (!recovered) {
+                        if (!s->stop) {
+                            std::fprintf(stderr, "ac-helper: microphone lost (%s)\n", hresult_text(lost_hr).c_str());
+                            std::fflush(stderr);
+                            s->stream_lost = true;
+                            if (!s->transcribe) {
+                                while (!s->stop && !s->live) {
+                                    if (WaitForSingleObject(s->done, 50) != WAIT_TIMEOUT) break;
+                                }
+                                if (!s->stop && s->live && !s->silence_sent) {
+                                    s->silence_sent = true;
+                                    json::Value data = json::object();
+                                    data.set("session", json::str(s->id));
+                                    data.set("heard", json::boolean(false));
+                                    send_event("mic.silence", std::move(data), s->live);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+                HANDLE waits[2] = {s->done, ready};
+                if (WaitForMultipleObjects(2, waits, FALSE, 100) == WAIT_OBJECT_0 || s->stop) break;
                 UINT32 packet = 0;
-                while (SUCCEEDED(reader->GetNextPacketSize(&packet)) && packet > 0) {
+                for (;;) {
+                    hr = reader->GetNextPacketSize(&packet);
+                    if (FAILED(hr) || packet == 0) break;
                     BYTE* data = nullptr;
                     UINT32 frames = 0;
                     DWORD flags = 0;
-                    if (FAILED(reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) break;
+                    hr = reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+                    if (hr == AUDCLNT_S_BUFFER_EMPTY) {
+                        hr = S_OK;
+                        break;
+                    }
+                    if (FAILED(hr)) break;
                     bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
                     record(*s, silent ? nullptr : reinterpret_cast<const float*>(data), frames);
-                    reader->ReleaseBuffer(frames);
+                    if (frames > 0) reopens_without_audio = 0;
+                    HRESULT rel = reader->ReleaseBuffer(frames);
+                    if (FAILED(rel)) {
+                        hr = rel;
+                        break;
+                    }
                 }
             }
-            client->Stop();
-        } else if (usable && !s->stop) {
-            std::fprintf(stderr, "ac-helper: the microphone did not start (%s)\n", hresult_text(hr).c_str());
-            std::fflush(stderr);
+            if (client) client->Stop();
         }
         if (ready) CloseHandle(ready);
     }
@@ -769,14 +858,27 @@ void send_partials(std::shared_ptr<Session> s) {
     std::vector<float> audio;  // swapped with the session's, so both keep their capacity
     while (WaitForSingleObject(s->done, kVadMs) == WAIT_TIMEOUT) {
         if (!s->live) continue;
+        bool lost = s->stream_lost.load();
         audio.clear();
         {
             std::lock_guard<std::mutex> hold(s->lock);
-            if (s->audio.empty()) continue;
-            audio.swap(s->audio);
+            if (!s->audio.empty()) audio.swap(s->audio);
         }
-        segments.feed(audio.data(), audio.size());
-        send_silence(*s, segments);
+        if (!audio.empty()) {
+            segments.feed(audio.data(), audio.size());
+            send_silence(*s, segments);
+        }
+        if (lost) {
+            if (!s->silence_sent) {
+                s->silence_sent = true;
+                json::Value data = json::object();
+                data.set("session", json::str(s->id));
+                data.set("heard", json::boolean(segments.heard()));
+                send_event("mic.silence", std::move(data), s->live);
+            }
+            break;
+        }
+        if (audio.empty()) continue;
         ULONGLONG now = GetTickCount64();
         if (now - decoded < kPartialMs) continue;
         decoded = now;

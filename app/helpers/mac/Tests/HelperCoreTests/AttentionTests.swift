@@ -98,10 +98,12 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(reads.names, ["read"])
     }
 
-    /// Fast user switching sends the edge `lock`, so a session off the console reads as locked too.
+    /// Fast user switching sends the edge `lock`, so a session off the console or an active screen saver reads as locked too.
     func testLockedWhenTheScreenIsLockedOrTheSessionIsOffTheConsole() {
         XCTAssertTrue(Attention.locked(["CGSSessionScreenIsLocked": true, kCGSessionOnConsoleKey: true]))
         XCTAssertTrue(Attention.locked([kCGSessionOnConsoleKey: false]))
+        XCTAssertTrue(Attention.locked([kCGSessionOnConsoleKey: true], screenSaverActive: true))
+        XCTAssertTrue(Attention.locked(nil, screenSaverActive: true))
         XCTAssertFalse(Attention.locked([kCGSessionOnConsoleKey: true]))
         XCTAssertFalse(Attention.locked([:]))
         XCTAssertFalse(Attention.locked(nil))

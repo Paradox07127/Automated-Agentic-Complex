@@ -96,8 +96,17 @@ def watch_windows(parent, command):
     # Suspended until it is in the job, so nothing it starts can fall outside it.
     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, creationflags=create_suspended)
     handle = kernel32.OpenProcess(terminate | set_quota, False, child.pid)
-    if not handle or not kernel32.AssignProcessToJobObject(job, handle) or not resume(child.pid):
+    if not handle:
         error = ctypes.WinError(ctypes.get_last_error())
+        child.kill()
+        raise error
+    try:
+        assigned = kernel32.AssignProcessToJobObject(job, handle)
+    finally:
+        error_code = ctypes.get_last_error()
+        kernel32.CloseHandle(handle)
+    if not assigned or not resume(child.pid):
+        error = ctypes.WinError(error_code if not assigned else ctypes.get_last_error())
         child.kill()
         raise error
 

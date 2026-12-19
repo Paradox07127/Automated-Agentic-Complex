@@ -704,6 +704,8 @@ json::Value screen_mode() {
 }
 
 bool session_locked() {
+    BOOL saver = FALSE;
+    if (SystemParametersInfoW(SPI_GETSCREENSAVERRUNNING, 0, &saver, 0) && saver) return true;
     WTSINFOEXW* info = nullptr;
     DWORD bytes = 0;
     if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
