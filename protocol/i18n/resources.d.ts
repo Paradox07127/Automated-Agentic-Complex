@@ -8848,7 +8848,6 @@ export interface Resources {
     },
     "commandBar": {
       "nav": "主导航",
-      "crumbs": "当前位置",
       "home": "回主页",
       "scrollPrev": "向左滚动页签",
       "scrollNext": "向右滚动页签",

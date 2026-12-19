@@ -106,7 +106,6 @@
   },
   "commandBar": {
     "nav": "Main navigation",
-    "crumbs": "Current location",
     "home": "Back to Home",
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",

@@ -31,10 +31,6 @@ export interface PageRoute {
   plugin?: PluginId;
   /** Alternative plug-in gating: when set, menus and ⌘K mark the page 已关闭 unless at least one listed plug-in runs. */
   pluginsAny?: readonly PluginId[];
-  /** 'crumbs': the top bar is a breadcrumb strip (主页 › page › its selected tab) with a back key at its right end, and the
-   *  page's own tabs are not in it: the page draws them under an element with `data-page-tabs` (the shell's, at the top of
-   *  the content, holds PageHeaderSlot's `tabs`), where Q / E step through them. */
-  bar?: 'crumbs';
   /** Lazy for the pages (`lazyRouteComponent`), so each page's code loads on first visit. */
   component: RouteComponent;
 }

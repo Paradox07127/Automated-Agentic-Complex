@@ -12,6 +12,7 @@ import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { NotFound } from '../../src/shell/Placeholder';
 import { pageRoutes, useVisibleRoutes, visibleRoutes } from '../../src/shell/registry';
 import { setDevMode } from '../../src/shell/devMode';
+import { setPlugins } from '../../src/shell/plugins';
 import { Tabs } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 
@@ -21,8 +22,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** The shell's slots around the command bar, as Layout wires them; `page` fills them through PageHeaderSlot. A breadcrumb
- *  page's tabs go to the top of its content, as in Layout. */
+/** The shell's slots around the command bar, as Layout wires them; `page` fills them through PageHeaderSlot. */
 function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
@@ -33,7 +33,6 @@ function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
   return (
     <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
       <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
-      {route?.bar === 'crumbs' && <div ref={setTabs} data-page-tabs="" />}
       <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
       {page}
     </HeaderSlotContext.Provider>
@@ -139,15 +138,47 @@ describe('CommandBar', () => {
     await waitFor(() => expect(menu().map((b) => b.textContent)).toEqual(['设置']));
     fireEvent.click(screen.getByRole('tab', { name: '乙' }));
     await waitFor(() => expect(menu().map((b) => b.textContent)).toEqual(['设置']));
-    expect([...nav.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['esc', 'Q', 'E']);
+    // Q / E and Esc are not drawn as key caps.
+    expect(nav.querySelectorAll('kbd')).toHaveLength(0);
   });
 
-  it('starts with 回主页 and goes home from it', async () => {
+  it('starts with the game round back key, which goes up a level to 主页, and has no other back or close key', async () => {
     const { nav } = await mountCommandBar('settings', () => <TabsPage />);
     const first = nav.querySelector<HTMLElement>('button, a, [tabindex]:not([tabindex="-1"])');
-    const home = within(nav).getByRole('button', { name: '回主页' });
-    expect(first).toBe(home);
-    fireEvent.click(home);
+    const back = within(nav).getByRole('button', { name: '回主页' });
+    expect(first).toBe(back);
+    expect(back.getAttribute('data-stub')).toBe('RoundKey');
+    expect(back.getAttribute('data-kind')).toBe('back');
+    expect(back.getAttribute('data-size')).toBe('40');
+    // The page's name follows it and opens the page list.
+    const buttons = [...nav.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')];
+    expect(buttons[1]!.getAttribute('aria-haspopup')).toBe('menu');
+    expect(buttons[1]!.textContent).toBe('设置');
+    expect(within(nav).getAllByRole('button', { name: /回主页|返回|关闭/ })).toEqual([back]);
+    fireEvent.click(back);
+    expect(window.location.hash).toMatch(/^#\/home\?/);
+  });
+
+  it('greys a page whose plug-in is off in the page list with the 功能 switch to turn on, and still opens it', async () => {
+    setPlugins({ 'plugins.daily_brief': false });
+    onTestFinished(() => setPlugins({}));
+    const { nav } = await mountCommandBar('tasks');
+    fireEvent.click(within(nav).getByRole('button', { name: '任务' }));
+    const brief = within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent?.startsWith('每日简报'))!;
+    expect(brief.hasAttribute('data-off')).toBe(true);
+    expect(brief.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「每日简报」');
+    fireEvent.click(brief);
+    expect(window.location.hash).toMatch(/^#\/overview\?/);
+  });
+
+  it('closes the open page list on Esc before Esc leaves the page', async () => {
+    const { nav } = await mountCommandBar('tasks');
+    fireEvent.click(within(nav).getByRole('button', { name: '任务' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(window.location.hash).toBe('');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
@@ -250,7 +281,7 @@ describe('CommandBar', () => {
     expect(nav.hasAttribute('data-lean')).toBe(false);
   });
 
-  it("steps through the page's own tabs on Q and E and wraps around, ignores inputs, and goes home on Esc and 回主页", async () => {
+  it("steps through the page's own tabs on Q and E and wraps around, ignores inputs, and goes up a level on Esc as on the back key", async () => {
     await mountCommandBar('settings', () => <TabsPage />);
     const selected = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('title');
     expect(selected()).toBe('甲');
@@ -277,56 +308,60 @@ describe('CommandBar', () => {
   });
 });
 
-describe('CommandBar breadcrumbs', () => {
+/** 每日简报's and 记忆's way: the page draws its own tabs under `data-page-tabs`, not in the bar. */
+function OwnTabsPage() {
+  const [tab, setTab] = useState('a');
+  return (
+    <>
+      <PageHeaderSlot right={<span>10.29</span>} />
+      <nav data-page-tabs="">
+        <Tabs
+          label="页内页签"
+          keys={false}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'a', label: '甲', icon: 'play' },
+            { id: 'b', label: '乙', icon: 'look' },
+            { id: 'c', label: '丙', icon: 'tune' },
+          ]}
+        />
+      </nav>
+    </>
+  );
+}
+
+describe('CommandBar on 每日简报 and 记忆', () => {
   beforeEach(() => stubMatchMedia());
   afterEach(() => {
     window.location.hash = '';
   });
 
-  it('is asked for by 每日简报 and 记忆 alone', () => {
-    expect(pageRoutes.filter((r) => r.bar === 'crumbs').map((r) => r.id).sort()).toEqual(['memory', 'overview']);
+  it('gives every page the same bar: the back key, the page list on the name, then only its own tools', async () => {
+    expect(pageRoutes.filter((r) => 'bar' in r).map((r) => r.id)).toEqual([]);
+    for (const id of ['overview', 'memory']) {
+      const { nav } = await mountCommandBar(id, () => <OwnTabsPage />);
+      expect(nav.getAttribute('data-theme')).toBe('dark');
+      expect(within(nav).queryByRole('list')).toBeNull();
+      const buttons = [...nav.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')];
+      expect(buttons[0]!.getAttribute('data-stub')).toBe('RoundKey');
+      expect(buttons[1]!.getAttribute('aria-haspopup')).toBe('menu');
+      expect(buttons.slice(2).map((b) => b.getAttribute('aria-label'))).toEqual(['帮助', '设置']);
+      expect(within(nav.querySelector('[data-slot="status"]') as HTMLElement).getByText('10.29')).toBeTruthy();
+      cleanup();
+    }
   });
 
-  it('shows 主页 › the page › its selected tab and a back key on a page that asks for it, the tabs left to the page', async () => {
-    const { nav } = await mountCommandBar('overview', () => (
-      <>
-        <PageHeaderSlot right={<span>10.29</span>} />
-        <TabsPage />
-      </>
-    ));
-    const trail = within(nav).getByRole('list', { name: '当前位置' });
-    const steps = within(trail).getAllByRole('listitem');
-    expect(within(steps[0]!).getByRole('button', { name: '主页' })).toBeTruthy();
-    expect(within(steps[1]!).getByRole('button', { name: '每日简报' }).getAttribute('aria-haspopup')).toBe('menu');
-    await waitFor(() => expect(within(trail).getAllByRole('listitem').at(-1)!.textContent).toBe('甲'));
-    expect(within(trail).getAllByRole('listitem').at(-1)!.getAttribute('aria-current')).toBe('page');
-    // The page's tabs are not in the bar; its readouts, 帮助 and 设置 are, and the back key ends it.
-    expect(nav.querySelector('[role="tablist"]')).toBeNull();
-    expect(within(nav.querySelector('[data-slot="status"]') as HTMLElement).getByText('10.29')).toBeTruthy();
-    expect([...nav.querySelectorAll('button')].slice(-3).map((b) => b.getAttribute('aria-label'))).toEqual(['帮助', '设置', '回主页']);
-    expect(nav.getAttribute('data-theme')).toBeNull();
-    // Q / E still step through the page's own tabs, and the last step follows.
+  it("steps through the tabs the page draws itself on Q and E, and goes up a level on Esc", async () => {
+    await mountCommandBar('overview', () => <OwnTabsPage />);
+    const selected = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('title');
     fireEvent.keyDown(window, { key: 'e' });
-    await waitFor(() => expect(within(trail).getAllByRole('listitem').at(-1)!.textContent).toBe('乙'));
+    expect(selected()).toBe('乙');
     fireEvent.keyDown(window, { key: 'q' });
     fireEvent.keyDown(window, { key: 'q' });
-    await waitFor(() => expect(within(trail).getAllByRole('listitem').at(-1)!.textContent).toBe('丙'));
-    fireEvent.click(within(nav).getByRole('button', { name: '回主页' }));
-    expect(window.location.hash).toMatch(/^#\/home\?/);
-    window.location.hash = '';
-    fireEvent.click(within(trail).getByRole('button', { name: '主页' }));
-    expect(window.location.hash).toMatch(/^#\/home\?/);
-    window.location.hash = '';
+    expect(selected()).toBe('丙');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(window.location.hash).toMatch(/^#\/home\?/);
-  });
-
-  it('keeps the tab bar on a page that does not ask for breadcrumbs', async () => {
-    const { nav } = await mountCommandBar('tasks', () => <TabsPage />);
-    expect(within(nav).queryByRole('list', { name: '当前位置' })).toBeNull();
-    expect(within(nav.querySelector('[data-slot="tabs"]') as HTMLElement).getByRole('tablist', { name: '测试页签' })).toBeTruthy();
-    expect(nav.getAttribute('data-theme')).toBe('dark');
-    expect([...nav.querySelectorAll('button')].at(-1)!.getAttribute('aria-label')).toBe('设置');
   });
 });
 

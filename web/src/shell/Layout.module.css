@@ -1,7 +1,7 @@
 /* The title bar band, command bar, its 1px rule and page shell. */
 .window {
   display: grid;
-  grid-template-rows: 50px 1px minmax(0, 1fr);
+  grid-template-rows: 60px 1px minmax(0, 1fr);
   position: relative;
   height: 100%;
 }
@@ -9,11 +9,6 @@
 /* 主页 has no command bar: the watch face takes the whole window. */
 .window[data-bare] {
   grid-template-rows: minmax(0, 1fr);
-}
-
-/* The breadcrumb bar draws its own outline and has no rule under it. */
-.window[data-bar='crumbs'] {
-  grid-template-rows: 50px minmax(0, 1fr);
 }
 
 .window[data-bare] .main {
@@ -71,18 +66,6 @@
   min-height: 0;
   overflow: hidden auto;
   container: page / inline-size;
-}
-
-/* Under the breadcrumb bar, the open page's own tabs (PageHeaderSlot's `tabs`) at the top of its content. */
-.pageTabs {
-  flex: none;
-  display: flex;
-  justify-content: flex-start;
-  padding: 0 var(--ef-space-page) var(--ef-sp-6);
-}
-
-.pageTabs:empty {
-  display: none;
 }
 
 /* Dark bottom action bar (44px) along the bottom of <main>, shown only when a page fills it. */
