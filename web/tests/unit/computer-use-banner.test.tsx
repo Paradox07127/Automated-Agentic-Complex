@@ -1,9 +1,9 @@
-// 操作电脑 banner: it reads and follows the shell's computer-use state only while 屏幕识读 or 电脑操作 is on.
-import { cleanup, render } from '@testing-library/react';
+// 操作电脑 banner: it follows the shell's computer-use state whatever the cached plug-in switches say.
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type ComputerUseState } from '../../src/bridge';
 import { ComputerUseBanner } from '../../src/shell/ComputerUseBanner';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsReset } from './plugins';
 
 afterEach(() => {
   cleanup();
@@ -11,15 +11,15 @@ afterEach(() => {
   pluginsReset();
 });
 
-it('asks nothing while 屏幕识读 and 电脑操作 are off, and reads the state once one is on', () => {
+it('shows an acting session with its stop button even when the plug-in switches could not be read', async () => {
   const cu = getBridge().computerUse;
-  const state = vi.spyOn(cu, 'state');
-  const onState = vi.spyOn(cu, 'onState');
+  let push: (s: ComputerUseState) => void = () => {};
+  vi.spyOn(cu, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
+  vi.spyOn(cu, 'state').mockResolvedValue({ granted: ['observation'], active: false });
+  // A failed /capabilities read leaves the switches at their defaults, with 屏幕识读 and 电脑操作 off.
   pluginsReset();
   render(<ComputerUseBanner />);
-  expect([state.mock.calls.length, onState.mock.calls.length]).toEqual([0, 0]);
-  cleanup();
-  pluginsOn('screen_reading');
-  render(<ComputerUseBanner />);
-  expect([state.mock.calls.length, onState.mock.calls.length]).toEqual([1, 1]);
+  act(() => push({ granted: ['observation', 'control'], active: true }));
+  const banner = (await screen.findByText('电脑操作进行中')).closest('[role="status"]') as HTMLElement;
+  expect(within(banner).getByRole('button', { name: '停止' })).toBeTruthy();
 });
