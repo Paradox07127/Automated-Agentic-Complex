@@ -22,9 +22,12 @@ export function useTableChanges(changed: () => void): void {
   );
 }
 
-/** Whole seconds left of the user's choice in `game` (of the shop with `shop_left_s`), counted down from when this snapshot
- *  came; null without one. */
-export function useCountdown(game: WireGame | null | undefined, field: 'choice_left_s' | 'shop_left_s' = 'choice_left_s'): number | null {
+/** Whole seconds left of the user's choice in `game` (of the shop with `shop_left_s`, of the round's summary with
+ *  `settle_left_s`), counted down from when this snapshot came; null without one. */
+export function useCountdown(
+  game: WireGame | null | undefined,
+  field: 'choice_left_s' | 'shop_left_s' | 'settle_left_s' = 'choice_left_s',
+): number | null {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
     const total = game?.[field];

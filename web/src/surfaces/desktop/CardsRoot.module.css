@@ -1,14 +1,13 @@
 /* 桌面打牌：页面盖住整块可见区域，渲染器把她和牌桌画在屏幕下方正中，桌子两边是桌面。HUD 照游戏牌桌的样子摆在桌子周围，尺寸跟着
    桌子：桌子的范围由她的座位（头和她那几张牌，cards/table.ts）算出，--t 是桌子上的一个设计像素。桌子左上方是离场键、第几轮和
-   输了扣多少血，下面一行是发生了什么；右上方是金块。你的扇形手牌在桌子底部正中，点数牌在它左边，倒计时和萝卜血条在它右边；
+   本轮失败惩罚，下面一行是发生了什么；右上方是巫术金块。你的扇形手牌在桌子底部正中，点数牌在它左边，倒计时和萝卜血条在它右边；
    她的名牌、点数和血条挂在她头的右边，双方的爆牌 / 21 点 / 停牌是牌上方的气泡。桌子左下角蓝色长条是停牌，右下角黄色长条是
-   另一个键。只有按键和名牌接指针（data-region），其余地方点击穿透到桌面。座位到之前按 1920×1050 的屏幕摆。游戏贴图的地址由
-   cards/gameUi.ts 给出，这里只按 `--<游戏贴图名>` 取用。 */
+   另一个键，抽牌时它上方是爆牌概率。只有按键和名牌接指针（data-region），其余地方点击穿透到桌面。座位到之前按 1920×1050 的
+   屏幕摆。游戏贴图的地址由 cards/gameUi.ts 给出，这里只按 `--<游戏贴图名>` 取用。 */
 .root {
   /* One px of the 1920 × 1050 design: the panels over the table scale with the screen. */
   --u: min(100vh / 1050, 100vw / 1920);
-  --cg-blue: var(--ef-g-prts-count);
-  --cg-yellow: var(--ef-set-title);
+  --cg-yellow: var(--ef-g-card-yellow);
   --plate: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
   --lift: calc(3 * var(--u)) calc(4 * var(--u)) 0 color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
   position: fixed;
@@ -145,116 +144,493 @@
 
 /* ---- The keys ---- */
 
-/* The game's buttons light up under the pointer and sink when pressed. */
+/* The game's bars: 1044 × 94 in the game, here as long as the part of them the game shows. Each key's colour is --kc and its
+   light --kl. Under the pointer, on keyboard focus and while the table answers a press, the select frame and the white end
+   with the hand come in and the light comes up; pressed, the light is full. A key comes in from its outer side and goes out
+   the same way. */
 .key > button {
+  position: relative;
   display: flex;
   align-items: center;
+  padding: 0;
   border: 0;
+  background: none;
   color: inherit;
   font-family: var(--ef-font-sans);
   font-weight: var(--ef-fw-semibold);
   cursor: pointer;
-  transition:
-    filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade),
-    transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
-}
-
-.key > button:hover {
-  filter: brightness(1.1);
-}
-
-.key > button:active {
-  filter: brightness(0.9);
-  transform: translateY(calc(2 * var(--t))) scale(0.97);
-}
-
-.key > button:focus-visible {
-  outline: calc(3 * var(--t)) solid var(--ef-hud-ink);
-  outline-offset: calc(3 * var(--t));
+  transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
 }
 
 .key > button[aria-disabled] {
-  opacity: 0.45;
-  filter: none;
-  transform: none;
   cursor: default;
 }
 
-.key > button[aria-busy] {
-  animation: busy var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+.key:is([data-tone='stand'], [data-tone='go']) > button {
+  position: absolute;
+  bottom: calc(14 * var(--t));
+  width: calc(316 * var(--t));
+  height: max(32px, calc(72 * var(--t)));
+  font-size: max(12px, calc(28 * var(--t)));
+  letter-spacing: calc(2.3 * var(--t));
+  animation: key-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
-@keyframes busy {
-  to {
-    opacity: 0.6;
+.key:is([data-tone='stand'], [data-tone='go']) > button:focus-visible {
+  outline: none;
+}
+
+.key[data-state='normal'] > button:active {
+  transform: translateY(calc(2 * var(--t))) scale(0.98);
+}
+
+/* 停牌: blue, at the table's lower left, its inner end on the right with the stand icon. */
+.key[data-tone='stand'] {
+  --kc: var(--ef-g-card-blue);
+  --kl: var(--ef-hud-ink);
+  --cap: var(--deco_card_game_hud_259);
+  --from: calc(-40 * var(--t));
+}
+
+.key[data-tone='stand'] > button {
+  left: calc(12 * var(--t));
+  flex-direction: row-reverse;
+  gap: calc(16 * var(--t));
+  padding-right: calc(22 * var(--t));
+  color: var(--ef-hud-ink);
+}
+
+/* The other keys: yellow, at the table's lower right, the inner end on the left. */
+.key[data-tone='go'] {
+  --kc: var(--ef-g-card-yellow);
+  --kl: var(--ef-g-card-light);
+  --cap: var(--deco_card_game_hud_237);
+  --from: calc(40 * var(--t));
+}
+
+.key[data-tone='go'] > button {
+  right: calc(12 * var(--t));
+  gap: calc(10 * var(--t));
+  padding-left: calc(40 * var(--t));
+  color: var(--ef-g-state-ink);
+}
+
+.key[data-tone='go'] > button:has(.drawLoop) {
+  padding-left: calc(24 * var(--t));
+}
+
+@keyframes key-in {
+  from {
+    transform: translateX(var(--from));
+    opacity: 0;
   }
 }
 
+.key[data-state='out'] > button {
+  animation: key-out var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) both;
+}
+
+@keyframes key-out {
+  to {
+    transform: translateX(var(--from));
+    opacity: 0;
+  }
+}
+
+/* The layers, under the icon and the label. */
+.keyCap,
+.keyBar,
+.keyStripe,
+.keyLight,
+.keySelect {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* The game's end strip, just outside the inner end, in the key's colour. */
+.keyCap {
+  top: 50%;
+  width: calc(18 * var(--t));
+  height: calc(74 * var(--t));
+  background: var(--kc);
+  -webkit-mask: var(--cap) center / 100% 100% no-repeat;
+  mask: var(--cap) center / 100% 100% no-repeat;
+  transform: translateY(-50%);
+}
+
+.key[data-tone='go'] .keyCap {
+  right: calc(100% + 8 * var(--t));
+}
+
+.key[data-tone='stand'] .keyCap {
+  left: calc(100% + 8 * var(--t));
+}
+
+.keyBar {
+  inset: 0;
+  border-radius: calc(9 * var(--t));
+  background: var(--kc);
+  transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+/* The yellow key's dark stripe behind its label. */
+.keyStripe {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(138 * var(--t));
+  border-radius: 0 calc(9 * var(--t)) calc(9 * var(--t)) 0;
+  background: var(--ef-hud-shade);
+  -webkit-mask: var(--deco_card_game_hud_04) left center / calc(389 * var(--t)) 100% no-repeat;
+  mask: var(--deco_card_game_hud_04) left center / calc(389 * var(--t)) 100% no-repeat;
+}
+
+.keyLight {
+  inset: 0;
+  border-radius: calc(9 * var(--t));
+  background: var(--kl);
+  opacity: 0;
+  transition: opacity var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+/* The select frame round the bar and its white outer end with the hand, grey on 停牌. */
+.keySelect {
+  inset: calc(-3 * var(--t));
+  display: flex;
+  align-items: center;
+  border: calc(3 * var(--t)) solid var(--ef-hud-ink);
+  border-radius: calc(12 * var(--t));
+  opacity: 0;
+}
+
+.keySelect::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(92 * var(--t));
+  background: var(--ef-hud-ink);
+}
+
+.keySelect img {
+  position: relative;
+  width: calc(40 * var(--t));
+  filter: brightness(0);
+}
+
+.key[data-tone='go'] .keySelect {
+  justify-content: flex-end;
+  padding-right: calc(26 * var(--t));
+}
+
+.key[data-tone='go'] .keySelect::before {
+  right: 0;
+  border-radius: 0 calc(9 * var(--t)) calc(9 * var(--t)) 0;
+}
+
+.key[data-tone='stand'] .keySelect {
+  padding-left: calc(26 * var(--t));
+}
+
+.key[data-tone='stand'] .keySelect::before {
+  left: 0;
+  border-radius: calc(9 * var(--t)) 0 0 calc(9 * var(--t));
+}
+
+.key[data-tone='stand'] .keySelect img {
+  filter: brightness(0) opacity(0.63);
+}
+
+.key[data-state='normal'] > button:is(:hover, :focus-visible) .keySelect,
+.key[data-state='choice'] .keySelect {
+  opacity: 1;
+  animation: select-in var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+}
+
+.key[data-tone='stand'][data-state='normal'] > button:is(:hover, :focus-visible) .keySelect,
+.key[data-tone='stand'][data-state='choice'] .keySelect {
+  animation-name: select-in-left;
+}
+
+@keyframes select-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes select-in-left {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+.key[data-state='normal'] > button:is(:hover, :focus-visible) .keyLight {
+  opacity: 0.2;
+}
+
+.key[data-state='normal'] > button:active .keyLight {
+  opacity: 0.39;
+}
+
+.key[data-state='choice'] .keyLight {
+  animation: light var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes light {
+  from {
+    opacity: 0.1;
+  }
+
+  to {
+    opacity: 0.39;
+  }
+}
+
+/* While the other key's press is answered: dark and see-through, as the game's unchosen key. */
+.key[data-state='notSelect'] .keyBar {
+  background: color-mix(in srgb, color-mix(in srgb, var(--kc) 70%, var(--ef-hud-shade)) 55%, transparent);
+}
+
+.key[data-state='notSelect'] > button {
+  color: color-mix(in srgb, var(--ef-hud-ink) 75%, transparent);
+}
+
+/* A key that cannot be pressed now: the game's empty bar. */
+.key[data-state='empty'] .keyBar {
+  background: color-mix(in srgb, var(--ef-hud-ink) 10%, transparent);
+  outline: var(--ef-lw-hair) solid color-mix(in srgb, var(--ef-hud-ink) 50%, transparent);
+  outline-offset: calc(-1 * var(--ef-lw-hair));
+}
+
+.key[data-state='empty'] > button {
+  color: color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
+}
+
+.key:is([data-state='notSelect'], [data-state='empty']) :is(.keyCap, .keyStripe) {
+  display: none;
+}
+
+.key:is([data-state='notSelect'], [data-state='empty']) :is(.drawLoop, .keyIcon) {
+  filter: brightness(0) invert(1);
+  opacity: 0.6;
+}
+
 .keyLabel {
+  position: relative;
   white-space: nowrap;
 }
 
+/* The game's small mark under the label's end. */
+.key:is([data-tone='stand'], [data-tone='go']) .keyLabel::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: calc(-6 * var(--t));
+  width: calc(34 * var(--t));
+  height: calc(9 * var(--t));
+  background: currentColor;
+  opacity: 0.4;
+  -webkit-mask: var(--deco_card_game_hud_03) center / 100% 100% no-repeat;
+  mask: var(--deco_card_game_hud_03) center / 100% 100% no-repeat;
+}
+
 .keyIcon {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
 }
 
-/* 停牌: the game's blue bar at the table's lower left, the label then the stand icon on a lighter capsule. */
-.key[data-tone='stand'] > button {
-  position: absolute;
-  bottom: calc(14 * var(--t));
-  left: calc(12 * var(--t));
-  justify-content: center;
-  gap: calc(18 * var(--t));
-  width: calc(250 * var(--t));
-  height: max(32px, calc(60 * var(--t)));
-  padding: 0 calc(8 * var(--t)) 0 calc(20 * var(--t));
-  border-radius: calc(30 * var(--t));
-  background: linear-gradient(90deg, var(--cg-blue), color-mix(in srgb, var(--cg-blue) 82%, var(--ef-hud-ink)));
-  box-shadow: var(--lift);
-  font-size: max(12px, calc(24 * var(--t)));
-  letter-spacing: calc(2 * var(--t));
-  text-shadow: 0 calc(1 * var(--t)) calc(2 * var(--t)) color-mix(in srgb, var(--ef-hud-shade) 40%, transparent);
-}
-
-.key[data-tone='stand'] .keyIcon {
-  height: calc(44 * var(--t));
-  padding: 0 calc(8 * var(--t));
-  border-radius: calc(22 * var(--t));
-  background: color-mix(in srgb, var(--ef-hud-ink) 18%, transparent);
-}
-
 .key[data-tone='stand'] .keyIcon img {
-  height: calc(32 * var(--t));
+  height: calc(58 * var(--t));
 }
 
-/* The other key: the game's yellow bar at the table's lower right with its dark stripe, the card icon on a black capsule. */
-.key[data-tone='go'] > button {
+/* 抽牌's icon: the figure, the edges of the cards it draws from, the card on its yellow square, black on the yellow bar; the
+   card is drawn off the pile again and again. */
+.drawLoop {
+  position: relative;
+  flex: none;
+  width: calc(96 * var(--t));
+  height: calc(61 * var(--t));
+}
+
+.drawFigure {
   position: absolute;
-  right: calc(12 * var(--t));
-  bottom: calc(14 * var(--t));
-  gap: calc(18 * var(--t));
-  width: calc(250 * var(--t));
-  height: max(32px, calc(60 * var(--t)));
-  padding-left: calc(8 * var(--t));
-  border-radius: calc(30 * var(--t));
-  background: var(--deco_card_game_hud_04) right center / auto 100% no-repeat, var(--cg-yellow);
-  box-shadow: var(--lift);
-  color: var(--ef-g-state-ink);
-  font-size: max(12px, calc(24 * var(--t)));
-  letter-spacing: calc(2 * var(--t));
+  top: 50%;
+  left: 0;
+  height: calc(55 * var(--t));
+  filter: brightness(0);
+  transform: translateY(-50%);
 }
 
-.key[data-tone='go'] .keyIcon {
-  height: calc(44 * var(--t));
-  padding: 0 calc(10 * var(--t));
-  border-radius: calc(22 * var(--t));
+.drawCard {
+  position: absolute;
+  top: 50%;
+  left: calc(37 * var(--t));
+  display: grid;
+  place-items: center;
+  width: calc(38 * var(--t));
+  height: calc(38 * var(--t));
+  background: var(--kc);
+  transform: translateY(-50%);
+  animation: draw var(--ef-dur-g-loop) var(--ef-ease-g-fade) infinite;
+}
+
+.drawCard img {
+  height: calc(55 * var(--t));
+  filter: brightness(0);
+}
+
+.drawEdges {
+  position: absolute;
+  top: 50%;
+  left: calc(78 * var(--t));
+  display: flex;
+  gap: calc(3 * var(--t));
+  height: calc(52 * var(--t));
+  transform: translateY(-50%);
+}
+
+.drawEdges i {
+  width: calc(3 * var(--t));
+  border-radius: calc(1.5 * var(--t));
   background: var(--ef-hud-shade);
+  transform-origin: bottom;
+  animation: edge var(--ef-dur-g-loop) var(--ef-ease-g-fade) infinite;
 }
 
-.key[data-tone='go'] .keyIcon img {
-  height: calc(32 * var(--t));
+.drawEdges i:nth-child(2) {
+  animation-delay: calc(var(--ef-dur-g-loop) / 6);
+}
+
+.drawEdges i:nth-child(3) {
+  animation-delay: calc(var(--ef-dur-g-loop) / 3);
+}
+
+@keyframes draw {
+  0%,
+  45% {
+    transform: translate(0, -50%);
+  }
+
+  70% {
+    transform: translate(calc(-6 * var(--t)), -50%);
+  }
+}
+
+@keyframes edge {
+  0%,
+  20% {
+    transform: scaleY(0);
+  }
+
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* Over 抽牌's inner end: the game's tip, the chance the next card busts by level, with its tail to the key; 牌库已耗尽 and 手牌已满
+   on a dark plate in its place. */
+.tips {
+  position: absolute;
+  bottom: calc(14 * var(--t) + max(32px, 72 * var(--t)) + 21 * var(--t));
+  left: calc(100% - 328 * var(--t));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--t));
+  min-width: calc(272 * var(--t));
+  min-height: calc(44 * var(--t));
+  padding: calc(4 * var(--t)) calc(12 * var(--t)) calc(4 * var(--t)) calc(4 * var(--t));
+  border-radius: calc(9 * var(--t));
+  background: var(--tb);
+  color: var(--ef-g-state-ink);
+  white-space: nowrap;
+  animation: tip-in var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+}
+
+.tips::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px);
+  left: calc(74 * var(--t));
+  width: calc(18 * var(--t));
+  height: calc(10 * var(--t));
+  background: var(--tb);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.tips[data-level='low'] {
+  --tb: var(--ef-g-card-teal);
+  --ts: var(--ef-g-card-teal-ink);
+}
+
+.tips[data-level='mid'] {
+  --tb: var(--ef-g-card-yellow);
+  --ts: color-mix(in srgb, var(--ef-g-card-yellow) 40%, var(--ef-hud-shade));
+}
+
+.tips[data-level='high'] {
+  --tb: var(--ef-g-card-pink);
+  --ts: color-mix(in srgb, var(--ef-hud-ink) 80%, transparent);
+  color: var(--ef-hud-ink);
+}
+
+.tips:is([data-tip='no_cards'], [data-tip='full']) {
+  --tb: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
+  justify-content: center;
+  padding: calc(4 * var(--t)) calc(12 * var(--t));
+  color: var(--ef-hud-ink);
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(20 * var(--t)));
+}
+
+/* The game's black badge; the bust icon turned to it. */
+.tipsIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(42 * var(--t));
+  height: calc(42 * var(--t));
+}
+
+.tipsIcon img {
+  width: 100%;
+  filter: grayscale(1) brightness(0.6) contrast(3);
+}
+
+.tips[data-level='high'] .tipsIcon img {
+  filter: grayscale(1) brightness(0.6) contrast(3) invert(1);
+}
+
+.tipsName {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.tipsName b {
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(20 * var(--t)));
+}
+
+.tipsName small {
+  color: var(--ts);
+  font-size: max(12px, calc(18 * var(--t)));
+}
+
+.tipsPct {
+  margin-left: auto;
+  padding-left: calc(10 * var(--t));
+  font: var(--ef-fw-semibold) max(12px, calc(30 * var(--t))) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes tip-in {
+  from {
+    transform: translateY(calc(8 * var(--t)));
+    opacity: 0;
+  }
 }
 
 /* Leave: the game's white exit plate with the black door. */
@@ -268,13 +644,42 @@
   box-shadow: var(--lift);
   color: var(--ef-g-state-ink);
   font-size: max(12px, calc(16 * var(--t)));
+  transition:
+    filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade),
+    transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
+}
+
+.key[data-tone='leave'][data-state='normal'] > button:hover {
+  filter: brightness(0.92);
+}
+
+.key[data-tone='leave'][data-state='normal'] > button:active {
+  filter: brightness(0.85);
+}
+
+.key[data-tone='leave'] > button:focus-visible {
+  outline: calc(3 * var(--t)) solid var(--ef-hud-ink);
+  outline-offset: calc(3 * var(--t));
+}
+
+.key[data-tone='leave']:is([data-state='notSelect'], [data-state='empty']) > button {
+  opacity: 0.45;
+}
+
+.key[data-tone='leave'][data-state='choice'] > button {
+  animation: busy var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.6;
+  }
 }
 
 .key[data-tone='leave'] .keyIcon img {
   width: calc(20 * var(--t));
   filter: brightness(0);
 }
-
 /* ---- Gold, over the table's top right ---- */
 
 .gold {
@@ -389,21 +794,35 @@
   position: relative;
   display: block;
   backface-visibility: hidden;
-  /* The card's edge under its face, then its shadow on the next card: a card, not a sheet of paper. */
-  filter:
-    drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 70%, var(--ef-ink-s2)))
-    drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 40%, var(--ef-ink-s2)))
-    drop-shadow(3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
+  /* Only the card's shadow on the next card; the face is the game's 2D card as it is. */
+  filter: drop-shadow(3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
 }
 
-/* The coated face catches the light from the upper left. */
-.front::after {
-  content: '';
-  position: absolute;
-  inset: 0;
+/* Without the app's card art: the card's name in words in its place. */
+.named {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 206 / 288;
+  border: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
   border-radius: 7% / 5%;
-  background: linear-gradient(118deg, color-mix(in srgb, var(--ef-hud-ink) 28%, transparent), transparent 38%, transparent 70%, color-mix(in srgb, var(--ef-hud-shade) 8%, transparent));
-  pointer-events: none;
+  background: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
+  font-weight: var(--ef-fw-semibold);
+  font-size: max(12px, calc(20 * var(--t)));
+}
+
+/* Why the hand shows in words, over the cards. */
+.artMissing {
+  position: absolute;
+  bottom: calc(100% + 8 * var(--t));
+  left: 50%;
+  width: max-content;
+  max-width: calc(420 * var(--t));
+  margin: 0;
+  padding: calc(4 * var(--t)) calc(10 * var(--t));
+  border-radius: calc(6 * var(--t));
+  background: var(--plate);
+  font-size: max(12px, calc(15 * var(--t)));
+  transform: translateX(-50%);
 }
 
 .rear {
@@ -499,13 +918,10 @@
   padding-right: calc(4 * var(--t));
 }
 
+/* Her head as the game's CommonPlayerHead (68 of the plate's 82), standing out over the plate's edges. */
 .head {
-  width: calc(36 * var(--t));
-  height: calc(36 * var(--t));
-  border-radius: calc(4 * var(--t));
-  background: var(--ef-g-btn-face);
-  box-shadow: 0 0 0 calc(2 * var(--t)) var(--ef-hud-ink);
-  object-fit: cover;
+  --av: calc(58 * var(--t));
+  margin: calc(-8 * var(--t)) 0;
 }
 
 /* ---- Pieces both sides use ---- */
@@ -621,13 +1037,34 @@
   }
 }
 
-/* The game's score plate: the framed tile fills cyan towards the cap, is all cyan at it and pink over it. */
+/* The game's score plate: its light round the framed tile, the cyan fill rising towards the cap; at the cap all lit with a
+   flash and a ring going out, past it pink with a shake. Each plate comes in with a small rise. */
 .score {
   position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: calc(3 * var(--t));
+  animation: point-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes point-in {
+  from {
+    translate: 0 calc(10 * var(--t));
+    opacity: 0;
+  }
+}
+
+.score[data-point='normal'] {
+  --glow: var(--ef-g-card-cyan);
+}
+
+.score[data-point='full'] {
+  --glow: var(--ef-g-card-full-light);
+}
+
+.score[data-point='bust'] {
+  --glow: var(--ef-g-card-pink);
 }
 
 .scoreBox {
@@ -639,22 +1076,84 @@
   background: var(--deco_card_game_hud_232) center / 100% 100% no-repeat;
 }
 
+/* The game's light behind the plate, 192 to its 88. */
+.scoreGlow {
+  position: absolute;
+  inset: -59%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 45%, transparent), color-mix(in srgb, var(--glow) 12%, transparent) 55%, transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+
 .scoreFill {
   position: absolute;
   inset: calc(4 * var(--t));
   border-radius: calc(6 * var(--t));
   background: var(--deco_card_game_hud_229) center / 100% 100% no-repeat;
   clip-path: inset(calc(100% - var(--fill)) 0 0 0);
+  transition: clip-path var(--ef-dur-g-progress) var(--ef-ease-g-progress);
 }
 
-.scoreBox[data-state='full'] .scoreFill {
+.score[data-point='full'] .scoreFill {
   background-image: var(--deco_card_game_hud_230);
   clip-path: none;
+  animation: point-full var(--ef-dur-g-complete) var(--ef-ease-g-enter) both;
 }
 
-.scoreBox[data-state='over'] .scoreFill {
+.score[data-point='bust'] .scoreFill {
   background-image: var(--deco_card_game_hud_235);
   clip-path: none;
+  animation: point-bust var(--ef-dur-g-complete) var(--ef-ease-g-enter) both;
+}
+
+/* At the cap: the plate lights up in the game's added cyan and the fill's ring grows out to twice its size. */
+@keyframes point-full {
+  from {
+    scale: 1.25;
+    filter: drop-shadow(0 0 calc(12 * var(--t)) var(--ef-g-card-full-glow)) brightness(1.6);
+  }
+}
+
+.scoreBurst {
+  position: absolute;
+  inset: calc(4 * var(--t));
+  border-radius: calc(6 * var(--t));
+  background: var(--deco_card_game_hud_229) center / 100% 100% no-repeat;
+  mix-blend-mode: plus-lighter;
+  pointer-events: none;
+  animation: point-ring var(--ef-dur-g-complete) var(--ef-ease-g-exit) both;
+}
+
+@keyframes point-ring {
+  from {
+    scale: 1;
+    opacity: 0.8;
+  }
+
+  to {
+    scale: 2;
+    opacity: 0;
+  }
+}
+
+/* Past the cap: pink with the game's pink glow, shaken. */
+@keyframes point-bust {
+  0% {
+    scale: 1.3;
+    filter: drop-shadow(0 0 calc(12 * var(--t)) var(--ef-g-card-bust-glow)) brightness(1.5);
+  }
+
+  30% {
+    translate: calc(-3 * var(--t)) 0;
+  }
+
+  50% {
+    translate: calc(3 * var(--t)) 0;
+  }
+
+  70% {
+    translate: calc(-2 * var(--t)) 0;
+  }
 }
 
 .points {
@@ -664,46 +1163,120 @@
   text-shadow: 0 calc(1 * var(--t)) calc(3 * var(--t)) color-mix(in srgb, var(--ef-hud-shade) 60%, transparent);
 }
 
-/* Extra points the settle adds, on the game's tag at the plate's corner. */
+/* Extra points the settle adds, on the game's tag at the plate's top right: its point on the left, stretched in the middle. */
 .extra {
   position: absolute;
-  top: calc(-8 * var(--t));
-  right: calc(-15 * var(--t));
-  min-width: calc(26 * var(--t));
-  padding: calc(2 * var(--t)) calc(5 * var(--t));
-  background: var(--deco_card_game_hud_39) center / 100% 100% no-repeat;
-  font: var(--ef-fw-semibold) max(12px, calc(14 * var(--t))) / 1 var(--ef-font-num);
-  text-align: center;
+  top: calc(-14 * var(--t));
+  left: calc(100% - 18 * var(--t));
+  display: flex;
+  align-items: center;
+  height: calc(28 * var(--t));
+  padding: 0 calc(7 * var(--t)) 0 calc(15 * var(--t));
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 calc(6 * var(--t)) 0 calc(14 * var(--t));
+  border-image: var(--deco_card_game_hud_39) 0 12 0 26 fill / 0 calc(6 * var(--t)) 0 calc(14 * var(--t));
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) max(12px, calc(18 * var(--t))) / 1 var(--ef-font-num);
+  white-space: nowrap;
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
 }
 
 .cap {
   padding: calc(2 * var(--t)) calc(10 * var(--t));
   background: var(--deco_card_game_hud_234) center / 100% 100% no-repeat;
+  color: var(--ef-g-card-cap);
   font: var(--ef-fw-semibold) max(12px, calc(14 * var(--t))) / 1.2 var(--ef-font-num);
   letter-spacing: calc(1 * var(--t));
   white-space: nowrap;
 }
 
-/* The game's state bubble over a side's cards: white with its state's icon. */
+/* The game's state bubble over a side's cards: its soft shadow down and right, the plate and its rim in the state's colours,
+   the state's icon over its left end; it pops in. Pink with white words for a bust; white with a coloured rim otherwise. */
 .bubble {
+  --bp: var(--ef-hud-ink);
+  --br: var(--ef-g-card-cyan);
   position: absolute;
   display: inline-flex;
   align-items: center;
-  gap: calc(5 * var(--t));
+  gap: calc(4 * var(--t));
   height: calc(34 * var(--t));
-  padding: 0 calc(12 * var(--t)) 0 calc(5 * var(--t));
-  border-radius: calc(7 * var(--t));
-  background: var(--ef-hud-ink);
-  box-shadow: 0 0 0 calc(2 * var(--t)) var(--ef-hud-ink);
+  padding: 0 calc(14 * var(--t)) 0 calc(4 * var(--t));
   color: var(--ef-g-state-ink);
   font-weight: var(--ef-fw-semibold);
-  font-size: max(12px, calc(15 * var(--t)));
+  font-size: max(12px, calc(18 * var(--t)));
   white-space: nowrap;
-  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+  animation: bubble-in var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.bubble[data-state='bust'] {
+  --bp: color-mix(in srgb, var(--ef-g-card-pink) 90%, transparent);
+  --br: color-mix(in srgb, var(--ef-g-card-pink-rim) 70%, transparent);
+  color: var(--ef-hud-ink);
+}
+
+.bubble[data-state='stood'] {
+  --br: var(--ef-g-card-blue);
+}
+
+.bubble[data-state='twentyOne'] {
+  --br: var(--ef-g-card-cyan);
+}
+
+.bubble[data-state='ready'] {
+  --br: var(--ef-g-card-teal);
+}
+
+.bubble[data-state='wait'] {
+  --br: var(--ef-g-card-mute);
+}
+
+.bubbleShadow,
+.bubblePlate,
+.bubbleRim {
+  position: absolute;
+  pointer-events: none;
+}
+
+.bubbleShadow {
+  inset: calc(-6 * var(--t)) calc(-8 * var(--t));
+  border-image: var(--deco_card_game_hud_248) 40 fill / calc(20 * var(--t));
+  opacity: 0.5;
+  transform: translate(calc(14 * var(--t)), calc(10 * var(--t)));
+}
+
+.bubblePlate {
+  inset: calc(-2 * var(--t)) calc(-3 * var(--t)) calc(-8 * var(--t));
+  background: var(--bp);
+  -webkit-mask-box-image: var(--deco_card_game_hud_249) 22 22 28 22 / calc(11 * var(--t)) calc(11 * var(--t)) calc(14 * var(--t));
+}
+
+.bubbleRim {
+  inset: 0;
+  background: var(--br);
+  -webkit-mask-box-image: var(--deco_card_game_hud_250) 20 / calc(10 * var(--t));
 }
 
 .bubble img {
-  width: calc(28 * var(--t));
+  position: relative;
+  width: calc(52 * var(--t));
+  margin: calc(-10 * var(--t)) 0 0 calc(-14 * var(--t));
+}
+
+.bubbleText {
+  position: relative;
+}
+
+@keyframes bubble-in {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+
+  60% {
+    scale: 1.08;
+    opacity: 1;
+  }
 }
 
 @keyframes stamp {
@@ -762,11 +1335,30 @@
   .goldDelta,
   .status[data-settled] .says,
   .hp i,
-  .key > button[aria-busy] {
+  .key > button,
+  .key .keySelect,
+  .key .keyLight,
+  .drawCard,
+  .drawEdges i,
+  .tips,
+  .score,
+  .scoreFill,
+  .extra {
     animation: none;
   }
 
-  .key > button {
+  .scoreBurst {
+    display: none;
+  }
+
+  .key[data-state='out'] > button {
+    opacity: 0;
+  }
+
+  .key > button,
+  .keyBar,
+  .keyLight,
+  .scoreFill {
     transition: none;
   }
 }

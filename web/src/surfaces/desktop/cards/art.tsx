@@ -1,10 +1,13 @@
 // What the shop and its pop-ups draw for agentd's ids and cards: the package's names and icons when it has them, our own
-// words and drawn marks when not, and a card as the game's 2D card or our drawn one.
+// words and drawn marks when not, the game's gold icon, and a card as the game's 2D card, or its name in words when the app
+// has no card art.
+import type { CSSProperties } from 'react';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
-import { CardBack, CardFace, rankText, SuitMark } from './Card';
-import { GameCardBack, GameCardFace } from '../GameCard';
+import { rankText, SuitMark } from './Card';
+import { GameCardFace } from '../GameCard';
+import { hud } from './gameUi';
 import styles from './art.module.css';
 
 /** The package's entry for a relic, pack or change id; null when the catalogue has none. */
@@ -25,20 +28,32 @@ export function ItemIcon({ entry, kind }: { entry: ShopEntry | null; kind: 'reli
   );
 }
 
-/** 金块: a drawn coin. */
+/** 巫术金块: the game's gold icon. */
 export function Coin() {
-  return <span className={styles.coin} aria-hidden="true" />;
+  return <img className={styles.coin} src={hud('icon_shopmain_15')} alt="" draggable={false} />;
 }
 
-/** A card face up: the room's art once it is there, our drawn card until then. */
+/** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. */
 export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
   const label = tKey('play:aria.card', { suit: tKey(`play:suit.${card.suit}`), rank: rankText(card.rank) });
-  return faces ? <GameCardFace card={card} faces={faces} label={label} /> : <CardFace card={card} label={label} />;
+  return faces ? <GameCardFace card={card} faces={faces} label={label} /> : <span className={styles.named}>{label}</span>;
 }
 
-/** A card face down; an enhanced one shows its enhance's back. */
-export function TableBack({ card, faces }: { card?: WireCard; faces: CardFaces | null }) {
-  return faces ? <GameCardBack faces={faces} enh={card?.enh} /> : <CardBack />;
+/** The game's big suit figures (white), by suit. */
+const SUIT_FIGURE: Readonly<Record<WireCard['suit'], string>> = { spades: 'icon_info_20', diamonds: 'icon_info_21', clubs: 'icon_info_22', hearts: 'icon_info_23' };
+
+/** A suit as the game's figure, black or pink; `label` names it for a reader. */
+export function SuitFigure({ suit, label }: { suit: WireCard['suit']; label?: string | undefined }) {
+  return (
+    <i
+      className={styles.figure}
+      data-suit={suit}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      style={{ '--figure': `url("${hud(SUIT_FIGURE[suit])}")` } as CSSProperties}
+    />
+  );
 }
 
 /** A suit's figure in its colour. */

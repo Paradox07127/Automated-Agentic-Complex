@@ -1,7 +1,9 @@
 // GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py),
-// without the table's clock: a choice here never times out.
-// `demo=none|turn|wait|round|over|fan` (fan: six cards in the user's hand) in the page address answers GET with that state; any step then plays on from it.
-// `demo=settle|shop|shopfull|shopwait|pack|change|suit|peek|rewind|relic` adds the shop layer as the contract shapes it
+// without the table's clock: a choice here never times out. A settled round's summary counts down and the next GET after it
+// opens the next round (the shop is a demo's) or, after the last round, ends the summary.
+// `demo=none|turn|wait|bust|full|round|over|fan` (bust / full: the user over 21 / at 21; fan: six cards in the user's hand) in
+// the page address answers GET with that state; any step then plays on from it.
+// `demo=settle|settlebust|shop|shopfull|shopwait|pack|change|suit|peek|rewind|relic` adds the shop layer as the contract shapes it
 // (notes/plans/2026-12-17-cardgame-shop-contract.md): gold, relics, decks, the shelf, a pending choice, relic events. Ids are the
 // game's; their words come from the room package. POST /play/blackjack/shop answers a pick, buy, lock, refresh or finish on it.
 import type { Action, WireCard, WireEvent, WireGame, WireSide, WireSlot, Who } from '../surfaces/desktop/cards/api';
@@ -13,6 +15,10 @@ const SEATS = ['user', 'character'] as const;
 const CAP = 21;
 const MAX_HP = 10;
 const CHOICE_S = 15;
+const HAND_CAP = 15;
+/** blackjack.py SETTLE_IN_S + SETTLE_COUNT_S. */
+const SETTLE_IN_S = 3;
+const SETTLE_COUNT_S = 3.9;
 
 interface Side {
   hp: number;
@@ -50,6 +56,8 @@ class Game {
   round = 0;
   turn = 0;
   phase: WireGame['phase'] = 'play';
+  /** When the settled round's summary went up; null while none is. */
+  settledAt: number | null = null;
   roundWinner: Who | null = null;
   winner: Who | null = null;
   events: WireEvent[] = [{ type: 'game_start', dealer: 'character' }];
@@ -90,11 +98,8 @@ class Game {
   step(action: Action): boolean {
     const choosing = this.choosing();
     if (action === 'advance') {
-      if (choosing.length && !choosing.includes('user')) this.play({});
-      else if (this.phase === 'round_over') {
-        this.events = [];
-        this.startRound();
-      } else return false;
+      if (!choosing.length || choosing.includes('user')) return false;
+      this.play({});
       return true;
     }
     if (!choosing.includes('user') || (action === 'hit' && !this.sides.user.deck.length)) return false;
@@ -148,6 +153,7 @@ class Game {
     }
     this.roundWinner = first.length === 1 ? first[0]! : null;
     this.phase = 'round_over';
+    this.settledAt = performance.now();
     this.events.push({ type: 'round_end', winner: this.roundWinner, hp_loss: lost });
     const left = SEATS.filter((w) => this.sides[w].hp > 0);
     if (left.length <= 1) {
@@ -157,21 +163,41 @@ class Game {
     }
   }
 
+  /** Seconds left of the summary; null while none is up. */
+  settleLeft(): number | null {
+    return this.settledAt == null ? null : Math.max(0, SETTLE_IN_S + SETTLE_COUNT_S - (performance.now() - this.settledAt) / 1000);
+  }
+
+  /** The summary has had its time: the next round, or the game's result. */
+  endSummary() {
+    this.settledAt = null;
+    this.events = [];
+    if (this.phase === 'round_over') this.startRound();
+  }
+
   snapshot(): WireGame {
     const choosing = this.choosing();
     const legal: Action[] = choosing.includes('user') ? (this.sides.user.deck.length ? ['hit', 'stand'] : ['stand'])
-      : choosing.length || this.phase === 'round_over' ? ['advance'] : [];
+      : choosing.length ? ['advance'] : [];
     const side = (s: Side) => {
       const points = pointsOf(s.hand);
       return { hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, busted: points > CAP, stood: s.stood, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length };
     };
+    // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
+    const u = this.sides.user, points = pointsOf(u.hand);
+    const mine = {
+      bust_pct: u.deck.length ? Math.floor((u.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / u.deck.length + 0.5) : 0,
+      pick_tip: !u.deck.length ? 'no_cards' as const : u.hand.length >= HAND_CAP ? 'full' as const : 'bust' as const,
+      remaining: [...u.deck].sort((a, b) => a.rank - b.rank || SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)),
+    };
     return {
       round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: choosing.includes('user') ? 'user' : choosing.length ? 'character' : null,
       legal_actions: legal, choice_s: CHOICE_S, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
+      settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
       ...this.patch,
-      sides: { user: { ...side(this.sides.user), ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
+      sides: { user: { ...side(this.sides.user), ...mine, ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
     };
   }
 }
@@ -212,10 +238,18 @@ const DEMOS: Record<string, () => Game | null> = {
   turn: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], drawn: ['user', 'character'] }),
   wait: () => staged({ round: 3, user: [card(10, 'diamonds'), card(7, 'clubs')], character: [card(5, 'spades'), card(6, 'hearts')], hp: [8, 7], stood: ['user'] }),
   round: () => staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }),
+  bust: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades'), card(12, 'clubs')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], stood: ['user'], drawn: ['user'] }),
+  full: () => staged({ round: 2, user: [card(10, 'hearts'), card(5, 'spades'), card(6, 'diamonds')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], stood: ['user'], drawn: ['user'] }),
   fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], drawn: ['user'] }),
   settle: () => {
     const g = layer(staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }), { gold: 6 }, { gold: 5 });
     g.events.push({ type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 5, reason: 'settle' });
+    g.patch = { shop_s: 90 };
+    return g;
+  },
+  settlebust: () => {
+    const g = layer(staged({ round: 3, user: [card(9, 'spades'), card(8, 'hearts'), card(7, 'clubs')], character: [card(10, 'diamonds'), card(6, 'clubs'), card(1, 'spades')], hp: [7, 9], drawn: ['user'], settle: true }), { gold: 6, extra_points: 0 }, { gold: 10, extra_points: 2 });
+    g.events.push({ type: 'gold', side: 'character', delta: 5, reason: 'settle' });
     g.patch = { shop_s: 90 };
     return g;
   },
@@ -241,7 +275,7 @@ const DEMOS: Record<string, () => Game | null> = {
     g.events.push({ type: 'relic', side: 'user', relic: 'R85', effects: [{ type: 'extra', value: 1 }, { type: 'rank', value: 2 }] }, { type: 'relic', side: 'character', relic: 'R61', effects: [{ type: 'cap', value: 3 }] });
     return g;
   },
-  over: () => staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], drawn: ['character'], settle: true }),
+  over: () => layer(staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], drawn: ['character'], settle: true }), { extra_points: 0 }),
 };
 
 let table: Game | null | undefined;
@@ -254,6 +288,7 @@ function current(): Game | null {
     shown = demo;
     table = demo && demo in DEMOS ? DEMOS[demo]!() : new Game();
   }
+  if (table?.settleLeft() === 0) table.endSummary();
   return table;
 }
 

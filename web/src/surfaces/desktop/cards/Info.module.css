@@ -1,0 +1,494 @@
+/* 玩家信息，照游戏的 cardgameblackjackplayergameinfopanel（按 1280×720 量，--u 随窗口等比缩放）：整屏压暗；左上「// 玩家信息」，
+   右上圆形关闭；左边白色玩家卡（头像、身份图标、名字，底下铺她的立绘）压在青色信息块上，块里四格深色格子——萝卜点（数字和
+   萝卜条）、巫术金块、当前点数（环形进度和「/上限 点数上限」）、额外点数（黑色标签形底上的 +N），下面是结算规则和「SELF」；右边
+   三个页签（巫术祝福 / 手牌 / 牌库，选中的白底青条），页里右上角是计数胶囊；祝福一行一条（紫色左条、图标、名字和说明），牌库
+   按黑桃、方片、梅花、红桃一行，左边大花色和张数，本轮已抽出的牌压灰带手形，已弃置的带垃圾桶，右下是图例。 */
+.scrim {
+  --u: min(calc(100vh / 720), calc(100vw / 1280));
+  --cyan: var(--ef-g-card-cyan);
+  --purple: color-mix(in oklch shorter hue, var(--ef-g-prts-blue), var(--ef-danger-vivid));
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: color-mix(in srgb, var(--ef-hud-shade) 72%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: fade var(--ef-dur-g-panel-in) var(--ef-ease-g-fade) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.info {
+  position: absolute;
+  inset: 0;
+  color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+}
+
+.heading {
+  position: absolute;
+  top: calc(var(--u) * 20);
+  left: calc(var(--u) * 34);
+  margin: 0;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+}
+
+.heading::before {
+  content: '';
+  display: inline-block;
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  margin-right: calc(var(--u) * 6);
+  background: repeating-linear-gradient(115deg, var(--ef-hud-ink) 0 calc(var(--u) * 2), transparent calc(var(--u) * 2) calc(var(--u) * 5));
+}
+
+/* ⊗: the game's round close, a white ring with its cross. */
+.close {
+  position: absolute;
+  top: calc(var(--u) * 12);
+  right: calc(var(--u) * 34);
+}
+
+.close button {
+  display: grid;
+  place-items: center;
+  width: max(32px, calc(var(--u) * 34));
+  height: max(32px, calc(var(--u) * 34));
+  padding: 0;
+  border: calc(var(--u) * 3) solid var(--ef-hud-ink);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ef-hud-solid) 60%, transparent);
+  cursor: pointer;
+}
+
+.close button:hover {
+  background: var(--ef-g-btn-dark-hover);
+}
+
+.close img {
+  width: 60%;
+  transform: rotate(45deg);
+}
+
+/* ---- The left: the player card over the cyan block ---- */
+
+.side {
+  position: absolute;
+  top: calc(var(--u) * 156);
+  left: 0;
+  width: calc(var(--u) * 378);
+}
+
+.card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  height: calc(var(--u) * 86);
+  margin-left: calc(var(--u) * 87);
+  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 6);
+  overflow: hidden;
+  border-top: calc(var(--u) * 4) solid var(--cyan);
+  border-radius: 0 0 calc(var(--u) * 6) 0;
+  background: var(--ef-g-btn-face);
+  color: var(--ef-paper-text);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+}
+
+.card > * {
+  position: relative;
+}
+
+.theme {
+  position: absolute;
+  inset: 0 0 0 30%;
+  background: center 20% / cover no-repeat;
+  opacity: 0.45;
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 40%);
+}
+
+.avatar {
+  --av: calc(var(--u) * 76);
+}
+
+.badge {
+  width: calc(var(--u) * 18);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 10);
+  width: calc(var(--u) * 365);
+  padding: calc(var(--u) * 24) calc(var(--u) * 20) calc(var(--u) * 16) calc(var(--u) * 87);
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-hud-ink) 6%, transparent) 0 calc(var(--u) * 2), transparent calc(var(--u) * 2) calc(var(--u) * 14)),
+    var(--cyan);
+}
+
+.block dl {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: calc(var(--u) * 6);
+  margin: 0;
+}
+
+.block dl > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  min-height: calc(var(--u) * 84);
+  padding: calc(var(--u) * 4) calc(var(--u) * 6) calc(var(--u) * 6);
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+}
+
+/* The cell's corner tick, as the game's. */
+.block dl > div::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+  background: var(--cyan);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.block dl > div[data-cell='points'] {
+  grid-column: 1;
+}
+
+.block dt {
+  padding-bottom: calc(var(--u) * 3);
+  border-bottom: calc(var(--u) * 1) solid color-mix(in srgb, var(--ef-hud-ink) 70%, transparent);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+}
+
+.block dd {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 4);
+  margin: 0;
+  color: var(--ef-g-btn-face);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1 var(--ef-font-num);
+}
+
+.block dd b {
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 30)) / 1 var(--ef-font-num);
+}
+
+.carrots {
+  gap: calc(var(--u) * 1);
+}
+
+.carrots i {
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 15);
+  background: var(--icon_info_04_1) center / contain no-repeat;
+  opacity: 0.6;
+}
+
+.carrots i[data-on] {
+  background-image: var(--icon_info_04);
+  opacity: 1;
+}
+
+/* 当前点数 in the game's ring, filled as far as the cap. */
+.ring {
+  position: relative;
+  flex-wrap: wrap;
+  padding-left: calc(var(--u) * 6);
+}
+
+.ring::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -4);
+  left: calc(var(--u) * -6);
+  width: calc(var(--u) * 64);
+  height: calc(var(--u) * 64);
+  border-radius: 50%;
+  background: conic-gradient(color-mix(in srgb, var(--ef-hud-ink) 70%, transparent) var(--ring), color-mix(in srgb, var(--ef-hud-ink) 14%, transparent) 0);
+  mask: radial-gradient(circle, transparent 0 calc(var(--u) * 26), var(--ef-hud-shade) calc(var(--u) * 27));
+}
+
+.ring b {
+  position: relative;
+}
+
+.ring small {
+  flex-basis: 100%;
+  padding-left: calc(var(--u) * 28);
+  color: var(--ef-g-btn-light-press);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+/* +N over the game's dark tag. */
+.tag {
+  justify-content: center;
+  min-height: calc(var(--u) * 52);
+  background: var(--deco_card_game_hud_39) center / contain no-repeat;
+}
+
+.block > p {
+  margin: 0;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  line-height: 1.45;
+}
+
+.self {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  padding-bottom: calc(var(--u) * 4);
+  border-bottom: calc(var(--u) * 2) solid var(--ef-hud-solid);
+  color: var(--ef-hud-solid);
+  font: var(--ef-fw-wide) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1 var(--ef-font-num);
+}
+
+.self img {
+  height: calc(var(--u) * 26);
+  filter: brightness(0);
+}
+
+.self span {
+  padding: 0 calc(var(--u) * 3);
+  border: calc(var(--u) * 1) solid var(--ef-hud-solid);
+}
+
+/* ---- The right: tabs and their page ---- */
+
+.main {
+  position: absolute;
+  top: calc(var(--u) * 164);
+  right: calc(var(--u) * 86);
+  bottom: calc(var(--u) * 130);
+  left: calc(var(--u) * 420);
+  display: flex;
+  flex-direction: column;
+}
+
+.tabs {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 6);
+}
+
+.tabs > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(var(--u) * 146);
+  height: max(32px, calc(var(--u) * 38));
+  padding: 0 calc(var(--u) * 12);
+  border: 0;
+  border-bottom: calc(var(--u) * 4) solid transparent;
+  background: color-mix(in srgb, var(--ef-g-btn-dark-hover) 80%, transparent);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.tabs > button img {
+  height: calc(var(--u) * 22);
+}
+
+.tabs > button[aria-selected='true'] {
+  border-bottom-color: var(--cyan);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
+}
+
+.tabs > button[aria-selected='true'] img {
+  filter: brightness(0);
+}
+
+.page {
+  flex: 1;
+  min-height: 0;
+  margin-top: calc(var(--u) * 10);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.chips {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 6);
+  margin: 0 0 calc(var(--u) * 8);
+}
+
+.chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  height: calc(var(--u) * 22);
+  padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 11);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1 var(--ef-font-num);
+}
+
+.chips img {
+  height: calc(var(--u) * 14);
+  filter: brightness(0);
+}
+
+.none {
+  color: var(--ef-hud-ink-2);
+}
+
+.relics,
+.suits {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relics li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 14);
+  min-height: calc(var(--u) * 70);
+  padding: calc(var(--u) * 8) calc(var(--u) * 14);
+  border-left: calc(var(--u) * 7) solid var(--purple);
+  background: color-mix(in srgb, var(--ef-g-btn-dark-hover) 85%, transparent);
+}
+
+.relicIcon {
+  flex: none;
+  width: calc(var(--u) * 46);
+  height: calc(var(--u) * 46);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 30));
+}
+
+.relics li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  min-width: 0;
+}
+
+.relics b {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1.2 var(--ef-font-sans);
+}
+
+.relics b img {
+  height: calc(var(--u) * 16);
+}
+
+.relics li > span:last-child > span {
+  color: var(--ef-g-btn-face);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  line-height: 1.45;
+}
+
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 8);
+}
+
+.hand > span {
+  width: calc(var(--u) * 72);
+}
+
+.suits li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  min-height: calc(var(--u) * 66);
+  padding-right: calc(var(--u) * 10);
+  background: color-mix(in srgb, var(--ef-g-btn-dark-hover) 70%, transparent);
+}
+
+.suits li > small {
+  margin-left: auto;
+  color: var(--ef-g-btn-face);
+}
+
+/* The big suit figure and the count on a grey block. */
+.suitHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  align-self: stretch;
+  width: calc(var(--u) * 86);
+  padding: 0 calc(var(--u) * 8);
+  background: var(--ef-g-btn-light-off);
+  color: var(--ef-hud-solid);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1 var(--ef-font-num);
+}
+
+.suitHead i {
+  font-size: calc(var(--u) * 42);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 4) 0;
+}
+
+.row > span {
+  position: relative;
+  width: calc(var(--u) * 46);
+}
+
+/* A card this round drew or threw away: grey, under the game's hand or bin. */
+.row > span[data-mark] > :first-child {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.row > span > img {
+  position: absolute;
+  right: 8%;
+  bottom: 30%;
+  width: 46%;
+}
+
+.row > span[data-temp] {
+  outline: calc(var(--u) * 2) dashed var(--ef-g-card-yellow);
+  outline-offset: calc(var(--u) * 1);
+}
+
+.legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 20);
+  margin: calc(var(--u) * 10) 0 0;
+  color: var(--ef-g-btn-face);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+}
+
+.legend img {
+  height: calc(var(--u) * 16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim {
+    animation: none;
+  }
+}

@@ -163,6 +163,15 @@ class SeatRouteTest(unittest.TestCase):
         self.timers.made.clear()
         return answer["game"]
 
+    def summary_ends(self):
+        """The table's timer of the settled round's summary fires; the director's beats it starts are run."""
+        [timer] = [t for t in self.turns.made if t.started and not t.cancelled]
+        timer.cancelled = True
+        timer.fn(*timer.args)
+        self.timers.run()
+        self.timers.made.clear()
+        return self.call("GET", "/play/blackjack")[1]["game"]
+
     def receipt(self, ok=True):
         """The shell's receipt of the table's open; the director's beats it starts are run."""
         opened = self.rooms()[0]
@@ -208,7 +217,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
         drawn = [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]  # every draw of the game, in order
         while game["phase"] != "game_over":
-            game = self.step(*next_step(game))
+            game = self.summary_ends() if game["phase"] == "round_over" else self.step(*next_step(game))
             drawn += [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]
         sent = self.cards()
         for item in sent:
@@ -313,9 +322,9 @@ class SeatedBodyTest(SpatialCase):
         state = Path(tmp.name)
         pkg = package(state / "pkg", [{"id": row, "section": "react", "clips": [CLIP], "default_enabled": False}
                                       for row in (*DEALS, RAISE_HAND)])
-        self.rooms, self.timers, self.opened = [], Timers(), None
+        self.rooms, self.timers, self.turns, self.opened = [], Timers(), Timers(), None
         self.server = SimpleNamespace(
-            card_table=Table(random.Random(7), timer=Timers()), spatial=self.spatial, avatar={"visible": True}, character=None,
+            card_table=Table(random.Random(7), timer=self.turns), spatial=self.spatial, avatar={"visible": True}, character=None,
             registry=self.registry, feed=SimpleNamespace(publish=lambda event, data: event == "room" and self.rooms.append(data)),
             turn_generation=self.generation,
             _trace=lambda kind, trace_id, attrs=None, **_: None,
@@ -343,6 +352,18 @@ class SeatedBodyTest(SpatialCase):
         h = Handler(self.server, body)
         play_api.route(h, "POST", path)
         self.assertEqual(h.answer[0], 200, h.answer)
+        self.beats()
+        return h.answer[1]
+
+    def summary_ends(self):
+        """The table's timer of the settled round's summary fires."""
+        [timer] = [t for t in self.turns.made if t.started and not t.cancelled]
+        timer.cancelled = True
+        timer.fn(*timer.args)
+        self.beats()
+        return self.server.card_table.view()
+
+    def beats(self):
         self.flush()
         for timer in sorted(self.timers.made, key=lambda t: t.interval):  # each later beat a second apart
             self.run_clock(1)
@@ -350,7 +371,6 @@ class SeatedBodyTest(SpatialCase):
                 timer.fn(*timer.args)
             self.flush()
         self.timers.made.clear()
-        return h.answer[1]
 
     def test_a_game_in_progress_plays_only_the_table_s_own_actions(self):
         self.run_clock(5)
@@ -361,7 +381,7 @@ class SeatedBodyTest(SpatialCase):
         self.post("/play/blackjack/receipts", {"request_id": room["request_id"], "seq": 1, "ok": True})
         while game["phase"] != "game_over":
             self.run_clock(4)
-            game = self.post(*next_step(game))["game"]
+            game = (self.summary_ends() if game["phase"] == "round_over" else self.post(*next_step(game)))["game"]
         seated, closed, self.opened = self.sent[self.opened:], len(self.sent), None
         self.assertEqual(self.rooms[-1]["close"], True)
         table =[m for m in seated if m["type"] == "perform" and "action" in m]

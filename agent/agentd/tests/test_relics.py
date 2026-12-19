@@ -91,7 +91,7 @@ class DrawTest(unittest.TestCase):
         events = game.snapshot()['events']
         self.assertEqual(fired(events, 'R33'), [[{'type': 'gold', 'value': -1}]])
         settled = side(game)['gold']
-        game.advance()
+        game.end_summary()
         game.shop('finish')
         events = game.snapshot()['events']
         start = [e['type'] for e in events].index('round_start')
@@ -206,7 +206,7 @@ class BustTest(unittest.TestCase):
         game.act(HIT)  # 33 over 24 again: this round's save is used
         self.assertTrue(side(game)['busted'])
         finish_round(game)
-        game.advance()
+        game.end_summary()
         game.shop('finish')
         self.assertEqual(game._seats[USER].bonus, 0)
 
@@ -230,7 +230,7 @@ class RoundStartTest(unittest.TestCase):
         nines = lambda: sum((c['rank'], c['suit'], c['enh']) == (9, 'hearts', 'gold') for c in side(game, CHARACTER)['deck'])
         finish_round(game)
         before = nines()
-        game.advance()
+        game.end_summary()
         game.shop('finish')
         events = game.snapshot()['events']
         [effects] = fired(events, 'R34')
@@ -249,7 +249,7 @@ class ShopEnterTest(unittest.TestCase):
         self.assertIn(effects[1]['value']['enh'], bj.ENHANCES)
         self.assertEqual((side(game)['base_cap'], len(side(game)['deck'])), (23, 11))
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertEqual(len(fired(game.snapshot()['events'], 'R31')), 1)
         self.assertEqual((side(game)['base_cap'], len(side(game)['deck'])), (25, 12))
 
@@ -259,7 +259,7 @@ class ShopEnterTest(unittest.TestCase):
         self.assertEqual((effects[0]['type'], effects[0]['value']['enh']), ('enh', 'gold'))
         self.assertEqual(sum(c['enh'] == 'gold' for c in side(game)['deck']), 1)
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertEqual(len(fired(game.snapshot()['events'], 'R94')), 1)
         self.assertEqual(sum(c['enh'] == 'gold' for c in side(game)['deck']), 2)
 
@@ -268,7 +268,7 @@ class PurchaseTest(unittest.TestCase):
     def shop(self, roll):
         game = bj.Game(Rigged([5], [5], seed=4))
         finish_round(game)
-        game.advance()
+        game.end_summary()
         give(game, USER, 'R98')
         game._seats[USER].gold = 20
         game._rng.random = lambda: roll

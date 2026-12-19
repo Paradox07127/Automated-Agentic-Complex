@@ -1,12 +1,12 @@
 // What the table shows for a snapshot: the phase, the keys and whether each can be pressed, each side's marks and hit points.
-import type { Action, Suit, WireCard, WireGame, WirePending, Who } from './api';
+import type { Action, Suit, WireCard, WireGame, WirePending, WireSide, Who } from './api';
 
 /** none: no game; turn: the user picks; wait: only the character still draws; round: a round is settled; shop: the shop
  *  between rounds; over: the game is over. */
 export type Phase = 'none' | 'turn' | 'wait' | 'round' | 'shop' | 'over';
 
 /** A key at the table and the request it sends: an action of the game, or start / leave. */
-export type Key = 'start' | 'hit' | 'stand' | 'advance' | 'next' | 'again';
+export type Key = 'start' | 'hit' | 'stand' | 'advance' | 'again';
 
 export interface KeyView {
   key: Key;
@@ -43,8 +43,12 @@ export interface SideView {
   /** The whole deck; empty before agentd shows it. */
   deck: WireCard[];
   deckCount: number;
+  /** The cards left to draw (the user's side only); null when agentd does not send them. */
+  pile: WireCard[] | null;
   /** Done shopping. */
   ready: boolean;
+  /** The draw key's tip: the bust chance in %, no cards left, or a full hand; null when agentd sends none. */
+  tip: { kind: 'bust'; pct: number } | { kind: 'no_cards' | 'full' } | null;
 }
 
 export type Status =
@@ -60,7 +64,7 @@ export interface TableView {
   loss: number;
   /** The keys in their order; the first is the main one. */
   keys: KeyView[];
-  /** 结束这一局 is offered. */
+  /** 离场 is offered. */
   leave: boolean;
   sides: Record<Who, SideView> | null;
   /** The user's open choice. */
@@ -72,7 +76,7 @@ export const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RELIC_SLOTS = 4;
 
 /** Each key's request: a game action, or null for start / again (start) and for none. */
-export const ACTION_OF: Readonly<Record<Key, Action | null>> = { start: null, hit: 'hit', stand: 'stand', advance: 'advance', next: 'advance', again: null };
+export const ACTION_OF: Readonly<Record<Key, Action | null>> = { start: null, hit: 'hit', stand: 'stand', advance: 'advance', again: null };
 
 function phaseOf(game: WireGame): Phase {
   if (game.phase === 'game_over') return 'over';
@@ -107,8 +111,15 @@ function side(game: WireGame, who: Who, phase: Phase): SideView {
     relicSlots: s.relic_slots ?? RELIC_SLOTS,
     deck: s.deck ?? [],
     deckCount: s.deck?.length ?? s.deck_count,
+    pile: s.remaining ?? null,
     ready: s.ready ?? false,
+    tip: tipOf(s),
   };
+}
+
+function tipOf(s: WireSide): SideView['tip'] {
+  if (s.pick_tip === 'no_cards' || s.pick_tip === 'full') return { kind: s.pick_tip };
+  return s.pick_tip === 'bust' && s.bust_pct != null ? { kind: 'bust', pct: s.bust_pct } : null;
 }
 
 function statusOf(game: WireGame, phase: Phase): Status {
@@ -129,8 +140,7 @@ export function tableView(game: WireGame | null): TableView {
   const keys: KeyView[] =
     phase === 'turn' ? [{ key: 'hit', enabled: legal('hit') }, { key: 'stand', enabled: legal('stand') }]
     : phase === 'wait' ? [{ key: 'advance', enabled: legal('advance') }]
-    : phase === 'round' ? [{ key: 'next', enabled: legal('advance') }]
-    : phase === 'shop' ? []
+    : phase === 'round' || phase === 'shop' ? []
     : [{ key: 'again', enabled: true }];
   return {
     phase,

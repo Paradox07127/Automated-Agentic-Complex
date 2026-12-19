@@ -1,5 +1,5 @@
-/* 游戏牌：按游戏牌的宽高比（206:288）画，每层贴图整张拉伸铺满（游戏把 512×1024 的贴图整张画在牌上）；圆角是游戏牌遮罩的
-   15px（按 206×288 算）；一圈发丝细边，阴影由手牌那边给。 */
+/* 游戏牌：按游戏牌的宽高比（206:288）画，每层贴图整张拉伸铺满（游戏把 512×1024 的贴图整张画在牌上）；圆角是游戏 2D 牌
+   遮罩 bg_common_r15_p8 的 15px（按 206×288 算）。没有自画的底色和描边，阴影由手牌那边给。 */
 .card {
   position: relative;
   display: block;
@@ -7,16 +7,6 @@
   aspect-ratio: var(--w) / var(--h);
   border-radius: calc(1500% / var(--w)) / calc(1500% / var(--h));
   overflow: hidden;
-  background: var(--ef-paper);
-}
-
-.card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-paper-text) 22%, transparent);
-  pointer-events: none;
 }
 
 .layer {

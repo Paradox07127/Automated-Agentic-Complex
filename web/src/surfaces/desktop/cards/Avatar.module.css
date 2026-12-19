@@ -1,0 +1,75 @@
+/* 游戏的 CommonPlayerHead：外框 156 见方里，右下一层黑色淡影（common_head_shadow_bg），中间深色方底和头像（裁成方形、顶对齐），
+   最上面是 Endfield 外框（icon_user_avatar_frame_endfield_1，左边竖条压出框外）。没有头像时方底里是游戏的空态：灰白人形块
+   （icon_friend_cell_char_block）和两条短线。--av 是外框边长，由用的地方给。 */
+.avatar {
+  --av: 64px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--av);
+  height: var(--av);
+}
+
+.avatar > * {
+  position: absolute;
+}
+
+/* The game's head shadow: #111 at 35%, a little down and right of the frame. */
+.shadow {
+  inset: 4% -2% -6% 4%;
+  background: color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
+  mask: var(--common_head_shadow_bg) center / 100% 100% no-repeat;
+}
+
+/* The inner square of the frame sprite: 33 to 222 of its 256. */
+.base,
+.head,
+.empty {
+  top: 13%;
+  left: 13%;
+  width: 74%;
+  height: 74%;
+}
+
+.base {
+  background: var(--ef-hud-solid);
+}
+
+.head {
+  object-fit: cover;
+  object-position: top;
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+}
+
+.empty img {
+  width: 42%;
+  opacity: 0.15;
+}
+
+/* Two short white lines at 15% under the figure. */
+.empty i {
+  position: absolute;
+  bottom: 16%;
+  width: 13%;
+  height: 2%;
+  min-height: 1px;
+  background: var(--ef-hud-ink-faint);
+}
+
+.empty i:first-of-type {
+  left: 30%;
+}
+
+.empty i:last-of-type {
+  right: 30%;
+}
+
+.frame {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}

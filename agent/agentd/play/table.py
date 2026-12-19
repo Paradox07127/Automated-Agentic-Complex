@@ -1,15 +1,17 @@
 """The game of twenty-one in progress between the user and the character: one at a time, kept in memory only. The table
 keeps the game's time: a choice the user has not made within CHOICE_S takes its timeout, a turn only the character still
-plays goes on by itself after LONE_TURN_S, the shop closes after SHOP_S, and her shop steps come when the game says;
-stepped(body, cause) hears each step taken so, and bought(relic) each relic she buys."""
+plays goes on by itself after LONE_TURN_S, a settled round's summary ends after SETTLE_S, the shop closes after SHOP_S,
+and her shop steps come when the game says; stepped(body, cause) hears each step taken so, and bought(relic) each relic
+she buys."""
 import random
 import threading
 import time
 
-from play.blackjack import ADVANCE, CHOICE_S, USER, Game
+from play.blackjack import ADVANCE, CHOICE_S, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game
 from play.shop import SHOP_S
 
 LONE_TURN_S = 3.0  # time for the reveal of her last draw before her next lone turn
+SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
 
 
 class NoGame(LookupError):
@@ -18,8 +20,8 @@ class NoGame(LookupError):
 
 class Table:
     """Holds the current Game; each method returns the {"game": snapshot or None} body, whose snapshot adds choice_left_s:
-    the seconds left of the user's choice, None while the user does not choose, and shop_left_s: the seconds left of
-    the shop, None outside it. rng is for tests' seeds; timer has threading.Timer's signature and clock is
+    the seconds left of the user's choice, None while the user does not choose, settle_left_s: the seconds left of a
+    settled round's summary, None while none is up, and shop_left_s: the seconds left of the shop, None outside it. rng is for tests' seeds; timer has threading.Timer's signature and clock is
     time.monotonic's, for tests."""
 
     def __init__(self, rng=None, timer=threading.Timer, clock=time.monotonic):
@@ -31,6 +33,7 @@ class Table:
         self.bought = lambda relic: None
         self._timers = []  # the timers of the current step
         self._deadline = None  # the clock at which the user's choice times out
+        self._settle_deadline = None  # the clock at which the settled round's summary ends
         self._shop_deadline = None  # the clock at which the shop closes
         self._her_at = None  # the clock of her next shop step
         self._armed = 0  # counts the steps timed; a timer of an older one does nothing
@@ -97,9 +100,16 @@ class Table:
         self._armed += 1
         if self.game is None or self.game.phase != "shop":
             self._shop_deadline = self._her_at = None
+        if self.game is None or not self.game.summary:
+            self._settle_deadline = None
         if self.game is None:
             return
         now = self._clock()
+        if self.game.summary:
+            if self._settle_deadline is None:
+                self._settle_deadline = now + SETTLE_S
+            self._start(self._settle_deadline - now, "settle")
+            return
         if self.game.phase == "shop":
             if self._shop_deadline is None:
                 self._shop_deadline = now + SHOP_S
@@ -132,6 +142,9 @@ class Table:
             if kind == "shop":
                 self.game.shop_timeout()
                 cause = "timeout"
+            elif kind == "settle":
+                self.game.end_summary()
+                cause = "turn"
             elif kind == "her":
                 self._her_at = None
                 self.game.character_step()
@@ -155,4 +168,4 @@ class Table:
         now = self._clock()
         left = lambda deadline: None if deadline is None else round(max(0.0, deadline - now), 3)
         return {"game": {**self.game.snapshot(), "choice_left_s": left(self._deadline),
-                         "shop_left_s": left(self._shop_deadline)}}
+                         "settle_left_s": left(self._settle_deadline), "shop_left_s": left(self._shop_deadline)}}

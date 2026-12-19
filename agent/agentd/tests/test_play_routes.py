@@ -9,9 +9,9 @@ import support
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
-from play.blackjack import CHARACTER, CHOICE_S
+from play.blackjack import CHARACTER, CHOICE_S, SETTLE_COUNT_S
 from play.shop import SHOP_S, card
-from play.table import LONE_TURN_S, Table
+from play.table import LONE_TURN_S, SETTLE_S, Table
 from test_play_director import Timers, start
 from test_plugin_routes import request
 
@@ -66,6 +66,11 @@ class PlayRoutesTest(unittest.TestCase):
         for _ in range(2000):
             if game["phase"] == "game_over":
                 break
+            if game["phase"] == "round_over":  # the table ends the summary in its time
+                self.expire()
+                game = self.call("GET", "/play/blackjack")[1]["game"]
+                causes.append("turn")
+                continue
             if game["phase"] == "shop" or game["pending"] is not None:
                 path, body = "/play/blackjack/shop", {"action": "finish"} if game["pending"] is None else \
                     {"action": "pick", "choice": None if game["pending"]["kind"] in ("pack", "change") else
@@ -85,7 +90,7 @@ class PlayRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": game}))
         self.assertEqual(self.causes(), causes)
         self.assertEqual(self.feed()[-1], {"cause": causes[-1], "game": game})
-        self.assertEqual(self.armed(), [])
+        self.assertEqual(self.waits(), [SETTLE_S])  # the last round's summary
 
     def test_a_choice_not_made_in_time_stands_and_is_published(self):
         support.enable_plugins(self, "card_game")
@@ -114,9 +119,9 @@ class PlayRoutesTest(unittest.TestCase):
             body = self.call("GET", "/play/blackjack")[1]
             self.assertEqual(body["game"]["turn"], turn + 1)
         self.assertEqual(body["game"]["phase"], "round_over")
-        self.assertEqual(self.armed(), [])
+        self.assertEqual(self.waits(), [SETTLE_S])
         self.assertEqual(set(self.causes()[2:]), {"turn"})
-        self.call("POST", "/play/blackjack/act", {"action": "advance"})
+        self.expire()
         self.call("POST", "/play/blackjack/shop", {"action": "finish"})
         self.assertEqual(self.armed(), [CHOICE_S])
         stale = [t for t in self.turns.made if t.started and not t.cancelled]
@@ -129,7 +134,7 @@ class PlayRoutesTest(unittest.TestCase):
         table = self.server.card_table
         while table.game.phase == "play":
             self.expire() if self.armed() else self.call("POST", "/play/blackjack/act", {"action": "stand"})
-        self.call("POST", "/play/blackjack/act", {"action": "advance"})
+        self.expire()
         game = self.call("GET", "/play/blackjack")[1]["game"]
         self.assertEqual((game["phase"], game["shop_left_s"], game["choice_left_s"]), ("shop", float(SHOP_S), None))
         first = table.game.next_step_s()
@@ -151,6 +156,44 @@ class PlayRoutesTest(unittest.TestCase):
         self.assertEqual((game["phase"], game["round"], game["shop_left_s"]), ("play", 2, None))
         self.assertEqual(self.causes()[-1], "timeout")
         self.assertEqual(self.armed(), [CHOICE_S])
+
+    def test_a_settled_round_s_summary_counts_down_and_the_shop_opens_by_itself(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        while self.server.card_table.game.phase == "play":
+            self.call("POST", "/play/blackjack/act", {"action": "stand"}) if not self.armed() or self.armed() == [CHOICE_S] \
+                else self.expire()
+        game = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertEqual((game["phase"], game["legal_actions"], game["settle_left_s"], game["settle_count_s"]),
+                         ("round_over", [], SETTLE_S, SETTLE_COUNT_S))
+        self.assertEqual(self.waits(), [SETTLE_S])
+        self.now += 2.5
+        self.assertEqual(self.call("GET", "/play/blackjack")[1]["game"]["settle_left_s"], SETTLE_S - 2.5)
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "advance"}), (409, {"error": "illegal_action"}))
+        self.assertEqual(self.waits(), [SETTLE_S])  # a refused step moves no deadline
+        self.expire()
+        game = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertEqual((game["phase"], game["settle_left_s"], game["shop_left_s"]), ("shop", None, float(SHOP_S)))
+        self.assertEqual(game["events"][0], {"type": "shop_start", "round": 1})
+        self.assertEqual(self.causes()[-1], "turn")
+
+    def test_the_last_round_s_summary_counts_down_to_the_game_s_result(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        game = self.server.card_table.game
+        user, her = game._seats["user"], game._seats[CHARACTER]
+        user.hp, user.hand = 1, [card(2, "clubs")]
+        her.hand, her.deck = [card(10, "clubs"), card(9, "clubs")], [card(1, "hearts"), card(1, "spades")]  # she ends on 19 to 21
+        while game.phase == "play":
+            self.call("POST", "/play/blackjack/act", {"action": "stand"}) if not self.armed() or self.armed() == [CHOICE_S] \
+                else self.expire()
+        body = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertEqual((body["phase"], body["settle_left_s"]), ("game_over", SETTLE_S))
+        self.expire()
+        body = self.call("GET", "/play/blackjack")[1]["game"]
+        self.assertEqual((body["phase"], body["settle_left_s"], body["events"]), ("game_over", None, []))
+        self.assertEqual(self.armed(), [])
+        self.assertEqual(self.feed()[-1], {"cause": "turn", "game": body})
 
     def test_a_shop_step_is_checked_and_a_refused_one_changes_nothing(self):
         support.enable_plugins(self, "card_game")

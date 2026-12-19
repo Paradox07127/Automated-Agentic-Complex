@@ -18,7 +18,8 @@ extra points count only at the settle. An enhanced card does its part when drawn
 this round's cap by KINGDOM_CAP, each then plain; rewind lets its seat discard it. The user answers a choice the game
 waits for (`pending`) with pick; the character's choices come from play/character_policy.py.
 Pure logic: the caller injects a random.Random, so the same seed plays the same game, and keeps the time limits
-(CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s())."""
+(CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s(); a settled
+round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
 from play import character_policy, relics
 from play.shop import (ENHANCES, RELIC_SLOTS, SHOP_S, SUITS, Visit, card, change_offer, changed, full, option_view,
                        pack_offer, shown)
@@ -34,6 +35,9 @@ DECK_SIZE = 10
 FORCED_DRAWS = 1  # the game's count is the server's; one is ours
 CHOICE_S = 20  # seconds a choice waits; the game's limit is the server's
 TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's count is the server's
+# A settled round's summary, as the game's round settle panel times it: its rows play in (START_SETTLE_ANI_TIME 0.8, the
+# rows, the HP, SETTLE_ANI_WAIT_TIME 1.0), then it counts FINISH_RANK_PHASE_WAIT_TIME down to the shop or the game's result.
+SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
 HAND_CAP = 15
 GOLD_CARD, KINGDOM_CAP = 5, 3
 # CardGameBlackjackRoundSettleTable for two seats: (from round, HP every seat but the first loses, gold of the first,
@@ -119,9 +123,9 @@ class _Seat:
 
 class Game:
     """One game. act() takes the user's choice for the current turn and time_out() answers it as a timeout; advance()
-    plays a turn the user sits out, or opens the shop after a round; shop() takes the user's shop steps and answers a
-    choice waiting; character_step() takes her next shop step. snapshot() is the JSON-ready state with the events of the
-    last step."""
+    plays a turn the user sits out; end_summary() ends a settled round's summary; shop() takes the user's shop steps and
+    answers a choice waiting; character_step() takes her next shop step. snapshot() is the JSON-ready state with the
+    events of the last step."""
 
     def __init__(self, rng):
         self._rng = rng
@@ -135,6 +139,7 @@ class Game:
         self.round = 0
         self.turn = 0
         self.phase = "play"
+        self.summary = False  # a settled round's summary is up, from the settle until end_summary()
         self.round_winner = None
         self.winner = None
         self.winners = []  # the game's last winners: its survivor, or every seat that went out in its last round
@@ -175,14 +180,19 @@ class Game:
 
     def advance(self):
         choosing = self.choosing()
-        if choosing and USER not in choosing:
-            self._step()
-            self._play_turn({})
-        elif self.phase == "round_over":
-            self._step()
-            self._open_shop()
-        else:
+        if not choosing or USER in choosing:
             raise IllegalAction("nothing to advance")
+        self._step()
+        self._play_turn({})
+
+    def end_summary(self):
+        """The settled round's summary has had its time: the shop opens, or after the game's last round its result shows."""
+        if not self.summary:
+            raise IllegalAction("no summary is up")
+        self._step()
+        self.summary = False
+        if self.phase == "round_over":
+            self._open_shop()
 
     def shop(self, action, slot=None, choice=None):
         """The user's step: buy, lock or unlock a slot, refresh, finish shopping, or pick (the answer to `pending`, in
@@ -238,7 +248,7 @@ class Game:
         if USER in choosing:
             legal = [] if user.pending is not None else [HIT, STAND] if user.can_draw() else [STAND]
         else:
-            legal = [ADVANCE] if choosing or self.phase == "round_over" else []
+            legal = [ADVANCE] if choosing else []
         pending = self._pending_view(user.pending)
         return {
             "round": self.round,
@@ -250,6 +260,7 @@ class Game:
             "choice_s": CHOICE_S,
             "turn_limit": TURN_LIMIT,
             "shop_s": SHOP_S,
+            "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
             "hp_at_stake": hp_loss(self.round),
             "sides": {name: self._side(name) for name in SEATS},
@@ -395,6 +406,7 @@ class Game:
                 seat.hp -= seat.lost
         self.round_winner = first[0] if len(first) == 1 else None
         self.phase = "round_over"
+        self.summary = True
         self._emit({"type": "round_end", "round": self.round, "winner": self.round_winner, "hp_loss": lost})
         left = [name for name in playing if self._seats[name].hp > 0]
         if len(left) <= 1:

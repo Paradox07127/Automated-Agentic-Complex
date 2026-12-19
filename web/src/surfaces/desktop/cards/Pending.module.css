@@ -1,14 +1,20 @@
-/* 选择弹窗：整块浮层压暗，中间一块深色面板。顶上浅灰标题条（[ 标题 ] 加一行说明，右边倒计时），中间是可选的牌（选中的抬起、
-   描黄边），改牌在左边多一列浅灰选项（选中的青色底、右端图标），右下黄色确定、浅色放弃。照游戏的开卡包 / 改牌 / 选花色 /
-   观星 / 回溯弹窗，尺寸按 1280×720 画，--u 随窗口等比缩放。 */
+/* 选择面板，照游戏的卡牌变化 / 开卡包 / 选择卡牌 / 回溯面板铺满整块浮层（按 1280×720 量，--u 随窗口等比缩放）：压暗加细网格；
+   左上白色标题卡「[ 标题 ]」和一行带青色星的说明；顶部正中白框计时（沙漏和秒数）；右上暗红「→ 放弃」胶囊；右下大块「确认选择」
+   （没选好时浅灰，能按时变黄，左边游戏的勾）。卡牌变化：左边一列选项（选中的青色整条，其余深灰胶囊，右端白色菱形里是花色 / 点数
+   / 图标），中间是选中选项的大图标、名字和说明，右边是可变化的牌（选中的抬起描黄边），右下「当前牌库数量:」和各花色张数，
+   下面一道青线。卡包、选择卡牌、回溯的牌放在正中。 */
 .scrim {
   --u: min(calc(100vh / 720), calc(100vw / 1280));
+  --cyan: var(--ef-g-card-cyan);
   position: absolute;
   inset: 0;
   z-index: 4;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--ef-hud-shade) 58%, transparent);
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
+    color-mix(in srgb, var(--ef-hud-shade) 74%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   animation: fade var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
@@ -19,104 +25,116 @@
 }
 
 .pop {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 18);
-  min-width: calc(var(--u) * 560);
-  max-width: calc(100vw - var(--u) * 80);
-  max-height: calc(100vh - var(--u) * 60);
-  padding: 0 0 calc(var(--u) * 18);
-  overflow: hidden;
-  border-radius: calc(var(--u) * 6);
-  background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 32)),
-    color-mix(in srgb, var(--ef-hud-card) 94%, transparent);
-  box-shadow: calc(var(--u) * 4) calc(var(--u) * 12) calc(var(--u) * 14) color-mix(in srgb, var(--ef-hud-shade) 60%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ef-hud-ink) 14%, transparent);
+  position: absolute;
+  inset: 0;
   color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
 }
 
-/* The light title band: [ title ] over its line, with a cyan tick before the line. */
+/* The white title card at the top left: [ title ] over its line with the cyan star. */
 .head {
-  position: relative;
-  padding: calc(var(--u) * 14) calc(var(--u) * 120) calc(var(--u) * 12) calc(var(--u) * 22);
-  background: color-mix(in srgb, var(--ef-paper) 92%, transparent);
+  position: absolute;
+  top: calc(var(--u) * 92);
+  left: 0;
+  width: calc(var(--u) * 365);
+  padding: calc(var(--u) * 12) calc(var(--u) * 20) calc(var(--u) * 10) calc(var(--u) * 64);
+  border-radius: 0 calc(var(--u) * 3) calc(var(--u) * 3) 0;
+  background: color-mix(in srgb, var(--ef-g-btn-face) 94%, transparent);
   color: var(--ef-paper-text);
+  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(calc(var(--u) * -40));
+    opacity: 0;
+  }
 }
 
 .head h2 {
   margin: 0;
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1.3 var(--ef-font-sans);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 17)) / 1.3 var(--ef-font-sans);
+}
+
+.head h2::before,
+.head h2::after {
+  color: var(--ef-paper-text-2);
+  font-weight: var(--ef-fw-regular);
 }
 
 .head h2::before {
   content: '[ ';
-  color: var(--ef-paper-text-2);
 }
 
 .head h2::after {
   content: ' ]';
-  color: var(--ef-paper-text-2);
 }
 
 .head p {
   margin: calc(var(--u) * 4) 0 0;
   color: var(--ef-paper-text-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
 }
 
 .head p::before {
-  content: '';
-  display: inline-block;
-  width: calc(var(--u) * 6);
-  height: calc(var(--u) * 6);
+  content: '✦';
   margin-right: calc(var(--u) * 6);
-  background: var(--ef-g-prts-blue);
-  transform: rotate(45deg);
-  vertical-align: 0.1em;
+  color: var(--cyan);
 }
 
+/* The clock at the top middle, as the shop's. */
 .clock {
   position: absolute;
-  top: 50%;
-  right: calc(var(--u) * 20);
-  padding: calc(var(--u) * 4) calc(var(--u) * 12);
-  border-radius: calc(var(--u) * 14);
-  background: var(--ef-hud-solid);
-  color: var(--ef-hud-ink);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1.2 var(--ef-font-num);
+  top: calc(var(--u) * 12);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  min-width: calc(var(--u) * 140);
+  height: calc(var(--u) * 50);
+  padding: 0 calc(var(--u) * 18);
+  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
+  border-radius: calc(var(--u) * 8);
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+  transform: translateX(-50%);
   font-variant-numeric: tabular-nums;
-  transform: translateY(-50%);
 }
 
-.clock[data-warn] {
+.clock img {
+  height: calc(var(--u) * 20);
+}
+
+.clock b {
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
+}
+
+.clock[data-warn] b {
   color: var(--ef-danger-vivid);
+}
+
+.body {
+  position: absolute;
+  inset: calc(var(--u) * 180) 0 calc(var(--u) * 130);
 }
 
 /* ---- Cards to pick ---- */
 
 .cards {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: calc(var(--u) * 18);
+  align-content: center;
+  gap: calc(var(--u) * 36);
   margin: 0;
-  padding: calc(var(--u) * 12) calc(var(--u) * 28) 0;
+  padding: 0;
   list-style: none;
 }
 
 .cards li {
-  width: calc(var(--u) * 132);
-}
-
-.change .cards li {
-  width: calc(var(--u) * 104);
-}
-
-/* A card change's 7: four over three, as the game lays them. */
-.change .cards[data-count='7'] {
-  max-width: calc(var(--u) * 104 * 4 + var(--u) * 18 * 3 + var(--u) * 56);
+  width: calc(var(--u) * 150);
 }
 
 .cards button,
@@ -142,58 +160,54 @@
 
 .cards li[data-picked] button {
   transform: translateY(calc(var(--u) * -14));
-  box-shadow: 0 0 0 calc(var(--u) * 3) var(--ef-g-yellow);
+  box-shadow: 0 0 0 calc(var(--u) * 4) var(--ef-g-card-yellow);
 }
 
-/* ---- Card change: options at the left ---- */
-
-.change {
-  display: flex;
-  gap: calc(var(--u) * 10);
-  padding-right: calc(var(--u) * 10);
-}
+/* ---- Card change ---- */
 
 .options {
+  position: absolute;
+  top: calc(var(--u) * -12);
+  left: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 6);
-  width: calc(var(--u) * 250);
-  padding: calc(var(--u) * 14) 0;
-  background: color-mix(in srgb, var(--ef-paper) 86%, transparent);
+  gap: calc(var(--u) * 10);
+  width: calc(var(--u) * 252);
 }
 
 .options button {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: calc(var(--u) * 10);
-  height: calc(var(--u) * 40);
-  margin-left: calc(var(--u) * 40);
-  padding: 0 calc(var(--u) * 12);
+  gap: calc(var(--u) * 14);
+  min-height: 32px;
+  height: calc(var(--u) * 36);
+  margin-left: calc(var(--u) * 66);
+  padding: 0 calc(var(--u) * 20) 0 calc(var(--u) * 12);
   border: 0;
-  border-radius: calc(var(--u) * 4) 0 0 calc(var(--u) * 4);
-  background: color-mix(in srgb, var(--ef-hud-ink-2) 50%, var(--ef-paper));
-  color: var(--ef-paper-text);
+  border-radius: calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--ef-g-btn-dark-hover) 90%, transparent);
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 3) 0 color-mix(in srgb, var(--ef-hud-shade) 40%, transparent);
+  color: var(--ef-hud-ink);
   font: inherit;
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
-  text-align: right;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
   cursor: pointer;
-  transition: margin var(--ef-dur-g-select) var(--ef-ease-g-enter);
+  transition: margin var(--ef-dur-g-select) var(--ef-ease-g-enter), background var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
-.options button > :last-child {
-  flex: none;
-  width: calc(var(--u) * 22);
-  height: calc(var(--u) * 22);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / calc(var(--u) * 22) var(--ef-font-num);
-  text-align: center;
+.options button > span:first-child {
+  flex: 1;
+  text-align: left;
 }
 
+/* The picked option: the game's cyan bar the column's full width, taller. */
 .options button[aria-checked='true'] {
+  height: calc(var(--u) * 50);
   margin-left: 0;
-  background: var(--ef-g-prts-blue);
-  color: var(--ef-hud-shade);
-  font-weight: var(--ef-fw-semibold);
+  padding-left: calc(var(--u) * 130);
+  border-radius: 0;
+  background: var(--cyan);
+  color: var(--ef-hud-solid);
 }
 
 .options button:disabled {
@@ -201,87 +215,145 @@
   cursor: not-allowed;
 }
 
-.optionIcon {
-  display: block;
-  color: var(--ef-paper-text);
-}
-
-.cross {
+/* The white diamond at an option's end with its figure upright in it. */
+.mark {
   position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--u) * 30);
+  height: calc(var(--u) * 30);
+  color: var(--ef-hud-solid);
+  font: var(--ef-fw-wide) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
 }
 
-.cross::before,
-.cross::after {
+.mark::before {
   content: '';
   position: absolute;
-  top: 45%;
-  left: 5%;
-  width: 90%;
-  height: 12%;
-  background: currentColor;
+  inset: 12%;
+  background: var(--ef-g-btn-hover);
   transform: rotate(45deg);
 }
 
-.cross::after {
-  transform: rotate(-45deg);
+.mark > * {
+  position: relative;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 18));
 }
 
+.mark img {
+  width: calc(var(--u) * 18);
+  filter: brightness(0);
+}
+
+.options button[aria-checked='true'] .mark::before {
+  background: transparent;
+}
+
+.options button[aria-checked='true'] .mark > * {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 26));
+}
+
+/* The picked option large in the middle: its figure, its name and the package's words. */
 .optionDesc {
-  margin: calc(var(--u) * 12) calc(var(--u) * 14) 0 calc(var(--u) * 20);
-  color: var(--ef-paper-text-2);
+  position: absolute;
+  top: calc(var(--u) * 210);
+  left: calc(var(--u) * 252);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 8);
+  width: calc(var(--u) * 280);
+}
+
+.optionBig .mark {
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 44);
+  color: var(--ef-hud-ink);
+}
+
+.optionBig .mark::before {
+  background: transparent;
+}
+
+.optionBig .mark > * {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 36));
+}
+
+.optionBig .mark i {
+  background: var(--ef-g-btn-face);
+}
+
+.optionDesc b {
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1.2 var(--ef-font-sans);
+}
+
+.optionDesc p {
+  margin: 0;
+  color: var(--ef-g-btn-light-press);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
   line-height: 1.5;
   white-space: pre-line;
 }
 
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 14);
-  flex: 1;
+.pop[data-kind='change'] .cards {
+  inset: calc(var(--u) * 10) calc(var(--u) * 90) calc(var(--u) * 60) calc(var(--u) * 560);
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: calc(var(--u) * 14) calc(var(--u) * 36);
 }
 
+.pop[data-kind='change'] .cards li {
+  width: calc(var(--u) * 124);
+}
+
+/* 当前牌库数量 over the cyan rule. */
 .counts {
+  position: absolute;
+  right: calc(var(--u) * 36);
+  bottom: calc(var(--u) * 6);
+  left: calc(var(--u) * 170);
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: calc(var(--u) * 10);
   margin: 0;
-  padding-bottom: calc(var(--u) * 6);
-  border-bottom: calc(var(--u) * 3) solid var(--ef-g-prts-blue);
-  color: var(--ef-hud-ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  padding-bottom: calc(var(--u) * 8);
+  border-bottom: calc(var(--u) * 6) solid var(--cyan);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
 }
 
 .count {
   display: inline-flex;
   align-items: center;
   gap: calc(var(--u) * 3);
-  color: var(--ef-hud-ink);
   font-family: var(--ef-font-num);
 }
 
-.count svg {
-  padding: calc(var(--u) * 1);
-  border-radius: 50%;
-  background: var(--ef-paper);
+.count i {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
+  background: var(--ef-hud-ink);
+}
+
+.count i:is([data-suit='hearts'], [data-suit='diamonds']) {
+  background: var(--ef-g-card-pink);
 }
 
 /* ---- Suit ---- */
 
 .suitRelic {
+  position: absolute;
+  top: 0;
+  left: 50%;
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 14);
-  padding: 0 calc(var(--u) * 28);
+  width: calc(var(--u) * 560);
+  transform: translateX(-50%);
 }
 
 .suitRelic p {
-  max-width: calc(var(--u) * 420);
   margin: 0;
-  color: var(--ef-hud-ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  color: var(--ef-g-btn-face);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
   line-height: 1.5;
 }
 
@@ -295,10 +367,12 @@
 }
 
 .suits {
+  position: absolute;
+  top: calc(var(--u) * 110);
+  left: 50%;
   display: flex;
-  justify-content: center;
-  gap: calc(var(--u) * 14);
-  padding: 0 calc(var(--u) * 28);
+  gap: calc(var(--u) * 18);
+  transform: translateX(-50%);
 }
 
 .suits button {
@@ -306,21 +380,21 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--u) * 6);
-  width: calc(var(--u) * 110);
-  padding: calc(var(--u) * 16) 0 calc(var(--u) * 12);
+  gap: calc(var(--u) * 8);
+  width: calc(var(--u) * 120);
+  padding: calc(var(--u) * 18) 0 calc(var(--u) * 14);
   border: 0;
   border-radius: calc(var(--u) * 6);
-  background: var(--ef-paper);
+  background: var(--ef-g-btn-face);
   color: var(--ef-paper-text);
   font: inherit;
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
   cursor: pointer;
+  transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
-.suits button svg {
-  width: calc(var(--u) * 44);
-  height: calc(var(--u) * 44);
+.suits button > i {
+  font-size: calc(var(--u) * 56);
 }
 
 .suits button small {
@@ -329,8 +403,8 @@
 }
 
 .suits button[aria-checked='true'] {
-  box-shadow: 0 0 0 calc(var(--u) * 3) var(--ef-g-yellow);
-  transform: translateY(calc(var(--u) * -6));
+  box-shadow: 0 0 0 calc(var(--u) * 4) var(--ef-g-card-yellow);
+  transform: translateY(calc(var(--u) * -8));
 }
 
 /* The suit picked last time: a cyan corner. */
@@ -339,37 +413,120 @@
   position: absolute;
   top: 0;
   right: 0;
-  width: calc(var(--u) * 16);
-  height: calc(var(--u) * 16);
-  background: var(--ef-g-prts-blue);
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  background: var(--cyan);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 .last {
+  position: absolute;
+  top: calc(var(--u) * 320);
+  left: 0;
+  right: 0;
   margin: 0;
-  padding: 0 calc(var(--u) * 28);
-  color: var(--ef-hud-ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  color: var(--ef-g-btn-face);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
   text-align: center;
 }
 
 /* ---- Keys ---- */
 
-.keys {
+.key button {
   display: flex;
-  justify-content: flex-end;
-  gap: calc(var(--u) * 12);
-  padding: 0 calc(var(--u) * 22);
+  align-items: center;
+  border: 0;
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  cursor: pointer;
 }
 
-.keys button {
-  min-width: calc(var(--u) * 120);
-  height: calc(var(--u) * 38);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
+.key button[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* 放弃: the dark red capsule at the top right with its arrow. */
+.key[data-tone='skip'] {
+  position: absolute;
+  top: calc(var(--u) * 58);
+  right: 0;
+}
+
+.key[data-tone='skip'] button {
+  gap: calc(var(--u) * 40);
+  min-width: calc(var(--u) * 150);
+  height: max(32px, calc(var(--u) * 36));
+  padding: 0 calc(var(--u) * 40) 0 calc(var(--u) * 18);
+  border-radius: calc(var(--u) * 18) 0 0 calc(var(--u) * 18);
+  background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
+}
+
+.key[data-tone='skip'] button:hover:not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-shade));
+}
+
+.arrow::before {
+  content: '→';
+  font-style: normal;
+}
+
+/* 确认选择 and its neighbour: the big blocks at the lower right. */
+.keys {
+  position: absolute;
+  right: calc(var(--u) * 36);
+  bottom: calc(var(--u) * 38);
+  display: flex;
+  gap: calc(var(--u) * 12);
+}
+
+.key:is([data-tone='go'], [data-tone='alt']) button {
+  justify-content: space-between;
+  gap: calc(var(--u) * 24);
+  min-width: calc(var(--u) * 230);
+  height: calc(var(--u) * 66);
+  padding: 0 calc(var(--u) * 30) 0 calc(var(--u) * 16);
+  border-radius: calc(var(--u) * 4);
+}
+
+.key[data-tone='go'] button {
+  background: color-mix(in srgb, var(--ef-g-btn-face) 88%, transparent);
+  color: var(--ef-paper-text);
+}
+
+.key[data-tone='go'] img {
+  width: calc(var(--u) * 40);
+  filter: brightness(0);
+}
+
+.key[data-tone='go'][data-ready] button {
+  background: var(--ef-g-card-yellow);
+}
+
+.key[data-tone='go'][data-ready] button:hover {
+  background: var(--ef-g-btn-accent-hover);
+}
+
+.key[data-tone='alt'] button {
+  justify-content: center;
+  min-width: calc(var(--u) * 150);
+  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+  color: var(--ef-hud-ink);
+}
+
+.key[data-tone='alt'] button:hover:not([aria-disabled='true']) {
+  background: var(--ef-g-btn-dark-hover);
+}
+
+.key button:focus-visible {
+  outline: calc(var(--u) * 3) solid var(--ef-hud-ink);
+  outline-offset: calc(var(--u) * 2);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scrim {
+  .scrim,
+  .head {
     animation: none;
   }
 }

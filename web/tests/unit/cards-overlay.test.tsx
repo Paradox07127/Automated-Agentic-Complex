@@ -23,7 +23,7 @@ function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>
 }
 
 const ROUND = game({
-  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user', choice_left_s: null,
+  phase: 'round_over', to_move: null, legal_actions: [], round_winner: 'user', choice_left_s: null, settle_left_s: 6.9, settle_count_s: 3.9,
   user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8, hp_lost: 2 },
   events: [{ type: 'round_end', winner: 'user', hp_loss: { character: 2 } }],
 });
@@ -49,8 +49,12 @@ interface GameArt {
 /** The stack bridge with agentd answering GET with `table` (or what `answer.table` holds then) and each POST with `reply` (or
  *  `table`); native places her at `seat`, or never with null; the origin serves `art`, or none. As on the real overlay, no
  *  desktop state comes. `feed` sends a /feed event to the page. */
-function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT, art: GameArt | null = null) {
+function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT, art: GameArt | null = null, her?: { head: string; portrait: string }) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
+  if (her) {
+    const list = bridge.character.list.bind(bridge.character);
+    vi.spyOn(bridge.character, 'list').mockImplementation(async () => (await list()).map((c) => (c.active ? { ...c, ...her } : c)));
+  }
   const served: Record<string, unknown> = art ? { '/game-ui/cardtable/face2d.json': art.face2d, '/game-ui/cardtable/shop/catalogue.json': art.catalogue } : {};
   vi.stubGlobal('fetch', async (url: string) => {
     const body = served[new URL(url).pathname];
@@ -86,9 +90,11 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
 const keyNames = () => [...(screen.queryByRole('region', { name: '牌桌' })?.querySelectorAll('button[data-key]') ?? [])].map((b) => b.textContent);
 /** The points a side's score plate shows. */
 const pointsOf = (scope: ParentNode, who: string) => scope.querySelector(`[data-who="${who}"] b[aria-hidden]`)?.textContent;
+/** The game state a table key shows. */
+const keyState = (name: string) => document.querySelector(`button[data-key="${name}"]`)?.closest('[data-state]')?.getAttribute('data-state');
 
 describe('CardsRoot', () => {
-  it('holds the user hand as a fan with both sides HP and points, and offers 要牌 and 停牌 on their turn', async () => {
+  it('holds the user hand as a fan with both sides HP and points, and offers 抽牌 and 停牌 on their turn', async () => {
     const six = [card(1, 'clubs'), card(2), card(3), card(2, 'diamonds'), card(4), card(5, 'hearts')];
     const { container, paths } = mount(game({ user: { hand: six, points: 17, hp: 6 } }));
     await settle();
@@ -100,10 +106,10 @@ describe('CardsRoot', () => {
     const angle = (li: Element) => Number.parseFloat((li as HTMLElement).style.getPropertyValue('--a'));
     expect(angle(slots[0]!)).toBeCloseTo(-angle(slots[5]!));
     expect(angle(slots[0]!)).toBeLessThan(0);
-    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['血量 6/10', '血量 10/10']);
+    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['萝卜点 6/10', '萝卜点 10/10']);
     expect(pointsOf(container, 'user')).toBe('17');
-    expect(keyNames()).toEqual(['要牌', '停牌', '结束这一局']);
-    expect(screen.getByRole('status').textContent).toContain('这一轮输了扣 2 点血');
+    expect(keyNames()).toEqual(['抽牌', '停牌', '离场']);
+    expect(screen.getByRole('status').textContent).toContain('本轮失败惩罚×2');
   });
 
   it('lays the HUD over her table and hangs her name, points and HP right of her head, with her stand over the cards', async () => {
@@ -117,9 +123,9 @@ describe('CardsRoot', () => {
     expect(px('--tt') + px('--her-y')).toBeCloseTo(SEAT.head.y + SEAT.head.height / 2);
     const her = screen.getByRole('group', { name: '示例乙，20 点' });
     expect(her.textContent).toContain('示例乙');
-    expect(her.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
+    expect(her.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('萝卜点 8/10');
     expect(pointsOf(container, 'character')).toBe('20');
-    expect(her.textContent).toContain('上限 21');
+    expect(her.textContent).toContain('点数上限 21');
     expect(her.textContent).toContain('停牌');
   });
 
@@ -142,15 +148,15 @@ describe('CardsRoot', () => {
     expect(regions.mock.calls.at(-1)![0]).toHaveLength(5);
   });
 
-  it('sends a key press to agentd and shows the settled round with 下一轮', async () => {
+  it('sends a key press to agentd and shows the settled round with no key of its own: agentd moves on by itself', async () => {
     const { paths } = mount(game(), { status: 200, body: { game: ROUND } });
     await settle();
     fireEvent.click(screen.getByRole('button', { name: '停牌' }));
     await settle();
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act']);
-    expect(screen.getByRole('status').textContent).toContain('这一轮你赢了，角色扣 2 点血。');
+    expect(screen.getByRole('status').textContent).toContain('这一轮你赢了，角色扣 2 萝卜点。');
     expect(screen.getByRole('status').hasAttribute('data-settled')).toBe(true);
-    expect(keyNames()).toEqual(['下一轮', '结束这一局']);
+    expect(keyNames()).toEqual(['离场']);
   });
 
   it('draws the game\'s cards from the app\'s face2d.json: face, suit art, rank glyph in the suit colour; the back', async () => {
@@ -177,13 +183,72 @@ describe('CardsRoot', () => {
     expect(hand.querySelector('svg')).toBeNull();
   });
 
-  it('draws its own cards when face2d.json does not read, and lays the HUD with the game\'s pieces from game-ui/cardtable/hud/', async () => {
+  it('draws no card art of its own when face2d.json does not read: it says so and names each card in words', async () => {
     const { container } = mount(game(), undefined, SEAT, { face2d: { size: [206, 288], face: png('face') } });
     await settle();
-    expect(screen.getByRole('list', { name: '你的手牌' }).querySelector('svg')).not.toBeNull();
-    const exit = screen.getByRole('button', { name: '结束这一局' }).querySelector('img');
+    const hand = screen.getByRole('list', { name: '你的手牌' });
+    expect(hand.querySelector('svg, img')).toBeNull();
+    expect([...hand.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['黑桃 9', '红桃 4']);
+    expect(screen.getByText('App 里没有游戏的牌面图，手牌只用文字显示。')).toBeTruthy();
+    const exit = screen.getByRole('button', { name: '离场' }).querySelector('img');
     expect(exit?.getAttribute('src')).toBe('http://localhost:3000/game-ui/cardtable/hud/deco_mainhud_exit_icon.png');
     expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--deco_card_game_hud_232')).toBe('url("http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_232.png")');
+  });
+
+  it('builds each key from the game\'s layers and shows its state: normal, the pressed one held, the other dark, one that cannot be pressed empty', async () => {
+    mount(game({ legal_actions: ['hit', 'stand'] }));
+    await settle();
+    expect([keyState('hit'), keyState('stand')]).toEqual(['normal', 'normal']);
+    const hit = screen.getByRole('button', { name: '抽牌' });
+    expect([...hit.querySelectorAll('[data-layer]')].map((l) => l.getAttribute('data-layer'))).toEqual(['cap', 'bar', 'stripe', 'light', 'select', 'loop']);
+    expect(hit.querySelector('[data-layer="select"] img')?.getAttribute('src')).toBe('http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_06.png');
+    const stand = screen.getByRole('button', { name: '停牌' });
+    expect([...stand.querySelectorAll('[data-layer]')].map((l) => l.getAttribute('data-layer'))).toEqual(['cap', 'bar', 'light', 'select']);
+    const request = window.agenticComplex!.agentd.request as unknown as { mockImplementation: (f: () => Promise<never>) => void };
+    request.mockImplementation(() => new Promise<never>(() => {}));
+    fireEvent.click(hit);
+    await settle();
+    expect([keyState('hit'), keyState('stand')]).toEqual(['choice', 'notSelect']);
+    expect(stand.getAttribute('aria-disabled')).toBe('true');
+    cleanup();
+    mount(game({ legal_actions: ['stand'] }));
+    await settle();
+    expect([keyState('hit'), keyState('stand')]).toEqual(['empty', 'normal']);
+  });
+
+  it('shows the bust chance over 抽牌 with its level, and 牌库已耗尽 or 手牌已满 in its place; nothing without agentd\'s fields', async () => {
+    const tip = () => screen.getByRole('region', { name: '牌桌' }).querySelector('[data-tip]');
+    for (const [pct, level] of [[12, 'low'], [46, 'mid'], [77, 'high']] as const) {
+      mount(game({ user: { bust_pct: pct, pick_tip: 'bust', remaining: [card(10), card(2)] } }));
+      await settle();
+      expect(tip()?.getAttribute('data-tip')).toBe('bust');
+      expect(tip()?.getAttribute('data-level')).toBe(level);
+      expect(tip()?.textContent).toBe(`爆牌概率不含祝福影响${pct}%`);
+      cleanup();
+    }
+    mount(game({ legal_actions: ['stand'], user: { bust_pct: 0, pick_tip: 'no_cards', remaining: [] } }));
+    await settle();
+    expect(tip()?.textContent).toBe('牌库已耗尽');
+    cleanup();
+    mount(game({ legal_actions: ['stand'], user: { bust_pct: 30, pick_tip: 'full' } }));
+    await settle();
+    expect(tip()?.textContent).toBe('手牌已满');
+    cleanup();
+    mount(game());
+    await settle();
+    expect(tip()).toBeNull();
+  });
+
+  it('draws a state bubble as the game\'s shadow, plate and rim, and a score plate with its light, 21 and bust states and the +N tag', async () => {
+    const { container } = mount(game({ user: { points: 21, extra_points: 3 }, character: { points: 24, busted: true } }));
+    await settle();
+    const bubble = container.querySelector('[data-who="character"] [data-state="bust"]')!;
+    expect([...bubble.querySelectorAll('[data-layer]')].map((l) => l.getAttribute('data-layer'))).toEqual(['shadow', 'plate', 'rim']);
+    const plate = (who: string) => container.querySelector(`[data-who="${who}"] [data-point]`)!;
+    expect(plate('user').getAttribute('data-point')).toBe('full');
+    expect(plate('character').getAttribute('data-point')).toBe('bust');
+    expect(plate('user').querySelector('[data-layer="glow"]')).not.toBeNull();
+    expect(plate('user').querySelector('[data-layer="extra"]')?.textContent).toBe('+3');
   });
 
   it('without a game offers 开始 and no hand', async () => {
@@ -210,8 +275,8 @@ describe('CardsRoot', () => {
     feed('blackjack');
     await settle();
     expect(paths).toEqual(['GET /play/blackjack', 'GET /play/blackjack']);
-    expect(screen.getByRole('status').textContent).toContain('时间到，你自动停牌了；角色还在要牌。');
-    expect(keyNames()).toEqual(['继续', '结束这一局']);
+    expect(screen.getByRole('status').textContent).toContain('时间到，你自动停牌了；角色还在抽牌。');
+    expect(keyNames()).toEqual(['继续', '离场']);
   });
 
   it('counts down the seconds left of the choice while the user picks, and warns in the last ones', async () => {
@@ -235,29 +300,29 @@ describe('CardsRoot', () => {
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
-  it('marks the side that reveals first this round with 先手', async () => {
+  it('marks the side that settles first this round as 起始结算玩家', async () => {
     mount(game({ dealer: 'character' }));
     await settle();
-    const flags = screen.getAllByRole('img', { name: '先手' });
+    const flags = screen.getAllByRole('img', { name: '起始结算玩家' });
     expect(flags).toHaveLength(1);
     expect(flags[0]!.closest('[data-who]')?.getAttribute('data-who')).toBe('character');
   });
 
   it('says both lost when both went bust, and a tie when both ran out of HP at once', async () => {
-    mount(game({ phase: 'round_over', legal_actions: ['advance'], choice_left_s: null, user: { busted: true, points: 25, hp_lost: 2, hp: 8 }, character: { busted: true, points: 23, hp_lost: 2, hp: 8 } }));
+    mount(game({ phase: 'round_over', legal_actions: [], choice_left_s: null, user: { busted: true, points: 25, hp_lost: 2, hp: 8 }, character: { busted: true, points: 23, hp_lost: 2, hp: 8 } }));
     await settle();
-    expect(screen.getByRole('status').textContent).toContain('这一轮双方都爆牌，各扣 2 点血。');
+    expect(screen.getByRole('status').textContent).toContain('这一轮双方都爆牌，各扣 2 萝卜点。');
     expect(screen.getAllByRole('meter').map((m) => m.querySelectorAll('[data-cell="lost"]').length)).toEqual([2, 2]);
     cleanup();
-    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, user: { busted: true, hp: 0, hp_lost: 1 }, character: { busted: true, hp: 0, hp_lost: 1 } }));
+    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, settle_left_s: 6, user: { busted: true, hp: 0, hp_lost: 1 }, character: { busted: true, hp: 0, hp_lost: 1 } }));
     await settle();
-    expect(screen.getByRole('status').textContent).toContain('双方的血同时扣光，这一局平局。');
+    expect(screen.getByRole('status').textContent).toContain('双方的萝卜点同时扣光，这一局平局。');
   });
 
   it('says why a refused step failed and reads the table again', async () => {
     const { paths } = mount(game(), { status: 409, body: { error: 'illegal_action' } });
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '要牌' }));
+    fireEvent.click(screen.getByRole('button', { name: '抽牌' }));
     await settle();
     expect(screen.getByRole('status').textContent).toBe('现在不能这样做，牌桌已重新读取。');
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act', 'GET /play/blackjack']);
@@ -302,18 +367,18 @@ describe('CardsRoot shop', () => {
     await settle();
     const shop = screen.getByRole('dialog', { name: '商店' });
     expect(shop.textContent).toContain('刷新 1');
-    expect(screen.getByLabelText('金块 5')).toBeTruthy();
+    expect(screen.getByLabelText('巫术金块 5')).toBeTruthy();
     const goods = [...shop.querySelectorAll('ol li[data-state]')];
     expect(goods.map((g) => g.getAttribute('data-state'))).toEqual(['open', 'open', 'sold', 'poor']);
     expect(goods[0]!.textContent).toContain('Relic one');
     expect(goods[0]!.textContent).toContain('-50%');
     expect(goods[0]!.querySelector('img')?.getAttribute('src')).toBe(ICON('r1'));
     expect(goods[1]!.querySelector('button[data-lock]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(goods[3]!.textContent).toContain('祝福');
-    expect(goods[3]!.textContent).toContain('金块不够');
+    expect(goods[3]!.textContent).toContain('巫术祝福');
+    expect(goods[3]!.textContent).toContain('巫术金块不足');
     const players = screen.getByRole('list', { name: '玩家' });
     expect([...players.querySelectorAll('li')].map((li) => li.getAttribute('data-state'))).toEqual(['wait', 'ready']);
-    expect(screen.getByRole('button', { name: '祝福 1/4，打开详情' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '巫术祝福 1/4，打开玩家信息' })).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toContain('61');
   });
 
@@ -323,15 +388,15 @@ describe('CardsRoot shop', () => {
     const bridge = window.agenticComplex!;
     const request = bridge.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
-    expect(screen.getByRole('button', { name: '先选一件商品' }).getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 金块' }));
+    expect(screen.getByRole('button', { name: '请选择商品' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 巫术金块' }));
     fireEvent.click(screen.getByRole('button', { name: '购买' }));
     await settle();
     fireEvent.click(screen.getByRole('button', { name: '刷新 1' }));
     await settle();
     fireEvent.click(screen.getAllByRole('button', { name: '锁定' })[0]!);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '买好了' }));
+    fireEvent.click(screen.getByRole('button', { name: '结束购买' }));
     await settle();
     for (const call of request.mock.calls) if (call[0] === 'POST') posted.push(call[2]);
     expect(paths.filter((p) => p.startsWith('POST'))).toEqual(Array(4).fill('POST /play/blackjack/shop'));
@@ -349,9 +414,9 @@ describe('CardsRoot shop', () => {
     expect(cards).toHaveLength(3);
     expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(png('gold_face'));
     fireEvent.click(cards[1]!);
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '不要' }));
+    fireEvent.click(screen.getByRole('button', { name: '放弃' }));
     await settle();
     expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 1 }, { action: 'pick', choice: null }]);
   });
@@ -363,27 +428,27 @@ describe('CardsRoot shop', () => {
     mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
     const request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
-    const pop = screen.getByRole('dialog', { name: 'Change A' });
+    const pop = screen.getByRole('dialog', { name: '卡牌变化（3选1）' });
     fireEvent.click(pop.querySelectorAll('ol button')[0]!);
     const options = screen.getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['变成红桃', '加上Gilded', '删掉这张牌']);
+    expect(options.map((o) => o.textContent)).toEqual(['变为红桃', '加上Gilded', '删除这张牌']);
     expect((options[0] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(options[1]!);
     expect(pop.textContent).toContain('Pays when drawn');
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
     await settle();
     expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: { card: 1, option: 1 } }]);
   });
 
-  it('asks a relic\'s suit with the deck\'s counts and the last pick, and a rewind card keep or throw away', async () => {
+  it('asks a relic\'s suit with the deck\'s counts and the last pick, and a rewind card keep or discard', async () => {
     const g = shopGame({ pending: { kind: 'suit', relic: 'R1', counts: { spades: 3, hearts: 1 }, last: 'hearts' } });
     mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
     let request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
-    expect(screen.getByRole('dialog', { name: '选一个花色' }).textContent).toContain('上次选的是红桃');
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['黑桃3 张', '红桃1 张', '方块0 张', '梅花0 张']);
+    expect(screen.getByRole('dialog', { name: '请选择1个花色' }).textContent).toContain('上次选择为 红桃');
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['黑桃3 张', '红桃1 张', '梅花0 张', '方片0 张']);
     fireEvent.click(screen.getAllByRole('radio')[0]!);
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
     await settle();
     expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 'spades' }]);
     cleanup();
@@ -391,7 +456,7 @@ describe('CardsRoot shop', () => {
     mount(r, { status: 200, body: { game: r } }, SEAT, FACES);
     request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '丢掉' }));
+    fireEvent.click(screen.getByRole('button', { name: '丢弃' }));
     await settle();
     expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 'discard' }]);
   });
@@ -402,33 +467,139 @@ describe('CardsRoot shop', () => {
       { type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'cap', value: 2 }, { type: 'gold', value: -1 }] },
     ] }), undefined, SEAT, FACES);
     await settle();
-    const report = screen.getByRole('status', { name: '祝福生效' });
+    const report = screen.getByRole('status', { name: '巫术祝福效果触发' });
     expect(report.textContent).toContain('Relic one');
     expect(report.textContent).toContain('Fired line');
-    expect([...report.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['点数上限 +2', '金块 -1']);
+    expect([...report.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['点数上限 +2', '巫术金块 -1']);
     expect(report.querySelector('li img')?.getAttribute('src')).toBe(ICON('cap'));
     expect(screen.queryByText('Relic two')).toBeNull();
   });
 
   it('settles a round with each seat\'s gold and lost HP, and opens a seat\'s details from its name plate', async () => {
     mount(game({
-      phase: 'round_over', legal_actions: ['advance'], choice_left_s: null, shop_s: 90, round_winner: 'user',
+      phase: 'round_over', legal_actions: [], choice_left_s: null, shop_s: 90, settle_left_s: 2, settle_count_s: 3.9, round_winner: 'user',
       user: { points: 20, stood: true, gold: 6, relics: ['R1'], deck: [card(3), card(4, 'hearts'), { ...card(8, 'hearts'), temp: true }] },
       character: { points: 24, busted: true, hp: 8, hp_lost: 2, gold: 3 },
       events: [{ type: 'round_end', winner: 'user', hp_loss: { character: 2 } }, { type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 3, reason: 'settle' }],
     }), undefined, SEAT, FACES);
     await settle();
-    const summary = screen.getByRole('region', { name: '第 2 轮结算' });
+    const summary = screen.getByRole('region', { name: '2轮点数小结' });
     const rows = [...summary.querySelectorAll('li[data-who]')];
     expect(rows.map((r) => r.getAttribute('data-who'))).toEqual(['user', 'character']);
     expect(rows[0]!.textContent).toContain('+6');
     expect(rows[1]!.textContent).toContain('-2');
-    expect(summary.textContent).toContain('接下来进商店');
-    fireEvent.click(screen.getByRole('button', { name: '看你的详情' }));
-    const info = screen.getByRole('dialog', { name: '你的详情' });
+    expect(summary.textContent).toContain('即将进入商店...');
+    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
+    const info = screen.getByRole('dialog', { name: '你的玩家信息' });
     expect(info.textContent).toContain('Relic one');
     fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
-    expect(info.textContent).toContain('临时 1 张');
+    expect(info.textContent).toContain('临时牌 1');
+  });
+});
+
+const HER = { head: 'agentic-complex-ui://app/characters/si/head.png', portrait: 'agentic-complex-ui://app/characters/si/portrait.png' };
+const HUD = (n: string) => `http://localhost:3000/game-ui/cardtable/hud/${n}.png`;
+
+describe('CardsRoot panels as the game\'s', () => {
+  it('sums up a round as N轮点数小结: a row per seat with the game\'s head, carrots, -N or thumbs-up, extra points, bust block and gold', async () => {
+    mount(game({
+      phase: 'round_over', legal_actions: [], choice_left_s: null, shop_s: 90, settle_left_s: 3.5, settle_count_s: 3.9, round_winner: 'user',
+      user: { points: 18, stood: true, extra_points: 3, gold: 6 }, character: { points: 24, busted: true, hp: 8, hp_lost: 2, gold: 3 },
+      events: [{ type: 'gold', side: 'user', delta: 6, reason: 'settle' }],
+    }), undefined, SEAT, FACES, HER);
+    await settle();
+    const summary = screen.getByRole('region', { name: '2轮点数小结' });
+    expect(summary.querySelector('h2')?.textContent).toBe('2轮点数小结');
+    expect(summary.textContent).toContain('点数本局牌型');
+    const [mine, hers] = [...summary.querySelectorAll('li[data-who]')] as HTMLElement[];
+    expect(mine!.getAttribute('data-state')).toBe('normal');
+    expect(mine!.querySelector('[data-layer="extra"]')?.textContent).toBe('额外点数+3');
+    expect(mine!.textContent).toContain('21');
+    expect(mine!.querySelector('[data-avatar]')?.getAttribute('data-avatar')).toBe('empty');
+    expect([...mine!.querySelectorAll('[data-avatar] img')].map((i) => i.getAttribute('src'))).toEqual([HUD('icon_friend_cell_char_block'), HUD('icon_user_avatar_frame_endfield_1')]);
+    expect(within(mine!).getByRole('img', { name: '没有扣萝卜点' })).toBeTruthy();
+    expect(mine!.textContent).toContain('+6');
+    expect(hers!.getAttribute('data-state')).toBe('bust');
+    expect(hers!.querySelector('[data-avatar] img')?.getAttribute('src')).toBe(HER.head);
+    for (const row of [mine!, hers!]) expect((row.querySelector('[data-layer="theme"]') as HTMLElement).style.backgroundImage).toContain(HUD('business_card_topic_normal_2'));
+    expect(hers!.querySelector('[data-delta="lost"]')?.textContent).toBe('-2');
+    expect(hers!.querySelector('[data-block="bust"]')?.textContent).toBe('爆牌');
+    expect(within(hers!).getByRole('img', { name: '萝卜点 8/10' }).querySelectorAll('[data-cell="lost"]')).toHaveLength(2);
+    expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店...');
+  });
+
+  it('counts the summary down from agentd\'s settle_left_s once its rows have played, and leaves the move to agentd', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      mount({ ...ROUND, shop_s: 90 });
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      const summary = screen.getByRole('region', { name: '2轮点数小结' });
+      expect(summary.querySelector('footer')).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(summary.querySelector('footer')?.textContent).toBe('3即将进入商店...');
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(summary.querySelector('footer')?.textContent).toBe('0即将进入商店...');
+      expect(screen.getByRole('region', { name: '2轮点数小结' })).toBe(summary);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hangs her head in the game\'s frame on her name plate', async () => {
+    mount(game(), undefined, SEAT, null, HER);
+    await settle();
+    const plate = screen.getByRole('button', { name: '示例乙的玩家信息' });
+    expect([...plate.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([HER.head, HUD('icon_user_avatar_frame_endfield_1')]);
+  });
+
+  it('at the game\'s end shows 淘汰 and 胜负已分..., then the final settle with 1st, 前往大厅 and 再来一局', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      const over = game({
+        phase: 'game_over', legal_actions: [], choice_left_s: null, settle_left_s: 3.5, settle_count_s: 3.9, winner: 'user', round_winner: 'user',
+        user: { points: 19, stood: true, relics: ['R1'], deck: [card(3), card(9)] }, character: { points: 22, busted: true, hp: 0, hp_lost: 2 },
+      });
+      const { paths, answer, feed } = mount(over, { status: 200, body: { game: null } }, SEAT, FACES);
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      const summary = screen.getByRole('region', { name: '2轮点数小结' });
+      const hers = summary.querySelector('li[data-who="character"]')!;
+      expect(hers.getAttribute('data-state')).toBe('bustOut');
+      expect(hers.querySelector('[data-block="out"]')?.textContent).toBe('淘汰');
+      expect(summary.querySelector('footer')?.textContent).toBe('3胜负已分...');
+      await act(async () => vi.advanceTimersByTimeAsync(5200));
+      expect(screen.queryByRole('dialog', { name: '终局结算' })).toBeNull();  // agentd ends the summary, not the page
+      answer.table = { ...over, settle_left_s: null };
+      feed('blackjack');
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      const final = screen.getByRole('dialog', { name: '终局结算' });
+      expect(final.textContent).toContain('巫数乱斗');
+      expect(final.textContent).toContain('1st');
+      expect(final.textContent).toContain('祝福一览');
+      expect(final.textContent).toContain('卡牌一览');
+      expect(screen.queryByRole('region', { name: '牌桌' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '前往大厅' }));
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      expect(paths).toContain('POST /play/blackjack/leave');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens 玩家信息 with the cyan block and the deck by suit, marking what this round drew and threw away', async () => {
+    const deck = [card(1), card(5), card(7), card(4, 'hearts')];
+    mount(game({ user: { hand: [card(5)], points: 5, gold: 2, extra_points: 4, deck, remaining: [card(1), card(4, 'hearts')] } }), undefined, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
+    const info = screen.getByRole('dialog', { name: '你的玩家信息' });
+    expect(info.textContent).toContain('玩家信息');
+    for (const label of ['萝卜点', '巫术金块', '当前点数', '额外点数', '结算时若没有爆牌，则结算点数=当前点数+额外点数']) expect(info.textContent).toContain(label);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['巫术祝福', '手牌', '牌库']);
+    fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
+    expect(info.textContent).toContain('总计 4');
+    const spades = info.querySelector('li[data-suit="spades"]')!;
+    expect([...spades.querySelectorAll('[data-mark]')].map((c) => c.getAttribute('data-mark'))).toEqual(['drawn', 'thrown']);
+    expect(info.textContent).toContain('本轮已抽出');
+    expect(info.textContent).toContain('本轮已弃置');
   });
 });
 

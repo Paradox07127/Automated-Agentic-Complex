@@ -96,16 +96,17 @@ const json = (path: string) =>
     () => null,
   );
 
-/** The game's cards and shop catalogue; null until they read, and for good when face2d.json does not (cards are drawn then). */
-export function useCardArt(): CardFaces | null {
-  const [art, setArt] = useState<CardFaces | null>(null);
+/** The game's cards and shop catalogue: `faces` null until they read; `missing` once face2d.json did not read, when no card
+ *  face can be shown. */
+export function useCardArt(): { faces: CardFaces | null; missing: boolean } {
+  const [art, setArt] = useState<{ faces: CardFaces | null; missing: boolean }>({ faces: null, missing: false });
   useEffect(() => {
     let alive = true;
     void Promise.all([json('face2d.json'), json('shop/catalogue.json')]).then(
       ([f, c]) => {
         const faces = readFace2d(f);
         const shop = readCatalogue(c);
-        if (alive && faces) setArt({ ...faces, ...(shop && { shop }) });
+        if (alive) setArt(faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true });
       },
       () => {},
     );

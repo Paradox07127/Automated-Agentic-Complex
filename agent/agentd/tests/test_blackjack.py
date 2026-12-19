@@ -71,7 +71,7 @@ def finish_round(game):
 
 def next_round(game):
     """From the round's end through the shop, where the user buys nothing, to the next round."""
-    game.advance()
+    game.end_summary()
     game.shop('finish')
 
 
@@ -335,8 +335,11 @@ class RoundTest(unittest.TestCase):
         game = bj.Game(Rigged([10, 10, 2], [10, 7]))
         game.act(HIT)
         game.act(HIT)
-        self.assertEqual(game.snapshot()['legal_actions'], ['advance'])
-        game.advance()
+        snap = game.snapshot()
+        self.assertEqual((snap['phase'], snap['legal_actions'], snap['settle_count_s']), ('round_over', [], bj.SETTLE_COUNT_S))
+        with self.assertRaises(bj.IllegalAction):  # the summary is not the user's to end: the table ends it in time
+            game.advance()
+        game.end_summary()
         snap = game.snapshot()
         self.assertEqual((snap['phase'], snap['legal_actions'], snap['to_move']), ('shop', [], None))
         self.assertEqual(snap['events'][0], {'type': 'shop_start', 'round': 1})
@@ -358,7 +361,7 @@ class RoundTest(unittest.TestCase):
         game._seats[USER].deck.append(card(3, 'hearts', 'gold', temp=True))
         self.assertEqual(sum(c['temp'] for c in game.snapshot()['sides'][USER]['deck']), 1)
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertEqual(sum(c['temp'] for c in game.snapshot()['sides'][USER]['deck']), 0)
 
 
@@ -477,7 +480,7 @@ class IllegalActionTest(unittest.TestCase):
             game.act(STAND)
         with self.assertRaises(bj.IllegalAction):
             game.time_out()
-        game.advance()
+        game.end_summary()
         for step in (lambda: game.act(STAND), game.time_out, game.advance):
             with self.assertRaises(bj.IllegalAction):
                 step()
@@ -506,6 +509,8 @@ def play_one(game, snap, user_stand_at=15):
         game.time_out()
     elif snap['to_move'] == USER:
         game.act(HIT if snap['sides'][USER]['points'] < user_stand_at and HIT in snap['legal_actions'] else STAND)
+    elif snap['phase'] == 'round_over':
+        game.end_summary()
     else:
         game.advance()
 
@@ -547,6 +552,15 @@ class WholeGameTest(unittest.TestCase):
             with self.assertRaises(bj.IllegalAction):
                 step()
 
+    def test_the_last_round_s_summary_ends_once_and_leaves_the_game_over(self):
+        game = bj.Game(random.Random(0))
+        play_out(game)
+        game.end_summary()
+        snap = game.snapshot()
+        self.assertEqual((snap['phase'], snap['events'], snap['legal_actions']), ('game_over', [], []))
+        with self.assertRaises(bj.IllegalAction):
+            game.end_summary()
+
     def test_snapshot_is_json(self):
         game = bj.Game(random.Random(3))
         game.act(HIT)
@@ -554,7 +568,7 @@ class WholeGameTest(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(snap)), snap)
         finish_round(game)
         if game.phase != 'game_over':
-            game.advance()
+            game.end_summary()
             snap = game.snapshot()
             self.assertEqual(json.loads(json.dumps(snap)), snap)
 

@@ -1,22 +1,24 @@
-// The shop between rounds, laid out as the game's: leave, the round, the seconds left, gold, refresh and finish along the top;
-// the two players and whether each is done on the left; the shelf of 3 to 5 goods in the middle; the user's cap, extra points,
-// HP, relic bar and deck along the bottom with the buy key. A good is picked first and bought with the key; its lock keeps it
-// through a refresh.
-import { useState, type CSSProperties } from 'react';
+// The shop between rounds, laid out as the game's: leave and the round at the top left, the shop's clock in the middle, gold
+// with refresh and the red 结束购买 at the right; the two players' heads and whether each is ready on the left; the shelf of 3
+// to 5 goods in the middle; the user's cap and extra points, carrots, blessing bar and deck along the bottom with the buy key.
+// A good is picked first and bought with the key; its lock keeps it through a refresh.
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ShopAction, WireGame, Who } from './api';
 import type { SideView, TableView } from './model';
+import type { Seat } from './Settle';
 import { shelfView, type SlotView } from './shop';
-import { Btn, CharacterArt } from '../../../ui';
+import { Avatar } from './Avatar';
 import { Coin, entryOf, isExtra, ItemIcon } from './art';
+import { hud } from './gameUi';
 import styles from './ShopPanel.module.css';
 
 export interface ShopPanelProps {
   game: WireGame;
   view: TableView;
   faces: CardFaces | null;
-  her: { name: string; head?: string | undefined };
+  seats: Record<Who, Seat>;
   /** Seconds left of the shop. */
   left: number | null;
   /** The step whose request is out. */
@@ -26,7 +28,7 @@ export interface ShopPanelProps {
   onInfo: (who: Who) => void;
 }
 
-export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave, onInfo }: ShopPanelProps) {
+export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeave, onInfo }: ShopPanelProps) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const shelf = shelfView(game, (id) => isExtra(art, id));
@@ -42,36 +44,20 @@ export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave,
     <div className={styles.shop} role="dialog" aria-label={t('shop.title')} data-region>
       <header className={styles.top}>
         <span className={styles.leave}>
-          <Btn variant="ghost" size="sm" disabled={waiting} disabledReason={t('reason.busy')} loading={busy === 'leave'} onClick={onLeave}>
-            {t('key.leave')}
-          </Btn>
+          <GameKey label={t('key.leave')} busy={busy === 'leave'} off={waiting ? t('reason.busy') : null} onPress={onLeave}>
+            <img src={hud('deco_mainhud_exit_icon')} alt="" draggable={false} />
+          </GameKey>
         </span>
         <span className={styles.round}>{t('round', { round: view.round })}</span>
         <span className={styles.clock} role="timer" data-warn={(left != null && left < 10) || undefined}>
-          <span className={styles.hourglass} aria-hidden="true" />
+          <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
           <b>{left ?? '—'}</b>
           <span>{t('shop.closes')}</span>
+          <img className={styles.bunny} src={hud('icon_shopmain_2')} alt="" draggable={false} />
         </span>
-        <span className={styles.wallet}>
-          <span className={styles.gold} aria-label={t('shop.goldHave', { n: shelf.gold })}>
-            <Coin />
-            <b>{shelf.gold}</b>
-          </span>
-          <Btn
-            variant="ghost"
-            size="sm"
-            disabled={waiting || refreshPoor}
-            disabledReason={refreshPoor ? t('shop.poor') : t('reason.busy')}
-            loading={busy === 'refresh'}
-            onClick={() => onShop({ action: 'refresh' }, 'refresh')}
-          >
-            {t('shop.refresh', { n: shelf.refreshCost })}
-          </Btn>
-        </span>
-        <span className={styles.finish}>
-          <Btn variant="danger" size="sm" disabled={waiting} disabledReason={t('reason.busy')} loading={busy === 'finish'} onClick={() => onShop({ action: 'finish' }, 'finish')}>
-            {t('shop.finish')}
-          </Btn>
+        <span className={styles.gold} aria-label={t('shop.goldHave', { n: shelf.gold })}>
+          <Coin />
+          <b aria-hidden="true">{shelf.gold}</b>
         </span>
       </header>
 
@@ -80,9 +66,30 @@ export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave,
         <small>{t('shop.sub')}</small>
       </h2>
 
+      <div className={styles.actions}>
+        <span className={styles.refresh}>
+          <GameKey
+            label={t('shop.refresh', { n: shelf.refreshCost })}
+            busy={busy === 'refresh'}
+            off={refreshPoor ? t('shop.poor') : waiting ? t('reason.busy') : null}
+            onPress={() => onShop({ action: 'refresh' }, 'refresh')}
+          >
+            <span className={styles.refreshCost} aria-hidden="true">
+              <Coin />
+              <b>{shelf.refreshCost}</b>
+            </span>
+          </GameKey>
+        </span>
+        <span className={styles.finish}>
+          <GameKey label={t('shop.finish')} busy={busy === 'finish'} off={waiting ? t('reason.busy') : null} onPress={() => onShop({ action: 'finish' }, 'finish')}>
+            <img src={hud('deco_card_game_hud_02_1')} alt="" draggable={false} />
+          </GameKey>
+        </span>
+      </div>
+
       <ul className={styles.players} aria-label={t('shop.players')}>
-        <Player who="user" side={me} name={t('side.user')} onInfo={onInfo} />
-        <Player who="character" side={she} name={her.name} head={her.head} onInfo={onInfo} />
+        <Player who="user" side={me} seat={seats.user} onInfo={onInfo} />
+        <Player who="character" side={she} seat={seats.character} onInfo={onInfo} />
       </ul>
 
       <ol className={styles.shelf} aria-label={t('shop.shelf')} style={{ '--slots': shelf.slots.length } as CSSProperties}>
@@ -101,11 +108,17 @@ export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave,
 
       <dl className={styles.caps}>
         <div>
-          <dt>{t('shop.cap')}</dt>
+          <dt>
+            <img src={hud('icon_change_maxlimit_points')} alt="" draggable={false} />
+            {t('shop.cap')}
+          </dt>
           <dd>{me.cap}</dd>
         </div>
         <div>
-          <dt>{t('shop.extra')}</dt>
+          <dt>
+            <img src={hud('icon_change_extra_sum')} alt="" draggable={false} />
+            {t('shop.extra')}
+          </dt>
           <dd>{me.extra}</dd>
         </div>
       </dl>
@@ -123,7 +136,10 @@ export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave,
           </span>
         </section>
         <section className={styles.block} data-wide>
-          <h3>{t('shop.relics')}</h3>
+          <h3>
+            {t('shop.relics')}
+            {takesSlot && <img className={styles.arrow} src={hud('bg_shopmain_arrow_1')} alt="" draggable={false} />}
+          </h3>
           <button type="button" aria-label={t('shop.relicBar', { n: shelf.used, max: shelf.relicSlots })} onClick={() => onInfo('user')}>
             <span className={styles.count}>
               <b>{shelf.used}</b>/{shelf.relicSlots}
@@ -160,40 +176,49 @@ export function ShopPanel({ game, view, faces, her, left, busy, onShop, onLeave,
           </button>
         </section>
         <span className={styles.buy} data-ready={chosen != null || undefined}>
-          <Btn
-            variant={chosen ? 'primary' : 'ghost'}
-            size="lg"
-            disabled={!chosen || waiting}
-            disabledReason={waiting ? t('reason.busy') : t('shop.pick')}
-            loading={busy === 'buy'}
-            onClick={() => {
+          <GameKey
+            label={chosen ? t('shop.buy') : t('shop.pick')}
+            busy={busy === 'buy'}
+            off={!chosen ? t('shop.pick') : waiting ? t('reason.busy') : null}
+            onPress={() => {
               if (!chosen) return;
               onShop({ action: 'buy', slot: chosen.index }, 'buy');
               setPicked(null);
             }}
           >
-            {chosen ? t('shop.buy') : t('shop.pick')}
-          </Btn>
+            <span className={styles.cart} aria-hidden="true">
+              {chosen && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
+            </span>
+          </GameKey>
         </span>
       </footer>
     </div>
   );
 }
 
-/** A player in the left column: their head, and whether they are still choosing or done. */
-function Player({ who, side, name, head, onInfo }: { who: Who; side: SideView; name: string; head?: string | undefined; onInfo: (who: Who) => void }) {
+/** One of the shop's game keys: its icon and label; `off` says why it cannot be pressed now. */
+function GameKey({ label, busy, off, onPress, children }: { label: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode }) {
+  return (
+    <button type="button" aria-disabled={off != null || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => off == null && onPress()}>
+      {children}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** A player in the left column: their head, and the game's hourglass while they choose or its tick once they are ready. */
+function Player({ who, side, seat, onInfo }: { who: Who; side: SideView; seat: Seat; onInfo: (who: Who) => void }) {
   const { t } = useTranslation('play');
   const state = side.ready ? 'ready' : 'wait';
   return (
     <li data-who={who} data-state={state}>
-      <button type="button" aria-label={t('aria.plate', { name })} onClick={() => onInfo(who)}>
-        <span className={styles.head}>
-          {who === 'character' ? <CharacterArt src={head} kind="head" w={40} h={40} fallback={<b>{name.slice(0, 1)}</b>} /> : <b>{name.slice(0, 1)}</b>}
-        </span>
-        <span className={styles.who}>{name}</span>
+      <button type="button" aria-label={t('aria.plate', { name: seat.name })} onClick={() => onInfo(who)}>
+        {who === 'user' && <img className={styles.self} src={hud('icon_info_02')} alt="" draggable={false} />}
+        <Avatar src={seat.head} className={styles.head} />
+        <span className={styles.who}>{seat.name}</span>
         <span className={styles.state} data-state={state}>
-          <i aria-hidden="true" />
-          {t(`shop.${state}`)}
+          <img src={hud(state === 'ready' ? 'deco_card_game_hud_251' : 'deco_card_game_hud_252')} alt="" draggable={false} />
+          <span>{t(`shop.${state}`)}</span>
         </span>
       </button>
     </li>
@@ -209,7 +234,7 @@ function Good({ s, art, picked, busy, onPick, onLock }: {
   const name = entry?.name ?? t(`shop.kind.${s.slot.kind}`);
   const extra = s.slot.kind === 'relic' && isExtra(art, s.slot.id);
   return (
-    <li className={styles.good} data-state={s.state} data-picked={picked || undefined} data-kind={s.slot.kind}>
+    <li className={styles.good} data-state={s.state} data-picked={picked || undefined} data-kind={s.slot.kind} data-locked={s.slot.locked || undefined}>
       <button type="button" aria-pressed={picked} disabled={s.state === 'sold'} aria-label={t('shop.goodLabel', { name, n: s.slot.price })} onClick={onPick}>
         <span className={styles.art}>
           <ItemIcon entry={entry} kind={s.slot.kind} />
@@ -228,10 +253,12 @@ function Good({ s, art, picked, busy, onPick, onLock }: {
           <b>{s.slot.price}</b>
           {s.off > 0 && <s>{s.slot.full_price}</s>}
         </span>
+        {picked && <img className={styles.tick} src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
         {s.state === 'sold' && <span className={styles.sold}>{t('shop.sold')}</span>}
       </button>
       {s.state !== 'sold' && (
         <button type="button" data-lock aria-pressed={s.slot.locked} disabled={busy} onClick={onLock}>
+          <img src={hud('icon_shopmain_lock_2')} alt="" draggable={false} />
           {s.slot.locked ? t('shop.unlock') : t('shop.lock')}
         </button>
       )}

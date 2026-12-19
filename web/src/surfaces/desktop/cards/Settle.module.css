@@ -1,0 +1,578 @@
+/* 轮点数小结，照游戏的 cardgameblackjackroundsettlepanel（按 1280×720 的游戏画面量，--u 随窗口等比缩放）：圆角面板从标题条
+   一直铺到屏幕底，顶上青色标题条（左边「N轮点数小结」深色大字，右边灰 / 黄 / 青 / 粉色块和 deco_settlement_6 的符号串），下面
+   #e7e7e7 浅灰内容底；表头一条淡灰「点数 / 本局牌型」；每个座位一行深色圆角条，底下铺游戏的默认名片 business_card_topic_normal_2
+   （以行中线左移 47 为中心，727×164，上下被行裁掉，向右淡出），一行接一行滑入：左边白色大点数加下划线，额外点数气泡（黑字
+   「额外点数」白字「+N」）弹出后点数从原点数换成结算点数；头像、身份图标和名字、萝卜条和「当前/上限」、扣萝卜的白色胶囊「-N」加
+   哭脸或黄色点赞胶囊；右边本局手牌（0.42 的 2D 牌叠排）和金块收入胶囊，爆牌是粉色块，淘汰是灰色块。底栏照游戏的阶段条，行播完
+   后出现并倒数：进商店是向下变黄的渐变加 NEXT 斜纹条上的深色秒数和字，胜负已分是青色渐变上的深色胶囊带黄、青色边块。 */
+.summary {
+  --u: min(calc(100vh / 720), calc(100vw / 1280));
+  --cyan: var(--ef-g-card-cyan);
+  position: absolute;
+  top: calc(var(--u) * 127);
+  bottom: 0;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(calc(var(--u) * 1210), calc(100vw - var(--u) * 24));
+  overflow: hidden;
+  border-radius: calc(var(--u) * 14) calc(var(--u) * 14) 0 0;
+  background: var(--ef-g-btn-face);
+  color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
+  transform: translateX(-50%);
+  animation: summaryIn var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes summaryIn {
+  from {
+    transform: translate(-50%, calc(var(--u) * 24));
+    opacity: 0;
+  }
+}
+
+/* ---- The title bar ---- */
+
+.bar {
+  position: relative;
+  flex: none;
+  height: calc(var(--u) * 56);
+  border-bottom: calc(var(--u) * 5) solid var(--ef-hud-solid);
+  background: var(--cyan);
+}
+
+.bar h2 {
+  position: absolute;
+  bottom: calc(var(--u) * 2);
+  left: calc(var(--u) * 22);
+  margin: 0;
+  color: var(--ef-g-label);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 30)) / 1 var(--ef-font-sans);
+  letter-spacing: calc(var(--u) * 1);
+}
+
+/* Over the title's top left, the game's small black rule. */
+.bar h2::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -12);
+  left: 0;
+  width: calc(var(--u) * 32);
+  height: calc(var(--u) * 6);
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-shade) 40%, transparent) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 5));
+}
+
+/* The colour blocks over the bar's right: grey, yellow, cyan-green, pink and a tall white one. */
+.blocks {
+  position: absolute;
+  right: calc(var(--u) * 140);
+  bottom: calc(var(--u) * -5);
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 4);
+  height: calc(var(--u) * 58);
+}
+
+.blocks i {
+  display: block;
+}
+
+.blocks i:nth-child(1) {
+  position: relative;
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 22);
+  margin-bottom: calc(var(--u) * 24);
+  background: var(--ef-g-btn-light-press);
+}
+
+/* The thin yellow bar right of the grey block. */
+.blocks i:nth-child(1)::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * 9);
+  left: calc(var(--u) * 55);
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 4);
+  background: var(--ef-g-card-yellow);
+}
+
+.blocks i:nth-child(2) {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 22);
+  margin-bottom: calc(var(--u) * 24);
+  background: linear-gradient(180deg, var(--ef-g-card-teal) 0 50%, var(--ef-g-card-pink) 50%);
+}
+
+.blocks i:nth-child(3) {
+  width: calc(var(--u) * 72);
+  height: calc(var(--u) * 26);
+  background: var(--ef-g-btn-hover);
+}
+
+.blocks i:nth-child(4) {
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 58);
+  background: var(--ef-g-btn-hover);
+}
+
+.glyphs {
+  position: absolute;
+  right: calc(var(--u) * 18);
+  bottom: calc(var(--u) * 6);
+  width: calc(var(--u) * 112);
+}
+
+/* ---- The rows ---- */
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: calc(var(--u) * 8) calc(var(--u) * 22) calc(var(--u) * 14);
+}
+
+.head {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 62) 1fr;
+  margin: 0 0 calc(var(--u) * 6);
+  background: color-mix(in srgb, var(--ef-hud-solid) 14%, transparent);
+  color: color-mix(in srgb, var(--ef-g-label) 55%, transparent);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  line-height: calc(var(--u) * 22);
+  text-align: center;
+}
+
+.head span:first-child {
+  border-right: calc(var(--u) * 2) solid var(--ef-g-btn-face);
+}
+
+.body ol {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 7);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--u) * 62) calc(var(--u) * 74) minmax(0, 1fr) auto calc(var(--u) * 124);
+  align-items: center;
+  height: calc(var(--u) * 80);
+  overflow: hidden;
+  border-radius: calc(var(--u) * 6);
+  background: var(--ef-hud-solid);
+  box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 3) color-mix(in srgb, var(--ef-hud-shade) 30%, transparent);
+  animation: rowIn var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) * 0.6 + var(--i) * 180ms);
+}
+
+@keyframes rowIn {
+  from {
+    transform: translateX(calc(var(--u) * -60));
+    opacity: 0;
+  }
+}
+
+.row > * {
+  position: relative;
+}
+
+/* The name card under the row: the game's ThemeImg, its middle band showing, fading out to the right by its own alpha. */
+.theme {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - var(--u) * 410);
+  width: calc(var(--u) * 727);
+  height: calc(var(--u) * 164);
+  background: 0 0 / 100% 100% no-repeat;
+  transform: translateY(-50%);
+}
+
+.row[data-state='outBefore'] {
+  background: color-mix(in srgb, var(--ef-hud-solid) 88%, var(--ef-g-btn-light-press));
+}
+
+.row[data-state='outBefore'] .who,
+.row[data-state='outBefore'] .avatar {
+  opacity: 0.6;
+}
+
+.points {
+  display: grid;
+  justify-items: center;
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 30)) / 1 var(--ef-font-num);
+}
+
+.points b {
+  grid-area: 1 / 1;
+  font-weight: inherit;
+}
+
+/* The game's short underline under the points. */
+.points::after {
+  content: '';
+  width: calc(var(--u) * 30);
+  height: calc(var(--u) * 3);
+  margin-top: calc(var(--u) * 6);
+  background: color-mix(in srgb, var(--ef-hud-ink) 40%, transparent);
+}
+
+.row[data-state='bust'] .points,
+.row[data-state='bustOut'] .points {
+  color: var(--ef-g-card-pink-rim);
+}
+
+/* The points count from the hand's to the settled ones while the extra points' bubble shows. */
+.points[data-extra] .from {
+  animation: countOut 1ms linear both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms + 900ms);
+}
+
+.points[data-extra] .to {
+  animation: countIn var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms + 900ms);
+}
+
+@keyframes countOut {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes countIn {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+/* 额外点数: a white bubble, black label and the white +N on its dark end; in, held, out. */
+.extra {
+  position: absolute;
+  top: calc(var(--u) * 6);
+  left: calc(var(--u) * 50);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  height: calc(var(--u) * 26);
+  padding: 0 calc(var(--u) * 4) 0 calc(var(--u) * 10);
+  border-radius: calc(var(--u) * 13);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  white-space: nowrap;
+  animation: extraShow 1500ms var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms);
+}
+
+.extra b {
+  padding: 0 calc(var(--u) * 8);
+  border-radius: calc(var(--u) * 10);
+  background: var(--ef-hud-solid);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-wide) max(var(--ef-fs-caption), calc(var(--u) * 15)) / calc(var(--u) * 20) var(--ef-font-num);
+}
+
+@keyframes extraShow {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(calc(var(--u) * -8));
+    opacity: 0;
+  }
+}
+
+.avatar {
+  --av: calc(var(--u) * 70);
+}
+
+.who {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-content: start;
+  column-gap: calc(var(--u) * 8);
+  row-gap: calc(var(--u) * 7);
+  min-width: 0;
+  padding-left: calc(var(--u) * 6);
+}
+
+.name {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  min-width: 0;
+  color: var(--ef-g-btn-face);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 15));
+}
+
+.name img {
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 16);
+}
+
+.name span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The carrots on their dark pill, then the HP left over the cap. */
+.hp {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 4);
+  font-family: var(--ef-font-num);
+}
+
+.carrots {
+  display: flex;
+  align-self: center;
+  gap: calc(var(--u) * 1);
+  margin-right: calc(var(--u) * 6);
+  padding: calc(var(--u) * 3) calc(var(--u) * 8);
+  border-radius: calc(var(--u) * 12);
+  background: color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
+}
+
+.carrots i {
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 17);
+  background: var(--icon_info_04_1) center / contain no-repeat;
+  opacity: 0.55;
+}
+
+.carrots i[data-cell='on'] {
+  background-image: var(--icon_info_04);
+  opacity: 1;
+}
+
+/* A carrot this round took: it goes from whole to spent. */
+.carrots i[data-cell='lost'] {
+  animation: carrotLost var(--ef-dur-g-complete) var(--ef-ease-g-fade) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms + 1200ms);
+}
+
+@keyframes carrotLost {
+  from {
+    background-image: var(--icon_info_04);
+    transform: scale(1.3);
+    opacity: 1;
+  }
+}
+
+.hp b {
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-num);
+}
+
+.hp small {
+  color: var(--ef-g-btn-light-press);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+}
+
+/* What this round took: a white capsule with -N and the crying face; a yellow one with the thumbs-up when it took none. */
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  height: calc(var(--u) * 22);
+  padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 8);
+  border-radius: calc(var(--u) * 11);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-wide) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
+  animation: countIn var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms + 1200ms);
+}
+
+.delta[data-delta='kept'] {
+  background: var(--ef-g-card-yellow);
+}
+
+.delta img {
+  height: calc(var(--u) * 16);
+}
+
+/* The hand at 0.42 of the table's 2D card, each card over the last. */
+.hand {
+  display: flex;
+  padding-right: calc(var(--u) * 12);
+}
+
+.hand > span {
+  width: calc(var(--u) * 46);
+  filter: drop-shadow(calc(var(--u) * -2) 0 calc(var(--u) * 2) color-mix(in srgb, var(--ef-hud-shade) 30%, transparent));
+}
+
+.hand > span + span {
+  margin-left: calc(var(--u) * -28);
+}
+
+.end {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+}
+
+/* The gold it brought: a white 15% capsule with the gold icon and +N. */
+.gold {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  width: calc(var(--u) * 112);
+  height: calc(var(--u) * 34);
+  padding: 0 calc(var(--u) * 10);
+  border-radius: calc(var(--u) * 17);
+  background: color-mix(in srgb, var(--ef-hud-ink) 15%, transparent);
+  font: var(--ef-fw-medium) max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1 var(--ef-font-num);
+}
+
+.gold img {
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 26);
+}
+
+.gold b {
+  flex: 1;
+  font-weight: inherit;
+  text-align: center;
+}
+
+/* 爆牌 pink and 淘汰 grey: the blocks that fill the row's end. */
+.block {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  align-self: stretch;
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+}
+
+.block[data-block='bust'] {
+  background: var(--ef-g-card-pink);
+  animation: countIn var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--ef-dur-g-panel-in) + var(--i) * 180ms + 600ms);
+}
+
+.block[data-block='bust'] img {
+  width: calc(var(--u) * 30);
+  height: calc(var(--u) * 24);
+  object-fit: contain;
+}
+
+.block[data-block='out'] {
+  background: color-mix(in srgb, var(--ef-g-btn-light-press) 45%, transparent);
+}
+
+.block[data-block='outBefore'] {
+  color: var(--ef-g-btn-light-press);
+}
+
+/* bust and out at once: the two blocks share the end, one over the other. */
+.row[data-state='bustOut'] .end {
+  flex-direction: column;
+}
+
+/* ---- What comes next ---- */
+
+.phase {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  gap: calc(var(--u) * 10);
+  height: calc(var(--u) * 96);
+  margin: 0;
+  padding-bottom: calc(var(--u) * 14);
+  background:
+    var(--deco_card_game_hud_171) center bottom calc(var(--u) * 2) / auto calc(var(--u) * 14) repeat-x,
+    linear-gradient(180deg, transparent, var(--ef-g-card-yellow));
+  color: var(--ef-g-label);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 18));
+  animation: phaseIn var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes phaseIn {
+  from {
+    transform: translateY(calc(var(--u) * 24));
+    opacity: 0;
+  }
+}
+
+.phaseCount {
+  font: var(--ef-fw-wide) max(var(--ef-fs-caption), calc(var(--u) * 34)) / 1 var(--ef-font-num);
+}
+
+/* 胜负已分: the game's dark capsule with a yellow block left and cyan stripes right, over a cyan fall. */
+.phase[data-next='over'] {
+  background:
+    var(--deco_card_game_hud_171) center bottom calc(var(--u) * 2) / auto calc(var(--u) * 14) repeat-x,
+    linear-gradient(180deg, transparent, var(--cyan));
+}
+
+.phase[data-next='over']::before,
+.phase[data-next='over']::after {
+  content: '';
+  width: calc(var(--u) * 80);
+  height: calc(var(--u) * 28);
+}
+
+.phase[data-next='over']::before {
+  order: -1;
+  margin-right: calc(var(--u) * -10);
+  background: linear-gradient(90deg, var(--ef-g-card-yellow) 0 30%, transparent 30% 34%, var(--ef-g-card-yellow) 34%);
+}
+
+.phase[data-next='over']::after {
+  order: 2;
+  margin-left: calc(var(--u) * -10);
+  background: repeating-linear-gradient(180deg, var(--cyan) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 6));
+}
+
+.phase[data-next='over'] .phaseCount,
+.phase[data-next='over'] span {
+  height: calc(var(--u) * 28);
+  padding: 0 calc(var(--u) * 14);
+  background: var(--ef-hud-solid);
+  color: var(--ef-hud-ink);
+  line-height: calc(var(--u) * 28);
+}
+
+.phase[data-next='over'] .phaseCount {
+  margin-right: calc(var(--u) * -10);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 24));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary,
+  .phase,
+  .row,
+  .extra,
+  .delta,
+  .block,
+  .points b,
+  .carrots i {
+    animation: none;
+  }
+
+  .points[data-extra] .from,
+  .extra {
+    display: none;
+  }
+}

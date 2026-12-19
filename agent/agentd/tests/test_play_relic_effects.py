@@ -79,7 +79,7 @@ class HandGenreTest(unittest.TestCase):
         self.assertIn(effect['value']['enh'], bj.ENHANCES)
         self.assertEqual(sorted(c['rank'] for c in game._seats[USER].deck), [3, 6])
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertFalse([c for c in owned(game) if c['temp']])
 
     def test_R25_a_drawn_rank_already_in_hand_adds_1_extra_else_the_cap_rises_by_1(self):
@@ -257,7 +257,7 @@ class SevenGenreTest(unittest.TestCase):
         self.assertEqual([(e['type'], e['value']['rank']) for e in effects], [('delete', 5)])
         self.assertEqual(side(game)['points'], 12)  # the settle counts the hand as it was
         doomed = game._seats[USER].hand[1]
-        game.advance()
+        game.end_summary()
         self.assertEqual(len(owned(game)), count + 1)
         self.assertFalse(any(c is doomed for c in owned(game)))
 

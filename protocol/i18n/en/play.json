@@ -9,9 +9,9 @@
     "handUser": "Your hand",
     "handCharacter": "The character's hand",
     "card": "{{rank}} of {{suit}}",
-    "hp": "HP {{hp}}/{{max}}",
+    "hp": "Carrot points {{hp}}/{{max}}",
     "seat": "The character's seat",
-    "plate": "Details of {{name}}"
+    "plate": "Player info of {{name}}"
   },
   "suit": {
     "spades": "spades",
@@ -20,37 +20,37 @@
     "clubs": "clubs"
   },
   "round": "Round {{round}}",
-  "stake": "The loser of this round loses {{n}} HP",
+  "stake": "Penalty for losing this round",
+  "stakeN": "×{{n}}",
   "countdown": "{{n}} s left",
-  "dealer": "First",
+  "dealer": "Settles first",
   "mark": {
     "bust": "Bust",
     "twentyOne": "Exactly 21",
     "stood": "Stood"
   },
   "status": {
-    "none": "Get closer to 21 than the character, each drawing from your own 10 cards. Going over 21 is a bust; whoever doesn't end a round on top loses HP, bust or not, and whoever runs out first loses the game.",
-    "turn": "Your move: draw another card, or stand.",
-    "wait": "You're done drawing this round. The character is still drawing.",
+    "none": "Get closer to the point cap of 21 than the character, each drawing from your own deck of 10. Going over the cap is a bust; whoever doesn't end a round on top loses carrot points, bust or not, and whoever runs out first is eliminated.",
+    "turn": "Decide quickly: when time runs out, you stand.",
+    "wait": "You stood. The character is still drawing.",
     "timedOut": "Time's up, so you stood. The character is still drawing.",
-    "roundWon": "You won this round. The character loses {{n}} HP.",
-    "roundLost": "The character won this round. You lose {{n}} HP.",
-    "roundTie": "This round is a tie. Nobody loses HP.",
-    "roundBothLost": "You both went bust this round. Each loses {{n}} HP.",
-    "gameWon": "The character is out of HP. You win the game.",
-    "gameLost": "You're out of HP. The character wins the game.",
-    "gameTie": "You both ran out of HP at once. The game is a tie.",
-    "shop": "The shop is open: you and the character each pick goods.",
-    "shopWait": "You are done shopping; waiting for the character."
+    "roundWon": "You won this round. The character loses {{n}} carrot points.",
+    "roundLost": "The character won this round. You lose {{n}} carrot points.",
+    "roundTie": "This round is a tie. Nobody loses carrot points.",
+    "roundBothLost": "You both went bust this round. Each loses {{n}} carrot points.",
+    "gameWon": "The character is out of carrot points. You win the game.",
+    "gameLost": "You're out of carrot points. The character wins the game.",
+    "gameTie": "You both ran out of carrot points at once. The game is a tie.",
+    "shop": "The shop is open: you and the character each shop.",
+    "shopWait": "You finished shopping; waiting for the character."
   },
   "key": {
     "start": "Start",
-    "hit": "Hit",
+    "hit": "Draw",
     "stand": "Stand",
     "advance": "Continue",
-    "next": "Next round",
     "again": "Play again",
-    "leave": "End this game"
+    "leave": "Leave"
   },
   "reason": {
     "busy": "Waiting for the table",
@@ -62,88 +62,97 @@
     "illegal": "That move isn't available now. The table was read again.",
     "other": "{{reason}} The table was read again."
   },
-  "cap": "cap {{n}}",
+  "cap": "Point cap {{n}}",
+  "tip": {
+    "bust": "Bust chance",
+    "blessing": "Blessings not counted",
+    "pct": "{{n}}%",
+    "noCards": "Deck is empty",
+    "full": "Hand is full"
+  },
+  "artMissing": "The app has no game card art, so your hand is shown in words.",
   "shop": {
     "title": "Shop",
-    "sub": "Spend gold on relics, card packs and card changes",
-    "closes": "s until it closes",
-    "goldHave": "{{n}} gold",
+    "sub": "Spend witch gold here",
+    "closes": "The shop closes soon",
+    "goldHave": "{{n}} witch gold",
     "refresh": "Refresh {{n}}",
-    "finish": "Done",
+    "finish": "Finish shopping",
     "buy": "Buy",
-    "pick": "Pick a good first",
+    "pick": "Select an item",
     "lock": "Lock",
     "unlock": "Unlock",
     "sold": "Sold",
-    "poor": "Not enough gold",
-    "full": "Relic bar full",
+    "poor": "Not enough witch gold",
+    "full": "Blessings full",
     "off": "-{{n}}%",
-    "relics": "Relics",
+    "relics": "Witch blessings",
     "deck": "Deck",
-    "hp": "HP",
+    "hp": "Carrot points",
     "cap": "Point cap",
     "extra": "Extra points",
     "players": "Players",
     "shelf": "Shelf",
     "ready": "Ready",
-    "wait": "Choosing",
-    "extraRelic": "Takes no slot",
-    "relicBar": "Relics {{n}}/{{max}}, open details",
-    "deckOpen": "Deck of {{n}}, open details",
-    "goodLabel": "{{name}}, {{n}} gold",
+    "wait": "Getting ready",
+    "extraRelic": "Extra blessing",
+    "relicBar": "Witch blessings {{n}}/{{max}}, open player info",
+    "deckOpen": "Deck of {{n}}, open player info",
+    "goodLabel": "{{name}}, {{n}} witch gold",
     "kind": {
-      "relic": "Relic",
+      "relic": "Witch blessing",
       "pack": "Card pack",
       "change": "Card change"
     }
   },
   "pick": {
-    "skip": "None",
+    "skip": "Give up",
     "confirm": "Confirm",
-    "chooseCard": "Pick a card first",
-    "deckNow": "Deck now:",
+    "chooseCard": "Select a card",
+    "deckNow": "Cards in deck:",
     "pack": {
       "title": "Card pack",
-      "line": "Put 1 card into your deck, or take none"
+      "line": "Select {{n}} card(s) to put into your deck"
     },
     "peek": {
-      "title": "Look ahead",
-      "line": "Pick 1 of 3 cards as this draw"
+      "title": "Select a card",
+      "line": "Select 1 card to play"
     },
     "change": {
-      "line": "Pick 1 card, then how to change it",
-      "need": "Pick a card and a change",
+      "title": "Card change (pick 1 of {{n}})",
+      "line": "Select 1 card to change",
+      "need": "Select 1 card and 1 change",
       "options": "Changes",
-      "cards": "Cards to change",
-      "same": "This would not change the card"
+      "cards": "Cards that can change",
+      "same": "This change does not apply to the card"
     },
     "option": {
-      "suit": "Make it {{suit}}",
-      "rank": "Make it a {{rank}}",
+      "suit": "Turn into {{suit}}",
+      "rank": "Turn into a {{rank}}",
       "delete": "Remove this card",
       "enh": "Add {{name}}",
       "enhPlain": "Add an enhance"
     },
     "suit": {
-      "title": "Pick a suit",
-      "need": "Pick a suit first",
+      "title": "Select 1 suit",
+      "need": "Select 1 suit",
       "count": "{{n}} cards",
-      "last": "Last time: {{suit}}"
+      "last": "Last selected: {{suit}}"
     },
     "rewind": {
-      "title": "A card you may drop",
-      "line": "Keep the card you just drew, or throw it away",
+      "title": "Enhanced card: Rewind",
+      "line": "Keep the card you just drew, or discard it",
       "keep": "Keep",
-      "discard": "Throw away"
+      "discard": "Discard"
     }
   },
   "effect": {
-    "title": "Relic fired",
+    "title": "Witch blessing triggered",
     "cap": "Point cap {{v}}",
     "points": "Points {{v}}",
     "extra": "Extra points {{v}}",
-    "gold": "Gold {{v}}",
-    "hp": "HP {{v}}",
+    "gold": "Witch gold {{v}}",
+    "hp": "Carrot points {{v}}",
     "rank": "A card changed its rank",
     "suit": "A card changed its suit",
     "enh": "A card got an enhance",
@@ -153,27 +162,50 @@
     "copy": "A card was copied"
   },
   "settle": {
-    "title": "Round {{round}} settled",
+    "title": "Round {{round}} points",
+    "point": "Points",
+    "pattern": "Hand this round",
+    "extra": "Extra points",
     "hp": "-{{n}}",
+    "kept": "No carrot points lost",
     "gold": "+{{n}}",
-    "toShop": "The shop comes next"
+    "out": "Eliminated",
+    "outAlready": "Already eliminated",
+    "toShop": "Entering the shop...",
+    "over": "The game is decided..."
+  },
+  "final": {
+    "title": "Final results",
+    "game": "Witch Numbers Brawl",
+    "rank": "Rank",
+    "first": "1st",
+    "second": "2nd",
+    "relics": "Blessings",
+    "cards": "Cards",
+    "lobby": "Go to lobby",
+    "again": "Play again"
   },
   "info": {
-    "title": "Details of {{name}}",
-    "hp": "HP",
-    "gold": "Gold",
+    "title": "Player info",
+    "label": "Player info of {{name}}",
+    "hp": "Carrot points",
+    "gold": "Witch gold",
     "points": "Points",
-    "cap": "cap {{n}}",
+    "cap": "Point cap",
     "extra": "Extra points",
-    "rule": "Without a bust, the settle counts the points plus the extra points.",
-    "relics": "Relics",
+    "rule": "Without a bust, the settled points = points + extra points",
+    "relics": "Witch blessings",
     "hand": "Hand",
     "deck": "Deck",
     "close": "Close",
-    "slots": "Slots used {{n}}/{{max}}",
-    "noRelics": "No relics yet",
+    "slots": "Regular blessings {{n}}/{{max}}",
+    "extraSlots": "Extra blessings {{n}}",
+    "noRelics": "No witch blessings yet",
     "noHand": "No cards in hand",
-    "deckCount": "{{n}} cards",
-    "temp": "{{n}} temporary"
+    "handNow": "Current hand",
+    "deckCount": "Total {{n}}",
+    "temp": "Temporary {{n}}",
+    "drawn": "Drawn this round",
+    "thrown": "Discarded this round"
   }
 }

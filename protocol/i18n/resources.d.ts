@@ -6674,48 +6674,48 @@ export interface Resources {
       "handUser": "你的手牌",
       "handCharacter": "角色的手牌",
       "card": "{{suit}} {{rank}}",
-      "hp": "血量 {{hp}}/{{max}}",
+      "hp": "萝卜点 {{hp}}/{{max}}",
       "seat": "角色的位置",
-      "plate": "看{{name}}的详情"
+      "plate": "{{name}}的玩家信息"
     },
     "suit": {
       "spades": "黑桃",
       "hearts": "红桃",
-      "diamonds": "方块",
+      "diamonds": "方片",
       "clubs": "梅花"
     },
-    "round": "第 {{round}} 轮",
-    "stake": "这一轮输了扣 {{n}} 点血",
+    "round": "{{round}}轮",
+    "stake": "本轮失败惩罚",
+    "stakeN": "×{{n}}",
     "countdown": "还剩 {{n}} 秒",
-    "dealer": "先手",
+    "dealer": "起始结算玩家",
     "mark": {
       "bust": "爆牌",
       "twentyOne": "正好 21 点",
       "stood": "停牌"
     },
     "status": {
-      "none": "和角色比谁更接近 21 点，各自从自己的 10 张牌里抽。超过 21 点就爆牌；每轮点数不是最高的一方扣血，爆牌也扣，先扣光的一方输掉这一局。",
-      "turn": "轮到你：再要一张牌，或者停牌。",
-      "wait": "你这一轮不再要牌，角色还在要牌。",
-      "timedOut": "时间到，你自动停牌了；角色还在要牌。",
-      "roundWon": "这一轮你赢了，角色扣 {{n}} 点血。",
-      "roundLost": "这一轮角色赢了，你扣 {{n}} 点血。",
-      "roundTie": "这一轮平局，双方都不扣血。",
-      "roundBothLost": "这一轮双方都爆牌，各扣 {{n}} 点血。",
-      "gameWon": "角色的血扣光了，你赢下这一局。",
-      "gameLost": "你的血扣光了，这一局角色赢了。",
-      "gameTie": "双方的血同时扣光，这一局平局。",
-      "shop": "商店开着：你和角色各自挑东西。",
-      "shopWait": "你买好了，等角色也准备好。"
+      "none": "和角色比谁更接近点数上限 21，各自从自己的 10 张牌库里抽牌。超过上限就爆牌；每轮点数不是最高的一方扣萝卜点，爆牌也扣，先扣光萝卜点的一方被淘汰。",
+      "turn": "请尽快完成决策，超时将自动停牌。",
+      "wait": "你已停牌，角色还在抽牌。",
+      "timedOut": "时间到，你自动停牌了；角色还在抽牌。",
+      "roundWon": "这一轮你赢了，角色扣 {{n}} 萝卜点。",
+      "roundLost": "这一轮角色赢了，你扣 {{n}} 萝卜点。",
+      "roundTie": "这一轮平局，双方都不扣萝卜点。",
+      "roundBothLost": "这一轮双方都爆牌，各扣 {{n}} 萝卜点。",
+      "gameWon": "角色的萝卜点扣光了，你赢下这一局。",
+      "gameLost": "你的萝卜点扣光了，这一局角色赢了。",
+      "gameTie": "双方的萝卜点同时扣光，这一局平局。",
+      "shop": "商店开着：你和角色各自选购。",
+      "shopWait": "你已结束购买，等角色准备。"
     },
     "key": {
       "start": "开始",
-      "hit": "要牌",
+      "hit": "抽牌",
       "stand": "停牌",
       "advance": "继续",
-      "next": "下一轮",
       "again": "再来一局",
-      "leave": "结束这一局"
+      "leave": "离场"
     },
     "reason": {
       "busy": "正在等牌桌回应",
@@ -6727,88 +6727,97 @@ export interface Resources {
       "illegal": "现在不能这样做，牌桌已重新读取。",
       "other": "{{reason}}牌桌已重新读取。"
     },
-    "cap": "上限 {{n}}",
+    "cap": "点数上限 {{n}}",
+    "tip": {
+      "bust": "爆牌概率",
+      "blessing": "不含祝福影响",
+      "pct": "{{n}}%",
+      "noCards": "牌库已耗尽",
+      "full": "手牌已满"
+    },
+    "artMissing": "App 里没有游戏的牌面图，手牌只用文字显示。",
     "shop": {
       "title": "商店",
-      "sub": "用金块买祝福、卡包和改牌",
-      "closes": "秒后关门",
-      "goldHave": "金块 {{n}}",
+      "sub": "消耗巫术金块选购",
+      "closes": "商店即将关闭",
+      "goldHave": "巫术金块 {{n}}",
       "refresh": "刷新 {{n}}",
-      "finish": "买好了",
+      "finish": "结束购买",
       "buy": "购买",
-      "pick": "先选一件商品",
+      "pick": "请选择商品",
       "lock": "锁定",
-      "unlock": "解锁",
+      "unlock": "解除锁定",
       "sold": "已售出",
-      "poor": "金块不够",
-      "full": "祝福栏满了",
+      "poor": "巫术金块不足",
+      "full": "祝福已满",
       "off": "-{{n}}%",
-      "relics": "祝福",
+      "relics": "巫术祝福",
       "deck": "牌库",
-      "hp": "血",
+      "hp": "萝卜点",
       "cap": "点数上限",
       "extra": "额外点数",
       "players": "玩家",
       "shelf": "货架",
       "ready": "已准备",
-      "wait": "挑选中",
-      "extraRelic": "不占栏位",
-      "relicBar": "祝福 {{n}}/{{max}}，打开详情",
-      "deckOpen": "牌库 {{n}} 张，打开详情",
-      "goodLabel": "{{name}}，{{n}} 金块",
+      "wait": "准备中",
+      "extraRelic": "附加祝福",
+      "relicBar": "巫术祝福 {{n}}/{{max}}，打开玩家信息",
+      "deckOpen": "牌库 {{n}} 张，打开玩家信息",
+      "goodLabel": "{{name}}，{{n}} 巫术金块",
       "kind": {
-        "relic": "祝福",
+        "relic": "巫术祝福",
         "pack": "卡包",
-        "change": "改牌"
+        "change": "卡牌变化"
       }
     },
     "pick": {
-      "skip": "不要",
-      "confirm": "确定",
-      "chooseCard": "先选一张牌",
-      "deckNow": "牌库现在：",
+      "skip": "放弃",
+      "confirm": "确认选择",
+      "chooseCard": "请选择卡牌",
+      "deckNow": "当前牌库数量:",
       "pack": {
         "title": "卡包",
-        "line": "选 1 张放进牌库，也可以不要"
+        "line": "请选择{{n}}张牌放入牌库"
       },
       "peek": {
-        "title": "看牌",
-        "line": "从 3 张里选 1 张，作为这次抽到的牌"
+        "title": "选择卡牌",
+        "line": "请选择1张卡牌打出"
       },
       "change": {
-        "line": "先选 1 张牌，再选怎么改",
-        "need": "选一张牌和一种改法",
-        "options": "改法",
-        "cards": "可以改的牌",
-        "same": "这张牌这样改不会变"
+        "title": "卡牌变化（{{n}}选1）",
+        "line": "请选择1张卡牌参与变化",
+        "need": "请选择1张卡牌和1种变化",
+        "options": "变化方式",
+        "cards": "可变化的卡牌",
+        "same": "当前卡牌不可应用"
       },
       "option": {
-        "suit": "变成{{suit}}",
-        "rank": "点数变成 {{rank}}",
-        "delete": "删掉这张牌",
+        "suit": "变为{{suit}}",
+        "rank": "点数变为{{rank}}",
+        "delete": "删除这张牌",
         "enh": "加上{{name}}",
-        "enhPlain": "加一种附术"
+        "enhPlain": "加上一种附术"
       },
       "suit": {
-        "title": "选一个花色",
-        "need": "先选一个花色",
+        "title": "请选择1个花色",
+        "need": "请选择1个花色",
         "count": "{{n}} 张",
-        "last": "上次选的是{{suit}}"
+        "last": "上次选择为 {{suit}}"
       },
       "rewind": {
-        "title": "可以丢掉的牌",
-        "line": "刚抽到的这张可以留下，也可以丢掉",
+        "title": "附术卡牌·回溯",
+        "line": "刚抽到的这张可以留下，也可以丢弃",
         "keep": "留下",
-        "discard": "丢掉"
+        "discard": "丢弃"
       }
     },
     "effect": {
-      "title": "祝福生效",
+      "title": "巫术祝福效果触发",
       "cap": "点数上限 {{v}}",
       "points": "当前点数 {{v}}",
       "extra": "额外点数 {{v}}",
-      "gold": "金块 {{v}}",
-      "hp": "血 {{v}}",
+      "gold": "巫术金块 {{v}}",
+      "hp": "萝卜点 {{v}}",
       "rank": "牌的点数变了",
       "suit": "牌的花色变了",
       "enh": "牌加上了附术",
@@ -6818,28 +6827,51 @@ export interface Resources {
       "copy": "复制了牌"
     },
     "settle": {
-      "title": "第 {{round}} 轮结算",
+      "title": "{{round}}轮点数小结",
+      "point": "点数",
+      "pattern": "本局牌型",
+      "extra": "额外点数",
       "hp": "-{{n}}",
+      "kept": "没有扣萝卜点",
       "gold": "+{{n}}",
-      "toShop": "接下来进商店"
+      "out": "淘汰",
+      "outAlready": "已淘汰",
+      "toShop": "即将进入商店...",
+      "over": "胜负已分..."
+    },
+    "final": {
+      "title": "终局结算",
+      "game": "巫数乱斗",
+      "rank": "排名",
+      "first": "1st",
+      "second": "2nd",
+      "relics": "祝福一览",
+      "cards": "卡牌一览",
+      "lobby": "前往大厅",
+      "again": "再来一局"
     },
     "info": {
-      "title": "{{name}}的详情",
-      "hp": "血",
-      "gold": "金块",
+      "title": "玩家信息",
+      "label": "{{name}}的玩家信息",
+      "hp": "萝卜点",
+      "gold": "巫术金块",
       "points": "当前点数",
-      "cap": "上限 {{n}}",
+      "cap": "点数上限",
       "extra": "额外点数",
-      "rule": "没有爆牌时，结算的点数是当前点数加额外点数。",
-      "relics": "祝福",
+      "rule": "结算时若没有爆牌，则结算点数=当前点数+额外点数",
+      "relics": "巫术祝福",
       "hand": "手牌",
       "deck": "牌库",
       "close": "关闭",
-      "slots": "占用栏位 {{n}}/{{max}}",
-      "noRelics": "还没有祝福",
+      "slots": "常规祝福 {{n}}/{{max}}",
+      "extraSlots": "附加祝福 {{n}}",
+      "noRelics": "还没有巫术祝福",
       "noHand": "手里没有牌",
-      "deckCount": "共 {{n}} 张",
-      "temp": "临时 {{n}} 张"
+      "handNow": "当前手牌",
+      "deckCount": "总计 {{n}}",
+      "temp": "临时牌 {{n}}",
+      "drawn": "本轮已抽出",
+      "thrown": "本轮已弃置"
     }
   };
   "plugins": {

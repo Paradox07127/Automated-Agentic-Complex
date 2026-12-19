@@ -41,7 +41,16 @@ export interface WireSide {
   deck?: WireCard[];
   /** Done shopping. */
   ready?: boolean;
+  /** The user's side only: the chance in % that the next card busts, from the cards left, the points and the cap; relics
+   *  and enhances are not counted. */
+  bust_pct?: number;
+  /** What the draw key's tip shows: the bust chance, no cards left, or the hand at its cap (user's side only). */
+  pick_tip?: PickTip;
+  /** The cards left in the deck, sorted (user's side only). */
+  remaining?: WireCard[];
 }
+
+export type PickTip = 'bust' | 'no_cards' | 'full';
 
 /** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp). */
 export interface WireEffect {
@@ -102,7 +111,8 @@ export interface WireShop {
   pending?: WirePending | null;
 }
 
-/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of the user's choice and of the shop. */
+/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of the user's choice, of a settled round's summary
+ *  and of the shop. */
 export interface WireGame {
   round: number;
   turn: number;
@@ -123,6 +133,11 @@ export interface WireGame {
   events: WireEvent[];
   turn_limit?: number;
   shop_s?: number;
+  /** Seconds left of the settled round's summary when agentd answered, which then opens the shop or, after the game's last
+   *  round, its result; null while no summary is up. */
+  settle_left_s?: number | null;
+  /** The summary's last seconds, which it counts down. */
+  settle_count_s?: number;
   /** Seconds left of the shop when agentd answered; null outside it. */
   shop_left_s?: number | null;
   /** The user's shelf in the shop phase. */

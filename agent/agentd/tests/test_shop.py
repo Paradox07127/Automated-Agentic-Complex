@@ -22,7 +22,7 @@ def at_shop(seed=0, gold=0, rounds=1):
         finish_round(game)
         next_round(game)
     finish_round(game)
-    game.advance()
+    game.end_summary()
     game._seats[USER].gold = gold
     return game
 
@@ -65,7 +65,7 @@ class ShelfTest(unittest.TestCase):
         finish_round(game)
         next_round(game)
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertEqual([s['kind'] for s in shelf(game)], ['pack', 'change', 'pack', 'change', 'pack'])
 
     def test_a_shelf_never_offers_a_relic_its_seat_owns(self):
@@ -75,7 +75,7 @@ class ShelfTest(unittest.TestCase):
             for relic in owned:
                 game._seats[USER].relics.append(relic)
             finish_round(game)
-            game.advance()
+            game.end_summary()
             game._seats[USER].gold = 10
             for _ in range(3):
                 self.assertFalse({s['id'] for s in shelf(game)} & set(owned), seed)
@@ -141,7 +141,7 @@ class BuyTest(unittest.TestCase):
         self.assertFalse(shelf(game)[0]['sold'])
         game.shop('finish')
         finish_round(game)
-        game.advance()
+        game.end_summary()
         self.assertFalse(any(s['locked'] for s in shelf(game)))
 
 

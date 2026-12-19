@@ -48,6 +48,21 @@ export function bySuit(deck: readonly WireCard[]): { suit: Suit; cards: WireCard
   });
 }
 
+/** What this round did to each of `cards` (deck cards): drawn when it is in the hand, thrown when it is neither in the hand nor
+ *  in `pile` (the cards left), null otherwise; without a pile no card counts as thrown. */
+export function roundMarks(cards: readonly WireCard[], hand: readonly WireCard[], pile: readonly WireCard[] | null): ('drawn' | 'thrown' | null)[] {
+  const key = (c: WireCard) => `${c.rank}/${c.suit}/${c.enh ?? ''}/${c.temp ? 1 : 0}`;
+  const count = (list: readonly WireCard[]) => list.reduce((m, c) => m.set(key(c), (m.get(key(c)) ?? 0) + 1), new Map<string, number>());
+  const held = count(hand);
+  const left = pile ? count(pile) : null;
+  const take = (m: Map<string, number>, k: string) => {
+    const n = m.get(k) ?? 0;
+    if (n > 0) m.set(k, n - 1);
+    return n > 0;
+  };
+  return cards.map((c) => (take(held, key(c)) ? 'drawn' : left && !take(left, key(c)) ? 'thrown' : null));
+}
+
 /** Whether a card change's option would change `card`: a suit or enhance it already has, or the rank it already is, would not. */
 export function changes(option: ChangeOption, card: WireCard): boolean {
   if (option.type === 'suit') return card.suit !== option.value;

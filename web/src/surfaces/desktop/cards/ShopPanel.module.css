@@ -1,7 +1,9 @@
-/* 商店面板：照游戏的商店铺满整块浮层，底下压一层带细网格的深色半透明幕，她和牌桌隐约透出来。顶栏左起离场、轮次，中间倒计时，
-   右边金块和刷新、红色的结束购买；左栏两位玩家和各自是否选好；中间一排 3–5 张商品卡（上半灰色斜纹图框放图标，一条紫线，
-   下半浅色写名字和说明，右下价格，左上锁定，右上折扣黄签；选中描黄边、带勾；卖掉的整张变灰）；底栏是血、祝福栏（下一个空位
-   亮黄框）、牌库和购买大键，上限和额外点数在底栏左上。尺寸按 1280×720 画，--u 随窗口等比缩放。 */
+/* 商店面板：照游戏的商店铺满整块浮层，底下压一层带细网格的深色半透明幕，她和牌桌隐约透出来。顶栏左起白色离场牌、轮次，中间
+   白框倒计时（沙漏、秒数、「商店即将关闭」、兔子），右边巫术金块；标题行「[ 商店 ] 消耗巫术金块选购」，右边白色刷新胶囊（金块和
+   费用 | 刷新）和暗红的「结束购买」块；左栏两位玩家的头像和沙漏 / 黄勾；中间一排 3–5 张商品卡（上半灰色斜纹图框放图标，一条紫线，
+   下半浅色写名字和说明，右下价格，左上锁定，右上黄色折扣签；选中描黄边、右下黄勾；卖掉的整张变灰）；底栏是萝卜点、巫术祝福栏
+   （虚线空位，要放进的那格亮黄框，标题旁黄箭头）、牌库和购买大键（没选时灰「请选择商品」，选了变黄「购买」），点数上限和额外
+   点数在底栏左上。尺寸按 1280×720 画，--u 随窗口等比缩放。 */
 .shop {
   --u: min(calc(100vh / 720), calc(100vw / 1280));
   --ink: var(--ef-hud-ink);
@@ -62,10 +64,25 @@
   background: linear-gradient(90deg, var(--ef-g-prts-blue) 0 calc(var(--u) * 180), color-mix(in srgb, var(--ef-hud-ink) 12%, transparent) calc(var(--u) * 180));
 }
 
-.top button {
-  height: calc(var(--u) * 30);
-  padding: 0 calc(var(--u) * 16);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+/* 离场: the game's white plate with the exit icon. */
+.leave button {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  min-width: calc(var(--u) * 110);
+  height: max(32px, calc(var(--u) * 30));
+  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 8);
+  border: 0;
+  background: var(--ef-g-btn-hover);
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 14)) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.leave img {
+  height: calc(var(--u) * 20);
+  filter: brightness(0);
 }
 
 .round {
@@ -79,9 +96,9 @@
   display: inline-flex;
   align-items: center;
   gap: calc(var(--u) * 10);
-  min-width: calc(var(--u) * 250);
-  height: calc(var(--u) * 46);
-  padding: 0 calc(var(--u) * 18);
+  min-width: calc(var(--u) * 266);
+  height: calc(var(--u) * 50);
+  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 18);
   border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
   border-radius: calc(var(--u) * 8);
   background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
@@ -89,53 +106,124 @@
   font-variant-numeric: tabular-nums;
 }
 
+.clock > img:first-child {
+  height: calc(var(--u) * 20);
+}
+
 .clock b {
   min-width: 2ch;
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
 }
 
-.clock > span:last-child {
+.clock > span {
+  flex: 1;
   color: var(--ink-2);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  text-align: center;
 }
 
 .clock[data-warn] b {
   color: var(--ef-danger-vivid);
 }
 
-/* An hourglass drawn from two triangles. */
-.hourglass {
-  width: calc(var(--u) * 14);
-  height: calc(var(--u) * 18);
-  background: var(--ink);
-  clip-path: polygon(0 0, 100% 0, 55% 50%, 100% 100%, 0 100%, 45% 50%);
+/* The game's bunny at the clock's right end, on a white tab. */
+.bunny {
+  height: calc(var(--u) * 40);
+  padding: 0 calc(var(--u) * 4);
+  border-left: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
 }
 
-.wallet {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--u) * 6);
-  margin-left: auto;
-  padding: calc(var(--u) * 3);
-  padding-left: calc(var(--u) * 10);
-  border-radius: calc(var(--u) * 20);
-  background: color-mix(in srgb, var(--ef-paper) 86%, transparent);
-  color: var(--ef-paper-text);
-}
-
+/* The user's gold at the top right: the icon and the count on a dark bar. */
 .gold {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 6);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1 var(--ef-font-num);
-}
-
-.gold > span {
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 18));
-}
-
-.finish button {
+  gap: calc(var(--u) * 12);
   min-width: calc(var(--u) * 150);
+  height: calc(var(--u) * 26);
+  margin-left: auto;
+  padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 13);
+  background: color-mix(in srgb, var(--ef-hud-solid) 80%, transparent);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
+}
+
+.gold b {
+  margin-left: auto;
+}
+
+/* ---- Refresh and finish, right of the title ---- */
+
+.actions {
+  grid-area: title;
+  justify-self: end;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 20);
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.actions button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* 刷新: a white capsule, the cost in its dark left half. */
+.refresh button {
+  gap: calc(var(--u) * 12);
+  height: max(32px, calc(var(--u) * 30));
+  padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 6);
+  background: color-mix(in srgb, var(--ef-g-btn-face) 92%, transparent);
+  color: var(--ef-paper-text);
+}
+
+.refresh button:hover:not([aria-disabled='true']) {
+  background: var(--ef-g-btn-hover);
+}
+
+.refreshCost {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  height: calc(var(--u) * 24);
+  padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 4);
+  background: var(--ef-g-btn-hover);
+  font-family: var(--ef-font-num);
+}
+
+/* 结束购买: the game's dark red block with the figure and the arrow. */
+.finish button {
+  gap: calc(var(--u) * 14);
+  min-width: calc(var(--u) * 190);
+  height: calc(var(--u) * 42);
+  padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 12);
+  border-radius: calc(var(--u) * 4) 0 0 calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
+}
+
+.finish button:hover:not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-shade));
+}
+
+.finish img {
+  height: calc(var(--u) * 28);
+  transform: scaleX(-1);
+}
+
+.finish button > span::before {
+  content: '→';
+  margin-right: calc(var(--u) * 14);
 }
 
 /* ---- Title ---- */
@@ -186,13 +274,14 @@
 }
 
 .players button {
+  position: relative;
   display: grid;
-  grid-template-columns: calc(var(--u) * 40) 1fr;
+  grid-template-columns: calc(var(--u) * 58) 1fr;
   grid-template-rows: auto auto;
   column-gap: calc(var(--u) * 10);
   align-items: center;
   width: 100%;
-  padding: calc(var(--u) * 6) calc(var(--u) * 14);
+  padding: calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 6) calc(var(--u) * 30);
   border: 0;
   background: none;
   color: inherit;
@@ -205,16 +294,18 @@
   background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
 }
 
+/* The user's own mark, as the game's yellow badge left of the head. */
+.self {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--u) * 6);
+  width: calc(var(--u) * 20);
+  transform: translateY(-50%);
+}
+
 .head {
+  --av: calc(var(--u) * 58);
   grid-row: span 2;
-  display: grid;
-  place-items: center;
-  width: calc(var(--u) * 40);
-  height: calc(var(--u) * 40);
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 40%, transparent);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--ef-g-prts-blue) 40%, var(--ef-hud-card)), var(--ef-hud-card));
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
 }
 
 .who {
@@ -232,26 +323,13 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
 }
 
-/* Done: a yellow box with a tick; still choosing: an hourglass. */
-.state i {
-  width: calc(var(--u) * 14);
-  height: calc(var(--u) * 14);
+/* Ready: the game's yellow tick; still choosing: its hourglass. */
+.state img {
+  height: calc(var(--u) * 24);
 }
 
 .state[data-state='ready'] {
-  color: var(--ef-g-yellow);
-}
-
-.state[data-state='ready'] i {
-  border: calc(var(--u) * 2) solid var(--ef-g-yellow);
-  border-radius: calc(var(--u) * 3);
-  background: var(--ef-g-yellow);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0, 22% 50%, 40% 70%, 80% 28%, 70% 18%, 40% 50%, 30% 40%, 22% 50%, 0 0);
-}
-
-.state[data-state='wait'] i {
-  background: var(--ink-2);
-  clip-path: polygon(10% 0, 90% 0, 55% 50%, 90% 100%, 10% 100%, 45% 50%);
+  color: var(--ef-g-card-yellow);
 }
 
 /* ---- Shelf ---- */
@@ -399,7 +477,7 @@
   color: var(--ef-danger-vivid);
 }
 
-/* 锁定: a dark chip at the top left with a drawn padlock. */
+/* 锁定: a white chip at the top left with the game's padlock. */
 .good > button[data-lock] {
   position: absolute;
   top: calc(var(--u) * 6);
@@ -407,53 +485,77 @@
   display: inline-flex;
   align-items: center;
   gap: calc(var(--u) * 4);
-  height: calc(var(--u) * 22);
+  min-height: 32px;
+  height: calc(var(--u) * 26);
   padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 6);
-  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  border: 0;
   border-radius: calc(var(--u) * 4);
-  background: color-mix(in srgb, var(--ef-hud-solid) 80%, transparent);
-  color: var(--ef-hud-ink);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
   font: inherit;
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));
   cursor: pointer;
 }
 
-.good > button[data-lock]::before {
-  content: '';
-  width: calc(var(--u) * 9);
-  height: calc(var(--u) * 11);
-  background:
-    linear-gradient(currentColor, currentColor) 0 100% / 100% 60% no-repeat,
-    radial-gradient(circle at 50% 100%, transparent 0 38%, currentColor 39% 62%, transparent 63%) 0 0 / 100% 70% no-repeat;
+.good > button[data-lock] img {
+  height: calc(var(--u) * 16);
+  filter: brightness(0);
 }
 
 .good > button[data-lock][aria-pressed='true'] {
-  border-color: var(--ef-g-yellow);
-  background: var(--ef-g-yellow);
-  color: var(--ef-paper-text);
+  background: var(--ef-hud-solid);
+  color: var(--ef-g-card-yellow);
 }
 
-/* -50%: the yellow tag at the top right. */
+.good > button[data-lock][aria-pressed='true'] img {
+  filter: none;
+}
+
+/* -50%: the game's yellow discount tag at the top right, its notch on the left. */
 .off {
   position: absolute;
   top: calc(var(--u) * 6);
-  right: calc(var(--u) * 6);
-  padding: 0 calc(var(--u) * 6);
-  border-radius: calc(var(--u) * 3);
-  background: var(--ef-g-yellow);
+  right: calc(var(--u) * 4);
+  min-width: calc(var(--u) * 52);
+  padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 12);
+  background: var(--ef-g-card-yellow);
   color: var(--ef-paper-text);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 12)) / calc(var(--u) * 20) var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / calc(var(--u) * 26) var(--ef-font-num);
+  text-align: right;
+  mask: var(--bg_shop_discount_tag) center / 100% 100% no-repeat;
   pointer-events: none;
 }
 
-/* Picked: a yellow frame and a tick at the bottom right. */
+/* Picked: a yellow frame and the game's tick at the bottom right. */
 .good[data-picked] > button:first-child {
-  box-shadow: 0 0 0 calc(var(--u) * 3) var(--ef-g-yellow);
+  box-shadow: 0 0 0 calc(var(--u) * 5) var(--ef-g-card-yellow);
   transform: translateY(calc(var(--u) * -10));
 }
 
+.tick {
+  position: absolute;
+  right: calc(var(--u) * 4);
+  bottom: calc(var(--u) * 4);
+  width: calc(var(--u) * 24);
+  filter: brightness(0);
+}
+
 .good[data-picked] .price {
-  background: var(--ef-g-yellow);
+  margin-bottom: calc(var(--u) * 32);
+}
+
+.good[data-picked] > button:first-child::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--u) * 32);
+  background: var(--ef-g-card-yellow);
+}
+
+.good[data-picked] .tick {
+  z-index: 1;
 }
 
 /* Sold, or no relic slot left: the card goes grey. */
@@ -493,19 +595,20 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
 }
 
-.caps dt::before {
-  content: '';
-  display: inline-block;
-  width: calc(var(--u) * 10);
-  height: calc(var(--u) * 10);
-  margin-right: calc(var(--u) * 6);
-  border: 1px solid var(--ink-2);
-  vertical-align: -0.05em;
+.caps dt {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+}
+
+.caps dt img {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 20);
 }
 
 .caps dd {
   margin: 0;
-  color: var(--ef-g-prts-blue);
+  color: var(--ef-g-card-cyan);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
 }
 
@@ -585,14 +688,15 @@
 }
 
 .cells i {
-  width: calc(var(--u) * 11);
-  height: calc(var(--u) * 14);
-  border-radius: calc(var(--u) * 3);
-  background: color-mix(in srgb, var(--ef-hud-ink) 16%, transparent);
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 15);
+  background: var(--icon_info_04_1) center / contain no-repeat;
+  opacity: 0.6;
 }
 
 .cells i[data-on] {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-ink)), var(--ef-danger-vivid) 45%);
+  background-image: var(--icon_info_04);
+  opacity: 1;
 }
 
 .relics {
@@ -613,32 +717,29 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 26));
 }
 
+/* An empty slot: the game's dashed frame. */
 .relics i[data-empty] {
-  border-style: dashed;
-  background: none;
+  border: 0;
+  background: var(--bg_shopmain_deco_9) center / 100% 100% no-repeat;
 }
 
 /* The slot the picked relic would go into: a yellow frame with an arrow over it. */
 .relics i[data-next] {
-  border: calc(var(--u) * 2) dashed var(--ef-g-yellow);
+  border: calc(var(--u) * 2) dashed var(--ef-g-card-yellow);
+  background: none;
 }
 
-.relics i[data-next]::after {
-  content: '';
-  position: absolute;
-  bottom: calc(100% + var(--u) * 4);
-  left: 50%;
-  width: calc(var(--u) * 12);
-  height: calc(var(--u) * 14);
-  background: var(--ef-g-yellow);
-  clip-path: polygon(30% 0, 70% 0, 70% 50%, 100% 50%, 50% 100%, 0 50%, 30% 50%);
-  transform: translateX(-50%);
+/* The game's yellow arrow by the bar's name while a relic that takes a slot is picked. */
+.arrow {
+  height: calc(var(--u) * 16);
+  margin-left: calc(var(--u) * 6);
+  vertical-align: -0.2em;
   animation: point var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
 }
 
 @keyframes point {
   to {
-    transform: translate(-50%, calc(var(--u) * 4));
+    transform: translateY(calc(var(--u) * 3));
   }
 }
 
@@ -683,15 +784,50 @@
   margin-left: auto;
 }
 
+/* The buy key: a pale block with the label at its right until a good is picked, then the game's yellow with the tick. */
 .buy button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   min-width: calc(var(--u) * 230);
-  height: calc(var(--u) * 62);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
+  height: calc(var(--u) * 66);
+  padding: 0 calc(var(--u) * 30) 0 calc(var(--u) * 18);
+  border: 0;
+  border-radius: calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--ef-g-btn-face) 88%, transparent);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.buy button[aria-disabled='true'] {
+  cursor: default;
+}
+
+.buy[data-ready] button {
+  background: var(--ef-g-card-yellow);
+}
+
+.buy[data-ready] button:hover {
+  background: var(--ef-g-btn-accent-hover);
+}
+
+/* The cart's place: the game's cart is not in the app; the tick shows once a good is picked. */
+.cart {
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 44);
+}
+
+.cart img {
+  width: 100%;
+  filter: brightness(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .shop,
-  .relics i[data-next]::after {
+  .arrow {
     animation: none;
   }
 }
