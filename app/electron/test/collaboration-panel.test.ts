@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import type { Rectangle } from 'electron';
 import { launchPanel, NO_PANEL, type PanelDriver } from './collaboration-panel-harness.ts';
-import { until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 
 const REST = { width: 420, height: 46 };
 const TALLEST = 170;
@@ -54,16 +54,51 @@ const OVERFLOW = `(() => {
   return bad;
 })()`;
 
-test('the bar rests as one 420 × 46 row of dot, status, input, mic and stop; its mask is the tallest it grows to', options, async () => {
+const status = () => page<string>(`document.querySelector('main>span').textContent`);
+const dot = () => page<string>(`document.querySelector('b').getAttribute('aria-label')`);
+const fieldWidth = () => page<number>(`document.querySelector('#field').getBoundingClientRect().width`);
+
+test('the bar rests as one 420 × 46 row of dot, input, mic and stop; its mask is the tallest it grows to', options, async () => {
   const rest = await open();
   const row = await page<string[]>(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent).map(e => e.id || e.tagName)`);
   assert.deepEqual(row, ['B', 'SPAN', 'FORM', 'field', 'mic', 'voice', 'end']);
+  assert.equal(await page(`document.querySelector('main>span').getBoundingClientRect().width`), 0, 'the empty status takes no width');
   assert.deepEqual(await page(`[...document.querySelectorAll('main>*')].filter(e => e.offsetParent)
     .map(e => Math.round(e.getBoundingClientRect().bottom)).filter((y, i, all) => y !== all[0])`), [], 'one row');
   const { mask } = await frame();
   assert.deepEqual(mask, { x: rest.x, y: bottom(rest) - TALLEST, width: REST.width, height: TALLEST });
-  assert.equal(await page(`document.querySelector('#end').getAttribute('aria-label')`), '结束共享');
-  assert.equal(await page(`document.querySelector('#mic').getAttribute('aria-label')`), '语音输入');
+  assert.equal(await page(`document.querySelector('#end').getAttribute('aria-label')`), '结束协作');
+  assert.equal(await page(`document.querySelector('#mic').getAttribute('aria-label')`), '按住说话');
+  // A standing status as long as the old one took this much width from the input.
+  const wide = await fieldWidth();
+  await panel.send({ op: 'notice', code: 'acting', request: { token: '', label: '共享中 │ 画面和请求按量计费' } });
+  assert.ok(await until(3, async () => await status() === '共享中 │ 画面和请求按量计费'));
+  assert.ok(wide >= await fieldWidth() + 60, `${wide} at rest`);
+});
+
+test('the dot names the scope and the resting state', options, async () => {
+  await open();
+  for (const [scope, label] of [['display', '协作中·这块屏幕'], ['desktop', '协作中·所有屏幕'], ['window', '协作中·当前窗口']]) {
+    await panel.send({ op: 'state', state: { scope: scope as 'window' } });
+    let seen: unknown;
+    assert.ok(await until(3, async () => (seen = await dot()) === label), `${scope}: ${String(seen)}`);
+  }
+  await panel.send({ op: 'state', state: { phase: 'dormant', receiving: false } });
+  assert.ok(await until(3, async () => await dot() === '待命'));
+  assert.equal(await status(), '', 'the dot carries dormant, not the status text');
+  await panel.send({ op: 'state', state: { phase: 'sharing', receiving: true } });
+  assert.ok(await until(3, async () => await dot() === '协作中·当前窗口'));
+});
+
+test('a success notice clears by itself and an error stays', options, async () => {
+  await open();
+  await panel.send({ op: 'notice', code: 'sent' });
+  assert.ok(await until(3, async () => await status() === '已收到'));
+  assert.ok(await until(2, async () => await status() === ''), 'sent clears within 2 s');
+  await panel.send({ op: 'notice', code: 'capture_failed' });
+  assert.ok(await until(3, async () => await status() === '请检查录屏权限'));
+  await sleep(2500);
+  assert.equal(await status(), '请检查录屏权限');
 });
 
 test('a draft grows the input up to three lines from the bottom edge and the bar returns to rest when it is cleared', options, async () => {
@@ -161,7 +196,7 @@ test('a dormant session keeps the resting row and the draft', options, async () 
   const rest = await open();
   await type('还没发的话');
   await panel.send({ op: 'state', state: { phase: 'dormant', receiving: false } });
-  assert.ok(await until(3, async () => await page(`document.querySelector('main>span').textContent`) === '待命 │ 输入或说话继续'));
+  assert.ok(await until(3, async () => await dot() === '待命'));
   assert.equal(await page(`document.querySelector('#request').value`), '还没发的话');
   assert.deepEqual(await resting('dormant'), rest);
 });

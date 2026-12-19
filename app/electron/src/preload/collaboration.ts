@@ -16,14 +16,17 @@ export function installCollaboration() {
     let take = '', draft = '', originalText = '', sending = '', started = 0, offline = false;
     let levels: number[] = [];
     let recording = false, flushing = false, timeout = 0, shared = false, shortcut = '';
-    let receiving = !!labels.receiving;
+    let receiving = !!labels.receiving, scope = labels.scope, resting = '';
     const voice = get<HTMLButtonElement>('#voice');
     voice.hidden = !labels.voiceAvailable;
+    // The dot carries the scope and the resting state; the status text is only for what needs the user now.
     const headline = () => {
-      const title = get('b');
-      title.textContent = labels.desktop ? labels.all : labels.window;
-      title.toggleAttribute('data-wait', !receiving);
-      title.title = title.textContent + '\n' + (receiving ? labels.ready : labels.waiting);
+      const dot = get('b');
+      const text = offline ? (restart.disabled ? labels.connecting : labels.notSharing) : resting ? labels[resting]
+        : scope === 'display' ? labels.onDisplay : scope === 'desktop' ? labels.onDesktop : labels.onWindow;
+      dot.toggleAttribute('data-wait', offline || !receiving);
+      dot.setAttribute('aria-label', text);
+      dot.title = text;
       voice.setAttribute('aria-pressed', String(shared));
       voice.setAttribute('aria-label', shared ? labels.shortcutLive : labels.shortcutChat);
       voice.title = shared ? labels.routeChat : labels.routeLive;
@@ -45,7 +48,7 @@ export function installCollaboration() {
       height = main.offsetHeight;
       action('size', { height: String(height) });
     };
-    let present = -Infinity, resting = '';
+    let present = -Infinity;
     const presence = () => {
       if (performance.now() - present < 5000) return;
       present = performance.now();
@@ -65,7 +68,10 @@ export function installCollaboration() {
     };
     let submitted = '', finished = false;
     let retry: { id: string; text: string; draft: string } | null = null;
+    let clearing = 0;
     const status = (text: string, style: 'reply' | 'progress' | '' = '') => {
+      window.clearTimeout(clearing);
+      if (text === labels.sent) clearing = window.setTimeout(() => status(''), 1500);
       state.toggleAttribute('data-reply', style === 'reply');
       state.toggleAttribute('data-progress', style === 'progress');
       state.tabIndex = style === 'reply' ? 0 : -1;
@@ -74,7 +80,6 @@ export function installCollaboration() {
       state.scrollTop = 0;
       fit();
     };
-    const standby = () => !receiving ? labels.waiting : shared ? labels.sharedReady : labels.ready;
     voice.onclick = () => {
       if (!recording) action('voice', { target: shared ? 'chat' : 'panel' });
     };
@@ -123,7 +128,7 @@ export function installCollaboration() {
         input.value = originalText;
       }
       abort();
-      status(standby());
+      status('');
     };
     cancel.onclick = undo;
     const release = () => {
@@ -189,7 +194,7 @@ export function installCollaboration() {
       if (manualToken) action('dismiss', { token: manualToken });
       manualToken = '';
       clearOriginal();
-      status(standby());
+      status('');
     };
     copy.onclick = async () => {
       original.focus();
@@ -246,24 +251,24 @@ export function installCollaboration() {
         setActive();
         form.hidden = voice.hidden = true;
         name(end, labels.dismiss, true);
-        get('b').toggleAttribute('data-wait', true);
-        get('b').title = labels.notSharing;
         standbyRow.hidden = false;
         get('#standby span').textContent = labels.standbyHint;
         restart.disabled = false;
         restart.textContent = labels.restart;
-        status(labels.notSharing);
+        headline();
+        status('');
         return;
       }
       if (offline) return;
+      if (code === 'scope') {
+        scope = id ?? scope;
+        headline();
+        return;
+      }
       if (code === 'dormant' || code === 'waking' || code === 'awake') {
-        // Only the status changes. The draft and the form stay as the user left them.
+        // Only the dot changes. The draft, the form and the status text stay as the user left them.
         resting = code === 'awake' ? '' : code;
         headline();
-        if (resting) get('b').title = labels[resting];
-        const quiet = !recording && !sending && !activeToken && !reviewToken && manual.hidden && !state.hasAttribute('data-reply');
-        if (resting && quiet) status(labels[resting]);
-        else if (!resting && [labels.dormant, labels.waking].includes(state.textContent ?? '')) status(standby());
         return;
       }
       if (code === 'sendFailed' || code === 'uncertainDelivery') {
@@ -315,11 +320,6 @@ export function installCollaboration() {
         if (code === 'viewOn' || code === 'viewOff') receiving = code === 'viewOn';
         else shared = code === 'toPanel';
         headline();
-        if (code.startsWith('to') && !recording && !sending && !draft && !activeToken && !reviewToken && manual.hidden && !submitted) {
-          status(shared ? labels.sharedReady : labels.chatReady);
-        }
-        if (!activeToken && !recording && !reviewToken && manual.hidden &&
-            [labels.waiting, labels.sharedReady, labels.ready].includes(state.textContent ?? '')) status(standby());
         return;
       }
       if (code === 'focusPanel') {
@@ -337,7 +337,7 @@ export function installCollaboration() {
       if (code === 'voiceEnd' || code === 'voiceDiscard') {
         if (shortcut && id === shortcut && recording && !flushing) {
           if (code === 'voiceEnd') release();
-          else { abort(); status(standby()); }
+          else { abort(); status(''); }
         }
         return;
       }
@@ -365,7 +365,7 @@ export function installCollaboration() {
         hideReview();
         if (code !== 'ready' && code !== 'acting') abort();
       }
-      if (!recording) status(code === 'ready' ? (submitted ? labels.sent : standby())
+      if (!recording) status(code === 'ready' ? (submitted ? labels.sent : '')
         : code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
       if (code === 'review') validate();
       controls();
@@ -374,6 +374,7 @@ export function installCollaboration() {
     notify('ready');
     restart.onclick = () => {
       restart.disabled = true;
+      headline();
       status(labels.connecting);
       action('restart');
     };
@@ -383,7 +384,7 @@ export function installCollaboration() {
       if (draft && !input.value) {
         action('draft_discard', { draft_id: draft });
         draft = originalText = '';
-        status(standby());
+        status('');
       }
       controls();
     };

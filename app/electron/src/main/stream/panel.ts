@@ -29,6 +29,7 @@ const html = `<!doctype html><html><head><style>
   b[data-wait]:before{filter:grayscale(1);opacity:.6}
   main>span{grid-column:2;margin-left:8px;min-width:0;max-width:9.5em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
     color:#dededb;font:12px/30px system-ui}
+  main>span:empty{margin:0}
   main:has(>form[hidden])>span{max-width:none}
   main:has(#request:not(:placeholder-shown))>span{max-width:5em}
   main>span[data-progress]{color:#fff100}
@@ -75,7 +76,7 @@ const html = `<!doctype html><html><head><style>
   #proposal{height:48px}
   @media(prefers-reduced-motion:reduce){#wave i{transition:none}}
   [hidden]{display:none!important}
-  </style></head><body><main><b></b><span role="status"></span>
+  </style></head><body><main><b role="img"></b><span role="status"></span>
     <div id="meter" hidden><div id="wave" aria-hidden="true"></div><time></time></div>
     <form><div id="field"><textarea id="request" rows="1" maxlength="2000" autocomplete="off"></textarea></div>
       <button id="send"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button>
@@ -110,6 +111,7 @@ export class CollaborationPanel {
   private sharedVoice = false;
   private receiving = false;
   private rest: 'dormant' | 'waking' | 'awake' = 'awake';
+  private scope: CollaborationState['scope'] = 'window';
   private handoff: Promise<boolean> | null = null;
   private readonly verifyFocus?: () => Promise<boolean>;
   private readonly changed: () => void;
@@ -165,6 +167,10 @@ export class CollaborationPanel {
     if (rest !== this.rest) {
       this.rest = rest;
       if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, rest);
+    }
+    if (s.on && s.scope !== this.scope) {
+      this.scope = s.scope;
+      if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, 'scope', undefined, undefined, s.scope);
     }
     if (s.receiving === this.receiving) return;
     this.receiving = s.receiving;
@@ -278,6 +284,7 @@ export class CollaborationPanel {
     this.handoff = null;
     this.receiving = this.ready = false;
     this.rest = 'awake';
+    this.scope = desktop ? 'desktop' : 'window';
     this.voice(false);
     this.pending = undefined;
     old?.destroy();
@@ -420,7 +427,7 @@ export class CollaborationPanel {
     void win.loadURL(ORIGIN + '/isolated').then(() => {
       if (this.win !== win) return;
       const labels = i18n.t('appMain:collaboration', { returnObjects: true });
-      win.webContents.send(PANEL_STATE, 'ready', { ...labels, desktop, receiving: this.receiving, voiceAvailable: this.voiceAvailable() });
+      win.webContents.send(PANEL_STATE, 'ready', { ...labels, scope: this.scope, receiving: this.receiving, voiceAvailable: this.voiceAvailable() });
       this.ready = true;
       if (this.pending) this.notice(this.pending.code, this.pending.request);
       this.pending = undefined;

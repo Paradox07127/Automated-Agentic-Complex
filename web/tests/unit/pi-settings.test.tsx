@@ -127,7 +127,7 @@ describe('实时桌面协作', () => {
     await screen.findByRole('button', { name: '替换' });
     expect(request.mock.calls.some(([m]) => m === 'POST')).toBe(false);
     await click(button('测试连接'));
-    expect(screen.getByText('连接成功，未开始共享。')).toBeTruthy();
+    expect(screen.getByText('连接成功，未开始协作。')).toBeTruthy();
     expect(on).toBe(false);
     const match = screen.getByRole('radio', { name: '融入页面' });
     await click(match);

@@ -101,8 +101,8 @@
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator's buttons",
     "chatVoice": "Talk to chat",
-    "collabVoice": "Talk to Live",
-    "openPanel": "Sharing panel",
+    "collabVoice": "Talk to collaboration",
+    "openPanel": "Collaboration bar",
     "talkHoldDraft": "Release to review",
     "talkTapDraft": "Click to review"
   },
@@ -428,7 +428,7 @@
     "desktop": "All displays",
     "display": "Display under the pointer",
     "waiting": "Connected, view on demand",
-    "sharing": "Sharing",
+    "sharing": "Collaborating",
     "dormant": "Standing by",
     "waking": "Waking",
     "starting": "Connecting",
@@ -440,7 +440,7 @@
     "responding": "Responding",
     "practice": "Your turn",
     "paused": "Paused",
-    "error": "Check sharing settings",
+    "error": "Check collaboration settings",
     "focus": "Open sharing panel"
   }
 }

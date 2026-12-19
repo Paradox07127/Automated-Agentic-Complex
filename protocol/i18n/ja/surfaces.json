@@ -96,8 +96,8 @@
     "quietUntil": "{{time}} までサイレント",
     "label": "オペレーターのボタン",
     "chatVoice": "会話に話す",
-    "collabVoice": "共有に話す",
-    "openPanel": "共有バー",
+    "collabVoice": "協力に話す",
+    "openPanel": "協力バー",
     "talkHoldDraft": "離して確認",
     "talkTapDraft": "再クリックで確認"
   },
@@ -416,19 +416,19 @@
     "desktop": "すべての画面",
     "display": "ポインターのある画面",
     "waiting": "接続中、必要時に確認",
-    "sharing": "共有中",
+    "sharing": "協力中",
     "dormant": "待機中",
     "waking": "再開中",
     "starting": "接続中",
     "review": "要確認",
     "manual": "手動操作",
     "acting": "操作中",
-    "listening": "共有録音中",
+    "listening": "協力録音中",
     "transcribing": "認識中",
     "responding": "回答中",
     "practice": "あなたの番",
     "paused": "一時停止",
-    "error": "共有設定を確認",
+    "error": "協力の設定を確認",
     "focus": "共有バーを開く"
   }
 }
