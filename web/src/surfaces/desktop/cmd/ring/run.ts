@@ -4,7 +4,6 @@ import { AgentdCallError, setMeeting, setQuiet } from '../../../../bridge/agentd
 import { formatClock, nextMorning, type Severity } from '../../../../domain';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
-import { isDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { readTable, startGame } from '../../cards/api';
 import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
@@ -42,7 +41,7 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
     switch (item.id) {
       case 'collaborate':
         // The shell starts it on the saved scope.
-        if (!isDevMode() || state?.live?.on || state?.live?.phase === 'starting') return CLOSE;
+        if (state?.live?.on || state?.live?.phase === 'starting') return CLOSE;
         await bridge.desktop.action('collaborate');
         return CLOSE;
       case 'stopShare':

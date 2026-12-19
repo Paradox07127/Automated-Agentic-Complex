@@ -501,11 +501,22 @@ describe('wheel actions', () => {
     expect(openMain).not.toHaveBeenCalled();
   });
 
+  it('shows 协作 to everyone while the plug-in is on, and 协作设置 only in developer mode', async () => {
+    const bridge = stackBridge();
+    const action = vi.spyOn(bridge.desktop, 'action');
+    const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
+    expect(wheelItems(state, NOW, [], false)[7]?.id).toBe('play');
+    const play = playItems(state, false, NOW);
+    expect(play.map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'goFeatures']);
+    expect(playItems(STATE, false, NOW).map((i) => i.id)).toEqual(['goMmd', 'goFeatures']);
+    await runCmdAction(runs(play[1]), ctx(bridge, state));
+    expect(action.mock.calls).toEqual([['collaborate']]);
+  });
+
   it('starts collaboration in one step with no scope in developer mode and keeps the stop action after leaving it', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
     const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
-    expect(wheelItems(state, NOW, [], false)[7]?.id).toBe('goFeatures');
     expect(wheelItems(state, NOW, [], true)[7]?.id).toBe('play');
     const play = playItems(state, true, NOW);
     expect(play.map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);

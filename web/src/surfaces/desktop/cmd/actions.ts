@@ -54,8 +54,8 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
 /** 更多功能: the 功能 page, where every plug-in is turned on and opened. */
 const moreItem = (): CmdItem => ({ id: 'goFeatures', label: i18next.t('surfaces:ring.moreFeatures'), icon: 'hand', desc: i18next.t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } });
 
-/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, and in developer mode 协作 (on the saved scope,
- *  greyed with why while it cannot start) and 协作设置. */
+/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, 协作 (on the saved scope, greyed with why while
+ *  it cannot start); developer mode shows 协作 with its plug-in off too, and adds 协作设置. */
 function playEntries(s: DesktopState | null, developer: boolean, now: number): CmdItem[] {
   const plugins = s?.plugins ?? [];
   const t = i18next.t;
@@ -66,10 +66,9 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
     ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
     ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),
     ...(plugins.includes('card_game') ? [{ id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') } satisfies CmdItem] : []),
-    ...(developer ? [
-      { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) } satisfies CmdItem,
-      { id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') } satisfies CmdItem,
-    ] : []),
+    ...(developer || plugins.includes('screen_live')
+      ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) } satisfies CmdItem] : []),
+    ...(developer ? [{ id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') } satisfies CmdItem] : []),
   ];
 }
 
