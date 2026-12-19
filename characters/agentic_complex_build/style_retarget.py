@@ -491,7 +491,7 @@ def _arm_speed_limit(shape, Q, fps, cap=None):
     for f in range(1, len(q)):
         q[f] *= np.where(np.sum(q[f]*q[f-1], -1) < 0, -1, 1)[:, None]
     ref = q.sum(0); ref /= np.linalg.norm(ref, axis=-1, keepdims=True)
-    x = rotation.as_rotvec(rotation.compose(rotation.inv(ref)[None], q))
+    x = secondary_fit.unwrap(rotation.as_rotvec(rotation.compose(rotation.inv(ref)[None], q)))
     speed = np.degrees(np.linalg.norm(np.diff(x, axis=0), axis=-1))*fps
     caps = np.full(len(joints), ARM_SPEED_CAP_DEG_S if cap is None else cap)
     fast = speed.max(0) > caps

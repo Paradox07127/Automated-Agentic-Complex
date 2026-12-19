@@ -199,6 +199,13 @@ class GeneratedImportTests(unittest.TestCase):
         q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.stack([1.5*np.sin(s),1.5*np.cos(s),.5*s-1],1)))
         self.assertLess(np.linalg.norm(np.diff(t[:,j],axis=0),axis=1).max(),1e-3)
         self.assertLess(steps(q[:,j]).max(),.5)
+    def testSecondaryBonesStayContinuousAsTheirDriverTurnsPastAHalfTurnFromRest(self):
+        model=secondary_fit.fit_data(self.secondary_data());j=self.rig.ids['Bip001_R_ForeTwist']
+        # The forearm turns from 150 to 210 degrees off rest about its training direction, 0.3 degrees per frame.
+        angle=np.radians(np.linspace(150,210,201))
+        q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.outer(angle,[1,1,0])/math.sqrt(2)))
+        self.assertLess(np.linalg.norm(np.diff(t[:,j],axis=0),axis=1).max(),1e-3)
+        self.assertLess(steps(q[:,j]).max(),.5)
     def testTurnsAroundAHalfTurnBlendToAHalfTurn(self):
         # 179 and 181 degrees about x; stored with w >= 0 they point opposite ways and an unaligned mean cancels to rest.
         half=np.radians([179,181])/2
@@ -493,6 +500,14 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertLessEqual(steps(out[:,j]).max()*30,S.ARM_SPEED_CAP_DEG_S*1.01)
         np.testing.assert_array_equal(out[[0,-1]],Q[[0,-1]])
         others=[k for k in range(self.rig.N)if k!=j];np.testing.assert_array_equal(out[:,others],Q[:,others])
+    def testArmSpeedLimitLeavesASlowTurnPastAHalfTurnFromItsMean(self):
+        S,Q,T,shape=self.shaping(90);j=self.rig.humanoid['leftUpperArm']
+        # Held for 60 frames, then 10 degrees a frame, under the cap, to 290 degrees: well past a half turn from the mean.
+        angle=np.radians(np.clip(np.arange(90)-60,0,None)*10)
+        Q[:,j]=rotation.compose(rotation.from_rotvec(np.outer(angle,[0,0,1])),Q[:,j])
+        out=S._arm_speed_limit(shape,Q,30)
+        self.assertLessEqual(steps(out[:,j]).max(),10.01)
+        self.assertLess(rotation_angles(out[:,j],Q[:,j]).max(),.01)
     def testAnimeShapeArmPushedOutOfTheChestStaysUnderTheSpeedCap(self):
         S,Q,T,shape=self.shaping(60);lat,fwd=(v[0] for v in shape.axes(shape.world(Q,T)[0]))
         # From frame 30 the left arm swings across the chest with a bent elbow, deep into the chest capsule.

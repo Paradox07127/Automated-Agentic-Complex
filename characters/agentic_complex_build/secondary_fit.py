@@ -104,6 +104,18 @@ def qlog(q):
     return q[..., :3]*np.where(s > 1e-12, angle/np.maximum(s, 1e-12), 2.)
 
 
+def unwrap(v):
+    """Rotation vectors (F, ..., 3), each frame's moved by whole turns about its own axis to lie nearest the frame
+    before's: the same rotations, continuous along axis 0 where a turn passes a half turn."""
+    v = np.array(v, float)
+    for f in range(1, len(v)):
+        angle, before = np.linalg.norm(v[f], axis=-1, keepdims=True), np.linalg.norm(v[f-1], axis=-1, keepdims=True)
+        axis = np.where(angle > 1e-9, v[f]/np.maximum(angle, 1e-12), v[f-1]/np.maximum(before, 1e-12))
+        turns = np.round((np.sum(v[f-1]*axis, -1, keepdims=True)-angle)/(2*np.pi))
+        v[f] = axis*(angle+2*np.pi*turns)
+    return v
+
+
 def qexp(v):
     angle = np.linalg.norm(v, axis=-1, keepdims=True)
     k = np.where(angle > 1e-12, np.sin(angle/2)/np.maximum(angle, 1e-12), .5)
@@ -430,7 +442,7 @@ def apply(model, rig_doc, q, t):
     index = {n: i for i, n in enumerate(names)}
     q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
     for group in model['groups']:
-        query = np.concatenate([qlog(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
+        query = np.concatenate([unwrap(qlog(qmul(qconj(q0[index[d]]), q[:, index[d]]))) for d in group['drivers']], 1)
         x = np.asarray(group['x'], float)
         position, turn = _blend(weights(x, query, group['low'], group['high']), np.asarray(group['t'], float),
                                 np.asarray(group['r'], float))
