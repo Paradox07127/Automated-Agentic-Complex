@@ -51,7 +51,7 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
       if (typeof on !== 'boolean' || typeof reading !== 'boolean') throw new Error('does not load');
       return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading } };
     },
-    ownPids: () => [process.pid],
+    ownPids: () => [process.pid], panelFocused: () => false,
     log: (line) => logs.push(line),
   });
   /** agentd's `desktop_status` through the helper's `control.request`; the `enabled` (acting) it was answered, or `reading`. */
@@ -211,7 +211,7 @@ test('computer control: each published state reaches the stack card and computer
       },
     },
     supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
-    log: () => {},
+    panelFocused: () => false, log: () => {},
     onState: (s) => {
       stack.setComputerUse(s);
       phases.push([s.phase, computerUseState(s, { read: true, act: true }).active]);

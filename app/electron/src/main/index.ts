@@ -1044,6 +1044,7 @@ const control = config && helper && sharedBlacklist ? shellControl({
   saved: (path) => loadConfig(path),
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids: collaborationPids,
+  panelFocused: () => collaboration?.holdingFocus() ?? false,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   onState: (state) => {
     desktop?.source.setComputerUse(state);

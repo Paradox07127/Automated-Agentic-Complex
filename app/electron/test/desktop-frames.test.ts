@@ -13,7 +13,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], onDraw: () => {}, onList: () => {} };
+    avatar: null as DesktopFrame['target'], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },
@@ -33,6 +33,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
         h.onList();
         return { ok: true, result: { windows } };
       }
+      if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, panelBounds,
@@ -88,6 +89,24 @@ test('focus returning from the collaboration panel discards the interrupted fram
     await ready.promise;
     assert.deepEqual(events, ['gap-2', 'paused']);
     assert.equal(requests[1].force, true);
+  } finally { stop(); }
+});
+
+test('frames keep coming with the bar masked while it verifiably holds the focus', async () => {
+  const panel = { x: 110, y: 815, width: 610, height: 98 };
+  const { hub, h, requests } = fixture(undefined, () => panel);
+  h.panel = true;
+  h.focusClear = false;
+  h.focused = { focus: { pid: process.pid, role: 'AXTextArea' }, app_pid: process.pid };
+  const frames: DesktopFrame[] = [], two = Promise.withResolvers<void>();
+  const stop = hub.share(60, 2560, async frame => {
+    frames.push(frame);
+    if (frames.length === 2) two.resolve();
+  }, two.reject);
+  try {
+    await two.promise;
+    assert.deepEqual(frames.map(f => [f.gap, f.target?.windowId]), [[false, 42], [false, 42]]);
+    assert.deepEqual(requests[0].masks, [panel, left]);
   } finally { stop(); }
 });
 

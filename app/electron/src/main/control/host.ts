@@ -28,6 +28,8 @@ export interface ControlPorts {
   blacklist(): BlacklistRules;
   /** This shell's processes (main and helper), never a target. */
   ownPids(): readonly number[];
+  /** The collaboration bar holds the keyboard focus, or is handing it back. */
+  panelFocused(): boolean;
   /** Unix milliseconds. */
   now(): number;
   /** Resolves after `ms`, or as soon as `signal` aborts. */
@@ -41,6 +43,10 @@ export interface ControlPorts {
 const EXECUTIONS = 4;
 /** The acts both helpers send as keys to the keyboard focus, which they move to the controlled window first. */
 const TYPED_ACTIONS: readonly string[] = ['key', 'insert_text'];
+/** The acts that need the keyboard focus or the pointer: they wait while the user types in this app's own windows. */
+const FOCUS_ACTIONS: readonly string[] = [...TYPED_ACTIONS, 'click', 'double_click', 'right_click', 'drag'];
+/** Below agentd's 5 s wait for an act. */
+const USER_TYPING_WAIT_MS = 3500;
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -94,6 +100,8 @@ export class ControlHost {
   /** The act at hand, at the helper or while its window settles, and its session; every interruption aborts it with its own
    *  refusal. */
   private acting: { session: string; abort: AbortController } | null = null;
+  /** The request at hand sent its `control.act`: a refusal after may follow an input that ran. */
+  private actSent = false;
 
   constructor(ports: ControlPorts) {
     this.ports = ports;
@@ -238,6 +246,7 @@ export class ControlHost {
     }
     const signal = validSession(session) ? this.signalOf(session) : undefined;
     return this.enqueue(async () => {
+      this.actSent = false;
       try {
         const method = request.method;
         if (!validSession(session) || method === null || signal === undefined) throw new ControlError('invalid_request', 'invalidRequest');
@@ -250,8 +259,13 @@ export class ControlHost {
         return okResponse(id, await this.verify(session, params, signal));
       } catch (e) {
         if (e instanceof ControlError) {
-          if (e.code !== 'user_paused' && e.code !== 'pointer_moved') this.publish('failed', e.shown());
-          return errorResponse(id, e.code, e.message, false);
+          if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
+          const response = errorResponse(id, e.code, e.message, false);
+          // Only this host's own refusal before control.act proves that no input began.
+          if (request.method === 'desktop_act' && !this.actSent && e.helperCode === null) {
+            (response.error as Record<string, unknown>).dispatched = false;
+          }
+          return response;
         }
         this.ports.log(`computer control: ${String(e)}`);
         this.publish('failed', i18n.t('appMain:control.failed'));
@@ -487,7 +501,8 @@ export class ControlHost {
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
     let before = id;
-    if (TYPED_ACTIONS.includes(action) && this.ports.now() < this.ownKeyQuietUntil) {
+    if (FOCUS_ACTIONS.includes(action) && (this.ports.panelFocused() || this.ports.now() < this.ownKeyQuietUntil)) {
+      await this.whileUserTypes(streaming, signal);
       before = helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, helperParams.element_id, focused, signal);
     }
     if (streaming) {
@@ -523,6 +538,7 @@ export class ControlHost {
     // settled read is the next one.
     const mutated = (o: { session: string; target: ControlTarget }) => o.session === session || sameTarget(o.target, target);
     try {
+      this.actSent = true;
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
@@ -561,6 +577,23 @@ export class ControlHost {
       }
     } finally {
       this.acting = null;
+    }
+  }
+
+  /** Until the collaboration bar gives the focus back, `USER_QUIET_MS.key` passed without an own key and, for a live act, no
+   *  modifier is held; `user_typing` after `USER_TYPING_WAIT_MS`. */
+  private async whileUserTypes(streaming: boolean, signal: AbortSignal): Promise<void> {
+    const deadline = this.ports.now() + USER_TYPING_WAIT_MS;
+    for (;;) {
+      if (!this.ports.panelFocused() && this.ports.now() >= this.ownKeyQuietUntil) {
+        if (!streaming) return;
+        const keys = await this.call('input.modifiers', {}, signal);
+        if (!['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false)) return;
+      }
+      const left = deadline - this.ports.now();
+      if (left <= 0) throw new ControlError('user_typing', 'userTookInput');
+      await this.ports.sleep(Math.min(SETTLE_STEP_MS, left), signal);
+      throwIfAborted(signal);
     }
   }
 

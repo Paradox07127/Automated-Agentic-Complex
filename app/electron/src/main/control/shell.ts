@@ -23,6 +23,7 @@ export interface ShellControlOptions {
   saved(path: string): { plugins: Plugins };
   /** This shell's processes, never a target. */
   ownPids(): readonly number[];
+  panelFocused: ControlPorts['panelFocused'];
   log(line: string): void;
   /** Each published state, for the stack card and `desktop.onState`. */
   onState?(state: ComputerUseActivity): void;
@@ -61,7 +62,7 @@ export function shellControl(o: ShellControlOptions): ControlHost | null {
   if (o.argv.includes('--no-attention') && !o.argv.includes('--control')) return null;
   const host = new ControlHost({
     helper: o.helper, sharedCrop: o.sharedCrop, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
-    blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, now: Date.now,
+    blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, panelFocused: o.panelFocused, now: Date.now,
     sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), newId: () => randomUUID(), log: o.log,
   });
   if (o.onState) host.onState = o.onState;

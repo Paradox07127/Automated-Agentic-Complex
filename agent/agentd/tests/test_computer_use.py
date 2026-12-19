@@ -358,6 +358,21 @@ class ComputerUseTest(unittest.TestCase):
                 self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_a_refusal_the_shell_made_before_any_input_carries_dispatched_false(self):
+        for code in ("user_typing", "user_paused"):
+            for sent in (False, None):
+                with self.subTest(code=code, sent=sent):
+                    self.act_reply({"error": {"code": code, "message": "x", **({"dispatched": sent} if sent is False else {})}})
+                    self.client.call("desktop_observe", OBSERVE)
+                    act = {"snapshot_id": list(self.client.snapshots)[-1], "action": "press", "element_id": "3"}
+                    if code == "user_paused":
+                        self.assertEqual(self.client.call("desktop_act", act).get("dispatched"), sent)
+                        continue
+                    with self.assertRaises(ComputerUseError) as error:
+                        self.client.call("desktop_act", act)
+                    self.assertEqual((error.exception.code, error.exception.dispatched), (code, sent))
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_a_read_after_the_user_s_input_that_is_refused_gives_its_refusal(self):
         self.client.call("desktop_observe", OBSERVE)
         self.native.reply = lambda r: {"id": r["id"], "error": {"code": "user_paused" if r["method"] == "desktop_act" else "stopped",

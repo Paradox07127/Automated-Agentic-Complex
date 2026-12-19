@@ -234,7 +234,8 @@ class DesktopLeases:
             if error.code == "invalid_arguments":  # what the call lacks or has too much of
                 return {"error": {**tool_error(error.code)["error"], "message": error.message}}
             if name == "desktop_act":  # why the executor would not act, e.g. the helper's "click it first"
-                return {"error": {**tool_error(error.code)["error"], "message": error.message}}
+                return {"error": {**tool_error(error.code)["error"], "message": error.message,
+                                  **({"dispatched": False} if error.dispatched is False else {})}}
             return tool_error(error.code)
         finally:
             if pointing:

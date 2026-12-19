@@ -933,7 +933,8 @@ class DesktopStream(unittest.TestCase):
                     if len(requested) == 1:
                         if change == "target":
                             self.actions["3"] = "删除"
-                        return {"error": {"code": "native_error" if change == "unknown" else "pointer_moved"}}
+                        return {"error": {"code": "native_error"} if change == "unknown" else
+                                {"code": "pointer_moved", "dispatched": False}}
                 return self.call(method, params, **kw)
             self.client.call = read
             self.request("点击审核")
@@ -1347,7 +1348,7 @@ class SessionRecord(unittest.TestCase):
             if method == "desktop_act":
                 requested.append(params["snapshot_id"])
                 if len(requested) == 1:
-                    return {"error": {"code": "pointer_moved"}}
+                    return {"error": {"code": "pointer_moved", "dispatched": False}}
             return s.call(method, params, **kw)
         s.client.call = read
         s.request("点击审核")
@@ -1357,3 +1358,47 @@ class SessionRecord(unittest.TestCase):
         live = s.live._live
         self.assertEqual([(e.state, e.reason) for e in live.record.steps(live.task)],
                          [("refused", "pointer_moved"), ("verified", "")])
+
+    def test_a_refusal_before_dispatch_leaves_the_write_refused_not_unknown_and_the_next_write_is_not_held(self):
+        s = self.s
+        s.after = lambda _: {"error": {"code": "stale_snapshot", "dispatched": False}}
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual(self.states(), ["refused"])
+        s.after = lambda _: {"verified": True}
+        self.again("点击审核")
+        s.emit("click", "审核")
+        self.assertNotIn(message("unknown_result", "zh-Hans"), s.done())
+        self.assertEqual(s.dispatches, ["3", "3"])
+        self.assertEqual(self.states(), ["refused", "verified"])
+
+    def test_a_user_typing_refusal_tells_the_user_and_leaves_the_write_retryable(self):
+        s = self.s
+        s.after = lambda _: {"error": {"code": "user_typing", "dispatched": False}}
+        s.request("点击审核")
+        s.emit("click", "审核")
+        reply = s.done()
+        self.assertIn("你在打字，我先等着；这一步还没做。", reply)
+        self.assertNotIn(message("unknown_result", "zh-Hans"), reply)
+        self.assertIs(s.provider.receipts[-1]["sent"], False)
+        live = s.live._live
+        self.assertEqual([(e.state, e.reason) for e in live.record.steps(live.task)], [("refused", "user_typing")])
+        s.after = lambda _: {"verified": True}
+        self.again("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual(self.states(), ["refused", "verified"])
+
+    def test_a_refusal_without_the_dispatch_flag_is_still_unknown(self):
+        s = self.s
+        s.after = lambda _: {"error": {"code": "stale_snapshot"}}
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual(self.states(), ["unknown"])
+        s.after = lambda _: {"verified": True}
+        self.again("点击审核")
+        s.emit("click", "审核")
+        self.assertIn(message("unknown_result", "zh-Hans"), s.done())
+        self.assertEqual(s.dispatches, ["3"])

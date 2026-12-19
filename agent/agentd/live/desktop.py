@@ -31,9 +31,11 @@ _LINE = re.compile(r"^\s*(\S+) (.+)$")
 class Refused(Exception):
     """A reason safe to show or return to the engine."""
 
-    def __init__(self, code):
+    def __init__(self, code, dispatched=None):
         super().__init__(code)
         self.code = code
+        # False only when the shell refused before any native input began.
+        self.dispatched = dispatched
 
 
 # Never grant a write solely because the panel says 'act'. A draft can explicitly exclude submission.
@@ -641,12 +643,12 @@ class Desktop:
                 self.journal.elapsed("native_observe", started)
             self.journal.native(result)
         if result.get("error"):
-            raise Refused(result["error"]["code"])
+            raise Refused(result["error"]["code"], False if result["error"].get("dispatched") is False else None)
         if result.get("user_acted"):
             if method == "desktop_act" and result.get("action_id"):
                 self.view = None
                 return result
-            raise Refused("user_paused")
+            raise Refused("user_paused", False if result.get("dispatched") is False else None)
         if not self.current():
             raise Refused("interrupted")
         if method == "desktop_act" and result.get("action_id") and result.get("readback_pending"):

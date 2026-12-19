@@ -93,6 +93,8 @@ _MESSAGES = {
                                   "操作の引き継ぎを確認できないため停止しました。入力監視の権限を確認してください。"),
     "pointer_moved": ("鼠标移动了，请重新确认目标。", "The pointer moved. Please confirm the target again.", "ポインターが動きました。対象を再確認してください。"),
     "user_paused": ("你接手了，我先停在这儿。", "I'll leave it to you.", "ここでお任せします。"),
+    "user_typing": ("你在打字，我先等着；这一步还没做。", "You're typing, so I'm waiting; I haven't done this step yet.",
+                    "入力中なので待っています。この操作はまだしていません。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
     "browser_awareness_off": ("网页导航需要浏览器扩展和设置中的屏幕感知。当前屏幕感知已关闭。",
                               "Web navigation needs the browser extension and Screen Awareness. Screen Awareness is off in Settings.",
@@ -723,8 +725,8 @@ class Turn:
         try:
             return self._dispatch(action)
         except Refused as exc:
-            # Only the host's pointer_moved proves that no native call began.
-            if exc.code == "pointer_moved":
+            # Only the shell's own refusal before its native call proves that no input began.
+            if exc.dispatched is False:
                 self._settle(key, "fail_before_dispatch", exc.code)
             else:
                 self._settle(key, "lose")
@@ -1391,8 +1393,8 @@ class Turn:
             self.result = "unverified" if self.receipts else "unavailable"
         except Refused as exc:
             if self.receipts and self.receipts[-1].get("sent") is not True:
-                refused = exc.code in ("pointer_moved", "composition_active", "desktop_busy", "input_monitor_unavailable",
-                                       "computer_use_off", "stale_snapshot", "secure_input", "secure_element")
+                refused = exc.dispatched is False or exc.code in ("pointer_moved", "composition_active", "desktop_busy",
+                                       "input_monitor_unavailable", "computer_use_off", "stale_snapshot", "secure_input", "secure_element")
                 self._record(self.receipts[-1], reason=exc.code, **({"sent": False} if refused else {}))
             if exc.code == "readback_pending" or exc.code == "invalid" and self.result == "verified":
                 pass

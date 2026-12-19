@@ -57,6 +57,20 @@ class LeaseTests(unittest.TestCase):
         error = self.leases.call(key, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e1'})['error']
         self.assertEqual((error['code'], error['message']), ('action_refused', 'synthetic'))
 
+    def test_an_act_the_shell_refused_before_any_input_says_so_and_no_other_does(self):
+        key = SessionKey('character', 'run-a', None)
+        act = {'snapshot_id': 's', 'action': 'press', 'element_id': 'e1'}
+        for dispatched, said in ((False, False), (None, None), (True, None)):
+            with self.subTest(dispatched=dispatched):
+                def make(config, session_id, **kwargs):
+                    def call(name, args, **options):
+                        raise ComputerUseError('user_typing', 'synthetic', dispatched)
+                    return SimpleNamespace(config=config, session_id=session_id, call=call)
+                with patch('tool_gateway.desktop.ComputerControlClient', side_effect=make):
+                    error = self.leases.call(key, 'desktop_act', act)['error']
+                self.leases.release_all('shutdown')
+                self.assertEqual((error['code'], error.get('dispatched')), ('user_typing', said))
+
     def test_busy_desktop_never_cancels_other_session(self):
         calls = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
         a, b = SessionKey('character', 'run-a', None), SessionKey('character', 'run-b', None)

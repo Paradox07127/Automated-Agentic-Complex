@@ -7,7 +7,7 @@ import { FrameReader } from './frame-reader.ts';
 import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
-import { focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
+import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { PanelRequest } from '../../common/capture.ts';
@@ -171,8 +171,9 @@ export class LiveStream {
     if (!id || !monitor || this.acknowledged === token) return;
     const ready = await monitor;
     if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor) return;
-    if (ready && this.ports.panelFocused && (this.target || this.release) &&
-        (this.ports.panelFocused() || !await focusClear(this.ports.helper) || this.ports.panelFocused())) {
+    if (ready && this.ports.panelFocused && (this.target || this.release) && (this.ports.panelFocused()
+      ? !await this.barFocusSafe() || !this.ports.panelFocused()
+      : !await focusClear(this.ports.helper) || this.ports.panelFocused())) {
       if (this.sessionId === id && this.inputToken === token) {
         if (this.desktop) this.invalidateDesktop();
         else this.stopStream();
@@ -213,14 +214,20 @@ export class LiveStream {
       !this.sample.asleep && !this.sample.secureInput && (this.desktop ? !!this.release : !!this.front());
   }
 
+  private barFocusSafe() {
+    return barFocusSafe(this.ports.helper, this.ports.ownPids());
+  }
+
   private async safeWindow(target: Target) {
     const front = this.sample?.front;
     const browser = front && mayBePrivate(front.bundleId);
-    const [clear, tab] = await Promise.all([focusClear(this.ports.helper), browser
+    const panel = !!this.ports.panelFocused?.();
+    const [clear, tab] = await Promise.all([panel ? this.barFocusSafe() : focusClear(this.ports.helper), browser
       ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
     if (target !== this.target || target.stopped || !this.policy()) return false;
     const current = this.front(), page = browser && browserState(front.bundleId, tab);
-    if (this.ports.panelFocused?.()) {
+    // A focus check answers only for the panel focus it was taken under.
+    if (panel !== !!this.ports.panelFocused?.() || (panel && !clear)) {
       this.windowGap = true;
       return false;
     }
@@ -605,7 +612,8 @@ export class LiveStream {
   }
 
   private async desktopFrame({ picture, captureMs, screens, bounds, target, left, gap }: DesktopFrame) {
-    if (!this.allowed() || this.ports.panelFocused?.()) return;
+    if (!this.allowed() || (this.ports.panelFocused?.() &&
+        (!await this.barFocusSafe() || !this.allowed() || !this.ports.panelFocused?.()))) return;
     const seq = ++this.seq;
     const compared = performance.now();
     const regions = this.changes.offer(seq, picture, gap);

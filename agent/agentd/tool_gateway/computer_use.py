@@ -168,8 +168,10 @@ for tool in TOOLS + GUIDE_TOOLS:
 
 
 class ComputerUseError(Exception):
-    def __init__(self, code, message):
+    def __init__(self, code, message, dispatched=None):
         self.code, self.message = str(code), str(message)
+        # False only when the shell says it refused before any native input began.
+        self.dispatched = False if dispatched is False else None
         super().__init__(self.message)
 
 
@@ -348,12 +350,13 @@ class ComputerControlClient:
         except ComputerUseError as error:
             if method != "desktop_act" or error.code != "user_paused":
                 raise
-            result = {"user_acted": True}
+            result = {"user_acted": True, **({"dispatched": False} if error.dispatched is False else {})}
         if method == "desktop_act" and result.get("user_acted"):
             # The user's own input stopped the act or its wait: the window as it is now, read as it was observed.
             pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")}
             now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
-            return {**{k: result[k] for k in ("action_id", "effect", "verified") if k in result}, **now, "user_acted": True}
+            return {**{k: result[k] for k in ("action_id", "effect", "verified", "dispatched") if k in result}, **now,
+                    "user_acted": True}
         if method in ("desktop_observe", "desktop_act") and isinstance(result.get("snapshot_id"), str):
             wanted = params["target"] if method == "desktop_observe" else {k: acted_on["target"][k] for k in ("pid", "window_id")}
             target = result.get("target")
@@ -409,7 +412,8 @@ class ComputerControlClient:
                 raise ComputerUseError("bridge_protocol", "Desktop response identity does not match")
             if "error" in reply:
                 error = reply["error"]
-                raise ComputerUseError(error.get("code", "desktop_failed"), error.get("message", "Desktop request failed"))
+                raise ComputerUseError(error.get("code", "desktop_failed"), error.get("message", "Desktop request failed"),
+                                       error.get("dispatched"))
             result = reply.get("result")
             if not isinstance(result, dict):
                 raise ComputerUseError("bridge_protocol", "Desktop response is not a structured result")

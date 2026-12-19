@@ -705,6 +705,73 @@ test('a window frame dropped during panel focus breaks coordinate continuity eve
   assert.deepEqual(h.frames.map(f => [f.jpeg_base64, f.gap]), [['JPEG1', undefined], ['JPEG1', true]]);
 });
 
+const barFocus = (pid = OWN): HelperAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: pid } });
+
+/** An `acting` notice while the panel is focused (`panel`) and the helper answers `answers`: the inputs posted, whether
+ *  the view was invalidated and whether the stream stopped. */
+async function actingWith(panel: boolean, answers: Record<string, (params: Record<string, unknown>) => HelperAnswer>) {
+  const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
+  const invalidated = h.invalidated.length;
+  h.panel = panel;
+  Object.assign(h.answers, answers);
+  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one' }) });
+  await settle();
+  const seen = { inputs: [...h.inputs], invalidated: h.invalidated.length > invalidated, stopped: h.ops().includes('stream.stop') };
+  stream.stop();
+  return seen;
+}
+
+test('an acting notice while the user types in the collaboration bar is armed and keeps the view', async () => {
+  const r = await actingWith(true, { 'ax.focused': () => barFocus() });
+  assert.deepEqual(r, { inputs: [{ session_id: 'session', phase: 'armed', mode: 'act', token: 'one' }], invalidated: false, stopped: false });
+});
+
+test('an acting notice is not armed and drops the view under secure input, an unverified bar focus or an unclear focus', async () => {
+  const signals = (o: Record<string, unknown>) => (): HelperAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
+  const cases: [boolean, Record<string, () => HelperAnswer>][] = [
+    [true, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ secure_input: true }) }],
+    [true, { 'ax.focused': () => barFocus(702) }],
+    [true, { 'ax.focused': () => ({ ok: false, error: { code: 'timeout' } }) }],
+    [true, { 'ax.focused': () => ({ ok: true, result: { focus: null, app_pid: OWN } }) }],
+    [false, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ focus_clear: false }) }],
+  ];
+  for (const [panel, answers] of cases) {
+    assert.deepEqual(await actingWith(panel, answers), { inputs: [], invalidated: true, stopped: true }, JSON.stringify(answers));
+  }
+});
+
+test('a window frame while the bar verifiably holds the focus is sent', async () => {
+  const { h, stream } = await streaming();
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  h.panel = true;
+  h.answers['ax.focused'] = () => barFocus();
+  stream.event('stream.frame', frame(640, 2));
+  await settle(5);
+  assert.deepEqual(h.frames.map(f => [f.jpeg_base64, f.gap]), [['JPEG1', undefined], ['JPEG2', undefined]]);
+  assert.ok(!h.ops().includes('stream.stop'));
+  stream.stop();
+});
+
+test('a browser tab host change while the bar holds the focus still stops the stream', async () => {
+  const { h, stream } = await streaming();
+  const tab = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
+  stream.sampled(sample(641, { front: tab }));
+  await settle(5);
+  h.panel = true;
+  h.answers['ax.focused'] = () => barFocus();
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'example.com' } });
+  stream.event('stream.frame', frame(641));
+  await settle(5);
+  assert.equal(h.frames.length, 1);
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'elsewhere.org' } });
+  stream.event('stream.frame', frame(641, 2));
+  await settle(5);
+  assert.equal(h.frames.length, 1);
+  assert.equal(h.ops().at(-1), 'stream.stop');
+  stream.stop();
+});
+
 test('a capture refusal is visible to the session without forwarding native details', async () => {
   const { h, stream } = await streaming();
   h.answers['stream.start'] = () => ({ ok: false, error: { code: 'permission_denied', message: 'private' } });

@@ -4,6 +4,7 @@ import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, 
 import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
+import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 
@@ -41,7 +42,22 @@ export async function focusClear(helper: Ports['helper']): Promise<boolean> {
   return !!check?.ok && check.result.focus_clear === true && check.result.locked === false && check.result.secure_input === false;
 }
 
+/** While the panel holds the focus: no lock or secure input, and the focused element is in one of `own`. Never reads a field. */
+export async function barFocusSafe(helper: Ports['helper'], own: readonly number[]): Promise<boolean> {
+  const [check, focused] = await Promise.all([
+    helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true }).catch(() => null),
+    helper.request('ax.focused', {}).catch(() => null),
+  ]);
+  if (!check?.ok || check.result.locked !== false || check.result.secure_input !== false || !focused?.ok) return false;
+  const focus = asObject(focused.result.focus);
+  // Without app_pid (Windows) the focus's own pid tells the app.
+  const pid = 'app_pid' in focused.result ? focused.result.app_pid : focus?.pid;
+  return focus !== null && typeof pid === 'number' && own.includes(pid);
+}
+
 interface Snapshot {
+  /** Taken while the panel held the focus, under `barFocusSafe` in place of `focusClear`. */
+  panel: boolean;
   page: string | null;
   masks: Rect[];
   blocked: Rect[];
@@ -51,13 +67,13 @@ interface Snapshot {
   source: DesktopFrame['left'];
 }
 async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
-  const canvas = p.drawing?.();
+  const canvas = p.drawing?.(), barFocused = p.panelFocused();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
-    focusClear(p.helper),
+    barFocused ? barFocusSafe(p.helper, p.ownPids()) : focusClear(p.helper),
   ]);
   const sample = p.front();
-  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok
+  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || barFocused !== p.panelFocused() || !list.ok
     || !Array.isArray(list.result.windows)) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
@@ -113,7 +129,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
     windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
+  return { panel: barFocused, masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
 }
 
 function viewKey(id: string, s: Snapshot) {
@@ -207,7 +223,7 @@ export class FrameHub {
           if (e instanceof Error && e.message === 'paused' && this.p.panelFocused() && !this.p.paused()) return null;
           throw e;
         });
-        if (!view || this.p.panelFocused()) return null;
+        if (!view || view.panel !== this.p.panelFocused()) return null;
         const previous = canvas;
         canvas = this.p.drawing?.();
         // The compositor can list the old surface after destroy(). Discard that list and
@@ -229,7 +245,6 @@ export class FrameHub {
       const tick = async () => {
         if (!current()) return;
         const start = performance.now();
-        if (this.p.panelFocused()) { retryAfterPanel(); return; }
         active = under() ?? active;
         if (oneDisplay && this.desktop?.tiles[0] !== active) {
           await open();
@@ -253,7 +268,7 @@ export class FrameHub {
         if (picture) {
           const after = await desktopSnapshot();
           if (!current()) return;
-          if (!after || this.p.panelFocused()) { retryAfterPanel(); return; }
+          if (!after || after.panel !== before.panel) { retryAfterPanel(); return; }
           const cursor = this.p.cursorScreen();
           if (key !== viewKey(active.id, after) || this.p.paused() || (!this.p.panelFocused() &&
               (active.bounds.x !== cursor.x || active.bounds.y !== cursor.y))) {

@@ -24,7 +24,7 @@ const NO_RULES = parseBlacklist({ mode: 'deny' });
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>, signal?: AbortSignal, watcher?: string) => HelperAnswer | Promise<HelperAnswer>);
-type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string } };
+type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string; dispatched?: boolean } };
 
 const OWN = 50;
 const APPS = [
@@ -65,7 +65,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
   const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
-  const state = { plugins: o.plugins ?? { read: true, act: true }, blacklist: o.blacklist ?? NO_RULES };
+  const state = { plugins: o.plugins ?? { read: true, act: true }, blacklist: o.blacklist ?? NO_RULES, panel: false };
   const requests: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
   let lastConn = 0;
@@ -127,6 +127,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     enabled: () => state.plugins,
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
+    panelFocused: () => state.panel,
     now: () => clock,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -276,7 +277,8 @@ test('screen reading alone: observe and verify go through, an act is refused as 
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
       { effect: 'confirmed', verified: true, value: 'hello', title: 'To' });
     const act = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」', retryable: false });
+    assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」', retryable: false,
+      dispatched: false });
     assert.deepEqual([h.sent('control.act'), h.sent('input.watch')], [[], []]);
     assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image'], active: false });
   } finally { h.cleanup(); }
@@ -801,6 +803,110 @@ test('a typed act that waited for the user\'s typing finds another control focus
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
     assert.equal(r.error?.code, 'stale_snapshot', JSON.stringify(r));
     assert.equal(h.sent('control.act').length, 0);
+  } finally { h.cleanup(); }
+});
+
+/** The collaboration bar holds the focus until the fake clock reaches `until`. */
+const barUntil = (h: Awaited<ReturnType<typeof setup>>, until: number) => {
+  h.state.panel = true;
+  h.hooks.onSleep = () => { if (h.clock >= until) h.state.panel = false; };
+};
+
+test('a key press while the collaboration bar holds the focus waits for the focus to come back, reads again and goes', async () => {
+  const { h, observeAt, actAt } = await timed();
+  try {
+    const id = await h.observe();
+    const back = h.clock + 900, reads = h.sent('control.observe').length;
+    barUntil(h, back);
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' });
+    assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
+    assert.ok(actAt[0] >= back && observeAt[reads] >= back && observeAt[reads] <= actAt[0], `${actAt[0] - back}`);
+    assert.equal(h.sent('control.act')[0][1].snapshot_id, `o-t-${reads + 1}`);
+    assert.equal(h.sent('ax.focused').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a click while the bar holds the focus waits; a press goes at once', async () => {
+  const { h, actAt } = await timed();
+  try {
+    h.state.panel = true;
+    const at = h.clock;
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    assert.deepEqual(actAt, [at]);
+    for (const click of [{ action: 'click', x: 20, y: 20 }, { action: 'double_click', x: 20, y: 20 }, { action: 'right_click', x: 20, y: 20 },
+      { action: 'drag', x: 20, y: 20, to_x: 60, to_y: 20 }]) {
+      const id = await h.observe(), back = h.clock + 600;
+      barUntil(h, back);
+      const r = await h.ask('desktop_act', { snapshot_id: id, ...click });
+      assert.ok(r.result, JSON.stringify(r));
+      assert.ok(actAt.at(-1)! >= back, click.action);
+    }
+  } finally { h.cleanup(); }
+});
+
+test('the wait ends at its budget with user_typing and nothing sent', async () => {
+  for (const ask of [{ action: 'insert_text', text: 'bread' }, { action: 'click', x: 20, y: 20 }]) {
+    const { h } = await timed();
+    try {
+      const id = await h.observe(), start = h.clock;
+      h.state.panel = true;
+      const r = await h.ask('desktop_act', { snapshot_id: id, ...ask });
+      assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
+      assert.ok(h.clock - start >= 3000 && h.clock - start <= 3500, `${h.clock - start}`);
+      assert.equal(h.sent('control.act').length, 0);
+      assert.notEqual(h.host.state.phase, 'failed');
+    } finally { h.cleanup(); }
+  }
+});
+
+test('a held Shift while the bar has the focus waits instead of user_paused', async () => {
+  const { h, actAt } = await timed();
+  try {
+    let shift = true;
+    h.helper['input.modifiers'] = () => ok({ shift, control: false, meta: false, alt: false });
+    const id = await h.observe({ ...TARGET, streaming: true });
+    const back = h.clock + 600, up = h.clock + 1200;
+    h.state.panel = true;
+    h.hooks.onSleep = () => {
+      if (h.clock >= back) h.state.panel = false;
+      if (h.clock >= up) shift = false;
+    };
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] });
+    assert.ok(r.result?.action_id, JSON.stringify(r));
+    assert.ok(actAt[0] >= up, `${actAt[0] - up}`);
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a refusal before the act is sent says dispatched: false; one after it was sent does not', async () => {
+  const refused = async (h: Awaited<ReturnType<typeof setup>>, params: Record<string, unknown>) =>
+    (await h.ask('desktop_act', params)).error;
+  const { h } = await timed(ok({ focus: null, app_pid: OWN }));
+  try {
+    assert.deepEqual(await refused(h, { snapshot_id: 'o-t-99', ...PRESS }).then(e => [e?.code, e?.dispatched]), ['stale_snapshot', false]);
+    let id = await h.observe({ ...TARGET, streaming: true });
+    h.host.event('input.activity', { kind: 'move', motion: 'nudge' });
+    assert.deepEqual(await refused(h, { snapshot_id: id, ...PRESS }).then(e => [e?.code, e?.dispatched]), ['pointer_moved', false]);
+    await h.advance(1000);
+    h.host.event('input.activity', { kind: 'key', own: true });
+    assert.deepEqual(await refused(h, { snapshot_id: await h.observe(), action: 'key', key: 'return' }).then(e => [e?.code, e?.dispatched]),
+      ['foreground_required', false]);
+    await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    h.host.event('input.activity', { kind: 'click' });
+    await h.advance(1000);
+    id = await h.observe();
+    assert.deepEqual(await refused(h, { snapshot_id: id, ...PRESS }).then(e => [e?.code, e?.dispatched]), ['user_paused', false]);
+    h.helper['control.act'] = err('occluded_target');
+    assert.deepEqual(await refused(h, { snapshot_id: await h.observe(), action: 'click', x: 20, y: 20 }).then(e => [e?.code, e?.dispatched]),
+      ['occluded_target', undefined]);
+    h.helper['control.act'] = () => {
+      h.host.event('input.activity', { kind: 'click' });
+      return ok({ effect: 'unverifiable' });
+    };
+    await h.advance(1000);
+    assert.deepEqual(await refused(h, { snapshot_id: await h.observe(), ...PRESS }).then(e => [e?.code, e?.dispatched]),
+      ['user_paused', undefined]);
+    assert.equal(h.sent('control.act').length, 3);
   } finally { h.cleanup(); }
 });
 
