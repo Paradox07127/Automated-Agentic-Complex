@@ -85,7 +85,7 @@ const html = `<!doctype html><html><head><style>
       <button id="mic" type="button"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></button></form>
     <button id="cancel" hidden></button>
     <button id="voice" hidden aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M4.5 7h.5M7.5 7h1M11 7h.5M5.5 9.5h5"/></svg></button>
-    <button id="interrupt" hidden></button><kbd>Esc Esc</kbd>
+    <button id="interrupt" hidden></button><kbd>Esc</kbd>
     <button id="end"><svg class="stop" aria-hidden="true" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg><svg class="close" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
     <div id="standby" hidden><span></span><button id="restart"></button></div>
     <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
