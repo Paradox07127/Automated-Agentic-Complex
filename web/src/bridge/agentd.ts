@@ -6,7 +6,7 @@ import type { WireComponents } from './components';
 import { meeting, paused, quiet } from '../domain/bodies';
 import { isoToMsOrNull } from '../domain/units';
 import type {
-  WireBreezeReference, WireBreezeTuning, WireBreezeVoice, WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoiceModelJob, WireVoiceModels, WireVoicePreview,
+  WireBreezeReference, WireBreezeTuning, WireBreezeVoice, WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBaseModel, WireVoiceModelJob, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
 } from '../domain/wire';
 
@@ -118,17 +118,23 @@ export const setObservationPaused = (minutes: number) =>
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
-/** How far the TTS base model is; 404 no_base unless GPT-SoVITS runs built in (Breeze's models are readVoiceModels'). */
-export const readVoiceBase = () => get<WireVoiceBase>('/voice/base');
+/** The GPT-SoVITS base model under any engine: how far it is, its version and the old versions beside it (Breeze's models are readVoiceModels'). */
+export const readVoiceBase = () => get<WireVoiceBaseModel>('/voice/base');
 
 /** Starts the TTS base model's download, going on from what an earlier one left. */
-export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
+export const retryVoiceBase = () => post<WireVoiceBaseModel>('/voice/base/retry');
 
 /** Stops the TTS base model's download; it reads as not downloaded again (main and stack). */
-export const cancelVoiceBase = () => post<WireVoiceBase>('/voice/base/cancel');
+export const cancelVoiceBase = () => post<WireVoiceBaseModel>('/voice/base/cancel');
 
 /** Copies the TTS base model's files from a picked folder, checked like a download (main and stack). */
-export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBase>('/voice/base/import', { folder });
+export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBaseModel>('/voice/base/import', { folder });
+
+/** Deletes the base model's current version; under GPT-SoVITS built in, replies are text only until it is back. 409 busy while it downloads or imports. */
+export const deleteVoiceBase = () => del<WireVoiceBaseModel>('/voice/base');
+
+/** Deletes one old version of the base model (main and stack). */
+export const deleteOldVoiceBase = (version: string) => del<WireVoiceBaseModel>(`/voice/base/old/${seg(version)}`);
 
 /** The Breeze model library: every catalog model and imported file, the download and the current model. */
 export const readVoiceModels = () => get<WireVoiceModels>('/voice/models');

@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { activateVoiceModel, cancelVoiceModel, deleteVoiceModel, downloadVoiceModel, importVoiceModel, readVoiceModels } from '../../../bridge/agentd';
+import {
+  activateVoiceModel, cancelVoiceBase, cancelVoiceModel, deleteOldVoiceBase, deleteVoiceBase, deleteVoiceModel, downloadVoiceModel, importVoiceBase, importVoiceModel,
+  readVoiceBase, readVoiceModels, retryVoiceBase,
+} from '../../../bridge/agentd';
 import { shellPlatform } from '../../../bridge/platformText';
+import type { VisualStateKey } from '../../../domain/states';
 import { downloadSize } from '../../../domain/voiceState';
-import type { WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
-import i18next from '../../../i18n';
-import { Btn, StatusTag } from '../../../ui';
+import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
+import i18next, { intlLocale } from '../../../i18n';
+import { Btn, Fold, Menu, SecHead, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { labelOf } from '../registry';
+import { labelOf, pluginOffText } from '../registry';
 import { SetRow } from '../SetRow';
 import { defaultModel, jobFailure, jobRuns } from './breezeLibrary';
 import { Progress } from './Components';
@@ -63,13 +67,183 @@ export function useBreezeModels(on: boolean) {
 
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
 
-/** Under Breeze on the voice card: the current model or 还没有语音模型, the one job row, 管理模型 with the library, import, the
- *  download source and the licence, then 句中声音. */
-export function BreezeRows({ b, disabled }: { b: BreezeModels; disabled: boolean }) {
+const BASE_RUNS: ReadonlySet<WireVoiceBase['state']> = new Set(['downloading', 'verifying']);
+
+/** GET /voice/base, read on mount and every second while its download or copy runs, until none does or the card closes; nothing while
+ *  on is false. Each write takes the base model it answers and reads 诊断 again, whose voice state follows the base under GPT-SoVITS built in. */
+export function useVoiceBase(on: boolean) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model, reload } = useSettings();
+  const [base, setBase] = useState<WireVoiceBaseModel | null>(null);
+  const read = useCallback(() => readVoiceBase().then(setBase, () => setBase(null)), []);
+  useEffect(() => {
+    if (on) void read();
+  }, [on, read]);
+  const running = base !== null && BASE_RUNS.has(base.state);
+  useEffect(() => {
+    if (!on || !running) return;
+    const timer = setInterval(() => void read(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [on, running, read]);
+  const took = (b: WireVoiceBaseModel) => {
+    setBase(b);
+    reload('diag');
+  };
+  const failed = (key: 'services.baseDownloadFailed' | 'services.baseCancelFailed' | 'services.baseImportFailed' | 'services.baseModel.deleteFailed') => (e: unknown) =>
+    model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger', persistent: true });
+  const retry = () => void retryVoiceBase().then(took, failed('services.baseDownloadFailed'));
+  const cancel = () => void cancelVoiceBase().then(took, failed('services.baseCancelFailed'));
+  const importFolder = async () => {
+    let folder;
+    try {
+      folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
+    } catch (e) {
+      return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'warning' });
+    }
+    if (!folder) return;
+    await importVoiceBase(folder).then(took, failed('services.baseImportFailed'));
+  };
+  const remove = (x: WireVoiceBaseModel) =>
+    model.ask({
+      title: t('services.baseModel.deleteTitle', { version: x.version }),
+      danger: true,
+      warning: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
+      note: t('breeze.deleteNote', { size: downloadSize(x.bytes_total) }),
+      confirmLabel: t('common:actions.delete'),
+      onConfirm: () => deleteVoiceBase().then(took, failed('services.baseModel.deleteFailed')),
+    });
+  /** Delete, then import from the folder picked after it: an import copies only what is missing, so the old files go first. */
+  const replace = (x: WireVoiceBaseModel) =>
+    model.ask({
+      title: t('services.baseModel.replaceTitle', { version: x.version }),
+      danger: true,
+      warning: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
+      note: t('services.baseModel.replaceNote'),
+      confirmLabel: t('services.baseModel.replace'),
+      onConfirm: () =>
+        deleteVoiceBase().then((after) => {
+          took(after);
+          return importFolder();
+        }, failed('services.baseModel.deleteFailed')),
+    });
+  const removeOld = (o: WireVoiceBaseModel['old'][number]) =>
+    model.ask({
+      title: t('services.baseModel.deleteOldTitle', { version: oldTitle(o) }),
+      danger: true,
+      note: t('services.baseModel.deleteOldNote', { size: downloadSize(o.bytes) }),
+      confirmLabel: t('common:actions.delete'),
+      onConfirm: () => deleteOldVoiceBase(o.version).then(took, failed('services.baseModel.deleteFailed')),
+    });
+  return { base, retry, cancel, importFolder, remove, replace, removeOld };
+}
+
+export type VoiceBase = ReturnType<typeof useVoiceBase>;
+
+/** An old base version in plain words: its family from the id (gsv-v5-0c1d2e3 → v5) and the day its directory was last written. */
+const oldTitle = (o: WireVoiceBaseModel['old'][number]): string =>
+  i18next.t('settingsGroups:services.baseModel.oldTitle', {
+    family: o.version.match(/v\d+/)?.[0] ?? o.version,
+    date: new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(o.modified * 1000),
+  });
+
+/** 管理模型's GPT-SoVITS base model: the current version with its state and what can be done to it, then the versions an earlier app
+ *  left, folded. estimate: its memory while it speaks, where one is known. */
+function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const off = t('shared.cantOperate');
+  const meta = [x.version, x.variant && t(`services.variant.${x.variant}`), downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
+  const [tone, label]: [VisualStateKey, string] = x.state === 'ready' ? ['ok', t('breeze.installed')]
+    : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
+    : ['broken', t('services.baseModel.failed')];
+  const missing = x.reason?.match(/^import_missing:(\d+)$/)?.[1];
+  return (
+    <>
+      <SecHead title={t('services.baseModel.group')} />
+      <SetRow
+        id="voiceBaseModel"
+        title={t('services.baseModel.current')}
+        subtitle={
+          <span className={styles.meta} title={meta}>
+            {meta}
+          </span>
+        }
+        state={
+          BASE_RUNS.has(x.state) ? null : x.in_use && x.state === 'ready' ? (
+            <StatusTag state="ok" label={t('breeze.inUse')} />
+          ) : (
+            <StatusTag state={tone} label={label} />
+          )
+        }
+        desc={x.state === 'failed' ? (missing ? t('services.baseMissing', { count: Number(missing) }) : t('services.baseFailed')) : undefined}
+        descTone="bad"
+        indent
+        control={
+          x.state === 'downloading' || x.state === 'verifying' ? (
+            x.state === 'downloading' && (
+              <>
+                <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.baseProgress')} />
+                <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={v.cancel}>
+                  {t('common:actions.cancel')}
+                </Btn>
+              </>
+            )
+          ) : x.state === 'ready' ? (
+            <>
+              <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => v.remove(x)}>
+                {t('common:actions.delete')}
+              </Btn>
+              <Menu
+                label={t('services.baseModel.more')}
+                icon="more"
+                align="right"
+                items={[{ kind: 'item', label: t('services.baseModel.replace'), disabled, reason: off, onSelect: () => v.replace(x) }]}
+              />
+            </>
+          ) : (
+            <>
+              <Btn size="sm" disabled={disabled} disabledReason={off} onClick={v.retry}>
+                {t('services.download')}
+              </Btn>
+              <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={() => void v.importFolder()}>
+                {t('services.importFolder')}
+              </Btn>
+            </>
+          )
+        }
+      />
+      {x.old.length > 0 && (
+        <Fold label={t('services.baseModel.old')} count={x.old.length}>
+          {x.old.map((o) => (
+            // SetRow's title is text only, so the full id rides on a wrapper.
+            <div key={o.version} title={o.version}>
+              <SetRow
+                id={`voiceBaseOld_${o.version}`}
+                title={oldTitle(o)}
+                indent
+                control={
+                  <>
+                    <span className={styles.meta}>{downloadSize(o.bytes)}</span>
+                    <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => v.removeOld(o)}>
+                      {t('common:actions.delete')}
+                    </Btn>
+                  </>
+                }
+              />
+            </div>
+          ))}
+        </Fold>
+      )}
+    </>
+  );
+}
+
+/** On the voice card under every engine: the 语音模型 fold (closed, Breeze's current model or 还没有语音模型 under Breeze; open, the
+ *  Breeze models with their import and licence, the GPT-SoVITS base model, and the download source both use), Breeze's one job row,
+ *  then 句中声音 under Breeze. voiceOn: the voice feature runs; while it is off nothing is read and there is no fold, only a row saying so. */
+export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model } = useSettings();
   const c = useControls();
-  const [open, setOpen] = useState(false);
   const m = b.models;
   const current = m?.models.find((x) => x.id === m.current) ?? null;
   const fallback = m ? defaultModel(m) : undefined;
@@ -85,7 +259,8 @@ export function BreezeRows({ b, disabled }: { b: BreezeModels; disabled: boolean
       title: t('breeze.deleteTitle', { name: modelName(x) }),
       danger: true,
       warning: x.current ? t('breeze.deleteCurrent') : undefined,
-      note: t('breeze.deleteNote', { size: downloadSize(x.bytes) }),
+      // An imported model has no catalog entry to download it from again.
+      note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: downloadSize(x.bytes) }),
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => b.act(() => deleteVoiceModel(x.id), t('common:actions.delete')),
     });
@@ -111,29 +286,90 @@ export function BreezeRows({ b, disabled }: { b: BreezeModels; disabled: boolean
   const failedType = job?.reason?.startsWith('error:') ? job.reason.slice(6) : null;
   const retryable = job ? m?.models.find((x) => x.id === job.id && x.precision !== null) : undefined;
 
+  const offer = breeze && m && !current && !job && fallback && (
+    <Btn disabled={disabled} disabledReason={off} onClick={() => download(fallback)}>
+      {t('breeze.downloadSize', { size: downloadSize(fallback.bytes) })}
+    </Btn>
+  );
+
   return (
-    <div data-breeze-models="">
-      <SetRow
-        id="voiceModel"
-        title={t('breeze.model')}
-        desc={current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep'))
-          : m ? t('breeze.noModel') : t('shared.unread')}
-        // The model in use is a state, not a description, so it stays on screen.
-        descTone={current ? 'ok' : m ? 'attention' : undefined}
-        info={t('breeze.estimateInfo')}
-        control={
-          <>
-            {m && !current && !job && fallback && (
-              <Btn disabled={disabled} disabledReason={off} onClick={() => download(fallback)}>
-                {t('breeze.downloadSize', { size: downloadSize(fallback.bytes) })}
-              </Btn>
-            )}
-            <Btn variant="secondary" aria-expanded={open} disabled={!m} disabledReason={t('shared.unread')} onClick={() => setOpen(!open)}>
-              {open ? t('breeze.manageClose') : t('breeze.manage')}
-            </Btn>
-          </>
-        }
-      />
+    <div className={styles.library} data-breeze-models="">
+      {voiceOn && m && v.base ? (
+        <Fold
+          label={t('breeze.model')}
+          summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep')) : t('breeze.noModel')}
+          right={offer || undefined}
+        >
+          <div className={styles.models} role="region" aria-label={t('breeze.model')}>
+            <SecHead title={t('services.baseModel.groupBreeze')} />
+            {m.models.map((x) => {
+              const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryText(x.estimate_gib)].join(t('breeze.sep'));
+              return (
+                <SetRow
+                  key={x.id}
+                  id={`voiceModel_${x.id}`}
+                  title={modelName(x)}
+                  subtitle={
+                    <span className={styles.meta} title={meta}>
+                      {meta}
+                    </span>
+                  }
+                  state={<StatusTag state={x.current ? 'ok' : x.installed ? 'idle' : 'stopped'} label={x.current ? t('breeze.inUse') : x.installed ? t('breeze.installed') : t('breeze.notInstalled')} />}
+                  indent
+                  control={
+                    <>
+                      {!x.installed && (
+                        <Btn size="sm" disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => download(x)}>
+                          {t('breeze.download')}
+                        </Btn>
+                      )}
+                      {x.installed && !x.current && (
+                        <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => activate(x)}>
+                          {t('breeze.activate')}
+                        </Btn>
+                      )}
+                      {x.installed && (
+                        <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => remove(x)}>
+                          {t('common:actions.delete')}
+                        </Btn>
+                      )}
+                    </>
+                  }
+                />
+              );
+            })}
+            <SetRow
+              id="voiceModelImport"
+              title={t('breeze.import')}
+              desc={t('breeze.importDesc')}
+              info={t('breeze.importInfo')}
+              indent
+              control={
+                <Btn disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => void importFile()}>
+                  {t('breeze.pickFile')}
+                </Btn>
+              }
+            />
+            <p className={styles.licence}>
+              {t('breeze.licence')}{' '}
+              <a href={LICENCE_URL} target="_blank" rel="noreferrer">
+                {t('breeze.licenceLink')}
+              </a>
+            </p>
+            <BaseRows v={v} base={v.base} estimate={gsvEstimate} disabled={disabled} />
+            <SetRow
+              id="voiceModelSource"
+              title={labelOf('voiceModelSource')}
+              desc={t('breeze.sourceDesc')}
+              info={t('breeze.sourceInfo')}
+              indent
+              control={c.select('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
+            />
+          </div>
+        </Fold>
+      ) : (
+        <SetRow id="voiceModel" title={t('breeze.model')} desc={voiceOn ? t('shared.unread') : pluginOffText('voice')} control={offer || undefined} />
+      )}
       {job && (
         <SetRow
           id="voiceModelJob"
@@ -160,66 +396,7 @@ export function BreezeRows({ b, disabled }: { b: BreezeModels; disabled: boolean
           }
         />
       )}
-      {open && m && (
-        <div className={styles.models} role="region" aria-label={t('breeze.manage')}>
-          {m.models.map((x) => (
-            <SetRow
-              key={x.id}
-              id={`voiceModel_${x.id}`}
-              title={modelName(x)}
-              state={<StatusTag state={x.current ? 'ok' : x.installed ? 'idle' : 'stopped'} label={x.current ? t('breeze.current') : x.installed ? t('breeze.installed') : t('breeze.notInstalled')} />}
-              indent
-              control={
-                <>
-                  <span className={styles.meta}>{[x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryText(x.estimate_gib)].join(t('breeze.sep'))}</span>
-                  {!x.installed && (
-                    <Btn size="sm" disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => download(x)}>
-                      {t('breeze.download')}
-                    </Btn>
-                  )}
-                  {x.installed && !x.current && (
-                    <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => activate(x)}>
-                      {t('breeze.activate')}
-                    </Btn>
-                  )}
-                  {x.installed && (
-                    <Btn size="sm" variant="danger" disabled={disabled} disabledReason={off} onClick={() => remove(x)}>
-                      {t('common:actions.delete')}
-                    </Btn>
-                  )}
-                </>
-              }
-            />
-          ))}
-          <SetRow
-            id="voiceModelImport"
-            title={t('breeze.import')}
-            desc={t('breeze.importDesc')}
-            info={t('breeze.importInfo')}
-            indent
-            control={
-              <Btn disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => void importFile()}>
-                {t('breeze.pickFile')}
-              </Btn>
-            }
-          />
-          <SetRow
-            id="voiceModelSource"
-            title={labelOf('voiceModelSource')}
-            desc={t('breeze.sourceDesc')}
-            info={t('breeze.sourceInfo')}
-            indent
-            control={c.select('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
-          />
-          <p className={styles.licence}>
-            {t('breeze.licence')}{' '}
-            <a href={LICENCE_URL} target="_blank" rel="noreferrer">
-              {t('breeze.licenceLink')}
-            </a>
-          </p>
-        </div>
-      )}
-      <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />
+      {breeze && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
     </div>
   );
 }

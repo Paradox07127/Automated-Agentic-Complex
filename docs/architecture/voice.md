@@ -161,6 +161,15 @@ cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 
 - 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除（删当前模型时先让进程放开文件）。每次当前模型变化，agentd（`daemon/main.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
 - `GET /voice/models` 回目录里的和导入的模型、下载进度和当前模型。
 
+### GPT-SoVITS 底模
+
+本机 gsv.cpp（`gsv_cpp`）跑在共用底模上，它的下载和校验见 [agentd](agentd.md)。设置「功能 › 语音合成」的「管理模型」不论选哪个引擎都列出两组：Breeze 模型，和 GPT-SoVITS 底模的当前版本与旧版本；「模型下载来源」两组共用。
+
+- `GET /voice/base` 回 `{state, fraction, bytes_done, bytes_total, reason, version, variant, in_use, old}`：`version` 是清单版本，`variant` 是档位，`in_use` 在当前引擎是 `gsv_cpp` 时为真，`old` 是 `<支持目录>/voice-base/` 下其他版本目录的 `[{version, bytes}]`（app 换了新版清单后旧目录留着，`bytes` 是其中文件的大小之和）。
+- `DELETE /voice/base` 删掉当前版本的目录；下载或导入在跑时答 `409 busy`。`gsv_cpp` 在跑时先让底模读作缺失，再像删当前 Breeze 模型那样重建声音，旧进程随之停下（Windows 删不了打开着的文件），然后才删文件；之后回复只出文字，直到重新下载或导入。
+- `DELETE /voice/base/old/<version>` 删一个旧版本目录；不是单纯的目录名答 `400 invalid_payload`，是当前版本答 `409 current`，不存在答 `404 unknown_version`。
+- 两条删除都回删除后的 `GET /voice/base`。替换是先删再导入或下载：导入本来就只复制缺的或大小不对的文件。
+
 ### 参考音
 
 Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声音，每个进程运行期内每段只向 `breeze-server` 登记一次（`POST /v1/voices`，按路径、修改时间和原文记）。

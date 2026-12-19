@@ -43,6 +43,7 @@ class ManifestFile:
 class Manifest:
     version: str
     files: tuple
+    variant: str | None = None  # the variant whose files it holds besides those that name none
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ def load_manifest(doc, variant=None):
         others = [g.name for g in out] + [g.unpack for g in out if g.unpack and g is not f]
         if f.unpack and any(f"{p}/".startswith(f"{f.unpack}/") or f"{f.unpack}/".startswith(f"{p}/") for p in others):
             raise ValueError(f"{f.name}: unpack {f.unpack!r} overlaps another file or unpack")
-    return Manifest(version, tuple(out))
+    return Manifest(version, tuple(out), variant)
 
 
 def root_for(support_dir, manifest):
@@ -126,6 +127,15 @@ def _remove_tree(path):
         path.unlink()
     else:
         shutil.rmtree(path, ignore_errors=True)
+
+
+def _tree_bytes(path):
+    """The sizes of the regular files under path, reached through no link."""
+    total = 0
+    for top, dirs, names in os.walk(path):
+        dirs[:] = [d for d in dirs if _real_dir(Path(top) / d)]
+        total += sum(info.st_size for info in (os.lstat(Path(top) / n) for n in names) if stat.S_ISREG(info.st_mode))
+    return total
 
 
 def _candidates(folder, files):
@@ -192,6 +202,43 @@ class BaseModel:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 self._stop.set()
+
+    def delete(self, release=None):
+        """Removes root with every file in it, after which the model reads absent; release() runs once it reads absent
+        and before the files go, for the processes that hold them to stop (Windows cannot delete an open file). False,
+        removing nothing, while a download or copy runs."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return False
+            self._verified, self._phase = {}, None
+            (self.root / MARKER).unlink(missing_ok=True)
+        if release is not None:
+            release()
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():  # started during release(); it checks the files again
+                return False
+            _remove_tree(self.root)
+        return True
+
+    def old(self):
+        """[{"version", "bytes", "modified"}] of the other version directories beside root, which an earlier manifest left;
+        modified: the directory's mtime in epoch seconds."""
+        try:
+            entries = sorted(self.root.parent.iterdir())
+        except FileNotFoundError:
+            return []
+        return [{"version": path.name, "bytes": _tree_bytes(path), "modified": int(os.lstat(path).st_mtime)} for path in entries
+                if path.name != self.root.name and _NAME.fullmatch(path.name) and _real_dir(path)]
+
+    def delete_old(self, version):
+        """Removes the version directory beside root; ValueError when version is no plain name or root's own,
+        FileNotFoundError when there is no such directory."""
+        if not _NAME.fullmatch(version) or version == self.root.name:
+            raise ValueError(f"{version!r} is not an old version")
+        path = self.root.parent / version
+        if not _real_dir(path):
+            raise FileNotFoundError(version)
+        _remove_tree(path)
 
     def _run(self, source):
         try:

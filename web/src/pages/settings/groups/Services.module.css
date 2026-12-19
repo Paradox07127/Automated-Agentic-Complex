@@ -77,6 +77,18 @@
   white-space: nowrap;
 }
 
+/* 语音模型 and 管理模型 in a column as narrow as 功能's detail (about 420 px): the control column takes what its buttons need, the title the rest. */
+.library {
+  container: voice-library / inline-size;
+}
+
+@container voice-library (max-width: 560px) {
+  .library > :first-child,
+  .models > * {
+    --cw: max-content;
+  }
+}
+
 /* 管理模型: the Breeze library under the current model's row, on a faint plate. */
 .models {
   margin: var(--ef-sp-2) 0 var(--ef-sp-6);

@@ -1,4 +1,4 @@
-// 服务 › 语音合成 under Breeze: the current model or none yet, the one job row, 管理模型 (download, cancel, set current, delete,
+// 服务 › 语音合成 under Breeze: the current model or none yet, the one job row, the 语音模型 fold (download, cancel, use, delete,
 // import, download source, licence), the failure sentences, and the Speak row and the guide offering Breeze's default model.
 import type { ReactNode } from 'react';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
@@ -88,14 +88,11 @@ const card = () => screen.getByRole('region', { name: '语音合成' });
 const row = (name: string, within_: HTMLElement = card()) => within(within_).getByRole('group', { name });
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const posted = (path: string) => calls.filter((c) => c[1] === path).map((c) => [c[0], c[2]]);
-/** Opens 管理模型 once the library is read, which enables it. */
+/** 语音模型: its fold, there once the library is read. */
+const modelFold = () => within(card()).getByRole('button', { name: /^语音模型/ }).closest('[data-stub="Fold"]') as HTMLElement;
+/** Opens 语音模型 once the library is read. */
 const openPanel = async () => {
-  const open = await waitFor(() => {
-    const b = within(row('语音模型')).getByRole('button', { name: '管理模型' });
-    expect(b.getAttribute('aria-disabled')).toBeNull();
-    return b;
-  });
-  await click(open);
+  await click(await waitFor(() => within(card()).getByRole('button', { name: /^语音模型/ })));
 };
 const providerLamp = (value: string) => document.querySelector(`tr[data-row-id="${value}"] [data-stub="StatusTag"]`)?.textContent ?? null;
 
@@ -126,7 +123,7 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(within(card()).queryByRole('group', { name: '运行方式' })).toBeNull();
     expect(within(card()).queryByRole('group', { name: '合成档位' })).toBeNull();
     expect(within(card()).queryByRole('group', { name: '底模' })).toBeNull();
-    expect(row('语音模型').textContent).toContain('精简 │ Q4_K │ 约 3.5 GB 内存');
+    expect(modelFold().textContent).toContain('精简 │ Q4_K │ 约 3.5 GB 内存');
   });
 
   it('shows GPT-SoVITS at 2.7 GB of graphics memory on Windows and Breeze at the default model before any is current', async () => {
@@ -140,17 +137,17 @@ describe('服务 › 语音合成 under Breeze', () => {
   it('tells no model yet from a missing engine by the library\'s current model', async () => {
     draw();
     await waitFor(() => expect(providerLamp('breeze')).toBe('还没有语音模型'));
-    expect(row('语音模型').textContent).toContain('还没有语音模型');
+    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
     cleanup();
     lib = installed('Q8_0', 'Q8_0');
     draw();
-    await waitFor(() => expect(row('语音模型').textContent).toContain('标准'));
+    await waitFor(() => expect(modelFold().textContent).toContain('标准'));
     expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎没装好');
   });
 
   it('downloads the default model with progress and its source, polls while it runs, and cancels it', async () => {
     draw();
-    await click(await within(row('语音模型')).findByRole('button', { name: '下载（3.6 GB）' }));
+    await click(await waitFor(() => within(modelFold()).getByRole('button', { name: '下载（3.6 GB）' })));
     expect(posted('/voice/models/download')).toEqual([['POST', { id: 'Q8_0' }]]);
     const jobRow = await waitFor(() => row('标准'));
     expect(jobRow.textContent).toContain('正在从 Hugging Face 下载');
@@ -166,22 +163,23 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(reads()).toBe(settled);
   });
 
-  it('sets another installed model current and deletes one after a confirm that says she falls silent', async () => {
+  it('switches to another installed model and deletes one after a confirm that says she falls silent', async () => {
     lib = installed('Q8_0', 'Q8_0', 'q4_k');
     draw();
     await openPanel();
-    const panel = screen.getByRole('region', { name: '管理模型' });
+    const panel = screen.getByRole('region', { name: '语音模型' });
     expect(row('精简', panel).textContent).toContain('Q4_K │ 2.5 GB │ 约 3.5 GB 内存');
-    await click(within(row('精简', panel)).getByRole('button', { name: '设为当前' }));
+    await click(within(row('精简', panel)).getByRole('button', { name: '使用' }));
     expect(posted('/voice/models/activate')).toEqual([['POST', { id: 'q4_k' }]]);
-    await waitFor(() => expect(row('语音模型').textContent).toContain('精简'));
+    await waitFor(() => expect(within(row('精简', panel)).queryByText('使用中')).not.toBeNull());
     await click(within(row('精简', panel)).getByRole('button', { name: '删除' }));
     expect(posted('/voice/models/q4_k')).toEqual([]);
     const dialog = screen.getByRole('dialog', { name: '删除模型「精简」？' });
     expect(dialog.textContent).toContain('这是正在用的模型。删除后角色只用文字回复');
     await click(within(dialog).getByRole('button', { name: '删除' }));
     expect(posted('/voice/models/q4_k')).toEqual([['DELETE', undefined]]);
-    await waitFor(() => expect(row('语音模型').textContent).toContain('还没有语音模型'));
+    await click(within(modelFold()).getByRole('button', { name: /^语音模型/ }));
+    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
   });
 
   it('imports a picked file as a job with progress, and posts nothing when the pick is cancelled', async () => {
@@ -190,7 +188,7 @@ describe('服务 › 语音合成 under Breeze', () => {
     const pick = vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValueOnce(null).mockResolvedValueOnce(file);
     draw();
     await openPanel();
-    const importRow = row('导入本地模型', screen.getByRole('region', { name: '管理模型' }));
+    const importRow = row('导入本地模型', screen.getByRole('region', { name: '语音模型' }));
     await click(within(importRow).getByRole('button', { name: '选择文件' }));
     expect(pick).toHaveBeenCalledWith({ purpose: 'voice_model' });
     expect(posted('/voice/models/import')).toEqual([]);
@@ -205,7 +203,7 @@ describe('服务 › 语音合成 under Breeze', () => {
   it('says what each failure means and what to do, with retry for a catalog model', async () => {
     const sentences: Array<[string, string]> = [
       ['disk_space', '磁盘空间不够。腾出空间后重试'],
-      ['download', '下载中断了。检查网络，或在「管理模型」里换下载来源后重试'],
+      ['download', '下载中断了。检查网络，或在「语音模型」里换下载来源后重试'],
       ['sha_mismatch', '下载的文件和官方的不一致，已删除。请重试或换下载来源'],
       ['error:OSError', '下载或导入没有完成。请重试，仍失败时看 ⓘ 里的错误类型'],
     ];
@@ -230,7 +228,7 @@ describe('服务 › 语音合成 under Breeze', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     draw();
     await openPanel();
-    const panel = screen.getByRole('region', { name: '管理模型' });
+    const panel = screen.getByRole('region', { name: '语音模型' });
     const source = row('模型下载来源', panel);
     await click(within(source).getByRole('button', { name: '模型下载来源' }));
     await click(screen.getByRole('option', { name: '镜像（hf-mirror.com）' }));

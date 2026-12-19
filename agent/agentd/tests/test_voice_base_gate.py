@@ -2,11 +2,13 @@
 asks for its download while it is absent and reports its progress or failure, and GET /voice/base and
 POST /voice/base/retry and /voice/base/import read and start it."""
 from argparse import Namespace
+import hashlib
 import http.client
 import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -15,12 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from test_server import UI, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
 from voice import voice_provider  # noqa: E402
-from voice.base_model import BaseModel, Manifest, ManifestFile, State  # noqa: E402
+from voice.base_model import MARKER, BaseModel, Manifest, ManifestFile, State, root_for  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice, make_provider  # noqa: E402
 
 MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 600),
                            ManifestFile("b.bin", "https://github.com/b", "0" * 64, 300),
-                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)))
+                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)), "v5turbo")
 
 
 class FakeBase:
@@ -30,6 +32,10 @@ class FakeBase:
 
     def __init__(self, name="absent"):
         self.now, self.starts, self.sources, self.cancels = State(name), 0, [], 0
+        self.olds = []
+
+    def old(self):
+        return self.olds
 
     def state(self):
         return self.now
@@ -135,10 +141,14 @@ class BaseGateTest(unittest.TestCase):
     def test_the_base_wire(self):
         base = FakeBase()
         self.assertEqual(voice_provider.base_wire(base), {"state": "absent", "fraction": None, "bytes_done": None,
-                                                          "bytes_total": 1000, "reason": None})
+                                                          "bytes_total": 1000, "reason": None, "version": "v1",
+                                                          "variant": "v5turbo", "in_use": False, "old": []})
         base.now = State("downloading", fraction=0.4)
-        self.assertEqual(voice_provider.base_wire(base), {"state": "downloading", "fraction": 0.4, "bytes_done": 400,
-                                                          "bytes_total": 1000, "reason": None})
+        base.olds = [{"version": "v0", "bytes": 77}]
+        self.assertEqual(voice_provider.base_wire(base, in_use=True),
+                         {"state": "downloading", "fraction": 0.4, "bytes_done": 400, "bytes_total": 1000,
+                          "reason": None, "version": "v1", "variant": "v5turbo", "in_use": True,
+                          "old": [{"version": "v0", "bytes": 77}]})
         base.now = State("failed", reason="disk_space")
         self.assertEqual(voice_provider.base_wire(base)["reason"], "disk_space")
         base.now = State("ready")
@@ -185,6 +195,14 @@ class MakeProviderBaseTest(unittest.TestCase):
             self.assertEqual(voice.base.root, Path(tmp) / "voice-base" / voice.base.manifest.version,
                              "not the installed app's voice base")
 
+    def test_the_provider_gets_the_base_built_at_startup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = local_args(str(Path(tmp) / "agentd"))
+            base = voice_provider.gsv_base(args)
+            self.assertFalse((Path(tmp) / "voice-base").exists(), "building it downloads nothing")
+            self.assertIs(make_provider(args, Bindings(), "aster", 7, None).base, base)
+            self.assertEqual(base.manifest.variant, "v5turbo")
+
     def test_the_installed_app_keeps_its_support_dir(self):
         self.assertEqual(voice_provider.paths.local_support_dir(voice_provider.paths.app_state_dir()),
                          voice_provider.paths.app_state_dir().parent)
@@ -201,6 +219,7 @@ class ServerBaseGateTest(FeedServerCase):
         super().setUp()
         self.server.mouth = FakeMouth(["你来了", "，管理员。"])
         self.base = FakeBase()
+        self.server.gsv_base = self.base
         self.server.voice = base_voice(self.base, FakeRelay())
         self.server.speech = self.server.voice.relay()
 
@@ -261,7 +280,7 @@ class ServerBaseGateTest(FeedServerCase):
     def test_routes_read_and_retry_the_base(self):
         self.assertEqual(self.request("GET", "/voice/base"),
                          (200, {"state": "absent", "fraction": None, "bytes_done": None, "bytes_total": 1000,
-                                "reason": None}))
+                                "reason": None, "version": "v1", "variant": "v5turbo", "in_use": True, "old": []}))
         self.base.now = State("failed", reason="download:a.bin")
         self.assertEqual(self.request("GET", "/voice/base")[1]["reason"], "download:a.bin")
         status, body = self.request("POST", "/voice/base/retry")
@@ -285,7 +304,24 @@ class ServerBaseGateTest(FeedServerCase):
         status, body = self.request("POST", "/voice/base/import", {"folder": folder.name})
         self.assertEqual((status, body["state"], self.base.sources), (200, "downloading", [folder.name]))
 
+    def test_another_engine_reads_and_starts_the_base(self):
+        for voice in (NoVoice(), EngineVoice(FakeRelay())):
+            self.base.now = State("absent")
+            self.server.voice = voice
+            with self.subTest(voice=type(voice).__name__):
+                status, body = self.request("GET", "/voice/base")
+                self.assertEqual((status, body["state"], body["in_use"]), (200, "absent", False))
+                starts = self.base.starts
+                self.assertEqual(self.request("POST", "/voice/base/retry")[1]["state"], "downloading")
+                self.assertEqual(self.request("POST", "/voice/base/cancel")[1]["state"], "absent")
+                status, body = self.request("POST", "/voice/base/import", {"folder": str(Path.cwd())})
+                self.assertEqual((status, body["state"], self.base.starts), (200, "downloading", starts + 2))
+                self.base.now = State("ready")
+                self.request("POST", "/voice/base/retry")
+                self.assertEqual(self.base.starts, starts + 2, "a ready base is not downloaded again")
+
     def test_routes_without_a_base_are_404(self):
+        self.server.gsv_base = None
         for voice in (NoVoice(), EngineVoice(FakeRelay())):
             self.server.voice = voice
             with self.subTest(voice=type(voice).__name__):
@@ -294,6 +330,95 @@ class ServerBaseGateTest(FeedServerCase):
                 self.assertEqual(self.request("POST", "/voice/base/cancel"), (404, {"error": "no_base"}))
                 self.assertEqual(self.request("POST", "/voice/base/import", {"folder": str(Path.cwd())}),
                                  (404, {"error": "no_base"}))
+                self.assertEqual(self.request("DELETE", "/voice/base"), (404, {"error": "no_base"}))
+                self.assertEqual(self.request("DELETE", "/voice/base/old/v0"), (404, {"error": "no_base"}))
+
+
+DATA = b"base model"
+REAL = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", hashlib.sha256(DATA).hexdigest(), len(DATA)),),
+                "v5turbo")
+
+
+class Held:
+    """An opener whose requests wait for release, then fail."""
+
+    def __init__(self):
+        self.release = threading.Event()
+
+    def open(self, request, timeout=None):
+        self.release.wait(10)
+        raise OSError("held")
+
+
+class Processes:
+    """A local engine's processes; stop() records what the base reads and whether its file is still there."""
+
+    def __init__(self, base):
+        self.base, self.stops = base, []
+
+    def stop(self):
+        self.stops.append((self.base.state().name, (self.base.root / "a.bin").exists()))
+
+
+class ServerBaseManageTest(FeedServerCase):
+    """DELETE /voice/base and /voice/base/old/<version> on a base model on disk."""
+
+    def setUp(self):
+        super().setUp()
+        support_dir = Path(self.tmp.name) / "support"
+        root = root_for(support_dir, REAL)
+        root.mkdir(parents=True)
+        (root / "a.bin").write_bytes(DATA)
+        (root / MARKER).write_text(json.dumps({"files": [{"name": "a.bin", "bytes": len(DATA),
+                                                          "sha256": REAL.files[0].sha256}]}), encoding="utf-8")
+        self.opener = Held()
+        self.addCleanup(self.opener.release.set)
+        self.base = BaseModel(root, REAL, opener=self.opener, free_space=lambda path: 1 << 40)
+        self.server.gsv_base = self.base
+        self.old = support_dir / "voice-base" / "v0"
+        self.old.mkdir()
+        (self.old / "x.bin").write_bytes(b"x" * 12)
+
+    request = ServerBaseGateTest.request
+
+    def test_delete_while_idle_removes_the_version(self):
+        self.assertEqual(self.request("GET", "/voice/base")[1]["state"], "ready")
+        status, body = self.request("DELETE", "/voice/base")
+        self.assertEqual((status, body["state"], body["in_use"]), (200, "absent", False))
+        self.assertFalse(self.base.root.exists())
+        self.assertEqual(body["old"], [{"version": "v0", "bytes": 12, "modified": int(self.old.stat().st_mtime)}], "an old version stays")
+
+    def test_delete_while_a_download_runs_is_busy(self):
+        self.request("DELETE", "/voice/base")
+        self.request("POST", "/voice/base/retry")
+        self.assertEqual(self.base.state().name, "downloading")
+        self.assertEqual(self.request("DELETE", "/voice/base"), (409, {"error": "busy"}))
+        self.opener.release.set()
+
+    def test_delete_under_gsv_cpp_stops_its_processes_then_reads_absent(self):
+        running = base_voice(self.base)
+        running.processes = processes = Processes(self.base)
+        self.server.voice = running
+        self.server.rebuild_voice = lambda cid: setattr(self.server, "voice", base_voice(self.base))
+
+        status, body = self.request("DELETE", "/voice/base")
+
+        self.assertEqual(processes.stops, [("absent", True)], "stopped once the base reads absent, before its files go")
+        self.assertEqual((status, body["state"], body["in_use"]), (200, "absent", True))
+        self.assertFalse(self.base.root.exists())
+        self.assertIsNot(self.server.voice, running)
+        self.assertEqual(self.server.voice.state().reason, "base_absent")
+        self.assertFalse(self.server.voice.voiced(), "replies are text only until it is back")
+
+    def test_delete_of_an_old_version(self):
+        for version, answer in ((".x", (400, {"error": "invalid_payload"})), ("..", (400, {"error": "invalid_payload"})),
+                                ("v1", (409, {"error": "current"})), ("v9", (404, {"error": "unknown_version"}))):
+            with self.subTest(version=version):
+                self.assertEqual(self.request("DELETE", f"/voice/base/old/{version}"), answer)
+        self.assertTrue(self.base.root.exists() and self.old.exists())
+        status, body = self.request("DELETE", "/voice/base/old/v0")
+        self.assertEqual((status, body["state"], body["old"]), (200, "ready", []))
+        self.assertFalse(self.old.exists())
 
 
 if __name__ == "__main__":

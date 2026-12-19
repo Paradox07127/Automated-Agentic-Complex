@@ -2,6 +2,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -625,11 +626,67 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
         self.assertEqual((model.root / "config.json").read_bytes(), self.blobs["config.json"])
 
+    def test_delete_reads_absent_before_the_files_go(self):
+        model = self.model()
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        seen = []
+
+        self.assertTrue(model.delete(lambda: seen.append((model.state().name, (model.root / "model.bin").exists()))))
+
+        self.assertEqual(seen, [("absent", True)], "release runs once the model reads absent, before the files go")
+        self.assertFalse(model.root.exists())
+        self.assertEqual(model.state(), base_model.State("absent"))
+        self.assertEqual(self.model().state().name, "absent", "a new reader finds no marker")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready", "downloaded again")
+
+    def test_delete_is_refused_while_a_download_runs(self):
+        self.server.gate = threading.Event()
+        self.addCleanup(self.server.gate.set)
+        model = self.model()
+        model.start()
+        released = []
+
+        self.assertFalse(model.delete(lambda: released.append(True)))
+
+        self.assertEqual((released, model.state().name), ([], "downloading"))
+        self.server.gate.set()
+        self.assertEqual(self.finish(model).name, "ready")
+
+    def test_old_versions_are_listed_with_their_bytes_and_deleted_one_by_one(self):
+        model = self.model()
+        base = self.support / "voice-base"
+        (base / "v0" / "deep").mkdir(parents=True)
+        (base / "v0" / "a.bin").write_bytes(b"x" * 10)
+        (base / "v0" / "deep" / "b.bin").write_bytes(b"y" * 5)
+        (base / "v1").mkdir()
+        (base / "stray.txt").write_bytes(b"z")
+        os.utime(base / "v0", (1_764_720_000, 1_764_720_000))
+        self.assertEqual(model.old(), [{"version": "v0", "bytes": 15, "modified": 1_764_720_000}])
+        for bad in ("..", ".", "a/b", "", "v1"):
+            with self.subTest(version=bad):
+                self.assertRaises(ValueError, model.delete_old, bad)
+        self.assertRaises(FileNotFoundError, model.delete_old, "v9")
+        self.assertRaises(FileNotFoundError, model.delete_old, "stray.txt")
+
+        model.delete_old("v0")
+
+        self.assertEqual(sorted(p.name for p in base.iterdir()), ["stray.txt", "v1"])
+        self.assertEqual(model.old(), [])
+
+    def test_old_is_empty_before_anything_is_downloaded(self):
+        self.assertEqual(self.model().old(), [])
+
 
 class GsvManifestTest(unittest.TestCase):
     def test_the_shipped_manifest_loads(self):
         path = Path(base_model.__file__).with_name("gsv_base_manifest.json")
         self.assertTrue(load_manifest(json.loads(path.read_bytes())).files)
+
+    def test_the_manifest_keeps_its_variant(self):
+        path = Path(base_model.__file__).with_name("gsv_base_manifest.json")
+        self.assertEqual(load_manifest(json.loads(path.read_bytes()), "v5turbo").variant, "v5turbo")
 
 
 if __name__ == "__main__":

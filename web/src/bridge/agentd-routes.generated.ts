@@ -293,6 +293,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
   { method: 'DELETE', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'DELETE', path: '^/voice/models/([a-z0-9_-]{1,64})$', templates: ['/voice/models/:model_id'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'DELETE', path: '/voice/base', templates: ['/voice/base'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
+  { method: 'DELETE', path: '^/voice/base/old/([^/]{1,64})$', templates: ['/voice/base/old/:version'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
   { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$', templates: ['/characters/:character_id/voice/references/:clip_id'], class: 'write', surfaces: ['main'] },
 ];
 

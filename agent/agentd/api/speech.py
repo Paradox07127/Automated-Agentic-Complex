@@ -1,6 +1,6 @@
 """POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs,
-/voice/base/retry, /voice/base/cancel and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET
-and PUT /characters/<id>/voice and /characters/<id>/voice/breeze."""
+/voice/base/retry, /voice/base/cancel and /voice/base/import, GET /speech, /voice/reference and /voice/base, DELETE
+/voice/base and /voice/base/old/<version>, and GET and PUT /characters/<id>/voice and /characters/<id>/voice/breeze."""
 import copy
 import json
 import os
@@ -284,39 +284,76 @@ class SpeechMixin:
             voice.probe()
         self._json(200, {"tts": voice.state().wire(voice.clock())})
 
+    def _base_reply(self, base):
+        self._json(200, base_wire(base, in_use=self.server.voice.base is base))
+
     def _voice_base(self):
-        """GET /voice/base: the shared TTS base model its engine runs from (base_wire); 404 when it needs none."""
-        base = self.server.voice.base
+        """GET /voice/base: the GPT-SoVITS base model main() built, whichever engine runs (base_wire); 404 without it."""
+        base = getattr(self.server, "gsv_base", None)
         if base is None:
             return self._json(404, {"error": "no_base"})
-        self._json(200, base_wire(base))
+        self._base_reply(base)
 
     def _voice_base_retry(self, body):
         """POST /voice/base/retry: download an absent or failed base model again; base_wire after."""
-        voice = self.server.voice
-        if voice.base is None:
+        base, voice = getattr(self.server, "gsv_base", None), self.server.voice
+        if base is None:
             return self._json(404, {"error": "no_base"})
-        voice.retry_base()
-        self._json(200, base_wire(voice.base))
+        if voice.base is base:  # its engine follows the download
+            voice.retry_base()
+        elif base.state().name in ("absent", "failed"):
+            base.start()
+        self._base_reply(base)
 
     def _voice_base_cancel(self, body):
         """POST /voice/base/cancel: stop the running download or copy, which then ends absent; base_wire after."""
-        base = self.server.voice.base
+        base = getattr(self.server, "gsv_base", None)
         if base is None:
             return self._json(404, {"error": "no_base"})
         base.cancel()
-        self._json(200, base_wire(base))
+        self._base_reply(base)
 
     def _voice_base_import(self, body):
         """POST /voice/base/import {"folder"}: copy an absent or failed base model's files from a folder the user
         picked; base_wire after."""
         if not isinstance(body, dict) or not _is_dir(body.get("folder")):
             return self._json(400, {"error": "invalid_payload"})
-        voice = self.server.voice
-        if voice.base is None:
+        base, voice = getattr(self.server, "gsv_base", None), self.server.voice
+        if base is None:
             return self._json(404, {"error": "no_base"})
-        voice.import_base(body["folder"])
-        self._json(200, base_wire(voice.base))
+        if voice.base is base:
+            voice.import_base(body["folder"])
+        elif base.state().name in ("absent", "failed"):
+            base.start(source=body["folder"])
+        self._base_reply(base)
+
+    def _voice_base_delete(self):
+        """DELETE /voice/base: delete the current version's files; 409 busy while its download or copy runs. Under
+        gsv_cpp the voice is rebuilt once the base reads absent, which stops its processes before the files go, and
+        speaks text only until the base is back; base_wire after."""
+        base, voice = getattr(self.server, "gsv_base", None), self.server.voice
+        if base is None:
+            return self._json(404, {"error": "no_base"})
+        release = self.server.renew_voice if isinstance(voice, EngineVoice) and voice.base is base else None
+        if not base.delete(release):
+            return self._json(409, {"error": "busy"})
+        self._base_reply(base)
+
+    def _voice_base_delete_old(self, version):
+        """DELETE /voice/base/old/<version>: delete a version directory an earlier manifest left; 400 for a name that
+        is not plain, 409 for the current version; base_wire after."""
+        base = getattr(self.server, "gsv_base", None)
+        if base is None:
+            return self._json(404, {"error": "no_base"})
+        if version == base.manifest.version:
+            return self._json(409, {"error": "current"})
+        try:
+            base.delete_old(version)
+        except ValueError:
+            return self._json(400, {"error": "invalid_payload"})
+        except FileNotFoundError:
+            return self._json(404, {"error": "unknown_version"})
+        self._base_reply(base)
 
     def _voice_test(self, body):
         if not isinstance(body, dict) or any(key in body and not isinstance(body[key], str)

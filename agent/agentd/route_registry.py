@@ -26,6 +26,7 @@ CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
 VOICE_MODEL_PATH = re.compile(r"^/voice/models/([a-z0-9_-]{1,64})$")
+VOICE_BASE_OLD_PATH = re.compile(r"^/voice/base/old/([^/]{1,64})$")
 CHARACTER_VOICE_REFERENCES_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/references$")
 CHARACTER_VOICE_REFERENCE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
@@ -152,7 +153,8 @@ REGISTRY = (
     Route("GET", "/voice/reference", UI, "read", ("main",),
           owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", "/voice/base", UI, "read", ("main", "stack", "onboarding"),
-          owner=SERVER, action="_voice_base", summary="The shared TTS base model's download state, share and bytes on disk"),
+          owner=SERVER, action="_voice_base",
+          summary="The GPT-SoVITS base model under any engine: its state, bytes on disk, version and old versions"),
     Route("GET", "/voice/models", UI, "read", ("main", "stack", "onboarding"),
           owner=SERVER, action="_voice_models",
           summary="The Breeze speech models: catalog and imported ones, estimated memory, the download and the current one"),
@@ -731,6 +733,11 @@ REGISTRY = (
           owner=MOTION, summary="Delete a library motion from disk and memory"),
     Route("DELETE", VOICE_MODEL_PATH, UI, "write", ("main", "stack", "onboarding"), templates=("/voice/models/:model_id",),
           owner=SERVER, action="_voice_models_delete", summary="Delete an installed Breeze model's file"),
+    Route("DELETE", "/voice/base", UI, "write", ("main", "stack"),
+          owner=SERVER, action="_voice_base_delete",
+          summary="Delete the TTS base model's current version; its engine's processes stop first"),
+    Route("DELETE", VOICE_BASE_OLD_PATH, UI, "write", ("main", "stack"), templates=("/voice/base/old/:version",),
+          owner=SERVER, action="_voice_base_delete_old", summary="Delete a TTS base model version an earlier app left"),
     Route("DELETE", CHARACTER_VOICE_REFERENCE_PATH, UI, "write", ("main",),
           templates=("/characters/:character_id/voice/references/:clip_id",), owner=SERVER,
           action="_voice_references_delete", summary="Delete a Breeze reference clip the user added to a character"),

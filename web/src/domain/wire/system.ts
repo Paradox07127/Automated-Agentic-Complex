@@ -322,13 +322,24 @@ export interface WireBreezeVoice {
   defaults: { emotion_strength: number; instructions: Record<'zh' | 'en', Record<string, string>> };
 }
 
-/** voice_provider.py base_wire: GET /voice/base and POST /voice/base/retry. */
+/** voice_provider.py base_wire's download fields, which the guide also reads off the Breeze library (breezeBase). */
 export interface WireVoiceBase {
   state: 'absent' | 'downloading' | 'verifying' | 'ready' | 'failed';
   fraction: number | null;
   bytes_done: number | null;
   bytes_total: number;
   reason: string | null;
+}
+
+/** voice_provider.py base_wire: the /voice/base routes' answer under any engine. */
+export interface WireVoiceBaseModel extends WireVoiceBase {
+  /** The manifest version, the name of its directory. */
+  version: string;
+  variant: 'v5turbo' | 'v5dev' | null;
+  /** The running engine is gsv_cpp, which runs from it. */
+  in_use: boolean;
+  /** The version directories an earlier manifest left, with their bytes on disk and when each was last written (epoch seconds). */
+  old: Array<{ version: string; bytes: number; modified: number }>;
 }
 
 /** POST /voice/test: times from the POST to the first audio and to complete; reason null on success. */

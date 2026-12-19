@@ -72,8 +72,8 @@ from voice.breeze_models import BreezeModels
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
-from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, VramHandoff, make_provider,
-                                  without_character)
+from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, VramHandoff, gsv_base,
+                                  make_provider, without_character)
 
 LOG = logging.getLogger(__name__)
 
@@ -751,6 +751,9 @@ def main(secret_store=None):
                                         lambda: saved_value(args.privacy_config, "voice_model_source"),
                                         on_current=lambda path: follow_breeze_model(server, path))
     step(f"{server.startup_stage}.breeze_models")
+    # The /voice/base routes manage it under any engine; the gsv_cpp provider gets this same object.
+    server.gsv_base = gsv_base(args)
+    step(f"{server.startup_stage}.gsv_base")
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:

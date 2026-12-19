@@ -506,14 +506,16 @@ def _probed(s, event, now, reason=None):
     return s if s.reason is not None and s.reason.startswith("base_") else step(s, event, now, reason=reason)
 
 
-def base_wire(base):
-    """GET /voice/base body: the base model's state, its share and bytes on disk while downloading or once ready, and
-    why it failed."""
+def base_wire(base, in_use=False):
+    """GET /voice/base body: the base model's state, its share and bytes on disk while downloading or once ready, why
+    it failed, its manifest's version and variant, whether the running engine runs from it (in_use) and the old
+    versions an earlier manifest left beside it."""
     state = base.state()
     total = sum(f.bytes for f in base.manifest.files)
     fraction = 1.0 if state.name == "ready" else state.fraction
     return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
-            "bytes_total": total, "reason": state.reason}
+            "bytes_total": total, "reason": state.reason, "version": base.manifest.version,
+            "variant": base.manifest.variant, "in_use": in_use, "old": base.old()}
 
 
 @dataclass(frozen=True)
@@ -590,7 +592,8 @@ def _gsv_configured(args):
     return bool(args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script)
 
 
-def _gsv_base(args):
+def gsv_base(args):
+    """The one BaseModel of args' variant under the local support dir; building it reads its marker only."""
     manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
     return _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest,
                  lambda: saved_value(args.privacy_config, "voice_model_source"))
@@ -599,7 +602,7 @@ def _gsv_base(args):
 def without_character(args):
     """The provider while the library has no character."""
     if ENGINE_INFO[args.voice_provider].model == "gsv_base" and _gsv_configured(args):
-        return BaseOnlyVoice(_gsv_base(args))
+        return BaseOnlyVoice(gsv_base(args))
     if args.voice_provider not in ENGINES:
         return NoVoice(f"not_configured:{args.voice_provider}")
     return NoVoice()
@@ -645,7 +648,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     if not local and getattr(args, f"{service}_ensure_host") and getattr(args, f"{service}_ensure_script"):
         ensurer = ServiceEnsurer(service, getattr(args, f"{service}_ensure_host"),
                                  getattr(args, f"{service}_ensure_script"))
-    base = _gsv_base(args) if local and not breeze else None
+    base = gsv_base(args) if local and not breeze else None
     engine, processes = ENGINES[provider], None
     if breeze:
         # One server for every character: a switch keeps this provider, and with it the server.

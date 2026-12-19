@@ -1,6 +1,8 @@
 // The Breeze model library (voice/breeze_models.py state()) in agentd's shapes. `demo=voice-breeze-none` has no model yet,
 // `voice-breeze-job` a download under way, `voice-breeze-failed` a download whose file did not match; any other page has Q8_0 current.
-import type { WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
+// The GPT-SoVITS base model (voice_provider.py base_wire) beside it, under any demo: `base=absent`, `base=downloading`, `base=failed`,
+// `base=old` (ready, one old version left beside it), else ready; in use under the `voice-builtin` demos, which speak through it.
+import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import { hashParam } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
@@ -36,7 +38,52 @@ const set = (patch: Partial<WireVoiceModels>, models = now().models): MockRespon
 const busy = (): MockResponse | null => (now().job && now().job!.state !== 'failed' ? { status: 409, body: { error: 'busy' } } : null);
 const idOf = (body: unknown): string => String((body as { id?: unknown } | null)?.id ?? '');
 
+const BASE_BYTES = 2_636_117_526;
+const BASE_READY: WireVoiceBaseModel = {
+  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: false, old: [],
+};
+
+/** The base model each demo opens with. */
+function baseOpening(): WireVoiceBaseModel {
+  const in_use = (hashParam('demo') ?? '').startsWith('voice-builtin');
+  const absent: WireVoiceBaseModel = { ...BASE_READY, state: 'absent', fraction: null, bytes_done: null, in_use };
+  switch (hashParam('base')) {
+    case 'absent':
+      return absent;
+    case 'downloading':
+      return { ...absent, state: 'downloading', fraction: 0.42, bytes_done: Math.round(0.42 * BASE_BYTES) };
+    case 'failed':
+      return { ...absent, state: 'failed', reason: 'download:gsv-ar-q8.gguf' };
+    case 'old':
+      return { ...BASE_READY, in_use, old: [{ version: 'gsv-v5-0c1d2e3', bytes: 2_412_000_000, modified: Date.UTC(2026, 11, 3, 12) / 1000 }] };
+    default:
+      return { ...BASE_READY, in_use };
+  }
+}
+
+let base: WireVoiceBaseModel | null = null;
+const baseNow = (): WireVoiceBaseModel => (base ??= baseOpening());
+const baseSet = (patch: Partial<WireVoiceBaseModel>): MockResponse => {
+  base = { ...baseNow(), ...patch };
+  return { status: 200, body: base };
+};
+const baseRuns = () => baseNow().state === 'downloading' || baseNow().state === 'verifying';
+const baseStart = (fraction: number): MockResponse =>
+  baseRuns() || baseNow().state === 'ready' ? baseSet({}) : baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * BASE_BYTES), reason: null });
+const baseAbsent: Partial<WireVoiceBaseModel> = { state: 'absent', fraction: null, bytes_done: null, reason: null };
+
 export const routes: MockRoute[] = [
+  { method: 'GET', path: '/voice/base', handler: () => baseSet({}) },
+  { method: 'POST', path: '/voice/base/retry', handler: () => baseStart(0.05) },
+  { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseAbsent) },
+  { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1) },
+  { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? { status: 409, body: { error: 'busy' } } : baseSet(baseAbsent)) },
+  {
+    method: 'DELETE',
+    path: '/voice/base/old/:version',
+    handler: ({ params }) =>
+      params.version === baseNow().version ? { status: 409, body: { error: 'current' } } : baseSet({ old: baseNow().old.filter((o) => o.version !== params.version) }),
+  },
   { method: 'GET', path: '/voice/models', handler: ok },
   {
     method: 'POST',

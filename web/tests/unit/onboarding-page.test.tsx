@@ -16,8 +16,8 @@ const LOCAL_KERNELS = [
   { backend: 'claude', acp_agent: null, name: 'Claude Code', version: '3.1.0', state: 'signed_out' },
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
 ];
-/** GET /voice/base of a base model that is not downloaded yet. */
-const ABSENT = { state: 'absent', fraction: null, bytes_done: null, bytes_total: 2_636_117_526, reason: null };
+/** GET /voice/base of a base model that is not downloaded yet, under the engine that runs from it. */
+const ABSENT = { state: 'absent', fraction: null, bytes_done: null, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: true, old: [] };
 const UNKNOWN = { context_window: null, max_tokens: null, input: null, reasoning: null, thinking_levels: null, priced: null };
 /** `POST /model/catalog` of a ChatGPT subscription: its own /models, without Pi's capabilities. */
 const GPT_CATALOG: WireCatalog = { providers: [], models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', ...UNKNOWN }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', ...UNKNOWN }] };
@@ -44,7 +44,7 @@ let runtimePuts: unknown[];
 /** `signedOut`: the saved kernel reads product_login_required. */
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
 /** `kernelsGate`: GET /character/local-kernels answers once it resolves. */
-/** `base`: GET /voice/base answers this, then follows 下载 to downloading and 取消 back to absent; without it agentd answers 404 (another provider). */
+/** `base`: GET /voice/base answers this, then follows 下载 to downloading and 取消 back to absent; without it the base is not in use (another provider). */
 function install(
   over: Partial<OnboardingOps> = {},
   opts: { testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean } = {},
@@ -72,7 +72,7 @@ function install(
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
       if (path.startsWith('/voice/base')) {
         if (method === 'POST') basePosts.push(path);
-        if (!opts.base) return Promise.resolve({ status: 404, body: { error: 'no_base' } });
+        if (!opts.base) return Promise.resolve({ status: 200, body: { ...ABSENT, in_use: false } });
         if (path === '/voice/base/retry') opts.base = { ...opts.base, state: 'downloading', fraction: 0.25, bytes_done: 659_029_381 };
         if (path === '/voice/base/cancel') opts.base = ABSENT;
         return Promise.resolve({ status: 200, body: opts.base });

@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
-import { getBridge } from '../../../bridge';
 import i18next from '../../../i18n';
-import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
 import { shellPlatform } from '../../../bridge/platformText';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
@@ -12,12 +10,11 @@ import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/serv
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
 import { Btn, Field, IconBtn, InfoTip, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
-import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
-import { BreezeRows, breezeEstimate, memoryText, useBreezeModels } from './BreezeModels';
+import { BreezeRows, breezeEstimate, memoryText, useBreezeModels, useVoiceBase } from './BreezeModels';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
@@ -293,7 +290,7 @@ type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes'
  */
 function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, hl, diag, reload } = useSettings();
+  const { model, ro, hl, diag } = useSettings();
   const cards = {
     tts: useServiceDraft('tts', records.tts, run.disabled),
     tts_api: useServiceDraft('tts_api', records.tts_api, run.disabled),
@@ -303,12 +300,14 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const picked = voiceInterface(provider);
   const builtin = provider === 'gsv_cpp';
   const breeze = picked === 'breeze';
-  const b = useBreezeModels(true);
+  const voiceOn = usePlugins().voice;
+  const b = useBreezeModels(voiceOn);
+  const base = useVoiceBase(voiceOn);
   // The service the picked interface runs on; none for a built-in engine.
   const id = picked && picked !== 'breeze' && !builtin ? INTERFACE_SERVICE[picked] : null;
   const card = id ? cards[id as keyof typeof cards] : null;
   const record = id ? records[id] : null;
-  const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !usePlugins().voice);
+  const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !voiceOn);
 
   // diag.voice is the engine that runs, which a switch saved but not restarted into is not.
   const waiting = 'voiceProvider' in model.pending;
@@ -345,32 +344,9 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     return gib === null ? null : memoryText(gib);
   };
   const baseFailed = builtin && diag.voice?.reason?.startsWith('base_failed') === true;
-  const retryBase = () =>
-    void retryVoiceBase().then(
-      () => reload('diag'),
-      (e) => model.notify({ message: t('services.baseDownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-    );
-  const cancelBase = () =>
-    void cancelVoiceBase().then(
-      () => reload('diag'),
-      (e) => model.notify({ message: t('services.baseCancelFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-    );
-  const importBase = async () => {
-    let folder;
-    try {
-      folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
-    } catch (e) {
-      return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'warning' });
-    }
-    if (!folder) return;
-    await importVoiceBase(folder).then(
-      () => reload('diag'),
-      (e) => model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-    );
-  };
   const missing = diag.voice?.reason?.match(/^base_failed:import_missing:(\d+)$/)?.[1];
   const importBtn = (
-    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={() => void importBase()}>
+    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={() => void base.importFolder()}>
       {t('services.importFolder')}
     </Btn>
   );
@@ -438,7 +414,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
             }
           />
         )}
-        {breeze && <BreezeRows b={b} disabled={run.disabled || ro} />}
+        <BreezeRows b={b} v={base} breeze={breeze} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled || ro} />
         {builtin && (
           <>
             {engine && components && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
@@ -458,7 +434,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
                 control={
                   <>
                     {importBtn}
-                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={retryBase}>
+                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.retry}>
                       {t('services.download')}
                     </Btn>
                   </>
@@ -472,7 +448,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
                 control={
                   <>
                     <Progress pct={Math.round(diag.voiceBase * 100)} label={t('services.baseProgress')} />
-                    <Btn variant="secondary" disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={cancelBase}>
+                    <Btn variant="secondary" disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.cancel}>
                       {t('common:actions.cancel')}
                     </Btn>
                   </>
@@ -488,7 +464,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
                 control={
                   <>
                     {importBtn}
-                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={retryBase}>
+                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.retry}>
                       {t('common:actions.retry')}
                     </Btn>
                   </>

@@ -42,13 +42,14 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   const fallback = useRef<string | null>(null);
 
   const readBase = useCallback(
-    (): Promise<WireVoiceBase> =>
+    (): Promise<WireVoiceBase | null> =>
       breeze
         ? readVoiceModels().then((m) => {
           fallback.current = defaultModel(m)?.id ?? null;
           return breezeBase(m);
         })
-        : readVoiceBase(),
+        // agentd answers under any engine; the guide offers the base only to the engine that runs from it.
+        : readVoiceBase().then((b) => (b.in_use ? b : null)),
     [breeze],
   );
   const read = useCallback(

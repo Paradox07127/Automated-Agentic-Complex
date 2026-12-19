@@ -270,5 +270,7 @@
   {"method": "DELETE", "path": "^/sessions/(own:[a-f0-9]{12})$", "class": "write", "surfaces": ["main"], "plugin": "coding_sessions"},
   {"method": "DELETE", "path": "^/motions/library/(gm-[0-9a-f]{16})$", "class": "write", "surfaces": ["main"], "plugin": "motion_generation"},
   {"method": "DELETE", "path": "^/voice/models/([a-z0-9_-]{1,64})$", "class": "write", "surfaces": ["main", "stack", "onboarding"], "plugin": "voice"},
+  {"method": "DELETE", "path": "/voice/base", "class": "write", "surfaces": ["main", "stack"], "plugin": "voice"},
+  {"method": "DELETE", "path": "^/voice/base/old/([^/]{1,64})$", "class": "write", "surfaces": ["main", "stack"], "plugin": "voice"},
   {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$", "class": "write", "surfaces": ["main"]}
 ]
