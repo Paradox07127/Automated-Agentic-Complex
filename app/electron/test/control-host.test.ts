@@ -514,6 +514,24 @@ test('streaming: an AX timeout during save readback preserves the dispatch but n
   } finally { h.cleanup(); }
 });
 
+test('streaming: the window not found again in the readback keeps a press that went out, and never allows replay', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, fresh: true, streaming: true });
+    const act = h.helper['control.act'];
+    h.helper['control.act'] = (p, signal, watcher) => {
+      h.helper['windows.list'] = ok({ windows: [] });
+      return typeof act === 'function' ? act(p, signal, watcher) : act;
+    };
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.error, undefined);
+    assert.equal(r.result?.readback_pending, true);
+    assert.ok(r.result?.action_id);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
 test('streaming: one nudge requires a new observation after quiet, even between steps', async () => {
   const h = await setup();
   try {

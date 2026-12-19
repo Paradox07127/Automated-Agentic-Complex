@@ -572,8 +572,8 @@ export class ControlHost {
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, effect: sent, verified: sent === 'confirmed', user_acted: true };
-        if (streaming && e instanceof ControlError && e.helperCode === 'ax_timeout' && !stop.aborted) {
-          // The helper accepted the input. Losing the subsequent observation must not erase that fact
+        if (streaming && e instanceof ControlError && (e.helperCode === 'ax_timeout' || e.code === 'target_ambiguous') && !stop.aborted) {
+          // The helper accepted the input. Losing the subsequent observation, or the window it reads, must not erase that fact
           // or yield another actionable snapshot. The caller can only report what it already knows.
           this.publish('ready', said(sent));
           return { ...done, effect: sent, verified: sent === 'confirmed', readback_pending: true };
