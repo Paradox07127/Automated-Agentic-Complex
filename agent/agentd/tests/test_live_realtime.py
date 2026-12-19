@@ -447,6 +447,18 @@ class LiveWireTest(unittest.TestCase):
         self.assertIn("same request on the new picture", text)
         self.assertIn('{"skipped":"user_input","note":"Look again."}', text)
 
+    def test_receipts_sent_ahead_of_the_request_on_a_new_connection_go_with_it(self):
+        self.begin()
+        self.frame(1)
+        session, revision = self.live._live.session, self.live._live.revision
+        session.feedback(revision, [{"op": "click", "sent": True, "verified": False}], resume=True)
+        threading.Event().wait(.1)
+        session.text("点击保存", "act")
+        text = self.response(1, "first")
+        self.assertIn("点击保存", text)
+        self.assertIn("same request on the new picture", text)
+        self.assertIn('{"op":"click","sent":true,"verified":false}', text)
+
     def test_cancel_late_generation_by_identity_and_reject_a_malformed_reply_without_losing_the_session(self):
         self.begin()
         self.frame(1)

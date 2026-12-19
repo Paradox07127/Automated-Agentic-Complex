@@ -289,7 +289,9 @@ class Realtime:
                 chunks, self._audio = self._audio, []
                 audio_epoch = self._audio_epoch
                 mode, receipts, dismissed = self._mode, self._receipts, self._dismissed
-                resume, self._resume = self._resume, False
+                # On a new connection the receipts of the request taken up come before the request itself.
+                resume = self._resume and bool(prompt or goal)
+                self._resume = self._resume and not resume
                 cut, self._cut = self._cut, False
 
             if interrupted:

@@ -185,6 +185,7 @@ class Turn:
         self.monitored = threading.Event()
         self.quiet_until = 0
         self.yields = False  # in the model's command loop, where the user's own input makes her step aside, not stop
+        self.asked = False  # its goal went to the model as a request for commands
         self.aside = None  # monotonic time the user's current run of input began
         self._still = 0  # monotonic time she may look again
         self._input = (-1, 0.0)  # newest frame sequence and wall time at the user's last input
@@ -226,6 +227,14 @@ class Turn:
 
     def start(self):
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
+
+    def carry(self, turn):
+        """Before start: take up turn, cut on the same request by a lost connection. Its receipts go to the model with
+        the request, and what it sent and did counts as this turn's."""
+        self.receipts = [dict(r) for r in turn.receipts]
+        self.sent, self.clicks, self.effects, self._done = set(turn.sent), turn.clicks, turn.effects, list(turn._done)
+        self.voice, self._anchor, self._edited, self._continued = turn.voice, turn._anchor, turn._edited, turn._continued
+        self._progress = sum(r.get("sent") is True and bool(r.get("verified")) for r in self.receipts)
 
     def current(self):
         return self.live.turn is self and not self.cancelled.is_set() and not self.live.done.is_set() and \
@@ -1451,6 +1460,9 @@ class Turn:
                 with self.owner._lock:
                     if not self.current():
                         raise Refused("interrupted")
+                    self.asked = True
+                    if self.receipts:
+                        self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
                     self.live.session.text(self.goal, self.mode)
             self._prepare()
             if copies_title(self.goal):

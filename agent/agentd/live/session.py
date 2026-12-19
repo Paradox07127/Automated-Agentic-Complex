@@ -95,6 +95,9 @@ class _Live:
         # dormant: no capture and nothing sent until the user acts. offline: its provider connection ended meanwhile.
         self.dormant = self.offline = False
         self.backlog = None  # inputs held, in order, while a new provider connection opens
+        # While a connection lost during her work reopens: (the turn it cut, capture_id, character) at the loss.
+        self.lost = None
+        self.retried = None  # the connection that reopened; lost before any event of it, the session ends
         self.queued = deque()  # (goal, request_id, router answer, route ms) typed while she acted, to start in order
         self.routing = []  # tickets of requests typed while she acted that the router is still placing
         self.last = None  # (seq, (pid, window_id)) of the last frame sent on
@@ -966,21 +969,22 @@ class LiveSessions:
         live.reactor.say(Say(takeover_reply(receipts, self._language()), True, live.high_water, live.revision))
         self._notice(live, "ready")
 
-    def _request(self, live, text, mode, *, spoken=False, journal=None, decided=None, moved=False):
-        """moved: a dictation whose focused target changed since it began."""
+    def _request(self, live, text, mode, *, spoken=False, journal=None, decided=None, moved=False, carry=None):
+        """moved: a dictation whose focused target changed since it began; carry: the turn a lost connection cut on this
+        request, whose progress the new one takes up."""
         if journal is None:
             journal = Journal(self.trace, live.timings, live.revision, live.last[0] if live.last else None)
             live.reactor.bind(journal)
             journal.step("input", source="voice" if text is None or spoken else "text", model=live.model)
         try:
-            self._route(live, text, mode, spoken, journal, decided, moved)
+            self._route(live, text, mode, spoken, journal, decided, moved, carry)
         except ProviderError as exc:
             self._release_view(live)
             self._announce()
             journal.step("end", "blocked", reason=exc.code)
             raise
 
-    def _route(self, live, text, mode, spoken, journal, decided=None, moved=False):
+    def _route(self, live, text, mode, spoken, journal, decided=None, moved=False, carry=None):
         """decided: what the router's answer made of an automatic text request: (mode, view, by, route_ms, granted, handoff,
         many)."""
         target = None
@@ -1035,6 +1039,8 @@ class LiveSessions:
                 mode = "guide"
         live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal,
                          granted=granted, handoff=handoff, many=many)
+        if carry is not None:
+            live.turn.carry(carry)
         live.turns += 1
         live.turn.may_lookup = automatic and mode == "ask"
         if research:
@@ -1210,19 +1216,38 @@ class LiveSessions:
             if self._live is not live:
                 session.close()
                 return
-            live.session = session
-            session.align(live.revision)
-            threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
-            backlog, live.backlog = live.backlog, None
-            for data, egress in backlog:
-                try:
-                    self._input(data, egress)
-                except ProviderError as error:
-                    self._notice(live, error.code)
-            self._announce()
-            if live.waiting or live.turn:
-                journal = live.waiting or live.turn.journal
-        LOG.info("live session awake on a new connection")
+            lost, live.lost = live.lost, None
+            changed = lost is not None and (self._paused() or not self.enabled() or live.capture_id != lost[1] or
+                                            self._character() != lost[2])
+            if not changed:
+                live.session = session
+                session.align(live.revision)
+                if lost is not None:
+                    live.retried = session
+                    if live.last and live.pixels:
+                        view = live.frames[live.last[0]]
+                        session.frame(view["seq"], live.pixels, view["width"], view["height"],
+                                      0 if view["screens"] else view["window_id"], view["captured_at"], view["views"])
+                threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
+                if lost is not None and lost[0] is not None:
+                    self._take_up(live, lost[0])
+                backlog, live.backlog = live.backlog, None
+                for data, egress in backlog:
+                    try:
+                        self._input(data, egress)
+                    except ProviderError as error:
+                        self._notice(live, error.code)
+                if lost is not None:
+                    self._dequeue(live)
+                self._announce()
+                if live.waiting or live.turn:
+                    journal = live.waiting or live.turn.journal
+        if changed:
+            session.close()
+            self._end(live, "connection_lost", cut=True)
+            return
+        LOG.info("live connection reopened: taking up its work" if lost is not None else
+                 "live session awake on a new connection")
         if journal is not None:
             self._user_turn(lambda: not journal.ended)
 
@@ -1264,7 +1289,8 @@ class LiveSessions:
         reason = "paused" if self._paused() or not self.enabled() else None
         receiving = not reason and not live.single_view and bool(live.frames)
         notice = live.notice and live.notice["code"]
-        phase = reason or notice or ("waking" if live.backlog is not None else "dormant" if live.dormant
+        phase = reason or notice or ("reconnecting" if live.lost is not None else "waking" if live.backlog is not None
+                                     else "dormant" if live.dormant
                                      else "listening" if live.audio_mode else "transcribing" if live.turn and live.turn.mode == "auto"
                                      else "responding" if live.turn or live.waiting else "sharing" if receiving else "waiting")
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
@@ -1282,11 +1308,13 @@ class LiveSessions:
         """The session's events, carried out until it ends."""
         session = live.session
         reason = "protocol_error"  # its events ended without Ended
+        heard = False  # an event came on this connection
         try:
             for event in session.events():
                 if isinstance(event, Ended):
                     reason = event.reason
                     break
+                heard = True
                 with self._lock:
                     if self._live is not live or live.session is not session:
                         return
@@ -1301,11 +1329,52 @@ class LiveSessions:
             offline = self._live is live and live.dormant and live.turn is None
             if offline:
                 live.offline = True
+            # Once per loss: a connection reopened for it that is lost before any event of it ends the session.
+            retry = self._live is live and reason == "connection_lost" and not live.dormant and not self._paused() and \
+                self.enabled() and (heard or live.retried is not session)
+            if retry:
+                self._hold(live)
         if offline:
             LOG.info("live connection ended while dormant: %s", reason)
             session.close()
             return
+        if retry:
+            LOG.info("live connection lost while running: reconnecting")
+            session.close()
+            threading.Thread(target=self._reconnect, args=(live,), name="live-reconnect", daemon=True).start()
+            return
         self._end(live, reason, cut=True)
+
+    def _hold(self, live):
+        """Under _lock: the connection was lost while the session ran. Nothing more is dispatched; the turn it cut is kept
+        with the view and character it was on, to take up on the next connection. What she still says goes on."""
+        live.lost = (live.turn, live.capture_id, self._character())
+        live.backlog = []
+        live.notice = None
+        if live.waiting:
+            live.waiting.step("end", "cancelled", reason="connection_lost")
+            live.waiting = None
+        live.cancel_turn("connection_lost")
+        live.reactor.rest()
+        live.reactor.end()
+        live.revision += 1
+        self._frames.notify_all()
+        self._announce()
+
+    def _take_up(self, live, turn):
+        """Under _lock, on the new connection: an act the model was carrying out is asked again with what was dispatched
+        of it, on the same view; a question is asked again; anything else was interrupted."""
+        try:
+            if turn.mode == "act" and turn.asked and live.last:
+                self._request(live, turn.goal, "auto", decided=("act", True, "local", None, turn.granted, False, turn.many),
+                              carry=turn)
+            elif turn.mode in ("ask", "guide") and turn.goal:
+                self._request(live, turn.goal, "auto")
+            else:
+                self._notice(live, "interrupted")
+        except ProviderError as error:
+            live.session.finish(live.revision)
+            self._notice(live, error.code)
 
     def _react(self, live, event):
         """Under _lock: a Say or Mark made on a frame of a window the user left since is dropped."""

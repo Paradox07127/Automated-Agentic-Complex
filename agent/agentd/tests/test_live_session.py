@@ -801,9 +801,9 @@ class LiveSessionTest(unittest.TestCase):
     def test_the_session_ends_with_the_reason_its_model_gives(self):
         self.frame(1)
         self.session.emit(Say("好的，", False, 1))
-        self.session.emit(Ended("connection_lost"), wait=False)
+        self.session.emit(Ended("rate_limit"), wait=False)
         self.assertTrue(support.wait_for(lambda: not self.live.state()["on"]))
-        self.assertEqual(self.live.state()["ended"], "connection_lost")
+        self.assertEqual(self.live.state()["ended"], "rate_limit")
         self.assertTrue(self.session.closed.is_set())
         self.assertIn(("cancel", "u1", True), self.relay.calls)
 
@@ -970,6 +970,17 @@ class LiveSessionTest(unittest.TestCase):
         fresh.emit(Say("", True, 0, fresh.revision))
         self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
         self.assertIn("这是答案。", "".join(c[2] for c in self.relay.calls if c[0] == "clause"))
+
+    def test_a_question_cut_by_a_lost_connection_is_asked_again_on_a_new_one(self):
+        self.assertEqual(self.ask("问题")[0], 200)
+        self.assertTrue(support.wait_for(lambda: self.session.texts == ["问题"]))
+        self.session.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: len(self.opened) == 2 and self.opened[1].texts == ["问题"]))
+        self.assertTrue(self.live.state()["on"])
+        fresh = self.opened[1]
+        fresh.emit(Say("", True, 0, fresh.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertEqual(self.session.texts, ["问题"])
 
     def test_the_idle_minute_counts_from_a_turn_that_ended_between_checks(self):
         self.assertEqual(self.ask("问题")[0], 200)
@@ -1379,6 +1390,196 @@ class QueuedRequestTest(unittest.TestCase):
         router.go.set()
         self.assertTrue(self.started(s, "这个按钮是干什么的"))
         self.assertFalse(s.live._live.queued)
+
+
+class ReconnectTest(unittest.TestCase):
+    """A connection lost while she works opens again once, and the request it cut goes on from what was dispatched."""
+    GOAL = "点击保存草稿"
+
+    def stream(self, router=None):
+        return QueuedRequestTest.stream(self, router)
+
+    def connections(self, s, gate=None):
+        """The provider sessions s opens from now on, in order; gate: each open waits until it is set."""
+        opened = []
+
+        def connect(config):
+            if gate is not None:
+                gate.wait(5)
+            opened.append(s.open(config))
+            return opened[-1]
+
+        mock = patch.dict(provider.PROVIDERS, {"local": connect})
+        mock.start()
+        self.addCleanup(mock.stop)
+        return opened
+
+    def acting(self, s):
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=self.GOAL), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.provider.texts == [self.GOAL]))
+        return s.live._live.turn
+
+    @staticmethod
+    def click(session, s):
+        from live.commands import Command
+        session.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
+
+    @staticmethod
+    def receipts(session):
+        return [(r["op"], r["sent"], r["verified"]) for r in getattr(session, "receipts", [])]
+
+    def resumed(self, s, opened):
+        """The new connection, once the request went to it."""
+        self.assertTrue(support.wait_for(lambda: opened and opened[0].texts == [self.GOAL]))
+        self.assertTrue(s.live.state()["on"])
+        return opened[0]
+
+    def finish(self, s, session):
+        session.emit(Say("", True, 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None or s.live._live.turn.goal != self.GOAL))
+
+    def test_a_connection_lost_before_any_step_asks_the_same_request_on_a_new_one(self):
+        s = self.stream()
+        opened = self.connections(s)
+        turn, first = self.acting(s), s.provider
+        first.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        self.assertTrue(turn.cancelled.is_set())
+        self.click(fresh, s)
+        self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+        self.finish(s, fresh)
+        self.assertEqual((s.dispatches, first.texts, len(opened)), (["1"], [self.GOAL], 1))
+
+    def test_a_step_sent_but_not_verified_goes_to_the_new_connection_and_not_out_again(self):
+        s = self.stream()
+        opened = self.connections(s)
+        self.acting(s)
+        self.click(s.provider, s)
+        self.assertTrue(support.wait_for(lambda: self.receipts(s.provider) == [("click", True, False)]))
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        self.assertEqual(self.receipts(fresh), [("click", True, False)])
+        self.click(fresh, s)
+        self.finish(s, fresh)
+        self.assertEqual(s.dispatches, ["1"])
+
+    def test_a_step_whose_answer_had_not_come_goes_as_unverified_and_not_out_again(self):
+        s = self.stream()
+        opened = self.connections(s)
+        entered, answer = threading.Event(), threading.Event()
+        call = s.client.call
+
+        def slow(method, args, **kwargs):
+            if method == "desktop_act" and not entered.is_set():
+                entered.set()
+                answer.wait(5)
+            return call(method, args, **kwargs)
+
+        s.client.call = slow
+        self.acting(s)
+        self.click(s.provider, s)
+        self.assertTrue(entered.wait(5))
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        self.assertEqual(self.receipts(fresh), [("click", None, False)])
+        answer.set()
+        self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+        self.click(fresh, s)
+        self.finish(s, fresh)
+        self.assertEqual(s.dispatches, ["1"])
+
+    def test_a_verified_step_goes_to_the_new_connection_as_done(self):
+        s = self.stream()
+        opened = self.connections(s)
+        s.after = lambda args: {"verified": True}
+        self.acting(s)
+        self.click(s.provider, s)
+        self.assertTrue(support.wait_for(lambda: self.receipts(s.provider) == [("click", True, True)]))
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        self.assertEqual(self.receipts(fresh), [("click", True, True)])
+        self.finish(s, fresh)
+        self.assertEqual(s.dispatches, ["1"])
+
+    def test_a_new_connection_lost_before_any_event_ends_the_session(self):
+        s = self.stream()
+        opened = self.connections(s)
+        self.acting(s)
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        fresh.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
+        self.assertEqual((s.live.state()["ended"], len(opened)), ("connection_lost", 1))
+        self.assertTrue(fresh.closed.is_set())
+
+    def test_a_pause_at_the_loss_or_a_pause_or_new_capture_meanwhile_ends_the_session(self):
+        s = self.stream()
+        self.acting(s)
+        s.live._paused = lambda: True
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
+        self.assertEqual(s.live.state()["ended"], "connection_lost")
+
+        def pause(live):
+            s.live._paused = lambda: True
+
+        def capture(live):
+            live.capture_id = "another"
+
+        for change in (pause, capture):
+            with self.subTest(change=change.__name__):
+                s = self.stream()
+                gate = threading.Event()
+                opened = self.connections(s, gate)
+                self.acting(s)
+                s.provider.emit(Ended("connection_lost"), wait=False)
+                self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+                with s.live._lock:
+                    change(s.live._live)
+                gate.set()
+                self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
+                self.assertEqual((s.live.state()["ended"], len(opened)), ("connection_lost", 1))
+                self.assertEqual(opened[0].texts, [])
+                self.assertTrue(opened[0].closed.is_set())
+
+    def test_while_it_reconnects_the_phase_says_so_and_what_she_is_told_waits(self):
+        s = self.stream()
+        gate = threading.Event()
+        opened = self.connections(s, gate)
+        self.acting(s)
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+        question = "这个按钮是干什么的"
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=question), None)[0], 200)
+        self.assertEqual(s.live.state()["phase"], "reconnecting")
+        gate.set()
+        fresh = self.resumed(s, opened)
+        self.assertEqual([q[0] for q in s.live._live.queued], [question])
+        self.finish(s, fresh)
+        self.assertTrue(support.wait_for(lambda: question in fresh.texts))
+
+    def test_a_request_waiting_for_her_starts_after_the_one_taken_up(self):
+        router = Router({"route": "ask", "view": True, "when": "after"})
+        s = self.stream(router)
+        opened = self.connections(s)
+        self.acting(s)
+        question = "这个按钮是干什么的"
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=question), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        fresh = self.resumed(s, opened)
+        self.assertEqual([q[0] for q in s.live._live.queued], [question])
+        self.finish(s, fresh)
+        self.assertTrue(support.wait_for(lambda: question in fresh.texts))
+        self.assertFalse(s.live._live.queued)
+
+    def test_an_end_for_another_reason_is_not_reconnected(self):
+        s = self.stream()
+        opened = self.connections(s)
+        self.acting(s)
+        s.provider.emit(Ended("quota"), wait=False)
+        self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
+        self.assertEqual((s.live.state()["ended"], opened), ("quota", []))
 
 
 def provider_message(code):
