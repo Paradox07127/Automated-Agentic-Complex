@@ -1,12 +1,13 @@
-// 角色页 动作 →「表情」: the emotion poses her face can show, by their Chinese names; a click holds one on the live preview, a second click lets it go.
+// 角色页 动作 →「表情」: the emotion poses her face can show, by their Chinese names, four to a line; a click holds one on the live
+// preview, a second click or the foot bar's 停止表情 lets it go.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type CharacterExpression } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
-import { Empty, ErrBar, SearchField, Skel } from '../../ui';
-import { DarkRow } from '../../ui/game';
+import { Btn, Empty, ErrBar, SearchField, Skel } from '../../ui';
+import { DarkRow, FootBar } from '../../ui/game';
 import { failed } from './operatorScene';
 import styles from './ExpressionList.module.css';
 
@@ -60,9 +61,10 @@ export function ExpressionList(p: ExpressionListProps) {
     ? mine.rows.map((r) => ({ ...r, label: expressionLabel(r.name) || r.id })).filter((r) => r.label.toLowerCase().includes(word) || r.name.toLowerCase().includes(word))
     : [];
 
+  const held = mine && 'rows' in mine ? mine.rows.find((r) => r.id === p.playing) : undefined;
   return (
     <div className={styles.pane} data-expressions="">
-      <SearchField value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
+      <SearchField look="capsule" value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
       {mine === null ? (
         <Skel rows={8} />
       ) : 'error' in mine ? (
@@ -75,10 +77,26 @@ export function ExpressionList(p: ExpressionListProps) {
         <div className={styles.list} role="list" aria-label={t('common:nav.expressions')}>
           {rows.map((r) => (
             <div key={r.id} role="listitem" data-expression={r.id}>
-              <DarkRow compact title={r.label} selected={p.playing === r.id} onPress={() => pick(r.id)} />
+              <DarkRow compact mark="hollow" title={r.label} selected={p.playing === r.id} onPress={() => pick(r.id)} />
             </div>
           ))}
         </div>
+      )}
+      {p.playing != null && (
+        <FootBar
+          label={t('expressions.holding')}
+          hint={
+            <>
+              <b className={styles.held}>{held ? expressionLabel(held.name) || held.id : p.playing}</b>
+              {t('expressions.onPreview')}
+            </>
+          }
+          actions={
+            <Btn size="sm" onClick={() => pick(p.playing!)}>
+              {t('expressions.stopKey')}
+            </Btn>
+          }
+        />
       )}
     </div>
   );

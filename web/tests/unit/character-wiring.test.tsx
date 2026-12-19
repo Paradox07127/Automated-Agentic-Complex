@@ -8,7 +8,7 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { CHARACTER_LOOKS, NOW, STATE_LOG } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES, WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
 import { failure, readHistory, readRunningTasks, readState, resetState } from '../../src/pages/character/api';
-import { MotionTable } from '../../src/pages/character/MotionTable';
+import { MotionSwitches, MotionTable } from '../../src/pages/character/MotionTable';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
 import { groupMotions, useMotions } from '../../src/pages/character/useMotions';
@@ -143,15 +143,17 @@ describe('operator view', () => {
 
 /** A motion row's 开 / 关 switch, named by the motion. */
 const toggle = (name: string) => screen.getByRole('switch', { name });
+/** The 开关 tab of 动作. */
+const openSwitches = () => fireEvent.click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /开关/ }));
 const isOn = (g: HTMLElement) => g.getAttribute('aria-checked') === 'true';
 const flip = (g: HTMLElement) => fireEvent.click(g);
 
-/** The character motion table with its save logic; 保存 stands in for the page's commit bar. */
+/** The character's motion switches with their save logic; 保存 stands in for the page's commit bar. */
 function Motions({ toast }: { toast: (m: string) => void }) {
   const m = useMotions({ character: 'si', actions: MOTIONS, toast });
   return (
     <>
-      <MotionTable groups={groupMotions(MOTIONS)} value={m.value} changed={m.changed} sel="" onSel={() => {}} onToggle={m.toggle} offline={false} lock={false} dev />
+      <MotionSwitches groups={groupMotions(MOTIONS)} value={m.value} changed={m.changed} onToggle={m.toggle} offline={false} lock={false} />
       <button type="button" onClick={m.save}>
         保存
       </button>
@@ -160,24 +162,29 @@ function Motions({ toast }: { toast: (m: string) => void }) {
 }
 
 describe('motions (avatar.actions shape)', () => {
-  it('lists every section in words in one table, locks required ones and marks missing assets', () => {
-    const { container } = render(<Op />, { wrapper: WithQuery });
+  it('lists every section in words, says 必需 for a required one with why on the foot line, and leaves out missing assets', () => {
+    render(<Op />, { wrapper: WithQuery });
     const grid = screen.getByRole('grid', { name: '全部动作' });
     expect(grid.textContent).toContain('说话');
     expect(grid.textContent).toContain('移动与姿态');
     expect(grid.textContent).not.toContain('talk');
-    // A required motion has no switch; why it stays on is the row's tip.
+    expect(grid.querySelector('[data-motion="think"]')).toBeNull();
+    openSwitches();
+    const pane = screen.getByRole('region', { name: '动作开关' });
+    // A required motion has no switch, 必需 in its place; why it stays on is the foot line's.
     expect(screen.queryByRole('switch', { name: '开口说话' })).toBeNull();
-    expect(grid.querySelector('[data-motion="talk"]')?.getAttribute('title')).toBe('说话时必须有口型动作');
-    expect(container.textContent).toContain('必需');
-    // The compact table keeps no trigger column; the missing reason shows on the stage and the full table on 调参.
-    expect(grid.querySelector('[data-motion="think"]')?.hasAttribute('data-miss')).toBe(true);
+    const talk = pane.querySelector<HTMLElement>('[data-motion-switch="talk"]')!;
+    expect(talk.textContent).toContain('必需');
+    fireEvent.mouseEnter(talk);
+    expect(pane.querySelector('[data-stub="SRowFoot"]')?.textContent).toContain('说话时必须有口型动作');
+    expect(pane.querySelector('[data-motion-switch="think"]')).toBeNull();
   });
 
   it('saves through setActionSwitches and keeps the table the host sends back', async () => {
     const toast = vi.fn();
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'last_in_section' }] });
     render(<Op toast={toast} />, { wrapper: WithQuery });
+    openSwitches();
     flip(toggle('点头附和'));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { nod: false }));
@@ -190,6 +197,7 @@ describe('motions (avatar.actions shape)', () => {
     const attack = { id: 'attack', label: '动作展示', enabled: false, defaultEnabled: false, section: 'react', trigger: '手动', durationS: 1.5, isNew: false, missingReason: null, playable: true };
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { attack: true }, adjusted: [] });
     render(<Op actions={[...MOTIONS, attack]} />, { wrapper: WithQuery });
+    openSwitches();
     expect(isOn(toggle('动作展示'))).toBe(false);
     flip(toggle('动作展示'));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -213,7 +221,8 @@ describe('motions (avatar.actions shape)', () => {
     render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('button', { name: /桌面预览/ }));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    flip(within(screen.getByRole('grid', { name: '全部动作' })).getAllByRole('switch').find((g) => g.getAttribute('aria-disabled') !== 'true')!);
+    openSwitches();
+    flip(within(screen.getByRole('region', { name: '动作开关' })).getAllByRole('switch').find((g) => g.getAttribute('aria-disabled') !== 'true')!);
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     const said = toast.mock.calls.map((c) => String(c[0]));
@@ -235,7 +244,7 @@ describe('motions (avatar.actions shape)', () => {
   });
 
   it('a name cut by the column keeps its full text as the tooltip', () => {
-    render(<Motions toast={vi.fn()} />);
+    render(<MotionTable groups={groupMotions(MOTIONS)} sel="" onSel={() => {}} offline={false} lock={false} />);
     expect(screen.getByText('点头附和').getAttribute('title')).toBe('点头附和');
   });
 });

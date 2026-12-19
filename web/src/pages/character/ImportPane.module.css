@@ -1,5 +1,4 @@
 /* 角色页 动作 →「导入」. */
-@import './ImportPane.library.css';
 @import './ImportPane.motion.css';
 
 .imp {

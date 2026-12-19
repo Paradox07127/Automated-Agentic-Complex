@@ -122,15 +122,14 @@ test('character motions: group heads stay inside the table, a behavior-only row 
   for (const id of ['drag', 'idle', 'walk']) await expect(grid.locator(`[data-motion="${id}"]`)).toContainText('—');
 });
 
-test('the motion table in a short wide window drops its column titles with the compact rows', async ({ page }) => {
+test('the motion table in a short wide window keeps name, source and length in its compact rows', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
   await page.goto('main.html#/character?still=1&pane=motion');
-  await expect(page.locator('[data-motion="nod"]')).toBeVisible();
-  const cols = page.locator('[data-motions] > [aria-hidden="true"]').filter({ hasText: '名称' });
-  expect(await cols.evaluate((e) => getComputedStyle(e).display)).toBe('none');
-  // The row's name cell and its switch line up as the compact metrics say: the trigger column is gone.
-  const trigger = page.locator('[data-motion="nod"]').getByText('批准之后');
-  await expect(trigger).toBeHidden();
+  const nod = page.locator('[data-motion="nod"]');
+  await expect(nod).toBeVisible();
+  await expect(nod.getByText('自带')).toBeVisible();
+  // The section column is gone in the compact rows.
+  await expect(nod.getByText('对话', { exact: true })).toBeHidden();
 });
 
 // 编排 scrolls its pool rows only, so its commit bar stays in view; a wide but short window takes the compact room under the

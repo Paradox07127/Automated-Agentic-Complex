@@ -1,15 +1,15 @@
 // 角色页 动作 →「生成」under the try block: 角色的动作, the motions she made from chat, while idle or from the user's words, as 收藏
-// (kept) and 最近 (the newest not-kept ones agentd holds a slot for). A row selects it for the bar's 桌面预览 and plays it on the
-// live preview; its keys keep it or delete it, and a kept one joins the 动作表, where 编排 can use it.
+// (kept) and 最近 (the newest not-kept ones agentd holds a slot for), one of the two shown. A row selects it for the bar's 桌面预览
+// and plays it on the live preview; its keys keep it or delete it, and a kept one joins the 动作库, where 编排 can use it.
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import { motionImportReason } from '../../features/character/labels';
-import { Btn, Dialog, Empty, ErrBar, Icon, IconBtn, SecHead, type IconName } from '../../ui';
-import { DarkRow } from '../../ui/game';
-import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type HerMotion, type HerMotionSource } from './api';
+import { Btn, Dialog, Empty, ErrBar, IconBtn, SecHead } from '../../ui';
+import { DarkRow, GameSeg } from '../../ui/game';
+import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type HerMotion } from './api';
 import { failed } from './operatorScene';
 import styles from './HerMotions.module.css';
 
@@ -25,8 +25,6 @@ export interface HerMotionsProps {
   onSelect: (m: { id: string; seconds: number } | null) => void;
 }
 
-const SOURCE_ICON: Record<HerMotionSource, IconName> = { chat: 'g-chat', ambient: 'moonz', try: 'user' };
-
 type Read = { rows: HerMotion[]; recentLimit: number } | { error: string } | null;
 
 export function HerMotions(p: HerMotionsProps) {
@@ -35,6 +33,8 @@ export function HerMotions(p: HerMotionsProps) {
   const [reads, setReads] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // null: 收藏 while it has any, else 最近.
+  const [view, setView] = useState<'kept' | 'recent' | null>(null);
   const qc = useQueryClient();
   useEffect(() => {
     // Only the newest read lands: an older one may answer after it.
@@ -93,28 +93,44 @@ export function HerMotions(p: HerMotionsProps) {
   };
 
   const rows = now && 'rows' in now ? now.rows : [];
-  // Each group newest first as agentd sends them; an empty one is left out.
-  const group = (title: string, count: number | string, ms: HerMotion[]) =>
-    ms.length > 0 && (
-      <>
-        <SecHead title={title} count={count} />
-        <div className={styles.list} role="list" aria-label={title}>
-          {ms.map((m) => (
+  const kept = rows.filter((m) => m.kept);
+  const recent = rows.filter((m) => !m.kept);
+  // An empty group is not offered: the other one shows.
+  const at = kept.length === 0 ? 'recent' : recent.length === 0 ? 'kept' : (view ?? 'kept');
+  // Newest first as agentd sends them.
+  const shown = at === 'kept' ? kept : recent;
+  const groups = [
+    { value: 'kept', label: `${t('herMotions.kept')} ${kept.length}`, disabled: kept.length === 0 },
+    { value: 'recent', label: `${t('herMotions.recent')} ${recent.length}/${now && 'rows' in now ? now.recentLimit : 0}`, disabled: recent.length === 0 },
+  ];
+  const name = at === 'kept' ? t('herMotions.kept') : t('herMotions.recent');
+  return (
+    <section className={styles.her} aria-label={t('herMotions.title')} data-her-motions="">
+      <SecHead
+        title={t('herMotions.title')}
+        {...(rows.length > 0 ? { right: <GameSeg size="row" label={t('herMotions.group')} options={groups} value={at} onChange={(v) => setView(v as 'kept' | 'recent')} /> } : {})}
+      />
+      {now === null ? null : 'error' in now ? (
+        <ErrBar message={t('herMotions.readFailed', { error: now.error })} onRetry={again} />
+      ) : rows.length === 0 ? (
+        <Empty size="compact" title={t('herMotions.empty')} />
+      ) : (
+        <div className={styles.list} role="list" aria-label={name}>
+          {shown.map((m) => (
             <div key={m.id} role="listitem" data-her-motion={m.id} data-source={m.source} data-kept={m.kept || undefined}>
               <DarkRow
                 compact
-                lead={
-                  <span className={styles.source} title={t(`herMotions.source.${m.source}`)}>
-                    <Icon name={SOURCE_ICON[m.source]} size={14} />
-                  </span>
-                }
                 title={<span title={m.prompt}>{m.prompt}</span>}
-                sub={t('generate.seconds', { seconds: m.seconds.toFixed(1) })}
+                sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.seconds.toFixed(1) })}`}
                 selected={p.selected === m.id}
                 onPress={() => show(m)}
                 end={
                   <>
-                    {m.kept && <IconBtn icon="plus" size="sm" label={t('herMotions.addToTable')} disabled={adding} onClick={() => add(m)} />}
+                    {m.kept && (
+                      <Btn size="sm" disabled={adding} {...(adding ? { disabledReason: t('herMotions.adding') } : {})} onClick={() => add(m)}>
+                        {t('herMotions.addToTable')}
+                      </Btn>
+                    )}
                     <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} onClick={() => keep(m)} />
                     <IconBtn icon="del" size="sm" label={t('common:actions.delete')} onClick={() => setRemoving(m.id)} />
                   </>
@@ -123,26 +139,6 @@ export function HerMotions(p: HerMotionsProps) {
             </div>
           ))}
         </div>
-      </>
-    );
-  const kept = rows.filter((m) => m.kept);
-  const recent = rows.filter((m) => !m.kept);
-  return (
-    <section className={styles.her} aria-label={t('herMotions.title')} data-her-motions="">
-      {now !== null && 'rows' in now && rows.length > 0 ? (
-        <>
-          {group(t('herMotions.kept'), kept.length, kept)}
-          {group(t('herMotions.recent'), `${recent.length}/${now.recentLimit}`, recent)}
-        </>
-      ) : (
-        <>
-          <SecHead title={t('herMotions.title')} />
-          {now === null ? null : 'error' in now ? (
-            <ErrBar message={t('herMotions.readFailed', { error: now.error })} onRetry={again} />
-          ) : (
-            <Empty size="compact" title={t('herMotions.empty')} />
-          )}
-        </>
       )}
       {removing !== null && (
         <Dialog

@@ -211,7 +211,10 @@
     "searchPlaceholder": "表情名で検索",
     "readFailed": "表情を読み込めませんでした：{{error}}",
     "none": "このオペレーターのパックには表情がありません",
-    "noMatch": "「{{q}}」を含む表情はありません"
+    "noMatch": "「{{q}}」を含む表情はありません",
+    "holding": "プレビュー中の表情",
+    "onPreview": "プレビューで表示中",
+    "stopKey": "表情を止める"
   },
   "generate": {
     "reason": {
@@ -231,7 +234,10 @@
     "result": "生成したモーション",
     "seconds": "{{seconds}} 秒",
     "again": "再生成",
-    "failed": "生成できませんでした"
+    "failed": "生成できませんでした",
+    "needPrompt": "先にモーションの説明を書いてください",
+    "noService": "モーション生成サービスがまだ接続されていません",
+    "madeSeconds": "生成したモーション │ {{seconds}} 秒"
   },
   "herMotions": {
     "title": "オペレーターのモーション",
@@ -246,8 +252,8 @@
     "recent": "最近",
     "keep": "お気に入り",
     "unkeep": "お気に入りから外す",
-    "addToTable": "モーション一覧に追加",
-    "added": "「{{title}}」をモーション一覧に追加しました",
+    "addToTable": "ライブラリに追加",
+    "added": "「{{title}}」をライブラリに追加しました",
     "remove": "このモーションを削除しますか？",
     "removeNote": "削除すると、オペレーターはこのモーションをもうしません。",
     "failed": {
@@ -255,7 +261,7 @@
       "unkeep": "お気に入りから外せませんでした：{{reason}}",
       "remove": "削除できませんでした：{{reason}}",
       "play": "オペレーターがこのモーションをできませんでした：{{reason}}",
-      "add": "モーション一覧に追加できませんでした：{{reason}}"
+      "add": "ライブラリに追加できませんでした：{{reason}}"
     },
     "reason": {
       "offline": "バックグラウンドサービスが停止しています",
@@ -264,7 +270,9 @@
       "library_full": "お気に入りがいっぱいです（最大 200 個）",
       "busy": "オペレーターは今忙しいです。少ししてからもう一度お試しください",
       "other": "{{reason}}"
-    }
+    },
+    "group": "お気に入りか最近",
+    "adding": "ライブラリに追加中"
   },
   "commit": {
     "offline": "オペレータープロセス停止中",
@@ -292,15 +300,11 @@
     "start": "インポート…",
     "hint": "モーションファイルを選び、BGM も追加できます",
     "drop": "モーションファイルをデスクトップのオペレーターにドロップしても追加できます",
-    "vmd": "インポートした VMD ダンスはダンスページにあります",
     "progress": "インポートの進捗",
     "untitled": "モーション",
     "stage": "モーションをインポート │ {{stage}}",
     "failed": "インポートが完了しませんでした",
     "readFailed": "インポートしたモーションを読み込めませんでした：{{error}}",
-    "imported": "インポート済みモーション",
-    "importedList": "インポートしたモーション",
-    "warnings_other": "{{count}} 件",
     "rename": "名前を変更",
     "removeNote": "削除後、オペレーターが一度再読み込みされます"
   },
@@ -406,29 +410,26 @@
     "new": "NEW",
     "media": {
       "face": "表情",
-      "camera": "カメラ"
+      "camera": "カメラ",
+      "bgm": "BGM"
     },
     "unsaved": "未保存",
     "missing": "リソース不足",
     "required": "必須",
     "all": "すべてのモーション",
     "search": "検索",
-    "clearSearch": "検索をクリア",
     "filter": "モーションを絞り込む",
-    "onlyMissing": "リソース不足のみ",
-    "onlyImported": "インポートのみ",
     "jump": "セクションへ移動",
-    "jumpTo": "{{name}} へ移動",
-    "col": {
-      "name": "名前",
-      "length": "長さ",
-      "switch": "ON/OFF"
-    },
     "none": {
-      "missing": "このグループにリソース不足のモーションはありません",
-      "imported": "このグループにインポートしたモーションはありません",
       "match": "一致するモーションはありません"
-    }
+    },
+    "source": {
+      "all": "すべて",
+      "own": "標準",
+      "imported": "インポート",
+      "generated": "生成"
+    },
+    "when": "再生される場面"
   },
   "look": {
     "landed": {
@@ -511,7 +512,9 @@
       "outfits": "衣装",
       "show": "レイヤー",
       "mods": "MODスイッチ",
-      "chain": "シーケンス"
+      "chain": "シーケンス",
+      "library": "ライブラリ",
+      "switches": "ON/OFF"
     },
     "noAvatar": {
       "dev": "この実行環境ではオペレーターの描画プロセスに接続していないため、モーション・シーケンス・インポートは現在利用できません",

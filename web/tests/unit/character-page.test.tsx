@@ -90,7 +90,9 @@ describe('character · 角色与动作', () => {
     await waitFor(() => expect(grid.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
     expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
     expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
-    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toContain('批准之后');
+    // A row: its name, where it comes from, its section and length; when it plays is 开关's.
+    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toBe('点头附和自带对话1.2s');
+    expect(grid.textContent).not.toContain('批准之后');
     expect(stage().textContent).not.toContain('批准之后');
     expect(['说话', '反应', '待机', '移动与姿态', '互动'].every((s) => grid.textContent?.includes(s))).toBe(true);
     const walk = grid.querySelector<HTMLElement>('[data-motion="walk"]')!;
@@ -102,13 +104,13 @@ describe('character · 角色与动作', () => {
     expect(screen.getByText(/已修改/).textContent).toContain('2');
   });
 
-  it('selects a motion from the table and says why a missing one cannot preview', async () => {
-    await mount('&pane=motion');
+  it('leaves a missing motion out of the table and says why a link to it cannot preview', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    await mount('&pane=motion&row=think');
     const grid = await screen.findByRole('grid', { name: '全部动作' });
-    await act(async () => void fireEvent.click(grid.querySelector('[data-motion="think"] button')!));
-    expect(grid.querySelector('[data-motion="think"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(grid.querySelector('[data-motion="think"]')).toBeNull();
     // The slot under the stage says why 桌面预览 is off.
-    expect(within(stage()).getByRole('status').textContent).toContain('缺少 think_02 │ 不支持预览');
+    await waitFor(() => expect(within(stage()).getByRole('status').textContent).toContain('缺少 think_02 │ 不支持预览'));
     expect(screen.getByRole('button', { name: /桌面预览/ }).getAttribute('aria-disabled')).toBe('true');
     await act(async () => void fireEvent.click(grid.querySelector('[data-motion="walk"] button')!));
     expect(within(stage()).getByRole('status').textContent).toContain('由行为触发 │ 不支持单独预览');
@@ -140,14 +142,14 @@ describe('character · 角色与动作', () => {
     await waitFor(() => expect(within(stage()).getByRole('status').textContent).toContain('点头附和'));
   });
 
-  it('filters to missing motions and searches across sections', async () => {
+  it('searches names across sections', async () => {
     await mount('&pane=motion');
     const grid = await screen.findByRole('grid', { name: '全部动作' });
-    fireEvent.click(screen.getByRole('button', { name: /仅显示缺少资源/ }));
-    expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['think', 'lean']);
-    fireEvent.click(screen.getByRole('button', { name: /仅显示缺少资源/ }));
     fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '窗' } });
-    expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['sit', 'lean']);
+    expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['sit']);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: 'zzz' } });
+    expect(grid.querySelectorAll('[data-motion]')).toHaveLength(0);
+    expect(grid.textContent).toContain('无匹配动作');
   });
 
   it('error: says the state read failed and keeps the motion table', async () => {
@@ -168,18 +170,6 @@ describe('角色 page layout', () => {
     expect(stage().textContent).not.toContain('坐着');
   });
 
-  it('section tabs mark the selected motion’s section and move to the one jumped to', async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    await mount('&pane=motion');
-    const grid = await screen.findByRole('grid', { name: '全部动作' });
-    const tabs = screen.getByRole('group', { name: '跳转到分区' });
-    const current = () => within(tabs).getAllByRole('button').filter((b) => b.hasAttribute('aria-current')).map((b) => b.textContent);
-    expect(current()).toEqual(['对话']);
-    fireEvent.click(within(tabs).getByRole('button', { name: '跳转到 互动' }));
-    expect(current()).toEqual(['互动']);
-    await act(async () => void fireEvent.click(grid.querySelector('[data-motion="click"] button')!));
-    expect(current()).toEqual(['反应']);
-  });
 
   it('draws the draft state, 桌面预览 and 保存 in its own action bar and leaves the shell’s bottom bar empty', async () => {
     const bottom = document.createElement('div');
@@ -425,9 +415,9 @@ describe('head strip, rename, operator and switch confirm edge cases', () => {
       expect(container.querySelector('[data-motion][aria-selected="true"]')?.getAttribute('data-motion')).toBe('nod');
     });
 
-    it('opens 动作表 for ?pane=chain without 编排', () => {
+    it('opens 动作库 for ?pane=chain without 编排', () => {
       render(<Operator {...props} pane="chain" />, { wrapper: WithQuery });
-      expect(screen.getByRole('tabpanel', { name: '动作表' })).toBeTruthy();
+      expect(screen.getByRole('tabpanel', { name: '动作库' })).toBeTruthy();
     });
 
     it('has no 模组设置 for an appearance whose id is an Object member', () => {
@@ -471,6 +461,12 @@ describe('switches, layers and motions around the page', () => {
   /** Clicks a 开 / 关 switch only when it is not at `on` yet. */
   const turn = async (sw: HTMLElement, on: boolean) => {
     if ((sw.getAttribute('aria-checked') === 'true') !== on) await click(sw);
+  };
+  /** A motion's 开 / 关 on the 开关 tab, opened first. */
+  const switchOf = async (id: string) => {
+    const tab = screen.getByRole('tab', { name: /开关/ });
+    if (tab.getAttribute('aria-selected') !== 'true') await click(tab);
+    return within(document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`)!).getByRole('switch');
   };
   const rail = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
   const page = () => document.querySelector<HTMLElement>('[data-page="character"]')!;
@@ -521,7 +517,8 @@ describe('switches, layers and motions around the page', () => {
       });
       await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
-      const off = () => within(row('nod')!).getByRole('switch').getAttribute('aria-disabled') === 'true';
+      await switchOf('nod');
+      const off = () => within(document.querySelector<HTMLElement>('[data-motion-switch="nod"]')!).getByRole('switch').getAttribute('aria-disabled') === 'true';
       expect(off()).toBe(false);
       const s = await bridge.app.runtime();
       await act(async () => push({ ...s, character: { ...s.character, switching: true } }));
@@ -549,7 +546,7 @@ describe('switches, layers and motions around the page', () => {
     it('lifts the room floor with the stage when 外观 shows the action bar for unsaved switches', async () => {
       await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
-      await turn(within(row('nod')!).getByRole('switch'), false);
+      await turn(await switchOf('nod'), false);
       await click(rail('外观'));
       await waitFor(() => expect(stage().dataset.deck).toBe('true'));
       expect(page().dataset.stageSpan).toBe('deck');
@@ -611,7 +608,7 @@ describe('switches, layers and motions around the page', () => {
     it('asks before 舞蹈 drops unsaved motion switches, and goes there once confirmed', async () => {
       const router = await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
-      await turn(within(row('nod')!).getByRole('switch'), false);
+      await turn(await switchOf('nod'), false);
       await click(rail('舞蹈'));
       const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
       expect(ask.textContent).toContain('去舞蹈页');
@@ -685,9 +682,11 @@ describe('switching characters on the page', () => {
 
   const click = (el: Element) => act(async () => void fireEvent.click(el));
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-motion="${id}"]`);
-  /** Turns a motion row's 开 / 关 switch off, clicking it only while it is on. */
+  const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`);
+  /** Turns a motion's 开 / 关 off on the 开关 tab, clicking it only while it is on. */
   const turnOff = async (id: string) => {
-    const sw = within(row(id)!).getByRole('switch');
+    await click(screen.getByRole('tab', { name: /开关/ }));
+    const sw = within(switchRow(id)!).getByRole('switch');
     if (sw.getAttribute('aria-checked') === 'true') await click(sw);
   };
   const rail = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
@@ -716,10 +715,10 @@ describe('switching characters on the page', () => {
       await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
       await turnOff('nod');
-      expect(within(row('nod')!).queryByLabelText('未保存')).not.toBeNull();
+      expect(within(switchRow('nod')!).queryByLabelText('未保存')).not.toBeNull();
       await switchTo('示例甲');
-      await waitFor(() => expect(row('b_only')).not.toBeNull());
-      expect(within(row('nod')!).queryByLabelText('未保存')).toBeNull();
+      await waitFor(() => expect(switchRow('b_only')).not.toBeNull());
+      expect(within(switchRow('nod')!).queryByLabelText('未保存')).toBeNull();
       expect(screen.queryByText(/已修改/)).toBeNull();
     });
 
@@ -1057,32 +1056,28 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
     });
   });
 
-  describe('动作表 · 只看导入', () => {
+  describe('动作库 · 导入 filter', () => {
     const a = MOTIONS[0]!;
-    const imp: ImportedMotionEntry = { id: a.id, clip: `imported_${a.id}`, title: a.label, format: 'vmd', durationS: 2, hasBgm: false, createdAt: null, warnings: [] };
+    const imp: ImportedMotionEntry = { id: a.id, clip: `imported_${a.id}`, title: a.label, format: 'bvh', durationS: 2, hasBgm: false, createdAt: null, warnings: [] };
     const at = (imported: Record<string, ImportedMotionEntry>) => {
       const p: MotionTableProps = {
         groups: [{ key: 'idle', name: '待机', rows: MOTIONS.slice(0, 3).map((x, i) => ({ a: x, no: String(i + 1) })) }],
-        value: () => true,
-        changed: {},
         sel: '',
         onSel: noop,
-        onToggle: noop,
         offline: false,
         lock: false,
-        imported,
-        dev: true,
+        library: { character: 'si', byId: imported, rename: noop, remove: noop, busy: false, error: null, refetch: noop },
       };
       return <MotionTable {...p} />;
     };
 
     it('stays off after the last imported row goes and a new one comes', () => {
       const ui = render(at({ [a.id]: imp }));
-      fireEvent.click(screen.getByRole('button', { name: '仅显示导入动作1' }));
-      expect(screen.getByRole('button', { name: '仅显示导入动作1' }).getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByRole('radio', { name: '导入' }));
+      expect(screen.getByRole('radio', { name: '导入' }).getAttribute('aria-checked')).toBe('true');
       ui.rerender(at({}));
       ui.rerender(at({ [a.id]: imp }));
-      expect(screen.getByRole('button', { name: '仅显示导入动作1' }).getAttribute('aria-pressed')).toBe('false');
+      expect(screen.getByRole('radio', { name: '导入' }).getAttribute('aria-checked')).toBe('false');
     });
   });
 });

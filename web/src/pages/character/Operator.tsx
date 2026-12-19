@@ -19,7 +19,7 @@ import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
-import { MotionTable } from './MotionTable';
+import { MotionSwitches, MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { NamePlate } from './NamePlate';
 import { Panel } from './Panel';
@@ -60,7 +60,7 @@ export interface OperatorProps {
   onRetryMotions: () => void;
   /** 「导入动作」 on the 导入 pane. */
   motionImport?: MotionImport;
-  /** Imported motions: the format tag in the motion table, 改名 and 删除 on the 导入 pane. */
+  /** Imported and generated motions: the format tag, 改名 and 删除 in the 动作库. */
   library?: MotionLibrary;
   /** `character.importPackage` from 角色管理; `folder` picks a folder where the picker cannot take both. */
   onImportPackage?: (folder?: boolean) => void;
@@ -94,8 +94,8 @@ export interface OperatorProps {
 
 export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'persona';
 
-/** The 动作 pane's own tabs. */
-type MotionTab = 'motion' | 'expression' | 'generate';
+/** The 动作 pane's own tabs: 动作库, 开关, 表情, 生成. */
+type MotionTab = 'motion' | 'switches' | 'expression' | 'generate';
 
 const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice', 'persona'];
 
@@ -252,11 +252,11 @@ export function Operator(p: OperatorProps) {
         (e: unknown) => herFailed(herMotionReason(e)),
       )
       .finally(() => setHerPlays((n) => n + 1));
-  // 动作表 always has its action bar; 生成 once one of her motions is picked; another detail page only while switches wait to be
-  // saved (总览 has no room; 编排 has its own commit bar). Outside 开发者模式 a switch saves as it flips, so only 生成's bar is there.
-  const deck = mode === 'detail' && pane !== 'chain' && (her != null || (dev && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0)));
+  // 动作库 always has its action bar; 生成 once one of her motions is picked; another detail page in 开发者模式 only while switches
+  // wait to be saved (总览 has no room; 编排 has its own commit bar). Outside 开发者模式 a switch saves as it flips: no 保存 / 撤销.
+  const deck = mode === 'detail' && pane !== 'chain' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
   const play = m.play;
-  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes, saving: m.saving, onUndo: m.undo, onSave: m.save };
+  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
   const toMmd = () => {
     const leave = () => navigate({ page: 'character', pane: 'mmd' });
     if (changes.length === 0 || !p.ask) return leave();
@@ -278,7 +278,8 @@ export function Operator(p: OperatorProps) {
           ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'tune' as const }] : []),
         ]
       : [
-          { id: 'motion', label: t('common:nav.motionList'), icon: 'play' },
+          { id: 'motion', label: t('operator.tab.library'), icon: 'play' },
+          { id: 'switches', label: t('operator.tab.switches'), icon: 'tune' },
           { id: 'expression', label: t('common:nav.expressions'), icon: 'user' },
           { id: 'generate', label: t('common:nav.generate'), icon: 'bolt', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
           ...(chains ? [{ id: 'chain', label: t('operator.tab.chain'), icon: 'hub' as const }] : []),
@@ -320,8 +321,6 @@ export function Operator(p: OperatorProps) {
   ) : (
     <MotionTable
       groups={groups}
-      value={m.value}
-      changed={m.changed}
       sel={motion?.id ?? ''}
       {...(p.motionRow ? { reveal: p.motionRow } : {})}
       onSel={(id) => {
@@ -329,13 +328,18 @@ export function Operator(p: OperatorProps) {
         const a = actions.find((x) => x.id === id);
         setPreviewAction(a && a.playable !== false && !a.missing ? { character: p.current, id, request: ++previewRequest.current } : undefined);
       }}
-      onToggle={dev ? m.toggle : m.apply}
       offline={p.offline}
       lock={switching}
-      {...(p.library ? { imported: p.library.byId } : {})}
-      dev={dev}
+      {...(p.library ? { library: p.library } : {})}
       onImport={() => openImport('motion')}
     />
+  );
+  const switchRows = p.motionsError ? (
+    <ErrBar message={t('operator.readFailed', { error: p.motionsError })} onRetry={p.onRetryMotions} />
+  ) : p.actions == null ? (
+    <Skel rows={8} />
+  ) : (
+    <MotionSwitches groups={groups} value={m.value} changed={m.changed} onToggle={dev ? m.toggle : m.apply} offline={p.offline} lock={switching} />
   );
 
   // What the section draws besides the stage and the rail; the sequencer keeps the leaving one until its out clip and the wait end.
@@ -354,11 +358,15 @@ export function Operator(p: OperatorProps) {
         <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
           {(pane === 'motion' || pane === 'chain') && (
             // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
-            <section className={styles.motions} aria-label={t('operator.switches')} hidden={!(pane === 'motion' && motionTab === 'motion')}>
+            <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={!(pane === 'motion' && motionTab === 'motion')}>
               {unlinked(noAvatar, table)}
             </section>
           )}
-          {pane === 'motion' && motionTab === 'expression' ? (
+          {pane === 'motion' && motionTab === 'switches' ? (
+            <section className={styles.motions} aria-label={t('operator.switches')}>
+              {unlinked(noAvatar, switchRows)}
+            </section>
+          ) : pane === 'motion' && motionTab === 'expression' ? (
             <section className={styles.motions} aria-label={t('common:nav.expressions')}>
               {unlinked(
                 noAvatar,
@@ -409,13 +417,7 @@ export function Operator(p: OperatorProps) {
           ) : (
             unlinked(
               noAvatar ?? (p.offline ? t('operator.importPaused') : null),
-              <ImportPane
-                offline={p.offline}
-                lock={switching}
-                importing={importState}
-                {...(p.motionImport ? { motionImport: p.motionImport } : {})}
-                {...(p.library ? { library: p.library } : {})}
-              />,
+              <ImportPane importing={importState} {...(p.motionImport ? { motionImport: p.motionImport } : {})} />,
             )
           )}
         </Panel>

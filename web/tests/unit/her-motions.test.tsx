@@ -1,6 +1,6 @@
-// 角色页 动作 →「生成」's list of the character's own motions: 收藏 then 最近 with its slots used, a row picked and played on the
-// preview, 收藏 and 删除 through agentd's motion library, a kept one added to the 动作表, no play key of its own, and nothing of it
-// while the plug-in or the model is off.
+// 角色页 动作 →「生成」's list of the character's own motions: 收藏 or 最近 (its slots used) by one switch, a row picked and played
+// on the preview, 收藏 and 删除 through agentd's motion library, a kept one added to the 动作库, no play key of its own, and nothing
+// of it while the plug-in or the model is off.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react';
 import { type ReactElement, useState } from 'react';
@@ -81,63 +81,69 @@ function Try() {
 }
 
 const region = () => screen.getByRole('region', { name: '角色的动作' });
-const list = () => screen.findByRole('list', { name: '最近' });
+const group = (name: '收藏' | '最近') => within(region()).getByRole('radio', { name: new RegExp(`^${name} `) });
+/** Shows that group and waits for its list. */
+const show = async (name: '收藏' | '最近') => {
+  await screen.findByRole('radiogroup', { name: '收藏或最近' });
+  // A two-way switch flips on a press of the lit side too.
+  if (group(name).getAttribute('aria-checked') !== 'true') await click(group(name));
+  return screen.findByRole('list', { name });
+};
+const list = () => show('最近');
 const items = () => within(region()).getAllByRole('listitem');
 const ids = (name: string) => within(within(region()).getByRole('list', { name })).getAllByRole('listitem').map((el) => el.getAttribute('data-her-motion'));
 const item = (id: string) => items().find((el) => el.getAttribute('data-her-motion') === id)!;
-const head = (name: string) => within(region()).getByRole('heading', { name }).parentElement!.textContent;
 
 describe('角色的动作', () => {
-  it('lists 收藏 then 最近, each newest first, with the kept count and the recent slots used', async () => {
+  it('shows 收藏 or 最近 by one switch, 收藏 first, each newest first, with the kept count and the recent slots used', async () => {
     render(<Her />);
-    await list();
-    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['收藏', '最近']);
+    await screen.findByRole('list', { name: '收藏' });
+    expect(within(region()).getAllByRole('radio').map((r) => r.textContent)).toEqual(['收藏 1', '最近 2/10']);
     expect(ids('收藏')).toEqual(['gm-000000000000000a']);
+    expect(within(item('gm-000000000000000a')).getByRole('button', { name: '取消收藏' }).getAttribute('aria-pressed')).toBe('true');
+    await list();
     expect(ids('最近')).toEqual(['gm-000000000000000c', 'gm-000000000000000b']);
-    expect(head('收藏')).toContain('[1]');
-    expect(head('最近')).toContain('[2/10]');
-    expect(items().map((el) => el.getAttribute('data-source'))).toEqual(['try', 'chat', 'ambient']);
+    expect(items().map((el) => el.getAttribute('data-source'))).toEqual(['chat', 'ambient']);
     const long = item('gm-000000000000000b');
     expect(within(long).getByTitle(LONG).textContent).toBe(LONG);
-    expect(long.textContent).toContain('2.5 秒');
-    expect(within(long).getByTitle('空闲时自己想的')).toBeTruthy();
-    expect(within(item('gm-000000000000000a')).getByRole('button', { name: '取消收藏' }).getAttribute('aria-pressed')).toBe('true');
+    expect(long.textContent).toContain('空闲时自己想的 │ 2.5 秒');
     expect(within(long).getByRole('button', { name: '收藏' }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('has no play key on a row: the row itself, 加入动作表 on a kept one, 收藏 and 删除', async () => {
+  it('has no play key on a row: the row itself, 加入动作库 on a kept one, 收藏 and 删除', async () => {
     render(<Her />);
+    const keys = (id: string) => within(item(id)).getAllByRole('button').map((b) => (b.dataset.stub === 'Btn' ? b.textContent : (b.getAttribute('aria-label') ?? 'row')));
+    await show('收藏');
+    expect(keys('gm-000000000000000a')).toEqual(['row', '加入动作库', '取消收藏', '删除']);
     await list();
-    const keys = (id: string) => within(item(id)).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? 'row');
-    expect(keys('gm-000000000000000a')).toEqual(['row', '加入动作表', '取消收藏', '删除']);
     for (const id of ['gm-000000000000000c', 'gm-000000000000000b']) expect(keys(id)).toEqual(['row', '收藏', '删除']);
   });
 
-  it('adds a kept motion to the 动作表 under its words and says so, or why not', async () => {
+  it('adds a kept motion to the 动作库 under its words and says so, or why not', async () => {
     const add = vi.spyOn(bridge.character, 'addHerMotion');
     render(<Her />);
-    await list();
-    const key = () => within(item('gm-000000000000000a')).getByRole('button', { name: '加入动作表' });
+    await show('收藏');
+    const key = () => within(item('gm-000000000000000a')).getByRole('button', { name: '加入动作库' });
     await click(key());
     expect(add).toHaveBeenCalledWith('si', 'gm-000000000000000a', 'A girl bows');
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('「A girl bows」已加入动作表'));
-    expect(key().hasAttribute('disabled')).toBe(false);
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('「A girl bows」已加入动作库'));
+    expect(key().getAttribute('aria-disabled')).toBeNull();
     await click(key());
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没能加入动作表：该动作已导入', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没能加入动作库：该动作已导入', { severity: 'danger' }));
     expect(calls).toEqual([]);
   });
 
-  it('leaves out a group that has nothing', async () => {
+  it('offers no empty group: the other one shows', async () => {
     library = library.filter((r) => !r.kept);
     render(<Her />);
-    await list();
-    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['最近']);
+    await screen.findByRole('list', { name: '最近' });
+    expect(group('收藏').hasAttribute('disabled')).toBe(true);
     cleanup();
 
     library = [row('gm-000000000000000a', 'A girl bows', 'try', true)];
     render(<Her />);
     await screen.findByRole('list', { name: '收藏' });
-    expect(within(region()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['收藏']);
+    expect(group('最近').hasAttribute('disabled')).toBe(true);
   });
 
   it('a row press picks it for the bar and plays it on the live preview', async () => {
@@ -149,8 +155,10 @@ describe('角色的动作', () => {
     expect(preview).toHaveBeenCalledWith('gm-000000000000000c');
     expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000c', seconds: 2.5 });
     expect(waves().getAttribute('aria-pressed')).toBe('true');
+    await show('收藏');
     await click(within(item('gm-000000000000000a')).getByRole('button', { name: /A girl bows/ }));
     expect(picked).toHaveBeenLastCalledWith({ id: 'gm-000000000000000a', seconds: 2.5 });
+    await list();
     expect(waves().getAttribute('aria-pressed')).toBe('false');
     expect(calls).toEqual([]);
   });
@@ -170,9 +178,11 @@ describe('角色的动作', () => {
     await list();
     await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
     expect(calls).toEqual([['PUT', '/motions/library/gm-000000000000000b', { kept: true }]]);
-    await waitFor(() => expect(ids('收藏')).toEqual(['gm-000000000000000b', 'gm-000000000000000a']));
+    await waitFor(() => expect(group('收藏').textContent).toBe('收藏 2'));
     expect(ids('最近')).toEqual(['gm-000000000000000c']);
-    expect(head('最近')).toContain('[1/10]');
+    expect(group('最近').textContent).toBe('最近 1/10');
+    await show('收藏');
+    expect(ids('收藏')).toEqual(['gm-000000000000000b', 'gm-000000000000000a']);
   });
 
   it('deletes a motion only after the confirm', async () => {
@@ -183,7 +193,7 @@ describe('角色的动作', () => {
     expect(calls).toEqual([]);
     await click(within(dialog).getByRole('button', { name: '删除' }));
     expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000c', undefined]]);
-    await waitFor(() => expect(items()).toHaveLength(2));
+    await waitFor(() => expect(items()).toHaveLength(1));
   });
 
   it('drops the pick when the picked motion is deleted, so the bar never plays a gone one', async () => {
@@ -211,24 +221,27 @@ describe('角色的动作 under 生成', () => {
     motionOn();
     render(<Try />);
     await list();
-    expect(items()).toHaveLength(3);
+    expect(items()).toHaveLength(2);
     vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(async () => {
       library = [row('gm-000000000000000d', '转一圈', 'try'), ...library];
       return { ok: true, id: 'gm-000000000000000d', seconds: 2.5 };
     });
     fireEvent.change(screen.getByRole('textbox', { name: '动作描述' }), { target: { value: '转一圈' } });
     await click(screen.getByRole('button', { name: /(^|\s)生成$/ }));
-    await waitFor(() => expect(items()).toHaveLength(4));
+    await waitFor(() => expect(items()).toHaveLength(3));
     expect(ids('最近')[0]).toBe('gm-000000000000000d');
     expect(within(item('gm-000000000000000d')).getByRole('button', { name: /转一圈/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('is not shown while 动作生成 is off or no motion model is connected', async () => {
     pluginsReset();
-    motionOn();
+    const read = motionOn();
     render(<Try />);
     await screen.findByRole('button', { name: /去开启/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
+    // Off says where to turn it on and asks no service.
+    expect(read).not.toHaveBeenCalled();
+    expect(screen.getByText('已关闭：请在「功能」开启「动作生成」')).toBeTruthy();
     cleanup();
 
     vi.restoreAllMocks();
@@ -237,5 +250,6 @@ describe('角色的动作 under 生成', () => {
     await screen.findByRole('button', { name: /去连接/ });
     expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByText('还没有连上动作生成服务')).toBeTruthy();
   });
 });

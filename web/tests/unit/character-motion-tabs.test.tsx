@@ -133,7 +133,16 @@ function generate() {
   return { real, request, action, seen };
 }
 const preview = () => screen.queryByRole('button', { name: /桌面预览/ });
-const waves = async () => act(async () => void fireEvent.click(await screen.findByRole('button', { name: /A girl waves happily/ })));
+/** 角色的动作 opens on 收藏; the demo's waving one is among 最近. */
+const recent = async () => {
+  const side = within(await screen.findByRole('radiogroup', { name: '收藏或最近' })).getByRole('radio', { name: /^最近/ });
+  if (side.getAttribute('aria-checked') !== 'true') await act(async () => void fireEvent.click(side));
+  return screen.findByRole('list', { name: '最近' });
+};
+const waves = async () => {
+  await recent();
+  await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /A girl waves happily/ })));
+};
 
 describe('生成 on the bar', () => {
   it.each([true, false])('plays a picked motion of hers once on the desktop from 桌面预览 (开发者模式 %s)', async (dev) => {
@@ -141,7 +150,7 @@ describe('生成 on the bar', () => {
     const { action, seen } = generate();
     render(<Op />);
     await tab('生成');
-    await screen.findByRole('list', { name: '最近' });
+    await recent();
     expect(preview()).toBeNull();
     await waves();
     const reads = seen('GET', '/motions/library');
@@ -186,7 +195,7 @@ describe('生成 on the bar', () => {
     expect(preview()).toBeTruthy();
     await tab('表情');
     await tab('生成');
-    await screen.findByRole('list', { name: '最近' });
+    await recent();
     expect(preview()).toBeNull();
   });
 });

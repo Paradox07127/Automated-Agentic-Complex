@@ -149,7 +149,7 @@
   background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--ef-scrim) calc(10% - 1px) 10%);
 }
 
-/* Compact: a lower band without the hints, the stage chain names only the current stage, no import time. */
+/* Compact: a lower band without the hints, the stage chain names only the current stage. */
 @container op (max-width: 1100px) {
   .ikey {
     min-height: 64px;
@@ -157,9 +157,7 @@
   }
 
   .ikTx span,
-  .irAt,
-  .chNo,
-  .media {
+  .chNo {
     display: none;
   }
 
@@ -182,14 +180,5 @@
 
   .chain li:not([data-s='now']) .chT {
     display: none;
-  }
-
-  .irow {
-    grid-template-columns: 40px minmax(0, 1fr) 48px 44px auto;
-    min-height: 40px;
-  }
-
-  .irNm b {
-    font-size: 13px;
   }
 }

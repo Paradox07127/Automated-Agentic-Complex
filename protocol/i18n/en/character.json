@@ -215,7 +215,10 @@
     "searchPlaceholder": "Search by name",
     "readFailed": "Couldn’t read the expressions: {{error}}",
     "none": "This Operator’s pack has no expressions",
-    "noMatch": "No expression names contain “{{q}}”"
+    "noMatch": "No expression names contain “{{q}}”",
+    "holding": "Expression on the preview",
+    "onPreview": "Showing on the preview",
+    "stopKey": "Stop Expression"
   },
   "generate": {
     "reason": {
@@ -235,7 +238,10 @@
     "result": "Generated motion",
     "seconds": "{{seconds}} s",
     "again": "Regenerate",
-    "failed": "Nothing was generated"
+    "failed": "Nothing was generated",
+    "needPrompt": "Write a description first",
+    "noService": "No motion generation service is connected yet",
+    "madeSeconds": "Generated motion │ {{seconds}} s"
   },
   "herMotions": {
     "title": "Operator’s Motions",
@@ -250,8 +256,8 @@
     "recent": "Recent",
     "keep": "Favorite",
     "unkeep": "Remove from favorites",
-    "addToTable": "Add to Motion List",
-    "added": "“{{title}}” added to the Motion List",
+    "addToTable": "Add to Library",
+    "added": "“{{title}}” added to the Library",
     "remove": "Delete this motion?",
     "removeNote": "The Operator won’t do this motion again once it’s deleted.",
     "failed": {
@@ -259,7 +265,7 @@
       "unkeep": "Couldn’t remove from favorites: {{reason}}",
       "remove": "Couldn’t delete: {{reason}}",
       "play": "The Operator couldn’t do this motion: {{reason}}",
-      "add": "Couldn’t add to the Motion List: {{reason}}"
+      "add": "Couldn’t add to the Library: {{reason}}"
     },
     "reason": {
       "offline": "The background service isn’t running",
@@ -268,7 +274,9 @@
       "library_full": "Favorites are full (200 at most)",
       "busy": "The Operator is busy; try again in a moment",
       "other": "{{reason}}"
-    }
+    },
+    "group": "Kept or recent",
+    "adding": "Adding to the Library"
   },
   "commit": {
     "offline": "Operator Process Not Running",
@@ -297,16 +305,11 @@
     "start": "Import Motion…",
     "hint": "Pick a motion file, and a background track if you like",
     "drop": "You can also drop motion files onto the Operator on your desktop",
-    "vmd": "Imported VMD dances are on the Dance page",
     "progress": "Import progress",
     "untitled": "Motion",
     "stage": "Importing Motion │ {{stage}}",
     "failed": "Import didn’t finish",
     "readFailed": "Couldn’t read the imported motions: {{error}}",
-    "imported": "Imported Motions",
-    "importedList": "Imported motions",
-    "warnings_one": "{{count}} note",
-    "warnings_other": "{{count}} notes",
     "rename": "Rename",
     "removeNote": "The Operator reloads once after the deletion"
   },
@@ -417,29 +420,26 @@
     "new": "New",
     "media": {
       "face": "Face",
-      "camera": "Camera"
+      "camera": "Camera",
+      "bgm": "Music"
     },
     "unsaved": "Unsaved",
     "missing": "Missing Files",
     "required": "Required",
     "all": "All motions",
     "search": "Search",
-    "clearSearch": "Clear Search",
     "filter": "Filter motions",
-    "onlyMissing": "Missing Files Only",
-    "onlyImported": "Imported Only",
     "jump": "Jump to section",
-    "jumpTo": "Jump to {{name}}",
-    "col": {
-      "name": "Name",
-      "length": "Length",
-      "switch": "On/Off"
-    },
     "none": {
-      "missing": "No motions with missing files in this group",
-      "imported": "No imported motions in this group",
       "match": "No matching motions"
-    }
+    },
+    "source": {
+      "all": "All",
+      "own": "Built-in",
+      "imported": "Imported",
+      "generated": "Generated"
+    },
+    "when": "When it plays"
   },
   "look": {
     "landed": {
@@ -526,7 +526,9 @@
       "outfits": "Outfits",
       "show": "Layers",
       "mods": "Mod Switches",
-      "chain": "Chains"
+      "chain": "Chains",
+      "library": "Library",
+      "switches": "On / Off"
     },
     "noAvatar": {
       "dev": "The Operator renderer isn’t connected here, so Motions, Chains and Import are unavailable for now",

@@ -1,55 +1,23 @@
-/* Motion table on the training room: search and filters, the section jump row, column titles, then dark rows under sticky group title bars. */
+/* 动作库 on the training room: the tools, then one dark row per motion. 动作开关 (MotionSwitches) in MotionTable.tools.css. */
 @import './MotionTable.tools.css';
 
 .mt {
-  /* Row columns inside the dark row's body: name with its trigger, barcode, duration. */
-  --cells: minmax(0, 1fr) 64px 56px;
-  /* The dark row after its body, plus the list's 12 px scrollbar: end padding 4 + 12, 必需 56, gap 10, switch 120, scrollbar 12. */
-  --row-end: 214px;
-  --row-lead: 68px;
+  /* Row columns inside the dark row's body: name, source tag, section, media tags, duration. */
+  --cells: minmax(0, 1fr) 64px 84px minmax(0, 132px) 52px;
 
   display: flex;
   flex-direction: column;
+  gap: var(--ef-sp-8);
   min-height: 0;
   color: var(--ef-text-1);
 }
 
-/* Column titles over the rows, past the row's lead cell. */
-.cols {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 24px;
-  padding-left: var(--row-lead);
-  font-size: 12px;
-  color: var(--ef-text-2);
-}
-
-.cols > .cells {
-  padding-right: 12px;
-}
-
-.cols span {
-  white-space: nowrap;
-}
-
-.colsEnd {
-  flex: none;
-  width: var(--row-end);
-  padding-left: 70px;
-}
-
-.duH {
-  text-align: right;
-}
-
-/* Name and trigger, barcode, duration inside the dark row's body. */
 .cells {
   display: grid;
   flex: 1;
   grid-template-columns: var(--cells);
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
   min-width: 0;
 }
 
@@ -58,37 +26,18 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: var(--ef-sp-6);
   min-height: 0;
   overflow: auto;
-  padding: 0 6px 6px 0;
+  padding: 0 var(--ef-sp-6) var(--ef-sp-6) 0;
 }
 
-.grp {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.grp + .grp {
-  margin-top: 8px;
-}
-
-.gh {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-
-/* Rows out of view skip style, layout and paint; the height they hold is a row's, so scrolling and jumps land the same. */
+/* Rows out of view skip style, layout and paint; the height they hold is a row's, so scrolling and reveals land the same. */
 .r {
   content-visibility: auto;
   contain-intrinsic-height: 52px;
-  /* Room for what a row draws past its edges (the switch knob's shadow, the selected ring, focus rings), which the containment would clip. */
+  /* Room for what a row draws past its edges (the selected ring, focus rings), which the containment would clip. */
   overflow-clip-margin: 16px;
-}
-
-.r[data-off] :is(.lb, .tr, .du) {
-  opacity: 0.42;
 }
 
 .nm {
@@ -102,122 +51,59 @@
 /* A long name wraps; it is never cut. */
 .lb {
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--ef-fw-medium);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.new {
-  flex: none;
-  padding: 1px 7px 1px 4px;
-  background: var(--ef-accent);
-  color: #1a1a1a;
-  font: 700 12px / 1.2 var(--ef-font-sans);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+.src {
+  display: flex;
+  min-width: 0;
 }
 
-.fmt {
-  flex: none;
-  padding: 2px 5px;
-  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 45%, transparent);
-  color: color-mix(in srgb, var(--ef-hud-ink) 85%, transparent);
-  font: 600 11px / 1 var(--ef-font-num);
-  letter-spacing: 0.08em;
+.sec {
+  min-width: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--ef-hud-ink) 72%, transparent);
+  font-size: var(--ef-fs-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .media {
-  flex: none;
-  font-size: 12px;
-  font-weight: 500;
-  color: color-mix(in srgb, var(--ef-hud-ink) 70%, transparent);
-}
-
-.chg {
-  display: inline-flex;
-  flex: none;
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ef-accent) 70%, transparent));
-}
-
-.tr {
-  min-width: 0;
-  font-size: var(--ef-fs-caption);
-  font-weight: 400;
-  line-height: 1.3;
-  color: color-mix(in srgb, var(--ef-hud-ink) 72%, transparent);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* The name, then its trigger in grey; the trigger takes the next line when they do not fit. */
-.one {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ef-sp-2) var(--ef-sp-12);
+  gap: var(--ef-sp-4);
   min-width: 0;
-}
-
-/* A small barcode right of the text. */
-.bc {
-  flex: none;
-  width: 64px;
-  height: 12px;
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.12;
-}
-
-.r[data-miss] .tr {
-  color: var(--dr-miss, var(--ef-danger));
 }
 
 .du {
-  font: 600 15px / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .du small {
   margin-left: 1px;
-  font-size: 12px;
+  font-size: var(--ef-fs-caption);
   opacity: 0.6;
 }
 
-/* After the body: 必需 in a fixed slot, then the switch, so every row's columns line up. */
-.end {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.req {
-  display: flex;
+/* A small barcode at the end of her own rows (the game list's deco_num03). */
+.bc {
   flex: none;
-  width: 56px;
+  width: 48px;
+  height: 12px;
+  margin-right: var(--ef-sp-8);
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
+  opacity: 0.12;
 }
 
-/* A required motion's empty switch cell: the compact switch's width, so the columns stay put. */
-.fixed {
-  flex: none;
-  width: 120px;
-}
-
-.tag {
-  display: inline-flex;
+/* 改名 and 删除 of an imported or generated row. */
+.edit {
+  display: flex;
+  gap: var(--ef-sp-4);
   align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px 0 5px;
-  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 55%, transparent);
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--ef-hud-ink) 8%, transparent) 4px 5px);
-  color: var(--ef-hud-ink);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.none {
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--ef-text-2);
 }
 
 @container page (max-width: 760px) {
@@ -227,57 +113,23 @@
   }
 }
 
-/* Compact: no column titles, trigger or section note; 必需 is its lock only. The limits are useCompactScene's. */
+/* Compact: name, source and duration only. The limits are useCompactScene's. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .mt {
-    --cells: minmax(0, 1fr) 44px;
-    --row-end: 170px;
+    --cells: minmax(0, 1fr) 56px 40px;
   }
 
   .r {
     contain-intrinsic-height: 40px;
   }
 
-  .bar {
-    gap: 6px;
-  }
-
-  .q {
-    flex-basis: 130px;
-    height: 28px;
-  }
-
-  .cols,
-  .tr,
-  .bc,
-  .fmt,
-  .media {
+  .sec,
+  .media,
+  .bc {
     display: none;
-  }
-
-  .jump {
-    height: 26px;
-    margin-top: 4px;
-  }
-
-  .jump button {
-    padding: 0 7px;
-    font-size: 12px;
   }
 
   .du {
-    font-size: 13px;
-  }
-
-  .req {
-    width: 22px;
-  }
-
-  .tag {
-    padding: 0 3px;
-  }
-
-  .tagT {
-    display: none;
+    font-size: var(--ef-fs-body);
   }
 }

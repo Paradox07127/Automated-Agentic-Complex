@@ -1,7 +1,7 @@
-// 角色页 and MMD: the rail's MMD item opens the MMD page; the 动作 tab and the 导入 pane leave its dances out.
+// 角色页 and MMD: the rail's MMD item opens the MMD page; the 动作库 leaves its dances out, imported ones too.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarAction, AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -33,8 +33,6 @@ async function mount(search = '') {
   return router;
 }
 
-const click = (el: Element) => act(async () => void fireEvent.click(el));
-
 beforeEach(install);
 afterEach(() => {
   cleanup();
@@ -54,7 +52,13 @@ describe('motion tabs without MMD dances', () => {
     expect(screen.queryByRole('region', { name: '演出列表' })).toBeNull();
   });
 
-  it('the 导入 pane lists imported motions but not VMD ones', async () => {
+  it('the 动作库 tags imported motions but lists no VMD dance', async () => {
+    const real = bridge.avatar.actions.bind(bridge.avatar);
+    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [
+      ...(await real()),
+      { id: 'mmd_old', label: '旧舞蹈', enabled: true, section: 'idle', durationS: 8, playable: true },
+      { id: 'bvh_walk', label: 'walk', enabled: true, section: 'idle', durationS: 3, playable: true },
+    ]);
     vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({
       ok: true,
       motions: [
@@ -63,8 +67,8 @@ describe('motion tabs without MMD dances', () => {
       ],
     });
     await mount('&pane=motion');
-    await click(await screen.findByRole('button', { name: '导入动作…' }));
-    const list = await screen.findByRole('list', { name: '导入的动作' });
-    expect(Array.from(list.querySelectorAll('[data-imported-motion]')).map((e) => e.getAttribute('data-imported-motion'))).toEqual(['bvh_walk']);
+    await screen.findByRole('radio', { name: '导入' });
+    expect(Array.from(document.querySelectorAll('[data-source="imported"]')).map((e) => e.getAttribute('data-motion'))).toEqual(['bvh_walk']);
+    expect(document.querySelector('[data-motion="mmd_old"]')).toBeNull();
   });
 });

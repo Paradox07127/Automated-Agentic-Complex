@@ -1,4 +1,4 @@
-/* 动作 → 表情: the search field over a list that fills the panel and scrolls inside it. */
+/* 动作 → 表情: the search capsule over a grid of faces that fills the panel and scrolls inside it, the held face's bar at the foot. */
 .pane {
   display: flex;
   flex: 1;
@@ -8,10 +8,15 @@
 }
 
 .list {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  gap: var(--ef-sp-4);
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ef-sp-6);
+  align-content: start;
   min-height: 0;
   overflow-y: auto;
+}
+
+.held {
+  margin-right: var(--ef-sp-8);
 }

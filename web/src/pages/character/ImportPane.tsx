@@ -1,59 +1,34 @@
-// 角色页 动作 →「导入」: the motion import.
+// 角色页 动作 → 动作库「导入动作…」: the motion import. What it imported is listed in the 动作库 itself.
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ImportedMotionEntry, ImportState } from '../../bridge';
-import { ErrBar, Icon, SecHead } from '../../ui';
-import { DarkRow, WhiteCapsule, YellowKey } from '../../ui/game';
+import type { ImportState } from '../../bridge';
+import { SecHead } from '../../ui';
+import { DarkRow, YellowKey } from '../../ui/game';
 import { useCompact } from './compact';
-import { motionFormatLabel } from '../../features/character/labels';
-import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { importStageLabel } from '../../features/character/useImportState';
 import type { MotionImport } from './useMotionImport';
-import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './ImportPane.module.css';
 
 export interface ImportPaneProps {
   /** Absent without an avatar. */
   motionImport?: MotionImport;
-  library?: MotionLibrary;
-  offline: boolean;
-  /** A switch is running: input pauses. */
-  lock: boolean;
   importing: ImportState;
 }
 
 /** motion_tool's stages in order for a motion that is not a VMD (TAKE_STAGES), then the reload; a VMD inserts `sample` after `read`. */
 const TAKE = ['read', 'retarget', 'write', 'publish', 'reload'];
 const VMD = ['read', 'sample', 'retarget', 'write', 'publish', 'reload'];
-/** app/electron/src/common/imports.ts MOTION_EXTENSIONS. */
-const FORMATS = 'VMD / BVH / GLB / GLTF / VRMA / FBX';
+/** app/electron/src/common/imports.ts MOTION_EXTENSIONS, less VMD: dances are imported on the 舞蹈 page. */
+const FORMATS = 'BVH / GLB / GLTF / VRMA / FBX';
 
-/** `createdAt` as MM-DD HH:mm local time; null when the host has none or it does not parse. */
-function when(at: string | null) {
-  const d = at == null ? null : new Date(at);
-  if (!d || Number.isNaN(d.getTime())) return null;
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-
-/** 动作 → 导入: the import key, the running import's stages, the last result, then the imported motions with 改名 and 删除. */
+/** 动作 → 导入: the import key, the running import's stages and the last result. */
 export function ImportPane(p: ImportPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { importing, motionImport } = p;
-  const [dialog, setDialog] = useState<MotionEdit | null>(null);
-  // An open 改名 or 删除 belongs to the character it was opened on.
-  const [dialogOf, setDialogOf] = useState(p.library?.character);
-  if (dialogOf !== p.library?.character) {
-    setDialogOf(p.library?.character);
-    setDialog(null);
-  }
   // The stage chain learns it is a VMD once `sample` shows up, and keeps that cell until the import ends.
   const [vmd, setVmd] = useState(false);
   if (importing.stage === 'sample' && !vmd) setVmd(true);
   if (!importing.running && vmd) setVmd(false);
-  const editOff = p.offline ? t('shared.notRunning') : p.lock ? t('shared.switchLock') : p.library?.busy ? t('importPane.busy') : null;
-  // VMD dances live in the shared MMD library.
-  const motions: ImportedMotionEntry[] = Object.values(p.library?.byId ?? {}).filter((m) => m.format !== 'vmd');
   const running = importing.running && (importing.kind === 'motion' || importing.kind === 'mmd');
   const busy = motionImport?.running === true || importing.running;
   const stages = vmd ? VMD : TAKE;
@@ -72,7 +47,6 @@ export function ImportPane(p: ImportPaneProps) {
             <span className={styles.ikTx}>
               <b>{t('importPane.hint')}</b>
               <span>{t('importPane.drop')}</span>
-              <span>{t('importPane.vmd')}</span>
             </span>
           </div>
           {running && (
@@ -107,43 +81,6 @@ export function ImportPane(p: ImportPaneProps) {
               )}
             </div>
           )}
-          {p.library?.error != null && <ErrBar message={t('importPane.readFailed', { error: p.library.error })} onRetry={p.library.refetch} />}
-          {motions.length > 0 && (
-            <>
-              <SecHead title={t('importPane.imported')} />
-              <ul className={styles.mlist} aria-label={t('importPane.importedList')}>
-                {motions.map((m) => (
-                  <li key={m.id} className={styles.irow} role="group" aria-label={m.title} data-imported-motion={m.id}>
-                    <span className={styles.irLead}>
-                      <span className={styles.fmt}>{motionFormatLabel(m.format)}</span>
-                    </span>
-                    <span className={styles.irNm}>
-                      <b>{m.title}</b>
-                      {m.hasBgm && <span className={styles.media}>BGM</span>}
-                    </span>
-                    <span className={styles.irDu}>
-                      {m.durationS.toFixed(1)}
-                      <small>s</small>
-                    </span>
-                    <span className={styles.irWarn} title={m.warnings.join('\n') || undefined}>
-                      {m.warnings.length > 0 && (
-                        <>
-                          <Icon name="warn" size={12} />
-                          {t('importPane.warnings', { count: m.warnings.length })}
-                        </>
-                      )}
-                    </span>
-                    <span className={styles.irAt}>{when(m.createdAt)}</span>
-                    <span className={styles.irActs}>
-                      <WhiteCapsule label={t('importPane.rename')} icon="g-rename" size="sm" disabled={editOff != null} disabledReason={editOff ?? undefined} onClick={() => setDialog({ kind: 'rename', id: m.id, title: m.title })} />
-                      <WhiteCapsule label={t('common:actions.delete')} icon="del" size="sm" disabled={editOff != null} disabledReason={editOff ?? undefined} onClick={() => setDialog({ kind: 'remove', id: m.id })} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {p.library && dialog && <MotionEditDialog edit={dialog} removeNote={t('importPane.removeNote')} onEdit={setDialog} library={p.library} />}
         </section>
       )}
     </div>

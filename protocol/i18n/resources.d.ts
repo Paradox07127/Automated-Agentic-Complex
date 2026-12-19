@@ -913,7 +913,10 @@ export interface Resources {
       "searchPlaceholder": "搜索表情名",
       "readFailed": "读取表情失败：{{error}}",
       "none": "这个角色的包里没有表情",
-      "noMatch": "没有名字含「{{q}}」的表情"
+      "noMatch": "没有名字含「{{q}}」的表情",
+      "holding": "正在预览的表情",
+      "onPreview": "正在页内预览",
+      "stopKey": "停止表情"
     },
     "generate": {
       "reason": {
@@ -933,7 +936,10 @@ export interface Resources {
       "result": "生成的动作",
       "seconds": "{{seconds}} 秒",
       "again": "再生成",
-      "failed": "没有生成出来"
+      "failed": "没有生成出来",
+      "needPrompt": "先写一句动作描述",
+      "noService": "还没有连上动作生成服务",
+      "madeSeconds": "生成的动作 │ {{seconds}} 秒"
     },
     "herMotions": {
       "title": "角色的动作",
@@ -948,8 +954,8 @@ export interface Resources {
       "recent": "最近",
       "keep": "收藏",
       "unkeep": "取消收藏",
-      "addToTable": "加入动作表",
-      "added": "「{{title}}」已加入动作表",
+      "addToTable": "加入动作库",
+      "added": "「{{title}}」已加入动作库",
       "remove": "删除这个动作？",
       "removeNote": "删除后角色不会再做这个动作。",
       "failed": {
@@ -957,7 +963,7 @@ export interface Resources {
         "unkeep": "没能取消收藏：{{reason}}",
         "remove": "没能删除：{{reason}}",
         "play": "角色没能做这个动作：{{reason}}",
-        "add": "没能加入动作表：{{reason}}"
+        "add": "没能加入动作库：{{reason}}"
       },
       "reason": {
         "offline": "后台服务未运行",
@@ -966,7 +972,9 @@ export interface Resources {
         "library_full": "收藏已满，最多 200 个",
         "busy": "角色正忙，稍后再试",
         "other": "{{reason}}"
-      }
+      },
+      "group": "收藏或最近",
+      "adding": "正在加入动作库"
     },
     "commit": {
       "offline": "角色进程未运行",
@@ -994,15 +1002,11 @@ export interface Resources {
       "start": "导入动作…",
       "hint": "选动作文件，可再配一首背景音乐",
       "drop": "也可以把动作文件拖到桌面上的角色身上",
-      "vmd": "VMD 舞蹈导入后在舞蹈页里",
       "progress": "导入进度",
       "untitled": "动作",
       "stage": "导入动作 │ {{stage}}",
       "failed": "导入没有完成",
       "readFailed": "读取导入的动作失败：{{error}}",
-      "imported": "已导入的动作",
-      "importedList": "导入的动作",
-      "warnings_other": "{{count}} 条",
       "rename": "改名",
       "removeNote": "删除后角色会重新载入一次"
     },
@@ -1108,29 +1112,26 @@ export interface Resources {
       "new": "新",
       "media": {
         "face": "表情",
-        "camera": "相机"
+        "camera": "相机",
+        "bgm": "背景音乐"
       },
       "unsaved": "未保存",
       "missing": "缺少资源",
       "required": "必需",
       "all": "全部动作",
       "search": "搜索动作",
-      "clearSearch": "清除搜索",
       "filter": "筛选动作",
-      "onlyMissing": "仅显示缺少资源",
-      "onlyImported": "仅显示导入动作",
       "jump": "跳转到分区",
-      "jumpTo": "跳转到 {{name}}",
-      "col": {
-        "name": "名称",
-        "length": "时长",
-        "switch": "开关"
-      },
       "none": {
-        "missing": "本组无缺少资源的动作",
-        "imported": "本组无导入动作",
         "match": "无匹配动作"
-      }
+      },
+      "source": {
+        "all": "全部",
+        "own": "自带",
+        "imported": "导入",
+        "generated": "生成"
+      },
+      "when": "什么时候做"
     },
     "look": {
       "landed": {
@@ -1213,7 +1214,9 @@ export interface Resources {
         "outfits": "服装",
         "show": "分层",
         "mods": "模组开关",
-        "chain": "编排"
+        "chain": "编排",
+        "library": "动作库",
+        "switches": "开关"
       },
       "noAvatar": {
         "dev": "当前运行环境未接入角色渲染进程，动作、编排与导入功能暂不可用",

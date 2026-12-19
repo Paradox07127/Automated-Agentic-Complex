@@ -9,6 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
 import { ExpressionList, expressionLabel } from '../../src/pages/character/ExpressionList';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
+import { isDisabled } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 
 let bridge: AgenticComplexBridge;
@@ -91,6 +92,20 @@ describe('表情', () => {
     expect(facial).toHaveBeenLastCalledWith(null);
     expect(row('担心').getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('names the held face in the foot bar, whose 停止表情 lets it go', async () => {
+    const facial = vi.spyOn(bridge.avatar.preview, 'facial');
+    render(<Expressions />);
+    await screen.findByRole('list', { name: '表情' });
+    expect(screen.queryByRole('group', { name: '正在预览的表情' })).toBeNull();
+    await click(row('害羞'));
+    const bar = screen.getByRole('group', { name: '正在预览的表情' });
+    expect(bar.textContent).toContain('害羞正在页内预览');
+    await click(within(bar).getByRole('button', { name: '停止表情' }));
+    expect(facial).toHaveBeenLastCalledWith(null);
+    expect(row('害羞').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('group', { name: '正在预览的表情' })).toBeNull();
+  });
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });
@@ -154,7 +169,7 @@ describe('生成', () => {
     render(<Try character="si" />);
     const box = await screen.findByRole('textbox', { name: '动作描述' });
     expect(box.getAttribute('maxlength')).toBe('300');
-    expect((generateKey() as HTMLButtonElement).disabled).toBe(true);
+    expect(isDisabled(generateKey())).toBe(true);
     fireEvent.change(box, { target: { value: '  开心地挥手 ' } });
     await click(generateKey());
     expect(generate).toHaveBeenCalledWith('开心地挥手');
@@ -178,7 +193,7 @@ describe('生成', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '转一圈' } });
     await click(generateKey());
     expect(screen.getByRole('alert').textContent).toContain('生成的动作套不到这个角色身上');
-    expect((generateKey() as HTMLButtonElement).disabled).toBe(false);
+    expect(isDisabled(generateKey())).toBe(false);
   });
 
   it('shows only 去连接 while the motion model is off, and after the model answers no_service', async () => {

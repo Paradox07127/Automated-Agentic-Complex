@@ -8,9 +8,9 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { switchRoute } from '../../shell/switches';
-import { TextArea } from '../../ui';
-import { DarkRow, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
+import { offReason, switchRoute } from '../../shell/switches';
+import { Btn, TextArea } from '../../ui';
+import { DarkRow, LoadBar } from '../../ui/game';
 import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
 import styles from './GenerateTry.module.css';
@@ -62,16 +62,18 @@ export function GenerateTry(p: GenerateTryProps) {
   const enabled = usePlugins().motion_generation;
   useEffect(() => {
     live.current = true;
-    getBridge()
-      .services.read()
-      .then(
-        (records) => live.current && setOff(records.motion.mode === 'off'),
-        () => live.current && setOff(false),
-      );
+    // The plug-in off asks no service: the pane only says where to turn it on.
+    if (enabled)
+      getBridge()
+        .services.read()
+        .then(
+          (records) => live.current && setOff(records.motion.mode === 'off'),
+          () => live.current && setOff(false),
+        );
     return () => {
       live.current = false;
     };
-  }, []);
+  }, [enabled]);
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
 
   const generate = () => {
@@ -101,34 +103,58 @@ export function GenerateTry(p: GenerateTryProps) {
   if (!enabled)
     return (
       <div className={styles.connect} data-generate="plugin-off">
-        <YellowKey label={t('generate.turnOn')} icon="sync" micro="Motion generation" onClick={() => navigate(switchRoute('motion_generation'))} />
+        <p className={styles.why}>{offReason('motion_generation')}</p>
+        <Btn variant="primary" go onClick={() => navigate(switchRoute('motion_generation'))}>
+          {t('generate.turnOn')}
+        </Btn>
       </div>
     );
   if (off === null) return null;
   if (off)
     return (
       <div className={styles.connect} data-generate="off">
-        <YellowKey label={t('generate.connect')} icon="sync" micro="Motion generation service" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_motion' })} />
+        <p className={styles.why}>{t('generate.noService')}</p>
+        <Btn variant="primary" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_motion' })}>
+          {t('generate.connect')}
+        </Btn>
       </div>
     );
   const busy = now.phase === 'busy';
+  const empty = text.trim() === '';
   return (
     <div className={styles.pane} data-generate="">
-      <TextArea label={t('generate.prompt')} value={text} onChange={setText} maxLength={MOTION_PROMPT_MAX} rows={4} placeholder={t('generate.placeholder')} disabled={busy} />
+      <div className={styles.ask}>
+        <TextArea
+          label={t('generate.prompt')}
+          value={text}
+          onChange={setText}
+          maxLength={MOTION_PROMPT_MAX}
+          rows={3}
+          placeholder={t('generate.placeholder')}
+          disabled={busy}
+          suffix={
+            <Btn variant="primary" tail="bolt" loading={busy} disabled={empty} {...(empty ? { disabledReason: t('generate.needPrompt') } : {})} onClick={generate}>
+              {t('common:nav.generate')}
+            </Btn>
+          }
+        />
+      </div>
       {busy ? (
         <LoadBar fraction={0} name={t('generate.busy')} indeterminate />
       ) : now.phase === 'done' ? (
-        <div className={styles.done} role="group" aria-label={t('generate.result')}>
-          <DarkRow mark="ok" title={now.prompt} sub={t('generate.seconds', { seconds: now.seconds.toFixed(1) })} />
-          <div className={styles.keys}>
-            <WhiteCapsule label={t('generate.again')} icon="refresh" size="lg" disabled={text.trim() === ''} onClick={generate} />
-          </div>
+        <div role="group" aria-label={t('generate.result')}>
+          <DarkRow
+            mark="ok"
+            title={now.prompt}
+            sub={t('generate.madeSeconds', { seconds: now.seconds.toFixed(1) })}
+            end={
+              <Btn size="sm" disabled={empty} {...(empty ? { disabledReason: t('generate.needPrompt') } : {})} onClick={generate}>
+                {t('generate.again')}
+              </Btn>
+            }
+          />
         </div>
-      ) : (
-        <div className={styles.keys}>
-          <YellowKey label={t('common:nav.generate')} icon="bolt" micro="Generate" disabled={text.trim() === ''} onClick={generate} />
-        </div>
-      )}
+      ) : null}
       {now.phase === 'failed' && (
         <div role="alert">
           <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />

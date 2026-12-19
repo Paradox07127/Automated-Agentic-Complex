@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, FilterChips, Icon, IconBtn, SecHead, Switch } from '../../ui';
-import { DarkRow, Diamond, type DarkRowMark } from '../../ui/game';
+import { Btn, Empty, ErrBar, FilterChips, IconBtn, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { DarkRow, Diamond, FootBar, GameSeg, type DarkRowMark } from '../../ui/game';
 import { useCompact } from './compact';
 import { motionFormatLabel } from '../../features/character/labels';
-import { SECTIONS } from './labels';
+import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
+import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './MotionTable.module.css';
 
 export interface MotionRow {
@@ -22,61 +23,46 @@ export interface MotionGroup {
 
 export interface MotionTableProps {
   groups: MotionGroup[];
-  value: (a: AvatarAction) => boolean;
-  /** Ids with an unsaved switch. */
-  changed: Record<string, boolean>;
   sel: string;
   /** Scrolled into view once the rows are there: the motion a link landed on. */
   reveal?: string;
   onSel: (id: string) => void;
-  onToggle: (a: AvatarAction, on: boolean) => void;
   offline: boolean;
-  /** A switch is running: input pauses. */
+  /** A switch is running: 改名 and 删除 pause. */
   lock: boolean;
-  /** Imported motions by action id: their rows carry the format tag. */
-  imported?: Record<string, ImportedMotionEntry>;
-  /** 开发者模式: the whole table; else each present motion's name, ▶ and switch only. */
-  dev: boolean;
-  /** 「导入动作…」 at the right end of the tools over the rows: opens the 导入 pane. */
+  /** Her imported and generated motions: their rows carry the format tag, 改名 and 删除. */
+  library?: MotionLibrary;
+  /** 「导入动作…」 at the right end of the tools: opens the import flow. */
   onImport?: () => void;
 }
 
+/** Where a motion comes from: her package, an import, or one of hers added from 生成. */
+type Source = 'own' | 'imported' | 'generated';
+type Filter = 'all' | Source;
+
 const NO_IMPORTS: Record<string, ImportedMotionEntry> = {};
 
-function Lock() {
-  return (
-    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-      <rect x="3" y="7" width="10" height="7" fill="currentColor" />
-      <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
-  );
-}
+const sourceOf = (e: ImportedMotionEntry | undefined): Source => (e == null ? 'own' : e.format === 'generated' ? 'generated' : 'imported');
 
 interface LineProps {
   a: AvatarAction;
-  dev: boolean;
   selected: boolean;
-  checked: boolean;
-  /** An unsaved switch. */
-  changed: boolean;
-  /** The imported motion's format tag. */
-  format: string | null;
-  lockReason: string | null;
+  /** Her package's motion, else the library entry it came from. */
+  entry: ImportedMotionEntry | undefined;
+  section: string;
+  /** Why 改名 and 删除 are off; null when they are not. */
+  editOff: string | null;
   compact: boolean;
   onPick: (id: string) => void;
-  onToggle: (a: AvatarAction, on: boolean) => void;
+  onEdit: (e: MotionEdit) => void;
 }
 
-/** One motion row; memo, so a new selection or switch draws only the rows it changes. */
-const Line = memo(function Line({ a, dev, selected, checked, changed, format, lockReason, compact, onPick, onToggle }: LineProps) {
-  const { t } = useTranslation('character');
-  const mark: DarkRowMark = dev && a.missing ? 'missing' : a.playable === false ? 'auto' : 'play';
-  // A motion she cannot go without has no switch, only the switch's room: why is the row's tip.
-  const sw = a.requiredReason ? (
-    <span className={styles.fixed} aria-hidden="true" />
-  ) : (
-    <Switch size="compact" label={a.label} checked={checked} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => onToggle(a, on)} />
-  );
+/** One motion row; memo, so a new selection draws only the rows it changes. */
+const Line = memo(function Line({ a, selected, entry, section, editOff, compact, onPick, onEdit }: LineProps) {
+  const { t } = useTranslation(['character', 'common']);
+  const mark: DarkRowMark = a.playable === false ? 'auto' : 'play';
+  const src = sourceOf(entry);
+  const off = editOff ?? undefined;
   return (
     <div
       className={styles.r}
@@ -85,9 +71,8 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, format, lo
       role="row"
       aria-selected={selected}
       data-motion={a.id}
-      data-miss={a.missing || undefined}
-      data-off={(!checked && !a.missing) || undefined}
-      title={a.requiredReason || (dev && mark === 'auto' ? t('motionTable.noPlay') : undefined)}
+      data-source={src}
+      title={mark === 'auto' ? t('motionTable.noPlay') : undefined}
     >
       <div role="gridcell">
         <DarkRow
@@ -96,69 +81,42 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, format, lo
           selected={selected}
           onPress={() => onPick(a.id)}
           title={
-            dev ? (
-              <span className={styles.cells}>
-                <span className={styles.one}>
-                  <span className={styles.nm}>
-                    <span className={styles.lb} title={a.label}>
-                      {a.label}
-                    </span>
-                    {a.isNew && <span className={styles.new}>{t('motionTable.new')}</span>}
-                    {format != null && <span className={styles.fmt}>{format}</span>}
-                    {a.media?.bgm && <span className={styles.media}>BGM</span>}
-                    {a.media?.face && <span className={styles.media}>{t('motionTable.media.face')}</span>}
-                    {a.media?.camera && <span className={styles.media}>{t('motionTable.media.camera')}</span>}
-                    {changed && (
-                      <span className={styles.chg} role="img" title={t('motionTable.unsaved')} aria-label={t('motionTable.unsaved')}>
-                        <Diamond tone="yellow" size={8} />
-                      </span>
-                    )}
-                  </span>
-                  {(a.missing || a.trigger) && (
-                    <span className={styles.tr} title={a.missing ? (a.missingReason ?? undefined) : undefined}>
-                      {a.missing ? t('motionTable.missing') : a.trigger}
-                    </span>
-                  )}
-                </span>
-                <i className={styles.bc} aria-hidden="true" />
-                <span className={styles.du}>
-                  {a.durationS != null ? (
-                    <>
-                      {a.durationS.toFixed(1)}
-                      <small>s</small>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </span>
-              </span>
-            ) : (
-              <span className={styles.one}>
+            <span className={styles.cells}>
+              <span className={styles.nm}>
                 <span className={styles.lb} title={a.label}>
                   {a.label}
                 </span>
-                {a.trigger && <span className={styles.tr}>{a.trigger}</span>}
+                {a.isNew && <Pill tone="attention">{t('motionTable.new')}</Pill>}
               </span>
-            )
+              <span className={styles.src}>
+                <Pill tone={src === 'own' ? 'neutral' : src === 'imported' ? 'info' : 'accent'}>{entry ? motionFormatLabel(entry.format) : t('motionTable.source.own')}</Pill>
+              </span>
+              <span className={styles.sec}>{section}</span>
+              <span className={styles.media}>
+                {a.media?.face && <Pill>{t('motionTable.media.face')}</Pill>}
+                {a.media?.camera && <Pill>{t('motionTable.media.camera')}</Pill>}
+                {(a.media?.bgm || entry?.hasBgm) && <Pill>{t('motionTable.media.bgm')}</Pill>}
+              </span>
+              <span className={styles.du}>
+                {a.durationS != null ? (
+                  <>
+                    {a.durationS.toFixed(1)}
+                    <small>s</small>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+            </span>
           }
           end={
-            dev ? (
-              <span className={styles.end}>
-                <span className={styles.req}>
-                  {a.requiredReason && (
-                    <span className={styles.tag} title={a.requiredReason}>
-                      <Lock />
-                      <span className={styles.tagT}>{t('motionTable.required')}</span>
-                    </span>
-                  )}
-                </span>
-                {sw}
+            entry ? (
+              <span className={styles.edit}>
+                <IconBtn icon="g-rename" size="sm" label={t('importPane.rename')} disabled={off != null} {...(off ? { disabledReason: off } : {})} onClick={() => onEdit({ kind: 'rename', id: a.id, title: entry.title })} />
+                <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={off != null} {...(off ? { disabledReason: off } : {})} onClick={() => onEdit({ kind: 'remove', id: a.id })} />
               </span>
             ) : (
-              <>
-                <i className={styles.bc} aria-hidden="true" />
-                {sw}
-              </>
+              <i className={styles.bc} aria-hidden="true" />
             )
           }
         />
@@ -167,39 +125,105 @@ const Line = memo(function Line({ a, dev, selected, checked, changed, format, lo
   );
 });
 
-/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头，分区说明在 ⓘ 里）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、触发、▶、开关（缺资源的行不列）。 */
+/** 动作库：搜索、按来源分段（有导入或生成的动作时）、导入键，然后一行一个动作（▶、名字、来源标、分区、带的表情 / 相机 / 背景音乐、时长）；点行在舞台上预览，导入和生成的行可改名、删除。缺资源的动作不列。 */
 export function MotionTable(p: MotionTableProps) {
   const { t } = useTranslation(['character', 'common']);
   const [q, setQ] = useState('');
-  const [onlyMiss, setOnlyMiss] = useState(false);
-  const [onlyImpOn, setOnlyImp] = useState(false);
+  const [filterPick, setFilter] = useState<Filter>('all');
+  const [dialog, setDialog] = useState<MotionEdit | null>(null);
+  // An open 改名 or 删除 belongs to the character it was opened on.
+  const [dialogOf, setDialogOf] = useState(p.library?.character);
+  if (dialogOf !== p.library?.character) {
+    setDialogOf(p.library?.character);
+    setDialog(null);
+  }
   const listRef = useRef<HTMLDivElement>(null);
   const compact = useCompact();
-  // The section tab last jumped to, else the selected motion's.
-  const [at, setAt] = useState<string | null>(null);
-  const qq = q.trim();
-  const all = useMemo(() => p.groups.flatMap((g) => g.rows), [p.groups]);
-  const missN = all.filter((r) => r.a.missing).length;
-  const imported = p.imported ?? NO_IMPORTS;
-  const impN = all.filter((r) => r.a.id in imported).length;
+  const lib = p.library?.byId ?? NO_IMPORTS;
+  const all = useMemo(() => p.groups.flatMap((g) => g.rows.filter((r) => !r.a.missing).map((r) => ({ a: r.a, section: g.name }))), [p.groups]);
+  const sources = new Set(all.map((r) => sourceOf(lib[r.a.id])));
+  // The source filter is there only while something besides her own motions is; it goes back to 全部 for good when its rows are gone.
+  if (filterPick !== 'all' && !sources.has(filterPick)) setFilter('all');
+  const filter = sources.has(filterPick as Source) ? filterPick : 'all';
+  const qq = q.trim().toLowerCase();
+  const shown = all.filter((r) => (filter === 'all' || sourceOf(lib[r.a.id]) === filter) && (!qq || r.a.label.toLowerCase().includes(qq)));
   // The rows' callbacks stay the same across renders and call the newest props.
   const latest = useRef(p);
   useLayoutEffect(() => {
     latest.current = p;
   });
-  // Off by itself once the last imported row is gone, and stays off when one comes again.
-  if (onlyImpOn && impN === 0) setOnlyImp(false);
-  const onlyImp = onlyImpOn && impN > 0;
-  const here = at ?? p.groups.find((g) => g.rows.some((r) => r.a.id === p.sel))?.key ?? p.groups[0]?.key;
-  const pick = useCallback((id: string) => {
-    setAt(null);
-    latest.current.onSel(id);
-  }, []);
-  const toggle = useCallback((a: AvatarAction, on: boolean) => latest.current.onToggle(a, on), []);
-  const shown = all.length > 0;
+  const pick = useCallback((id: string) => latest.current.onSel(id), []);
+  const edit = useCallback((e: MotionEdit) => setDialog(e), []);
+  const any = all.length > 0;
   useEffect(() => {
-    if (shown && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
-  }, [shown, p.reveal]);
+    if (any && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
+  }, [any, p.reveal]);
+  const editOff = p.offline ? t('shared.notRunning') : p.lock ? t('shared.switchLock') : p.library?.busy ? t('importPane.busy') : null;
+  const filters: Array<{ value: Filter; label: string }> = [
+    { value: 'all', label: t('motionTable.source.all') },
+    { value: 'own', label: t('motionTable.source.own') },
+    ...(sources.has('imported') ? [{ value: 'imported' as const, label: t('motionTable.source.imported') }] : []),
+    ...(sources.has('generated') ? [{ value: 'generated' as const, label: t('motionTable.source.generated') }] : []),
+  ];
+
+  return (
+    <div className={styles.mt} data-motions="">
+      <div className={styles.bar}>
+        <span className={styles.q}>
+          <SearchField look="capsule" value={q} label={t('motionTable.search')} placeholder={t('motionTable.search')} onChange={setQ} />
+        </span>
+        {filters.length > 2 && <GameSeg size="row" label={t('motionTable.filter')} options={filters} value={filter} onChange={(v) => setFilter(v as Filter)} />}
+        {p.onImport && (
+          <span className={styles.imp}>
+            <Btn size="sm" icon="upload" onClick={p.onImport}>
+              {t('importPane.start')}
+            </Btn>
+          </span>
+        )}
+      </div>
+      {p.library?.error != null && <ErrBar message={t('importPane.readFailed', { error: p.library.error })} onRetry={p.library.refetch} />}
+      <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
+        {shown.map(({ a, section }) => (
+          <Line
+            // A row out of view keeps the height it was last drawn at: the compact size draws every row anew.
+            key={compact ? `compact ${a.id}` : a.id}
+            a={a}
+            selected={p.sel === a.id}
+            entry={lib[a.id]}
+            section={section}
+            editOff={editOff}
+            compact={compact}
+            onPick={pick}
+            onEdit={edit}
+          />
+        ))}
+        {any && shown.length === 0 && <Empty size="compact" title={t('motionTable.none.match')} />}
+      </div>
+      {p.library && dialog && <MotionEditDialog edit={dialog} removeNote={t('importPane.removeNote')} onEdit={setDialog} library={p.library} />}
+    </div>
+  );
+}
+
+export interface MotionSwitchesProps {
+  groups: MotionGroup[];
+  value: (a: AvatarAction) => boolean;
+  /** Ids with an unsaved switch. */
+  changed: Record<string, boolean>;
+  onToggle: (a: AvatarAction, on: boolean) => void;
+  offline: boolean;
+  /** A switch is running: input pauses. */
+  lock: boolean;
+}
+
+/** 动作开关：上面一排分区胶囊跳到那一组；每组一个分组标题和设置行（只有名字和开 / 关，不能关的写「必需」），指向一行时底部说明条写它什么时候做。缺资源的动作不列。 */
+export function MotionSwitches(p: MotionSwitchesProps) {
+  const { t } = useTranslation(['character', 'common']);
+  const listRef = useRef<HTMLDivElement>(null);
+  const groups = useMemo(() => p.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.a.missing) })).filter((g) => g.rows.length > 0), [p.groups]);
+  // The section chip last jumped to, else the first.
+  const [at, setAt] = useState<string | null>(null);
+  const here = groups.some((g) => g.key === at) ? at : (groups[0]?.key ?? null);
+  const lockReason = p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : null;
   const jump = (key: string) => {
     setAt(key);
     const box = listRef.current;
@@ -209,121 +233,56 @@ export function MotionTable(p: MotionTableProps) {
     else el.scrollIntoView({ block: 'start' });
   };
 
-  const row = ({ a }: MotionRow) => {
-    const imp = imported[a.id];
-    return (
-      <Line
-        // A row out of view keeps the height it was last drawn at: the compact size draws every row anew.
-        key={compact ? `compact ${a.id}` : a.id}
-        a={a}
-        dev={p.dev}
-        selected={p.sel === a.id}
-        checked={p.value(a)}
-        changed={a.id in p.changed}
-        format={imp ? motionFormatLabel(imp.format) : null}
-        lockReason={(p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : a.missing ? t('motionTable.missing') : a.requiredReason) ?? null}
-        compact={compact}
-        onPick={pick}
-        onToggle={toggle}
-      />
-    );
-  };
-
-  const importKey = p.onImport && (
-    <Btn variant="primary" icon="upload" onClick={p.onImport}>
-      {t('importPane.start')}
-    </Btn>
-  );
-
-  if (!p.dev) {
-    // 导入动作… at the right end of the first section's head; without one, on its own line.
-    const first = p.groups.find((g) => g.rows.some((x) => !x.a.missing))?.key;
-    return (
-      <div className={styles.mt} data-motions="">
-        {importKey && first == null && <div className={styles.bar}>{importKey}</div>}
-        <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
-          {p.groups.map((g) => {
-            const present = g.rows.filter((x) => !x.a.missing);
-            return (
-              present.length > 0 && (
-                <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
-                  <div className={styles.gh}>
-                    <SecHead title={g.name} {...(g.key === first && importKey ? { right: importKey } : {})} />
-                  </div>
-                  {present.map(row)}
-                </div>
-              )
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className={styles.mt} data-motions="">
-      <div className={styles.bar}>
-        <span className={styles.q}>
-          <span className={styles.qi} aria-hidden="true">
-            <Icon name="search" size={14} />
-          </span>
-          <input
-            className={styles.qin}
-            value={q}
-            placeholder={t('motionTable.search')}
-            aria-label={t('motionTable.search')}
-            onChange={(e) => setQ(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && q) setQ('');
-            }}
-          />
-          {q && (
-            <span className={styles.qx}>
-              <IconBtn icon="close" label={t('motionTable.clearSearch')} size="sm" onClick={() => setQ('')} />
-            </span>
-          )}
-        </span>
-        <FilterChips
-          label={t('motionTable.filter')}
-          multiple
-          options={[{ value: 'miss', label: t('motionTable.onlyMissing'), count: missN }, ...(impN > 0 ? [{ value: 'imp', label: t('motionTable.onlyImported'), count: impN }] : [])]}
-          value={[...(onlyMiss ? ['miss'] : []), ...(onlyImp ? ['imp'] : [])]}
-          onChange={(v) => {
-            setOnlyMiss(v.includes('miss'));
-            setOnlyImp(v.includes('imp'));
-          }}
-        />
-        {importKey && <span className={styles.imp}>{importKey}</span>}
+    <SRowFootScope>
+      <div className={styles.sw} data-motion-switches="">
+        {groups.length > 1 && (
+          <div className={styles.chips} data-hscroll="">
+            <FilterChips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here == null ? [] : [here]} onChange={(v) => v[0] != null && jump(v[0])} />
+          </div>
+        )}
+        <div className={styles.rules} ref={listRef}>
+          {groups.map((g) => (
+            <section key={g.key} className={styles.grp} data-group={g.key} aria-label={g.name}>
+              <SecHead title={g.name} />
+              {g.rows.map(({ a }) => {
+                const on = p.value(a);
+                const why = [a.trigger, a.requiredReason].filter(Boolean).join(' │ ');
+                return (
+                  <SRow
+                    key={a.id}
+                    id={`motion-${a.id}`}
+                    title={a.label}
+                    {...(why ? { desc: why } : {})}
+                    marks={
+                      a.id in p.changed && (
+                        <span className={styles.chg} role="img" title={t('motionTable.unsaved')} aria-label={t('motionTable.unsaved')}>
+                          <Diamond tone="yellow" size={8} />
+                        </span>
+                      )
+                    }
+                    control={
+                      a.requiredReason ? (
+                        <span className={styles.req}>
+                          <Pill tone="neutral" size="lg">
+                            {t('motionTable.required')}
+                          </Pill>
+                        </span>
+                      ) : (
+                        <Switch size="row" label={a.label} checked={on} disabled={lockReason != null} {...(lockReason ? { disabledReason: lockReason } : {})} onChange={(v) => p.onToggle(a, v)} />
+                      )
+                    }
+                    data-theme="dark"
+                    data-motion-switch={a.id}
+                    data-off={!on || undefined}
+                  />
+                );
+              })}
+            </section>
+          ))}
+        </div>
+        <FootBar label={t('motionTable.when')} hint={<SRowFoot />} />
       </div>
-      <span className={styles.jump} role="group" aria-label={t('motionTable.jump')} data-hscroll="">
-        {p.groups.map((g) => (
-          <button key={g.key} type="button" aria-label={t('motionTable.jumpTo', { name: g.name })} aria-current={g.key === here || undefined} onClick={() => jump(g.key)}>
-            {g.name}
-          </button>
-        ))}
-      </span>
-      <div className={styles.cols} aria-hidden="true">
-        <span className={styles.cells}>
-          <span>{t('motionTable.col.name')}</span>
-          <span />
-          <span className={styles.duH}>{t('motionTable.col.length')}</span>
-        </span>
-        <span className={styles.colsEnd}>{t('motionTable.col.switch')}</span>
-      </div>
-      <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')}>
-        {p.groups.map((g) => {
-          const shown = g.rows.filter((x) => (!onlyMiss || x.a.missing) && (!onlyImp || x.a.id in imported) && (!qq || `${x.a.label}${x.a.trigger ?? ''}`.includes(qq)));
-          return (
-            <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
-              <div className={styles.gh}>
-                <SecHead title={g.name} {...(SECTIONS[g.key] ? { info: SECTIONS[g.key]?.note } : {})} />
-              </div>
-              {shown.map(row)}
-              {shown.length === 0 && <div className={styles.none}>{onlyMiss ? t('motionTable.none.missing') : onlyImp ? t('motionTable.none.imported') : t('motionTable.none.match')}</div>}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    </SRowFootScope>
   );
 }

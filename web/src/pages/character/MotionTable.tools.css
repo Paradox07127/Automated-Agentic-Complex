@@ -1,115 +1,61 @@
-/* 动作表 tools over the rows: search, the filter chips, the section jump row. */
+/* 动作库 tools over the rows: the search capsule, the source filter, 导入动作… at the right end. */
 .bar {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--ef-sp-8);
 }
 
-/* 导入动作… at the right end of the tools. */
+.q {
+  flex: 0 1 220px;
+  min-width: 132px;
+}
+
 .imp {
   display: flex;
   margin-left: auto;
 }
 
-/* Search: a white chamfered field, the magnifier in a dark cut block. */
-.q {
-  position: relative;
+/* 动作开关: the section chips, the rows scrolling under them, the foot line at the bottom of the pane. */
+.sw {
   display: flex;
-  flex: 0 1 248px;
-  align-items: center;
-  min-width: 132px;
-  height: 34px;
-  background: color-mix(in srgb, var(--ef-hud-ink) 85%, transparent);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
-}
-
-.qi {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: stretch;
-  width: 34px;
-  background: #2e2e2e;
-  color: var(--ef-hud-ink);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-}
-
-.qin {
   flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0 10px;
-  border: 0;
-  background: none;
-  color: var(--ef-plate);
-  font: 500 13px / 1 var(--ef-font-sans);
-  outline: none;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
 }
 
-.qin::placeholder {
-  color: color-mix(in srgb, var(--ef-plate) 50%, transparent);
-}
-
-.q:focus-within {
-  box-shadow: inset 0 -2px 0 var(--ef-plate);
-}
-
-.qx {
-  display: flex;
+.chips {
   flex: none;
-  padding-right: 5px;
-}
-
-/* Section jump row: text tabs; the current one has a dark bar underneath with a yellow end. */
-.jump {
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  height: 30px;
-  margin-top: 8px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--ef-line);
   scrollbar-width: none;
 }
 
-.jump button {
-  position: relative;
+.rules {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--ef-sp-6);
+}
+
+.grp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+}
+
+.chg {
+  display: inline-flex;
   flex: none;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  color: var(--ef-text-2);
-  font: 500 13px / 1 var(--ef-font-sans);
-  white-space: nowrap;
-  cursor: pointer;
 }
 
-.jump button:hover {
-  color: var(--ef-text-1);
-}
-
-.jump button:active {
-  background: var(--ef-chip);
-}
-
-.jump button[aria-current] {
-  color: var(--ef-text-1);
-  font-weight: 700;
-}
-
-.jump button[aria-current]::after {
-  content: '';
-  position: absolute;
-  right: 10px;
-  bottom: -1px;
-  left: 10px;
-  height: 3px;
-  background: linear-gradient(90deg, currentColor calc(100% - 10px), var(--ef-accent) 0);
-}
-
-.jump button:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
+/* 必需 stands where the switch would, as wide. */
+.req {
+  display: flex;
+  justify-content: center;
+  width: 120px;
 }

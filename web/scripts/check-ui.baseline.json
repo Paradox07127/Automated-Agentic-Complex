@@ -64,13 +64,8 @@
   "src/pages/character/HeadStrip.tsx": {
     "btn": 1
   },
-  "src/pages/character/ImportPane.library.css": {
-    "fontPx": 7,
-    "color": 2,
-    "space": 9
-  },
   "src/pages/character/ImportPane.motion.css": {
-    "fontPx": 12,
+    "fontPx": 11,
     "color": 3,
     "space": 19
   },
@@ -98,14 +93,7 @@
     "btn": 1
   },
   "src/pages/character/MotionTable.module.css": {
-    "fontPx": 10,
-    "color": 1,
-    "space": 24
-  },
-  "src/pages/character/MotionTable.tools.css": {
-    "fontPx": 2,
-    "color": 1,
-    "space": 5
+    "space": 1
   },
   "src/pages/character/NameBlock.module.css": {
     "fontPx": 5,

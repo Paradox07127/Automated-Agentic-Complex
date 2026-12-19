@@ -1,4 +1,4 @@
-// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作表·表情·生成·编排）；舞蹈库·视频动捕，视频动捕在视频动捕里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
+// 角色页的页签：外观 / 动作 各自一条页签条（外观 服装·显示·模组，动作 动作库·开关·表情·生成·编排）；舞蹈库·视频动捕，视频动捕在视频动捕里；导入是列表旁的键，不是页签；选中的页记在 URL 的 `?pane=`；舞台在面板外，不随面板滚动。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -96,22 +96,22 @@ describe('角色页 · 窄窗抽屉', () => {
 });
 
 describe('角色页 · 页签', () => {
-  it('?pane=motion opens 动作表: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
+  it('?pane=motion opens 动作库: the motion table and its 导入动作… key, and no 编排 or appearance controls', async () => {
     await mount();
-    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'chain']);
-    expect(tab('动作表').getAttribute('aria-selected')).toBe('true');
-    expect(panel().getAttribute('aria-label')).toBe('动作表');
+    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
+    expect(tab('动作库').getAttribute('aria-selected')).toBe('true');
+    expect(panel().getAttribute('aria-label')).toBe('动作库');
     expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();
     expect(within(panel()).queryByRole('region', { name: '编排' })).toBeNull();
     expect(screen.queryByRole('group', { name: '外观' })).toBeNull();
     expect(within(panel()).getByRole('button', { name: '导入动作…' })).toBeTruthy();
   });
 
-  it('编排 has only its own commit bar: unsaved motion switches keep their bar for 动作表', async () => {
+  it('编排 has only its own commit bar: unsaved motion switches keep their bar for 动作库', async () => {
     await mount('&demo=ok&pane=chain');
     expect(await within(panel()).findByRole('region', { name: '编排' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: '桌面预览' })).toBeNull();
-    await click(tab('动作表'));
+    await click(tab('动作库'));
     expect(await screen.findByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(screen.getByText(/已修改/).textContent).toContain('已修改 2 项');
   });
