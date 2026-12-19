@@ -57,6 +57,7 @@ class FacingDecisions:
             # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
                     or context.get('doing') in ('meeting', 'sharing') or context.get('fullscreen'):
+                self.last = -math.inf
                 return None
             attend = context.get('state') in ('listen', 'attend', 'attend_session') \
                 or context.get('session') is not None and context.get('state') in ATTEND \

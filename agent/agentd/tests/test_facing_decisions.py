@@ -84,6 +84,14 @@ class RuleFacingTests(unittest.TestCase):
         self.assertIsNone(service.apply({},allowed=True))  # the run ends
         self.assertIsNotNone(service.apply({'user_speaking':True},allowed=True))
 
+    def test_a_face_is_due_again_after_she_was_kept_from_facing(self):
+        for blocked in ({'presence':'away'}, {'doing':'meeting'}, {'fullscreen':True}):
+            with self.subTest(blocked=blocked):
+                service=FacingDecisions()
+                service.apply({'speaking':True},allowed=True)['taken']()
+                self.assertIsNone(service.apply({'speaking':True,**blocked},allowed=True))
+                self.assertIsNotNone(service.apply({'speaking':True},allowed=True))
+
 
 
 class FacingOutsideObserveTest(unittest.TestCase):

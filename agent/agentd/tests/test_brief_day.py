@@ -423,6 +423,16 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['her']['touch']['drag'], 1)
         self.assertEqual(body['items']['touch']['today'], 1)
 
+    def test_a_climb_to_the_window_top_is_a_window_seat(self):
+        self.at = self.clock(10)
+        self.dispatch('climb', 'climb_window_top', 'window', window_id=4)
+        self.receipt('climb', 'climb_window_top', 'running')
+        self.at = self.clock(10.5)
+        self.receipt('climb', 'climb_window_top', 'completed')
+        self.at = self.now
+        self.assertEqual(self.brief()['her']['desk'], [
+            {'key': 'window_top', 'label': '停靠窗口顶部', 'count': 1, 'minutes': 30}])
+
     def test_places_count_where_each_dispatch_sent_her_but_a_renewal(self):
         self.at = self.clock(9)
         self.dispatch('a', 'sit', 'window', 'tea', 4)
@@ -430,8 +440,14 @@ class BriefDayTest(unittest.TestCase):
         self.dispatch('c', 'sit', 'window', 'tea', 7)
         self.dispatch('d', 'short_walk', 'edge')
         self.trace.emit('behavior.dispatched', new_trace_id(), attrs={'behavior_id': 'e', 'behavior_type': 'perform'})
+        self.dispatch('r', 'sit', 'object', 'tea')
+        for ident, kind in (('a', 'sit'), ('b', 'sit'), ('c', 'sit'), ('d', 'short_walk'), ('e', 'perform'),
+                            ('c', 'sit')):
+            self.receipt(ident, kind, 'running')
+        self.receipt('r', 'sit', 'rejected', 'target_gone')
         self.at = self.clock(9, day=-1)
         self.dispatch('f', 'short_walk', 'edge')
+        self.receipt('f', 'short_walk', 'running')
         self.assertEqual(self.brief()['her']['places'], [
             {'type': 'sit', 'target': 'window', 'variant': 'tea', 'count': 2},
             {'type': 'short_walk', 'target': 'edge', 'variant': None, 'count': 1},
@@ -563,6 +579,17 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['clips'], [{'key': 'A_wave', 'label': 'A_wave', 'plays': 1, 'seconds': 2.0}])
         self.assertEqual(body['apps_from'], str(self.day - timedelta(days=6)))
         self.assertEqual(body['apps'], [{'name': 'Code', 'minutes': 2}])
+
+    def test_the_range_shows_no_screen_time_with_screen_awareness_off(self):
+        plugins.resolved.update(daily_brief=True)
+        code = {'app': 'Code', 'bundle_id': 'com.microsoft.VSCode', 'pid': 1, 'window_id': 2, 'title': 'x'}
+        for n in range(61):
+            self.attention.ingest({'ts': self.clock(8) + n, 'front': code, 'mouse': None, 'idle_s': 0.0,
+                                   'locked': False, 'asleep': False, 'secure_input': False})
+        self.at = self.now
+        _, body = self.range(self.day, self.day)
+        self.assertEqual((body['categories'], body['days'][0]['active_min'], body['days'][0]['total']['active_min']),
+                         ([], [0] * 24, 0))
 
     def test_a_day_is_recorded_when_the_app_ran_that_day_talked_or_not(self):
         plugins.resolved.update(screen_awareness=True, daily_brief=True)

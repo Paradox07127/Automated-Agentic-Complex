@@ -263,6 +263,7 @@ class ContextInputMixin:
             if not (all(isinstance(identity[i], str) and 0 < len(identity[i]) <= 255 for i in (0, 2, 4))
                     and all(type(identity[i]) is int and identity[i] >= 0 for i in (1, 3))
                     and _url_host(identity[4]) and isinstance(body.get("title"), str)
+                    and (body.get("bundle_id") is None or isinstance(body.get("bundle_id"), str))
                     and store.browser_capture_allowed() and not self.server.screen_paused()
                     and not self.server.resetting and not store.blacklist.hides(body)):
                 return self._json(200, {})

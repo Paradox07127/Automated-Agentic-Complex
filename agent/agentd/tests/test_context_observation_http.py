@@ -57,6 +57,13 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.page()[0],200)
         self.assertEqual(self.count('observation_frames'),1)
 
+    def test_a_live_step_with_a_malformed_bundle_id_is_ignored(self):
+        for bundle in ([], {}):
+            with self.subTest(bundle=bundle):
+                body={'type':'live','browser_session':'s','tab_id':1,'document_id':'d','revision':0,
+                      'url_host':'example.com','title':'t','bundle_id':bundle}
+                self.assertEqual(self.request('POST','/context/browser',body,token=test_server.HOOK),(200,{}))
+
     def test_attention_input_counts_go_without_the_sense_input_counts_switch(self):
         policy=Path(self.tmp.name)/'privacy.json'
         policy.write_text(json.dumps({'sense_input_counts':False}),encoding='utf-8')

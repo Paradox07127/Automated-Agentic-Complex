@@ -250,7 +250,7 @@ def _failed_turns(rows, since, stop, runs, errors):
 def _traces(rows, switches, spatial, since, start, stop, now, add):
     """(clip counts, her.desk rows by key, {places, quiet, masked})."""
     motions, places, masked = Counter(), Counter(), Counter()
-    seated, seat_spans, window_seats = {}, [], {}
+    seated, seat_spans, window_seats, dispatched = {}, [], {}, {}
     quiet, held = [], {}
     seats = give_way = 0
     kinds = ['motion.started', 'behavior.receipt', 'behavior.dispatched', 'pause.changed', 'meeting.changed']
@@ -262,11 +262,12 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             f"SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
             " AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
             " AND (julianday(t_wall)<=julianday(?,'unixepoch') OR"
-            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type')='sit'))"
+            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type') IN ('sit','climb_window_top')))"
             " ORDER BY julianday(t_wall),id", (*kinds, since, now, stop)):
         at = datetime.fromisoformat(wall).timestamp()
         attrs = json.loads(raw)
-        if kind == 'behavior.dispatched' and attrs['behavior_type'] == 'sit' and attrs.get('target_kind') == 'window':
+        if kind == 'behavior.dispatched' and attrs['behavior_type'] in ('sit', 'climb_window_top') \
+                and attrs.get('target_kind') == 'window':
             window_seats[attrs['behavior_id']] = 'renews' in attrs
         if kind == 'behavior.receipt' and attrs['behavior_id'] in window_seats:
             phase, ident = attrs['phase'], attrs['behavior_id']
@@ -302,8 +303,13 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             if at >= start:
                 masked.update(attrs.get('kinds') or {})
         elif kind == 'behavior.dispatched':
-            if at >= start and 'renews' not in attrs:
-                places[(attrs['behavior_type'], attrs.get('target_kind'), attrs.get('variant'))] += 1
+            if 'renews' not in attrs:
+                dispatched[attrs['behavior_id']] = (attrs['behavior_type'], attrs.get('target_kind'), attrs.get('variant'))
+        elif attrs['phase'] == 'running' and attrs['behavior_id'] in dispatched:
+            # A place counts once the renderer runs it, not when it is sent.
+            place = dispatched.pop(attrs['behavior_id'])
+            if at >= start:
+                places[place] += 1
         elif attrs['phase'] == 'cancelled' and attrs['reason'] == 'give_way' and at >= start:
             give_way += 1
     spans = [(key, max(a, start), min(b, now, stop)) for key, a, b in quiet + [(k, *span) for k, span in held.items()]]
@@ -546,7 +552,7 @@ def brief_range(server, first: date, last: date, now: float):
     names = _motion_names(server)
     rollup = _rollup(server, first, last)
     categories, stances, _, clips = _rolled(rollup, names) if rollup is not None else ([], None, None, [])
-    for (stored, hour, key), seconds in (rollup[0] if rollup is not None else {}).items():
+    for (stored, hour, key), seconds in (rollup[0] if rollup is not None and switches['scr'] else {}).items():
         row = days.get(date.fromisoformat(stored))
         if key == 'active' and row is not None:
             row['active_min'][hour] += seconds / 60
@@ -567,6 +573,6 @@ def brief_range(server, first: date, last: date, now: float):
         since = datetime.combine(apps_from, time.min).timestamp()
         apps = _focus(server, True, False, since, since, end, lambda *_: None)['apps']
     return {'from': first.isoformat(), 'to': last.isoformat(), 'partial': last == date.fromtimestamp(now),
-            'switches': switches, 'days': list(days.values()), 'categories': categories,
+            'switches': switches, 'days': list(days.values()), 'categories': categories if switches['scr'] else [],
             'apps': apps, 'apps_from': apps_from.isoformat() if apps_from <= last else None,
             'states': stances, 'clips': clips}

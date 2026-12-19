@@ -88,6 +88,7 @@ class AttentionStore:
         self.context_generation = 0
         self.raw_floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self._beat_ts = float("-inf")  # the ts of the last heartbeat taken
+        self._beat_kind, self._beat_afk = None, True  # its app category and away judgment
         self._closed = False
         self._open = {}  # bucket -> [rowid, start, duration, data, dirty] buffered in memory between flushes
         self._gaze_since = None  # when the focus spans of the current window began, titles changing or not
@@ -205,9 +206,13 @@ class AttentionStore:
         with self.lock:
             if ts <= self.raw_floor or ts < self._beat_ts:
                 return False
-            if not afk and 0 < ts - self._beat_ts <= PULSE and plugins.on("daily_brief"):
-                self._spread(self._beat_ts, ts, ("active",) if kind is None else ("active", f"app:{kind}"))
+            if not self._beat_afk and 0 < ts - self._beat_ts <= PULSE and plugins.on("daily_brief"):
+                # The seconds since the last beat are its app's and active only up to PULSE after the latest input.
+                until = ts if last_input is None else min(ts, last_input + PULSE)
+                self._spread(self._beat_ts, until,
+                             ("active",) if self._beat_kind is None else ("active", f"app:{self._beat_kind}"))
             self._beat_ts, self._idle = ts, idle
+            self._beat_kind, self._beat_afk = kind, afk
             if idle is not None:
                 self._input_at = ts - idle
             was_allowed = self.browser_capture_allowed()
@@ -292,6 +297,7 @@ class AttentionStore:
     def rollup(self, first, last):
         """({(day, hour, key): seconds}, {(day, clip): (plays, seconds)}) of the local days first..last (ISO dates)."""
         with self.lock:
+            self._prune()
             self._flush_tally(force=True)
             hours = {(d, h, k): s for d, h, k, s in self.db.execute(
                 "SELECT day, hour, key, seconds FROM rollup WHERE day BETWEEN ? AND ?", (first, last))}
@@ -698,6 +704,7 @@ class AttentionStore:
             cut = datetime.fromtimestamp(cutoff)
             self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
                             (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
+            self.db.execute("DELETE FROM clips WHERE day >= ?", (cut.date().isoformat(),))
             self._her = None
             self._flush_open()
             self.raw_floor = self.clock()

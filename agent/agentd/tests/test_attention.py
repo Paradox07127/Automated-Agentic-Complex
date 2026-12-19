@@ -1089,6 +1089,35 @@ class RollupTest(unittest.TestCase):
         self.feed(self.now, 1, CODE)
         self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
 
+    def test_rows_past_the_retention_go_with_no_beat_after_them(self):
+        self.store.retention = lambda: 7 * 86400
+        self.feed(self.hour, 10, CODE)
+        self.store.clip(self.hour, "wave", 1.0)
+        self.assertEqual(len(self.store.rollup(self.day, self.day)[1]), 1)
+        self.now += 8 * 86400
+        self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
+
+    def test_delete_since_takes_the_clips_from_the_cut_day(self):
+        self.store.clip(self.hour, "wave", 1.0)
+        self.store.clip(self.hour + 86400, "wave", 2.0)
+        self.store.delete_since(self.hour + 86400)
+        self.assertEqual(self.store.rollup("2000-01-01", "2100-01-01")[1], {(self.day, "wave"): (1, 1.0)})
+
+    def test_the_seconds_before_a_beat_belong_to_the_app_and_presence_of_the_beat_before(self):
+        self.now = self.hour + 5
+        self.store.ingest(beat(self.hour, CODE))
+        self.store.ingest(beat(self.hour + 5, SAFARI))
+        self.assertEqual((self.at("app:coding"), self.at("app:browsing")), (5, None))
+        self.store.ingest(beat(self.hour + 10, CODE, idle=AFK_AFTER))
+        self.store.ingest(beat(self.hour + 15, CODE))
+        self.assertEqual(self.at("active"), 5)
+
+    def test_the_idle_run_up_to_away_is_not_active(self):
+        for k in range(41):
+            self.now = self.hour + 5 * k
+            self.store.ingest(beat(self.now, CODE, idle=5.0 * k))
+        self.assertEqual(self.at("active"), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
