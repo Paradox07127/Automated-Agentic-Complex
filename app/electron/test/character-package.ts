@@ -40,8 +40,9 @@ export function packageBytes(entries: Record<string, EntryContent>): Buffer {
     head.writeUInt32LE(data.length, 20);
     head.writeUInt32LE(data.length, 24);
     head.writeUInt16LE(raw.length, 28);
+    head.writeUInt16LE(extra.length, 30);
     head.writeUInt32LE(at, 42);
-    central.push(head, raw);
+    central.push(head, Buffer.concat([raw, extra]));
     parts.push(local, raw, extra, data);
     at += 30 + raw.length + extra.length + data.length;
   }

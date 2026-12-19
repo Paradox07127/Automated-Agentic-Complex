@@ -68,6 +68,18 @@ test('a file that is no package is refused: no zip, a compressed entry, a bad na
   bad('name', packageBytes({ 'a b.json': '{}' }));
 });
 
+test('a broken local header fails only the read of its entry', () => {
+  const file = join(tmp, 'local.acchar');
+  const bytes = packageBytes({ 'a.json': '{"a":1}', 'b.bin': Buffer.alloc(40, 1) });
+  // b.bin's local header follows a.json's data; its signature is the second one in the file.
+  const second = bytes.indexOf(Buffer.from([0x50, 0x4b, 3, 4]), 4);
+  bytes.write('XXXX', second, 'latin1');
+  writeFileSync(file, bytes);
+  const pkg = CharacterPackage.open(file);
+  assert.equal(pkg.read('a.json').toString(), '{"a":1}');
+  assert.throws(() => pkg.read('b.bin'), /broken local header: b.bin/);
+});
+
 test('a v2 catalog\'s entries name their package file; other rows are skipped and another schema is refused', () => {
   const library = join(tmp, 'library');
   const catalog = writeLibrary(library, [

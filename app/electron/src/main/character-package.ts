@@ -1,5 +1,6 @@
 // An installed character package read in place (characters/packaging/container.py): a zip whose entries are all stored and
-// whose names keep the entry name rule, read by entry name at the data offset its local header gives. The library's overlay
+// whose names keep the entry name rule, read by entry name at the data offset its central directory record gives (the
+// writer makes the local header's name and extra lengths the same; a read checks them). The library's overlay
 // directory (`user/<id>/<version>/`) holds files that take the place of the entries of the same name.
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -18,7 +19,8 @@ export function entryNameOk(name: string): boolean {
   return name.length <= MAX_NAME && name.split('/').every((s) => SEGMENT.test(s) && s !== '.' && s !== '..');
 }
 
-interface Entry { offset: number; size: number }
+/** `header`: the local header's offset; `offset`: the data's, from the central directory's name and extra lengths. */
+interface Entry { header: number; offset: number; size: number }
 
 /** `length` bytes of `fd` from `position`; throws when the file ends first. */
 function readAt(fd: number, position: number, length: number): Buffer {
@@ -31,7 +33,7 @@ function readAt(fd: number, position: number, length: number): Buffer {
   return buffer;
 }
 
-/** Each entry's data offset and size, from the central directory and the local headers. */
+/** Each entry's data offset and size, from the central directory alone. */
 function readIndex(fd: number, fileSize: number): Map<string, Entry> {
   if (fileSize < EOCD_SIZE) throw new PackageError('not a zip file');
   const start = Math.max(0, fileSize - EOCD_SIZE - 0xffff);
@@ -51,21 +53,18 @@ function readIndex(fd: number, fileSize: number): Map<string, Entry> {
     if (p + CENTRAL_SIZE > cd.length || cd.readUInt32LE(p) !== CENTRAL) throw new PackageError('broken central directory');
     const flags = cd.readUInt16LE(p + 8), method = cd.readUInt16LE(p + 10);
     const packed = cd.readUInt32LE(p + 20), size = cd.readUInt32LE(p + 24), header = cd.readUInt32LE(p + 42);
-    const nameEnd = p + CENTRAL_SIZE + cd.readUInt16LE(p + 28);
+    const nameLength = cd.readUInt16LE(p + 28), extraLength = cd.readUInt16LE(p + 30), nameEnd = p + CENTRAL_SIZE + nameLength;
     if (nameEnd > cd.length) throw new PackageError('broken central directory');
     const name = cd.toString('utf8', p + CENTRAL_SIZE, nameEnd);
-    p = nameEnd + cd.readUInt16LE(p + 30) + cd.readUInt16LE(p + 32);
+    p = nameEnd + extraLength + cd.readUInt16LE(p + 32);
     if (name.endsWith('/')) continue;
     if (!entryNameOk(name)) throw new PackageError(`entry name not allowed: ${name}`);
     if (method !== 0 || (flags & 1) !== 0 || packed !== size) throw new PackageError(`entry is compressed or encrypted: ${name}`);
     if (size === ZIP64 || header === ZIP64) throw new PackageError(`zip64 is not a package: ${name}`);
     if (index.has(name)) throw new PackageError(`duplicate entry: ${name}`);
-    if (header + LOCAL_SIZE > fileSize) throw new PackageError(`broken local header: ${name}`);
-    const local = readAt(fd, header, LOCAL_SIZE);
-    if (local.readUInt32LE(0) !== LOCAL) throw new PackageError(`broken local header: ${name}`);
-    const offset = header + LOCAL_SIZE + local.readUInt16LE(26) + local.readUInt16LE(28);
+    const offset = header + LOCAL_SIZE + nameLength + extraLength;
     if (offset + size > fileSize) throw new PackageError(`entry runs past the end of the file: ${name}`);
-    index.set(name, { offset, size });
+    index.set(name, { header, offset, size });
   }
   return index;
 }
@@ -124,6 +123,11 @@ export class CharacterPackage {
     if (entry === undefined) throw new PackageError(`missing entry: ${name}`);
     const fd = openSync(this.path, 'r');
     try {
+      const local = readAt(fd, entry.header, entry.offset - entry.header);
+      if (local.length < LOCAL_SIZE || local.readUInt32LE(0) !== LOCAL
+        || entry.header + LOCAL_SIZE + local.readUInt16LE(26) + local.readUInt16LE(28) !== entry.offset) {
+        throw new PackageError(`broken local header: ${name}`);
+      }
       return readAt(fd, entry.offset, entry.size);
     } finally {
       closeSync(fd);
