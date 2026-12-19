@@ -1,4 +1,4 @@
-/* The page fills the content area over the training ground; the scene lays itself out inside the body. */
+/* The page fills the content area over the training room; the scene lays itself out inside the body. */
 .page {
   position: relative;
   display: flex;
@@ -7,54 +7,55 @@
   min-height: 0;
 }
 
-/* The ground draws her shadow around the stage's span (Stage.module.css): on a detail page between the
+/* The room draws her shadow around the stage's span (Stage.module.css): on a detail page between the
    left edge and the panel (rail 88 inset 16, gaps 12, the panel's tier from OperatorPart1.css) above the status slot and the action bar.
-   总览 keeps the ground's own floor line (76.9 %). Every other section stands her lower and left of a panel:
-   the floor line at 87.6 %, raised by what lifts her off the bottom. */
-.page[data-stage-span] > [data-training-ground] {
-  --ground-rail: 104px;
-  --ground-deck: 0px;
-  --ground-slot: 26px;
-  --ground-stage-l: 8px;
-  --ground-stage-r: calc(var(--ground-rail) + 24px + var(--ground-panel));
-  --ground-stage-b: calc(var(--ground-deck) + var(--ground-slot));
-  --ground-floor-y: calc(87.6% - var(--ground-deck));
-  --ground-shadow: 1;
+   总览 keeps the room's own camera, the game's 总览 one (floor line at 76.9 %). Every other
+   section stands her left of a panel as the game's 档案 does, so it takes that closer camera: the floor line at 87.6 %,
+   raised by what lifts her off the bottom. */
+.page[data-stage-span] > [data-training-room] {
+  --room-rail: 104px;
+  --room-deck: 0px;
+  --room-slot: 26px;
+  --room-stage-l: 8px;
+  --room-stage-r: calc(var(--room-rail) + 24px + var(--room-panel));
+  --room-stage-b: calc(var(--room-deck) + var(--room-slot));
+  --room-floor-y: calc(87.6% - var(--room-deck));
+  --room-close: 1;
 }
 
-.page[data-stage-span='deck'] > [data-training-ground] {
-  --ground-deck: 60px;
+.page[data-stage-span='deck'] > [data-training-room] {
+  --room-deck: 60px;
 }
 
-.page[data-stage-span] > [data-training-ground] {
-  --ground-panel: clamp(440px, 46cqw, 900px);
+.page[data-stage-span] > [data-training-room] {
+  --room-panel: clamp(440px, 46cqw, 900px);
 }
 
 /* The panel is a drawer over the stage there (OperatorPart1.css). */
 @container page (max-width: 1040px) {
-  .page[data-stage-span] > [data-training-ground] {
-    --ground-panel: 0px;
+  .page[data-stage-span] > [data-training-room] {
+    --room-panel: 0px;
   }
 }
 
 @container page (max-width: 1100px) {
-  .page:not([data-stage-span]) > [data-training-ground] {
-    --ground-stage-l: 30%;
-    --ground-stage-r: 30%;
+  .page:not([data-stage-span]) > [data-training-room] {
+    --room-stage-l: 30%;
+    --room-stage-r: 30%;
   }
 }
 
 /* The stage's compact sizes (`data-compact`: the operator view ≤ 1100 wide or ≤ 560 tall, Stage.module.css). */
-.page[data-compact][data-stage-span] > [data-training-ground] {
-  --ground-rail: 72px;
-  --ground-slot: 22px;
+.page[data-compact][data-stage-span] > [data-training-room] {
+  --room-rail: 72px;
+  --room-slot: 22px;
 }
 
-.page[data-compact][data-stage-span='deck'] > [data-training-ground] {
-  --ground-deck: 48px;
+.page[data-compact][data-stage-span='deck'] > [data-training-room] {
+  --room-deck: 48px;
 }
 
-/* The live preview's layer: the whole page, its own stacking context over the ground (z-index 0) and under the bars and the body (1). */
+/* The live preview's layer: the whole page, its own stacking context over the room (z-index 0) and under the bars and the body (1). */
 .layer {
   position: absolute;
   inset: 0;

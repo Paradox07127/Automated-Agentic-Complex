@@ -208,24 +208,24 @@ describe('角色 page layout', () => {
 });
 
 describe('character · real data', () => {
-  it('draws the whole ground around her 3D stage when her package has one, and leaves only her shadow to it', async () => {
+  it('draws the whole room around her 3D stage when her package has one, and leaves only her shadow to it', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const list = vi.spyOn(bridge.character, 'list');
     list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [], stage: true }]);
     window.agenticComplex = bridge;
     await mount();
     await screen.findByText('示例乙');
-    const room = () => document.querySelector('[data-training-ground]')!;
+    const room = () => document.querySelector('[data-training-room]')!;
     expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
     expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
-    expect(room().querySelector('[data-ground-shadow]')).toBeNull();
+    expect(room().querySelector('[data-room-shadow]')).toBeNull();
     cleanup();
     list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [] }]);
     await mount();
     await screen.findByText('示例乙');
     expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
     expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
-    expect(room().querySelector('[data-ground-shadow]')).not.toBeNull();
+    expect(room().querySelector('[data-room-shadow]')).not.toBeNull();
   });
 });
 

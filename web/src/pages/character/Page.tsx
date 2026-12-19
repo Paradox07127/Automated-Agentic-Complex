@@ -9,7 +9,7 @@ import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Icon, Spinner, Switch } from '../../ui';
-import { GameSeg, PowerState, TrainingGround } from '../../ui/game';
+import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { shellFailure } from './labels';
@@ -426,12 +426,12 @@ export function CharacterPage() {
       </div>
     );
 
-  // Where the stage stands, for the ground's floor and her shadow (Stage.module.css): 总览 is the ground's default span; the deck is the one the stage stands on.
+  // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
   const stage = mmd || (isPane(pane) && pane !== 'overview') ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
-      <TrainingGround stage={her?.stage} />
-      {/* The shell draws the live preview in here: over the ground, under every part of the page (usePreview.ts). */}
+      <TrainingRoom stage={her?.stage} />
+      {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}
       {packages.node}

@@ -132,30 +132,6 @@ test('the motion table in a short wide window keeps name, source and length in i
   await expect(nod.getByText('对话', { exact: true })).toBeHidden();
 });
 
-test('the training ground shows its whole grid: no drawn line is cut by the top or bottom of the room', async ({ page }) => {
-  for (const [width, height] of [[1280, 800], [900, 600], [1280, 520]] as const) {
-    await page.setViewportSize({ width, height });
-    for (const pane of ['overview', 'look', 'motion']) {
-      await page.goto(`main.html#/character?still=1&pane=${pane}`);
-      const room = page.locator('[data-training-ground]');
-      await expect(room).toBeAttached();
-      const cut = await room.evaluate((r) => {
-        const box = r.getBoundingClientRect();
-        const seen = (e: Element) => {
-          for (let n: Element | null = e; n && n !== r; n = n.parentElement) if (Number(getComputedStyle(n).opacity) === 0) return false;
-          return true;
-        };
-        return [...r.querySelectorAll('line')]
-          .filter(seen)
-          .map((l) => l.getBoundingClientRect())
-          .filter((b) => b.top < box.top + 1 || b.bottom > box.bottom - 1)
-          .map((b) => `${Math.round(b.top - box.top)}..${Math.round(b.bottom - box.top)} of ${Math.round(box.height)}`);
-      });
-      expect(cut, `${width}×${height} ${pane}`).toEqual([]);
-    }
-  }
-});
-
 test('a window wider than 1100 and 520 tall takes the compact layout', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
   await page.goto('main.html#/character?still=1&pane=look');

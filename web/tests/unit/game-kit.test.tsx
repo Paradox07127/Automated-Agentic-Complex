@@ -1,7 +1,7 @@
 // ui/game: the character area's shared game pieces — keyboard, selected states, the stepper's default tick and its list threshold.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ActionBar, Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TrainingGround, WhiteCapsule, YellowKey } from '../../src/ui/game';
+import { ActionBar, Barcode, DarkRow, Diamond, GameSeg, GameTabs, LoadBar, MicroLabel, RailCell, Stepper, TrainingRoom, WhiteCapsule, YellowKey } from '../../src/ui/game';
 
 afterEach(cleanup);
 
@@ -235,25 +235,25 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
     expect((container.querySelector('[style]') as HTMLElement).style.getPropertyValue('--p')).toBe('1');
   });
 
-  it('micro labels, diamonds, barcodes and the ground are hidden from screen readers', () => {
+  it('micro labels, diamonds, barcodes and the room are hidden from screen readers', () => {
     const { container } = render(
       <>
         <MicroLabel>AGENTIC</MicroLabel>
         <Diamond />
         <Barcode />
-        <TrainingGround />
+        <TrainingRoom />
       </>,
     );
-    for (const stub of ['MicroLabel', 'Diamond', 'Barcode', 'TrainingGround']) {
+    for (const stub of ['MicroLabel', 'Diamond', 'Barcode', 'TrainingRoom']) {
       expect(container.querySelector(`[data-stub="${stub}"]`)?.getAttribute('aria-hidden'), stub).toBe('true');
     }
   });
 
-  it('the ground has no ids two grounds could share', () => {
+  it('the room has no ids two rooms could share', () => {
     const { container } = render(
       <>
-        <TrainingGround />
-        <TrainingGround />
+        <TrainingRoom />
+        <TrainingRoom />
       </>,
     );
     expect(container.querySelectorAll('[id]')).toHaveLength(0);

@@ -40,7 +40,7 @@ export * from './StatusMark';
 export * from './StatusRow';
 export * from './Stepper';
 export * from './TopIcon';
-export * from './TrainingGround';
+export * from './TrainingRoom';
 export * from './WatchDeco';
 export * from './WatchKey';
 export * from './WhiteCapsule';
