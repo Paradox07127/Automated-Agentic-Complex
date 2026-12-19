@@ -100,7 +100,7 @@ describe('名称（英文）', () => {
     expect(triggerName(pool({ key: 'session.thinking' }), title)).toBe('Thinking');
     expect(triggerName(pool({ key: 'think', kind: 'activity', locked: 'locked' }), title)).toBe('Thinking');
     expect(triggerName(pool({ key: 'greet', kind: 'intent', group: 'speech', locked: 'locked' }), title)).toBe('Chat intent greet');
-    expect(triggerName(pool({ key: 'session.thinking@sit', posture: 'sit' }), title)).toBe('Thinking · Sit');
+    expect(triggerName(pool({ key: 'session.thinking@sit', posture: 'sit' }), title)).toBe('Thinking │ Sit');
   });
 
   it('titles the views in the display language, and a group the app does not know by the pack’s title', async () => {
