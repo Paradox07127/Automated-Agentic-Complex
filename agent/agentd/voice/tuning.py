@@ -31,6 +31,12 @@ EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE), "instru
 BREEZE_LANGUAGES = ("zh", "en")  # the languages of the emotion instruction tables
 MAX_INSTRUCTION = 200  # characters in one emotion's instruction
 EMOTION_STRENGTH = 1.5  # the emotion strength of a character with none set
+BREEZE_EXPRESSIVE_CUES = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)",
+                          "[laugh]", "[sigh]")
+_BREEZE_EXPRESSIVE_RE = re.compile("|".join(map(re.escape, BREEZE_EXPRESSIVE_CUES)), re.IGNORECASE)
+_CLAUSE_PUNCT_RE = re.compile(r"[\s，。！？、；：,.!?;:~～…—\-]+")
+BREEZE_SHORT_EXPRESSIVE_CHARS = 12  # non-cue spoken characters at or below which high cfg swallows laughter/sighs
+BREEZE_EXPRESSIVE_CFG = 1.0
 # Each language's instruction per emotion; calm has none, as a calm line is cloned without one.
 BREEZE_INSTRUCTIONS = json.loads(Path(__file__).with_name("breeze_instructions.json").read_text(encoding="utf-8"))
 READ_S = 10
@@ -84,6 +90,27 @@ def valid_breeze(tuning):
 def speech_gain(volume, loudness_db):
     """speech.begin's gain: volume times loudness_db (None is 0) as an amplitude factor, within 0 to 4."""
     return min(4.0, max(0.0, volume * 10 ** ((loudness_db or 0) / 20)))
+
+
+def is_short_expressive_clause(text):
+    """True when text carries an inline expressive sound cue and at most BREEZE_SHORT_EXPRESSIVE_CHARS other words."""
+    if not isinstance(text, str) or not _BREEZE_EXPRESSIVE_RE.search(text):
+        return False
+    remainder = _CLAUSE_PUNCT_RE.sub("", _BREEZE_EXPRESSIVE_RE.sub("", text))
+    return len(remainder) <= BREEZE_SHORT_EXPRESSIVE_CHARS
+
+
+def breeze_clause_cfg(tuning, text, emotion):
+    """Effective Breeze cfg_scale for one clause: 1.0 without emotion or calm, else the character's emotion_strength
+    (or EMOTION_STRENGTH), capped at BREEZE_EXPRESSIVE_CFG on short expressive clauses so high cfg does not swallow
+    laughter or sighs."""
+    if emotion in (None, "calm"):
+        return 1.0
+    strength = tuning.get("emotion_strength") if isinstance(tuning, dict) else None
+    cfg = EMOTION_STRENGTH if strength is None else strength
+    if cfg > BREEZE_EXPRESSIVE_CFG and is_short_expressive_clause(text):
+        return BREEZE_EXPRESSIVE_CFG
+    return cfg
 
 
 def request_fields(tuning):

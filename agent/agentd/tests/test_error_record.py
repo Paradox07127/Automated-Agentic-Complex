@@ -44,14 +44,37 @@ class ErrorLogTest(unittest.TestCase):
         self.assertEqual(len(self.lines), 2)
 
     def test_another_message_is_a_line_of_its_own_and_exit_writes_every_held_count(self):
-        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l1", trace_id="t1")
-        self.log.record("timeout", "voice turn failed: TimeoutError", turn_id="l2")
-        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l3", trace_id="t3")
+        self.log.record("http_5xx", "GET /a 500", req="GET /a")
+        self.log.record("http_5xx", "GET /b 500", req="GET /b")
+        self.log.record("http_5xx", "GET /a 500", req="GET /a")
         self.assertEqual(len(self.lines), 2)
         self.log.flush(everything=True)
         last = records(self.lines)[-1]
-        self.assertEqual((last["turn_id"], last["trace_id"], last["count"]), ("l3", "t3", 1))
+        self.assertEqual((last["req"], last["message"], last["count"]), ("GET /a", "GET /a 500", 1))
         self.assertEqual(self.log.open, {})
+
+    def test_non_empty_turn_id_records_are_never_folded_within_the_window(self):
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l1", trace_id="t1")
+        self.now += 5
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l2", trace_id="t2")
+        self.now += 5
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l3", trace_id="t3")
+        seen = records(self.lines)
+        self.assertEqual([(r["turn_id"], r["trace_id"], r["count"]) for r in seen],
+                         [("l1", "t1", 1), ("l2", "t2", 1), ("l3", "t3", 1)])
+        self.assertEqual(self.log.open, {})
+
+    def test_turn_id_record_is_not_swallowed_by_an_earlier_non_turn_dedup_window(self):
+        self.log.record("timeout", "text turn failed: TimeoutError")
+        self.now += 5
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l1", trace_id="t1")
+        self.now += 5
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="")
+        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="   ")
+        self.assertEqual(len(self.lines), 2)
+        self.assertEqual(records(self.lines)[1]["turn_id"], "l1")
+        self.log.flush(everything=True)
+        self.assertEqual(records(self.lines)[-1]["count"], 2)
 
     def test_message_and_detail_are_cut(self):
         self.log.record("internal_error", "m" * 400, detail="d" * 600)

@@ -3,11 +3,15 @@ original clip, the rest are generated. phrases.json maps each group to its Engli
 package's actions.json rows whose gestures name it."""
 import json
 from pathlib import Path
+import re
 
 import c1
 
 SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s: C1 bounds play.length to [0.2, 10.0]
+DEFAULT_SECONDS = 3.0
+_LEADING_PRONOUNS = ("she ", "her ")
+_DURATION = re.compile(r"^\d+(?:\.\d+)?$")
 GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
 
 
@@ -46,13 +50,28 @@ def members(group, catalog):
 
 
 def named(prompt, seconds, catalog):
-    """(action_id, group, length_s) of the group whose phrase the prompt is, case, spacing and end punctuation aside, its
-    member closest to seconds; None when the prompt is none of phrases(catalog)."""
+    """(action_id, group, length_s) of the group whose phrase the prompt is, case, spacing, end punctuation, leading
+    "she "/"her " and an optional |<seconds> suffix aside, its member closest to seconds (DEFAULT_SECONDS when omitted);
+    None when the prompt is none of phrases(catalog)."""
+    if "|" in prompt:
+        base, _, tail = prompt.rpartition("|")
+        trimmed = tail.strip()
+        if _DURATION.fullmatch(trimmed):
+            parsed = float(trimmed)
+            if MIN_LENGTH <= parsed <= MAX_LENGTH:
+                prompt = base
+                if seconds is None:
+                    seconds = parsed
+    target = DEFAULT_SECONDS if seconds is None else seconds
     key = " ".join(prompt.casefold().split()).strip(" .!")
+    for prefix in _LEADING_PRONOUNS:
+        if key.startswith(prefix):
+            key = key[len(prefix):]
+            break
     for group in GROUPS:
         ids = members(group, catalog)
         if ids and group["en"].casefold() == key:
-            action_id = min(ids, key=lambda aid: abs(catalog[aid]["length_s"] - seconds))
+            action_id = min(ids, key=lambda aid: abs(catalog[aid]["length_s"] - target))
             return action_id, group["group"], catalog[action_id]["length_s"]
     return None
 

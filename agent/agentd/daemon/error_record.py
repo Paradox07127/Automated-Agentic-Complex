@@ -1,6 +1,7 @@
 """`<support>/logs/agentd-error.jsonl`: one JSON line per error agentd sees, in the shell's error.jsonl envelope
 `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}` with component "agentd"; repeats of a
-(component, code, message) within a minute fold into one line with their count. A file of its own: two processes
+(component, code, message) within a minute fold into one line with their count, except records carrying a non-empty
+turn_id which are always written at once so each turn's failure stays diagnosable. A file of its own: two processes
 appending to one file is unsafe on Windows. An exception's first line is kept and may carry user content.
 
 Codes (every `code` a record carries):
@@ -104,7 +105,8 @@ def appender(path):
 
 class ErrorLog:
     """The first record of a (component, code, message) is written at once; its repeats are one line with their count
-    once its minute is over, and while they go on, one line a minute. flush() is called at least once a minute."""
+    once its minute is over, and while they go on, one line a minute. Records carrying a non-empty turn_id bypass
+    folding and are written at once. flush() is called at least once a minute."""
 
     def __init__(self, write, clock=time.time):
         self.write, self.clock = write, clock
@@ -118,6 +120,9 @@ class ErrorLog:
         record.update({k: v for k, v in (("turn_id", turn_id), ("trace_id", trace_id), ("req", req)) if v is not None})
         self.flush()
         at = self.clock()
+        if isinstance(turn_id, str) and turn_id.strip():
+            self._line(record, at, 1)
+            return
         with self.lock:
             key = (component, code, record["message"])
             held = self.open.get(key)

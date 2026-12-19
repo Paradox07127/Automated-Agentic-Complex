@@ -22,7 +22,8 @@ from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay, connect, health as tts_health  # noqa: E402
 from brain.markers import EMOTIONS  # noqa: E402
-from voice.tuning import EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, valid, valid_breeze  # noqa: E402
+from voice.tuning import (BREEZE_EXPRESSIVE_CFG, EMOTION_STRENGTH, EMPTY, EMPTY_BREEZE, VoiceTuning,  # noqa: E402
+                          breeze_clause_cfg, is_short_expressive_clause, request_fields, valid, valid_breeze)
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
 import test_gsv_api_engine as api_helpers  # noqa: E402
@@ -236,6 +237,23 @@ class BreezeTuningTest(unittest.TestCase):
             path.write_text(json.dumps({"characters": {"aster": FULL}, "breeze": []}), encoding="utf-8")
             store = VoiceTuning(tmp)
             self.assertEqual((store.get("aster"), store.breeze("aster")), (FULL, EMPTY_BREEZE))
+
+    def test_short_expressive_clauses_cap_breeze_cfg_so_laughter_and_sighs_are_not_swallowed(self):
+        strong = {**EMPTY_BREEZE, "emotion_strength": 2.4}
+        for clause in ("[笑]", "[笑] 好呀。", "[叹气] 算了。", "[laugh] Sure!", "[Sigh] Okay.", "(laugh) Ha.", "(sigh) Oh."):
+            with self.subTest(clause=clause):
+                self.assertTrue(is_short_expressive_clause(clause))
+                self.assertEqual(breeze_clause_cfg(strong, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
+                self.assertEqual(breeze_clause_cfg(EMPTY_BREEZE, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
+        # Longer clauses and plain clauses without expressive cues keep the character's configured cfg.
+        long_clause = "[笑] 今天天气真好，我们一起去公园散步顺便买杯咖啡吧。"
+        self.assertFalse(is_short_expressive_clause(long_clause))
+        self.assertEqual(breeze_clause_cfg(strong, long_clause, "happy"), 2.4)
+        self.assertEqual(breeze_clause_cfg(strong, "好呀。", "happy"), 2.4)
+        self.assertEqual(breeze_clause_cfg(EMPTY_BREEZE, "好呀。", "happy"), EMOTION_STRENGTH)
+        # Calm / no emotion always stays at 1.0.
+        self.assertEqual(breeze_clause_cfg(strong, "好呀。", "calm"), 1.0)
+        self.assertEqual(breeze_clause_cfg(strong, "好呀。", None), 1.0)
 
 
 class RouteCase(unittest.TestCase):

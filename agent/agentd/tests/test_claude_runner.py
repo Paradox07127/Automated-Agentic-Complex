@@ -125,9 +125,11 @@ class ClaudeRunnerTest(unittest.TestCase):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import PERMISSION_TOOL, cli_argv
         argv = cli_argv("/fixture/claude", {"native_tools": True})
-        for flag in ("--tools", "--strict-mcp-config", "--setting-sources", "--allowedTools", "--disable-slash-commands",
+        for flag in ("--tools", "--strict-mcp-config", "--allowedTools", "--disable-slash-commands",
                      "--permission-mode", "--permission-prompts", "--mcp-config"):
             self.assertNotIn(flag, argv)
+        # User settings only: project/local CLAUDE.md and settings must not override the character persona.
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "user")
         self.assertEqual(argv[argv.index("--permission-prompt-tool") + 1], "mcp__agentic_complex__" + PERMISSION_TOOL)
         self.assertFalse([a for a in argv if "system-prompt" in a])
 
@@ -253,7 +255,9 @@ class ClaudeRunnerTest(unittest.TestCase):
                          (["fixture_read"], False, True))
         self.assertEqual(ready["capabilities"]["builtin_tools"], "unverified")
         self.assertEqual(cli_log(runner.log, "argv")[0]["cwd"], os.path.realpath(workspace.name))
-        self.assertEqual(control_requests(runner.log)[0]["appendSystemPrompt"], SYSTEM_PROMPT)
+        initialize = control_requests(runner.log)[0]
+        self.assertEqual(initialize["systemPrompt"], SYSTEM_PROMPT)
+        self.assertNotIn("appendSystemPrompt", initialize)
         self.assertEqual(runner.close(), 0)
         self.assertTrue(os.path.isdir(workspace.name))
         self.assertFalse(os.path.exists(os.path.join(runner.config["state_dir"], "workspace")))
@@ -546,6 +550,95 @@ class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
                          [("run-1", "cancelled", None), ("run-2", "success", "New answer")])
         self.assertEqual(tool, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
         self.assertFalse([f for f in frames if f["type"] == "tool_request"])
+
+
+class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
+    async def test_auto_memory_is_disabled_in_both_native_and_restricted_sessions(self):
+        sys.path.insert(0, str(AGENTD))
+        from unittest import mock
+        from character_agent.harness import claude_runner
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state"
+            workspace = Path(directory) / "work"
+            workspace.mkdir()
+            for native in (True, False):
+                with self.subTest(native=native):
+                    captured = []
+
+                    class DummyCli:
+                        def __init__(self, argv, env, cwd, on_message, on_exit):
+                            captured.append((argv, env, cwd))
+
+                        async def start(self):
+                            pass
+
+                    runner = claude_runner.ClaudeRunner()
+                    config = {"cli_path": str(Path(directory) / "claude"), "state_dir": str(state),
+                              "native_tools": native, "workspace_dir": str(workspace)}
+                    with mock.patch.object(claude_runner, "ClaudeCli", DummyCli):
+                        await runner.start_cli(config)
+                    _, env, _ = captured[0]
+                    self.assertEqual(env.get("CLAUDE_CODE_SKIP_PROMPT_HISTORY"), "1")
+                    self.assertEqual(env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"), "1")
+                    if native:
+                        self.assertNotIn("ENABLE_TOOL_SEARCH", env)
+                    else:
+                        self.assertEqual(env.get("ENABLE_TOOL_SEARCH"), "false")
+
+    async def test_cli_spawns_in_its_own_group_and_disconnect_ends_the_tree(self):
+        sys.path.insert(0, str(AGENTD))
+        from types import SimpleNamespace
+        from unittest import mock
+        from character_agent.harness import claude_runner
+
+        spawned = {}
+        tracked, signaled, released = [], [], []
+
+        class FakeStdout:
+            async def readline(self):
+                return b""
+
+        class FakeProc:
+            pid = 42424
+            returncode = None
+            stdin = SimpleNamespace(close=lambda: None)
+            stdout = FakeStdout()
+            _transport = SimpleNamespace(close=lambda: None)
+
+        proc = FakeProc()
+
+        async def fake_exec(*argv, **kwargs):
+            spawned["argv"], spawned["kwargs"] = argv, kwargs
+            return proc
+
+        async def fake_end_child(child, stop):
+            stop(False)
+            child.returncode = 0
+
+        client = claude_runner.ClaudeCli(["/fixture/claude"], {}, "/tmp", lambda _m: None, lambda _f: None)
+        with mock.patch.object(claude_runner, "new_group_options", return_value={"start_new_session": True}), \
+                mock.patch.object(claude_runner, "track_group", side_effect=tracked.append), \
+                mock.patch.object(claude_runner, "signal_group", side_effect=lambda p, force=False: signaled.append((p, force))), \
+                mock.patch.object(claude_runner, "release_group", side_effect=released.append), \
+                mock.patch.object(claude_runner, "end_child", side_effect=fake_end_child), \
+                mock.patch.object(asyncio, "create_subprocess_exec", side_effect=fake_exec):
+            await client.start()
+            self.assertEqual(spawned["kwargs"].get("start_new_session"), True)
+            self.assertEqual(tracked, [proc])
+            await client.disconnect()
+        self.assertEqual(signaled, [(proc, False), (proc, True)])
+        self.assertEqual(released, [proc])
+
+    async def test_close_before_ready_ends_the_cli_process_tree(self):
+        sys.path.insert(0, str(AGENTD))
+        from types import SimpleNamespace
+        from character_agent.harness.claude_runner import ClaudeRunner
+
+        ended = []
+        runner = ClaudeRunner()
+        runner.client = SimpleNamespace(proc=object(), end_tree=lambda force=False: ended.append(force))
+        runner._accept({"type": "close"})
+        self.assertEqual(ended, [False])
 
 
 if __name__ == "__main__":

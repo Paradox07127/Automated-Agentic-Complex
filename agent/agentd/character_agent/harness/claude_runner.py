@@ -3,9 +3,10 @@
 Endfield's tools reach `claude -p` through tool_bridge.py, a stdio MCP server the CLI
 launches itself, which calls back into this process over a private IPC endpoint guarded
 by a per-process token. With config native_tools the CLI keeps its own tools, the user's
-settings and MCP servers, works in config workspace_dir, and asks the bridge's
-permission tool, which becomes a permission_request frame. Without it the CLI has no
-built-in tools, settings sources or MCP server but Endfield's, only the bridge's tools
+user-level settings and MCP servers, works in config workspace_dir, ignores project/local
+settings and auto-memory, keeps the character's system prompt authoritative, and asks the
+bridge's permission tool, which becomes a permission_request frame. Without it the CLI has
+no built-in tools, settings sources or MCP server but Endfield's, only the bridge's tools
 are allowed and nothing that would prompt for permission is asked.
 The CLI owns its login.
 """
@@ -30,13 +31,14 @@ else:
     from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, preview_input
     from .tool_bridge import BridgeServer
     from .transport import MAX_FRAME, classify_failure, history_prompt
+from infra.platform import new_group_options, release_group, signal_group, track_group
 
 SERVER = "agentic_complex"
 TOOL_PREFIX = f"mcp__{SERVER}__"
 MAX_SEEN_TOOL_IDS = 4096
 CLI_EXITED = "claude_cli_exited"
-CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
-ISOLATED_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_TOOL_SEARCH": "false"}
+CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
 PERMISSION_TOOL = "endfield_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -54,7 +56,9 @@ def cli_argv(cli, config):
     argv = [cli, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages"]
     if native:
-        argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--no-session-persistence", "--no-chrome"]
+        # User settings only: project/local CLAUDE.md and settings must not override the character persona.
+        argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--setting-sources", "user",
+                 "--no-session-persistence", "--no-chrome"]
         # Claude's own question and plan tools would reach the user only as an allow/deny card; it asks through ask_user.
         blocked = ("AskUserQuestion", "ExitPlanMode", *WEB_DISALLOWED[config.get("web_access", "off")])
         argv += ["--disallowedTools", ",".join(blocked)]
@@ -96,9 +100,10 @@ class ClaudeCli:
         try:
             self.proc = await asyncio.create_subprocess_exec(*self.argv, cwd=self.cwd, env=self.env,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                limit=MAX_FRAME)
+                limit=MAX_FRAME, **new_group_options())
         except OSError:
             raise RunnerFailure("claude_cli_unavailable") from None
+        track_group(self.proc)
         self.reader = asyncio.create_task(self.read())
 
     async def write(self, message):
@@ -168,10 +173,21 @@ class ClaudeCli:
         except RunnerFailure:
             pass
 
+    def end_tree(self, force=False):
+        if not self.proc:
+            return
+        try:
+            signal_group(self.proc, force)
+        except (ProcessLookupError, PermissionError):
+            pass
+        if force:
+            release_group(self.proc)
+
     async def disconnect(self):
         if self.proc:
-            # The CLI shares the runner's process group, which agentd ends.
-            await end_child(self.proc, lambda force: self.proc.kill() if force else self.proc.terminate())
+            await end_child(self.proc, self.end_tree)
+            # What the CLI started, such as its MCP servers, may outlive it.
+            self.end_tree(force=True)
         if self.reader and not self.reader.done():
             self.reader.cancel()
 
@@ -256,7 +272,7 @@ class ClaudeRunner(Runner):
         command, args = self.bridge.command()
         request = {"subtype": "initialize"}
         if message.get("system_prompt"):
-            request["appendSystemPrompt" if self.native else "systemPrompt"] = message["system_prompt"]
+            request["systemPrompt"] = message["system_prompt"]
         info = await self.client.control(request, timeout=120)
         # Answered once the server is connected and its tools listed.
         servers = await self.client.control({"subtype": "mcp_set_servers", "servers": {
@@ -394,6 +410,12 @@ class ClaudeRunner(Runner):
             run["completed"].add(item_id)
             self.emit({"type": "item", "run_id": run["id"], "item_id": item_id, "kind": "assistant_text",
                        "phase": "final", "status": "completed"})
+
+    def _accept(self, message):
+        # The CLI heads its own tree, so a stop before ready ends it here; initialize() may be blocked on it.
+        if message.get("type") == "close" and not self.ready_sent and self.client and self.client.proc:
+            self.client.end_tree()
+        super()._accept(message)
 
     def cli_exited(self, code):
         if self.shutdown:

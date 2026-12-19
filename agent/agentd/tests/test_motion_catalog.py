@@ -99,6 +99,32 @@ class GesturesTest(unittest.TestCase):
         self.assertIsNone(catalog.named("claps both hands together", 1, found))
         self.assertEqual(catalog.named("Raises both hands  in surrender!", 1, found), ("hands_up", "surrender", 1.0))
 
+    def test_leading_she_or_her_prefix_is_normalized_case_insensitively(self):
+        found = self.load([
+            {"id": "greet_short", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
+            {"id": "greet_long", "section": "talk", "clips": ["b"], "gestures": ["wave", "bow"]},
+        ])
+        self.assertEqual(catalog.named("She waves her hand", 3, found), ("greet_long", "wave", 3.0))
+        self.assertEqual(catalog.named("SHE   waves her hand!", 1, found), ("greet_short", "wave", 1.0))
+        self.assertEqual(catalog.named("her bows slightly.", 1, found), ("greet_long", "bow", 3.0))
+        self.assertEqual(catalog.named("Her waves her hand", 3, found), ("greet_long", "wave", 3.0))
+        self.assertIsNone(catalog.named("she claps both hands together", 1, found))
+
+    def test_optional_duration_suffix_and_omitted_seconds_normalize_cleanly(self):
+        found = self.load([
+            {"id": "greet_short", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
+            {"id": "greet_long", "section": "talk", "clips": ["b"], "gestures": ["wave", "bow"]},
+        ])
+        # Omitted seconds defaults to 3.0 s.
+        self.assertEqual(catalog.named("waves her hand", None, found), ("greet_long", "wave", 3.0))
+        self.assertEqual(catalog.named("She bows slightly", None, found), ("greet_long", "bow", 3.0))
+        # Inline |<seconds> suffix is parsed when present, and explicit seconds still wins when given.
+        self.assertEqual(catalog.named("waves her hand|1.0", None, found), ("greet_short", "wave", 1.0))
+        self.assertEqual(catalog.named("She waves her hand | 1.0", 3.0, found), ("greet_long", "wave", 3.0))
+        # Invalid or out-of-range duration suffixes are not silently stripped.
+        self.assertIsNone(catalog.named("waves her hand|bad", 1, found))
+        self.assertIsNone(catalog.named("waves her hand|99", 1, found))
+
 
 if __name__ == "__main__":
     unittest.main()
