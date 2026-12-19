@@ -146,6 +146,11 @@
   --ef-popup-sub: #707070;
   --ef-popup-warn-bg: rgba(255,57,57,.604);
   --ef-popup-warn-text: #161616;
+  --ef-pop-body: #DCDCDA;
+  --ef-pop-head-dark: #3D3D3D;
+  --ef-pop-head-dark-text: #DDDDDD;
+  --ef-bubble-her-text: #FFFFFF;
+  --ef-bubble-me-text: #222222;
   --ef-tips-bg: rgba(11,11,11,.902);
   --ef-tips-rule: rgba(125,125,125,.298);
   --ef-toggle-track: #666666;
@@ -430,6 +435,11 @@
   --ef-popup-sub: #707070;
   --ef-popup-warn-bg: rgba(255,57,57,.604);
   --ef-popup-warn-text: #161616;
+  --ef-pop-body: #DCDCDA;
+  --ef-pop-head-dark: #3D3D3D;
+  --ef-pop-head-dark-text: #DDDDDD;
+  --ef-bubble-her-text: #FFFFFF;
+  --ef-bubble-me-text: #222222;
   --ef-tips-bg: rgba(11,11,11,.902);
   --ef-tips-rule: rgba(125,125,125,.298);
   --ef-toggle-track: #8C8C8C;
@@ -666,6 +676,7 @@
   --ef-r-opt: 0;
   --ef-r-list: 0;
   --ef-r-card: 6px;
+  --ef-r-bubble: 14px;
   --ef-lw-hair: 1px;
   --ef-lw-focus: 2px;
   --ef-lw-category: 4px;

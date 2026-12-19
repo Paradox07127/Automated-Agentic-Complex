@@ -1,0 +1,221 @@
+/* A row of round heads for the shell's 50 px top bar: the current one lit with a thin white ring and a yellow line under it,
+   the rest dimmed; the one in use carries a mark on its upper right. The row scrolls sideways and fades the ends it cuts. */
+.heads {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ef-sp-12);
+  max-width: min(600px, calc(100vw - 600px));
+  height: 50px;
+  padding: var(--ef-sp-4) var(--ef-sp-6) 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.heads[data-fade='start'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
+}
+
+.heads[data-fade='end'] {
+  -webkit-mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
+}
+
+.heads[data-fade='both'] {
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
+  mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
+}
+
+.head,
+.add {
+  position: relative;
+  flex: none;
+  width: var(--ef-h-xl);
+  height: var(--ef-h-xl);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ef-text-2);
+  cursor: pointer;
+}
+
+.head[disabled] {
+  cursor: default;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ef-surface-3);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
+  filter: saturate(0.75) brightness(0.8);
+  opacity: 0.7;
+  transition:
+    opacity 0.12s var(--ef-ease-mech),
+    filter 0.12s var(--ef-ease-mech);
+}
+
+.head:hover:not([disabled]) .face,
+.head[data-current] .face {
+  filter: none;
+  opacity: 1;
+}
+
+/* The current head: a thin ring just outside it and a yellow line under it. */
+.head[data-current] {
+  box-shadow: 0 0 0 var(--ef-lw-focus) var(--ef-text-1);
+}
+
+.head[data-current]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: calc(-1 * var(--ef-sp-6));
+  left: 0;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.face :global([data-stub='CharacterArt']) {
+  width: 100%;
+  height: 100%;
+}
+
+.face :global([data-stub='CharacterArt'])::before,
+.face :global([data-stub='CharacterArt'])::after {
+  display: none;
+}
+
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: none;
+}
+
+/* A damaged package: the head greyed, an orange 「!」 on its lower right. */
+.head[data-damaged] .face {
+  filter: grayscale(1);
+}
+
+.bad {
+  position: absolute;
+  right: calc(-1 * var(--ef-sp-2));
+  bottom: calc(-1 * var(--ef-sp-2));
+  width: 14px;
+  height: 14px;
+  isolation: isolate;
+  color: var(--ef-g-btn-hover);
+  font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
+  text-align: center;
+}
+
+.bad::before {
+  content: '';
+  position: absolute;
+  inset: var(--ef-sp-2);
+  z-index: -1;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  transform: rotate(45deg);
+}
+
+/* In use: the running lamp on the circle's upper right edge, its word left to the head's name. */
+.mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+.mark :global([data-stub='StatusLamp']) > :last-child {
+  display: none;
+}
+
+/* Target of a switch in progress: a thin ring turning round the head. */
+.spin {
+  position: absolute;
+  inset: calc(-1.5 * var(--ef-sp-2));
+  border: var(--ef-lw-focus) solid transparent;
+  border-top-color: var(--ef-accent);
+  border-right-color: var(--ef-accent);
+  border-radius: 50%;
+  animation: head-spin 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes head-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.add {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--ef-line-strong);
+}
+
+.add:hover {
+  border-color: var(--ef-text-2);
+  color: var(--ef-text-1);
+}
+
+.head:focus-visible,
+.add:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: var(--ef-sp-2);
+}
+
+/* With the game's sprites: the formation mark (icon_charformationmark) in ink on a blue square, and the add glyph
+   (icon_btn_common_add) tinted the text colour. */
+:global(html[data-kit]) .mark {
+  top: calc(-1 * var(--ef-sp-2));
+  right: calc(-1 * var(--ef-sp-2));
+  width: 18px;
+  height: 18px;
+  background: var(--ef-mission-accent);
+}
+
+:global(html[data-kit]) .mark > * {
+  display: none;
+}
+
+:global(html[data-kit]) .mark::after {
+  content: '';
+  position: absolute;
+  inset: var(--ef-sp-2);
+  background: var(--ef-on-mission-accent);
+  -webkit-mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
+}
+
+:global(html[data-kit]) .add > * {
+  display: none;
+}
+
+:global(html[data-kit]) .add::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .spin,
+:global(.still) .spin {
+  animation: none;
+}

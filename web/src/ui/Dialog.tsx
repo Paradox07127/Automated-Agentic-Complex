@@ -21,6 +21,8 @@ export interface DialogProps {
   keepOnScrim?: boolean;
   /** 主操作是删除这类危险操作：顶上三色条换成红条 */
   danger?: boolean;
+  /** 不可撤销的确认：白带顶上一条红色警示条，写这句话 */
+  alarm?: string;
 }
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
@@ -114,11 +116,12 @@ export function Dialog(props: DialogProps) {
   ) : null;
 }
 
-function DialogBody({ title, children, footer, onClose, keepOnScrim, danger }: DialogProps) {
+function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, alarm }: DialogProps) {
   const { t } = useTranslation();
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const alarmId = useId();
   const trap = useOverlayFocus(panel, onClose);
   useExitFade(scrim);
   return (
@@ -131,10 +134,27 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger }: D
       }}
     >
       {/* The band is white in both themes, so its content reads light-theme tokens. */}
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={danger || undefined} className={styles.panel} onKeyDown={trap}>
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={alarm ? alarmId : undefined}
+        tabIndex={-1}
+        data-theme="light"
+        data-danger={danger || undefined}
+        data-alarm={alarm ? '' : undefined}
+        className={styles.panel}
+        onKeyDown={trap}
+      >
         <span className={styles.band} data-part="band" aria-hidden="true">
           <span className={styles.tri} />
         </span>
+        {alarm && (
+          <p id={alarmId} className={styles.alarm} data-part="alarm">
+            {alarm}
+          </p>
+        )}
         <header className={styles.head} data-part="head">
           <h2 id={titleId} className={styles.title}>
             {title}

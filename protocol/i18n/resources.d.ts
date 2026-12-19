@@ -4068,6 +4068,14 @@ export interface Resources {
       "prev": "上一条",
       "next": "下一条"
     },
+    "headStrip": {
+      "damaged": "角色包损坏，可重新导入修复",
+      "switching": "正在切换",
+      "current": "{{name}} │ 当前",
+      "notRunning": "角色未运行",
+      "importing": "导入中",
+      "switchTo": "切换到 {{name}}"
+    },
     "stationCard": {
       "label": "{{name}}：{{state}}",
       "labelWhy": "{{name}}：{{state}}，{{why}}"

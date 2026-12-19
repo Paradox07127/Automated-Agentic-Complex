@@ -29,7 +29,7 @@
 }
 
 /* The exit copy is a fresh subtree: without this its parts replay their entrance while the scrim fades. */
-.scrim[data-closing] :is(.band, .tri, .foot, .head, .body),
+.scrim[data-closing] :is(.band, .tri, .alarm, .foot, .head, .body),
 .scrim[data-closing] .band::after {
   animation: none;
 }
@@ -127,6 +127,52 @@
   background: var(--ef-danger-vivid);
 }
 
+/* Alarm (an irreversible confirmation): a red strip across the band's top; the band grows upward by its height. */
+.scrim:has(> [data-alarm]) {
+  padding-top: calc(var(--ef-sp-48) + var(--ef-h-sm));
+}
+
+.panel[data-alarm] .band {
+  top: calc(-32.75px - var(--ef-h-sm));
+}
+
+.panel[data-alarm] .tri {
+  top: calc(var(--ef-h-sm) + var(--ef-sp-6));
+}
+
+.alarm {
+  position: absolute;
+  top: calc(-32.75px - var(--ef-h-sm));
+  right: calc(50% - 50cqw - var(--ef-space-page));
+  left: calc(50% - 50cqw - var(--ef-space-page));
+  height: var(--ef-h-sm);
+  margin: 0;
+  overflow: hidden;
+  background: var(--ef-danger-vivid);
+  color: var(--ef-on-danger-vivid);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / var(--ef-h-sm) var(--ef-font-sans);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform-origin: right;
+  animation: band-open calc(var(--ef-dur-g-panel-in) * 0.48) var(--ef-ease-g-exit) both;
+}
+
+/* With the game's sprites: the keys ride the band's bottom edge, half outside it. */
+:global(html[data-kit]) .panel:has(> .foot) {
+  padding-bottom: 0;
+}
+
+:global(html[data-kit]) .panel:has(> .foot) .band {
+  bottom: 0;
+}
+
+:global(html[data-kit]) .foot {
+  margin-top: var(--ef-sp-12);
+  padding-top: 0;
+  translate: 0 50%;
+}
+
 .panel:focus {
   outline: none;
 }
@@ -206,9 +252,9 @@
   min-height: 380px;
 }
 
-:global([data-demo]) :is(.scrim, .band, .tri, .foot),
+:global([data-demo]) :is(.scrim, .band, .tri, .alarm, .foot),
 :global([data-demo]) .band::after,
-:global(.still) :is(.scrim, .band, .tri, .foot),
+:global(.still) :is(.scrim, .band, .tri, .alarm, .foot),
 :global(.still) .band::after {
   animation: none;
 }
@@ -218,12 +264,13 @@
   .band,
   .band::after,
   .tri,
+  .alarm,
   .foot {
     animation: none;
   }
 }
 
-:global([data-reduce-motion]) :is(.scrim, .band, .tri, .foot),
+:global([data-reduce-motion]) :is(.scrim, .band, .tri, .alarm, .foot),
 :global([data-reduce-motion]) .band::after {
   animation: none;
 }

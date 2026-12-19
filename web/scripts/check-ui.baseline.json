@@ -949,6 +949,9 @@
   "src/ui/game/GameWheel.tsx": {
     "color": 3
   },
+  "src/ui/game/HeadStrip.tsx": {
+    "btn": 2
+  },
   "src/ui/game/IndexCell.module.css": {
     "space": 1,
     "radius": 1

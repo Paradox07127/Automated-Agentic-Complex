@@ -1,0 +1,157 @@
+/* Edge ornaments over a whole screen, kept to the 30 px side margins and the 16 px bottom margin where no screen puts
+   content: white at half strength on dark grounds, ink on paper. */
+.layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ef-hud-ink-line);
+  pointer-events: none;
+}
+
+.layer[hidden] {
+  display: none;
+}
+
+.layer[data-tone='paper'] {
+  color: var(--ef-paper-text-2);
+}
+
+.layer i,
+.layer > span {
+  position: absolute;
+}
+
+.corner {
+  width: 13px;
+  height: 13px;
+  border: 0 solid currentColor;
+}
+
+.corner[data-at='tl'] {
+  top: 5px;
+  left: 5px;
+  border-width: 2px 0 0 2px;
+}
+
+.corner[data-at='tr'] {
+  top: 5px;
+  right: 5px;
+  border-width: 2px 2px 0 0;
+}
+
+.corner[data-at='bl'] {
+  bottom: 5px;
+  left: 5px;
+  border-width: 0 0 2px 2px;
+}
+
+.corner[data-at='br'] {
+  right: 5px;
+  bottom: 5px;
+  border-width: 0 2px 2px 0;
+}
+
+/* Left edge: a short yellow bar, the product name set vertically, a tick ruler under it. */
+.left {
+  top: 250px;
+  left: 9px;
+  width: 10px;
+  writing-mode: vertical-rl;
+}
+
+.left::before {
+  content: '';
+  position: absolute;
+  top: -150px;
+  left: -9px;
+  width: 3px;
+  height: 44px;
+  background: var(--ef-accent);
+}
+
+.layer[data-tone='paper'] .left::before {
+  background: var(--ef-paper-text);
+}
+
+.left::after,
+.right::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  width: 6px;
+  background:
+    repeating-linear-gradient(currentColor 0 1px, transparent 1px 48px) left top / 6px 100% no-repeat,
+    repeating-linear-gradient(currentColor 0 1px, transparent 1px 8px) left top / 3px 100% no-repeat;
+}
+
+.left::after {
+  top: calc(100% + 12px);
+  height: 240px;
+}
+
+/* Right edge: the game's vertical ENDFIELD mark (deco_endfield01), a tick ruler under it. */
+.right {
+  top: 50%;
+  right: 6px;
+  width: 18px;
+  height: 86px;
+  translate: 0 -50%;
+}
+
+/* The mask sits on a pseudo-element, so the ruler under the mark is not clipped by it. */
+.right::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/deco_endfield01.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/deco_endfield01.png') center / contain no-repeat;
+}
+
+.right::after {
+  top: calc(100% + 14px);
+  left: 6px;
+  height: 120px;
+}
+
+/* Bottom edge: two barcodes at the left, a thin rule fading in the middle, a serial at the right. */
+.codes {
+  bottom: 4px;
+  left: 31px;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.codes :global([data-stub='Barcode']) svg {
+  opacity: 1;
+}
+
+.rule {
+  right: 150px;
+  bottom: 8px;
+  left: 220px;
+  height: 1px;
+  background: linear-gradient(90deg, currentColor, transparent 30%, transparent 70%, currentColor);
+}
+
+.serial {
+  right: 31px;
+  bottom: 3px;
+}
+
+.layer :global([data-stub='MicroLabel']) {
+  opacity: 1;
+}
+
+/* The catalog shows the layer over a screen-sized stage of its tone. */
+:global([data-demo]) .layer:not([hidden]) {
+  position: relative;
+  display: block;
+  height: 560px;
+  background: var(--ef-canvas);
+}
+
+:global([data-demo]) .layer[data-tone='paper']:not([hidden]) {
+  background: var(--ef-paper);
+}

@@ -1,0 +1,82 @@
+/* Chat bubble beside a round head: hers dark on the left, the user's light on the right, a thinking one dashed. The corner by
+   the head stays square. */
+.msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.msg[data-kind='me'] {
+  flex-direction: row-reverse;
+}
+
+.slot {
+  flex: none;
+  width: calc(var(--ef-h-xl) - var(--ef-sp-2));
+  height: calc(var(--ef-h-xl) - var(--ef-sp-2));
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ef-surface-3);
+  box-shadow: 0 0 0 var(--ef-lw-focus) var(--ef-g-sns-sel-frame);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
+}
+
+.face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bub {
+  min-width: 0;
+  max-width: 72%;
+  padding: var(--ef-sp-8) var(--ef-sp-16);
+  border-radius: var(--ef-r-2) var(--ef-r-bubble) var(--ef-r-bubble);
+  background: var(--ef-plate-top);
+  color: var(--ef-text-1);
+  font: var(--ef-t-text);
+  overflow-wrap: anywhere;
+}
+
+.bub:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-accent);
+  outline-offset: var(--ef-sp-2);
+}
+
+.msg[data-kind='me'] .bub {
+  border-radius: var(--ef-r-bubble) var(--ef-r-2) var(--ef-r-bubble) var(--ef-r-bubble);
+  background: var(--ef-row-sel-bg);
+  color: var(--ef-row-sel-fg);
+}
+
+.msg[data-kind='think'] .bub {
+  border: var(--ef-lw-hair) dashed var(--ef-line-strong);
+  border-radius: var(--ef-r-bubble);
+  background: var(--ef-g-sns-empty);
+  color: var(--ef-text-2);
+}
+
+/* With the game's sprites: the SNS nine-slice bubbles (sliced as kit.json gives, drawn at half scale), hers dark grey with
+   the turned-out corner by the head, the user's dotted white. */
+:global(html[data-kit]) .msg:is([data-kind='her'], [data-kind='me']) .bub {
+  border: 0 solid transparent;
+  border-radius: 0;
+  background: none;
+  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat.png') 36 37 28 42 fill / 18px 18.5px 14px 21px / 6px 3px 4px 3px;
+  color: var(--ef-bubble-her-text);
+}
+
+:global(html[data-kit]) .msg[data-kind='me'] .bub {
+  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat_04.png') 36 40 32 42 fill / 18px 20px 16px 21px / 6px 3px 4px 3px;
+  color: var(--ef-bubble-me-text);
+}

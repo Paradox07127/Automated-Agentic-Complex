@@ -50,6 +50,14 @@
     "prev": "Previous",
     "next": "Next"
   },
+  "headStrip": {
+    "damaged": "The Operator pack is damaged; re-import it to fix it",
+    "switching": "Switching",
+    "current": "{{name}} │ Current",
+    "notRunning": "The Operator isn’t running",
+    "importing": "Importing",
+    "switchTo": "Switch to {{name}}"
+  },
   "stationCard": {
     "label": "{{name}}: {{state}}",
     "labelWhy": "{{name}}: {{state}}, {{why}}"

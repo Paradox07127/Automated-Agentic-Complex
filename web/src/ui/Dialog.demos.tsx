@@ -38,6 +38,21 @@ export const DialogDemos: Array<{ name: string; props: DialogProps }> = [
     },
   },
   {
+    name: 'alarm',
+    props: {
+      open: true,
+      alarm: '这个操作不能撤销',
+      title: '清除全部记忆？',
+      children: <p>会删除 18 条记忆和活动记录、对话历史。角色包和设置保留。</p>,
+      footer: (
+        <>
+          <Btn variant="danger">全部清除</Btn>
+          <Btn variant="primary">先不清</Btn>
+        </>
+      ),
+    },
+  },
+  {
     name: 'long',
     props: {
       open: true,

@@ -1,9 +1,11 @@
 // Game-style pieces shared by the pages, the watch and the desktop layer. Each file exports <Name> and <Name>Props; <Name>Demos sit in <Name>.demos.tsx, outside the barrel; tests/fixtures/catalog lists them as ui/game.
 export * from './ActionBar';
 export * from './AlertTip';
+export * from './Bubble';
 export * from './CharCard';
 export * from './CloseKey';
 export * from './DarkRow';
+export * from './DecoLayer';
 export * from './DeviceRow';
 export * from './ExpandRow';
 export * from './GameFrame';
@@ -11,12 +13,14 @@ export * from './GameSeg';
 export * from './GameTable';
 export * from './GameTabs';
 export * from './GameWheel';
+export * from './HeadStrip';
 export * from './HudBrief';
 export * from './IndexCell';
 export * from './LoadBar';
 export * from './Marks';
 export * from './NewsBanner';
 export * from './OptionStack';
+export * from './Pop';
 export * from './PowerState';
 export * from './RailCell';
 export * from './Readout';
