@@ -163,6 +163,15 @@ def presses_between(ledger, start, end=None, button=None):
             and (button is None or e.get('button') == button)]
 
 
+def yielded(ledger, enter, poke, steps, still=1.5):
+    """The yield scenario's read-back: from the user's click at `poke` to her next press, presses within `still` s of it
+    (she should be waiting), and presses of Next beyond the steps - 1 a request from step 1 needs."""
+    after = presses_between(ledger, poke)
+    return {'poke_to_resume_ms': ms(poke, after[0]['t'] if after else None),
+            'presses_while_yielding': len(presses_between(ledger, poke, poke + still)),
+            'extra_presses': max(0, len(presses_between(ledger, enter, button='Next')) - (steps - 1))}
+
+
 def step_of(tree):
     """The step `Step N of M` the fixture's accessibility tree shows, (N, M); None when no text holds one."""
     for window in tree.get('windows', []):

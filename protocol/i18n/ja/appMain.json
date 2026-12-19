@@ -24,6 +24,7 @@
     "interrupt": "止める",
     "escapeTwice": "どのアプリでも Esc を2回押すと止まります",
     "interrupted": "止めました",
+    "yielding": "操作が終わるまで待っています",
     "micHint": "長押しで話す、またはクリック",
     "onWindow": "協力中・前面ウィンドウ",
     "onDisplay": "協力中・この画面",

@@ -246,7 +246,31 @@ test('keys and clicks in this app\'s own windows neither nudge nor revoke the ac
   }
   assert.deepEqual(h.inputs, []);
   stream.event('input.activity', { kind: 'key', own: false });
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one', input: 'key' }]);
+  stream.stop();
+});
+
+test('while she acts every later input still goes, with its kind, each kind at most every 100 ms', async () => {
+  const { h, stream } = await streaming();
+  const notice = (code: string) =>
+    h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code, token: 'one' }) });
+  notice('acting');
+  const sent = () => h.inputs.map(i => (i as { input?: string }).input);
+  stream.event('input.activity', { kind: 'mouse_down' });
+  stream.event('input.activity', { kind: 'mouse_up' });
+  stream.event('input.activity', { kind: 'mouse_down' });
+  stream.event('input.activity', { kind: 'move', motion: 'continuous' });
+  stream.event('input.activity', { kind: 'move', motion: 'drag' });
+  assert.deepEqual(sent(), ['click', 'move', 'drag']);
+  notice('yielding');
+  h.now += 60;
+  stream.event('input.activity', { kind: 'move', motion: 'continuous' });
+  stream.event('input.activity', { kind: 'scroll' });
+  h.now += 50;
+  stream.event('input.activity', { kind: 'move', motion: 'continuous' });
+  stream.event('input.activity', { kind: 'key' });
+  assert.deepEqual(sent(), ['click', 'move', 'drag', 'wheel', 'move', 'key']);
+  assert.ok(h.inputs.every(i => (i as { token: string }).token === 'one' && (i as { phase: string }).phase === 'interrupt'));
   stream.stop();
 });
 
@@ -296,7 +320,7 @@ test('only sustained motion revokes the active turn, never a panel review or ano
   notice('acting', 'two');
   notice('review', 'check');
   stream.event('input.activity', { kind: 'mouse_down' });
-  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one', input: 'move' }]);
   stream.stop();
 });
 
@@ -968,8 +992,10 @@ test('only the current operation is armed, before a window read and once per rev
   stream.event('input.activity', { kind: 'key' });
   await settle();
   const post = (phase: string, token: string) => ({ session_id: 'session', phase, mode: 'act', token });
+  // The user's input no longer revokes the operation, so the third is armed too.
   assert.deepEqual(h.inputs, [post('armed', 'first'), post('armed', 'second'),
-    { session_id: 'session', phase: 'panel', mode: 'ask' }, post('interrupt', 'second'), post('interrupt', 'third')]);
+    { session_id: 'session', phase: 'panel', mode: 'ask' }, { ...post('interrupt', 'second'), input: 'wheel' },
+    { ...post('interrupt', 'third'), input: 'key' }, post('armed', 'third')]);
   h.live(OFF);
   const on = { enabled: true, escape: true }, off = [{ enabled: true, escape: false }, { enabled: false }];
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [on, ...off, on, ...off]);

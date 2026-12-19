@@ -477,7 +477,7 @@ class LiveSessions:
         progress = code in ("choosing", "lookingUp", "readingResult", "retryTool", "responding")
         if progress and live.turn:
             details["token"] = live.turn.input_id
-        pending = progress or code in ("readingView", "transcribing", "acting", "review", "practice", "manual")
+        pending = progress or code in ("readingView", "transcribing", "acting", "yielding", "review", "practice", "manual")
         live.notice = {"code": code, **details} if pending else None
         public = {} if code in ("review", "manual") else {k: v for k, v in details.items() if k in ("token", "hint", "monitor")}
         if live.panel_reply and code == "ready":
@@ -583,6 +583,8 @@ class LiveSessions:
                 if not turn or turn.review_id or turn.mode not in ("auto", "act") or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
                 turn.quiet_until = time.monotonic() + .18
+                if turn.aside is not None:
+                    turn.step_aside("move")
                 return 200, {"ok": True}
             if phase in ("armed", "unwatched"):
                 turn = live.turn
@@ -596,6 +598,17 @@ class LiveSessions:
                 turn = live.turn
                 if not turn or turn.review_id or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
+                # The user's own input while she acts makes her step aside; a stop has no input kind.
+                if "input" in data and turn.yields:
+                    began = turn.aside is None
+                    if turn.step_aside(data["input"]):
+                        if began:
+                            self._notice(live, "yielding", token=turn.input_id)
+                        return 200, {"ok": True}
+                    self._interrupt(live, reason="user_takeover")
+                    live.session.feedback(live.revision, live.receipts + [{"skipped": "user_takeover"}])
+                    self._acknowledge(live, live.receipts)
+                    return 200, {"ok": True}
                 self._interrupt(live, reason="user_takeover")
                 if turn.mode in ("act", "auto"):
                     live.takeover = live.receipts

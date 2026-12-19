@@ -342,8 +342,8 @@ export function installCollaboration() {
         return;
       }
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
-      finished = !['ready', 'acting', 'sent', 'review', 'manual'].includes(code);
-      setActive(code === 'acting' && !recording ? request?.token : '');
+      finished = !['ready', 'acting', 'yielding', 'sent', 'review', 'manual'].includes(code);
+      setActive((code === 'acting' || code === 'yielding') && !recording ? request?.token : '');
       if (!manual.hidden) clearOriginal();
       if (code === 'manual' && request?.label) {
         if (recording) return;
@@ -363,7 +363,7 @@ export function installCollaboration() {
         review.hidden = false;
       } else if (code !== 'sent') {
         hideReview();
-        if (code !== 'ready' && code !== 'acting') abort();
+        if (code !== 'ready' && code !== 'acting' && code !== 'yielding') abort();
       }
       if (!recording) status(code === 'ready' ? (submitted ? labels.sent : '')
         : code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);

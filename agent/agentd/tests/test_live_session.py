@@ -24,7 +24,7 @@ class ScriptedSession:
     """A provider session the test speaks for: emit hands the manager one event and returns once it was carried out."""
 
     def __init__(self, config):
-        self.config, self.frames, self.texts, self.dismissals = config, [], [], []
+        self.config, self.frames, self.texts, self.dismissals, self.cuts = config, [], [], [], []
         self.closed = threading.Event()
         self._queue = queue.Queue()
 
@@ -46,6 +46,9 @@ class ScriptedSession:
 
     def feedback(self, revision, entries, resume=False):
         self.receipts = entries
+
+    def cut(self, revision):
+        self.cuts.append(revision)
 
     def text(self, text, mode):
         self.mode = mode

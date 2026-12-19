@@ -94,7 +94,7 @@ class Realtime:
         self._dismissed = False
         self._mode = "ask"
         self._receipts = []
-        self._resume = False
+        self._resume = self._cut = False
         self._submitted = None
         self._timings = config.timings
         self._normalized = config.normalized
@@ -145,7 +145,7 @@ class Realtime:
         self._epoch += 1
         self._audio.clear()
         self._receipts.clear()
-        self._resume = False
+        self._resume = self._cut = False
 
     def invalidate(self):
         with self._lock:
@@ -173,7 +173,7 @@ class Realtime:
             self._revision += 1
             self._question = self._submitted = None
             self._audio.clear()
-            self._dismissed = self._resume = False
+            self._dismissed = self._resume = self._cut = False
             self._receipts = []
         self._inbox.put(None)
 
@@ -200,6 +200,13 @@ class Realtime:
             if revision == self._revision:
                 self._receipts = entries[-16:]
                 self._resume = resume
+        self._inbox.put(None)
+
+    def cut(self, revision):
+        """Cancel the reply in progress and keep the request, to be asked again on a new picture."""
+        with self._lock:
+            if revision == self._revision:
+                self._cut = True
         self._inbox.put(None)
 
     def dismissed(self, mark_id):
@@ -272,6 +279,7 @@ class Realtime:
                 audio_epoch = self._audio_epoch
                 mode, receipts, dismissed = self._mode, self._receipts, self._dismissed
                 resume, self._resume = self._resume, False
+                cut, self._cut = self._cut, False
 
             if switched or revised:
                 awaiting_usage.clear()
@@ -293,6 +301,13 @@ class Realtime:
                     audio_id = None
                 if switched:
                     previous = ""
+            elif cut and active:
+                if active.id:
+                    awaiting_usage.add(active.id)
+                    self._send("response.cancel", response_id=active.id)
+                else:
+                    retired.add(active.request)
+                active = before = None
             if prompt:
                 question = goal = prompt
             if resume and goal:

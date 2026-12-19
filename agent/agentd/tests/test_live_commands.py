@@ -17,6 +17,7 @@ from live.commands import Command, Lines
 from live.desktop import Desktop, Refused, insertion_verified, literal, resolve
 from live.journal import Journal
 from live.session import LiveSessions
+from live import turn as turns
 from live.turn import message
 from test_live_session import ScriptedSession, arm
 from tool_gateway.gateway import ToolGateway
@@ -256,6 +257,7 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("没有完成", str(self.events))
         self.assertNotIn("clock", str(self.provider.receipts))
 
+    @patch.dict(turns.STILL, move=.2, key=.2, click=.2, drag=.2, wheel=.2)
     def test_disabled_press_can_return_focus_to_the_same_page_between_named_steps(self):
         self.actions = {"1": "准备", "2": "执行", "3": "确认"}
         def sequence(method, args, **kw):
@@ -306,6 +308,8 @@ class DesktopStream(unittest.TestCase):
                 for label in self.actions.values():
                     self.emit("click", label)
                 self.emit("check", "操作完成")
+                if scenario == "user_input":  # she stepped aside and asks again; the model has nothing more
+                    self.assertTrue(support.wait_for(lambda: self.provider.receipts[-1].get("skipped") == "user_input"))
                 reply = self.done()
                 self.assertEqual(self.dispatches, ["1", "2", "3"] if valid else ["1"])
                 self.assertEqual("操作完成" in reply, valid)
@@ -525,10 +529,14 @@ class DesktopStream(unittest.TestCase):
 
     def test_user_intervenes_between_steps_no_second_input(self):
         self.after = lambda _: {"user_acted": True}
-        self.request("点击保存草稿，然后点击审核")
-        self.emit("click", "保存草稿")
-        self.emit("click", "审核")
-        self.assertIn("接手", self.done())
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2)):
+            self.request("点击保存草稿，然后点击审核")
+            self.emit("click", "保存草稿")
+            self.notice("yielding")
+            self.emit("click", "审核")
+            # The window did not change, so no newer picture comes: she asks again on the newest.
+            self.assertTrue(support.wait_for(lambda: self.provider.receipts[-1].get("skipped") == "user_input"))
+        self.done()
         self.assertEqual(self.dispatches, ["1"])
 
     def test_lost_receipt_or_duplicate_request_never_replays(self):
@@ -1421,15 +1429,16 @@ class StepLoop(unittest.TestCase):
         self.s = DesktopStream()
         self.addCleanup(self.s.doCleanups)
         self.s.setUp()
-        self.seq, self.resumed = 1, []
+        self.seq, self.resumed, self.asked = 1, [], []
         self.listen()
 
     def listen(self):
-        """Record each new view the turn asks the session's model about."""
+        """Record each new view the turn asks the session's model about, and in asked its receipts and when."""
         def feedback(revision, entries, resume=False):
             self.s.provider.receipts = entries
             if resume:
                 self.resumed.append(len(entries))
+                self.asked.append((entries, time.monotonic()))
         self.s.provider.feedback = feedback
 
     def wizard(self, last):
@@ -1725,3 +1734,117 @@ class StepLoop(unittest.TestCase):
         s.provider.emit(Command("click", ("Next",), 1, s.revision - 1))
         self.assertEqual(s.dispatches, ["3"])
         self.assertTrue(s.live.state()["on"])
+
+    def touch(self, kind):
+        """The user's own input of kind while she acts, as the shell reports it."""
+        s = self.s
+        token = s.notice("acting")["token"]
+        return s.live.input(dict(session_id=s.session, phase="interrupt", mode="act", token=token, input=kind), None)[0]
+
+    def picture(self):
+        """A new picture of the window, taken now."""
+        self.seq += 1
+        self.s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, BOUNDS, time.time(), .2, pid=88)
+
+    def said(self):
+        return "".join(d["text_delta"] for e, d in self.s.events if e == "line")
+
+    def first(self):
+        """Her first press, read back."""
+        self.s.emit("click", "Next")
+        self.assertTrue(support.wait_for(lambda: any(r.get("reason") in ("readback", "dispatched")
+                                                     for r in getattr(self.s.provider, "receipts", []))))
+
+    def test_the_users_own_input_makes_her_step_aside_and_go_on_on_a_new_picture(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            s.request("Click Next until it says Step 5 of 5")
+            turn = s.live._live.turn
+            self.first()
+            self.assertEqual(self.touch("click"), 200)
+            s.emit("click", "Next")  # the rest of the reply the user cut into
+            self.end()
+            self.assertIs(s.live._live.turn, turn)
+            self.assertEqual(s.dispatches, ["3"])
+            self.assertTrue(any(d["code"] == "yielding" for e, d in s.events if e == "live.notice"))
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            self.assertEqual(s.dispatches, ["3"])
+            seq = self.seq
+            for _ in range(3):
+                s.provider.emit(Command("click", ("Next",), seq, s.revision))
+            s.provider.emit(provider.Say("", True, seq, s.revision))
+            self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertEqual((s.dispatches, s.state), (["3"] * 4, "Step 5 of 5"))
+        self.assertIn("Step 5 of 5", self.said())
+        self.assertNotIn("接下来交给你", self.said())
+        self.assertEqual(s.provider.cuts[0], s.revision)
+
+    def test_each_new_input_restarts_her_wait_and_she_presses_nothing_meanwhile(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, move=.3, key=.8, click=.8, drag=.8, wheel=.8):
+            s.request("Click Next until it says Step 5 of 5")
+            self.first()
+            self.assertEqual(self.touch("move"), 200)
+            self.picture()
+            time.sleep(.2)
+            self.assertEqual(self.touch("key"), 200)
+            last = time.monotonic()
+            self.picture()
+            s.emit("click", "Next")
+            time.sleep(.5)
+            self.assertEqual((self.asked, s.dispatches), ([], ["3"]))
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            self.assertGreaterEqual(self.asked[0][1] - last, .75)
+            self.assertEqual(s.dispatches, ["3"])
+
+    def test_she_asks_again_with_the_skipped_reply_named_on_a_picture_after_the_last_input_when_one_comes(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            s.request("Click Next until it says Step 5 of 5")
+            self.first()
+            self.assertEqual(self.touch("wheel"), 200)
+            time.sleep(.6)
+            self.assertEqual(self.asked, [])  # the only picture is from before the input
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            entries, _ = self.asked[0]
+            self.assertEqual(entries[-1], {"skipped": "user_input", "note": turns.AFTER_INPUT})
+            self.assertEqual(entries[0]["sent"], True)
+            s.provider.emit(Command("click", ("Next",), self.seq - 1, s.revision))  # made on the older picture
+            s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+            self.assertTrue(support.wait_for(lambda: len(s.dispatches) == 2))
+            time.sleep(.2)
+            self.assertEqual(s.dispatches, ["3", "3"])
+
+    def test_input_that_goes_on_past_the_limit_hands_the_request_over(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)), patch.object(turns, "HANDOVER", .5):
+            s.request("Click Next until it says Step 5 of 5")
+            self.first()
+            for _ in range(4):
+                self.assertEqual(self.touch("move"), 200)
+                time.sleep(.2)
+            self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        self.assertTrue(support.wait_for(lambda: "接下来交给你" in self.said()))
+        self.assertEqual(s.provider.receipts[-1], {"skipped": "user_takeover"})
+        self.assertEqual((self.asked, s.dispatches), ([], ["3"]))
+
+    def test_the_users_input_during_her_press_also_makes_her_step_aside(self):
+        s = self.s
+        self.wizard(5)
+        advance = s.after
+        s.after = lambda args: {**advance(args), "user_acted": len(s.dispatches) == 1}
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            s.request("Click Next until it says Step 5 of 5")
+            turn = s.live._live.turn
+            s.emit("click", "Next")
+            self.assertTrue(support.wait_for(
+                lambda: any(d["code"] == "yielding" for e, d in s.events if e == "live.notice")))
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            self.assertIs(s.live._live.turn, turn)

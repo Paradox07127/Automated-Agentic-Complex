@@ -29,6 +29,11 @@ from live.provider import Say
 
 LOG = logging.getLogger(__name__)
 CONTINUATIONS = 40  # new views one request may ask the model about
+STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s the user is still after each input before she looks again
+HANDOVER = 20  # s of the user's own input in a row after which the request is theirs
+AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
+               "Do not repeat those actions blindly.")
+_ASIDE = object()  # queued when the user's own input makes her step aside
 # Speak only a local observation. The model may predict the desired outcome before the app receives any input.
 _MESSAGES = {
     "lookup_disabled": ("没有可用的查询方式。请在设置里开启电脑操作或配置网页搜索。", "Enable computer control or configure web search in Settings.", "設定でパソコン操作かウェブ検索を有効にしてください。"),
@@ -176,6 +181,11 @@ class Turn:
         self.cancelled = threading.Event()
         self.monitored = threading.Event()
         self.quiet_until = 0
+        self.yields = False  # in the model's command loop, where the user's own input makes her step aside, not stop
+        self.aside = None  # monotonic time the user's current run of input began
+        self._still = 0  # monotonic time she may look again
+        self._input = (-1, 0.0)  # newest frame sequence and wall time at the user's last input
+        self._fresh = -1  # a line made on a picture before this sequence is from before she stepped aside
         self.monitor_ready = False
         self.transcribed = threading.Event()
         self.reviewed = threading.Event()
@@ -238,6 +248,8 @@ class Turn:
             pass
 
     def submit(self, event):
+        if self.aside is not None or event.seq < self._fresh:
+            return
         if isinstance(event, Command):
             if event.response and event.line and event.op in ACTIONS:
                 identity = event.response, event.line
@@ -253,6 +265,23 @@ class Turn:
             if self.live.turn is self:
                 self.owner._interrupt(self.live, reason="queue_full")
                 self.owner._notice(self.live, "interrupted")
+
+    def step_aside(self, kind):
+        """Under the owner's lock: the user's own input of kind ("move", "key", "click", "drag", "wheel"). The rest of the
+        reply is dropped and she waits until they are still. False once their input has gone on for HANDOVER s."""
+        now = time.monotonic()
+        if self.aside is None:
+            self.aside = now
+            self.journal.step("aside", input=kind)
+            self.live.session.cut(self.revision)
+            while not self.queue.empty():
+                self.queue.get_nowait()
+            self.queue.put_nowait(_ASIDE)
+        elif now - self.aside > HANDOVER:
+            return False
+        self._still = max(self._still, now + STILL[kind])
+        self._input = (self.live.high_water, time.time())
+        return True
 
     def _show(self, callback):
         with self.owner._lock:
@@ -373,6 +402,8 @@ class Turn:
                 raise Refused("interrupted")
         if not self.current() or not plugins.on("computer_use"):
             raise Refused("interrupted")
+        if self.aside is not None:
+            raise Refused("pointer_moved")
 
     def _handoff(self):
         if self.mode != "act" or self.receipts:
@@ -1373,11 +1404,78 @@ class Turn:
                 return
         if self.clicks and self.clicks.form:
             return self._fill_form()
+        self.yields = self.mode == "act"
+        while True:
+            try:
+                return self._replies()
+            except Refused as exc:
+                if not self._yielded(exc):
+                    raise
+            self._step_aside()
+
+    def _yielded(self, exc):
+        """Whether exc comes of the user's own input, so that she steps aside rather than ending the request."""
+        with self.owner._lock:
+            # The native side saw the input before the shell's report of it arrived.
+            if exc.code == "user_paused" and self.aside is None and self.yields and self.current():
+                self.step_aside("click")
+        if self.aside is None or exc.code not in ("user_input", "user_paused", "pointer_moved", "target_changed", "stale_snapshot"):
+            return False
+        if exc.code != "user_input" and self.receipts and self.receipts[-1].get("sent") is not True:
+            self._record(self.receipts[-1], reason=exc.code)
+        return True
+
+    def _step_aside(self):
+        """Wait until the user has been still, then ask the model again, as one more view, on a picture taken after their
+        last input, or the newest when none came within 2 s. Writes of the dropped reply settle as a cancel would settle them."""
+        self._mouse = self._pen = None
+        with self.owner._lock:
+            self._release()
+            if self.current():
+                self.owner._notice(self.live, "yielding", token=self.input_id)
+        while True:
+            while (remaining := self._still - time.monotonic()) > 0:
+                if self.cancelled.wait(remaining):
+                    raise Refused("interrupted")
+            fresh = self.owner._new_picture(self, self._input, 2)
+            with self.owner._lock:
+                if not self.current():
+                    raise Refused("interrupted")
+                if self._still > time.monotonic():
+                    continue
+                # The native stream sends no frame of a window that did not change: then the newest one is current.
+                picture = fresh or (self.live.frames[self.live.last[0]] if self.live.last else None)
+                if picture is None:
+                    raise Refused("unverified")
+                self.aside, self._waiting, self._fresh = None, None, picture["seq"]
+                while not self.queue.empty():
+                    self.queue.get_nowait()
+                self.owner._notice(self.live, "acting", token=self.input_id,
+                                   hint=progress(self.receipts, self.owner._language(), self._done))
+                break
+        self._continued += 1
+        if self._continued > CONTINUATIONS:
+            raise Refused("step_limit")
+        self.journal.step("resume", reason="user_input")
+        if self.desktop:
+            # The user's input changed the native input count her lease was taken at.
+            self.desktop.close()
+            self.desktop = Desktop(self.owner._controller(), picture, self.current, journal=self.journal)
+            self.desktop.acquire()
+        self.live.session.cut(self.revision)
+        self.live.session.feedback(self.revision, [dict(r) for r in self.receipts] +
+                                   [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)
+
+    def _replies(self):
+        """The model's replies, carried out in order until the request ends; Refused("user_input") once the user's own
+        input made her step aside."""
         lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
                 return
+            if event is _ASIDE:
+                raise Refused("user_input")
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
@@ -1418,6 +1516,8 @@ class Turn:
                         self.effects.applied(step, self.receipts[-1])
                     if self.corrected or self.result in ("draft", "background"):
                         return
+                    if self.aside is not None:
+                        raise Refused("user_input")
                 self._prepared_for = None
                 continue
             if self._mouse or self._pen:

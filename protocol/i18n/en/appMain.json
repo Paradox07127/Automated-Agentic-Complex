@@ -24,6 +24,7 @@
     "interrupt": "Stop",
     "escapeTwice": "Press Esc twice in any app to stop",
     "interrupted": "Stopped",
+    "yielding": "Waiting for you to finish",
     "micHint": "Hold to talk, or click to start",
     "onWindow": "Collaborating on this window",
     "onDisplay": "Collaborating on this display",

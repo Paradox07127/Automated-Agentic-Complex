@@ -116,6 +116,8 @@ export class LiveStream {
   private needsMonitor = false;
   private acknowledged: string | null = null;
   private inputToken: string | null = null;
+  /** When the user's input of each kind last went to agentd while she acts. */
+  private inputSent = new Map<string, number>();
   /** The last Escape press elsewhere while she acts: the helper's time in seconds and the turn it fell in. */
   private escapeAt: { at: number; token: string } | null = null;
   private practiceToken: string | null = null;
@@ -363,8 +365,19 @@ export class LiveStream {
         void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'nudge', mode: 'act', token: this.inputToken });
         return;
       }
-      // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       const token = this.inputToken;
+      if (this.panelPhase === 'acting' || this.panelPhase === 'yielding') {
+        // She steps aside; each later input keeps her waiting, so the token stays and each kind goes at most every 100 ms.
+        const input = data.kind === 'key' ? 'key' : data.kind === 'scroll' ? 'wheel' : data.kind === 'mouse_down' ? 'click'
+          : data.motion === 'drag' ? 'drag' : 'move';
+        const now = this.ports.now();
+        if (now - (this.inputSent.get(input) ?? -Infinity) < 100) return;
+        this.inputSent.set(input, now);
+        this.inputsTaken++;
+        void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token, input });
+        return;
+      }
+      // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       this.inputToken = null;
       this.inputsTaken++;
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
@@ -457,7 +470,7 @@ export class LiveStream {
   }
 
   private waitingForHost(code: string) {
-    return ['acting', 'transcribing', 'practice', 'manual', 'review', 'readingView',
+    return ['acting', 'yielding', 'transcribing', 'practice', 'manual', 'review', 'readingView',
       'choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code);
   }
 
@@ -466,8 +479,9 @@ export class LiveStream {
     if (typeof code !== 'string') return;
     this.noticeVersion++;
     this.panelPhase = this.waitingForHost(code) ? code : null;
-    this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
-    const physical = code === 'acting' || code === 'transcribing' || (code === 'readingView' && data.monitor === true);
+    this.changes.track(code === 'acting' || code === 'yielding' || code === 'transcribing' || code === 'review');
+    const physical = code === 'acting' || code === 'yielding' || code === 'transcribing' ||
+      (code === 'readingView' && data.monitor === true);
     this.inputToken = physical && typeof token === 'string' ? token : null;
     this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
     this.syncWatch();

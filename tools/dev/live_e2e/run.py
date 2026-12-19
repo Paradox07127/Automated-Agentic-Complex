@@ -42,7 +42,7 @@ FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixtu
 RING_AFTER = 20
 BUDGET = 60
 # Model requests a scenario's repeat may take at most, checked against what is left of BUDGET before it starts.
-COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'dormant-wake': 4}
+COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'yield': 24, 'dormant-wake': 4}
 SCENARIOS = list(COST)
 PROMPTS = {'ask': '这个窗口里有几个按钮？', 'act-one': '点击 Next', 'act-many': f'一直点击 Next，直到显示 Step {STEPS} of {STEPS}',
            'stop': '等等', 'wake': '现在显示第几步？'}
@@ -63,7 +63,8 @@ NAMES = {
     'presses_after_stop': '「等等」后点击数', 'presses_after_settle': '停稳后又点击', 'session_on_after': '会话仍开着',
     'idle_to_dormant_s': '空闲 → 待命 s', 'dormant_logged': '记了待命', 'frames_while_dormant': '待命时收到帧',
     'stream_starts_while_dormant': '待命时开流次数', 'key_to_awake_ms': '按键 → 醒来 ms', 'key_to_accepted_ms': '按键 → 请求受理 ms',
-    'woke_by_key': '按键唤醒',
+    'woke_by_key': '按键唤醒', 'poke_to_resume_ms': '用户点击 → 她恢复点击 ms', 'presses_while_yielding': '让开期间点击数',
+    'extra_presses': '多点次数',
     'requests': '模型请求', 'input_tokens': '输入 token', 'output_tokens': '输出 token', 'image_tokens': '图像 token',
 }
 
@@ -752,6 +753,46 @@ class Harness:
                  f'{" → ".join(r["text"] for r in evidence.status_after(record, stop) if r["text"])}']
         return metrics, notes, detail
 
+    def poke(self):
+        """The fixture moves the pointer to a blank spot of its window and clicks once, with input no helper marked: the
+        user's own. When it did, from the ledger."""
+        self.tell_fixture('poke')
+        found = wait(lambda: next((e['t'] for e in self.ledger() if e['event'] == 'poke'), None), 5, 0.05)
+        if not found:
+            raise NotRun('测试窗口没有完成模拟的用户点击')
+        return found
+
+    def scenario_yield(self, i):
+        self.reset_fixture()
+        if not self.bring_fixture_front():
+            raise NotRun('目标窗口不在前台')
+        self.ready()
+        usage = self.usage()
+        enter = self.submit(PROMPTS['act-many'])
+
+        def third():
+            if len(evidence.presses_between(self.ledger(), enter, button='Next')) >= 3:
+                return True
+            if (self.live_state() or {}).get('phase') in evidence.CARDS:
+                self.answer_card(True)
+            return False
+        if not wait(third, 180, 0.05):
+            self.finish(f'yield-{i}', enter, time.time(), usage)
+            raise NotRun('180 s 内没点到第三步，无法测让开')
+        poked = self.poke()
+        if not self.settle(enter, 420, True):
+            self.events.append('420 s 内请求没结束')
+        done = time.time()
+        metrics, detail, record, mine, ledger, tree = self.finish(f'yield-{i}', enter, done, usage)
+        step = evidence.step_of(tree)
+        metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results',
+                                           'malformed_lines', 'ignored_lines')}
+        metrics.update(evidence.yielded(ledger, enter, poked, STEPS), step_after=step and step[0])
+        notes = [f'栏里依次出现：{" → ".join(r["text"] for r in evidence.status_after(record, poked) if r["text"])}']
+        if step and step[0] != STEPS:
+            notes.append(f'停在 Step {step[0]} of {step[1]}')
+        return metrics, notes, detail
+
     def scenario_dormant_wake(self, i):
         self.ready()
         # The field holds the keyboard focus as the user leaves it after typing; the click itself counts as presence.
@@ -945,6 +986,12 @@ class WindowsHarness(Harness):
             return super().idle(seconds, since)
         finally:
             # The helper's clicks (SendInput) count as input too, and end with the request.
+            self.own_input_until = time.time()
+
+    def poke(self):
+        try:
+            return super().poke()
+        finally:
             self.own_input_until = time.time()
 
     def shot(self, name):

@@ -93,6 +93,14 @@ class ReadBackTest(unittest.TestCase):
         {'role': 'AXStaticText', 'value': 'Step 4 of 12'}, {'role': 'AXButton', 'title': 'Back'},
         {'role': 'AXButton', 'title': 'Next'}, {'role': 'AXButton', 'title': 'Reset'}, {'role': 'AXTextField', 'value': ''}]}]}
 
+    def test_yield_read_back(self):
+        ledger = [{'t': 10 + n, 'event': 'press', 'button': 'Next'} for n in range(3)]
+        ledger += [{'t': 12.5, 'event': 'poke'}, {'t': 13.2, 'event': 'press', 'button': 'Next'},
+                   {'t': 15.25, 'event': 'press', 'button': 'Next'}, {'t': 16, 'event': 'press', 'button': 'Next'}]
+        self.assertEqual(evidence.yielded(ledger, 9, 12.5, 6),
+                         {'poke_to_resume_ms': 700, 'presses_while_yielding': 1, 'extra_presses': 1})
+        self.assertEqual(evidence.yielded(ledger[:4], 9, 12.5, 12)['poke_to_resume_ms'], None)
+
     def test_step_and_buttons(self):
         self.assertEqual(evidence.step_of(self.TREE), (4, 12))
         self.assertIsNone(evidence.step_of({'windows': []}))

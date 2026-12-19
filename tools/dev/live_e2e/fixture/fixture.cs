@@ -1,6 +1,6 @@
 // The Windows target window of a live end-to-end run: three named buttons, a notes field and a visible step "Step N of TOTAL".
 // Usage: LiveE2EFixture.exe <total steps> <ledger.jsonl> <state.json>. Every press is appended to the ledger with its wall
-// time and the state file rewritten; stdin takes `front`, `reset`, `shot <png>` and `quit`, stdout prints one JSON line per
+// time and the state file rewritten; stdin takes `front`, `reset`, `poke`, `shot <png>` and `quit`, stdout prints one JSON line per
 // change. C# 5, as Windows PowerShell's Add-Type compiles it.
 using System;
 using System.Diagnostics;
@@ -142,11 +142,41 @@ public sealed class Fixture : Form {
             notes.Text = "";
             SetStep(1);
             Record("reset", null);
+        } else if (command == "poke") {
+            Poke();
+            Record("poke", null);
         } else if (command.StartsWith("shot ")) {
             Shot(command.Substring(5));
         } else if (command == "quit") {
             Close();
         }
+    }
+
+    // INPUT with its MOUSEINPUT: the nested struct's pointer-sized field aligns it as the native union is aligned.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseData { public int dx, dy, mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput { public int type; public MouseData mi; }
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint SendInput(uint count, MouseInput[] inputs, int size);
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+    const int MOVE = 0x1, LEFTDOWN = 0x2, LEFTUP = 0x4, ABSOLUTE = 0x8000, VIRTUALDESK = 0x4000;
+
+    // The user's own input as the helper's Raw Input watch sees it (no control.act dwExtraInfo marker): the pointer moves
+    // to a blank corner of this window and clicks once there.
+    void Poke() {
+        Point at = PointToScreen(new Point(14, ClientSize.Height - 14));
+        int left = GetSystemMetrics(76), top = GetSystemMetrics(77), width = GetSystemMetrics(78), height = GetSystemMetrics(79);
+        int x = (int)((at.X - left) * 65535L / Math.Max(1, width - 1)), y = (int)((at.Y - top) * 65535L / Math.Max(1, height - 1));
+        MouseInput[] inputs = new MouseInput[3];
+        int[] flags = { MOVE | ABSOLUTE | VIRTUALDESK, LEFTDOWN, LEFTUP };
+        for (int i = 0; i < 3; i++) {
+            inputs[i].mi.dx = x;
+            inputs[i].mi.dy = y;
+            inputs[i].mi.dwFlags = flags[i] | ABSOLUTE | VIRTUALDESK;
+        }
+        SendInput(3, inputs, Marshal.SizeOf(typeof(MouseInput)));
     }
 
     // This window alone, drawn by itself; never the screen.

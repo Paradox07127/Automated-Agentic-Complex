@@ -379,6 +379,21 @@ class LiveWireTest(unittest.TestCase):
         self.assertFalse(self.live.state()["receiving"])
         self.assertEqual([e["annotations"] for name, e in self.events if name == "annotations"][-1], [])
 
+    def test_a_cut_reply_is_cancelled_and_the_same_request_asked_again_on_the_new_picture(self):
+        self.begin()
+        self.frame(1)
+        self.request("text", text="看看这个")
+        self.response(1, "first")
+        session, revision = self.live._live.session, self.live._live.revision
+        session.cut(revision)
+        self.assertEqual(self.receive("response.cancel")["response_id"], "first")
+        self.frame(2)
+        session.feedback(revision, [{"skipped": "user_input", "note": "Look again."}], resume=True)
+        text = self.response(2, "second")
+        self.assertIn("看看这个", text)
+        self.assertIn("same request on the new picture", text)
+        self.assertIn('{"skipped":"user_input","note":"Look again."}', text)
+
     def test_cancel_late_generation_by_identity_and_reject_a_malformed_reply_without_losing_the_session(self):
         self.begin()
         self.frame(1)

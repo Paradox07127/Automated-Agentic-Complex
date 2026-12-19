@@ -9,6 +9,7 @@ from live.tables import valid_lines
 from live.geometry import contains, overlaps, tile_count
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
+from live.turn import STILL
 from observation.capture import image_size
 
 BOUNDS = ("x", "y", "width", "height")
@@ -115,6 +116,9 @@ def _input(body):
         return body if set(body) == keys | {"token", "text"} and isinstance(body["token"], str) and input_text(body["text"]) else None
     if body.get("phase") in ("armed", "unwatched", "nudge"):
         return body if body["mode"] == "act" and set(body) == keys | {"token"} and isinstance(body["token"], str) else None
+    if body.get("phase") == "interrupt" and "input" in body:
+        return body if set(body) == keys | {"token", "input"} and isinstance(body["token"], str) and \
+            body["input"] in STILL else None
     if body.get("phase") in ("confirm", "decline", "interrupt", "practice", "dismiss"):
         return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if "draft_id" in body:

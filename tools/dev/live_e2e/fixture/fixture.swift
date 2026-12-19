@@ -1,6 +1,6 @@
 // The target window of a live end-to-end run: three named buttons, a notes field and a visible step "Step N of TOTAL".
 // Usage: fixture <total steps> <ledger.jsonl>. Every press is appended to the ledger with its wall time; stdin takes
-// `front`, `reset` and `quit` from the harness, stdout prints one JSON line per state change.
+// `front`, `reset`, `poke` and `quit` from the harness, stdout prints one JSON line per state change.
 import AppKit
 
 final class Fixture: NSObject, NSApplicationDelegate {
@@ -70,6 +70,24 @@ final class Fixture: NSObject, NSApplicationDelegate {
         record("press", ["button": sender.title])
     }
 
+    /// The user's own input as the helper's watch sees it (no control.act marker): the pointer moves to a blank corner
+    /// of this window and clicks once there.
+    func poke() {
+        let frame = window.frame, top = NSScreen.screens[0].frame.maxY
+        let at = CGPoint(x: frame.minX + 14, y: top - frame.minY - 14)
+        let from = NSEvent.mouseLocation
+        let source = CGEventSource(stateID: .hidSystemState)
+        if let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) {
+            move.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - from.x))
+            move.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - (top - from.y)))
+            move.post(tap: .cghidEventTap)
+        }
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+        record("poke")
+    }
+
     func commands() {
         while let line = readLine() {
             DispatchQueue.main.async {
@@ -83,6 +101,8 @@ final class Fixture: NSObject, NSApplicationDelegate {
                     self.notes.stringValue = ""
                     self.show()
                     self.record("reset")
+                case "poke":
+                    self.poke()
                 case "quit":
                     NSApp.terminate(nil)
                 default:
