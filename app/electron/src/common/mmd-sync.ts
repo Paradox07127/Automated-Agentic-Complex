@@ -113,6 +113,18 @@ export class MmdSync {
     return this.task;
   }
 
+  /** 舞蹈 turned off: stops the running sync, idle once its tool has exited; the next follow starts again. */
+  cancel(): void {
+    this.abort?.abort();
+    this.abort = null;
+    this.followed = null;
+    const task = this.task;
+    void task.then(() => {
+      if (this.task !== task || !this.current.running) return;
+      this.set({ ...this.current, running: false, character: null, stage: null });
+    });
+  }
+
   /** Throws `busy` while a sync rewrites the current character's package. */
   checkIdle(): void {
     if (this.current.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appCommon:mmdSync.busy') });

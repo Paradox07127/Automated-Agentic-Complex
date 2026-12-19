@@ -29,7 +29,7 @@ import {
   componentStoreDir, type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
-import { DEV_MODE_KEY, devModeOn, processStatus } from '../common/menus.ts';
+import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { readObject, readSaved } from './saved.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
@@ -90,7 +90,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { hideOnClose, mainWindowOpener } from './main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -152,7 +152,7 @@ import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
-  refreshRoster, webMissing } from './wiring.ts';
+  refreshRoster, savedDevModeReader, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
@@ -196,15 +196,13 @@ const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
 /** The served root with DEV_WEB: only `art/` and `characters/` are read under it. */
 const WEB_SRC = resolve(import.meta.dirname, '../../../web');
 
-/** 开发者模式 as the pages saved it, read from any page of ours (they share one localStorage). */
-async function savedDevMode(): Promise<boolean> {
-  const page = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.session === session.defaultSession && w.getURL().startsWith(`${ORIGIN}/`));
-  const saved: unknown = page ? await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`).catch((e: unknown) => {
-    appendLog(supportDir, 'companion', `dev mode not read from the page: ${e instanceof Error ? e.message : String(e)}`);
-    return null;
-  }) : null;
-  return devModeOn(saved, CONTENTS !== null);
-}
+/** 开发者模式 as the pages saved it, from any live page of ours. */
+const savedDevMode = savedDevModeReader({
+  pages: () => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.session === session.defaultSession && w.getURL().startsWith(`${ORIGIN}/`)),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  packaged: CONTENTS !== null,
+  log: (line) => appendLog(supportDir, 'companion', line),
+});
 /** parent_watch.py: beside the packaged app's resources, else the repo's. */
 const WATCHER = CONTENTS === null ? resolve(import.meta.dirname, '../../Resources/parent_watch.py') : join(RESOURCES, 'parent_watch.py');
 const SUPPORT_BASE = dirname(DEFAULT_SUPPORT_DIR);
@@ -593,6 +591,7 @@ const supervisor = config && new AgentdSupervisor({
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
     live?.agentd(state.kind === 'running');
+    control?.agentd(state.kind === 'running');
     if (state.kind !== 'running' || !supervisor?.plugins.motion_capture) frames?.stopMotion();
     recorders?.agentd(state.kind === 'running');
   },
@@ -743,7 +742,7 @@ if (switcher) {
     runtime.send({ kind: 'character', view });
     titleOverlay?.view(view);
     // A dance library is baked into the new character only while 舞蹈 is on.
-    if (!mainCtx || danceOn(mainCtx)) void mmdSync?.sync.follow(view.current);
+    if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(view.current);
     const voiceOn = agentdState.kind === 'running' && !view.switching && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
     hotkeys?.talk(voiceOn && pushToTalk !== null);
@@ -969,6 +968,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   } : undefined,
   // The saved scope, not the ended session's.
   restart: async (_scope, options) => { await collaborate?.('start', options); },
+  withdraw: () => live?.panelEndFailed(),
 });
 
 function collaborationAreas(space: ReturnType<typeof c3Space>): KeepClearRect[] {
@@ -1007,7 +1007,7 @@ const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
 const frames = helper && sharedBlacklist && new FrameHub({
-  reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, cursorScreen, helper,
+  reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
   drawing: () => annotationOverlay?.drawingWindow ?? null,
   panelBounds: () => collaboration?.bounds() ?? null,
@@ -1048,7 +1048,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   panel: (id, desktop, standby) => {
     collaborating = id !== null;
     syncAttentionDemand();
-    collaboration?.show(id, desktop, standby && !hostLink?.hidden);
+    collaboration?.show(hostLink?.hidden ? null : id, desktop, standby && !hostLink?.hidden);
   },
   changed: status => {
     collaboration?.state(status);
@@ -1065,7 +1065,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   enabled: () => supervisor?.plugins.screen_live ?? false,
   blacklist: () => sharedBlacklist.rules(),
   ownPids: collaborationPids,
-  paused: () => !attention.reading,
+  paused: () => !attention.reading || hostLink?.hidden === true,
   now: Date.now,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
@@ -1276,6 +1276,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     if (mocapLiveActive) {
       mocapLiveActive = false;
       mocapLiveEndedAt = Date.now();
+      syncAttentionDemand();
       hostLink?.sendLivePose({ active: false });
     }
     page.end();
@@ -1283,7 +1284,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     if (!win.isVisible()) win.destroy();
   });
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
-  hideOnClose(win, () => quitting || mocapLiveActive || win.isFullScreen());
+  hideOnClose(win, closesOnceGone(contents, () => quitting || mocapLiveActive || win.isFullScreen()));
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
@@ -1291,6 +1292,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
       frames?.stopMotion();
       mocapLiveActive = false;
       mocapLiveEndedAt = Date.now();
+      syncAttentionDemand();
       hostLink?.sendLivePose({ active: false });
     }
     page.end();
@@ -1493,6 +1495,7 @@ function opsContext(surface: Surface): OpsContext {
       settingsChanges.changed(keys);
       // With the setting off the close-up polls nothing, so turning it on must start it.
       if (keys.includes('render_camera_auto_closeup')) camera?.closeup.refresh();
+      if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
     },
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
@@ -2149,8 +2152,10 @@ void app.whenReady().then(async () => {
     // The files name the displays by their keys as they are now.
     const screensChanged = (layout = true) => {
       void screenKeys?.read();
-      if (layout) live?.layoutChanged();
-      frames?.stopMotion();
+      if (layout) {
+        live?.layoutChanged();
+        frames?.stopMotion();
+      }
       cardTable?.screensChanged();
     };
     screen.on('display-added', () => screensChanged());

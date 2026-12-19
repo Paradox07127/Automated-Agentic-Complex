@@ -9,7 +9,7 @@ import { agentdForwarding, TRACE_FORWARD, TraceForwarder } from '../src/main/age
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { nextTraceEpoch } from '../src/main/placement/store.ts';
 import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, postAnnotationPressed, refreshRoster,
-  webMissing } from '../src/main/wiring.ts';
+  savedDevModeReader, webMissing } from '../src/main/wiring.ts';
 import { sleep } from './wait.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -299,6 +299,24 @@ test('a press in one of her boxes is posted to agentd; a refusal or a failure is
   await postAnnotationPressed('g3-box', async () => ({ status: 400 }), (l) => lines.push(l));
   await postAnnotationPressed('g3-box', async () => { throw new Error('agentd gone'); }, (l) => lines.push(l));
   assert.deepEqual(lines, ['ANNOTATIONS pressed id=g3-box status=400', 'ANNOTATIONS pressed id=g3-box failed: agentd gone']);
+});
+
+test('the tray reads 开发者模式 from a live page in bounded time: a hung page leaves the last value read, a crashed one is not asked', async () => {
+  const asked: string[] = [], waits: number[] = [];
+  let answer: Promise<unknown> = Promise.resolve('1');
+  const crashed = { isCrashed: () => true, executeJavaScript: async () => { asked.push('crashed'); return '0'; } };
+  const live = { isCrashed: () => false, executeJavaScript: () => { asked.push('live'); return answer; } };
+  const hung = () => new Promise<unknown>(() => {});
+  const read = savedDevModeReader({ pages: () => [crashed, live], packaged: true, log: () => {},
+    wait: async (ms) => { waits.push(ms); } });
+  answer = hung();
+  assert.equal(await read(), false, 'the build default before any read');
+  answer = Promise.resolve('1');
+  assert.equal(await read(), true);
+  answer = hung();
+  assert.equal(await read(), true, 'the last value read');
+  assert.deepEqual(asked, ['live', 'live', 'live']);
+  assert.ok(waits.every((ms) => ms > 0 && ms <= 500));
 });
 
 test("desktop.onState's and the preview's character is the switch's current one, which a text-only character keeps from the renderer's", () => {

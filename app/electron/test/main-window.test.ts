@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { hideOnClose, mainWindowOpener } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener } from '../src/main/main-window.ts';
 
 /** `close()` asks to close as the window's button does; the window is gone once `closed` was emitted. */
 function fakeWindow(prepared = false) {
@@ -93,6 +93,20 @@ test('while the app quits the main window closes', (t) => {
   win.close();
   assert.deepEqual(win.calls, ['destroy']);
   assert.equal(win.isDestroyed(), true);
+});
+
+test('a main window whose page crashed while shown closes at its close, and the next open makes a new one', () => {
+  const o = opener();
+  o.prepare();
+  const win = o.made[0]!;
+  hideOnClose(win as unknown as BrowserWindow, closesOnceGone(win.webContents, () => false));
+  win.webContents.emit('did-stop-loading');
+  o.open(true);
+  win.webContents.emit('render-process-gone');
+  win.close();
+  assert.deepEqual(win.calls, ['show', 'destroy']);
+  o.open(true);
+  assert.equal(o.made.length, 2);
 });
 
 test('a main window made ahead stays hidden once its page has loaded, and the first open only shows it', () => {

@@ -21,6 +21,8 @@ export interface DesktopFrame {
 interface Ports {
   reader: MediaReader;
   displays(): Promise<SourceTile[]>;
+  /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
+  screens(): Promise<SourceTile[]>;
   cursorScreen(): Rect;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   blacklist(): BlacklistRules;
@@ -148,15 +150,21 @@ function motionWindowId(id: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-function viewKey(id: string, s: Snapshot) {
+/** The rects of `rects` that show on `tile`. */
+function on(rects: Rect[] | undefined, tile: Rect) {
+  return rects?.filter(r => overlaps(r, tile));
+}
+
+/** `tile`: only what shows on it counts. */
+function viewKey(id: string, s: Snapshot, tile?: Rect) {
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, s.blocked, s.allowed, s.source, s.page]);
+  return JSON.stringify([id, s.target, tile ? on(s.blocked, tile) : s.blocked, tile ? on(s.allowed, tile) : s.allowed, s.source, s.page]);
 }
 
 export class FrameHub {
   private readonly p: Ports;
   private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
-  private motion: { id: string; stream: string; last: number } | null = null;
+  private motion: { id: string; stream: string; last: number; tile: SourceTile | null } | null = null;
   private windowTrack: number | null = null;
   private windowGeneration = 0;
   private epoch = 0;
@@ -273,7 +281,8 @@ export class FrameHub {
         const before = await desktopSnapshot();
         if (!current()) return;
         if (!before) { retryAfterPanel(); return; }
-        const key = viewKey(active.id, before), masks = JSON.stringify(before.masks);
+        const shown = oneDisplay ? active.bounds : undefined;
+        const key = viewKey(active.id, before, shown), masks = JSON.stringify(before.masks);
         if (last && key !== last) {
           failed('view_changed');
           force = true;
@@ -287,7 +296,7 @@ export class FrameHub {
           if (!current()) return;
           if (!after || after.panel !== before.panel) { retryAfterPanel(); return; }
           const cursor = this.p.cursorScreen();
-          if (key !== viewKey(active.id, after) || this.p.paused() || (!this.p.panelFocused() &&
+          if (key !== viewKey(active.id, after, shown) || this.p.paused() || (!this.p.panelFocused() &&
               (active.bounds.x !== cursor.x || active.bounds.y !== cursor.y))) {
             force = true;
             last = '';
@@ -346,9 +355,14 @@ export class FrameHub {
 
   async startMotion(stream: string, id: string) {
     if (this.p.paused()) throw new Error('paused');
-    const ticket = { id, stream, last: 0 };
+    const ticket = { id, stream, last: 0, tile: null as SourceTile | null };
     this.motion = ticket;
     try {
+      // A display change ends motion (screensChanged), so the screen found now stays its tile.
+      if (motionWindowId(id) === null) {
+        ticket.tile = (await this.p.screens()).find(s => s.id === id) ?? null;
+        if (!ticket.tile) throw new Error('stream_ended');
+      }
       await this.sync();
       if (this.motion !== ticket) throw new Error('stream_ended');
     } catch (error) {
@@ -377,10 +391,7 @@ export class FrameHub {
       throw new Error('stream_ended');
     }
     if (this.p.paused()) throw new Error('paused');
-    const wid = motionWindowId(ticket.id);
-    const tile = wid === null ? (await this.p.displays()).find(d => d.id === ticket.id) ?? null : null;
-    if (ticket !== this.motion) throw new Error('stream_ended');
-    if (wid === null && tile === null) throw new Error('stream_ended');
+    const wid = motionWindowId(ticket.id), tile = ticket.tile;
     const before = await snapshot(this.p);
     if (ticket !== this.motion) throw new Error('stream_ended');
     let reqTile: SourceTile;
@@ -397,8 +408,9 @@ export class FrameHub {
       masks = before.masks;
       allowed = before.allowed;
     }
-    const beforeKey = viewKey(ticket.id, before);
-    const beforeMasks = JSON.stringify(masks);
+    // A screen's picture changes only with what shows on it: the focus moving to another window is no change.
+    const shownKey = (s: Snapshot) => JSON.stringify([on(s.masks, tile!.bounds), on(s.allowed, tile!.bounds)]);
+    const beforeKey = wid === null ? shownKey(before) : '';
     const picture = await this.p.reader.read({ tiles: [reqTile], crop: null, masks, allowed,
       side: 512, purpose: 'motion', generation: 0 });
     if (!picture || ticket !== this.motion) throw new Error('stream_ended');
@@ -407,7 +419,7 @@ export class FrameHub {
     if (wid !== null) {
       const isFront = before.target?.windowId === wid || after.target?.windowId === wid;
       if (!after.visibleWindows.has(wid) || (isFront && after.page !== before.page)) throw new Error('paused');
-    } else if (viewKey(ticket.id, after) !== beforeKey || JSON.stringify(after.masks) !== beforeMasks) {
+    } else if (shownKey(after) !== beforeKey) {
       throw new Error('paused');
     }
     const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 24;

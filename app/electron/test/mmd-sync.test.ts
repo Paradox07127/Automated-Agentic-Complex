@@ -113,6 +113,24 @@ test('a switch cancels the running sync and starts the next once it has exited; 
   assert.equal(f.states.at(-1)!.running, false);
 });
 
+test('dance turned off stops the running sync, which ends idle once its tool exits; the same character then syncs again', async () => {
+  const f = fixture();
+  const cancelled = f.sync.follow('si');
+  await f.tick();
+  const first = f.runs[0]!;
+  f.sync.cancel();
+  assert.equal(first.signal.aborted, true);
+  first.end(null);
+  await cancelled;
+  await f.tick();
+  assert.equal(f.sync.state.running, false);
+  f.sync.checkIdle();
+  f.sync.follow('si');
+  await f.tick();
+  assert.equal(f.runs.length, 2);
+  assert.equal(f.runs[1]!.signal.aborted, false);
+});
+
 test('mmd-sync\'s result line decodes as MmdSyncResult; a line that is not JSON is internal', () => {
   assert.deepEqual(mmdSyncResult(JSON.stringify({ ...RESULT, failed: [{ id: 'a', reason: 'r', detail: 'd' }] })),
     { ...RESULT, failed: [{ id: 'a', reason: 'r', detail: 'd' }] });

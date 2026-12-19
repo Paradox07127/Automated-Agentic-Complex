@@ -12,6 +12,14 @@ export function hideOnClose(win: Pick<BrowserWindow, 'on' | 'hide'>, closes: () 
   });
 }
 
+/** `closes`, and true once the page of `contents` is gone: shown again, the window would show it dead. */
+export function closesOnceGone(contents: { on(event: 'render-process-gone', listener: () => void): unknown },
+  closes: () => boolean): () => boolean {
+  let gone = false;
+  contents.on('render-process-gone', () => { gone = true; });
+  return () => gone || closes();
+}
+
 interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 'restore' | 'isMinimized' | 'setOpacity' | 'isDestroyed'> {
   once(event: 'ready-to-show', listener: () => void): unknown;
   on(event: 'hide' | 'closed', listener: () => void): unknown;

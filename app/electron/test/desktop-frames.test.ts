@@ -14,7 +14,9 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], uncaptured: false, onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
-    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
+    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0,
+    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
+    screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string } } };
   const hub = new FrameHub({
@@ -29,7 +31,8 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       dispose: () => h.stopped++,
     },
     cursorScreen: () => h.cursor,
-    displays: async () => [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
+    displays: async () => h.displays,
+    screens: async () => { h.screenReads++; return h.screens; },
     helper: { request: async op => {
       if (op === 'windows.list') {
         const windows = [...h.windows];
@@ -366,6 +369,56 @@ test('motionFrame enforces paused, blacklist/allow masks on screen sources, and 
     h.onDraw = () => { h.windows = [foreground, privateWindow, { ...privateWindow, window_id: 99, bounds: right }]; };
     await assert.rejects(hub.motionFrame('screen'), { message: 'paused' });
   } finally { hub.stopMotion(); }
+});
+
+test('a whole screen picked for motion is read from its screen source, not from the shared displays', async () => {
+  const { h, hub, requests } = fixture();
+  h.displays = [{ id: 'display:1', bounds: right }];
+  h.screens = [{ id: 'screen:1:0', bounds: right }];
+  try {
+    await hub.startMotion('s', 'screen:1:0');
+    assert.equal((await hub.motionFrame('s')).data, 'motion');
+    assert.deepEqual(requests.at(-1)!.tiles, [{ id: 'screen:1:0', bounds: right }]);
+  } finally { hub.stopMotion(); }
+});
+
+test('screen motion looks up its screen once, not on every frame', async () => {
+  const { h, hub } = fixture();
+  try {
+    await hub.startMotion('s', 'two');
+    for (let i = 0; i < 3; i++) await hub.motionFrame('s');
+    assert.equal(h.screenReads, 1);
+  } finally { hub.stopMotion(); }
+});
+
+test('screen motion goes on when another window takes the focus or a blocked window moves on another display', async () => {
+  const { h, hub } = fixture();
+  const other = { pid: 13, window_id: 44, app_id: 'notes', app_name: 'Notes', bounds: { x: 1000, y: 100, width: 600, height: 400 } };
+  h.windows = [foreground, other, privateWindow];
+  try {
+    await hub.startMotion('s', 'two');
+    h.onDraw = () => {
+      h.front = { front: { windowId: 44, pid: 13, bundleId: 'notes' } } as AttentionSample;
+      h.windows = [other, foreground, { ...privateWindow, bounds: { ...left, y: 150 } }];
+    };
+    assert.equal((await hub.motionFrame('s')).data, 'motion');
+  } finally { hub.stopMotion(); }
+});
+
+test('one display shared: a blocked window moving on the other display does not change the view', async () => {
+  const { hub, h, requests } = fixture();
+  const events: string[] = [], two = Promise.withResolvers<void>();
+  h.onDraw = () => {
+    if (requests.length === 1) h.windows = [foreground, { ...privateWindow, bounds: { ...left, y: 150 } }];
+  };
+  const stop = hub.share(30, 2560, async () => {
+    events.push('frame');
+    if (events.filter(e => e === 'frame').length === 2) two.resolve();
+  }, reason => { events.push(reason); two.resolve(); }, false, true);
+  try {
+    await two.promise;
+    assert.deepEqual(events.filter(e => e !== 'frame'), []);
+  } finally { stop(); }
 });
 
 test('motionFrame blocks blacklisted, incognito, and unfocused-browser window sources', async () => {

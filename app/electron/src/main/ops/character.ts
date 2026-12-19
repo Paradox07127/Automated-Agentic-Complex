@@ -1248,7 +1248,7 @@ const SCAN_GONE = (): MotionFailure => ({ reason: 'scan_gone', detail: i18n.t('a
 const DANCE_OFF = (): MotionFailure => ({ reason: 'plugin_off', detail: i18n.t('appMain:shared.danceOff') });
 
 /** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs motion_tool. */
-export function danceOn(ctx: Pick<OpsContext, 'config'>): boolean {
+export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
   const plugins = readObject(ctx.config.path).plugins;
   return isObject(plugins) && typeof plugins.dance === 'boolean' ? plugins.dance : DEFAULT_PLUGINS.dance;
 }

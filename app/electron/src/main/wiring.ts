@@ -6,6 +6,7 @@ import { type Annotation, type AnnotationStyle, parseAnnotations } from '../comm
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
+import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import type { StreamEvent } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
 import { current, settingValues } from '../common/settings.ts';
@@ -102,6 +103,29 @@ export async function postAnnotationPressed(id: string, post: (path: string, bod
   } catch (error) {
     log(`ANNOTATIONS pressed id=${id} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** How long the tray waits for a page to say 开发者模式 before it opens its menu with the last value read. */
+const DEV_MODE_READ_MS = 300;
+
+/** 开发者模式 as the pages saved it, read from a live page of ours (they share one localStorage). A page that does not
+ *  answer in time leaves the last value read; before any read, the build's default. */
+export function savedDevModeReader(o: { pages(): { isCrashed(): boolean; executeJavaScript(code: string): Promise<unknown> }[];
+  wait(ms: number): Promise<void>; packaged: boolean; log(line: string): void; }): () => Promise<boolean> {
+  let last: boolean | null = null;
+  return async () => {
+    const page = o.pages().find((p) => !p.isCrashed());
+    if (page) {
+      const late = Symbol('late');
+      const saved = await Promise.race([page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`),
+        o.wait(DEV_MODE_READ_MS).then(() => late)]).catch((e: unknown) => {
+        o.log(`dev mode not read from the page: ${e instanceof Error ? e.message : String(e)}`);
+        return late;
+      });
+      if (saved !== late) last = devModeOn(saved, o.packaged);
+    }
+    return last ?? devModeOn(null, o.packaged);
+  };
 }
 
 /** CharacterView.current, which `desktop.onState` and the preview show; null for none. */
