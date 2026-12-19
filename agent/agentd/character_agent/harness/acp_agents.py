@@ -21,7 +21,6 @@ SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.np
 # registry's darwin-aarch64 cmd file name and args; npm and uv entries use the package's `bin` or
 # console script name with the registry's args.
 LOCAL_COMMANDS = {
-    "agoragentic-acp": ("agoragentic-mcp", ["--acp"]),
     "amp-acp": ("amp-acp", []),
     # Local only: the registry entry is a binary archive, which is never launched from here.
     "antigravity-acp": ("agy", ["acp"]),
