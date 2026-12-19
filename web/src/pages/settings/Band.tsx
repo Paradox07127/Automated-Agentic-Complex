@@ -8,7 +8,7 @@ import { Btn, Fold, InfoTip, Pill, StatusTag } from '../../ui';
 import { navigate } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { offReason, openable, PLUGIN_OPEN, unmetRequires } from '../../shell/switches';
+import { PLUGIN_OPEN, pluginBlock, unmetRequires } from '../../shell/switches';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
 import { eitherText, FeatureCards, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
@@ -61,8 +61,8 @@ export interface BandProps {
   restartable?: boolean;
   /** The capability's one reading, saved on and off with it: no row of its own. */
   also?: string;
-  /** Runs as the user flips the switch, for a value agentd keeps rather than config.json. */
-  onFlip?: (on: boolean) => void;
+  /** Runs as the user flips the switch, with its save, for a value agentd keeps rather than config.json. */
+  onFlip?: (on: boolean, saved: void | Promise<boolean>) => void;
   /** A switch of its own in place of the plug-in's: 「AI 对话」 turns two plug-ins on and off. */
   control?: ReactNode;
   /** The plug-in whose state, needs and costs the card shows, when not `plugin`. */
@@ -245,13 +245,13 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
   const saved = model.vals[id] === true;
   const on = open ?? (saved || running);
   const flip = (next: boolean) => {
-    model.set(id, next, also ? { [also]: next } : undefined);
-    onFlip?.(next);
+    const write = model.set(id, next, also ? { [also]: next } : undefined);
+    onFlip?.(next, write);
   };
   const ctl = control ?? c.toggle(id, labelOf(id), !native, t('bandRow.unread'), flip);
   if (cards)
     return (
-      <Card plugin={plugin} stateOf={stateOf} on={on} fold={fold} control={ctl} head={<Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />}>
+      <Card plugin={plugin} on={on} fold={fold} control={ctl} head={<Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />}>
         {children}
       </Card>
     );
@@ -282,19 +282,18 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
 /** A plug-in's card on 功能: the band, then 「打开」 for a plug-in with a place of its own, and its rows folded under 细项 while it is
  *  on (open when a link leads to one of them), the folded line while it is off. An open 细项 takes the grid's full width. 「打开」 waits
  *  for the switch and for a prerequisite that is off. */
-function Card({ plugin, stateOf, on, fold, control, head, children }: { plugin: PluginId; stateOf: PluginId; on: boolean; fold?: string; control: ReactNode; head: ReactNode; children?: ReactNode }) {
+function Card({ plugin, on, fold, control, head, children }: { plugin: PluginId; on: boolean; fold?: string; control: ReactNode; head: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common']);
   const { hl, item } = useSettings();
   const running = usePlugins();
-  const f = useFeature(stateOf);
   const id = pluginKey(plugin);
-  const linked = [hl, item].some((x) => x != null && x !== id && cardOf(x) === plugin);
-  const [open, setOpen] = useState(linked);
+  const linked = [hl, item].find((x) => x != null && x !== id && cardOf(x) === plugin) ?? null;
+  const [open, setOpen] = useState(linked != null);
   useEffect(() => {
-    if (linked) setOpen(true);
+    if (linked != null) setOpen(true);
   }, [linked]);
   const to = PLUGIN_OPEN[plugin];
-  const off = !openable(plugin, running) ? offReason(plugin) : f.state === 'missing_prerequisite' ? f.why : null;
+  const off = pluginBlock(plugin, running)?.reason ?? null;
   const go = to && (
     <Btn size="sm" go disabled={off != null} disabledReason={off ?? undefined} onClick={() => navigate(to)}>
       {t('common:actions.open')}

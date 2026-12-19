@@ -116,6 +116,29 @@ describe('功能 card state and tags', () => {
     await waitFor(() => expect(row('plugins.screen_awareness')!.className).toMatch(/hl/));
   });
 
+  it('holds 打开 for a prerequisite that is off while the backend does not answer', async () => {
+    on('demo=agentdoff');
+    pluginsOn('daily_brief');
+    await mount('', 'screen_awareness');
+    await waitFor(() => expect(status('daily_brief')).toBe('未知'));
+    const open = within(row('plugins.daily_brief')!).getByRole('button', { name: '打开' });
+    expect(open.getAttribute('aria-disabled')).toBe('true');
+    expect(open.getAttribute('title')).toBe('需要先开启：屏幕感知');
+  });
+
+  it('opens a closed 细项 again for a link to another of its rows', async () => {
+    await mount('');
+    await waitFor(() => expect(row('plugins.screen_reading')).not.toBeNull());
+    const card = row('plugins.screen_reading')!;
+    const keys = within(card).getAllByRole('button', { name: /^快捷键 .+ ›$/ });
+    await act(async () => void fireEvent.click(keys[0]!));
+    await waitFor(() => expect(row('hk_look')).not.toBeNull());
+    await act(async () => void fireEvent.click(within(card).getByRole('button', { name: /细项/, expanded: true })));
+    await waitFor(() => expect(row('hk_look')).toBeNull());
+    await act(async () => void fireEvent.click(keys[1]!));
+    await waitFor(() => expect(row('hk_sel')).not.toBeNull());
+  });
+
   it('says a service is not connected and leads to its card', async () => {
     on('feature=service');
     await mount('');

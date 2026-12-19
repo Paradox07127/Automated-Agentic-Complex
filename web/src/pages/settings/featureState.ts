@@ -77,7 +77,7 @@ export function featureState(plugin: PluginId, { saved, plugins, agentd, perms, 
   }
   if (plugin === 'screen_live' && agentd.state === 'missing_account') {
     return state('missing_account', [], agentd.account?.error === 'secret_store_unavailable'
-      ? i18next.t('settingsGroups:liveScreen.storageError') : null);
+      ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
   }
   if (agentd.state === 'missing_account') return state('missing_account', [], codeText(agentd.account?.error) ?? i18next.t('settings:feature.why.account'));
   const gone = Object.entries(agentd.services)
@@ -87,6 +87,8 @@ export function featureState(plugin: PluginId, { saved, plugins, agentd, perms, 
     const names = gone.map((id) => SERVICE_NAME[id as ServiceId] ?? id).join(i18next.t('settings:listSep'));
     return state('missing_service', gone, names ? i18next.t('settings:feature.why.service', { names }) : null);
   }
+  // agentd's reading behind the shell's: it has not yet seen the switches the shell runs.
+  if (agentd.state === 'missing_prerequisite' || agentd.state === 'off') return state('unknown', [], i18next.t('settings:feature.why.reading'));
   return state('usable');
 }
 

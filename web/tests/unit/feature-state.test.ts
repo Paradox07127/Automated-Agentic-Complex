@@ -5,6 +5,7 @@ import type { PermissionKind } from '../../src/bridge';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import { featureState, type AgentdPlugin, type FeatureInput } from '../../src/pages/settings/featureState';
 import { DEFAULT_PLUGINS, type PluginState } from '../../src/shell/plugins';
+import i18next from '../../src/i18n';
 
 const ok = (over: Partial<AgentdPlugin> = {}): AgentdPlugin => ({ running: true, state: 'usable', account: null, services: {}, ...over });
 const granted = (...denied: PermissionKind[]) =>
@@ -65,5 +66,16 @@ describe('featureState', () => {
 
   it('is unknown, never usable, while agentd does not answer', () => {
     expect(featureState('daily_brief', on({ agentd: 'offline' }))).toEqual({ state: 'unknown', missing: [], why: '后台服务未连接' });
+  });
+
+  it('is unknown, never usable, while agentd says off or a prerequisite missing that the shell sees on and running', () => {
+    expect(featureState('screen_reading', on({ agentd: ok({ state: 'off' }) })).state).toBe('unknown');
+    expect(featureState('daily_brief', on({ agentd: ok({ state: 'missing_prerequisite' }) })).state).toBe('unknown');
+  });
+
+  it('names the missing key of the screen-sharing plug-in itself', () => {
+    const f = featureState('screen_live', on({ agentd: ok({ state: 'missing_account', account: { ready: false, error: 'missing_api_key', source: 'kernel' } }) }));
+    expect(f.state).toBe('missing_account');
+    expect(f.why).toBe(i18next.t('settingsGroups:liveScreen.key'));
   });
 });

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { Band } from '../Band';
 import { FeatureCards, FeatureServices } from '../featureState';
-import { markDailyDue, usePluginFlip } from '../flip';
+import { dailyOnAfter, kernelKnown, usePluginFlip } from '../flip';
 import { useSettings } from '../ctx';
 import { Switch } from '../../../ui';
 import { labelOf, useRowShown } from '../registry';
@@ -37,7 +37,7 @@ export function ActGroup() {
   return (
     <FeatureServices.Provider value={services.runtimes}>
       <SetSection title={i18next.t('settings:sections.chat')}>
-        <AiBand pi={pi}>{rows('light_ai')}</AiBand>
+        <AiBand pi={pi} known={kernelKnown(model, runtime)}>{rows('light_ai')}</AiBand>
         <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('micDevice'), labelOf('svc_tts')].join(t('shared.listSep'))}>
           {rows('voice')}
         </Band>
@@ -53,7 +53,7 @@ export function ActGroup() {
         <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
           {rows('coding_sessions')}
         </Band>
-        <Band plugin="daily_brief" fold={t('see.briefFold')} onFlip={markDailyDue}>
+        <Band plugin="daily_brief" fold={t('see.briefFold')} onFlip={(on, saved) => on && dailyOnAfter(saved, model)}>
           {rows('daily_brief')}
         </Band>
       </SetSection>
@@ -79,7 +79,7 @@ export function ActGroup() {
 
 /** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. Its card
  *  shows the plug-in the kernel runs on, and holds when she speaks up. */
-function AiBand({ pi, children }: { pi: boolean; children: ReactNode }) {
+function AiBand({ pi, known, children }: { pi: boolean; known: boolean; children: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, native } = useSettings();
   const flip = usePluginFlip();
@@ -89,7 +89,7 @@ function AiBand({ pi, children }: { pi: boolean; children: ReactNode }) {
       plugin="light_ai"
       stateOf={pi ? 'light_ai' : 'harness_bridge'}
       fold={[labelOf('speakWhen'), labelOf('quiet_hours')].join(t('shared.listSep'))}
-      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason={t('kernel.ai.notRead')} onChange={(on) => flip('light_ai', on)} />}
+      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native || !known} disabledReason={native ? i18next.t('settings:bandRow.unread') : t('kernel.ai.notRead')} onChange={(on) => flip('light_ai', on)} />}
     >
       {children}
     </Band>
