@@ -576,7 +576,7 @@ ENGINE_INFO = {
     "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True,
                           clauses="gsv", shaper="spoken_zh"),
     "breeze_cpp": EngineInfo(local=True, model="breeze_models", references=True, languages=("zh", "en"),
-                             prepare_local=False, clauses="breeze", shaper="breeze"),
+                             prepare_local=True, clauses="breeze", shaper="breeze"),
     "gsv_api": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
                           clauses="gsv", shaper="spoken_zh"),
     "openai_speech": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,

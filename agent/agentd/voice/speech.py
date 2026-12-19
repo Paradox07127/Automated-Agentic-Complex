@@ -58,8 +58,9 @@ def _line(line, last_seq):
 class _Prepared:
     """A short local clause in this relay's own voice. Never reuse a timeline, playback ID or volume."""
 
-    def __init__(self, request, chunks):
+    def __init__(self, request, chunks, voicing):
         self.request = request
+        self.voicing = voicing  # the engine's voicing(request) before synthesis; None for an engine without one
         self.chunks = iter(chunks)
         self.stopped = False
 
@@ -557,6 +558,7 @@ class SpeechRelay:
         if not ENGINE_INFO[self.engine.provider].prepare_local or self.busy() or not current():
             return None
         request = self._request(text, None, {}, None)
+        voicing = self._voicing(request)
         chunks = []
         stream = self.engine.synthesize_clause(request)
         try:
@@ -569,8 +571,12 @@ class SpeechRelay:
         finally:
             stream.close()
         if chunks and current():
-            return _Prepared(request, chunks)
+            return _Prepared(request, chunks, voicing)
         return None
+
+    def _voicing(self, request):
+        voicing = getattr(self.engine, "voicing", None)
+        return None if voicing is None else voicing(request)
 
     def prepared_for(self, prepared, text):
         if prepared is None:
@@ -579,7 +585,8 @@ class SpeechRelay:
         before = prepared.request
         now = self._request(text, None, {}, None)
         return ENGINE_INFO[self.engine.provider].prepare_local and all(getattr(before, key) == getattr(now, key)
-            for key in ("text", "voice", "language", "tuning", "text_language", "character", "package"))
+            for key in ("text", "voice", "language", "tuning", "text_language", "character", "package")) \
+            and prepared.voicing == self._voicing(now)
 
     def _run(self, speech, text):
         dispatched = self.clock()

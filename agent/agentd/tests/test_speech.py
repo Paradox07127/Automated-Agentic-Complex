@@ -172,6 +172,53 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 
+    def test_breeze_prepares_the_acknowledgement_and_drops_it_once_her_tuning_or_clip_changes(self):
+        import os
+        import tempfile
+        from voice.providers.base import AudioChunk
+        from voice.providers.breeze_cpp import BreezeCppEngine
+        requests = []
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        clip = Path(folder.name) / "clip.wav"
+        clip.write_bytes(b"RIFF")
+        breeze = {"seed": None, "temperature": None, "top_k": None, "instructions": None, "emotion_strength": None}
+        found = {"clip": (str(clip), "参考")}
+
+        class Tuning:
+            def breeze(self, cid):
+                return dict(breeze)
+
+        class Breeze(BreezeCppEngine):
+            def synthesize_clause(self, request):
+                requests.append(request)
+                yield AudioChunk(b"\x01\x00" * 2400, 24000)
+
+        engine = Breeze(None, Tuning(), lambda character, package, language: found["clip"])
+        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: engine)
+        text = "嗯，我在。"
+        with mock.patch.object(relay, "busy", return_value=True):
+            self.assertIsNone(relay.prepare_local(text, lambda: True))
+        self.assertIsNone(relay.prepare_local(text, lambda: False))
+        self.assertEqual(requests, [])
+        prepared = relay.prepare_local(text, lambda: True)
+        self.assertIsNotNone(prepared)
+        self.assertEqual(len(requests), 1)
+        self.assertTrue(relay.prepared_for(prepared, text))
+        breeze["temperature"] = 0.7
+        self.assertFalse(relay.prepared_for(prepared, text))
+        breeze["temperature"] = None
+        self.assertTrue(relay.prepared_for(prepared, text))
+        found["clip"] = (str(clip), "别的参考")
+        self.assertFalse(relay.prepared_for(prepared, text))
+        found["clip"] = (str(clip), "参考")
+        os.utime(clip, ns=(0, 0))
+        self.assertFalse(relay.prepared_for(prepared, text))
+        prepared = relay.prepare_local(text, lambda: True)
+        self.assertTrue(relay.prepared_for(prepared, text))
+        relay.character = "other"
+        self.assertFalse(relay.prepared_for(prepared, text))
+
     def test_a_chinese_clause_is_shaped_by_its_engines_shaper(self):
         from types import SimpleNamespace
         from voice.spoken import spoken_zh

@@ -102,6 +102,16 @@ class BreezeCppEngine:
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
+    def voicing(self, request):
+        """What besides request decides how its clause sounds: the character's Breeze tuning and her reference clip as
+        (path, mtime, text), None without one."""
+        found = self.reference(request.character, request.package, request.language)
+        try:
+            clip = None if found is None else (plain_path(Path(found[0])), os.stat(found[0]).st_mtime_ns, found[1])
+        except OSError:
+            clip = None
+        return self.tuning.breeze(request.character), clip
+
     def warm(self, voice, language, package):
         """Once the processes started ahead of a line are ready, registers the reference of package's character
         (Bindings.package: a package speaks for its own character) so the first line need not; speaks nothing, as
