@@ -10,8 +10,10 @@ from play import blackjack as bj, relics  # noqa: E402
 from test_blackjack import Rigged, finish_round, stack  # noqa: E402
 
 USER, CHARACTER, HIT, STAND = bj.USER, bj.CHARACTER, bj.HIT, bj.STAND
-BUILT = ("R31", "R32", "R33", "R34", "R35", "R36", "R37", "R63",
-         "R91", "R92", "R93", "R94", "R95", "R96", "R98", "R99")
+BUILT = ("R21", "R22", "R23", "R24", "R25", "R26", "R27", "R31", "R32", "R33", "R34", "R35", "R36", "R37",
+         "R41", "R42", "R43", "R44", "R45", "R46", "R47", "R51", "R52", "R53", "R54", "R55", "R56",
+         "R61", "R62", "R63", "R64", "R65", "R66", "R71", "R72", "R73", "R74", "R75", "R76", "R77",
+         "R81", "R82", "R83", "R84", "R85", "R86", "R87", "R91", "R92", "R93", "R94", "R95", "R96", "R98", "R99")
 
 
 def give(game, seat, relic):
@@ -30,9 +32,10 @@ def side(game, seat=USER):
 
 
 class PoolTest(unittest.TestCase):
-    def test_only_the_built_relics_can_be_rolled(self):
+    def test_every_relic_of_the_game_is_built_and_can_be_rolled(self):
+        self.assertEqual(len(BUILT), 55)  # CardGameRelicInfoTable's rows
         self.assertEqual(sorted(relics.POOL), sorted(BUILT))
-        self.assertEqual({relics.family(r) for r in BUILT}, {"cap", "general", "deck"})
+        self.assertEqual({relics.family(r) for r in BUILT}, set(relics.FAMILIES.values()))
 
 
 class GainTest(unittest.TestCase):

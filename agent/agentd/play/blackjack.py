@@ -1,15 +1,17 @@
 """Twenty-one between the user and the character as the game's 巫数乱斗 plays it, with its gold, shop and relics: the
 rules and the game state machine.
 
-At the game's start one shuffled 52-card deck is dealt out, DECK_SIZE cards to each seat, one at a time round the seats;
-that deck is the seat's own for the whole game and nobody deals after. Every round each seat's deck is shuffled and each
-seat draws FORCED_DRAWS cards from it; then each turn every seat still in the round chooses at once whether to draw, and the
-choices are revealed seat by seat from the dealer, who only sets that order and moves on one seat each round. A seat that
-stands draws no more this round; one over its own cap is bust and stands. When nobody still chooses, or after TURN_LIMIT
-turns, the round is settled: first place (ties all count as first; a bust seat never is) loses no HP, the others lose
-the settle table's HP, and every seat gets the table's gold for its place. A seat at 0 HP is out, and the game ends when
-at most one is left. Otherwise the shop opens (play/shop.py): each seat buys relics (play/relics.py), card packs and card
-changes until both are done or SHOP_S runs out, and the next round starts with every card back in its owner's deck.
+At the game's start a random dealer is picked and one shuffled 52-card deck is dealt out, DECK_SIZE cards to each seat,
+one at a time round the seats from the dealer; that deck is the seat's own for the whole game and nobody deals after.
+Every round each seat's deck is shuffled and each seat draws FORCED_DRAWS cards from it; then each turn every seat still
+in the round chooses at once whether to draw, and the choices are revealed seat by seat from the dealer, who only sets
+that order and moves on one seat each round. A seat that stands draws no more this round; one still over its own cap
+once the draw's relics have acted is bust and stands. When nobody still chooses, or after TURN_LIMIT turns, the round is
+settled: first place (ties all count as first; a bust seat never is) loses no HP, the others lose the settle table's HP,
+and every seat gets the table's gold for its place. A seat at 0 HP is out, and the game ends when at most one is left:
+that one wins, or, all out in the same round, they all tie. Otherwise the shop opens (play/shop.py): each seat buys
+relics (play/relics.py), card packs and card changes until both are done or SHOP_S runs out, and the next round starts
+with every card back in its owner's deck.
 
 A seat's cap is its permanent cap plus this round's changes; its points are its hand's plus what relics added, and its
 extra points count only at the settle. An enhanced card does its part when drawn: gold pays GOLD_CARD and kingdom raises
@@ -80,14 +82,17 @@ def _deck_order(c):
 class _Seat:
     def __init__(self):
         self.hp, self.base_cap, self.extra, self.gold = MAX_HP, SCORE_CAP, 0, 0
-        self.relics, self.state = [], {}  # state: relic -> {"used": the round it last fired its once-a-round part, "suit"}
+        # state: relic -> {"used": the round its limited part last fired, "times" it fired then, "suit" its owner chose}
+        self.relics, self.state = [], {}
         self.deck, self.hand, self.discards = [], [], []  # deck: the draw pile, its top first
+        self.doomed = []  # cards of the hand a relic deleted: they leave when the round's cards go back
         self.visit = self.pending = None
         self.new_round()
 
     def new_round(self):
         self.round_cap = self.round_extra = self.bonus = 0
         self.stood = self.bust = False
+        self.drawn = []  # the cards drawn this round, in order
         self.lost = 0  # HP the settled round took
 
     @property
@@ -101,6 +106,16 @@ class _Seat:
     def can_draw(self):
         return bool(self.deck) and (len(self.hand) < HAND_CAP or "R95" in self.relics)
 
+    def bust_pct(self):
+        """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what the draw itself fires."""
+        if not self.deck:
+            return 0
+        busts = sum(self.points + card_points(c["rank"]) > self.cap for c in self.deck)
+        return int(busts * 100 / len(self.deck) + 0.5)
+
+    def pick_tip(self):
+        return "no_cards" if not self.deck else "full" if not self.can_draw() else "bust"
+
 
 class Game:
     """One game. act() takes the user's choice for the current turn and time_out() answers it as a timeout; advance()
@@ -111,16 +126,18 @@ class Game:
     def __init__(self, rng):
         self._rng = rng
         self._seats = {name: _Seat() for name in SEATS}
+        self.dealer = rng.choice(SEATS)
         shared = [card(rank, suit) for suit in SUITS for rank in range(1, 14)]
         rng.shuffle(shared)
+        dealt = self._order()
         for k in range(DECK_SIZE * len(SEATS)):
-            self._seats[SEATS[k % len(SEATS)]].deck.append(shared[k])
-        self.dealer = rng.choice(SEATS)
+            self._seats[dealt[k % len(dealt)]].deck.append(shared[k])
         self.round = 0
         self.turn = 0
         self.phase = "play"
         self.round_winner = None
         self.winner = None
+        self.winners = []  # the game's last winners: its survivor, or every seat that went out in its last round
         self.bought = []  # the relics she bought in the last step
         self._queue = []  # what the turn or the round's deal has still to play: (kind, seat, flag)
         self._plan = []  # her shop steps still to take
@@ -240,6 +257,7 @@ class Game:
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,
+            "winners": list(self.winners),
             "events": [dict(e) for e in self._events],
         }
 
@@ -280,8 +298,9 @@ class Game:
 
     def _fold(self, seat):
         """Hand and discards back into the deck; temporary cards leave."""
-        seat.deck = [c for c in seat.deck + seat.hand + seat.discards if not c["temp"]]
-        seat.hand, seat.discards = [], []
+        seat.deck = [c for c in seat.deck + seat.hand + seat.discards
+                     if not c["temp"] and not any(c is gone for gone in seat.doomed)]
+        seat.hand, seat.discards, seat.doomed = [], [], []
 
     def _play_turn(self, choices, timeout=False):
         """choices: the user's, when the user chooses; every other seat that chooses picks its own now."""
@@ -329,6 +348,7 @@ class Game:
         of the cap."""
         seat = self._seats[name]
         seat.hand.append(c)
+        seat.drawn.append(c)
         self._emit({"type": "draw", "side": name, "card": shown(c), "forced": forced})
         if c["enh"] == "gold":
             c["enh"] = None
@@ -343,11 +363,11 @@ class Game:
         self._check(name)
 
     def _check(self, name):
+        """Over the cap busts unless a bust relic saves it or leaves the points no longer over the cap."""
         seat = self._seats[name]
-        if seat.points > seat.cap:
-            if not self._fire(name, "bust"):
-                seat.bust = seat.stood = True
-                self._emit({"type": "bust", "side": name, "points": seat.points})
+        if seat.points > seat.cap and not self._fire(name, "bust") and seat.points > seat.cap:
+            seat.bust = seat.stood = True
+            self._emit({"type": "bust", "side": name, "points": seat.points})
         elif seat.points == seat.cap:
             seat.stood = True
             self._emit({"type": "twenty_one", "side": name})
@@ -379,6 +399,7 @@ class Game:
         left = [name for name in playing if self._seats[name].hp > 0]
         if len(left) <= 1:
             self.phase = "game_over"
+            self.winners = left or playing  # all out in the same round: a tie of them all
             self.winner = left[0] if left else None
             self._emit({"type": "game_end", "winner": self.winner})
 
@@ -405,14 +426,27 @@ class Game:
         seat.hp += given
         return given
 
-    def _gain_card(self, name, c):
-        self._seats[name].deck.append(c)
+    def _gain_card(self, name, c, at=None):
+        """c into the seat's deck, at its bottom or at index at."""
+        deck = self._seats[name].deck
+        deck.insert(len(deck) if at is None else at, c)
         self._fire(name, "card_gained", card=c)
+
+    def _delete(self, name, c):
+        seat = self._seats[name]
+        if any(held is c for held in seat.hand):
+            seat.doomed.append(c)
+            return
+        for cards in (seat.deck, seat.discards):
+            for k, held in enumerate(cards):
+                if held is c:
+                    cards.pop(k)
+                    return
 
     def _gain_relic(self, name, relic):
         seat = self._seats[name]
         seat.relics.append(relic)
-        seat.state[relic] = {"used": None, "suit": None}
+        seat.state[relic] = {"used": None, "times": 0, "suit": None}
         if relic in relics.CHOOSES_SUIT:
             counts = {suit: sum(c["suit"] == suit for c in seat.deck) for suit in SUITS}
             self._ask(name, {"kind": "suit", "relic": relic, "counts": counts, "last": None})
@@ -604,8 +638,12 @@ class Game:
             "deck_count": len(seat.deck),
             "deck_backs": [c["enh"] for c in reversed(seat.deck)],  # the draw pile's backs from its bottom
             "deck": [shown(c) for c in sorted(seat.deck + seat.hand + seat.discards, key=_deck_order)],
+            "bust_pct": seat.bust_pct(),
+            "pick_tip": seat.pick_tip(),
+            "remaining": [shown(c) for c in sorted(seat.deck, key=_deck_order)],  # the server's order is not in the client
             "gold": seat.gold,
             "relics": list(seat.relics),
+            "relic_suits": {relic: state["suit"] for relic, state in seat.state.items() if state["suit"] is not None},
             "relic_slots": RELIC_SLOTS,
             "ready": seat.visit is not None and seat.visit.ready,
         }

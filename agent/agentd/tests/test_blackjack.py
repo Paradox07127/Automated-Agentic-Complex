@@ -16,7 +16,7 @@ USER, CHARACTER, HIT, STAND = bj.USER, bj.CHARACTER, bj.HIT, bj.STAND
 
 
 class Rigged(random.Random):
-    """Shuffles the 52-card deck so that the deal, one card at a time round the seats from the top, gives each seat the
+    """Shuffles the 52-card deck so that the deal, one card at a time round the seats from the dealer, gives each seat the
     given ranks first (in that order), and leaves each round's shuffle of a seat's own deck as it is; picks the given
     dealer."""
 
@@ -41,7 +41,8 @@ class Rigged(random.Random):
         for seat in (USER, CHARACTER):
             while len(picks[seat]) < 10:
                 picks[seat].append(rest.pop())
-        deck[:] = [picks[seat][k] for k in range(10) for seat in (USER, CHARACTER)] + rest
+        dealt = (USER, CHARACTER) if self.dealer == USER else (CHARACTER, USER)
+        deck[:] = [picks[seat][k] for k in range(10) for seat in dealt] + rest
 
 
 def cards(*specs):

@@ -5,7 +5,7 @@ then build on one family of relics), quick as the game's AI players are.
 
 view: the seat's snapshot side ("side"), its draw pile ("pile", cards), the relics already used this round ("used"),
 "hand_cap", its shelf ("shop", as the snapshot's) and its choice waiting ("pending", as the snapshot's)."""
-from play.shop import PRICES, RELIC_SLOTS, SLOTLESS, SUITS
+from play.shop import PACKS, RELIC_SLOTS, SLOTLESS, SUITS
 
 HIT, STAND = "hit", "stand"
 STAND_BUST_P = 0.5
@@ -15,14 +15,17 @@ READY_S = (2.0, 6.0)  # seconds from the shop's opening to her being ready
 TIER_A = ("R35", "R32", "R99", "R96", "R91", "R92", "R31", "R36")  # cap and extra points first
 FAMILIES = {"seven": ("R51", "R52", "R53", "R54", "R55", "R56"),
             "portrait": ("R41", "R42", "R43", "R44", "R45", "R46", "R47"),
-            "suit": ("R71", "R72", "R73", "R74", "R75", "R76", "R77", "R82", "R83", "R84", "R85", "R86", "R87"),
-            "deck": ("R61", "R62", "R63", "R64", "R65", "R66")}
+            "suit": ("R71", "R72", "R73", "R74", "R75", "R76", "R77"),
+            "color": ("R81", "R82", "R83", "R84", "R85", "R86", "R87"),
+            "deck": ("R61", "R62", "R63", "R64", "R65", "R66"),
+            "hand": ("R23", "R25", "R24", "R27", "R21", "R26")}  # the game's genres, each by her liking
 FAMILY_FROM = 2  # relics of one family she owns before she prefers it
 TIER_B = ("R25", "R23")
 TIER_C = ("R93", "R94", "R98", "R81")
 NEVER = ("R22", "R34")  # in two seats they help the other side
 CHANGE_GOLD = 4  # gold she needs before a card change
 CHANGE_PICKS = ("rewind", "colorful")  # the enhancements she gives with a card change
+SUIT_FAMILIES = ("suit", "color")  # the families a colorful card counts in: hers give colorful first
 PACK_GAP = 7  # the gap to the cap at which she judges a pack card: the gap the game's AI players stood at
 
 
@@ -70,7 +73,7 @@ def rank(relic, owned):
     if mine is not None and relic in FAMILIES[mine]:
         return 1, FAMILIES[mine].index(relic)
     if relic in TIER_B:
-        return 1, len(FAMILIES["suit"]) + TIER_B.index(relic)
+        return 1, max(len(members) for members in FAMILIES.values()) + TIER_B.index(relic)
     if relic in TIER_C:
         return 2, TIER_C.index(relic)
     return 3, 0
@@ -80,9 +83,11 @@ def _suit(deck):
     return max(SUITS, key=lambda suit: sum(card["suit"] == suit for card in deck))
 
 
-def _pack_for(mine, deck):
-    return {"portrait": "FaceCardPack", "seven": "SmallCardPack",
-            "suit": f"{_suit(deck).capitalize()}CardPack"}.get(mine)
+def _packs_for(mine, deck):
+    """The packs her family wants: a pack of its cards, any pack for the family of a big deck."""
+    return {"portrait": ("FaceCardPack",), "seven": ("SmallCardPack",), "hand": ("SmallCardPack",),
+            "suit": (f"{_suit(deck).capitalize()}CardPack",), "color": ("EnhancedCardPack",),
+            "deck": tuple(PACKS)}.get(mine, ())
 
 
 def shop_steps(view, rng):
@@ -113,11 +118,11 @@ def shop_steps(view, rng):
     if shop["refresh_cost"] == 0 and not good:
         steps.append({"action": "refresh"})
         return _timed(steps, rng)
-    pack = _pack_for(family(owned), side["deck"])
+    packs = _packs_for(family(owned), side["deck"])
     for k in left:
-        if slots[k]["kind"] == "pack" and slots[k]["id"] == pack and gold >= PRICES["pack"]:
+        if slots[k]["kind"] == "pack" and slots[k]["id"] in packs and gold >= slots[k]["price"]:
             steps.append({"action": "buy", "slot": k})
-            gold -= PRICES["pack"]
+            gold -= slots[k]["price"]
             break
     for k in left:
         if slots[k]["id"] == "EnhanceCardChange" and gold >= CHANGE_GOLD:
@@ -151,7 +156,8 @@ def answer(view, pending):
         return _pack_pick(view, pending["offer"])
     if kind == "change":
         plain = [k for k in pending["cards"] if side["deck"][k]["enh"] is None]
-        for enh in CHANGE_PICKS:
+        picks = CHANGE_PICKS[::-1] if family(side["relics"]) in SUIT_FAMILIES else CHANGE_PICKS
+        for enh in picks:
             if {"type": "enh", "value": enh} in pending["options"] and plain:
                 return {"card": max(plain, key=lambda k: points(side["deck"][k])),
                         "option": pending["options"].index({"type": "enh", "value": enh})}
@@ -164,7 +170,8 @@ def _pack_pick(view, offer):
     side = view["side"]
     mine = family(side["relics"])
     fits = {"portrait": lambda card: card["rank"] >= 11, "seven": lambda card: card["rank"] in (6, 7),
-            "suit": lambda card: card["suit"] == _suit(side["deck"])}.get(mine)
+            "suit": lambda card: card["suit"] == _suit(side["deck"]), "color": lambda card: card["enh"] == "colorful",
+            "hand": lambda card: card["rank"] <= 4, "deck": lambda card: True}.get(mine)
     for k, card in enumerate(offer):
         if fits is not None and fits(card):
             return k
