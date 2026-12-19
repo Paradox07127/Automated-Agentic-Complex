@@ -219,6 +219,82 @@ class GateDaemonTest(unittest.TestCase):
             self.daemon.verify(self.c0)
         self.assertEqual(self.green(), self.c0)
 
+    def flaky_gate(self, first, rerun_red=()):
+        """A run_gate whose first run fails the suites of first ({id: {log name: text}}) and whose rerun fails rerun_red."""
+        def gate(checkout, logs_name, *extra, profile='commit'):
+            logs = self.daemon.logs / logs_name
+            red = list(rerun_red) if logs_name.endswith('-rerun') else list(first)
+            suites = []
+            for suite in red:
+                files = first.get(suite, {})
+                name = next(iter(files), suite + '.log')
+                for log, text in files.items():
+                    (logs / log).parent.mkdir(parents=True, exist_ok=True)
+                    (logs / log).write_text(text, encoding='utf-8')
+                suites.append(dict(id=suite, status='FAIL', log=name.split('/')[0] + ('/' if '/' in name else '')))
+            logs.mkdir(parents=True, exist_ok=True)
+            (logs / 'gate-receipt.json').write_text(json.dumps(dict(suites=suites)), encoding='utf-8')
+            return not red, red, str(logs / 'gate-receipt.json')
+        return gate
+
+    def flaky_lines(self):
+        return gate_daemon.read_jsonl(self.repo / '.local/gate-daemon/flaky.jsonl')
+
+    def test_a_red_then_green_rerun_records_the_failing_unittest_tests(self):
+        log = ('test_a.py: FAIL: suite above exited non-zero\n'
+               'FAIL: test_one (test_a.ATest.test_one)\nTraceback ...\n'
+               'ERROR: test_two (test_a.ATest.test_two) (case=1)\nFAIL: suite above exited non-zero\n')
+        with mock.patch.object(self.daemon, 'run_gate', self.flaky_gate({'agentd-unit': {'agentd-unit/test_a.py.log': log},
+                                                                         'web-ci': {}})):
+            self.daemon.verify(self.c0)
+        self.assertEqual(self.green(), self.c0)
+        logs = self.repo / f'.local/gate-daemon/logs/{self.c0[:12]}'
+        self.assertEqual([(r['sha'], r['suite'], r['tests'], r['log']) for r in self.flaky_lines()],
+                         [(self.c0, 'agentd-unit', ['test_a.ATest.test_one', 'test_a.ATest.test_two'], str(logs / 'agentd-unit')),
+                          (self.c0, 'web-ci', ['web-ci'], str(logs / 'web-ci.log'))])
+
+    def test_a_red_then_green_rerun_records_the_failing_vitest_and_node_tests(self):
+        vitest = (' ❯ src/a.test.ts (3 tests | 1 failed) 20ms\n   × group > adds 5ms\n'
+                  ' FAIL  src/a.test.ts > group > adds\nAssertionError: expected 1 to be 2\n'
+                  ' FAIL  src/b.test.ts > shows the bar\n Test Files  2 failed | 9 passed (11)\n')
+        tap = 'ok 1 - fine\nnot ok 2 - HostLink resets on wake\n  ---\nnot ok 3 - later # TODO not yet\n'
+        with mock.patch.object(self.daemon, 'run_gate', self.flaky_gate(
+                {'web-unit': {'web-unit.log': vitest}, 'electron-unit': {'electron-unit.log': tap}})):
+            self.daemon.verify(self.c0)
+        self.assertEqual([(r['suite'], r['tests']) for r in self.flaky_lines()],
+                         [('web-unit', ['src/a.test.ts > group > adds', 'src/b.test.ts > shows the bar']),
+                          ('electron-unit', ['HostLink resets on wake'])])
+
+    def test_a_red_then_red_rerun_records_no_flaky_test(self):
+        log = {'agentd-unit/test_a.py.log': 'FAIL: test_one (test_a.ATest.test_one)\n'}
+        with mock.patch.object(self.daemon, 'run_gate', self.flaky_gate({'agentd-unit': log}, ['agentd-unit'])):
+            self.daemon.verify(self.c0)
+        self.assertEqual(self.status()['last']['result'], 'FAIL')
+        self.assertEqual(self.flaky_lines(), [])
+
+    def test_status_counts_the_flaky_tests_of_the_last_14_days(self):
+        state = self.repo / '.local/gate-daemon'
+        state.mkdir(parents=True)
+        now = gate_daemon.datetime.datetime.now(gate_daemon.datetime.timezone.utc)
+        at = lambda days: gate_daemon.utc(now - gate_daemon.datetime.timedelta(days=days))
+        lines = [dict(at=at(20), sha='a' * 40, suite='web-unit', tests=['old > test'], log='x'),
+                 dict(at=at(3), sha='b' * 40, suite='agentd-unit', tests=['m.C.test_one', 'm.C.test_two'], log='x'),
+                 dict(at=at(2), sha='c' * 40, suite='web-unit', tests=['src/a.test.ts > adds'], log='x'),
+                 dict(at=at(1), sha='d' * 40, suite='agentd-unit', tests=['m.C.test_one'], log='x'),
+                 dict(at=at(1), sha='e' * 40, suite='web-ci', tests=['web-ci'], log='x')]
+        (state / 'flaky.jsonl').write_text(''.join(json.dumps(line) + '\n' for line in lines), encoding='utf-8')
+        self.daemon.update(flaky=[dict(sha='d' * 40, suites=['agentd-unit'], at=at(1)),
+                                  dict(sha='f' * 40, suites=['win-unit'], at=at(1))])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertEqual([line for line in out.getvalue().splitlines() if line.startswith('flaky:')],
+                         [f'flaky: agentd-unit m.C.test_one ×2 (last {at(1)[:10]})',
+                          f'flaky: web-ci ×1 (last {at(1)[:10]})',
+                          f'flaky: web-unit src/a.test.ts > adds ×1 (last {at(2)[:10]})',
+                          f'flaky: agentd-unit m.C.test_two ×1 (last {at(3)[:10]})',
+                          f'flaky: {"f" * 12} win-unit at {at(1)}'])
+
     def test_verify_waits_while_another_process_holds_the_runner_lock(self):
         cache = self.repo / '.local/cache'
         holder = subprocess.Popen([sys.executable, '-I', '-c',

@@ -175,6 +175,18 @@ def win_gpu_busy(root):
     return None if done.returncode == 255 else max((int(n) for n in re.findall(r'^\s*(\d+)\s*$', done.stdout, re.M)), default=0)
 
 
+# unittest's `FAIL: test_x (module.Class.test_x)`, vitest's ` FAIL  file > test`, node:test's `not ok 3 - name`.
+FAILED_TEST = re.compile(r'^(?:(?:FAIL|ERROR): \S+ \(([\w.]+)\)|\s*FAIL\s+(\S+ > .+?)\s*$|\s*not ok \d+ - (.+?)\s*$)')
+
+
+def failed_test(line):
+    """The test a log line names as failed, else None."""
+    match = FAILED_TEST.match(line)
+    if not match or '# TODO' in line:
+        return None
+    return next(group for group in match.groups() if group)
+
+
 def read_jsonl(path):
     """The complete lines of an append-only JSON-lines file; a line still being written is left out."""
     return [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if line] if path.is_file() else []
@@ -434,6 +446,7 @@ class Daemon:
         if passed or known:
             return passed, red, receipt, False
         self.event('rerun', sha=sha, suites=red, **({} if profile == 'commit' else dict(profile=profile)))
+        first = receipt
         with fifo_lock.held(lock, f'gate-daemon {kind}-rerun {sha[:12]}', self.locks):
             self.checkout(checkout, sha)
             passed, red2, receipt = self.run_gate(checkout, sha[:12] + ('' if kind == 'verify' else f'-{kind}') + '-rerun',
@@ -441,7 +454,20 @@ class Daemon:
         if passed:
             with self.mutex:
                 self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=red, at=utc())])
+                self.flaky_tests(sha, red, first)
         return passed, red2, receipt, True
+
+    def flaky_tests(self, sha, red, receipt):
+        """Appends to flaky.jsonl, per suite of red, the tests that failed in receipt's run; the suite id when none."""
+        suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt and Path(receipt).is_file() else []
+        logs = {s['id']: Path(receipt).parent / s['log'] for s in suites if s.get('log')}
+        with open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
+            for suite in red:
+                log = logs.get(suite)
+                files = sorted(p for p in log.rglob('*') if p.is_file()) if log and log.is_dir() else [log] if log and log.is_file() else []
+                tests = list(dict.fromkeys(test for p in files for line in p.read_text(encoding='utf-8', errors='replace').splitlines()
+                                           if (test := failed_test(line))))
+                f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
     def verify(self, sha):
         before = self.load().get('last') or {}
@@ -777,7 +803,18 @@ def status(daemon, as_json):
             print(f'  {suite}: {log}')
         for commit in red.get('commits', []):
             print(f'  since green: {commit["sha"][:12]} {commit["subject"]} ({landed_by(commit)})')
-    for flaky in doc['flaky'][-5:]:
+    since = utc(datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14))
+    tests = read_jsonl(daemon.state / 'flaky.jsonl')
+    counts = {}
+    for record in tests:
+        for test in record['tests'] if record['at'] >= since else []:
+            count, last = counts.get((record['suite'], test), (0, ''))
+            counts[record['suite'], test] = count + 1, max(last, record['at'])
+    for (suite, test), (count, last) in sorted(counts.items(), key=lambda item: item[1], reverse=True)[:5]:
+        print(f'flaky: {suite}{"" if test == suite else " " + test} ×{count} (last {last[:10]})')
+    # The runs flaky.jsonl names are counted above; the others (the Windows tier's) are listed by commit.
+    named = {record['sha'] for record in tests}
+    for flaky in [f for f in doc['flaky'] if f['sha'] not in named][-5:]:
         print(f'flaky: {flaky["sha"][:12]} {", ".join(flaky["suites"])} at {flaky["at"]}')
     if doc['last_full']:
         full = doc['last_full']
