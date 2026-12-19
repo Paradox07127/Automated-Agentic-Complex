@@ -97,7 +97,7 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : playEntries(s, developer, now).length > 0 ?{ id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
+      : playItems(s, developer, now).length > 1 ? { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
   ];
 }
 
@@ -115,7 +115,7 @@ export function playItems(s: DesktopState | null, developer = false, now = Date.
 export function liveLabel(live: NonNullable<DesktopState['live']>): string {
   const t = i18next.t;
   const phase = live.phase === 'starting' || live.phase === 'paused' ? live.phase
-    : live.phase === 'failed' || live.capture_error ? 'error' : !live.receiving ? 'waiting'
+    : live.phase === 'failed' || live.capture_error ? 'error'
     : live.phase === 'idle' || live.phase === 'stopped' ? 'waiting' : live.phase;
   return [t(`surfaces:live.${live.scope}`), t(`surfaces:live.${phase}`)].join(' │ ');
 }

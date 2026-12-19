@@ -17,8 +17,8 @@ let out: Promise<void> | null = null;
 /** The preview's `level=play`: the wheel opens on 玩法's level (no shell sends it). */
 const demoLevel = (): CmdLevel | null => (!window.agenticComplex && stackQuery().get('level') === 'play' ? 'play' : null);
 
-/** Her wheel, centred where she was right-clicked. 动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈, 姿态 and 共享 open their level in place,
- *  自定义时长 its card in the wheel's place; any other chosen item closes the panel, and its receipt goes to her bubble. */
+/** Her wheel, centred where she was right-clicked. 动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈 and 姿态 open their level in place,
+ *  自定义时长 its card in the wheel's place; any other chosen item, 协作 too, closes the panel, and its receipt goes to her bubble. */
 export function RingSlot({ state, command, close }: CommandSlotProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
@@ -90,18 +90,22 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
     };
   }, [bridge, round, who]);
 
+  // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent.
   const go = (item: RunItem) => {
-    if (out) return;
+    const stop = item.id === 'stopShare';
+    if (out && !stop) return;
     const mine = opening.current;
-    setBusy(true);
-    out = runCmdAction(item, { bridge, state, now: Date.now }).then((o) => {
-      out = null;
+    const done = runCmdAction(item, { bridge, state, now: Date.now }).then((o) => {
+      if (!stop) out = null;
       if (o.kind === 'receipt') bridge.desktop.notice(o.text);
       if (mounted.current && opening.current === mine) close();
     });
+    if (stop) return;
+    setBusy(true);
+    out = done;
   };
   const run = (item: CmdItem) => {
-    if (out) return;
+    if (out && item.id !== 'stopShare') return;
     if (item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses' || item.id === 'play') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });
@@ -139,7 +143,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
               ? actionItems(state, setlist, names)
               : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : null);
   // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01
-  // and 姿态 03.
+  // and 姿态 its place in 动作's level, which drops 舞蹈 and 播放歌单 while 舞蹈 is off.
   const center =
     level === null
       ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: state?.live && (state.live.on || state.live.phase === 'starting')
@@ -155,7 +159,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             ? { en: '01', name: t('common:nav.motions'), desc: '' }
             : level === 'dances'
               ? { en: '01', name: t('ring.dances'), desc: '' }
-              : { en: '03', name: t('ring.poses'), desc: '' };
+              : { en: String(actionItems(state, setlist, names).findIndex((i) => i.id === 'poses') + 1).padStart(2, '0'), name: t('ring.poses'), desc: '' };
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

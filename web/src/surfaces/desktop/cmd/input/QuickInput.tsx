@@ -86,6 +86,8 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
+  // A window toggled on before 屏幕识读 was turned off goes out no more.
+  const attachOn = look && attach;
   const [noMemory, setNoMemory] = useState(false);
   const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
   const [sending, setSending] = useState(false);
@@ -122,7 +124,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   useEffect(() => {
     last.current = null;
     return () => void turn.current++;
-  }, [attachment, attach, noMemory]);
+  }, [attachment, attach, look, noMemory]);
 
   const typed = (r: SayRequest): SayRequest => dropSay(r, attachment);
 
@@ -160,11 +162,11 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
     onClose(false);
   };
   const unlinked = offline
-    ? { title: t('agentd.noResponse'), reason: t('quickInput.notSentKept'), action: { label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
+    ? { state: 'unlinked' as const, title: t('agentd.noResponse'), reason: t('quickInput.notSentKept'), action: { label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
     : noModel != null
       ? noModel.pluginOff
-        ? { title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) } }
-        : { title: t('quickInput.noModelTitle'), reason: noModel.reason, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
+        ? { state: 'off' as const, title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) } }
+        : { state: 'unlinked' as const, title: t('quickInput.noModelTitle'), reason: noModel.reason, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
       : undefined;
 
   if (echo != null)
@@ -194,7 +196,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
             ? t('quickInput.lookThese')
             : undefined
       }
-      attach={attach}
+      attach={attachOn}
       attachDisabled={attachment?.kind === 'window'}
       noMemory={noMemory}
       onAttach={look ? setAttach : undefined}
@@ -209,7 +211,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       onRecheck={() => {
         const t = ++turn.current;
         void recheckRuntime().then(() => {
-          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attach, noMemory }));
+          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn, noMemory }));
         });
       }}
       onOpenChat={() => {

@@ -36,8 +36,8 @@ export interface QuickInputBoxProps {
   noMemory: boolean;
   /** Absent, as while 屏幕识读 is off, 附上当前窗口 does not show. */
   onAttach?: (on: boolean) => void;
-  /** What it cannot reach before anything is sent, as 未接入 over the input, which stays usable. */
-  unlinked?: Pick<PowerStateProps, 'title' | 'reason' | 'action'> | undefined;
+  /** What it cannot reach, or what is turned off, before anything is sent, as 未接入 or 已关闭 over the input, which stays usable. */
+  unlinked?: Pick<PowerStateProps, 'state' | 'title' | 'reason' | 'action'> | undefined;
   onNoMemory: (on: boolean) => void;
   error: SayFailure | null;
   sending: boolean;
@@ -134,7 +134,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       </div>
       {p.attachment}
       {p.unlinked ? (
-        <PowerState hud state="unlinked" mode="block" {...p.unlinked}>
+        <PowerState hud mode="block" {...p.unlinked}>
           {field}
         </PowerState>
       ) : (

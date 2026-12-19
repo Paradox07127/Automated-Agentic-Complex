@@ -15,11 +15,13 @@ export interface DesktopDemo {
 export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'cmd-ring', path: '/cmd', params: { mode: 'ring' } },
   { name: 'cmd-ring-quiet-on', path: '/cmd', params: { mode: 'ring', demo: 'quiet' } },
+  { name: 'cmd-ring-play', path: '/cmd', params: { mode: 'ring', level: 'play' } },
   { name: 'console-panel', path: '/console', params: {} },
   { name: 'console-panel-offline', path: '/console', params: { demo: 'console-offline' } },
   { name: 'bubble-thought', path: '/bubble', params: { demo: 'thought' } },
   { name: 'bubble-speech', path: '/bubble', params: { demo: 'speech' } },
   { name: 'bubble-talk', path: '/bubble', params: { demo: 'talk' } },
+  { name: 'bubble-long', path: '/bubble', params: { demo: 'long' } },
   { name: 'bubble-reminder', path: '/bubble', params: { demo: 'reminder' } },
   { name: 'bubble-done', path: '/bubble', params: { demo: 'done' } },
   { name: 'bubble-error', path: '/bubble', params: { demo: 'error' } },

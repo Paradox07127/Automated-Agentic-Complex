@@ -11,7 +11,7 @@ import type { WireRuntimePublic } from '../../src/domain';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { failureText } from '../../src/domain/errorText';
 import { NOW } from '../../src/mock/fixtures/clock';
-import { actionItems, danceItems, giftOff, pendingCount, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { actionItems, danceItems, giftOff, liveLabel, pendingCount, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -230,7 +230,7 @@ describe('the action table', () => {
   });
 
   it('the first level in order, 08 更多功能 while no 玩法 plug-in is on, and no 快速输入; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
-    const level = wheelItems(STATE);
+    const level = wheelItems({ ...STATE, plugins: ['light_ai', 'screen_reading'] });
     expect(level.map((i) => i?.id)).toEqual(['actions', 'quiet', 'view', 'hide', 'place', 'goChat', 'gift', 'goFeatures']);
     expect(level[5]).toMatchObject({ id: 'goChat', icon: 'g-chat' });
     expect(level[3]).toMatchObject({ id: 'hide', label: '隐藏', icon: 'privacy' });
@@ -259,6 +259,12 @@ describe('the action table', () => {
     expect(pendingCount(null)).toBe(0);
   });
 
+  it('a collaboration that waits on the user reads as such, though no frame is being taken', () => {
+    const label = liveLabel({ on: true, scope: 'window', phase: 'review', receiving: false, pending: 1, fps: 30, video: false, voice: false, ended: null });
+    expect(label).toContain('等待确认');
+    expect(label).not.toContain('已连接，按需查看');
+  });
+
 });
 
 describe('the wheel', () => {
@@ -285,7 +291,7 @@ describe('the wheel', () => {
     expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label')?.[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(within(wheel).getByRole('menuitem', { name: '4 隐藏' })).toBeTruthy();
     expect(within(wheel).getByRole('menuitem', { name: '5 位置与大小' })).toBeTruthy();
-    expect(within(wheel).getByRole('menuitem', { name: '8 更多功能' })).toBeTruthy();
+    expect(within(wheel).getByRole('menuitem', { name: '8 玩法' })).toBeTruthy();
     expect(wheel.textContent).toContain('示例甲');
     expect(wheel.closest('[data-keys]')).toBeNull();
     flush(() => void fireEvent.keyDown(window, { key: 'Meta', metaKey: true }));
@@ -477,6 +483,55 @@ describe('the wheel', () => {
     expect(close).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu', { name: '角色的轮盘' })).toBeNull();
   });
+
+  it('姿态\'s level is numbered by its slot in 动作: 01 with 舞蹈 off, 03 with it on', async () => {
+    const centre = () => screen.getByRole('menu', { name: '角色的轮盘' }).querySelector('[data-g="center"]')?.firstElementChild?.textContent;
+    const press = (key: string) => flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key }));
+    await wheelOn({ ...STATE, poses: POSES, plugins: ['light_ai'] });
+    await press('1');
+    await press('1');
+    expect(centre()).toBe('01');
+    cleanup();
+    await wheelOn({ ...STATE, poses: POSES });
+    await press('1');
+    await press('3');
+    expect(centre()).toBe('03');
+  });
+
+  it('with only 舞蹈 on, 08 is 玩法, whose level holds 舞蹈 then 更多功能', async () => {
+    // Outside developer mode, which adds 协作 to 玩法.
+    localStorage.setItem('ef.devMode', '0');
+    try {
+      await wheelOn({ ...STATE, plugins: ['dance'] });
+      const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+      expect(within(wheel).getByRole('menuitem', { name: '8 玩法' })).toBeTruthy();
+      await flush(async () => fireEvent.keyDown(wheel, { key: '8' }));
+      expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 舞蹈', '2 更多功能']);
+    } finally {
+      localStorage.removeItem('ef.devMode');
+    }
+  });
+
+  it('结束协作 stops a share whose start is still waiting', async () => {
+    const state: DesktopState = { ...STATE, plugins: ['screen_live', 'dance'] };
+    const { bridge, command, push } = await wheelOn(state);
+    let started = () => {};
+    const action = vi.spyOn(bridge.desktop, 'action').mockImplementation((name, arg) =>
+      name === 'collaborate' && arg === undefined ? new Promise<void>((r) => { started = r; }) : Promise.resolve());
+    const press = (key: string) => flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key }));
+    try {
+      await press('8');
+      await press('2');
+      expect(action.mock.calls).toEqual([['collaborate']]);
+      await push({ ...state, live: { on: false, scope: 'window', phase: 'starting', receiving: false, pending: 0, fps: 30, video: false, voice: false, ended: null } });
+      await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+      expect(within(screen.getByRole('menu', { name: '角色的轮盘' })).getByRole('menuitem', { name: '8 结束协作' })).toBeTruthy();
+      await press('8');
+      expect(action.mock.calls).toEqual([['collaborate'], ['collaborate', 'stop']]);
+    } finally {
+      await flush(async () => started());
+    }
+  });
 });
 
 describe('wheel actions', () => {
@@ -512,6 +567,15 @@ describe('wheel actions', () => {
     expect(await runCmdAction(cards, ctx(bridge))).toEqual({ kind: 'close' });
     expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['GET', '/play/blackjack']]);
     expect(openMain).not.toHaveBeenCalled();
+  });
+
+  it('打牌 over a game that has ended deals a new one', async () => {
+    const bridge = stackBridge();
+    const request = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path) =>
+      Promise.resolve({ status: 200, body: (method === 'GET' && path === '/play/blackjack' ? { game: { phase: 'game_over' } } : { game: {} }) as never }));
+    const cards = runs(playItems({ ...STATE, plugins: ['card_game'] }).find((i) => i.id === 'playCards'));
+    expect(await runCmdAction(cards, ctx(bridge))).toEqual({ kind: 'close' });
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['GET', '/play/blackjack'], ['POST', '/play/blackjack/start']]);
   });
 
   it('shows 协作 to everyone while the plug-in is on, and 协作设置 only in developer mode', async () => {

@@ -55,10 +55,12 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'goFeatures':
         if (item.to) bridge.window.openMain(navRoute(item.to));
         return CLOSE;
-      case 'playCards':
-        // agentd's start deals a new game over one already on the table.
-        if ((await readTable()).game === null) await startGame();
+      case 'playCards': {
+        // agentd's start deals a new game over one already on the table; an ended one stays there until then.
+        const g = (await readTable()).game;
+        if (g === null || g.phase === 'game_over') await startGame();
         return CLOSE;
+      }
       case 'hide':
         await bridge.desktop.action('hide');
         return CLOSE;
