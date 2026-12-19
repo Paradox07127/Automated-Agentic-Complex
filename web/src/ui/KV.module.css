@@ -38,11 +38,24 @@
   padding-top: var(--ef-sp-4);
 }
 
+/* Two columns: the items fill the rows left to right. */
+.kv[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(64px, max-content) minmax(0, 1fr));
+}
+
+.kv[data-columns='2']:not([data-look='row']) .row:nth-child(2n) .key {
+  margin-left: var(--ef-sp-12);
+}
+
 /* Row look (.g-kv): a dark 34 px bar per item, a short dotted tick under the key, the value in a capsule at the right.
    The bar is dark in both themes, so its ink is theme-fixed white. */
 .kv[data-look='row'] {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-6);
+}
+
+.kv[data-look='row'][data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .kv[data-look='row'] .row {

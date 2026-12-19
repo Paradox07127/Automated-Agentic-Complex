@@ -145,6 +145,30 @@
   white-space: nowrap;
 }
 
+/* Only the colour changes with the tone, so a switch that turns the warning on or off leaves the row's height alone. */
+.st[data-tone='warn'] {
+  color: var(--ef-warn-text);
+}
+
+.st[data-tone='danger'] {
+  color: var(--ef-danger-text);
+}
+
+/* Dark plate (tone="dark"): the row carries data-theme="dark", so its tokens and its controls read dark in a light page;
+   the see-through dark face is laid on the dark base. */
+.row[data-theme='dark'] {
+  background: linear-gradient(var(--ef-plate-top) 0 0), var(--ef-base);
+  color: var(--ef-text-1);
+}
+
+.row[data-theme='dark']:hover {
+  background: linear-gradient(var(--ef-overlay-hover) 0 0), linear-gradient(var(--ef-plate-top) 0 0), var(--ef-base);
+}
+
+:global([data-theme='light']) .row[data-theme='dark']::after {
+  opacity: 0.55;
+}
+
 /* Selected (deco settings cell .sel): a yellow 1 px frame in place of the rim. */
 .row[data-sel] {
   box-shadow: inset 0 0 0 1px var(--ef-accent), inset 0 1px 0 var(--ef-plate-top);
@@ -156,6 +180,12 @@
   margin-bottom: var(--ef-sp-2);
   padding-top: var(--ef-sp-4);
   padding-bottom: var(--ef-sp-4);
+}
+
+/* A 34 px control (segments, switch) fits the 40 px row with 3 px above and below. */
+.row[data-foot]:not([data-tall]) {
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 
 .scope {

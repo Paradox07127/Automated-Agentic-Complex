@@ -40,6 +40,10 @@
   --row-cat: var(--ef-g-mission-green);
 }
 
+.row[data-category='imported'] {
+  --row-cat: var(--ef-tri-magenta);
+}
+
 .row[data-attention] {
   --row-cat: var(--ef-badge-dot);
 }
@@ -149,7 +153,7 @@
   background-image: url('/game-ui/kit/bg_mission_select_blue.png');
 }
 
-:global(html[data-kit]) .row:is([data-category='ext'], [data-category='timed'], [data-attention]) .lit {
+:global(html[data-kit]) .row:is([data-category='ext'], [data-category='timed'], [data-category='imported'], [data-attention]) .lit {
   background: var(--row-cat);
   -webkit-mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;

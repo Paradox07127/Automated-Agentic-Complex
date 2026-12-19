@@ -13,6 +13,7 @@ export const PillDemos: Array<{ name: string; props: PillProps }> = [
   { name: 'dashed-paper', props: { dashed: true, children: '待确认' } },
   { name: 'accent', props: { tone: 'accent', children: '当前' } },
   { name: 'warn', props: { tone: 'warn', children: '响应慢' } },
+  { name: 'made', props: { tone: 'made', children: '角色做的' } },
   { name: 'lg', props: { tone: 'neutral', size: 'lg', children: '只读' } },
   { name: 'lg-warn', props: { tone: 'warn', size: 'lg', children: '令牌快到期' } },
 ];

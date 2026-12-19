@@ -12,5 +12,7 @@ export const RowDemos: Array<{ name: string; props: RowProps }> = [
   { name: 'doing', props: { title: '汇总 10 月开销表', sub: '进行中 │ 6 分', category: 'doing', track: '追踪中' } },
   { name: 'doing-selected', props: { title: '汇总 10 月开销表', sub: '进行中 │ 6 分', category: 'doing', selected: true, track: '追踪中' } },
   { name: 'timed', props: { title: '每天 09:00 早安简报', sub: '定时 │ 明天 09:00', category: 'timed', right: '每天' } },
+  { name: 'imported', props: { title: '自己导入的挥手动作', sub: '导入 │ 昨天', category: 'imported', right: '本机' } },
+  { name: 'imported-selected', props: { title: '自己导入的挥手动作', sub: '导入 │ 昨天', category: 'imported', selected: true, right: '本机' } },
   { name: 'disabled', props: { title: '生成 Metal 渲染基准报告', sub: '角色任务 │ 已归档', category: 'mission', disabled: true, disabledReason: '已归档的任务不能重新打开' } },
 ];

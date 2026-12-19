@@ -142,6 +142,11 @@
   --ef-tri-yellow: #FFFF1F;
   --ef-tri-cyan: #00D2FF;
   --ef-tri-magenta: #F955FF;
+  --ef-heat-0: #2E2E2E;
+  --ef-heat-1: #5C5916;
+  --ef-heat-2: #948F0E;
+  --ef-heat-3: #CBC407;
+  --ef-heat-4: var(--ef-accent);
   --ef-scrim-popup: rgba(0,0,0,.5);
   --ef-popup-band: #FFFFFF;
   --ef-popup-text: #000000;
@@ -434,6 +439,11 @@
   --ef-tri-yellow: #FFFF1F;
   --ef-tri-cyan: #00D2FF;
   --ef-tri-magenta: #F955FF;
+  --ef-heat-0: #E4E4E0;
+  --ef-heat-1: #EEE9A6;
+  --ef-heat-2: #F3EC74;
+  --ef-heat-3: #F9EF3A;
+  --ef-heat-4: var(--ef-accent);
   --ef-scrim-popup: rgba(0,0,0,.5);
   --ef-popup-band: #FFFFFF;
   --ef-popup-text: #000000;
@@ -684,6 +694,7 @@
   --ef-r-card: 6px;
   --ef-r-cap: 999px;
   --ef-r-bubble: 14px;
+  --ef-r-window: 12px;
   --ef-lw-hair: 1px;
   --ef-lw-focus: 2px;
   --ef-lw-category: 4px;

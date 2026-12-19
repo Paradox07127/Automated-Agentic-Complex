@@ -1,4 +1,4 @@
-/* Capsule tag (.g-tagy), shared by Pill and StatusTag: 17 px high (lg 24), one of five hues by data-hue; orange leads
+/* Capsule tag (.g-tagy), shared by Pill and StatusTag: 17 px high (lg 24), one of six hues by data-hue; orange leads
    with ▲ and red with ! so the hue is never the only sign. Outline looks: accent is a yellow frame, dashed is inferred. */
 .pill {
   --pill-bg: var(--ef-tag-grey);
@@ -42,6 +42,11 @@
 .pill[data-hue='red'] {
   --pill-bg: var(--ef-danger-vivid);
   --pill-fg: var(--ef-on-danger-vivid);
+}
+
+.pill[data-hue='green'] {
+  --pill-bg: var(--ef-g-mission-green);
+  --pill-fg: var(--ef-on-accent);
 }
 
 .pill[data-hue='orange'] {

@@ -13,6 +13,7 @@ export const FoldDemos: Array<{ name: string; props: FoldProps }> = [
   { name: 'auto-open', props: { label: '出错的', count: 4, autoOpen: true, rows: 4, children: list(4) } },
   { name: 'flat', props: { label: '提醒', count: 2, rows: 2, children: list(2) } },
   { name: 'right', props: { label: '原始记录', count: 12, summary: '12 行', rows: 12, right: '只存本机', children: list(5) } },
+  { name: 'right-long', props: { label: '这个分组的名字很长很长，长到和右端的操作挤在同一行里放不下：上周五下午从共享文件夹里导入的全部动作、表情、配音和换装记录，以及它们各自在本机留下的原始文件、缩略图和导入日志，一共十二条，按导入时间从新到旧排', count: 12, rows: 12, right: '只存本机 │ 已同步', children: list(5) } },
   { name: 'head', props: { variant: 'head', label: '前一天的观察日报', count: 3, summary: '看到 1 │ 卡住 1 │ 建议 1', rows: 8, head: { micro: 'Daily Report' }, children: list(8) } },
   { name: 'head-no-rule', props: { variant: 'head', label: '开发者项', count: '3/5', rule: false, rows: 5, children: list(5) } },
   { name: 'head-open', props: { variant: 'head', label: '进行中', count: 4, defaultOpen: true, rows: 4, head: { tone: 'running', micro: 'Running' }, children: list(4) } },

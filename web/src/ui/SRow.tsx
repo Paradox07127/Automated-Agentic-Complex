@@ -12,6 +12,8 @@ export interface SRowProps {
   title: string;
   /** 常显的一行副标题，在 SRowFootScope 里也留在行里 */
   subtitle?: ReactNode;
+  /** 副标题的语义色（只换字色，行高不变） */
+  subtitleTone?: 'warn' | 'danger' | undefined;
   /** 说明，只显示 1 行，超出省略 */
   desc?: ReactNode;
   /** 说明的语义色 */
@@ -32,6 +34,8 @@ export interface SRowProps {
   tall?: boolean | undefined;
   /** 控件可折成第二行 */
   wrap?: boolean | undefined;
+  /** dark：浅色主题里也画深灰底板（深色面板里的行） */
+  tone?: 'dark' | undefined;
   /** 选中（键盘或页面当前指着的行）：黄框 */
   selected?: boolean | undefined;
   /** 禁用 */
@@ -100,7 +104,7 @@ export function SRowFoot() {
   );
 }
 
-export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
+export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
   const report = useContext(ReportCtx);
   const descId = `set-${id}-desc`;
   const note = useMemo(() => (desc != null ? { id, title, desc, tone: descTone } : null), [id, title, desc, descTone]);
@@ -133,6 +137,7 @@ export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control,
       data-tall={tall || undefined}
       data-sel={selected || undefined}
       data-foot={report ? '' : undefined}
+      data-theme={tone}
       onMouseEnter={point}
       onMouseLeave={leave}
       onFocus={point}
@@ -145,7 +150,11 @@ export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control,
           {effect !== 'now' && <EffectTag target={effect} pending={pending} />}
           {marks}
         </div>
-        {subtitle != null && <div className={styles.st}>{subtitle}</div>}
+        {subtitle != null && (
+          <div className={styles.st} data-tone={subtitleTone}>
+            {subtitle}
+          </div>
+        )}
         {desc != null && (
           <div id={descId} className={report ? styles.vh : styles.d} data-tone={descTone} title={!report && typeof desc === 'string' ? desc : undefined}>
             {desc}

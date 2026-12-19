@@ -23,6 +23,9 @@ export const SRowDemos: Array<{ name: string; props: SRowProps }> = [
   { name: 'extra', props: { id: 'scope', title: '资料范围', desc: '角色能读的文件夹', tall: true, control: '2 个文件夹', children: '~/Documents/周报 │ ~/Endfield/app' } },
   { name: 'selected', props: { id: 'batt', title: '使用电池供电时降低帧率', desc: '接上电源后自动恢复', selected: true, control: <Switch checked label="使用电池供电时降低帧率" /> } },
   { name: 'subtitle', props: { id: 'speak', title: '开口说话', subtitle: '说话时嘴型跟着声音动', control: <Switch checked label="开口说话" /> } },
+  { name: 'subtitle-warn', props: { id: 'gpu', title: '高画质阴影', subtitle: '笔记本上会明显更费电', subtitleTone: 'warn', control: <Switch checked label="高画质阴影" /> } },
+  { name: 'subtitle-danger', props: { id: 'wipe', title: '保留窗口文字', subtitle: '关掉会删除已收集内容', subtitleTone: 'danger', control: <Switch checked={false} label="保留窗口文字" /> } },
+  { name: 'dark', props: { id: 'wave', title: '挥手打招呼', subtitle: '点角色时随机播放', tone: 'dark', control: <Switch checked label="挥手打招呼" /> } },
 ];
 
 const QUALITY = [

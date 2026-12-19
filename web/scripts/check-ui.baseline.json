@@ -685,7 +685,7 @@
   },
   "src/ui/Field.module.css": {
     "space": 2,
-    "radius": 3
+    "radius": 4
   },
   "src/ui/FilterChips.tsx": {
     "btn": 1
@@ -752,7 +752,7 @@
   "src/ui/SRow.module.css": {
     "fontPx": 2,
     "color": 4,
-    "space": 10,
+    "space": 12,
     "radius": 5
   },
   "src/ui/SearchField.module.css": {
@@ -800,6 +800,9 @@
   "src/ui/Toast.module.css": {
     "color": 4,
     "space": 8
+  },
+  "src/ui/ValueChip.tsx": {
+    "btn": 1
   },
   "src/ui/canvas/CanvasNode.tsx": {
     "btn": 1

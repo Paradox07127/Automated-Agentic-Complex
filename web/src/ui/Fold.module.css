@@ -70,6 +70,15 @@
   flex: none;
 }
 
+/* Beside a right slot a long label ends in … instead of running under it. */
+.fold[data-right] .label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .count {
   flex: none;
   color: var(--ef-text-3);

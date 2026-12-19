@@ -55,9 +55,10 @@ function followRuntime(qc: QueryClient): () => void {
   };
 }
 
-export function useRuntimePublic<T = WireRuntimePublic>({ demo, select }: { demo?: string | null; select?: (r: WireRuntimePublic) => T } = {}) {
+/** `enabled: false` (its feature is off): no read and no feed follower. */
+export function useRuntimePublic<T = WireRuntimePublic>({ demo, select, enabled = true }: { demo?: string | null; select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
   const qc = useQueryClient();
-  useEffect(() => followRuntime(qc), [qc]);
+  useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
   return useQuery({
     queryKey: runtimeKey(demo),
     queryFn: () => {
@@ -65,6 +66,7 @@ export function useRuntimePublic<T = WireRuntimePublic>({ demo, select }: { demo
       return get<WireRuntimePublic>(`/character/runtime${d ? `?demo=${d}` : ''}`);
     },
     select,
+    enabled,
     staleTime: 30_000,
   });
 }

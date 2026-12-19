@@ -14,6 +14,8 @@ export interface SecHeadProps {
   no?: string;
   /** 计数 */
   count?: number | string;
+  /** 计数的写法：bracket 带方括号 [n]（默认），plain 只写数 */
+  countStyle?: 'bracket' | 'plain';
   /** 标题后紧跟的 ⓘ 说明（InfoTip 只收文字） */
   info?: string;
   /** 开发者项：标题旁一个 DEV 标 */
@@ -45,7 +47,7 @@ interface SecHeadFold {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function SecHead({ title, lead, no, count, info, dev, hue = 'white', tone = 'none', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
+export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, dev, hue = 'white', tone = 'none', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
   const pre = (
     <>
       <i className={styles.bar} aria-hidden="true" />
@@ -60,9 +62,9 @@ export function SecHead({ title, lead, no, count, info, dev, hue = 'white', tone
   );
   const counter = count != null && (
     <span className={styles.count}>
-      <span aria-hidden="true">[</span>
+      {countStyle === 'bracket' && <span aria-hidden="true">[</span>}
       {count}
-      <span aria-hidden="true">]</span>
+      {countStyle === 'bracket' && <span aria-hidden="true">]</span>}
     </span>
   );
   const tip = info != null && <InfoTip>{info}</InfoTip>;

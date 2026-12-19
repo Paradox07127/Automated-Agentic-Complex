@@ -16,11 +16,13 @@ export interface KVProps {
   items: KVItem[];
   /** list：紧排的列表（默认）；row：每条一行深色条，值在胶囊里 */
   look?: 'list' | 'row';
+  /** 2：条目按行从左到右排成两列，默认一列 */
+  columns?: 1 | 2;
 }
 
-export function KV({ items, look = 'list' }: KVProps) {
+export function KV({ items, look = 'list', columns = 1 }: KVProps) {
   return (
-    <dl className={styles.kv} data-stub="KV" data-look={look}>
+    <dl className={styles.kv} data-stub="KV" data-look={look} data-columns={columns === 2 ? '2' : undefined}>
       {items.map((it) => (
         <div key={it.key} className={styles.row} data-depth={look === 'row' ? '' : undefined}>
           <dt className={styles.key}>{it.key}</dt>

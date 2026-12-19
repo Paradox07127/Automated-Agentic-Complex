@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { Diamond } from './game/Marks';
 import { useControlled } from './useControlled';
 import styles from './FilterChips.module.css';
 
@@ -7,6 +8,8 @@ export interface FilterChip {
   value: string;
   label: string;
   count?: number;
+  /** 已改动：文字后一个小黄菱形，值是它的读屏词 */
+  modified?: string;
 }
 
 /** 带计数的筛选片：单选或多选；每片都可用 Tab 到达，←→ 也能移动，空格或回车切换。 */
@@ -50,6 +53,11 @@ export function FilterChips({ label, options, value, multiple, onChange }: Filte
         <button key={o.value} type="button" className={styles.chip} aria-pressed={picked.includes(o.value)} onClick={() => toggle(o.value)}>
           {o.label}
           {o.count !== undefined && <span className={styles.count}>{o.count}</span>}
+          {o.modified && (
+            <span className={styles.mod} role="img" aria-label={o.modified} title={o.modified}>
+              <Diamond tone="yellow" size={6} />
+            </span>
+          )}
         </button>
       ))}
     </div>

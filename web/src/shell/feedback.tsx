@@ -11,13 +11,14 @@ export function usePageParams(): URLSearchParams {
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
-/** A confirm: the question, a note and a warning under it; danger makes the confirm red. */
+/** A confirm: the question, a note and a warning under it; danger makes the confirm red; alarm is the dialog's red strip over it. */
 export interface ConfirmSpec {
   title: string;
   note?: string;
   children?: ReactNode;
   warning?: string;
   danger?: boolean;
+  alarm?: string;
   confirmLabel: string;
   cancelLabel?: string;
   onConfirm: () => void;
@@ -33,6 +34,7 @@ export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void;
     <Dialog
       open
       danger={confirm.danger}
+      alarm={confirm.alarm}
       title={confirm.title}
       onClose={() => setConfirm(null)}
       footer={

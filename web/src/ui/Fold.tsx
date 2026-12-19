@@ -28,7 +28,7 @@ export interface FoldProps {
   autoOpen?: boolean;
   /** 内容的行数；不超过 3 行时直接摊开，没有折叠键 */
   rows?: number;
-  /** 标题行右端的操作，不跟着开合 */
+  /** 标题行右端的操作，不跟着开合；row 变体里标签太长时让它截短带省略号，悬停看全文 */
   right?: ReactNode;
   /** head：分组标题（SecHead 的样子）当折叠头 */
   variant?: 'row' | 'head';
@@ -111,7 +111,9 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
 
   const inner = (
     <>
-      <span className={styles.label}>{label}</span>
+      <span className={styles.label} title={right != null ? label : undefined}>
+        {label}
+      </span>
       {count != null && <span className={`${styles.count} num`}>{count}</span>}
       {!shown && summary != null && (
         <span className={styles.summary} title={typeof summary === 'string' ? summary : undefined}>
@@ -121,7 +123,7 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
     </>
   );
   return (
-    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined}>
+    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined} data-right={right != null || undefined}>
       <div className={styles.line}>
         {toggle ? (
           <button type="button" className={styles.head} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={toggle.onToggle} onKeyDown={onKeyDown}>

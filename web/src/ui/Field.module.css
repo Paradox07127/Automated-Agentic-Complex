@@ -146,6 +146,18 @@
   min-height: 22px;
 }
 
+/* Capsule TextArea: the same capsule, round at one line (radius half its 30 px), a rounded box as it grows. */
+.field[data-multi][data-look='capsule'] .box {
+  height: auto;
+  min-height: 30px;
+  border-radius: 15px;
+}
+
+.field[data-multi][data-look='capsule'][data-size='sm'] .box {
+  min-height: var(--ef-h-sm);
+  border-radius: calc(var(--ef-h-sm) / 2);
+}
+
 /* One line high, growing with its text up to --max-rows lines, then scrolling inside. */
 .field[data-multi][data-autogrow] textarea {
   overflow-y: auto;
