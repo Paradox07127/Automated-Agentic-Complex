@@ -3,3 +3,18 @@
   flex: none;
   vertical-align: middle;
 }
+
+/* The glyph sits in the middle half of the 56 px sprite, so the mask is drawn at twice the box. */
+:global(html[data-kit]) .icon:is([data-icon='undo'], [data-icon='redo']) {
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/icon_btn_lv3_rotation.png') center / 200% 200% no-repeat;
+  mask: url('/game-ui/kit/icon_btn_lv3_rotation.png') center / 200% 200% no-repeat;
+}
+
+:global(html[data-kit]) .icon:is([data-icon='undo'], [data-icon='redo']) > path {
+  visibility: hidden;
+}
+
+:global(html[data-kit]) .icon[data-icon='redo'] {
+  transform: scaleX(-1);
+}

@@ -22,6 +22,8 @@ export type IconName =
   | 'folder'
   | 'eye'
   | 'refresh'
+  | 'undo'
+  | 'redo'
   | 'copy'
   | 'tool'
   | 'file'

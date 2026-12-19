@@ -24,6 +24,9 @@ export const ICON_PATHS: Record<IconName, string> = {
   eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   refresh:
     'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z',
+  // The game's turning arrow (icon_btn_lv3_rotation): a ring open at the lower left, its head pointing left at the top; redo mirrors it.
+  undo: 'M12 3.2 6 7.2l6 4V8.4a4.6 4.6 0 1 1-2.96 8.12L7.5 18.36A7 7 0 1 0 12 6z',
+  redo: 'M12 3.2l6 4-6 4V8.4a4.6 4.6 0 1 0 2.96 8.12l1.54 1.84A7 7 0 1 1 12 6z',
   copy: 'M16 1H2v16h2V3h12zm5 4H6v18h15zm-2 16H8V7h11z',
   tool: 'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1 3.8-3.7z',
   file: 'M14 2H4v20h16V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z',

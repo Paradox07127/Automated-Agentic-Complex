@@ -58,7 +58,15 @@ export function CanvasWires({ wires, slots, hot, picked }: CanvasWiresProps) {
       </svg>
       {wires.map((w) =>
         slots?.has(w.id) ? (
-          <span key={w.id} className={styles.slot} data-wire={w.id} data-state={w.state} data-hot={hot.has(w.id) || undefined} style={{ transform: slotAt(w) }}>
+          <span
+            key={w.id}
+            className={styles.slot}
+            data-wire={w.id}
+            data-state={w.state}
+            data-tone={toneOf(w)}
+            data-hot={hot.has(w.id) || undefined}
+            style={{ ...toneStyle(toneOf(w)), transform: slotAt(w) }}
+          >
             {slots.get(w.id)}
           </span>
         ) : null,

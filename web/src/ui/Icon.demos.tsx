@@ -8,4 +8,6 @@ export const IconDemos: Array<{ name: string; props: IconProps }> = [
   { name: 'star', props: { name: 'star', size: 20, label: '收藏' } },
   { name: 'lock', props: { name: 'lock', size: 20, label: '未开启' } },
   { name: 'back', props: { name: 'back', size: 32, label: '返回' } },
+  { name: 'undo', props: { name: 'undo', size: 24, label: '撤销' } },
+  { name: 'redo', props: { name: 'redo', size: 24, label: '重做' } },
 ];

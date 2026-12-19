@@ -128,6 +128,21 @@ describe('Canvas', () => {
     expect((el('[data-mark]') as HTMLElement).dataset.mark).toBe('hard');
   });
 
+  it('colours a lit wire\'s slot by the wire\'s tone, and leaves a hard wire\'s slot orange', () => {
+    const wires = [
+      { from: 'a', to: 'b', state: 'lit' as const, tone: 'blue' as const, slot: '3 cm' },
+      { from: 'c', to: 'd', state: 'hard' as const, tone: 'blue' as const, slot: '46 cm' },
+    ];
+    const { el } = setup({ wires });
+    const ab = el('span[data-wire="a>b"]') as HTMLElement;
+    const cd = el('span[data-wire="c>d"]') as HTMLElement;
+    expect(ab.dataset.tone).toBe('blue');
+    expect(ab.style.getPropertyValue('--tone')).toBe('var(--ef-mission-accent)');
+    expect(cd.dataset.state).toBe('hard');
+    expect(cd.dataset.tone).toBeUndefined();
+    expect(cd.style.getPropertyValue('--tone')).toBe('');
+  });
+
   it('selects a labelled wire by click or keyboard, bolds it, and lets go on blank space or Esc', () => {
     const onSelectWire = vi.fn();
     const wires = [{ from: 'a', to: 'b', state: 'lit' as const, label: 'AI 对话 到 语音' }, { from: 'c', to: 'd' }];

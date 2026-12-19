@@ -240,6 +240,17 @@ describe('动作编排 · 检视', () => {
     expect(set).toHaveBeenCalledWith('si', { chains: {}, pools: { 'idle.t1': [{ clip: FIDGET, weight: 2 }] }, blend_in: {} });
     await waitFor(() => expect(unsaved()).toBe(''));
   });
+
+  it('draws 撤销 and 重做 as icon keys named by their words', async () => {
+    await mount();
+    for (const [name, icon] of [['撤销', 'undo'], ['重做', 'redo']] as const) {
+      const key = screen.getByRole('button', { name });
+      expect(key.dataset.stub).toBe('IconBtn');
+      expect(key.dataset.icon).toBe(icon);
+      expect(key.title).toBe(name);
+      expect(key.textContent).toBe('');
+    }
+  });
 });
 
 describe('动作编排 · 检查', () => {

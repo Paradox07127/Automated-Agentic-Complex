@@ -306,12 +306,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             }}
           />
         </span>
-        <Btn variant="dark" size="sm" disabled={!edit.canUndo} onClick={edit.undo}>
-          {t('graph.undo')}
-        </Btn>
-        <Btn variant="dark" size="sm" disabled={!edit.canRedo} onClick={edit.redo}>
-          {t('graph.redo')}
-        </Btn>
+        <IconBtn icon="undo" label={t('graph.undo')} disabled={!edit.canUndo} onClick={edit.undo} />
+        <IconBtn icon="redo" label={t('graph.redo')} disabled={!edit.canRedo} onClick={edit.redo} />
         {edit.n > 0 && (
           <span className={styles.dirty} data-unsaved="">
             <Diamond tone="yellow" size={7} />
