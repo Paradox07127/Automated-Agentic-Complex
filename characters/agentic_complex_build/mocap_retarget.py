@@ -19,7 +19,6 @@ import numpy as np
 
 from character import pack_rows
 from character_library import read_json, write_json
-from resource_store import digest
 from . import secondary_fit, style_retarget
 from .common import need, sha256_bytes
 from .import_generated import contact_intervals, lock_ankles
@@ -345,11 +344,7 @@ class MocapRetarget:
 
         cache_path = Path(cache_dir)
         cache_path.mkdir(parents=True, exist_ok=True)
-        sec_path = cache_path / (cache_stem(package) + '.secondary.json')
-        if not sec_path.exists():
-            write_json(sec_path, secondary_fit.fit(package.root))
-        self.secondary = read_json(sec_path)
-        self.secondary_sha256 = digest(sec_path)
+        self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_path)
 
         ref_path = cache_path / (cache_stem(package) + '.reference.json')
         if not ref_path.exists():

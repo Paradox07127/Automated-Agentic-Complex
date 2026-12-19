@@ -162,6 +162,66 @@ class GeneratedImportTests(unittest.TestCase):
         put('actor/manifest.json',dict(rig=dict(file='actor/rig.json'),clips=rows))
         data=secondary_fit.dataset(root)
         self.assertEqual((data['clip_names'],data['skipped']),(names[:5],{'immutable-source-time-window':['window']}))
+    def secondary_data(self,clips=6,frames=40):
+        """secondary_fit.dataset's document for clips of the right forearm turning by (theta, theta+e, 0), theta over [0, 1.2]
+        rad and e a 0.03 rad wobble, with Bip001_R_ForeTwist moving 0.05*theta+0.5*e along x and turning theta+2e about x.
+        No finger pose is fitted."""
+        doc=self.doc;humanoid=humanoid_map(doc);body,kinds,_=secondary_fit.roles(doc,humanoid);fingers=dict(L=set(),R=set())
+        names=secondary_fit.node_names(doc);nodes=[i for i,n in enumerate(names)if n in body or n in kinds]
+        rest=np.array([n['position']+n['rotation']+n['scale']for n in doc['nodes']],float)[nodes]
+        sub=[names[i]for i in nodes];arm,twist=sub.index('Bip001_R_Forearm'),sub.index('Bip001_R_ForeTwist')
+        pose=np.repeat(rest[None],clips*frames,0)
+        theta=np.tile(np.linspace(0,1.2,frames),clips);e=.03*np.sin(7*theta+np.repeat(np.arange(clips),frames))
+        pose[:,arm,3:7]=secondary_fit.qmul(rest[arm,3:7],secondary_fit.qexp(np.stack([theta,theta+e,0*e],1)))
+        pose[:,twist,0]+=.05*theta+.5*e
+        pose[:,twist,3:7]=secondary_fit.qmul(rest[twist,3:7],secondary_fit.qexp(np.stack([theta+2*e,0*e,0*e],1)))
+        return dict(rig=doc,humanoid=humanoid,body=body,kinds=kinds,fingers=fingers,names=sub,pose=pose,rate=15.,
+                    groups=np.repeat(np.arange(clips),frames),sub_rig=dict(nodes=[dict(doc['nodes'][i],index=k)for k,i in enumerate(nodes)]))
+    def forearm_pose(self,rotvecs):
+        """Unity local (q, t) of the rig at rest with the right forearm turned by rotvecs (F, 3) relative to rest."""
+        q=np.repeat(np.array([n['rotation']for n in self.doc['nodes']],float)[None],len(rotvecs),0)
+        t=np.repeat(np.array([n['position']for n in self.doc['nodes']],float)[None],len(rotvecs),0)
+        j=self.rig.ids['Bip001_R_Forearm'];q[:,j]=secondary_fit.qmul(q[:,j],secondary_fit.qexp(rotvecs));return q,t
+    def testSecondaryBonesStayWithinTheirTrainingPosesFarOutsideTheTrainingInputs(self):
+        data=self.secondary_data();model=secondary_fit.fit_data(data);k=data['names'].index('Bip001_R_ForeTwist')
+        truth=data['pose'][:,k];j=self.rig.ids['Bip001_R_ForeTwist']
+        rest_q=np.array(self.doc['nodes'][j]['rotation'],float)
+        # Each input lies within its own training range; together they turn the forearm 1.2 rad off its training axis.
+        q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.array([[0,1.2,0],[1.2,0,0],[0,0,1.2],[-2,3,2.5]])))
+        low,high=truth[:,:3].min(0),truth[:,:3].max(0)
+        self.assertTrue(np.all((t[:,j]>=low-1e-6)&(t[:,j]<=high+1e-6)),t[:,j])
+        self.assertLessEqual(rotation_angles(q[:,j],rest_q).max(),rotation_angles(truth[:,3:7],rest_q).max()+1e-4)
+    def testSecondaryBonesMoveContinuouslyWithTheirInputs(self):
+        model=secondary_fit.fit_data(self.secondary_data());j=self.rig.ids['Bip001_R_ForeTwist']
+        # A path in and far out of the training inputs, 0.003 rad or less per frame.
+        s=np.linspace(0,2*np.pi,4000)
+        q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.stack([1.5*np.sin(s),1.5*np.cos(s),.5*s-1],1)))
+        self.assertLess(np.linalg.norm(np.diff(t[:,j],axis=0),axis=1).max(),1e-3)
+        self.assertLess(steps(q[:,j]).max(),.5)
+    def testABatchOfCurvesSamplesAsEachCurveAlone(self):
+        """sample_clip agrees with evaluate_curve on each curve: hermite, stepped, single-key, looping and ping-pong."""
+        rows=[]
+        def curve(node,attribute,component,t,v,pre=8,post=8,tangent=None):
+            keys=np.zeros(len(t),keys_v2.KEY);keys['t'],keys['v']=t,v
+            if len(t)>1:
+                s=np.diff(v)/np.diff(t) if tangent is None else np.full(len(t)-1,tangent)
+                keys['i'][1:],keys['o'][:-1]=s,s
+            rows.append((dict(node=node,attribute=attribute,component=component,count=len(t),stride=28,pre_wrap=pre,post_wrap=post),keys))
+        curve(0,'position',0,[0,.4,1],[0,1,-.5]);curve(0,'position',2,[.25],[.3])
+        curve(1,'rotation',0,[0,.5,1],[.1,.3,.2],2,2);curve(1,'rotation',3,[0,1],[1,.9],4,4)
+        curve(1,'position',1,[.1,.6,.9],[0,2,1],tangent=np.inf);curve(2,'scale',0,[0,1],[1,2])
+        offset=8
+        for c,keys in rows:c['offset']=offset;offset+=28*len(keys)
+        (self.root/'batch.keys').write_bytes(keys_v2.MAGIC1+b''.join(keys.tobytes()for _,keys in rows))
+        rest=np.tile([0.,0,0,0,0,0,1,1,1,1],(3,1));times=np.linspace(-1.3,2.7,77);nodes=[1,0]
+        got=secondary_fit.sample_clip(self.root,dict(keys=dict(file='batch.keys'),curves=[c for c,_ in rows]),rest,times,nodes)
+        want=np.repeat(rest[None,nodes],len(times),0)
+        for c,keys in rows:
+            if c['node']in nodes:
+                want[:,nodes.index(c['node']),dict(position=0,rotation=3,scale=7)[c['attribute']]+c['component']]=\
+                    secondary_fit.evaluate_curve(keys,c['pre_wrap'],c['post_wrap'],times)
+        want[...,3:7]/=np.linalg.norm(want[...,3:7],axis=-1,keepdims=True)
+        np.testing.assert_allclose(got,want,rtol=0,atol=1e-9)
     def testTheRigProfilePelvisLeadsTheSecondaryBodyBones(self):
         humanoid=humanoid_map(self.doc);other,other_map=renamed(self.doc,humanoid)
         for path in ['Armature/Rig_Spine','Rig_Spine']:
@@ -264,11 +324,14 @@ class GeneratedImportTests(unittest.TestCase):
     def testAClipNamesTheModelTheServiceReported(self):
         ret=LiveRetarget.__new__(LiveRetarget)
         ret.rig_doc,ret.rig,ret.rig_package,ret.sk=self.doc,self.rig,'pkg@1.0.0',self.sk
-        ret.convert=SomaToRig(self.rig,self.sk);ret.secondary={'bones':{},'fingers':{'default':{}}};ret.secondary_sha256=ret.skeleton_sha256='0'*64
+        ret.convert=SomaToRig(self.rig,self.sk);ret.secondary={'groups':[],'envelope':{},'fingers':{'default':{}}};ret.secondary_sha256=ret.skeleton_sha256='0'*64
         ret.stand_pose=ret.seat_offset=None
         xyz,rot,contacts=self.still(16);rot[:,self.si['LeftForeArm']]=[rotvec_matrix([0,0,.05*f])for f in range(16)]
         meta,_,_=ret.clip(self.npz('wave',xyz,rot,contacts).read_bytes(),'gm-0000000000000001',model='ARDY-test')
         self.assertEqual(meta['curve_provenance']['model'],'ARDY-test')
+        quality=meta['curve_provenance']['quality']
+        self.assertEqual((quality['skin_offset_ratio'],quality['skin_node']),(0,'Bip001_L_Forearm'))
+        self.assertGreater(quality['skin_step_deg'],0)
     def testUprightNeckGuardFixesNeckSlouch(self):
         from agentic_complex_build import style_retarget
         from agentic_complex_build.mmd import rotation

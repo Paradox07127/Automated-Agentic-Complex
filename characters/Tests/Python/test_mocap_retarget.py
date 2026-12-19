@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -18,7 +19,7 @@ from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGER
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
-from character_library import Package, write_json  # noqa: E402
+from character_library import Package  # noqa: E402
 
 FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name='mouth_A_ctrl', bones=['b'])],
             poses=[dict(name='A', weights=[dict(control='mouth_A_ctrl', weight=.5)])],
@@ -38,7 +39,9 @@ def mocap_package(tree, face=True):
 
 def seed_secondary(package, cache_dir):
     """An empty secondary_fit model in cache_dir: the fixture's clip has no keys to fit one from."""
-    write_json(Path(cache_dir) / (cache_stem(package) + '.secondary.json'), dict(bones={}, fingers=dict(default={})))
+    Path(cache_dir).mkdir(parents=True, exist_ok=True)
+    secondary_fit.save(dict(groups=[], envelope={}, fingers=dict(default={})),
+                       Path(cache_dir) / (cache_stem(package) + '.secondary-v2.npz'))
 
 
 def _synthetic_mhr70(frames=6):
@@ -146,6 +149,30 @@ class MocapRetargetTests(unittest.TestCase):
         for enabled in (False, True):
             _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
             self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)
+
+    def test_the_secondary_model_is_fitted_once_per_package_and_replaces_the_characters_older_ones(self):
+        cache = Path(self.tmp.name) / 'load'
+        cache.mkdir()
+        x = np.array([[0., 0.], [1., .5], [.2, 1.]], np.float32)
+        model = dict(groups=[dict(drivers=['a', 'b'], bones=['c'], x=x, low=x.min(0), high=x.max(0),
+                                  t=np.ones((3, 1, 3), np.float32), r=np.tile(np.float32([0, 0, 0, 1]), (3, 1, 1)))],
+                     envelope=dict(c=.1), fingers=dict(default={}))
+        stale = [cache / (self.pkg.id + '@0.0.1+0+old.secondary.json'), cache / (self.pkg.id + '@0.0.1+0+old.secondary-v2.npz')]
+        kept = [cache / ('other@1.0.0+0+x.secondary-v2.npz'), cache / (cache_stem(self.pkg) + '.reference.json')]
+        for path in stale + kept:
+            path.write_bytes(b'{}')
+        fits = []
+        with mock.patch.object(secondary_fit, 'fit', lambda root: fits.append(root) or model):
+            first, sha = secondary_fit.load(self.pkg, cache)
+            again, same = secondary_fit.load(self.pkg, cache)
+            self.assertEqual((len(fits), same), (1, sha))
+            self.assertEqual([p.exists() for p in stale + kept], [False, False, True, True])
+            np.testing.assert_array_equal(again['groups'][0]['x'], x)
+            self.assertEqual((again['groups'][0]['bones'], again['envelope']), (['c'], dict(c=.1)))
+            (cache / (cache_stem(self.pkg) + '.secondary-v2.npz')).unlink()
+            _, rebuilt = secondary_fit.load(self.pkg, cache)
+        # A rebuild of the same model writes the same bytes.
+        self.assertEqual((len(fits), rebuilt), (2, sha))
 
     def test_a_package_without_face_controls_is_an_error(self):
         bare = mocap_package(Path(self.tmp.name) / 'bare', face=False)

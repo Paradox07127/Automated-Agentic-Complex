@@ -9,11 +9,11 @@ from pathlib import Path
 import numpy as np
 from character import pack_rows
 from character_library import read_json, write_json
-from resource_store import digest
 from .common import canonical_json, need, sha256_bytes
 from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
+from .secondary_fit import cache_stem
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.rig_math import bone, spread_roll, twist_angle
@@ -35,10 +35,21 @@ def window_seated_fraction(joints):
     return float(np.mean(np.all(-thighs[:, :, 1] < max_down, axis=1)))
 
 
-def cache_stem(package):
-    """The name of package's cache files: its key_text with the overlay revision after a +, then the installed file's stem,
-    which tells a replaced build of the same version apart."""
-    return package.key_text.replace('#', '+')+'+'+package.path.stem
+def skin_quality(model, rig_doc, q, t):
+    """skin_offset_ratio: the largest distance of a secondary model bone's local position t (F, N, 3) from rest over
+    1.5 times its farthest in the character's own clips plus 1 cm, 1 or less within what they show; skin_step_deg: the
+    largest turn of any node's local rotation q (F, N, 4) between consecutive frames, degrees; skin_node: the node worst
+    on either, its step taken over 60 degrees."""
+    names = secondary_fit.node_names(rig_doc)
+    rest = np.array([n['position'] for n in rig_doc['nodes']], float)
+    ratio = np.zeros(len(names))
+    for name, reach in model['envelope'].items():
+        if name in names:
+            j = names.index(name)
+            ratio[j] = np.linalg.norm(t[:, j]-rest[j], axis=-1).max()/(reach*1.5+.01)
+    step = np.degrees(2*np.arccos(np.clip(np.abs(np.sum(q[1:]*q[:-1], -1)), 0, 1))).max(0, initial=0.)
+    return dict(skin_offset_ratio=float(ratio.max()), skin_step_deg=float(step.max()),
+                skin_node=names[int(np.argmax(np.maximum(ratio, step/60)))])
 
 
 def seat_offset(package):
@@ -68,9 +79,7 @@ class LiveRetarget:
     def __init__(self, package, cache_dir):
         """package: the character_library Package of the target character."""
         self.rig_doc, self.rig_package = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
-        self.secondary_path = Path(cache_dir)/(cache_stem(package)+'.secondary.json')
-        if not self.secondary_path.exists(): write_json(self.secondary_path, secondary_fit.fit(package.root))
-        self.secondary = read_json(self.secondary_path); self.secondary_sha256 = digest(self.secondary_path)
+        self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_dir)
         # null when the package has no usable idle clip.
         reference_path = Path(cache_dir)/(cache_stem(package)+'.reference.json')
         if not reference_path.exists(): write_json(reference_path, style_retarget.rig_reference(package))
@@ -180,7 +189,11 @@ class LiveRetarget:
             Q[:, hips] = rotation.compose(rotation.from_matrix(undo), Q[:, hips]); T[:, hips] = np.einsum('fij,fj->fi', undo, T[:, hips])
             tracks['yaw'] = (-np.degrees(theta)).tolist()
         q, t = self.rig.unity_pose(Q, T)
+        # The arm twist nodes keep their shares of the segment roll; the interpolation drives the other helper bones.
+        shared = [j for _, _, nodes, _ in self.convert.twist for j, _ in nodes]
+        kept = q[:, shared]
         q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
+        q[:, shared] = kept
         thigh_nodes = [self.rig.humanoid[bone(side, joint)] for side in ('L', 'R') for joint in ('UpperLeg', 'LowerLeg')]
         toe_nodes = [self.rig.humanoid[bone(side, 'Toes')] for side in ('L', 'R') if bone(side, 'Toes') in self.rig.humanoid]
         if not toe_nodes:
@@ -225,7 +238,8 @@ class LiveRetarget:
                           coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX',
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
-                                       pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm),
+                                       pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm,
+                                       **skin_quality(self.secondary, self.rig_doc, q, t)),
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,
                           seat_anchor=None if seat is None else seat.tolist(), lean_ik_overshoot_m=lean_overshoot)

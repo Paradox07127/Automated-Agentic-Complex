@@ -1,27 +1,33 @@
 """Learn from a character's own clips how corrective, twist and finger bones follow the 22 body bones.
 
-Generated motion drives only the body bones. Corrective and twist bones get a ridge regression on quadratic features of
-the local rotation vectors (relative to rest) of their driver body bones; fingers get the mean relaxed hand pose, plus
-k-means hand poses as an upper bound in the report. Training poses are the Unity local TRS of the clips' curves,
-sampled densely (RATE) with ActorCurves.swift's evaluation; the clips' oracle samples check that evaluation.
+Generated motion drives only the body bones. Corrective and twist bones take a normalised Gaussian kernel average
+(Nadaraya-Watson) of their poses in the character's own clip samples, weighted by the distance of the local rotation
+vectors (relative to rest) of their driver body bones, so every output is a convex combination of poses the character
+took; fingers get the mean relaxed hand pose, plus k-means hand poses as an upper bound in the report. Training poses
+are the Unity local TRS of the clips' curves, sampled densely (RATE) with ActorCurves.swift's evaluation; the clips'
+oracle samples check that evaluation.
 
-    python3 -m agentic_complex_build.secondary_fit --package <package> --out model.json --report report.json
+    python3 -m agentic_complex_build.secondary_fit --package <package> --out model.npz --report report.json
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import tempfile
+import zipfile
 
 import numpy as np
 
 from character import pack_rows
 from character_library import Package
+from resource_store import digest
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, TWIST_SHARES, bone, humanoid_ids, pack_humanoid
 from .mmd.skeleton import qconj, qmat, qmul
 
-SCHEMA = 'endfield-secondary-fit-v1'
+SCHEMA = 'endfield-secondary-fit-v2'
 # The body bones: the anatomical pelvis, rig-profile.json's PELVIS slot (no humanoid bone is it; the hips carry the
 # motion), then these humanoid bones.
 PELVIS = 'Pelvis'
@@ -35,8 +41,9 @@ FINGERS = {side: tuple(bone(side, digit+segment) for digit, segments in DIGITS f
 FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window')
 RATE = 15.0
 FOLDS = 5
-ALPHAS = 10.0**np.arange(-6, 5)
-STILL_FEATURE = 1e-5  # training std under which a feature is held at its mean in apply
+BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sample widens it to that distance
+MAX_SAMPLES = 4000  # kept training rows per driver set
+MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
 MIN_VARIANCE = 1e-8
 CLUSTERS = 4
 # Share rule baseline (segment, its child, roll source, twist nodes (extras.twist names), cumulative roll share per node).
@@ -177,6 +184,36 @@ def evaluate_curve(keys, pre, post, time):
     return np.where(time < t[0], v[0], np.where(time >= t[-1], v[-1], value))
 
 
+def evaluate_curves(keys, curves, time):
+    """evaluate_curve of every curve (its count keys at its offset in the EFKEY001 keys) at the times at once: (curves, times)."""
+    start = np.array([(c['offset']-8)//28 for c in curves])
+    count = np.array([c['count'] for c in curves])
+    first = np.concatenate([[0], np.cumsum(count)[:-1]])
+    k = keys[np.repeat(start-first, count)+np.arange(count.sum())]
+    t, v = k['t'].astype(float), k['v'].astype(float)
+    need(np.all(k['m'][np.repeat(count > 1, count)] == 0), 'weighted_tangents')
+    lo, hi = t[first][:, None], t[first+count-1][:, None]
+    pre, post = (np.array([c[w] for c in curves])[:, None] for w in ('pre_wrap', 'post_wrap'))
+    # _wrap per curve; a curve with no span keeps the times.
+    span = hi-lo
+    each = np.broadcast_to(time, (len(curves), len(time)))
+    wrapped = each.copy()
+    for side, mode in [(each < lo, pre), (each > hi, post)]:
+        side &= span > 0
+        cycle = np.where(span > 0, span, 1)
+        wrapped = np.where(side & (mode == 2), lo+np.mod(each-lo, cycle), wrapped)
+        bounce = np.mod(each-lo, 2*cycle)
+        wrapped = np.where(side & (mode == 4), lo+np.where(bounce <= cycle, bounce, 2*cycle-bounce), wrapped)
+    # searchsorted(t of the curve, time, 'right') of every curve at once: complex numbers order by real (the curve), then imag.
+    curve = np.arange(len(curves), dtype=float)
+    rank = np.searchsorted(np.repeat(curve, count)+1j*t, curve[:, None]+1j*wrapped, 'right')-first[:, None]
+    i = first[:, None]+np.clip(rank-1, 0, np.maximum(count-2, 0)[:, None])
+    j = np.minimum(i+1, len(t)-1)
+    out = _segment(t[i], v[i], k['o'][i].astype(float), t[j], v[j], k['i'][j].astype(float), wrapped)
+    out = np.where(wrapped < lo, v[first][:, None], np.where(wrapped >= hi, v[first+count-1][:, None], out))
+    return np.where(count[:, None] == 1, v[first][:, None], out)
+
+
 def sample_clip(root, clip, rest, times, nodes):
     """Local TRS (F, len(nodes), 10) of the clip at times in [0, length]; unanimated channels keep rest."""
     raw = (root/clip['keys']['file']).read_bytes()
@@ -191,11 +228,10 @@ def sample_clip(root, clip, rest, times, nodes):
     column = {n: k for k, n in enumerate(nodes)}
     pose = np.repeat(rest[None, nodes], len(times), 0)
     base = {'position': 0, 'rotation': 3, 'scale': 7}
-    for c in curves:
-        if c['node'] in column:
-            k = keys[(c['offset']-8)//28:(c['offset']-8)//28+c['count']]
-            pose[:, column[c['node']], base[c['attribute']]+c['component']] = evaluate_curve(
-                k, c['pre_wrap'], c['post_wrap'], times)
+    used = [c for c in curves if c['node'] in column]
+    if used:
+        pose[:, [column[c['node']] for c in used], [base[c['attribute']]+c['component'] for c in used]] = \
+            evaluate_curves(keys, used, np.asarray(times, float)).T
     pose[..., 3:7] /= np.linalg.norm(pose[..., 3:7], axis=-1, keepdims=True)
     return pose
 
@@ -256,12 +292,6 @@ def drivers(rig_doc, name, body, children=True):
     return out
 
 
-def features(rv):
-    """Linear rotation-vector features plus all their degree-2 products."""
-    i, j = np.triu_indices(rv.shape[1])
-    return np.concatenate([rv, rv[:, i]*rv[:, j]], 1)
-
-
 def fold_of(groups, folds=FOLDS):
     """Fold of each sample; whole clips go to one fold."""
     unique = np.unique(groups)
@@ -269,41 +299,36 @@ def fold_of(groups, folds=FOLDS):
     return (order % folds)[np.searchsorted(unique, groups)]
 
 
-def _ridge(z, y, alpha):
-    """Coefficients (features, outputs, alphas) for standardised z and centred y."""
-    e, v = np.linalg.eigh(z.T @ z)
-    b = v.T @ (z.T @ y)
-    return np.einsum('fk,ko,ka->foa', v, b, 1/(e[:, None]+alpha[None]))
-
-
-def fit_bone(x, y, groups):
-    mean, scale = x.mean(0), x.std(0)
-    scale = np.where(scale > 1e-12, scale, 1.)
-    z = (x-mean)/scale
-    fitted = y.var(0) > MIN_VARIANCE
-    coef, intercept = np.zeros((x.shape[1], 6)), y.mean(0)
-    alpha, cv = np.full(6, np.nan), np.zeros(6)
-    if fitted.any():
-        fold = fold_of(groups)
-        error = np.zeros((fitted.sum(), len(ALPHAS)))
-        for f in range(FOLDS):
-            train, test = fold != f, fold == f
-            w = _ridge(z[train], y[train][:, fitted]-y[train][:, fitted].mean(0), ALPHAS)
-            pred = np.einsum('sf,foa->soa', z[test], w)+y[train][:, fitted].mean(0)[None, :, None]
-            error += ((pred-y[test][:, fitted, None])**2).sum(0)
-        best = error.argmin(1)
-        alpha[fitted], cv[fitted] = ALPHAS[best], np.sqrt(error[np.arange(len(best)), best]/len(y))
-        w = _ridge(z, y[:, fitted]-intercept[fitted], ALPHAS)
-        coef[:, fitted] = w[:, np.arange(len(best)), best]
-    return dict(feature_mean=mean.tolist(), feature_scale=scale.tolist(), feature_low=z.min(0).tolist(),
-                feature_high=z.max(0).tolist(), coef=coef.tolist(),
-                intercept=intercept.tolist(), fitted=fitted.tolist(),
-                alpha=[None if np.isnan(a) else float(a) for a in alpha], cv_rmse=cv.tolist())
-
-
 def _delta(pose, rest):
     """Rotation vector of the local rotation relative to rest, in the bone's own frame."""
     return qlog(qmul(qconj(rest[3:7]), pose[..., 3:7]))
+
+
+def _turn(pose, rest):
+    """The local rotation relative to rest, in the bone's own frame, as a quaternion with w >= 0."""
+    d = qmul(qconj(rest[..., 3:7]), pose[..., 3:7])
+    return np.where(d[..., 3:] < 0, -d, d)
+
+
+def _spaced(rows, most):
+    """At most `most` of rows, evenly spaced."""
+    return rows if len(rows) <= most else rows[np.linspace(0, len(rows)-1, most).round().astype(int)]
+
+
+def weights(x, query, low, high):
+    """Normalised Gaussian kernel weights (queries, samples) of the samples x (S, D) at the queries (F, D) clamped to the
+    box [low, high]; the bandwidth is BANDWIDTH or, wider, the query's distance to its nearest sample."""
+    query = np.clip(query, low, high)
+    d2 = np.maximum((query*query).sum(1)[:, None]+(x*x).sum(1)[None]-2*query@x.T, 0)
+    near = d2.min(1, keepdims=True)
+    w = np.exp(-(d2-near)/(2*np.maximum(BANDWIDTH**2, near)))
+    return w/w.sum(1, keepdims=True)
+
+
+def _blend(w, t, r):
+    """(positions (F, B, 3), unit turns (F, B, 4)): the w-weighted means of the samples' t (S, B, 3) and r (S, B, 4)."""
+    out = (w@r.reshape(len(r), -1)).reshape(len(w), -1, 4)
+    return (w@t.reshape(len(t), -1)).reshape(len(w), -1, 3), out/np.linalg.norm(out, axis=-1, keepdims=True)
 
 
 def _kmeans(x, k, rng, restarts=8, iterations=100):
@@ -345,29 +370,50 @@ def fit_fingers(names, pose, fingers):
 
 
 def fit_data(data, mask=None, children=None):
-    """children None picks, per bone, the driver set with or without children by the cross-validated error
-    relative to each output's variance."""
+    """The model of the samples in mask: per driver set, its bones' poses in at most MAX_SAMPLES evenly spaced samples
+    and the drivers' rotation vectors there. children None picks, per bone, the driver set with or without children by
+    the error on held-out fold 0 relative to each output's variance."""
     mask = np.ones(len(data['pose']), bool) if mask is None else mask
     pose, groups, names = data['pose'][mask], data['groups'][mask], data['names']
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in data['sub_rig']['nodes']], float)
     column = {n: k for k, n in enumerate(names)}
-    bones = {}
-    for k, name in enumerate(names):
-        if data['kinds'].get(name) not in ('corrective', 'twist'):
-            continue
-        y = np.concatenate([pose[:, k, :3], _delta(pose[:, k], rest[k])], 1)
-        best = None
-        for choice in ([True, False] if children is None else [children]):
-            driver = drivers(data['rig'], name, data['body'], choice)
-            x = features(np.concatenate([_delta(pose[:, column[d]], rest[column[d]]) for d in driver], 1))
-            bone = dict(kind=data['kinds'][name], drivers=driver, **fit_bone(x, y, groups))
-            fitted = np.array(bone['fitted'])
-            score = float(np.sum(np.array(bone['cv_rmse'])[fitted]**2/y.var(0)[fitted]))
-            if best is None or score < best[0]:
-                best = (score, bone)
-        bones[name] = best[1]
+    bones = [n for n in names if data['kinds'].get(n) in ('corrective', 'twist')]
+
+    def inputs(driver, rows):
+        return np.concatenate([_delta(pose[rows, column[d]], rest[column[d]]) for d in driver], 1)
+    choices = {n: list(dict.fromkeys(tuple(drivers(data['rig'], n, data['body'], c))
+                                     for c in ([True, False] if children is None else [children]))) for n in bones}
+    chosen = {n: c[0] for n, c in choices.items()}
+    if any(len(c) > 1 for c in choices.values()):
+        fold = fold_of(groups)
+        train, test = _spaced(np.flatnonzero(fold != 0), MAX_SAMPLES), _spaced(np.flatnonzero(fold == 0), MAX_HELD_OUT)
+        score = {}
+        for driver in dict.fromkeys(d for c in choices.values() if len(c) > 1 for d in c):
+            users = [n for n, c in choices.items() if len(c) > 1 and driver in c]
+            k = [column[n] for n in users]
+            x = inputs(driver, train)
+            t, r = _blend(weights(x, inputs(driver, test), x.min(0), x.max(0)), pose[train][:, k, :3],
+                          _turn(pose[train][:, k], rest[k]))
+            truth = pose[test][:, k]
+            got = np.concatenate([t, qlog(r)], -1)
+            want = np.concatenate([truth[..., :3], qlog(_turn(truth, rest[k]))], -1)
+            spread = np.concatenate([pose[:, k, :3], qlog(_turn(pose[:, k], rest[k]))], -1).var(0)
+            for n, e in zip(users, (((got-want)**2).mean(0)/np.maximum(spread, MIN_VARIANCE)).sum(-1)):
+                score[n, driver] = e
+        chosen = {n: min(c, key=lambda d: score.get((n, d), 0.)) for n, c in choices.items()}
+    rows = _spaced(np.arange(len(pose)), MAX_SAMPLES)
+    sets = []
+    for driver in dict.fromkeys(chosen.values()):
+        members = [n for n in bones if chosen[n] == driver]
+        k = [column[n] for n in members]
+        x = inputs(driver, rows).astype(np.float32)
+        sets.append(dict(drivers=list(driver), bones=members, x=x, low=x.min(0), high=x.max(0),
+                         t=pose[rows][:, k, :3].astype(np.float32), r=_turn(pose[rows][:, k], rest[k]).astype(np.float32)))
+    # How far each bone's position strays from rest in the character's own clips, metres.
+    envelope = {n: float(np.linalg.norm(pose[:, column[n], :3]-rest[column[n], :3], axis=-1).max()) for n in bones}
     return dict(schema=SCHEMA, rate=data['rate'], clips=len(np.unique(groups)), samples=int(mask.sum()),
-                bones=bones, fingers=fit_fingers(names, pose, data['fingers']))
+                bandwidth=BANDWIDTH, kinds={n: data['kinds'][n] for n in bones}, envelope=envelope, groups=sets,
+                fingers=fit_fingers(names, pose, data['fingers']))
 
 
 def fit(root):
@@ -376,28 +422,73 @@ def fit(root):
 
 def apply(model, rig_doc, q, t):
     """Unity local q (F, N, 4), t (F, N, 3) with body bones set: returns new q, t with corrective and twist bones
-    regressed from the body and fingers in the default hand pose."""
+    interpolated from the body and fingers in the default hand pose."""
     q, t = np.array(q, float), np.array(t, float)
     names = node_names(rig_doc)
     index = {n: i for i, n in enumerate(names)}
     q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
-    for name, bone in model['bones'].items():
-        if name not in index:
-            continue
-        rv = np.concatenate([qlog(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in bone['drivers']], 1)
-        # A hinge's off-axis components barely vary in training (std 1e-12 to 1e-7): a generated pose lands far out,
-        # unclipped it moves the bone kilometres, clipped it leaps between the bounds as it crosses the mean. Held at 0.
-        scale = np.array(bone['feature_scale'])
-        z = np.where(scale < STILL_FEATURE, 0.0,
-                     np.clip((features(rv)-bone['feature_mean'])/scale, bone['feature_low'], bone['feature_high']))
-        y = z @ np.array(bone['coef'])+bone['intercept']
-        j = index[name]
-        t[:, j] = y[:, :3]
-        q[:, j] = qmul(np.broadcast_to(q0[j], (len(y), 4)), qexp(y[:, 3:]))
+    for group in model['groups']:
+        query = np.concatenate([qlog(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
+        x = np.asarray(group['x'], float)
+        position, turn = _blend(weights(x, query, group['low'], group['high']), np.asarray(group['t'], float),
+                                np.asarray(group['r'], float))
+        for b, name in enumerate(group['bones']):
+            if name in index:
+                j = index[name]
+                t[:, j] = position[:, b]
+                q[:, j] = qmul(np.broadcast_to(q0[j], (len(q), 4)), turn[:, b])
     for name, value in model['fingers']['default'].items():
         if name in index:
             q[:, index[name]] = value
     return q, t
+
+
+GROUP_ARRAYS = ('x', 'low', 'high', 't', 'r')
+
+
+def save(model, path):
+    """Write the model to path through a temporary file: each group's arrays as .npy entries of an npz and the rest
+    as its JSON 'structure' entry. Fixed entry times keep the bytes of the same model the same."""
+    arrays, structure = {}, dict(model, groups=[])
+    for k, group in enumerate(model['groups']):
+        structure['groups'].append(dict(drivers=group['drivers'], bones=group['bones']))
+        arrays.update({'g%d_%s' % (k, name): group[name] for name in GROUP_ARRAYS})
+    arrays['structure'] = np.array(json.dumps(structure, allow_nan=False))
+    path = Path(path)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name+'.', suffix='.tmp')
+    with os.fdopen(fd, 'wb') as stream, zipfile.ZipFile(stream, 'w') as archive:
+        for name, array in arrays.items():
+            with archive.open(zipfile.ZipInfo(name+'.npy', (1980, 1, 1, 0, 0, 0)), 'w') as entry:
+                np.lib.format.write_array(entry, np.asarray(array), allow_pickle=False)
+    os.replace(temporary, path)
+
+
+def read(path):
+    with np.load(path, allow_pickle=False) as data:
+        model = json.loads(str(data['structure']))
+        model['groups'] = [dict(group, **{name: data['g%d_%s' % (k, name)] for name in GROUP_ARRAYS})
+                           for k, group in enumerate(model['groups'])]
+    return model
+
+
+def cache_stem(package):
+    """The name of package's cache files: its key_text with the overlay revision after a +, then the installed file's stem,
+    which tells a replaced build of the same version apart."""
+    return package.key_text.replace('#', '+')+'+'+package.path.stem
+
+
+def load(package, cache_dir):
+    """(model, sha256 of its file) of package, cached in cache_dir; fitting a new one removes the character's other
+    secondary caches."""
+    cache = Path(cache_dir)
+    path = cache/(cache_stem(package)+'.secondary-v2.npz')
+    if not path.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        save(fit(package.root), path)
+        for old in [*cache.glob(package.id+'@*.secondary.json'), *cache.glob(package.id+'@*.secondary-v2.npz')]:
+            if old != path:
+                old.unlink(missing_ok=True)
+    return read(path), digest(path)
 
 
 # Evaluation.
@@ -441,7 +532,8 @@ def _stats(values):
 
 
 def evaluate(data):
-    """Clip-grouped 5-fold held-out errors of the model and its baselines, per bone class."""
+    """Errors on the clips of fold 0, held out from the fit, of the model and its baselines, per bone class; 'model'
+    pools the model's errors over the corrective and twist bones."""
     names, pose, groups = data['names'], data['pose'], data['groups']
     sub = data['sub_rig']
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in sub['nodes']], float)
@@ -458,42 +550,43 @@ def evaluate(data):
         entry[0].append(position)
         entry[1].append(rotation)
 
-    fold = fold_of(groups)
-    for f in range(FOLDS):
-        test = fold == f
-        truth = pose[test]
-        q_in = np.repeat(rest[None, :, 3:7], test.sum(), 0)
-        t_in = np.repeat(rest[None, :, :3], test.sum(), 0)
-        q_in[:, body], t_in[:, body] = truth[:, body, 3:7], truth[:, body, :3]
-        predicted = {}
-        for method, children in [('model', None), ('model_with_children', True), ('model_ancestors_only', False)]:
-            model = fit_data(data, ~test, children)
-            predicted[method] = apply(model, sub, q_in, t_in)
-        for k in moving:
-            name = names[k]
-            cls = data['kinds'][name]
-            pos = lambda p: 1000*np.linalg.norm(p-truth[:, k, :3], axis=-1)
-            for method, (q, t) in predicted.items():
-                add(cls, method, name, pos(t[:, k]), angle_between_deg(q[:, k], truth[:, k, 3:7]))
-            add(cls, 'rest', name, pos(rest[k, :3]), angle_between_deg(rest[k, 3:7], truth[:, k, 3:7]))
-            if name in rules:
-                src, u, axis, share = rules[name]
-                s = column[src]
-                tau = roll(qmul(truth[:, s, 3:7], qconj(rest[s, 3:7])), u)
-                rule = qmul(qexp(axis*(share*tau)[:, None]), np.broadcast_to(rest[k, 3:7], (len(tau), 4)))
-                add(cls, 'share_rule', name, pos(rest[k, :3]), angle_between_deg(rule, truth[:, k, 3:7]))
-        for side, clusters in model['fingers']['clusters'].items():
-            fingers = list(clusters[0]['pose'])
-            cols = [column[n] for n in fingers]
-            real = truth[:, cols, 3:7]
-            default = np.array([model['fingers']['default'][n] for n in fingers])
-            centre = np.array([[c['pose'][n] for n in fingers] for c in clusters])
-            near = np.stack([angle_between_deg(c[None], real) for c in centre])
-            best = near.mean(2).argmin(0)
-            for name, err in [('default', angle_between_deg(default[None], real)), ('rest', angle_between_deg(rest[cols, 3:7][None], real)),
-                              ('nearest_cluster', near[best, np.arange(len(best))])]:
-                add('finger', name, side, None, err)
-    report = dict(folds=FOLDS, classes={}, per_bone={})
+    test = fold_of(groups) == 0
+    truth = pose[test]
+    q_in = np.repeat(rest[None, :, 3:7], test.sum(), 0)
+    t_in = np.repeat(rest[None, :, :3], test.sum(), 0)
+    q_in[:, body], t_in[:, body] = truth[:, body, 3:7], truth[:, body, :3]
+    predicted = {}
+    for method, children in [('model', None), ('model_with_children', True), ('model_ancestors_only', False)]:
+        model = fit_data(data, ~test, children)
+        predicted[method] = apply(model, sub, q_in, t_in)
+    for k in moving:
+        name = names[k]
+        cls = data['kinds'][name]
+        pos = lambda p: 1000*np.linalg.norm(p-truth[:, k, :3], axis=-1)
+        for method, (q, t) in predicted.items():
+            add(cls, method, name, pos(t[:, k]), angle_between_deg(q[:, k], truth[:, k, 3:7]))
+        add(cls, 'rest', name, pos(rest[k, :3]), angle_between_deg(rest[k, 3:7], truth[:, k, 3:7]))
+        if name in rules:
+            src, u, axis, share = rules[name]
+            s = column[src]
+            tau = roll(qmul(truth[:, s, 3:7], qconj(rest[s, 3:7])), u)
+            rule = qmul(qexp(axis*(share*tau)[:, None]), np.broadcast_to(rest[k, 3:7], (len(tau), 4)))
+            add(cls, 'share_rule', name, pos(rest[k, :3]), angle_between_deg(rule, truth[:, k, 3:7]))
+    for side, clusters in model['fingers']['clusters'].items():
+        fingers = list(clusters[0]['pose'])
+        cols = [column[n] for n in fingers]
+        real = truth[:, cols, 3:7]
+        default = np.array([model['fingers']['default'][n] for n in fingers])
+        centre = np.array([[c['pose'][n] for n in fingers] for c in clusters])
+        near = np.stack([angle_between_deg(c[None], real) for c in centre])
+        best = near.mean(2).argmin(0)
+        for name, err in [('default', angle_between_deg(default[None], real)), ('rest', angle_between_deg(rest[cols, 3:7][None], real)),
+                          ('nearest_cluster', near[best, np.arange(len(best))])]:
+            add('finger', name, side, None, err)
+    helpers = [b for cls in ('corrective', 'twist') for b in errors.get(cls, {}).get('model', {}).values()]
+    report = dict(held_out_fold=0, held_out_samples=int(test.sum()), classes={}, per_bone={},
+                  model=dict(position_mm=_stats([p for b in helpers for p in b[0]]),
+                             rotation_deg=_stats([r for b in helpers for r in b[1]])))
     for cls, methods in errors.items():
         report['classes'][cls] = {m: dict(position_mm=_stats([p for v in b.values() for p in v[0] if p is not None]),
                                           rotation_deg=_stats([r for v in b.values() for r in v[1]]))
@@ -518,9 +611,10 @@ def main(argv=None):
     report = dict(evaluate(data), character=model['character'], rate=data['rate'], clips=len(data['clip_names']),
                   samples=len(data['pose']), skipped={k: dict(count=len(v), clips=v) for k, v in data['skipped'].items()},
                   dense_vs_oracle_max_abs=data['oracle_check'])
-    for path, doc in [(args.out, model), (args.report, report)]:
+    for path in (args.out, args.report):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(json.dumps(doc, indent=1, allow_nan=False)+'\n', encoding='utf-8')
+    save(model, args.out)
+    Path(args.report).write_text(json.dumps(report, indent=1, allow_nan=False)+'\n', encoding='utf-8')
 
 
 if __name__ == '__main__':
