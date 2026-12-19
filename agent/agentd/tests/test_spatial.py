@@ -351,6 +351,17 @@ class ScenarioTest(SpatialCase):
                                       "variant": sit.get("variant"), "window_id": 101})
         self.assertEqual(self.spatial.stance(), "sit_window")
 
+    def test_her_climb_onto_a_window_top_counts_as_her_seat_there_and_a_sit_only_once_it_runs(self):
+        climb = spatial._spec("climb_window_top", window(101), "tick", None, 0, director.POSTURE, (), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(climb), (True, None))
+        self.flush()
+        self.spatial.body_report({**BODY, "rev": 1, "holder": "window_seat"})
+        self.assertEqual(self.spatial.stance(), "sit_window")
+        self.setUp()
+        sit = spatial._spec("sit", None, "tick", "routine:test", 0, director.POSTURE, ("user_drag",), 0.3, 600.0)
+        self.assertEqual(self.spatial.offer(sit), (True, None))  # the renderer has not answered yet
+        self.assertEqual(self.spatial.stance(), "stand")
+
     def test_her_own_background_run_gets_the_thinking_accompany(self):
         self.step(window_id=None, session="role:run-1", state="background")
         [background] = self.sent
@@ -4211,8 +4222,7 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.spatial.offer(action), (True, None))
         self.step(spatial.BUSY_FOR + 1)  # without a body_state, a busy refusal lapses while she still walks
         self.assertEqual(self.sent[-1]["behavior_id"], walk["behavior_id"])
-        self.receipt(walk["behavior_id"], "completed")
-        self.step(1)
+        self.receipt(walk["behavior_id"], "completed")  # it goes out as the walk ends
         sent = self.sent[-1]
         self.assertEqual(sent["behavior_id"], action["behavior_id"])
         self.assertEqual(sent["expires_at_ms"], expires + round((self.now - offered) * 1000))  # it waited this long
@@ -4229,6 +4239,72 @@ class HandoverTest(SpatialCase):
         self.receipt(self.sent[-1]["behavior_id"], "completed", generation=self.generation - 1)
         self.step(1)
         self.assertEqual(heard, [("rejected", "stale")])
+        self.assertNotIn(action["behavior_id"], [m["behavior_id"] for m in self.sent])
+
+    def walking(self):
+        """Her walk as it runs; its message."""
+        walk = spatial._spec("short_walk", STEP, "user", "focus_change", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        return self.sent[-1]
+
+    def test_a_deferred_perform_without_a_receipt_refused_once_it_may_go_out_writes_its_fallback(self):
+        walk = self.walking()
+        written, action = traced(self.spatial), perform(self.generation)
+        self.assertEqual(self.spatial.offer(action), (True, None))
+        self.generation += 1  # the turn moved on while she walked
+        self.receipt(walk["behavior_id"], "completed", generation=self.generation - 1)
+        self.step(1)
+        self.assertEqual([(e["trace_id"], e["attrs"]) for e in written if e["kind"] == "motion.fallback"],
+                         [("trace-1", {"reason": "stale"})])
+
+    def test_a_deferred_perform_goes_out_before_a_newer_one_offered_once_her_walk_is_over(self):
+        walk = self.walking()
+        older, newer = perform(self.generation), {**perform(self.generation), "behavior_id": "b-ga-fedcba9876543210"}
+        self.assertEqual(self.spatial.offer(older), (True, None))
+        self.receipt(walk["behavior_id"], "completed")
+        self.assertEqual(self.spatial.offer(newer), (True, None))
+        self.flush()
+        self.step(1)
+        self.assertEqual([m["behavior_id"] for m in self.sent][-2:], [older["behavior_id"], newer["behavior_id"]])
+        self.assertValid()
+
+    def test_a_deferred_perform_ends_expired_at_the_end_of_its_own_lifetime_or_with_everything_cancelled(self):
+        for end in ("walked_past_it", "cancel_all"):
+            with self.subTest(end=end):
+                self.setUp()
+                walk = self.walking()
+                heard, action = [], perform(self.generation)
+                action["expires_at_ms"] = int((self.now + 2.0) * 1000)
+                action["receipt"] = lambda phase, reason: heard.append((phase, reason))
+                self.assertEqual(self.spatial.offer(action), (True, None))
+                if end == "cancel_all":
+                    self.spatial.cancel_all("hidden")
+                    self.flush()
+                else:
+                    self.step(3)
+                    self.receipt(walk["behavior_id"], "completed")
+                for _ in range(3):
+                    self.step(1)
+                self.assertEqual(heard, [("rejected", "expired")])
+                self.assertNotIn(action["behavior_id"], [m["behavior_id"] for m in self.sent])
+
+    def unanswered(self):
+        """What Spatial published since, which the renderer does not answer yet."""
+        for message in self.registry.intents_since(self.seen):
+            self.seen = message["seq"]
+            if message.get("event") == "behavior":
+                self.sent.append(message)
+
+    def test_a_perform_offered_before_the_successor_of_her_greeting_runs_waits_for_it(self):
+        wave = self.greeting()
+        self.flush = self.unanswered
+        self.run_clock(self.spatial.chooser.pack.lengths["wave"] + spatial.MOTION_WAKE)
+        [successor] = self.after(wave)
+        self.assertEqual(successor.get("start"), "after_exit")
+        action = perform(self.generation)
+        self.assertEqual(self.spatial.offer(action), (True, None))
+        self.unanswered()
         self.assertNotIn(action["behavior_id"], [m["behavior_id"] for m in self.sent])
 
     def test_a_generated_motion_offered_during_her_greeting_goes_out_once_the_greeting_is_over(self):

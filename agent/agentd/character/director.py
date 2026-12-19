@@ -973,9 +973,9 @@ class Director:
         gesture = guiding["place"].get("gesture")
         if gesture == "look" or gesture and found is None:
             return
+        if gesture in ("live", "unit") and found is not None and found[1]["display_id"] != scene["display_id"]:
+            return  # the renderer sends no unit to another display
         if gesture == "live" and found is not None:
-            if found[1]["display_id"] != scene["display_id"]:
-                return  # the renderer sends no unit to another display
             if not self._reaches(scene, found[0]):
                 # The live pointer is immediate. Keep her seat and use her pack's unit for out-of-reach controls.
                 gesture = "unit"
@@ -1115,11 +1115,14 @@ class Director:
     def _send_unit(self, s, now, scene, window):
         """Her pack's floating unit to the pointed place on window, when the renderer reports dispatch_unit running and
         no no_unit answer came since the chooser: to point there, staying until the place goes, or for an act to press
-        there and fly back. Guide hears she set out as it goes. The behavior id it went out as, else False."""
+        there and fly back. Guide hears she set out as it goes. The behavior id it went out as; False when none goes for
+        this place (no_unit, a pack without a unit); None when a later tick may send it."""
         capabilities, chooser = self.port.capabilities, self.port.chooser
-        if self._no_unit or chooser is None or not chooser.pack.unit or capabilities is None \
-                or "dispatch_unit" not in capabilities or capabilities["dispatch_unit"] is not None:
+        if self._no_unit or chooser is not None and not chooser.pack.unit:
             return False
+        if chooser is None or capabilities is None \
+                or "dispatch_unit" not in capabilities or capabilities["dispatch_unit"] is not None:
+            return None
         place = self._guiding["place"]
         press = bool(place.get("act"))
         spec = _spec("dispatch_unit", _spot_rect(scene, window, place["rect"]), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
@@ -1128,7 +1131,7 @@ class Director:
                     returns=press, ttl_s=UNIT_TTL)
         admitted, _, behavior_id = self._offer(spec, s, now)
         if not admitted:
-            return False
+            return None
         self.arrived(place, on_way=True)
         return behavior_id
 

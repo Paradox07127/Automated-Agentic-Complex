@@ -1260,14 +1260,16 @@ class RestSpellTest(unittest.TestCase):
     def test_a_session_that_ends_plays_its_pool_under_relax(self):
         self.assertIn("session.done", self.whys("relax", "done"))
 
-    def lounge_pack(self):
-        """The demo pack with a relax activity that holds a standing loop with no idle variants."""
+    def lounge_pack(self, more=None, fidget=None):
+        """The demo pack with a relax activity that holds a standing loop with no idle variants; more: further clips,
+        {name: (length, loop, its intent-motion-map entry)}; fidget: the fidget activity's pool."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         pack = Path(root) / "lounge"
         shutil.copytree(PACK, pack)
         clips = {"lounge_start": (1.0, False, {"next": "lounge_loop"}),
-                 "lounge_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
+                 "lounge_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True}), **(more or {})}
+        activities = {"relax": {"*": ["lounge_start"]}, **({"fidget": {"*": fidget}} if fidget else {})}
 
         def edit(name, change):
             path = pack / name
@@ -1279,8 +1281,52 @@ class RestSpellTest(unittest.TestCase):
         edit("animation/palette-contract.json", lambda d: d["clips"].extend(
             {"name": n, "loop": r[1]} for n, r in clips.items()))
         edit("animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
-                                                              d.update(activities={"relax": {"*": ["lounge_start"]}})))
+                                                              d.update(activities=activities)))
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
+            {n: {"stance_start": "stand", "stance_end": "stand"} for n in more or {}}))
         return pack
+
+    def fidgeting(self, pack):
+        """pack's chooser on her held relax loop, the Director's fidget taken."""
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        replay(chooser, 4)
+        self.assertTrue(chooser.fidget())
+        return chooser
+
+    def test_a_fidget_whose_chain_reaches_a_held_loop_is_no_detour_from_her_held_relax(self):
+        held = {"fidget_start": (1.0, False, {"next": "fidget_hold"}),
+                "fidget_hold": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
+        for pool, taken in ((["fidget_start"], False), (["nod"], True)):
+            with self.subTest(pool=pool):
+                chooser = MotionChooser(self.lounge_pack(held, pool))
+                replay(chooser, 1)
+                chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+                replay(chooser, 4)
+                self.assertEqual(chooser.fidget(), taken)
+
+    def test_her_fidget_acts_through_each_clip_of_its_chain_until_she_is_back_on_her_loop(self):
+        chain = {"fidget_a": (1.0, False, {"next": "fidget_b"}), "fidget_b": (1.0, False, {})}
+        chooser = self.fidgeting(self.lounge_pack(chain, ["fidget_a"]))
+        for clip in ("fidget_a", "fidget_b"):
+            for _ in range(round(10 * 60)):
+                if chooser.current == clip:
+                    break
+                chooser.tick(FRAME)
+            self.assertEqual((chooser.current, chooser.acting("fidget")), (clip, True))
+        for _ in range(round(10 * 60)):
+            if chooser.current == "lounge_loop":
+                break
+            chooser.tick(FRAME)
+        self.assertEqual((chooser.current, chooser.acting("fidget")), ("lounge_loop", False))
+
+    def test_a_refused_fidget_detour_keeps_the_directors_fidget_waiting(self):
+        chooser = self.fidgeting(self.lounge_pack(fidget=["nod"]))
+        nod = next(c for _ in range(round(10 * 60)) for c in chooser.tick(FRAME) if c["clip"] == "nod")
+        chooser.refused(nod["plan"], "busy")
+        self.assertEqual(chooser.fidget_due, (None,))
+        self.assertTrue(chooser.acting("fidget"))
 
     def test_a_relax_spell_plays_the_idle_tiers_also_in_a_pack_with_a_held_relax_chain(self):
         chooser = MotionChooser(self.lounge_pack())

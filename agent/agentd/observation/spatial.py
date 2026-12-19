@@ -401,13 +401,7 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
-            if self._deferred is not None and not self._held_off(self._deferred[0]):
-                deferred, since = self._deferred
-                self._deferred = None
-                deferred["expires_at_ms"] += round((now - since) * 1000)  # its lifetime starts now
-                admitted, reason, _ = self._send(deferred, s, now)
-                if not admitted and "receipt" in deferred:  # its offer was answered admitted
-                    deferred["receipt"]("rejected", reason)
+            self._flush_deferred(s, now)
             if self._covered():
                 self._covered_at = now
             give_way = self.gives_way(s)
@@ -417,6 +411,30 @@ class Spatial:
                     self._give_way(now, "fullscreen" if s["fullscreen"] else SEAT_COVERED)
             self.director.poll(s, now, facts)
             self._exit(s)
+
+    def _flush_deferred(self, s, now):
+        """Under the lock: the perform offer deferred goes out once no committed record holds it off, its lifetime
+        counted from now; one whose own lifetime ran out meanwhile or that is refused then is rejected
+        (_reject_deferred)."""
+        if self._deferred is None or self._held_off(self._deferred[0]):
+            return
+        deferred, since = self._deferred
+        self._deferred = None
+        if now * 1000 >= deferred["expires_at_ms"]:
+            self._reject_deferred(deferred, "expired")
+            return
+        deferred["expires_at_ms"] += round((now - since) * 1000)
+        admitted, reason, _ = self._send(deferred, s, now)
+        if not admitted:
+            self._reject_deferred(deferred, reason)
+
+    def _reject_deferred(self, spec, reason):
+        """Under the lock: the deferred perform's offer was answered admitted, so its receipt hears it rejected; without
+        one, motion.fallback says why no motion played."""
+        if "receipt" in spec:
+            spec["receipt"]("rejected", reason)
+        else:
+            self.lane.write("motion.fallback", spec["trace_id"], None, {"reason": reason})
 
     def _covered(self):
         """Whether a window covers her: window_scene asks the renderer to give way to it, or the body_state's holder
@@ -591,6 +609,9 @@ class Spatial:
             self._came_free()
             self._waiting, self._refused_local = None, []
             self._chains_off = self._local_busy = False
+            if self._deferred is not None:
+                deferred, self._deferred = self._deferred[0], None
+                self._reject_deferred(deferred, "expired")
             if reason == "character_switch":
                 self.capabilities = None
                 self.capability_character = None
@@ -599,7 +620,9 @@ class Spatial:
     def receipt(self, body):
         """POST /behavior/receipts (body checked by c1): (applied, why); why is None, unknown_behavior,
         after_terminal or stale."""
-        s = self.observe() if body["phase"] == "blocked" else None
+        # a terminal receipt may free what the deferred perform waits for
+        s = self.observe() if body["phase"] == "blocked" or body["phase"] in c1.ENDED and self._deferred is not None \
+            else None
         with self._lock:
             if s is not None:
                 self._trace_observed(s, "receipt")
@@ -682,6 +705,8 @@ class Spatial:
                 if self._user_play:
                     self._trace_clock()
                 self._user_play_over()
+            if phase in c1.ENDED and s is not None:
+                self._flush_deferred(s, now)
             if phase == "blocked":
                 self.director.on_blocked(record, body["reason"], s, now)
             return True, None
@@ -835,6 +860,8 @@ class Spatial:
         spec = record["spec"]
         if spec["type"] == "short_walk":
             return record["phase"] == "running"
+        if spec.get("start") == "after_exit" and "running_at" not in record:
+            return True  # the committed clip it follows plays on until it starts
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
             return False
         steps = self._steps(record)
@@ -855,6 +882,7 @@ class Spatial:
         with self._lock:
             self._trace_observed(s, "offer")
             now = self.clock()
+            self._flush_deferred(s, now)  # an older deferred perform goes out before this one
             if self._deferred is None and spec["type"] == "perform" and self.admit(spec, s, now)[1] == "busy" \
                     and self._held_off(spec):
                 self._deferred = (spec, now)
@@ -2168,8 +2196,9 @@ class Spatial:
         """What her body does, for the daily brief: walk, sit_window (on a window), sit or stand."""
         with self._lock:
             holder = self.body_state.holder
-            if holder == "walk" or any(r["behavior"]["type"] in c1.MOVING and "running_at" in r
-                                       for r in self.active.values()):
+            # a climb onto a window top is her seat there once the renderer seats her
+            if holder not in SEATS and (holder == "walk" or any(
+                    r["behavior"]["type"] in c1.MOVING and "running_at" in r for r in self.active.values())):
                 return "walk"
             sit = self._sit()
             if holder == "window_seat" or sit is not None and (sit.get("target") or {}).get("kind") == "window":
@@ -2189,9 +2218,10 @@ class Spatial:
             return None if began is None or body["phase"] != "ended" else max(0.0, self.clock() - began)
 
     def _sit(self):
-        """The seated behavior that runs; else, while the renderer seats her itself, a plain sit without a behavior,
-        within which nothing of the chooser's plays; else None."""
-        sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED), None)
+        """The seated behavior the renderer runs; else, while the renderer seats her itself, a plain sit without a
+        behavior, within which nothing of the chooser's plays; else None."""
+        sit = next((r["behavior"] for r in self.active.values() if r["behavior"]["type"] in SEATED and "running_at" in r),
+                   None)
         if sit is None and self.body_state.holder in SEATS:
             return {"variant": None}
         return sit

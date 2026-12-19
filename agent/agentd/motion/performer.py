@@ -205,6 +205,11 @@ class Performer:
                 "expires_at_ms": int((time.time() + length_s + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
                 "channels": ["full_body"], "exit": [], "trace_id": trace_id,
                 "action": {"id": action_id, "length_s": length_s}, **(linkage or {})}
+
+        def receipt(phase, reason):  # an offer that waited for her body may be refused once it may go out
+            if phase == "rejected":
+                self.trace("motion.fallback", trace_id, attrs={"reason": reason}, texts=texts)
+        spec["receipt"] = receipt
         admitted, reason = self.offer(spec)
         if not admitted:
             self.trace("motion.fallback", trace_id, attrs={"reason": reason}, texts=texts)

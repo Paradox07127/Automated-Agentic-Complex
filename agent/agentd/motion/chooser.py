@@ -86,7 +86,7 @@ RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon aft
 PLANNED = ("_rand", "drawn", "drawn_at", "reacted", "tier_last", "activity", "activity_start",
            "activity_mood", "last_intent_key", "last_intent_start", "departed_base", "posture_base",
            "session_key", "session_intent", "bridging", "deferred", "detour_loop", "requested", "pending",
-           "exact_event", "climbed", "posture_event")
+           "exact_event", "climbed", "posture_event", "fidget_due", "fidget_clip")
 APPENDED = frozenset(["drawn"])
 PLANS_KEPT = 64
 _UNSET = object()
@@ -1774,7 +1774,7 @@ class MotionChooser:
 
     def _clear_requested(self):
         self.requested = self.pending = self.exit_boundary = self.held_idle_at = None
-        self.posture_event = self.detour_loop = self.fidget_due = None
+        self.posture_event = self.detour_loop = self.fidget_due = self.fidget_clip = None
 
     def _request(self, value):
         self.pending = value
@@ -1813,7 +1813,7 @@ class MotionChooser:
 
     def _finish_requested(self):
         self.requested = self.exit_boundary = self.activity_start = self.held_idle_at = None
-        self.posture_event = self.detour_loop = self.fidget_due = None
+        self.posture_event = self.detour_loop = self.fidget_due = self.fidget_clip = None
         pending, self.pending = self.pending, None
         self.completing = True
         try:
@@ -1909,7 +1909,7 @@ class MotionChooser:
             if e and e.next:
                 self._transition(e.next, p.crossfade, over_gap=True)
             elif self.detour_loop:
-                back, self.detour_loop = self.detour_loop, None
+                back, self.detour_loop, self.fidget_clip = self.detour_loop, None, None
                 self._transition(back, self._detour_blend(back, clip), source_duration=True)
             else:
                 self._finish_requested()
@@ -2293,7 +2293,7 @@ class MotionChooser:
         to start or plays its chain, up to the end of its last clip that goes on."""
         start, p, d = self.activity_start, self.pack, self.deferred
         if name == "fidget" and (self.fidget_due is not None
-                                 or self.detour_loop is not None and self.current == self.fidget_clip):
+                                 or self.detour_loop is not None and self.fidget_clip is not None):
             return True
         if self.directed == name and self.pending is not None and self.pending[0] == "semantic":
             return True

@@ -412,6 +412,16 @@ class MatchTest(MotionCase):
         self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "behavior_cancel"], [])
         self.assertEqual(self.behaviors(), [behavior])
 
+    def test_a_gesture_that_waits_for_her_body_and_is_refused_then_writes_its_fallback(self):
+        taken = []
+        self.server.motion.offer = lambda spec: (taken.append(spec), (True, None))[1]  # it waits, answered admitted
+        self.server.motion.start("waves her hand", 3.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        [spec] = taken
+        spec["receipt"]("rejected", "stale")  # the turn moved on while it waited
+        self.assertEqual([t for t in self.traced if t[0] == "motion.fallback"],
+                         [("motion.fallback", "trace-1", {"reason": "stale"})])
+
     def test_a_turn_not_remembered_leaves_the_prompt_out_of_its_traces(self):
         self.server.motion.start("waves her hand", 3.0, 4, "trace-1", False)
         self.assertTrue(wait_for(lambda: self.traced))

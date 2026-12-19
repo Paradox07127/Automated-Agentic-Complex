@@ -2576,6 +2576,22 @@ class UnitTest(DirectedCase):
                 self.step()
                 self.assertEqual([m["type"] for m in self.guided()], ["observe"])
 
+    def test_a_unit_asked_before_the_renderer_reported_goes_out_once_it_has(self):
+        self.spatial.capabilities = None  # a renderer that has not reported yet, as after a character switch
+        self.point()
+        self.step()
+        self.assertEqual(self.units(), [])
+        self.spatial.set_capabilities("demo", {"dispatch_unit": None})
+        self.step()
+        self.assertEqual([m["target"] for m in self.units()], [UNIT_RECT])
+
+    def test_a_unit_place_on_another_screen_sends_no_unit(self):
+        self.scene(680, displays={101: 2})
+        self.spatial.director.guided({**self.place(), "gesture": "unit"})
+        self.step()
+        self.step()
+        self.assertEqual(self.units(), [])
+
     def test_seated_where_she_cannot_stand_up_it_goes_to_a_place_she_would_walk_to(self):
         self.scene(510)
         self.use(Prefer())

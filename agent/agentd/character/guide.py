@@ -179,12 +179,15 @@ class Guide:
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
                     "rect": dict(rect), "text": text[:160 if kind == "note" else MAX_TEXT] if text else None, "start": start, "closed": closed,
                     "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography}
-            self._marks = (kept + [mark])[-MARKS:]
+            # the shell keeps the first MARKS of the whole list, her places and their pointer first
+            room = max(0, MARKS - len(self._places) - sum(p["pointer"] for p in self._places))
+            self._marks = (kept + [mark])[-room:] if room else []
             self._send()
             # A caption can appear with speech well after the character has set out.
-            # Keep an explicit pointer on its subject instead of dispatching her unit to the caption.
-            accompanying = kind in ("note", "label", "hand", "sketch") and any(
-                m["n"] == self._pointed_mark and m["owner"] is owner and m["kind"] == "pointer"
+            # Keep her on the mark she was pointed to instead of dispatching her unit to the caption.
+            captions = ("note", "label", "hand", "sketch")
+            accompanying = kind in captions and any(
+                m["n"] == self._pointed_mark and m["owner"] is owner and m["kind"] not in captions
                 for m in self._marks)
             if target is not None and not self._places and not accompanying:
                 self._change({"window_id": window_id, "rect": dict(rect), "target": target,

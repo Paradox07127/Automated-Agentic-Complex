@@ -162,6 +162,24 @@ class GuideTest(unittest.TestCase):
         self.assertEqual([a["rect"]["y"] for a in listed if a["kind"] == "box"], [30 * n for n in range(3, 9)])
         self.assertEqual(shell_accepts(self.events[-1][1])[1:], (0, 0))
 
+    def test_her_places_and_a_live_session_s_marks_fit_the_shell_s_list_with_the_newest_mark(self):
+        self.guide.show("snap-1", "2")
+        self.guide.show("snap-1", "4")
+        for n in range(8):
+            self.guide.mark(self, f"ring-{n}", "ring", 42, {"x": 10 * n, "y": 5, "width": 8, "height": 8})
+        kept, invalid, extra = shell_accepts(self.events[-1][1])
+        self.assertEqual((len(kept), invalid, extra), (8, 0, 0))
+        self.assertEqual([a["kind"] for a in kept[:3]], ["box", "box", "pointer"])
+        self.assertEqual(kept[-1]["rect"]["x"], 70)  # the newest mark
+
+    def test_a_caption_after_a_pointed_box_and_its_pointer_leaves_the_place_on_the_box_s_target(self):
+        rect = {"x": 10, "y": 90, "width": 80, "height": 24}
+        box = {"pid": 7, "window_id": 42, "bounds": {"x": 0, "y": 0, "width": 400, "height": 300}}
+        self.guide.mark(self, ("action", "target"), "box", 42, rect, target=box, gesture="live")
+        self.guide.mark(self, ("action", "pointer"), "pointer", 42, rect, duration=140)
+        self.guide.mark(self, "memo", "note", 42, {**rect, "y": 200}, "复核两笔", target={**box, "window_id": 43})
+        self.assertEqual(self.changes[-1]["target"], box)
+
     def test_an_annotation_the_shell_reports_gone_is_not_in_the_next_list(self):
         self.guide.show("snap-1", "2")
         first_box = self.shown()[0]["id"]
