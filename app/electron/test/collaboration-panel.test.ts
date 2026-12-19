@@ -136,7 +136,8 @@ test('a reply takes a line above the row until the next request; send and Enter 
 test('while she acts the input stays enabled and focusable, and stop reaches agentd', options, async () => {
   await open();
   await panel.send({ op: 'notice', code: 'acting', request: { token: 't1', label: '正在打开浏览器' } });
-  assert.equal(await shown('#interrupt'), true);
+  // The notice reaches the page over IPC after `send` returns.
+  assert.ok(await until(3, () => shown('#interrupt')), 'the stop control shows');
   assert.deepEqual(await page(`(() => { const i = document.querySelector('#request'); i.focus();
     return [i.disabled, i.readOnly, document.activeElement === i]; })()`), [false, false, true]);
   await type('顺便整理成表格');
@@ -202,7 +203,9 @@ test('no element clips or leaves its box at rest with any zh, en or ja status st
     for (const [code, text] of Object.entries(labels as Record<string, string>)) {
       if (special.has(code)) continue;
       await panel.send({ op: 'notice', code });
-      assert.equal(await page(`document.querySelector('main>span').textContent`), text, code);
+      let status: unknown;
+      assert.ok(await until(3, async () => (status = await page(`document.querySelector('main>span').textContent`)) === text),
+        `${code}: ${String(status)}`);
       assert.deepEqual(await page(OVERFLOW), [], `${lang} ${code}`);
     }
     for (const phase of ['dormant', 'waking'] as const) {
