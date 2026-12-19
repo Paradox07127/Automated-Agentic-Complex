@@ -98,6 +98,8 @@ BUST_EDGES = ("auto", "fade", "cut")
 CAMERA_GESTURE_PHASES = ("began", "changed", "ended")
 RIGHT_DRAG_PHASES = ("down", "move", "up")
 CAPTURE_BACKGROUNDS = ("transparent",)
+MAX_CAPTURE_LOOKS = 32
+CAPTURE_LOOK_SIDES = range(240, 1025)
 DOF_MODES = ("off", "closeup")
 MAX_OVERRIDE_CHAINS = 512
 MAX_OVERRIDE_POOLS = 64
@@ -1188,6 +1190,48 @@ def check_captured(m, _):
     return errors + check_req(m, required=True)
 
 
+def check_capture_looks(m, _):
+    """capture_looks: a half-length picture of `character` of the package at `package` (with the overlay directory `overlay`,
+    absent or null for none) in each of `looks`' appearances, drawn apart from the desktop, which keeps what it shows, and
+    written as a width x height PNG to the look's absolute `file`. The ack comes once all are drawn: ok, then
+    `captured_looks`; busy while another runs, unsupported from a host that cannot draw one now, failed when the character
+    does not load or no look was written."""
+    errors = check_req(m, required=True)
+    if not (is_str(m.get("package")) and ABSOLUTE_PATH.match(m["package"])):
+        errors.append("capture_looks.package must be an absolute path")
+    if m.get("overlay") is not None and not (is_str(m["overlay"]) and ABSOLUTE_PATH.match(m["overlay"])):
+        errors.append("capture_looks.overlay must be an absolute directory or null")
+    if not (is_str(m.get("character")) and len(m["character"].encode("utf-8")) <= MAX_ID):
+        errors.append(f"capture_looks.character must be a string of 1-{MAX_ID} bytes")
+    errors += [f"capture_looks.{k} must be an integer within 240-1024" for k in ("width", "height")
+               if not (is_int(m.get(k)) and m[k] in CAPTURE_LOOK_SIDES)]
+    looks = m.get("looks")
+    if not (isinstance(looks, list) and 1 <= len(looks) <= MAX_CAPTURE_LOOKS):
+        return errors + [f"capture_looks.looks must be a list of 1-{MAX_CAPTURE_LOOKS} looks"]
+    for i, look in enumerate(looks):
+        if not (isinstance(look, dict) and set(look) == {"id", "file"} and is_str(look["id"])
+                and len(look["id"].encode("utf-8")) <= MAX_ID and is_str(look["file"])
+                and ABSOLUTE_PATH.match(look["file"]) and look["file"].lower().endswith(".png")):
+            errors.append(f"capture_looks.looks[{i}] must be {{id: 1-{MAX_ID} bytes, file: an absolute .png path}}")
+    ids = [look.get("id") for look in looks if isinstance(look, dict)]
+    if len(set(map(str, ids))) != len(ids):
+        errors.append("capture_looks.looks ids must be distinct")
+    return errors
+
+
+def check_captured_looks(m, _):
+    """After capture_looks' ok ack: `written` the ids of its looks whose file was written, in its order."""
+    errors = check_req(m, required=True)
+    if not is_str(m.get("character")):
+        errors.append("captured_looks.character must be a non-empty string")
+    errors += [f"captured_looks.{k} must be a positive integer" for k in ("width", "height") if not is_pos_int(m.get(k))]
+    written = m.get("written")
+    if not (isinstance(written, list) and len(written) <= MAX_CAPTURE_LOOKS and all(is_str(w) for w in written)
+            and len(set(written)) == len(written)):
+        errors.append(f"captured_looks.written must be a list of at most {MAX_CAPTURE_LOOKS} distinct ids")
+    return errors
+
+
 def check_pipeline(m, _):
     """Metal host pipeline state; every field is present, null where the format allows it."""
     missing = [k for k in PIPELINE_FIELDS if k not in m]
@@ -1371,7 +1415,8 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
                  ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
                  ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit",
-                 ("c2a", "room"): "room_switch", ("a2c", "room_seat"): "room_switch"}
+                 ("c2a", "room"): "room_switch", ("a2c", "room_seat"): "room_switch",
+                 ("c2a", "capture_looks"): "capture_looks", ("a2c", "captured_looks"): "capture_looks"}
 
 
 def check_capability(m, direction, caps):
@@ -1564,7 +1609,7 @@ CHECKS = {
             "pose_state": check_pose_state, "captured": check_captured, "camera_gesture": check_camera_gesture,
             "motion_overrides": check_motion_overrides, "mod_settings": check_mod_settings, "reaction": check_reaction,
             "right_drag": check_right_drag, "moving": check_moving, "action_progress": check_action_progress,
-            "unit_state": check_unit_state, "room_seat": check_room_seat},
+            "unit_state": check_unit_state, "room_seat": check_room_seat, "captured_looks": check_captured_looks},
     "c2a": {"hello": check_hello, "cursor": check_cursor, "fps_tier": check_fps_tier, "quit": check_quit,
             "stop_speech": check_stop_speech, "point_at": check_point_at,
             "set_visible": check_set_visible,
@@ -1579,7 +1624,7 @@ CHECKS = {
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
             "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action,
-            "room": check_room},
+            "room": check_room, "capture_looks": check_capture_looks},
 }
 
 

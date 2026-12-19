@@ -1,6 +1,7 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
-// the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui, and
-// `characters/<id>/head.png` and `portrait.png` from the character packages.
+// the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui,
+// `characters/<id>/head.png` and `portrait.png` from the character packages and `characters/<id>/looks/<look id>.png` from the
+// look pictures (renderer/look-thumbs.ts).
 import { realpathSync } from 'node:fs';
 import { type FileHandle, open } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
@@ -78,7 +79,8 @@ export type UiServe = ((url: string) => Promise<Response>) & { invalidateCharact
 /** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s and
  *  `characters/` from `characters`; `root` must exist, a missing `art` or `gameUi` leaves its part to `root`. Every answer
  *  carries the CSP. */
-export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, gameUi: string | null = null): UiServe {
+export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, gameUi: string | null = null,
+  looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
   const realRoot = realpathSync(root);
   // Without one the pages go without that art.
   const realArt = realDir(art), realGameUi = realDir(gameUi);
@@ -89,6 +91,9 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
    *  longest side. */
   const characterArt = (parts: string[]): Buffer | null => {
     const [top, id, name] = parts;
+    if (looks !== null && parts.length === 4 && top === 'characters' && name === 'looks' && parts[3]!.endsWith('.png')) {
+      return looks(id!, parts[3]!.slice(0, -4));
+    }
     const kind = name?.endsWith('.png') ? name.slice(0, -4) : null;
     if (characters === null || parts.length !== 3 || top !== 'characters' || (kind !== 'head' && kind !== 'portrait')) return null;
     const bytes = characters.bytes(id!, kind);

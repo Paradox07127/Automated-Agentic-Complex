@@ -745,3 +745,37 @@ test('set_presentation: the inputs go out as given with the req and character', 
     a.close();
   });
 });
+
+test('capture_looks: each example goes out as written and ends with its captured_looks once acked; busy, timeout and a lost link fail it', async () => {
+  // pending/: neither renderer draws them yet.
+  const request = readFileSync(join(EXAMPLES, 'pending', 'companion-to-avatar-capture-looks.ndjson'), 'utf8').split('\n')
+    .filter((l) => l.trim() !== '').map((l) => decodeLine(l)!).find((m) => m.type === 'capture_looks');
+  const { v: _v, type: _t, req: _r, ...asked } = request!;
+  const looks = asked as unknown as Parameters<HostLink['captureLooks']>[0];
+  await withLink({ offers: ['capture_looks'] }, async (link) => {
+    await assert.rejects(link.captureLooks(looks), { code: 'unsupported' });
+    const a = await attach(link, { pid: 99, capabilities: ['ack', 'capture_looks'] });
+    assert.ok((a.got[0]!.capabilities as string[]).includes('capture_looks'));
+    const shot = link.captureLooks(looks);
+    assert.ok(await until(1, () => a.last('capture_looks') !== undefined));
+    const out = a.last('capture_looks')!;
+    assert.deepEqual(withoutReq(out), withoutReq(request));
+    a.send({ type: 'captured_looks', req: out.req, character: 'birch', width: 276, height: 256, written: ['early'] });
+    a.send({ type: 'ack', req: out.req, ok: true });
+    a.send({ type: 'captured_looks', req: out.req, character: 'birch', width: 276, height: 256, written: ['default', 'summer'] });
+    assert.deepEqual(await shot, ['default', 'summer']);
+    const busy = link.captureLooks(looks);
+    assert.ok(await until(1, () => a.last('capture_looks')!.req !== out.req));
+    a.send({ type: 'ack', req: a.last('capture_looks')!.req, ok: false, error: 'busy' });
+    await assert.rejects(busy, { code: 'busy' });
+    const lost = link.captureLooks(looks);
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'capture_looks').length === 3));
+    a.close();
+    await assert.rejects(lost, { code: 'failed', message: 'disconnected' });
+  });
+  await withLink({ offers: ['capture_looks'], timeScale: WAIT_OUT_SCALE }, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: ['ack', 'capture_looks'] }, 'capture_looks');
+    await assert.rejects(link.captureLooks(looks), { code: 'timeout' });
+    a.close();
+  });
+});

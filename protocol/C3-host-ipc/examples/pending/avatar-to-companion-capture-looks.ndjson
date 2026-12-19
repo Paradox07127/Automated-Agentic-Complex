@@ -1,0 +1,6 @@
+{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":1,"character":"birch","capabilities":["heartbeat","ack","capture_looks"],"build":{"git":"51beebe7","renderer":"metal"}}
+{"v":1,"type":"ack","req":3,"ok":true}
+{"v":1,"type":"captured_looks","req":3,"character":"birch","width":276,"height":256,"written":["default","summer"]}
+{"v":1,"type":"ack","req":4,"ok":false,"error":"busy"}
+{"v":1,"type":"ack","req":5,"ok":true}
+{"v":1,"type":"captured_looks","req":5,"character":"birch","width":240,"height":1024,"written":[]}

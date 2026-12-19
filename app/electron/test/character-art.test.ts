@@ -97,3 +97,18 @@ test('uiServer makes a portrait again when its bytes change (a new package or an
   write('v2-longer-portrait', 'mine');
   assert.equal(await portrait(), 'mine#4', 'the overlay\'s portrait');
 });
+
+test('the scheme serves characters/<id>/looks/<look id>.png from the look pictures, 404 for one not drawn', async () => {
+  const root = join(tmp, 'looks-root');
+  mkdirSync(root, { recursive: true });
+  const asked: string[] = [];
+  const serve = uiServer(root, null, null, null, (id, look) => { asked.push(`${id}/${look}`); return look === 'mod 1' ? Buffer.from('png') : null; });
+  const drawn = await serve('agentic-complex-ui://app/characters/si/looks/mod%201.png');
+  assert.equal(drawn.status, 200);
+  assert.equal(drawn.headers.get('Content-Type'), 'image/png');
+  assert.equal(await drawn.text(), 'png');
+  assert.equal((await serve('agentic-complex-ui://app/characters/si/looks/summer.png')).status, 404);
+  assert.equal((await serve('agentic-complex-ui://app/characters/si/looks/summer.jpg')).status, 404);
+  assert.equal((await uiServer(root)('agentic-complex-ui://app/characters/si/looks/mod%201.png')).status, 404, 'without look pictures');
+  assert.deepEqual(asked, ['si/mod 1', 'si/summer']);
+});

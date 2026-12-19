@@ -102,7 +102,7 @@ class ModRefusal extends ActionFailure {
 /** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. `room`: a `room` acks after its fades,
  *  the load and the first frame, a close after her leave chain. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
-  appearance: 10, capture: 10, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
+  appearance: 10, capture: 10, looks: 60, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -128,7 +128,11 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
 /** The capabilities this shell lists only when its caller says it sends their messages. */
 export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
   | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose'
-  | 'room_switch';
+  | 'room_switch' | 'capture_looks';
+/** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
+ *  `width`×`height` PNG to its absolute `file`. */
+export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
+  looks: { id: string; file: string }[] }
 export interface LivePosePayload {
   active: boolean;
   hips_node?: number;
@@ -301,6 +305,7 @@ export class HostLink {
   /** Open until the reply that follows their `ack`. */
   private readonly captures = new Map<number, { acked: boolean; resolve(r: { file: string; width: number; height: number }): void;
     reject(e: Error): void }>();
+  private readonly lookCaptures = new Map<number, { acked: boolean; resolve(written: string[]): void; reject(e: Error): void }>();
   private readonly overrideRequests = new Map<number, { acked: boolean; resolve(r: MotionOverridesReceipt): void; reject(e: Error): void }>();
   /** Kept across reconnects. */
   private _hidden = false;
@@ -393,7 +398,7 @@ export class HostLink {
       'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
       'layering', 'window_play',
-      'right_drag', 'moving', 'room_switch'];
+      'right_drag', 'moving', 'room_switch', 'capture_looks'];
     return [...COMPANION_CAPABILITIES, ...(o.onTrace ? ['trace'] : []), ...(o.onBehaviorReceipt ? ['behavior_receipt'] : []),
       ...(o.cursor ? ['pointer'] : []), ...(o.onMotionRequest ? ['motion_requests'] : []),
       ...later.filter((x) => given[x] !== undefined || offers.includes(x))];
@@ -642,6 +647,7 @@ export class HostLink {
       case 'motion.stroke': if (!this.handleMotionStroke(m)) return; break;
       case 'pose_state': if (!this.handlePoseState(m, c)) return; break;
       case 'captured': if (!this.handleCaptured(m, c)) return; break;
+      case 'captured_looks': if (!this.handleCapturedLooks(m, c)) return; break;
       case 'camera_gesture': if (!this.handleCameraGesture(m, c)) return; break;
       case 'right_drag': if (!this.handleRightDrag(m, c)) return; break;
       case 'moving': if (!this.handleMoving(m, c)) return; break;
@@ -780,6 +786,21 @@ export class HostLink {
     this.captures.delete(req);
     this.options.log(`captured req=${req} file=${file} width=${String(m.width)} height=${String(m.height)}`);
     open.resolve({ file, width: m.width as number, height: m.height as number });
+    return true;
+  }
+
+  /** Ends the open `capture_looks` of the same `req` once its `ack` came. */
+  private handleCapturedLooks(m: C3Message, c: Connection): boolean {
+    if (!this.accepted(m, this.both(c, 'capture_looks') ? lacking(m, 'req', 'character', 'written') : 'capability')) return false;
+    const req = m.req as number, open = this.lookCaptures.get(req);
+    if (!open?.acked || !Array.isArray(m.written)) {
+      this.options.log(`captured_looks req=${req} ignored: no acked capture_looks for it`);
+      return false;
+    }
+    this.lookCaptures.delete(req);
+    const written = m.written.filter((w): w is string => typeof w === 'string');
+    this.options.log(`captured_looks req=${req} character=${String(m.character)} written=${written.length}`);
+    open.resolve(written);
     return true;
   }
 
@@ -1071,6 +1092,8 @@ export class HostLink {
       if (reason !== 'stop') for (const a of acks) a.done?.({ ok: false, reason: 'disconnected' }, null);
       for (const w of this.captures.values()) w.reject(new ActionFailure('failed', 'disconnected'));
       this.captures.clear();
+      for (const w of this.lookCaptures.values()) w.reject(new ActionFailure('failed', 'disconnected'));
+      this.lookCaptures.clear();
       for (const w of this.overrideRequests.values()) w.reject(disconnected());
       this.overrideRequests.clear();
       for (const w of this.switchQueue.splice(0)) w?.reject(disconnected());
@@ -1179,6 +1202,16 @@ export class HostLink {
       this.captures.delete(req);
       this.options.log(`ack failed type=capture req=${req} error=${error}`);
       return capture.reject(new ActionFailure(error === 'busy' || error === 'unsupported' ? error : 'failed', error));
+    }
+    const looks = this.lookCaptures.get(req);
+    if (looks && !looks.acked) {
+      if (m.ok !== false) {
+        looks.acked = true;
+        return this.options.log(`ack req=${req} capture_looks ok`);
+      }
+      this.lookCaptures.delete(req);
+      this.options.log(`ack failed type=capture_looks req=${req} error=${error}`);
+      return looks.reject(new ActionFailure(error === 'busy' || error === 'unsupported' ? error : 'failed', error));
     }
     const mod = typeof m.req === 'number' ? this.modRequests.get(m.req) : undefined;
     if (mod && !mod.acked) {
@@ -1829,6 +1862,26 @@ export class HostLink {
       });
       this.captures.set(req, { acked: false, resolve: (r) => { clearTimeout(timer); resolve(r); }, reject: (e) => { clearTimeout(timer); reject(e); } });
       this.write(c, m);
+    });
+  }
+
+  /** Resolves with the ids of the looks her `captured_looks` says were written, which follows the `ack` of the same `req`,
+   *  within LINK_TIMING.looks. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */
+  captureLooks(r: LooksRequest): Promise<string[]> {
+    const c = this.listing('capture_looks');
+    if (c === null) return Promise.reject(new ActionFailure('unsupported', 'unsupported'));
+    const req = c.nextReq;
+    c.nextReq += 1;
+    return new Promise((resolve, reject) => {
+      const timer = this.after(LINK_TIMING.looks, () => {
+        const open = this.lookCaptures.get(req);
+        if (!open) return;
+        this.lookCaptures.delete(req);
+        this.options.log(`capture_looks timeout req=${req} acked=${open.acked}`);
+        reject(new ActionFailure('timeout', 'timeout'));
+      });
+      this.lookCaptures.set(req, { acked: false, resolve: (w) => { clearTimeout(timer); resolve(w); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      this.write(c, { v: 1, type: 'capture_looks', req, ...r });
     });
   }
 }

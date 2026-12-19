@@ -19,6 +19,7 @@ import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { AvatarHost, AvatarPlacement, LooksHost } from './avatar.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
+import type { LookThumbs } from '../renderer/look-thumbs.ts';
 import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
 import type { PreviewHost } from './preview.ts';
@@ -71,6 +72,8 @@ export interface OpsContext {
   } | null;
   /** The renderer over C3; null or absent without one. */
   avatar?: AvatarHost | null;
+  /** The pictures of the current character's looks (renderer/look-thumbs.ts); absent without a renderer link. */
+  lookThumbs?: Pick<LookThumbs, 'urls'> | null;
   /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
   cpuSeconds?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */

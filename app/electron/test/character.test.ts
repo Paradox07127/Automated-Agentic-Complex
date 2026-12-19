@@ -39,6 +39,8 @@ interface Fake {
   heldAtState: (boolean | undefined)[];
   /** Calls of `supervisor.restartAvatar`. */
   avatarRestarts: number;
+  /** The look pictures; absent without them. */
+  thumbs?: NonNullable<OpsContext['lookThumbs']>;
 }
 
 function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
@@ -61,7 +63,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
   } as unknown as AgentdClient;
   const ctx: OpsContext = {
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd, store: null, diag: null,
-    avatar: fake.avatar as AvatarHost | undefined, switcher: fake.switcher,
+    avatar: fake.avatar as AvatarHost | undefined, switcher: fake.switcher, lookThumbs: fake.thumbs,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { fake.restarts += 1; }, avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => { fake.avatarRestarts += 1; } },
     library: {
@@ -330,4 +332,20 @@ test('onboarding walks its four steps without agentd; 完成 stores only onboard
   assert.equal(fake.restarts, 0, 'nothing changed that agentd takes at start');
   assert.deepEqual(fake.sent, [], 'the guide asks agentd for nothing');
   assert.deepEqual(await state('onboarding.complete'), { code: 'invalid_state', detail: 'complete at the last step' });
+}));
+
+test('character.list gives each drawn look its picture\'s thumb address, from the package the current character is listed with', withDir(async (dir, fake) => {
+  fake.avatar = { currentCharacter: 'si', currentAppearance: 'default',
+    appearances: [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }], layers: [], hiddenLayers: [] };
+  const asked: unknown[] = [];
+  fake.thumbs = { urls: (s) => { asked.push(s); return { mod_1: 'agentic-complex-ui://app/characters/si/looks/mod_1.png' }; } };
+  const call = setUp(dir, fake);
+  const [si] = ((await call('character.list')) as { value: { appearances: Record<string, unknown>[] }[] }).value;
+  assert.deepEqual(si!.appearances, [{ id: 'default', name: '默认', desc: '' },
+    { id: 'mod_1', name: '模组', desc: '', kind: 'imported', warnings: [], thumb: 'agentic-complex-ui://app/characters/si/looks/mod_1.png' }]);
+  assert.equal(asked.length, 1, 'only the current character is asked');
+  const source = asked[0] as { character: string; package: string; overlay: string | null; looks: unknown[] };
+  assert.equal(source.character, 'si');
+  assert.ok(source.package.startsWith(join(dir, 'library', 'packages', 'si')) && source.package.endsWith('.acchar'), source.package);
+  assert.deepEqual(source.looks, [{ id: 'default', kind: undefined }, { id: 'mod_1', kind: 'imported' }]);
 }));

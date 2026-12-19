@@ -134,6 +134,7 @@ import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { type PreviewAddon, WindowPreview } from './preview/window.ts';
 import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS, resendStoredOverrides } from './renderer/avatar-host.ts';
+import { LookThumbs } from './renderer/look-thumbs.ts';
 import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { quitOnSignals } from './quit.ts';
@@ -426,7 +427,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch'],
+  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -436,6 +437,10 @@ if (config && hostLink) resendStoredOverrides(hostLink, configPath, (line) => ap
 const looks = config && hostLink && new AvatarLooks({ link: hostLink, supportDir: config.supportDir, configPath,
   log: (line) => appendLog(config!.supportDir, 'companion', line) });
 looks?.start();
+/** The wardrobe's pictures of her looks, drawn by the renderer apart from the desktop. */
+const lookThumbs = config && hostLink && new LookThumbs({ dir: join(config.supportDir, 'look-thumbs'), link: hostLink,
+  log: (line) => appendLog(config!.supportDir, 'companion', line),
+  changed: (character) => appendLog(config!.supportDir, 'companion', `look thumbs of ${character} on disk`) });
 /** The 天气 rows onto the desktop renderer. */
 const weather = config && hostLink && new WeatherDriver({ link: hostLink,
   settings: () => {
@@ -1376,6 +1381,7 @@ function opsContext(surface: Surface): OpsContext {
       captureDir: CAPTURE_DIR,
       captureSaved: notifyCaptureSaved,
     }),
+    lookThumbs,
     cpuSeconds, processHistory, voicePids: () => voicePids,
     looks, switcher, mmdSync,
     placement: placer,
@@ -1537,7 +1543,8 @@ function makeServe(): UiServe | null {
     // Packaged pages hold their game UI art; a repo launch serves its source.
     const gameUi = packagedPages === null ? GAME_UI : null;
     return uiServer(root, art, catalog === null ? null
-      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) }, gameUi);
+      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) }, gameUi,
+      lookThumbs ? (id, look) => lookThumbs.bytes(id, look) : null);
   } catch (e) {
     log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;

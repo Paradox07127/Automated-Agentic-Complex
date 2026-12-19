@@ -2,7 +2,7 @@
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -247,16 +247,18 @@ function libraryDir(ctx: OpsContext): string {
 }
 
 /** The current character's appearances and the layers of the one she wears, as the renderer
- *  reported them, an imported appearance with the warnings of its import report in `pkg`; nothing while it
- *  shows another character. */
+ *  reported them, an imported appearance with the warnings of its import report in `pkg`, each drawn one with its picture's
+ *  `thumb`; nothing while it shows another character. */
 function looksOf(ctx: OpsContext, id: string, pkg: CharacterPackage): Record<string, unknown> {
   const avatar = ctx.avatar;
   if (!avatar || avatar.currentCharacter !== id) return {};
   const worn = avatar.currentAppearance;
   const layers = avatar.layers.filter((l) => l.appearances === undefined || (worn !== null && l.appearances.includes(worn)))
     .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
+  const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
+  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind !== undefined ? { kind: a.kind } : {}),
-    ...(a.kind === 'imported' ? { warnings: importWarnings(pkg, a.id) } : {}) }));
+    ...(a.kind === 'imported' ? { warnings: importWarnings(pkg, a.id) } : {}), ...(thumbs[a.id] !== undefined ? { thumb: thumbs[a.id] } : {}) }));
   return { appearances, ...(layers.length > 0 ? { layers } : {}) };
 }
 

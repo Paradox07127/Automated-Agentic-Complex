@@ -1,0 +1,121 @@
+// The wardrobe's picture of each look of the character on the desktop: drawn by the renderer apart from what the desktop
+// shows (C3 `capture_looks`), kept under the user data directory by character, package and look list, and served as
+// `characters/<id>/looks/<look id>.png`.
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { HOST, SCHEME } from '../../common/ui.ts';
+import type { LooksRequest } from './link.ts';
+
+/** The pixels of a picture: twice the wardrobe's 138×128 cell. */
+export const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
+
+/** What of HostLink the pictures need. */
+export interface ThumbsLink {
+  readonly connected: boolean;
+  readonly hidden: boolean;
+  readonly currentCharacter: string | null;
+  readonly hello: { capabilities: readonly string[] } | null;
+  captureLooks(r: LooksRequest): Promise<string[]>;
+}
+
+/** A character's looks as the list gives them, with the package and overlay directory they are drawn from. */
+export interface LookSource {
+  character: string;
+  /** The package file, an absolute path; another version is another file. */
+  package: string;
+  overlay: string | null;
+  looks: { id: string; kind?: string }[];
+}
+
+export interface LookThumbsOptions {
+  dir: string;
+  link: ThumbsLink;
+  log(line: string): void;
+  /** New pictures of `character` are on disk. */
+  changed(character: string): void;
+}
+
+const DIR_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+/** A look id that stays one path part of the address. */
+const addressable = (id: string) => !/[/\\\0]/.test(id) && id !== '.' && id !== '..';
+
+export class LookThumbs {
+  /** The directory of each character's pictures at the looks it was last listed with. */
+  private readonly current = new Map<string, string>();
+  private running = false;
+  /** Directories whose drawing failed: not asked again while the app runs. */
+  private readonly failed = new Set<string>();
+
+  private readonly o: LookThumbsOptions;
+
+  constructor(o: LookThumbsOptions) {
+    this.o = o;
+  }
+
+  /** The addresses of `s`'s pictures on disk, by look id; asks the renderer for the others in the background when it shows her. */
+  urls(s: LookSource): Record<string, string> {
+    if (!DIR_NAME.test(s.character)) return {};
+    const root = join(this.o.dir, s.character), dir = join(root, this.stamp(s));
+    if (this.current.get(s.character) !== dir) {
+      this.current.set(s.character, dir);
+      this.dropOthers(root, dir);
+    }
+    const out: Record<string, string> = {}, missing: { id: string; file: string }[] = [];
+    for (const { id } of s.looks.filter((l) => addressable(l.id))) {
+      const file = join(dir, `${hash(id)}.png`);
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) out[id] = `${SCHEME}://${HOST}/characters/${s.character}/looks/${encodeURIComponent(id)}.png`;
+      else missing.push({ id, file });
+    }
+    if (missing.length > 0) this.draw(s, dir, missing);
+    return out;
+  }
+
+  /** The PNG of `characters/<character>/looks/<look>.png`; null when it is not drawn for her current looks. */
+  bytes(character: string, look: string): Buffer | null {
+    const dir = this.current.get(character);
+    if (dir === undefined || !addressable(look)) return null;
+    try {
+      return readFileSync(join(dir, `${hash(look)}.png`));
+    } catch {
+      return null;
+    }
+  }
+
+  /** The package file, its size and time, and each look with the time of its import report, which a new import of it changes. */
+  private stamp(s: LookSource): string {
+    const st = statSync(s.package, { throwIfNoEntry: false });
+    const looks = s.looks.map((l) => [l.id, l.kind ?? '', s.overlay === null ? 0
+      : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0]);
+    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks]));
+  }
+
+  /** Pictures of her other versions and look lists go. */
+  private dropOthers(root: string, keep: string): void {
+    let names: string[];
+    try {
+      names = readdirSync(root);
+    } catch {
+      return;
+    }
+    for (const name of names) if (join(root, name) !== keep) rmSync(join(root, name), { recursive: true, force: true });
+  }
+
+  /** One request at a time, only while the renderer shows her, is linked, lists capture_looks and she is not hidden. */
+  private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
+    const link = this.o.link;
+    if (this.running || this.failed.has(dir) || !link.connected || link.hidden || link.currentCharacter !== s.character
+      || link.hello?.capabilities.includes('capture_looks') !== true) return;
+    this.running = true;
+    mkdirSync(dir, { recursive: true });
+    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks }).then((written) => {
+      this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
+      if (written.length > 0) this.o.changed(s.character);
+    }, (e: unknown) => {
+      const code = (e as { code?: unknown }).code;
+      this.o.log(`look thumbs ${s.character}: not drawn (${String(code)})`);
+      if (code === 'failed') this.failed.add(dir);
+    }).finally(() => { this.running = false; });
+  }
+}
