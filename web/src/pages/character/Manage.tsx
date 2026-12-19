@@ -172,7 +172,7 @@ export function Manage(p: ManageProps) {
               <b>{c.name}</b>
               {c.en && <em>{c.en}</em>}
               {/* Drawn at the head's top right; read after the name. */}
-              {on && <span className={styles.cur}>{t('manage.tag.current')}</span>}
+              {on && <span className={styles.cur} role="img" aria-label={t('manage.tag.current')} />}
             </span>
           );
           const looks = c.appearances.length;

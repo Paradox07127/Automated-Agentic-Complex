@@ -283,7 +283,7 @@ describe('the heads row and 角色管理', () => {
     render(<Manage {...props} onImport={onImport} onExport={noop} onRemove={noop} />);
     expect(screen.getByText('共占用 1.0 GB')).toBeTruthy();
     expect(manage().getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      '示例乙SI当前在桌面导出卸载…411 MB', '示例甲JIA导出卸载…276 MB', '示例丁DING导出卸载…388 MB', '示例己JI—角色包损坏重新导入卸载…—',
+      '示例乙SI在桌面导出卸载…411 MB', '示例甲JIA导出卸载…276 MB', '示例丁DING导出卸载…388 MB', '示例己JI—角色包损坏重新导入卸载…—',
     ]);
     expect(manage().queryByRole('button', { name: '导出 示例己' })).toBeNull();
     fireEvent.click(manage().getByRole('button', { name: '重新导入 示例己' }));
