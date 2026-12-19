@@ -34,7 +34,7 @@ import { parseTodayParams } from './today';
 import { useOverview, type OverviewScope } from './useOverview';
 import s from './Stats.module.css';
 
-/** The snapshot for 待处理, tasks and reminders, and today's conversations; nothing of 在做. */
+/** The snapshot for 待处理 and tasks, and today's conversations; nothing of 在做. */
 const SCOPE: OverviewScope = { snapshot: true, running: false, brief: true };
 
 /** Noon of `day`: the reads that take a clock pick their day from it. */
@@ -106,7 +106,6 @@ export function OverviewPage() {
   const inDay = (at: number) => at >= day0 && at < day1;
   const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
   const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
-  const reminders = q.data ? snap.reminders.filter((r) => inDay(r.due_at)) : [];
 
   const fake = !window.agenticComplex && demo ? `&demo=${encodeURIComponent(demo)}` : '';
   const sumQ = useQuery({
@@ -129,12 +128,14 @@ export function OverviewPage() {
             day={d}
             isToday={isToday}
             avg={avgQ.data ? hourAvg(avgQ.data.days) : null}
-            events={dayEvents({ day: d, done, pending, reminders, convs, dev })}
+            events={dayEvents({ day: d, done, pending, convs, dev })}
             side={side}
             onSide={setSide}
             go={go}
             onErrors={() => setErrs(true)}
             onCost={dev ? () => go({ page: 'diag', tab: 'flow', item: 'usage' }) : undefined}
+            unavailable={q.isError && !q.data}
+            onReread={reread}
           />
         )}
       </Region>

@@ -5,6 +5,7 @@ import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
 import { useDevMode } from '../../shell/devMode';
 import { Btn, Region, Row, Sheet } from '../../ui';
+import { reasonText } from './events';
 import type { Go, NavTarget } from './nav';
 import s from './ErrorSheet.module.css';
 
@@ -32,7 +33,7 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
                     sub={
                       <>
                         <span className="num">{formatClock(secToMs(e.at))}</span> │ {kind}
-                        {e.reason && ` │ ${e.reason}`}
+                        {e.reason && ` │ ${reasonText(e.reason, dev)}`}
                       </>
                     }
                     data-err

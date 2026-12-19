@@ -2,6 +2,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
+import { useDevMode } from '../../shell/devMode';
 import { switchRoute } from '../../shell/switches';
 import type { PluginId } from '../../shell/plugins';
 import { Btn } from '../../ui';
@@ -33,7 +34,7 @@ export function Kpis({ list }: { list: Kpi[] }) {
     <div className={s.kpis} style={{ '--n': list.length - 1 } as CSSProperties}>
       {list.map((k, i) => (
         <div key={k.id} role="group" aria-label={`${k.label} ${k.said}`} className={s.kpi} data-kpi={k.id} data-big={i === 0 || undefined}>
-          {k.open && <button type="button" className={s.hit} aria-label={t('stats.kpi.open', { name: k.label, value: k.said, to: k.open.to })} onClick={k.open.run} />}
+          {k.open && <button type="button" className={s.hit} title={typeof k.note === 'string' ? k.note : undefined} aria-label={t('stats.kpi.open', { name: k.label, value: k.said, to: k.open.to })} onClick={k.open.run} />}
           <NumBlock label={k.label} value={k.value} {...(k.unit && { unit: k.unit })} note={k.note} warn={k.warn ?? false} />
         </div>
       ))}
@@ -75,7 +76,7 @@ export function Side({ title, tab, onTab, her, clips, apps }: { title: string; t
       title={title}
       right={<GameSeg size="compact" label={t('stats.side.label')} value={tab} onChange={(v) => onTab(v as SideTab)} options={SIDE_TABS.map((id) => ({ value: id, label: t(`stats.side.${id}`) }))} />}
     >
-      <div className={s.list}>{tab === 'her' ? her : tab === 'clips' ? clips : apps}</div>
+      <div key={tab} className={s.list}>{tab === 'her' ? her : tab === 'clips' ? clips : apps}</div>
     </Panel>
   );
 }
@@ -108,15 +109,18 @@ export function StanceRows({ states, counts }: { states: Record<Stance, number> 
 /** The clips she played longest, with how often. */
 export function ClipRows({ clips }: { clips: BriefClip[] }) {
   const { t } = useTranslation('overview');
+  const dev = useDevMode();
   if (clips.length === 0) return <p className={s.sub}>{t('stats.clips.none')}</p>;
   const top = Math.max(1, ...clips.map((c) => c.seconds));
+  // agentd names a clip it has no name for by its key.
+  const name = (c: BriefClip) => (c.label !== c.key || dev ? c.label : t('stats.clips.unknown'));
   return (
     <>
       {clips.map((c) => (
         <Tally
           key={c.key}
-          name={c.label}
-          title={c.label}
+          name={name(c)}
+          title={name(c)}
           frac={c.seconds / top}
           tone="clip"
           value={

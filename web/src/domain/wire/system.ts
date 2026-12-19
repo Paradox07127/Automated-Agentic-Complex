@@ -585,3 +585,10 @@ export interface WireBriefError {
   trace_id: string | null;
   session_id: string | null;
 }
+
+/** GET /brief/day `reminders`: the day's commitments due that day and not cancelled, by time; `due_at` unix seconds. */
+export interface WireBriefReminder {
+  title: string;
+  due_at: number;
+  state: 'armed' | 'triggered' | 'fulfilled' | 'missed';
+}

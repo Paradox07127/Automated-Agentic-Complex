@@ -1,11 +1,11 @@
 // 这一天发生的事：任务、异常、等你处理的、提醒、对话、她开口和暂停观察，按时刻排；只取记录，不经模型总结。
 import { formatClock, type PendingItem } from '../../domain';
+import { codeText } from '../../domain/errorText';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { Task } from '../../domain/work';
 import { tKey } from '../../i18n';
 import type { BriefDay } from './briefDay';
-import type { Reminder } from './load';
 import type { DayConv } from './loadBrief';
 import type { NavTarget } from './nav';
 import { hm } from './stats';
@@ -34,7 +34,6 @@ export interface EventInput {
   done: Task[];
   /** Today's open requests; none on another day. */
   pending: PendingItem[];
-  reminders: Reminder[];
   convs: readonly DayConv[];
   /** 开发者模式: a failed turn opens its trace. */
   dev: boolean;
@@ -47,7 +46,14 @@ const selOf = (item: PendingItem) => (item.kind === 'review' ? (item.task_id ?? 
 
 const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');
 
-export function dayEvents({ day, done, pending, reminders, convs, dev }: EventInput): DayEvent[] {
+/** An error's reason in words; 开发者模式 adds the raw reason. */
+export function reasonText(reason: string | null, dev: boolean): string {
+  if (!reason) return '';
+  const text = codeText(reason) ?? tKey('overview:errors.reasonUnknown');
+  return dev ? `${text} │ ${reason}` : text;
+}
+
+export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEvent[] {
   const out: DayEvent[] = [];
   for (const task of done) {
     out.push({ key: `done:${task.id}`, at: task.updated_at, kind: 'done', who: t('who.done'), title: task.title || t('untitled'), note: t(task.source === 'role' ? 'note.roleTask' : 'note.agentTask'), open: { page: 'tasks', sel: task.id } });
@@ -55,16 +61,21 @@ export function dayEvents({ day, done, pending, reminders, convs, dev }: EventIn
   for (const e of day.errors) {
     const trace = e.trace_id ?? e.turn_id;
     const open: NavTarget | undefined = e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && trace ? { page: 'diag', tab: 'turns', turn: trace } : undefined;
-    out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: e.reason ?? '', tone: 'err', ...(open && { open }) });
+    out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', ...(open && { open }) });
   }
   pending.forEach((item, i) => {
-    out.push({ key: `ask:${item.id}`, at: item.since, kind: 'ask', who: t(`who.ask.${item.kind}`), title: item.title, note: t(`note.wait.${waits(item)}`), tone: 'ask', open: { page: 'tasks', sel: selOf(item) }, land: i === 0 ? 'pending' : undefined });
+    const wait = waits(item);
+    const danger = item.kind !== 'review' && !!item.dangerous;
+    const note = t(`note.wait.${wait}`);
+    out.push({ key: `ask:${item.id}`, at: item.since, kind: 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} │ ${note}` : note, tone: danger ? 'err' : 'ask', open: { page: 'tasks', sel: selOf(item) }, land: i === 0 ? 'pending' : undefined });
   });
-  reminders.forEach((r) => {
-    out.push({ key: `rem:${r.id}`, at: r.due_at, kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.triggered ? 'note.reminded' : 'note.ahead') });
+  day.reminders.forEach((r, i) => {
+    out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : 'note.reminded') });
   });
   for (const c of convs) {
-    const at = c.turns.length ? Math.min(...c.turns.map((x) => x.t0)) : c.updated_at;
+    // A failed turns read or a topic whose turns were all on another day has nothing of this day to show.
+    if (c.turns.length === 0) continue;
+    const at = Math.min(...c.turns.map((x) => x.t0));
     out.push({ key: `talk:${c.id}`, at, kind: 'talk', who: t('who.talk'), title: c.title, note: t('note.turns', { count: c.turns.length }), open: { page: 'chat', conv: c.id } });
   }
   for (const l of day.her.lines) {

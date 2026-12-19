@@ -200,7 +200,8 @@
       "run": "Operator run failed",
       "turn": "This chat turn didn’t finish",
       "session": "Agent session error"
-    }
+    },
+    "reasonUnknown": "Unrecognized error"
   },
   "detail": {
     "item": "Item",
@@ -499,6 +500,7 @@
       "cost": "Model Cost",
       "toCost": "Go to usage in Diagnostics",
       "vsYesterday": "vs. yesterday",
+      "vsPrevDay": "vs. the day before",
       "avg7": "7-day avg. {{value}}",
       "noAvg": "Nothing to compare with yet",
       "activeAvg": "At the Computer │ Daily Avg.",
@@ -532,12 +534,14 @@
       "walk": "Walking"
     },
     "clips": {
-      "none": "No motion clips recorded in this time."
+      "none": "No motion clips recorded in this time.",
+      "unknown": "Unknown action"
     },
     "apps": {
       "none": "No foreground apps recorded.",
       "sites": "Websites",
       "noRead": "Websites are recorded once “Window Text and Page Text” is on.",
+      "noSites": "Websites are recorded once “Allow Reading Web Page Text” is on.",
       "off": "Screen Awareness is off, so no apps or websites are recorded.",
       "since_one": "App records are kept 7 days: this covers only the {{count}} day from {{date}}.",
       "since_other": "App records are kept 7 days: this covers only the {{count}} days from {{date}}.",
@@ -575,7 +579,8 @@
       "note": "In time order, straight from the records",
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
-      "emptyDay": "Nothing recorded this day."
+      "emptyDay": "Nothing recorded this day.",
+      "unavailable": "Could not read tasks and requests; some may be missing here."
     },
     "weekday": {
       "0": "Sun",

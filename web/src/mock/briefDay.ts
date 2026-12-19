@@ -6,7 +6,7 @@ import { ITEM_NEED, ITEM_ORDER, type BriefClip, type BriefDay, type BriefItemId,
 import { hashParam } from './fixtures';
 import type { MockRoute } from './types';
 
-const SWITCHES: BriefSwitch[] = ['scr', 'read', 'shot', 'code', 'agent', 'voice'];
+const SWITCHES: BriefSwitch[] = ['scr', 'read', 'sites', 'shot', 'code', 'agent', 'voice'];
 const z = (n: number) => Array.from({ length: n }, () => 0);
 // 一天的模板，下标是钟点；8 点前和 22 点后是 0。
 const SHAPE: Record<BriefItemId, number[]> = {
@@ -32,6 +32,8 @@ const FAILED: Array<Omit<WireBriefError, 'at'>> = [
   { kind: 'task', id: 'task-mock-err1', title: '整理 11 月发票', reason: 'verify_failed', task_id: 'task-mock-err1', run_id: 'run-mock-err1', turn_id: null, trace_id: null, session_id: null },
   { kind: 'session', id: 'claude:mock-session', title: null, reason: 'error', task_id: null, run_id: null, turn_id: null, trace_id: null, session_id: 'claude:mock-session' },
 ];
+// The day's reminders by hour, the same hours SHAPE.rem counts.
+const REMINDERS: Array<[number, string]> = [[15, '交报销单'], [21, '给绿萝浇水']];
 const AVG: Record<BriefItemId, number> = { done: 5.1, err: 0.6, turn: 18, line: 27, fg: 340, say: 7, motion: 52, touch: 6, voice: 300, mem: 3.4, cost: 1.12, code: 4.3, shot: 41, mask: 9, rem: 1.6 };
 
 const APPS: Array<[string, number]> = [['Visual Studio Code', 150], ['Terminal', 80], ['Chrome', 70], ['飞书', 40], ['Finder', 20], ['其他', 20]];
@@ -106,7 +108,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       longest: on.scr ? { start: day0 + 14 * 3600, minutes: 98 } : null,
       pauses: on.scr ? quiet.map((q): [number, number] => [q.start, q.end]) : [],
       apps: on.scr ? APPS.map(([name, m]) => ({ name, minutes: Math.round((m * items.fg.today) / APP_TOTAL) })) : [],
-      sites: on.scr && on.read ? SITES.map(([host, m]) => ({ host, minutes: Math.round(m * k) })) : [],
+      sites: on.scr && on.sites ? SITES.map(([host, m]) => ({ host, minutes: Math.round(m * k) })) : [],
       categories: on.scr ? CATEGORIES.map(([key, f]) => {
         const hours = (items.fg.hours ?? z(24)).map((m) => Math.floor(m * f));
         return { key, minutes: hours.reduce((a, b) => a + b, 0), hours };
@@ -173,6 +175,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
     },
     errors: (items.err.hours ?? []).flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
     masked: maskTotal ? [{ key: 'key', count: Math.ceil(maskTotal / 2) }, { key: 'email', count: Math.floor(maskTotal / 2) }].filter((m) => m.count > 0) : [],
+    reminders: REMINDERS.map(([h, title]) => ({ title, due_at: day0 + h * 3600, state: day0 + h * 3600 <= end ? 'fulfilled' : 'armed' })),
   };
 }
 
@@ -229,7 +232,9 @@ function range(from: string, to: string, on: Record<BriefSwitch, boolean>): Brie
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const switches = (query: URLSearchParams) => {
   const sw = query.get('sw') ?? hashParam('sw');
-  return Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
+  const on = Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
+  // brief_day.py `_switches`: sites only while read is on.
+  return { ...on, sites: on.sites && on.read };
 };
 
 export const routes: MockRoute[] = [

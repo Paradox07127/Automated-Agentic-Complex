@@ -7,6 +7,8 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DiagPage } from '../../src/pages/diag/Page';
+import type { BriefDay } from '../../src/pages/overview/briefDay';
+import { OverviewPage } from '../../src/pages/overview/Page';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -33,7 +35,28 @@ function mount(page: RouteComponent, search: string) {
     </QueryClientProvider>,
   );
 }
-
+describe('每日简报 when the snapshot cannot be read', () => {
+  it('says tasks and requests could not be read instead of nothing recorded, and offers to read again', async () => {
+    pluginsOn();
+    const bridge = getBridge();
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path.startsWith('/agent/snapshot')) return { status: 500, body: { error: 'internal' } } as never;
+      if (path === '/conversations') return { status: 200, body: { conversations: [], busy: null } } as never;
+      const r = (await real(method, path, body)) as { status: number; body: BriefDay };
+      if (path.startsWith('/brief/day')) {
+        const d = r.body;
+        return { ...r, body: { ...d, errors: [], reminders: [], her: { ...d.her, lines: [] }, focus: { ...d.focus, quiet: [] } } } as never;
+      }
+      return r as never;
+    });
+    mount(OverviewPage, '');
+    expect(await screen.findByText('读不到任务和请求，这里可能缺了一部分。', undefined, { timeout: 3000 })).toBeTruthy();
+    const events = screen.getByRole('region', { name: '这一天发生的事' });
+    expect(within(events).queryByText('今天还没有记录。')).toBeNull();
+    expect(within(events).getByRole('button', { name: '重新读取' })).toBeTruthy();
+  });
+});
 
 describe('对话轮次 with 派发任务与定时任务 off', () => {
   it('picking a turn does not read /agent/runs/:id/items', async () => {

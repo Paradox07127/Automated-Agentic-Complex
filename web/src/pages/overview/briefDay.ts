@@ -1,9 +1,9 @@
 // 每日简报的统计：GET /brief/day 读一天，GET /brief/range 读 7 天或 30 天；做完了、提醒、对话等清单仍读各自原有的接口。
 import { get } from '../../bridge/agentd';
-import type { WireBriefError } from '../../domain/wire';
+import type { WireBriefError, WireBriefReminder } from '../../domain/wire';
 
-/** 决定简报显示哪些块的开关，各对应设置里的一行。 */
-export type BriefSwitch = 'scr' | 'read' | 'shot' | 'code' | 'agent' | 'voice';
+/** 决定简报显示哪些块的开关，各对应设置里的一行；sites：read 开着且允许读网页正文。 */
+export type BriefSwitch = 'scr' | 'read' | 'sites' | 'shot' | 'code' | 'agent' | 'voice';
 
 export type BriefItemId = 'done' | 'err' | 'turn' | 'line' | 'fg' | 'say' | 'motion' | 'touch' | 'voice' | 'mem' | 'cost' | 'code' | 'shot' | 'mask' | 'rem';
 
@@ -124,6 +124,7 @@ export interface BriefDay {
   errors: WireBriefError[];
   /** What was masked before sending, by kind, most first. */
   masked: Array<{ key: string; count: number }>;
+  reminders: WireBriefReminder[];
 }
 
 export interface BriefRangeDay {
