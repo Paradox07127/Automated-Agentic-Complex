@@ -1,6 +1,6 @@
 // 动作编排, the full-window motion editor: the mock graph drawn as nodes and wires, the clip library, the inspector following
 // the selection, the unsaved count and 保存, 检查 listing the missing transitions, filling one, and its entry outside 开发者模式.
-import { QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -158,6 +158,77 @@ describe('动作编排 · 拖进画布', () => {
     );
     expect(toast).not.toHaveBeenCalledWith('先选中图里的缺过渡、片段或触发，再点片段', expect.anything());
   });
+
+  it('refuses a clip the chain already plays, and adds no edit', async () => {
+    await mount();
+    await toView('思考');
+    await dropOn('ponder_loop', node(/^ponder_end，/));
+    expect(unsaved()).toBe('');
+    expect(toast).toHaveBeenLastCalledWith('「ponder_loop」已经在这条链里了', { severity: 'warning' });
+  });
+
+  it('refuses a chain that starts in another posture than the trigger plays in', async () => {
+    const use = MOTION_GRAPH.clips.find((c) => c.name === 'pat_a')!.uses[0] as Record<string, unknown>;
+    use.posture = 'sit';
+    try {
+      await mount();
+      await toView('点击与进场');
+      await dropOn(FIDGET, nodes().find((n) => n.getAttribute('aria-label') === '触发：点头顶')!);
+      expect(unsaved()).toBe('');
+      expect(toast).toHaveBeenLastCalledWith('「fidget_a」开头的姿势，不是「点头顶」开始播放时的姿势', { severity: 'warning' });
+    } finally {
+      delete use.posture;
+    }
+  });
+});
+
+describe('动作编排 · 读取', () => {
+  it('keeps the draft when reading the graph again fails, and says so in place', async () => {
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    const request = vi.spyOn(bridge.agentd, 'request');
+    await mount();
+    await click(nodes().find((n) => n.dataset.shape === 'trigger')!);
+    await click(within(inspector()).getByRole('button', { name: `「${FIDGET}」的权重：增加` }));
+    expect(unsaved()).toContain('未保存 1 处');
+    request.mockImplementation(async (method, path, body) => {
+      if (String(path).endsWith('/motion-graph')) throw { code: 'offline', detail: 'down' };
+      return real(method, path, body);
+    });
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(inspector().textContent).toContain('读取动作图失败'));
+    expect(unsaved()).toContain('未保存 1 处');
+    expect(canvas()).toBeTruthy();
+    focusManager.setFocused(undefined);
+  });
+
+  it('says there is no character to edit when none is in use, rather than loading for ever', async () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MotionGraph character="" name="" switching={false} offline={false} toast={toast} ask={ask} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('没有可编辑的角色：桌面上没有正在使用的角色')).toBeTruthy();
+    expect(screen.queryByText('正在读取…')).toBeNull();
+  });
+});
+
+describe('动作编排 · 基础姿态', () => {
+  it('shows a stance from another view in the view that draws it', async () => {
+    const e = MOTION_GRAPH.edges.find((x) => x.id === 'edge:idle_a>wave_a')!;
+    e.from = 'relax_a';
+    try {
+      await mount();
+      await click(library().querySelector('[data-lib-item="relax_a"]')!);
+      expect(toast).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /^动作图分组/ }).textContent).toContain('点击与进场');
+      expect(nodes().find((n) => n.getAttribute('aria-label') === '放松站姿')!.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      e.from = 'idle_a';
+    }
+  });
 });
 
 describe('动作编排 · 时间轴', () => {
@@ -262,6 +333,20 @@ describe('动作编排 · 检查', () => {
     expect(gap.textContent).toContain(`${SIT} → heart_a`);
     await click(gap);
     expect(nodes().find((n) => n.dataset.shape === 'gap')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('gives each problem its whole text as a tip, and a hard cut its gap to 0.1 cm', async () => {
+    const e = MOTION_GRAPH.edges.find((x) => x.id === 'edge:fidget_a>idle_a')!;
+    e.gap = 40.1;
+    try {
+      await mount();
+      await click(screen.getByRole('button', { name: /^检查/ }));
+      const hard = within(inspector()).getAllByRole('button').find((b) => b.dataset.problem === 'hard')!;
+      expect(hard.textContent).toContain('差 40.1 cm');
+      expect(hard.title).toBe(`${FIDGET} → idle_a\n差 40.1 cm，接过去会跳`);
+    } finally {
+      e.gap = 46;
+    }
   });
 
   it('fills the gap with a stand-up clip from the library, and saves it as an insert after the rebuild is agreed to', async () => {
