@@ -6,19 +6,12 @@
     "unmeasured": "未計測",
     "loopTime": "1周 {{time}}",
     "holdTime": "保持 {{time}}",
-    "chains_other": "{{count}} 件",
     "listSep": "、",
     "poolFull": "1つのモーションプールに入れられるのは最大 {{max}} 件です",
     "noChain": "このモーションチェーンはオペレーターパックにありません",
     "noClip": "このモーションクリップはオペレーターパックにありません",
     "required": "基本モーションのためオフにできません",
-    "proposed": "提案 {{n}}",
     "note": "メモ"
-  },
-  "posture": {
-    "sit": "座り",
-    "floor": "床座り",
-    "lie": "寝そべり"
   },
   "settings": {
     "saveFailed": {
@@ -34,12 +27,7 @@
       "stance_mismatch": "一部のモーションクリップの姿勢がモーションプールと一致しません"
     },
     "noPlay": "このバージョンではデスクトップでの再生に対応していません",
-    "noSequence": "このバージョンの描画プログラムはモーションチェーンのプレビューに対応していません",
-    "noLive": "ライブプレビューがオフです",
     "noPackageKey": "オペレーターパックのバージョンを読み取れないため、チェックも適用もできません",
-    "groupsFail": {
-      "motion_graph_missing": "このオペレーターパックにはモーショングラフがありません"
-    },
     "standby": {
       "stand": "立ち待機",
       "sit": "座り待機",
@@ -58,103 +46,31 @@
     "storedNotApplied": "保存しました。オペレーターにはまだ反映されていません",
     "playing": "デスクトップで「{{name}}」を再生中",
     "playFailed": "再生できませんでした：{{reason}}",
-    "previewing": "「{{name}}」をプレビュー中",
-    "previewFailed": "プレビューできませんでした：{{reason}}",
     "keepOne": "モーションプールには少なくとも1つのモーションチェーンが必要です",
-    "busy": "チェックまたは適用中",
-    "noRepeat_other": "直近 {{count}} 件は繰り返さない",
-    "weightSum": "重み合計 {{total}}",
-    "draftPools": "プール {{list}}",
-    "draftBlend": "ブレンド {{list}}",
-    "draftSwitches": "オン/オフ {{list}}",
-    "draftNotes_other": "メモ {{count}} 件",
-    "modeLabel": "プールの種類",
-    "modeIdle": "待機 {{n}} 段階",
-    "modeEvent": "イベント反応 {{n}}",
-    "legendLabel": "つなぎの色",
-    "legend": "つなぎ",
-    "idleLoop": "待機ループ",
-    "noPools": "現在のオペレーターパックには編集できるモーションプールがありません"
+    "noRepeat_other": "直近 {{count}} 件は繰り返さない"
   },
   "candidates": {
-    "endHint": "最後のセグメントの後に追加：下の 8 cm つなぎしきい値内で一致するクリップから選びます（最初のセグメントは置き換えも前への挿入もできません）。",
-    "noGhostHint": "8 cm つなぎしきい値内に続けられるクリップがありません（最初のセグメントは置き換えも前への挿入もできません）。",
-    "head": "セグメント {{n}}：置き換えまたは前に挿入",
-    "meta_other": "同じ姿勢・ポーズファミリー │ {{count}} 件 │ つなぎの一致度順",
     "hold": "保持",
     "holdLabel": "「{{name}}」の保持秒数",
-    "noOptions": "同じ姿勢・ポーズファミリーで置き換えられるクリップがありません",
-    "listLabel": "「{{name}}」と置き換えるか、その前に挿入するクリップ",
-    "before": "前",
-    "after": "後",
     "replace": "置き換え",
-    "insertBefore": "前に挿入",
-    "ghostsHead": "8 cm つなぎしきい値内でつなげられるクリップ（全グループ）",
-    "ghostsLabel": "8 cm 以内でつながるクリップ",
-    "ghostAt": "セグメント {{n}} の後",
     "insertAfter": "後に挿入"
   },
   "chainDetail": {
-    "label": "チェーンの詳細 {{name}}",
-    "flagsLabel": "つなぎの問題",
-    "flagLine": "{{from}} → {{to}}：{{flags}}",
-    "flagSep": "、",
-    "blendTip": "ブレンドイン時間はクリップごとに適用されます：このクリップにつながるすべての箇所でこの値を使います",
-    "blendInto": "<b>{{name}}</b> へのブレンド",
-    "blendLabel": "「{{name}}」へのブレンド",
-    "pack": "パック {{time}}",
-    "hint": "つなぎをクリックするとブレンド時間を調整できます。左右へのドラッグや ← → キーでも調整できます。",
-    "previewing": "プレビュー中",
-    "stagePreview": "ステージプレビュー",
-    "playOnce": "デスクトップで1回再生",
-    "endEdit": "編集を終了",
-    "editStructure": "構造を編集",
-    "removeFromPool": "プールから削除",
     "whenDrawn": "全プールで抽選時",
     "switchLabel": "全プールで「{{name}}」が抽選されたとき",
     "notePlaceholder": "この端末にのみ記録され、オペレーターには送信されません"
   },
   "editBar": {
     "noChanges": "変更はありません",
-    "label": "構造の提案",
-    "head_other": "構造の提案 │ {{count}} 件",
-    "note": "適用するとオペレーターパックを再ビルドします。再ビルド中（約 1–2 分）はオペレーターがデスクトップから一時的に退出します",
-    "checking": "チェック中",
-    "check": "チェック",
-    "rebuilding": "再ビルド中",
-    "apply": "オペレーターパックに適用（再ビルド）",
-    "discard": "変更を破棄",
-    "checkOk_other": "チェック完了：{{count}} 件のモーションチェーンを変更します",
     "rebuild": "再ビルド",
     "confirmRebuild_other": "現在の {{count}} 件の変更でオペレーターパックを再ビルドし、完了後にオペレーターを再読み込みします。",
     "confirmWait": "ビルドには通常 1–2 分かかります。その間オペレーターはデスクトップから一時的に退出し、完了後に自動で再読み込みされ、新しいモーションチェーンで動きます。"
   },
   "strip": {
-    "joint": "「{{name}}」へのつなぎ：{{gap}}、ブレンド {{blend}}",
-    "label": "チェーン",
-    "noEntry": "立ち姿勢から入らない",
-    "insertBefore": "「{{name}}」の前に挿入",
-    "insertAfter": "「{{name}}」の後に挿入",
-    "seg": "セグメント {{n}} {{name}}",
-    "backTitle": "立ち姿勢へ戻る：{{gap}}",
-    "noBack": "立ち姿勢に戻らない",
-    "back": "戻り │ {{time}}",
-    "backVia": "戻り │ {{time}} │ {{name}} 経由",
-    "altVia": "またはブリッジ経由 {{name}}",
-    "alt": "または {{name}}",
-    "changed": "新"
+    "noBack": "立ち姿勢に戻らない"
   },
   "commit": {
-    "label": "モーション設定を保存",
-    "offline": "オペレータープロセス未実行 │ 読み取り専用",
-    "unsaved_other": "未保存 <b>{{count}}</b> 件",
-    "undoAll": "すべて元に戻す"
-  },
-  "events": {
-    "none": "現在のオペレーターパックには編集できるイベントプールがありません",
-    "label": "イベントプール",
-    "hard_other": "{{count}} 件がハードカット",
-    "hardLabel": "ハードカットするチェーンあり"
+    "offline": "オペレータープロセス未実行 │ 読み取り専用"
   },
   "joints": {
     "hard": "ハードカット",
@@ -175,36 +91,14 @@
       "boss": "ボス姿勢のとき"
     },
     "after": "{{range}} 後",
-    "every": "{{range}} ごと",
-    "viaBridge": "ブリッジ経由",
-    "viaBridgeTime": "ブリッジ経由 │ {{time}}",
-    "noHub": "基本の立ち姿勢が未設定",
-    "otherBases": "その他の立ち姿勢",
-    "noTiers": "現在のオペレーターパックには待機段階がありません",
-    "tiersLabel": "待機段階",
-    "noTimes": "トリガー時間が未定義です",
-    "hardIn_other": "{{count}} 件にハードカットあり",
-    "hardTag_other": "ハードカット {{count}}",
-    "count_other": "{{count}}<small> 件</small>"
+    "every": "{{range}} ごと"
   },
   "pool": {
-    "where": {
-      "entry": "入り",
-      "inner": "セグメント間",
-      "exit": "立ち姿勢へ戻り"
-    },
-    "label": "プール {{key}}",
-    "changed": "変更済み",
     "adjusted": "前回の保存で反映されませんでした：{{reason}}",
-    "off": "オフ │ 抽選時はスキップ",
-    "share": "抽選割合",
     "weight": "「{{name}}」の重み",
-    "collapse": "「{{name}}」を折りたたむ",
-    "expand": "「{{name}}」を展開",
     "addLabel": "{{key}} にチェーンを追加",
     "noCandidates": "同じ姿勢で使えるチェーン開始項目がありません",
     "add": "同じ姿勢のチェーン開始項目を追加…",
-    "addList": "追加できるチェーン開始項目",
     "locked": {
       "activity": "アクティビティのモーションプールは行動システムが管理しているため、ここでは変更できません",
       "intent": "会話意図のモーションプールはここでは変更できません",
@@ -219,29 +113,10 @@
       "no_return": "基本の立ち姿勢に戻れません",
       "stance_mismatch": "姿勢がモーションプールと一致しません"
     },
-    "excluded": {
-      "wired": "オペレーターパックの別の処理で使用済み",
-      "in_chain": "他のモーションチェーンからのみ使用",
-      "battle": "戦闘",
-      "monster": "モンスターとボス",
-      "cutscene": "カットシーン",
-      "locomotion": "移動と方向転換",
-      "prop": "小道具の操作"
-    },
     "suggested": "オペレーターの提案",
     "accept": "採用",
     "ignore": "無視",
-    "rejected": "未収録",
-    "outside": "どのモーションプールにも未登録",
-    "unclassified": "未分類",
-    "counts": {
-      "clips": "クリップ",
-      "pooled": "プール済み",
-      "proposals": "提案",
-      "rejected": "未収録",
-      "excluded": "除外",
-      "unclassified": "未分類"
-    }
+    "rejected": "未収録"
   },
   "path": {
     "family": {
@@ -288,5 +163,107 @@
   "chainEdit": {
     "stale": "編集後にオペレーターパックが変更されました。現在の変更を破棄してから編集し直してください",
     "applied": "オペレーターパックに適用しました（バージョン {{version}}）"
+  },
+  "graph": {
+    "title": "モーション編成",
+    "back": "キャラクターに戻る",
+    "canvas": "モーショングラフ",
+    "viewLabel": "グラフのグループ",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "unsaved_other": "未保存 {{count}} 件",
+    "check": "チェック",
+    "problems_other": "問題 {{count}} 件",
+    "play": "デスクトップで再生",
+    "playPick": "グラフでチェーンを選んでください",
+    "library": "クリップ一覧",
+    "search": "クリップやトリガーを検索",
+    "filterLabel": "クリップ一覧の絞り込み",
+    "filter": {
+      "all": "すべて",
+      "pose": "姿勢",
+      "clip": "クリップ",
+      "trigger": "トリガー"
+    },
+    "group": {
+      "pose": "基本姿勢",
+      "game": "ゲームのクリップ",
+      "imported": "インポート",
+      "generated": "キャラクターが生成",
+      "trigger": "トリガー"
+    },
+    "more_other": "ほか {{count}} 件、名前で検索",
+    "inspector": "インスペクター",
+    "trigger": "トリガー",
+    "triggerLabel": "トリガー：{{name}}",
+    "pickHint": "ノードをクリックすると設定が表示されます。左のクリップをつなぎ不足・クリップ・トリガーにドラッグするか、ノードを選んでからクリップをクリックします。",
+    "pickTarget": "先にグラフのつなぎ不足・クリップ・トリガーを選んでください",
+    "notInView": "「{{name}}」はこのグラフにありません",
+    "notChainStart": "「{{name}}」はチェーンの先頭ではないため、トリガーに追加できません",
+    "already": "「{{pool}}」はすでに「{{name}}」を抽選します",
+    "draws": "抽選するチェーン",
+    "remove": "「{{name}}」を外す",
+    "removeFrom": "「{{name}}」から外す",
+    "origin": {
+      "game": "ゲームのクリップ",
+      "imported": "インポート",
+      "generated": "キャラクターが生成"
+    },
+    "badge": {
+      "imported": "取込",
+      "generated": "生成"
+    },
+    "segOf": "{{count}} 段中 {{n}} 段目 │ {{name}}",
+    "clip": "クリップ",
+    "length": "長さ",
+    "poses": "開始 › 終了の姿勢",
+    "base": "基本姿勢",
+    "blendIn": "ブレンドイン",
+    "joints": "つなぎ",
+    "joint": "つなぎ",
+    "from": "「{{name}}」から",
+    "to": "「{{name}}」へ",
+    "swap": "置き換え・前に挿入",
+    "insertBefore": "前に挿入",
+    "follow": "後ろにつなげる",
+    "chain": "チェーン │ {{name}}",
+    "weightIn": "「{{pool}}」で「{{name}}」を抽選する重み",
+    "gap": "つなぎ不足",
+    "gapNote": "埋めるまでは、ここで「{{name}}」へ滑らかにつながらず、キャラクターが跳びます。",
+    "fixes": "埋められるクリップ",
+    "noFix": "「{{pose}}」のクリップがありません。インポートするか、キャラクターに生成させてください",
+    "insert": "挿入",
+    "hub": "メインの立ち姿",
+    "clipName": "クリップ名",
+    "returnTag": "戻り先",
+    "via": "経由",
+    "resident": "常駐",
+    "gapLabel": "つなぎ不足、{{pose}}",
+    "gapDrop": "つなぎをここへ",
+    "backTo": "{{name}}に戻る",
+    "hardSlot": "{{gap}} │ 急な切替",
+    "segs_other": "{{count}} 段",
+    "legend": {
+      "joined": "つながる",
+      "hard": "急な切替・トリガー"
+    },
+    "sev": {
+      "gap": "不足",
+      "hard": "急な切替",
+      "refused": "不可"
+    },
+    "hardSub": "{{gap}} cm の差で跳びます",
+    "gapSub": "姿勢がつながりません。つなぎを足してください",
+    "checkSum": "つなぎ不足 {{gaps}} │ 急な切替 {{hard}}",
+    "closeCheck": "チェックを閉じる",
+    "fine_other": "残り {{count}} 件は問題ありません",
+    "leave": {
+      "title": "未保存の変更を破棄しますか？",
+      "note_other": "未保存の変更が {{count}} 件あり、戻ると失われます。",
+      "confirm": "破棄して戻る"
+    },
+    "rebuild": {
+      "title": "保存してキャラクターパックを再構築"
+    }
   }
 }

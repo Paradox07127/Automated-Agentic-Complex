@@ -132,28 +132,6 @@ test('the motion table in a short wide window keeps name, source and length in i
   await expect(nod.getByText('对话', { exact: true })).toBeHidden();
 });
 
-// 编排 scrolls its pool rows only, so its commit bar stays in view; a wide but short window takes the compact room under the
-// compact stage.
-for (const [width, height] of [
-  [1440, 900],
-  [925, 515],
-] as const) {
-  test(`编排 at ${width}×${height} with 角色建议 open keeps the commit bar in the panel`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await page.goto('main.html#/character?still=1&pane=chain');
-    await expect(page.locator('[data-commit]')).toBeVisible();
-    await expect(page.getByText('角色建议').first()).toBeVisible();
-    const m = await page.evaluate(() => {
-      const body = document.querySelector<HTMLElement>('[data-g="detail"] [role="tabpanel"]')!;
-      const b = body.getBoundingClientRect();
-      const c = document.querySelector('[data-commit]')!.getBoundingClientRect();
-      return { bodyBottom: b.bottom, commitBottom: c.bottom, viewport: window.innerHeight };
-    });
-    expect(m.commitBottom).toBeLessThanOrEqual(m.bodyBottom + 1);
-    expect(m.commitBottom).toBeLessThanOrEqual(m.viewport);
-  });
-}
-
 test('a window wider than 1100 and 520 tall takes the compact layout', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
   await page.goto('main.html#/character?still=1&pane=look');

@@ -7,8 +7,6 @@ import { shortName, type GraphClip, type GraphEdge, type GraphSeg, type MotionGr
 export type GapBand = 0 | 1 | 2 | 3 | 4;
 export const gapBand = (gap: number | null | undefined): GapBand =>
   gap == null ? 0 : gap <= 8 ? 1 : gap <= 25 ? 2 : gap <= 40 ? 3 : 4;
-/** The legend's words for each band, in a row: ≤8 ≤25 ≤40 >40 cm 未测. */
-export const bandText = (b: GapBand) => (b === 0 ? i18next.t('motions:shared.unmeasured') : { 1: '≤8', 2: '≤25', 3: '≤40', 4: '>40 cm' }[b]);
 
 export interface Base {
   clip: string;

@@ -26,7 +26,6 @@ export interface Pool {
 
 const KINDS = new Set<string>(['event', 'tier', 'activity', 'intent', 'speech']);
 const LOCKED: Record<string, string> = labelTable(['activity', 'intent', 'speech'] as const, (id) => i18next.t(`motions:pool.locked.${id}`));
-export const POSTURE: Record<string, string> = labelTable(['sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:posture.${id}`));
 
 export const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
 export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round(w ?? 1)));

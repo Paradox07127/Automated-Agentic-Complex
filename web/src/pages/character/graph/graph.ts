@@ -1,4 +1,4 @@
-// The motion settings' reading of agentd's `endfield-motion-graph/v1` (pipeline motion_graph.py): groups, chains and each clip's uses.
+// The motion editor's reading of agentd's `endfield-motion-graph/v1` (pipeline motion_graph.py): groups, chains and each clip's uses.
 import { AgentdCallError, get } from '../../../bridge/agentd';
 
 export interface GraphUse {
@@ -31,6 +31,8 @@ export interface GraphClip {
   group: string;
   length_s?: number;
   loop?: boolean;
+  /** Where the clip came from: the game, an import, or her own generation. */
+  origin?: 'game' | 'imported' | 'generated';
   uses: GraphUse[];
   stance?: { start?: string; end?: string };
   /** The pose families its first and last frames match. */

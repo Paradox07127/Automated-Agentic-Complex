@@ -131,55 +131,6 @@
     "space": 14,
     "radius": 1
   },
-  "src/pages/character/motions/Chain.module.css": {
-    "fontPx": 9,
-    "color": 14,
-    "space": 14
-  },
-  "src/pages/character/motions/ChainStrip.tsx": {
-    "btn": 1
-  },
-  "src/pages/character/motions/Detail.module.css": {
-    "fontPx": 8,
-    "color": 18,
-    "space": 26
-  },
-  "src/pages/character/motions/Edit.module.css": {
-    "fontPx": 10,
-    "color": 3,
-    "space": 15
-  },
-  "src/pages/character/motions/EventGrid.tsx": {
-    "btn": 1
-  },
-  "src/pages/character/motions/Events.module.css": {
-    "fontPx": 5,
-    "color": 7,
-    "space": 18
-  },
-  "src/pages/character/motions/Groups.module.css": {
-    "fontPx": 6,
-    "space": 9
-  },
-  "src/pages/character/motions/Loop.module.css": {
-    "fontPx": 20,
-    "color": 6,
-    "space": 21
-  },
-  "src/pages/character/motions/LoopMap.tsx": {
-    "btn": 1,
-    "color": 1
-  },
-  "src/pages/character/motions/Pool.module.css": {
-    "fontPx": 8,
-    "color": 6,
-    "space": 15
-  },
-  "src/pages/character/motions/Strip.module.css": {
-    "fontPx": 15,
-    "color": 2,
-    "space": 17
-  },
   "src/pages/chat/Chat.module.css": {
     "fontPx": 1,
     "space": 5,

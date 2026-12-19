@@ -1,8 +1,14 @@
-// 链详情「编辑结构」: a structure proposal's edits laid over a chain, the clips that can take a segment, and the gaps of new joints
+// A structure proposal's edits laid over a chain, the clips that can take a segment, and the gaps of new joints
 // measured from the graph's 17 key-bone poses as motion_graph.py measures them.
 import type { ChainEdit } from '../../../bridge';
 import type { GraphIndex } from './chainPath';
 import type { GraphSeg, MotionGraph } from './graph';
+
+export const BLEND_MAX = 2;
+const BLEND_STEP = 0.05;
+
+// Dividing the step count lands on the literal's double (0.3); multiplying by the step drifts off it, and a draft stays dirty.
+export const fixBlend = (s: number) => Math.round(Math.min(BLEND_MAX, Math.max(0, s)) / BLEND_STEP) / (1 / BLEND_STEP);
 
 /** pose_family.gap_cm over two aligned poses already in cm: the largest key-bone distance, to 0.1 cm. */
 export function keyBoneGap(a: number[][], b: number[][]): number {

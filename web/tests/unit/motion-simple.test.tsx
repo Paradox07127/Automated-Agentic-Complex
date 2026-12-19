@@ -1,5 +1,5 @@
-// 角色页「动作」: one 动作库 and one 开关 in either mode, each listing the motions she has; outside 开发者模式 a switch saves as it
-// flips, 开发者模式 keeps 编排 with its weights and the commit bar's 保存.
+// 角色页「动作」: one 动作库 and one 开关 in either mode, each listing the motions she has, and 动作编排 over the whole page;
+// outside 开发者模式 a switch saves as it flips, 开发者模式 keeps the switches as a draft for the commit bar.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -50,10 +50,10 @@ afterEach(() => {
 describe('动作 outside 开发者模式', () => {
   beforeEach(() => setDevMode(false));
 
-  it('has no 编排 tab and no weights; 动作库 lists only the motions she has, with 桌面预览 and no 保存', async () => {
+  it('has the 动作编排 tab and no weights; 动作库 lists only the motions she has, with 桌面预览 and no 保存', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate']);
+    expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
@@ -92,12 +92,6 @@ describe('动作 outside 开发者模式', () => {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  it('opens 动作库 for ?pane=chain', async () => {
-    await mount('&pane=chain');
-    expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: '编排' })).toBeNull();
-  });
-
   it('saves a switch as it flips', async () => {
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
     await mount();
@@ -113,16 +107,14 @@ describe('动作 outside 开发者模式', () => {
 describe('动作 in 开发者模式', () => {
   beforeEach(() => setDevMode(true));
 
-  it('keeps 编排 with its weights and the commit bar', async () => {
+  it('keeps the commit bar, and the same 动作编排 tab', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
     expect(tabs()).toEqual(['motion', 'switches', 'expression', 'generate', 'chain']);
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(motionRow('think')).toBeNull();
-    await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /编排/ }));
-    await screen.findByRole('radiogroup', { name: '池子类型' });
-    expect((await screen.findAllByRole('spinbutton')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('group', { name: '保存动作设置' })).toBeTruthy();
+    await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /动作编排/ }));
+    expect(await screen.findByRole('group', { name: '动作图' })).toBeTruthy();
   });
 
   it('keeps a switch as a draft until 保存', async () => {

@@ -506,13 +506,14 @@
     "leave": {
       "title": "放弃未保存的动作开关？",
       "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
-      "confirm": "放弃并前往"
+      "confirm": "放弃并前往",
+      "toChain_other": "{{count}} 项动作开关还没保存，打开动作编排会丢掉这些改动。"
     },
     "tab": {
       "outfits": "服装",
       "show": "分层",
       "mods": "模组开关",
-      "chain": "编排",
+      "chain": "动作编排",
       "library": "动作库",
       "switches": "开关"
     },

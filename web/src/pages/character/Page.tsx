@@ -16,7 +16,7 @@ import { shellFailure } from './labels';
 import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { MmdPage } from '../mmd/Page';
-import { MotionSettings } from './motions/MotionSettings';
+import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
 import { bytesOf, sizeText } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
@@ -119,7 +119,7 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
   return { phase: 'idle' };
 }
 
-/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|chain|look|import|voice` 是外观、动作、声线的详情；她的状态曲线在诊断 › 行为决策。 */
+/** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|look|import|voice` 是外观、动作、声线的详情，`?pane=chain` 是占满页面的动作编排；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features']);
   const { state, demo } = useDemo();
@@ -167,7 +167,7 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const qc = useQueryClient();
-  // An imported motion added, renamed or removed rebuilt her pack: 编排 reads its graph and pools again.
+  // An imported motion added, renamed or removed rebuilt her pack: 动作编排 reads its graph and pools again.
   const packRebuilt = () => {
     void motions.refetch();
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
@@ -368,6 +368,7 @@ export function CharacterPage() {
         />
       </section>
     );
+  else if (pane === 'chain') body = <MotionGraph character={cur} name={name} switching={switching} offline={offline} toast={fb.toast} ask={fb.ask} />;
   else if (mmd)
     body = (
       <div className={styles.sw}>
@@ -410,7 +411,6 @@ export function CharacterPage() {
           onRemovePackage={removePackages}
           rereading={rereading}
           onExportPackage={exportPackage}
-          chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
           {...(pane === 'motion' && params.get('view') === 'generate' ? { motionView: 'generate' as const } : {})}

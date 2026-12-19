@@ -70,8 +70,6 @@ export interface OperatorProps {
   rereading?: boolean;
   /** `character.exportPackage` from 角色管理. */
   onExportPackage?: (c: CharacterProfile) => void;
-  /** 编排; its tab is there in 开发者模式 only. */
-  chains?: ReactNode;
   /** 总览 or a detail pane; absent opens 动作. */
   pane?: Pane;
   /** A link's motion (`?row=`, an action id): selected and scrolled to when the page opens. */
@@ -92,12 +90,12 @@ export interface OperatorProps {
   onScene?: (s: SceneReport) => void;
 }
 
-export type Pane = 'overview' | 'manage' | 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'persona';
+export type Pane = 'overview' | 'manage' | 'motion' | 'look' | 'import' | 'voice' | 'persona';
 
 /** The 动作 pane's own tabs: 动作库, 开关, 表情, 生成. */
 type MotionTab = 'motion' | 'switches' | 'expression' | 'generate';
 
-const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'chain', 'look', 'import', 'voice', 'persona'];
+const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'look', 'import', 'voice', 'persona'];
 
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
@@ -156,8 +154,7 @@ export function Operator(p: OperatorProps) {
   const importState = useImportState();
   const dev = useDevMode();
   const plugins = usePlugins();
-  const chains = dev ? p.chains : undefined;
-  const pane = p.pane === 'chain' && !chains ? 'motion' : (p.pane ?? 'motion');
+  const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
   // The expression on the preview belongs to the character it was picked on.
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
@@ -253,8 +250,8 @@ export function Operator(p: OperatorProps) {
       )
       .finally(() => setHerPlays((n) => n + 1));
   // 动作库 always has its action bar; 生成 once one of her motions is picked; another detail page in 开发者模式 only while switches
-  // wait to be saved (总览 has no room; 编排 has its own commit bar). Outside 开发者模式 a switch saves as it flips: no 保存 / 撤销.
-  const deck = mode === 'detail' && pane !== 'chain' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
+  // wait to be saved (总览 has no room). Outside 开发者模式 a switch saves as it flips: no 保存 / 撤销.
+  const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
   const play = m.play;
   const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
   const toMmd = () => {
@@ -282,7 +279,8 @@ export function Operator(p: OperatorProps) {
           { id: 'switches', label: t('operator.tab.switches'), icon: 'tune' },
           { id: 'expression', label: t('common:nav.expressions'), icon: 'user' },
           { id: 'generate', label: t('common:nav.generate'), icon: 'bolt', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
-          ...(chains ? [{ id: 'chain', label: t('operator.tab.chain'), icon: 'hub' as const }] : []),
+          // 动作编排 opens over the whole page (Page.tsx); it needs the avatar host.
+          { id: 'chain', label: t('operator.tab.chain'), icon: 'hub', dormant: canAvatar ? undefined : t('operator.noAvatar.dev') },
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   // 导入 is a key beside its list now, not a tab; the rail keeps lighting the item it was opened from.
@@ -294,8 +292,12 @@ export function Operator(p: OperatorProps) {
     if (at === 'look') {
       setLookTab(id as LookTab);
       if (pane !== 'look') go({ pane: 'look' });
-    } else if (id === 'chain') go({ pane: 'chain' });
-    else {
+    } else if (id === 'chain') {
+      // 动作编排 takes the whole page: unsaved switches would go with this one.
+      const open = () => go({ pane: 'chain' });
+      if (changes.length === 0 || !p.ask) open();
+      else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: changes.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
+    } else {
       setMotionTab(id as MotionTab);
       if (pane !== 'motion') go({ pane: 'motion' });
     }
@@ -356,7 +358,7 @@ export function Operator(p: OperatorProps) {
         <PersonaPane character={p.current} toast={p.toast} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
-          {(pane === 'motion' || pane === 'chain') && (
+          {pane === 'motion' && (
             // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
             <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={!(pane === 'motion' && motionTab === 'motion')}>
               {unlinked(noAvatar, table)}
@@ -386,9 +388,7 @@ export function Operator(p: OperatorProps) {
                 />,
               )}
             </section>
-          ) : pane === 'motion' ? null : pane === 'chain' ? (
-            <section className={styles.chain} aria-label={t('operator.tab.chain')}>{unlinked(noAvatar, chains)}</section>
-          ) : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
+          ) : pane === 'motion' ? null : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
             <LookPane
               tab={pane === 'import' ? 'import' : lt}
               character={p.current}

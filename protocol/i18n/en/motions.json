@@ -6,20 +6,12 @@
     "unmeasured": "N/A",
     "loopTime": "Loop {{time}}",
     "holdTime": "Hold {{time}}",
-    "chains_one": "{{count}} chain",
-    "chains_other": "{{count}} chains",
     "listSep": ", ",
     "poolFull": "A motion pool can hold at most {{max}} chains",
     "noChain": "This motion chain isn’t in the Operator pack",
     "noClip": "This motion clip isn’t in the Operator pack",
     "required": "Base motion, can’t be turned off",
-    "proposed": "Suggested {{n}}",
     "note": "Note"
-  },
-  "posture": {
-    "sit": "Sitting",
-    "floor": "On the floor",
-    "lie": "Lying down"
   },
   "settings": {
     "saveFailed": {
@@ -35,12 +27,7 @@
       "stance_mismatch": "Some motion clips don’t match the motion pool’s posture"
     },
     "noPlay": "Playing on the desktop isn’t supported in this version",
-    "noSequence": "This version’s renderer can’t preview motion chains",
-    "noLive": "Live preview is off",
     "noPackageKey": "Can’t read the Operator pack’s version, so changes can’t be checked or applied",
-    "groupsFail": {
-      "motion_graph_missing": "This Operator pack has no motion graph"
-    },
     "standby": {
       "stand": "Standing Idle",
       "sit": "Sitting Idle",
@@ -60,111 +47,33 @@
     "storedNotApplied": "Saved; the Operator hasn’t applied it yet",
     "playing": "Playing “{{name}}” on the desktop",
     "playFailed": "Couldn’t play: {{reason}}",
-    "previewing": "Previewing “{{name}}”",
-    "previewFailed": "Couldn’t preview: {{reason}}",
     "keepOne": "A motion pool must keep at least one motion chain",
-    "busy": "Checking or applying",
     "noRepeat_one": "Last {{count}} not repeated",
-    "noRepeat_other": "Last {{count}} not repeated",
-    "weightSum": "Total weight {{total}}",
-    "draftPools": "Pools {{list}}",
-    "draftBlend": "Blends {{list}}",
-    "draftSwitches": "Switches {{list}}",
-    "draftNotes_one": "{{count}} note",
-    "draftNotes_other": "{{count}} notes",
-    "modeLabel": "Pool Type",
-    "modeIdle": "Idle Tiers {{n}}",
-    "modeEvent": "Reactions {{n}}",
-    "legendLabel": "Transition colors",
-    "legend": "Transition",
-    "idleLoop": "Idle Loop",
-    "noPools": "No editable motion pools in the current Operator pack"
+    "noRepeat_other": "Last {{count}} not repeated"
   },
   "candidates": {
-    "endHint": "Add after the last segment: pick from the clips below that fit within the 8 cm transition threshold (the first segment can’t be replaced or have clips inserted before it).",
-    "noGhostHint": "No clip can follow within the 8 cm transition threshold (the first segment can’t be replaced or have clips inserted before it).",
-    "head": "Segment {{n}}: Replace or Insert Before",
-    "meta_one": "Same posture and pose family │ {{count}} option │ best transition first",
-    "meta_other": "Same posture and pose family │ {{count}} options │ best transition first",
     "hold": "Hold",
     "holdLabel": "Hold seconds for “{{name}}”",
-    "noOptions": "No replaceable clips with the same posture and pose family",
-    "listLabel": "Clips to replace “{{name}}” or insert before it",
-    "before": "Before",
-    "after": "After",
     "replace": "Replace",
-    "insertBefore": "Insert Before",
-    "ghostsHead": "Clips That Fit Within 8 cm (All Groups)",
-    "ghostsLabel": "Clips that fit within 8 cm",
-    "ghostAt": "After segment {{n}}",
     "insertAfter": "Insert After"
   },
   "chainDetail": {
-    "label": "Chain details {{name}}",
-    "flagsLabel": "Transition problems",
-    "flagLine": "{{from}} → {{to}}: {{flags}}",
-    "flagSep": ", ",
-    "blendTip": "The blend-in time belongs to the clip: every place that leads into this clip uses this value",
-    "blendInto": "Blend into <b>{{name}}</b>",
-    "blendLabel": "Blend into “{{name}}”",
-    "pack": "Pack {{time}}",
-    "hint": "Click a transition to adjust its blend time; you can also drag sideways or use the ← → keys.",
-    "previewing": "Previewing",
-    "stagePreview": "Stage Preview",
-    "playOnce": "Play Once on Desktop",
-    "endEdit": "Finish Editing",
-    "editStructure": "Edit Structure",
-    "removeFromPool": "Remove from Pool",
     "whenDrawn": "When Any Pool Draws It",
     "switchLabel": "When any pool draws “{{name}}”",
     "notePlaceholder": "Kept on this computer only; never sent to the Operator"
   },
   "editBar": {
     "noChanges": "No changes",
-    "label": "Structure proposal",
-    "head_one": "Structure Proposal │ {{count}} Change",
-    "head_other": "Structure Proposal │ {{count}} Changes",
-    "note": "Applying rebuilds the Operator pack; the Operator leaves the desktop during the rebuild (about 1–2 minutes)",
-    "checking": "Checking",
-    "check": "Check",
-    "rebuilding": "Rebuilding",
-    "apply": "Apply to Operator Pack (Rebuild)",
-    "discard": "Discard Changes",
-    "checkOk_one": "Check passed: {{count}} motion chain will change",
-    "checkOk_other": "Check passed: {{count}} motion chains will change",
     "rebuild": "Rebuild",
     "confirmRebuild_one": "The Operator pack will be rebuilt with the current {{count}} change, and the Operator reloads once the build is done.",
     "confirmRebuild_other": "The Operator pack will be rebuilt with the current {{count}} changes, and the Operator reloads once the build is done.",
     "confirmWait": "The build usually takes 1–2 minutes. Meanwhile the Operator leaves the desktop, then reloads on its own and runs the new motion chains."
   },
   "strip": {
-    "joint": "Transition into “{{name}}”: {{gap}}, blend {{blend}}",
-    "label": "Chain",
-    "noEntry": "Not entered from a stance",
-    "insertBefore": "Insert before “{{name}}”",
-    "insertAfter": "Insert after “{{name}}”",
-    "seg": "Segment {{n}} {{name}}",
-    "backTitle": "Back to stance: {{gap}}",
-    "noBack": "Doesn’t return to a stance",
-    "back": "Back │ {{time}}",
-    "backVia": "Back │ {{time}} │ via {{name}}",
-    "altVia": "or via bridge {{name}}",
-    "alt": "or {{name}}",
-    "changed": "New"
+    "noBack": "Doesn’t return to a stance"
   },
   "commit": {
-    "label": "Save motion settings",
-    "offline": "The Operator process isn’t running │ Read-only",
-    "unsaved_one": "<b>{{count}}</b> unsaved change",
-    "unsaved_other": "<b>{{count}}</b> unsaved changes",
-    "undoAll": "Undo All"
-  },
-  "events": {
-    "none": "No editable event pools in the current Operator pack",
-    "label": "Event pools",
-    "hard_one": "{{count}} chain cuts hard",
-    "hard_other": "{{count}} chains cut hard",
-    "hardLabel": "Has chains that cut hard"
+    "offline": "The Operator process isn’t running │ Read-only"
   },
   "joints": {
     "hard": "Hard cut",
@@ -185,39 +94,14 @@
       "boss": "In Boss stance"
     },
     "after": "After {{range}}",
-    "every": "Every {{range}}",
-    "viaBridge": "Via bridge",
-    "viaBridgeTime": "Via bridge │ {{time}}",
-    "noHub": "No base stance set",
-    "otherBases": "Other stances",
-    "noTiers": "The current Operator pack has no idle tiers",
-    "tiersLabel": "Idle tiers",
-    "noTimes": "No trigger time in the Operator pack",
-    "hardIn_one": "{{count}} with a hard cut",
-    "hardIn_other": "{{count}} with a hard cut",
-    "hardTag_one": "{{count}} hard cut",
-    "hardTag_other": "{{count}} hard cuts",
-    "count_one": "{{count}}",
-    "count_other": "{{count}}"
+    "every": "Every {{range}}"
   },
   "pool": {
-    "where": {
-      "entry": "Entry",
-      "inner": "Between segments",
-      "exit": "Back to stance"
-    },
-    "label": "Pool {{key}}",
-    "changed": "Changed",
     "adjusted": "Not applied at the last save: {{reason}}",
-    "off": "Off │ skipped when drawn",
-    "share": "Draw share",
     "weight": "Weight of “{{name}}”",
-    "collapse": "Collapse “{{name}}”",
-    "expand": "Expand “{{name}}”",
     "addLabel": "Add a chain to {{key}}",
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start…",
-    "addList": "Chain starts you can add",
     "locked": {
       "activity": "Activity motion pools are run by the behavior system and can’t be changed here",
       "intent": "Chat intent motion pools can’t be changed here",
@@ -232,29 +116,10 @@
       "no_return": "Can’t get back to the base stance",
       "stance_mismatch": "Posture doesn’t match the motion pool"
     },
-    "excluded": {
-      "wired": "Already used elsewhere in the Operator pack",
-      "in_chain": "Only part of other motion chains",
-      "battle": "Combat",
-      "monster": "Monsters & Bosses",
-      "cutscene": "Cutscenes",
-      "locomotion": "Movement & Turning",
-      "prop": "Prop Interaction"
-    },
     "suggested": "Operator Suggestions",
     "accept": "Accept",
     "ignore": "Ignore",
-    "rejected": "Not Included",
-    "outside": "Not in Any Motion Pool",
-    "unclassified": "Unsorted",
-    "counts": {
-      "clips": "Clips",
-      "pooled": "Pooled",
-      "proposals": "Suggested",
-      "rejected": "Not Included",
-      "excluded": "Excluded",
-      "unclassified": "Unsorted"
-    }
+    "rejected": "Not Included"
   },
   "path": {
     "family": {
@@ -301,5 +166,113 @@
   "chainEdit": {
     "stale": "The Operator pack changed after editing. Discard the current changes and edit again.",
     "applied": "Applied to the Operator pack (version {{version}})"
+  },
+  "graph": {
+    "title": "Motion editor",
+    "back": "Back to the character",
+    "canvas": "Motion graph",
+    "viewLabel": "Graph group",
+    "undo": "Undo",
+    "redo": "Redo",
+    "unsaved_other": "{{count}} unsaved",
+    "unsaved_one": "{{count}} unsaved",
+    "check": "Check",
+    "problems_other": "{{count}} problems",
+    "problems_one": "{{count}} problem",
+    "play": "Try on desktop",
+    "playPick": "Select a chain in the graph first",
+    "library": "Clip library",
+    "search": "Search clips or triggers",
+    "filterLabel": "Library filter",
+    "filter": {
+      "all": "All",
+      "pose": "Poses",
+      "clip": "Clips",
+      "trigger": "Triggers"
+    },
+    "group": {
+      "pose": "Base poses",
+      "game": "Game clips",
+      "imported": "Imported",
+      "generated": "Made by the character",
+      "trigger": "Triggers"
+    },
+    "more_other": "{{count}} more: type a name",
+    "more_one": "{{count}} more: type a name",
+    "inspector": "Inspector",
+    "trigger": "Trigger",
+    "triggerLabel": "Trigger: {{name}}",
+    "pickHint": "Click a node to see its settings. Drag a clip from the left onto a missing transition, a clip or a trigger, or select a node and click a clip.",
+    "pickTarget": "Select a missing transition, a clip or a trigger in the graph first",
+    "notInView": "“{{name}}” is not in this graph",
+    "notChainStart": "“{{name}}” does not start a chain, so a trigger cannot draw it",
+    "already": "“{{pool}}” already draws “{{name}}”",
+    "draws": "Draws",
+    "remove": "Remove “{{name}}”",
+    "removeFrom": "Remove from “{{name}}”",
+    "origin": {
+      "game": "Game clip",
+      "imported": "Imported",
+      "generated": "Made by the character"
+    },
+    "badge": {
+      "imported": "Imported",
+      "generated": "Made"
+    },
+    "segOf": "Part {{n}} of {{count}} │ {{name}}",
+    "clip": "Clip",
+    "length": "Length",
+    "poses": "Start › end pose",
+    "base": "Base pose",
+    "blendIn": "Blend in",
+    "joints": "Joints",
+    "joint": "Joint",
+    "from": "In from “{{name}}”",
+    "to": "On to “{{name}}”",
+    "swap": "Swap or insert before",
+    "insertBefore": "Insert before",
+    "follow": "Can follow",
+    "chain": "Chain │ {{name}}",
+    "weightIn": "Weight of “{{name}}” in “{{pool}}”",
+    "gap": "Missing transition",
+    "gapNote": "Until it is filled, the character jumps here instead of moving on to “{{name}}”.",
+    "fixes": "Clips that fit",
+    "noFix": "No clip goes {{pose}}: import one, or have the character make one",
+    "insert": "Insert",
+    "hub": "Main stance",
+    "clipName": "Clip name",
+    "returnTag": "Returns to",
+    "via": "Via",
+    "resident": "Resident",
+    "gapLabel": "Missing transition, {{pose}}",
+    "gapDrop": "Drag a transition here",
+    "backTo": "Back to {{name}}",
+    "hardSlot": "{{gap}} │ hard cut",
+    "segs_other": "{{count}} parts",
+    "segs_one": "{{count}} part",
+    "legend": {
+      "joined": "Joins",
+      "hard": "Hard cut or trigger"
+    },
+    "sev": {
+      "gap": "Missing",
+      "hard": "Hard cut",
+      "refused": "Refused"
+    },
+    "hardSub": "{{gap}} cm apart: it jumps",
+    "gapSub": "The poses do not meet: add a transition",
+    "checkSum": "{{gaps}} missing │ {{hard}} hard cuts",
+    "closeCheck": "Close the check",
+    "fine_other": "The other {{count}} joints are fine",
+    "fine_one": "The other joint is fine",
+    "leave": {
+      "title": "Discard unsaved changes?",
+      "note_other": "{{count}} changes are not saved and will be lost.",
+      "note_one": "{{count}} change is not saved and will be lost.",
+      "confirm": "Discard and go back"
+    },
+    "rebuild": {
+      "title": "Save and rebuild the character pack"
+    }
   }
 }

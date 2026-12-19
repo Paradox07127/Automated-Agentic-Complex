@@ -1,11 +1,11 @@
-// 编排's joints as plain data: a proposal's joints with their problems, and the clips within 8 cm that could follow a chain.
+// The motion editor's joints as plain data: a proposal's joints with their problems, and the clips within 8 cm that could follow a chain.
 import { describe, expect, it } from 'vitest';
 import type { ChainEdit } from '../../src/bridge';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import { indexGraph } from '../../src/pages/character/motions/chainPath';
-import type { MotionGraph } from '../../src/pages/character/motions/graph';
-import { ghosts, junctions } from '../../src/pages/character/motions/joints';
-import { along, rangeText } from '../../src/pages/character/motions/timing';
+import { indexGraph } from '../../src/pages/character/graph/chainPath';
+import type { MotionGraph } from '../../src/pages/character/graph/graph';
+import { ghosts, junctions } from '../../src/pages/character/graph/joints';
+import { rangeText } from '../../src/pages/character/graph/timing';
 
 const IDLE = 'idle_a';
 const THINK = 'think_a';
@@ -66,9 +66,8 @@ describe('衔接', () => {
   });
 });
 
-describe('空闲时长轴', () => {
-  it('is a square-root scale to 10 minutes and words ranges in seconds up to a minute, else minutes', () => {
-    expect([0, 150, 600, 900].map(along)).toEqual([0, 0.5, 1, 1]);
+describe('触发的时间', () => {
+  it('words ranges in seconds up to a minute, else minutes', () => {
     expect([rangeText([20, 40]), rangeText([25, 60]), rangeText([90, 180]), rangeText([50, 120]), rangeText([480, 600])]).toEqual([
       '20–40 s',
       '25–60 s',

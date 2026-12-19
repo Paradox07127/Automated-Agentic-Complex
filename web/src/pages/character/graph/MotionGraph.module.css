@@ -1,0 +1,410 @@
+/* The editor over the whole page: a top bar, the library, the canvas and the inspector. */
+.root {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template:
+    'top top top' auto
+    'lib cv ins' minmax(0, 1fr)
+    / 220px minmax(0, 1fr) 300px;
+  background: var(--ef-canvas);
+  color: var(--ef-text-1);
+}
+
+@media (max-width: 1100px) {
+  .root {
+    grid-template-columns: 196px minmax(0, 1fr) 264px;
+  }
+
+  .crumb {
+    display: none;
+  }
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-6) var(--ef-sp-8);
+  background: var(--ef-surface-1);
+  box-shadow: inset 0 calc(var(--ef-lw-hair) * -1) 0 var(--ef-line-strong);
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  font: var(--ef-t-h3);
+  white-space: nowrap;
+}
+
+.crumb em {
+  font-style: normal;
+  color: var(--ef-text-3);
+}
+
+.dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.sp {
+  flex: 1;
+}
+
+.chk {
+  position: relative;
+  display: inline-flex;
+}
+
+.chk > [data-stub='CountBadge'] {
+  position: absolute;
+  top: calc(var(--ef-sp-6) * -1);
+  right: calc(var(--ef-sp-6) * -1);
+  pointer-events: none;
+}
+
+.wait {
+  grid-area: cv;
+  padding: var(--ef-sp-16);
+}
+
+.hint {
+  margin: 0;
+  padding: var(--ef-sp-16);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+/* Library */
+.lib {
+  grid-area: lib;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-8) 0 var(--ef-sp-12);
+  background: var(--ef-surface-1);
+  box-shadow: inset calc(var(--ef-lw-hair) * -1) 0 0 var(--ef-line);
+}
+
+.libHead {
+  display: flex;
+  align-items: center;
+  font: var(--ef-t-h3);
+}
+
+.count {
+  margin-left: auto;
+  color: var(--ef-text-3);
+  font: var(--ef-t-num);
+  font-size: var(--ef-fs-caption);
+}
+
+.libList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--ef-sp-12);
+}
+
+.libGroup {
+  display: grid;
+  gap: var(--ef-sp-2);
+  margin-top: var(--ef-sp-8);
+}
+
+.libGroupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.libGroupHead .count {
+  margin-left: 0;
+}
+
+.libGroupHead::after {
+  content: '';
+  flex: 1;
+  height: var(--ef-lw-hair);
+  background: var(--ef-line);
+}
+
+.libGroup [draggable='true'] {
+  cursor: grab;
+}
+
+.libMeta {
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.more {
+  margin: 0;
+  padding-left: var(--ef-sp-8);
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
+}
+
+/* Canvas */
+.cv {
+  grid-area: cv;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The shared canvas keeps 600 px at least; here the window's height bounds it. */
+.cv > [data-stub='Canvas'] {
+  min-height: 0;
+}
+
+.trig {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding-left: var(--ef-sp-4);
+}
+
+.trigText {
+  display: grid;
+  min-width: 0;
+  font: var(--ef-t-meta);
+}
+
+.trigText b,
+.trigText small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trigText b {
+  font-weight: var(--ef-fw-medium);
+}
+
+.trigText small {
+  font: inherit;
+  color: var(--ef-text-2);
+}
+
+.card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  --k: var(--ef-g-state-closed);
+}
+
+.card[data-origin='imported'],
+.card[data-origin='generated'] {
+  --k: var(--ef-tri-magenta);
+}
+
+.card[data-kind='base'] {
+  --k: var(--ef-text-1);
+}
+
+.head {
+  flex: none;
+  height: 22px;
+  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-12);
+  overflow: hidden;
+  background: var(--ef-surface-3);
+  box-shadow: inset 3px 0 0 var(--k);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 22px var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card[data-kind='base'] .head {
+  background: var(--ef-rule);
+}
+
+.body {
+  padding: var(--ef-sp-4) var(--ef-sp-8) 0 var(--ef-sp-12);
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.body small {
+  font: inherit;
+  color: var(--ef-text-3);
+}
+
+.role {
+  display: inline-block;
+  margin-right: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-4);
+  background: var(--ef-slab);
+  color: var(--ef-text-1);
+  font-weight: var(--ef-fw-semibold);
+}
+
+/* A loop's bottom edge carries the hatch. */
+.card[data-loop]::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 5px;
+  background: repeating-linear-gradient(135deg, var(--ef-text-3) 0 1px, transparent 1px 4px);
+}
+
+.gapBody {
+  display: grid;
+  justify-items: center;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.gapBody b {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  color: var(--ef-danger-vivid);
+  font-weight: var(--ef-fw-medium);
+}
+
+.back {
+  overflow: hidden;
+  padding-left: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inspector */
+.ins {
+  grid-area: ins;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ef-sp-16) var(--ef-sp-16) var(--ef-sp-24);
+  background: var(--ef-surface-1);
+  box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-line);
+}
+
+.ins > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+}
+
+.ihead {
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+}
+
+.ititle {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--ef-t-h2);
+}
+
+.isub {
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.note,
+.bad,
+.ok {
+  margin: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  background: var(--ef-row);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.bad {
+  box-shadow: inset 3px 0 0 var(--ef-danger-vivid);
+  color: var(--ef-text-1);
+}
+
+.list {
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-height: var(--ef-h-md);
+  padding: var(--ef-sp-2) var(--ef-sp-4) var(--ef-sp-2) var(--ef-sp-8);
+  background: var(--ef-row);
+}
+
+.ename {
+  flex: 1;
+  min-width: 0;
+  font: var(--ef-t-meta);
+  overflow-wrap: anywhere;
+}
+
+.share {
+  color: var(--ef-text-2);
+  font: var(--ef-t-num);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.field > [data-stub='Slider'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.flabel {
+  flex: 1;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.chkHead {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  font: var(--ef-t-h3);
+}
+
+.chkHead small {
+  flex: 1;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}

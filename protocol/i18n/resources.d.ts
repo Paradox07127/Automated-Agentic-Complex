@@ -1208,13 +1208,14 @@ export interface Resources {
       "leave": {
         "title": "放弃未保存的动作开关？",
         "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
-        "confirm": "放弃并前往"
+        "confirm": "放弃并前往",
+        "toChain_other": "{{count}} 项动作开关还没保存，打开动作编排会丢掉这些改动。"
       },
       "tab": {
         "outfits": "服装",
         "show": "分层",
         "mods": "模组开关",
-        "chain": "编排",
+        "chain": "动作编排",
         "library": "动作库",
         "switches": "开关"
       },
@@ -4941,19 +4942,12 @@ export interface Resources {
       "unmeasured": "未测",
       "loopTime": "一圈 {{time}}",
       "holdTime": "保持 {{time}}",
-      "chains_other": "{{count}} 条",
       "listSep": "、",
       "poolFull": "单个动作池最多包含 {{max}} 条",
       "noChain": "角色包中不存在该动作链",
       "noClip": "角色包中不存在该动作片段",
       "required": "基础动作，不可关闭",
-      "proposed": "建议 {{n}}",
       "note": "备注"
-    },
-    "posture": {
-      "sit": "坐着",
-      "floor": "坐地上",
-      "lie": "躺着"
     },
     "settings": {
       "saveFailed": {
@@ -4969,12 +4963,7 @@ export interface Resources {
         "stance_mismatch": "部分动作片段的姿态与动作池不一致"
       },
       "noPlay": "当前版本暂不支持于桌面播放",
-      "noSequence": "当前版本渲染器暂不支持预览动作链",
-      "noLive": "实时预览未开启",
       "noPackageKey": "无法读取当前角色包的版本，无法检查或应用",
-      "groupsFail": {
-        "motion_graph_missing": "该角色包未包含动作图"
-      },
       "standby": {
         "stand": "站姿待机",
         "sit": "坐姿待机",
@@ -4993,103 +4982,31 @@ export interface Resources {
       "storedNotApplied": "已保存，角色暂未应用",
       "playing": "正在桌面端播放「{{name}}」",
       "playFailed": "播放失败：{{reason}}",
-      "previewing": "正在预览播放「{{name}}」",
-      "previewFailed": "预览失败：{{reason}}",
       "keepOne": "动作池至少须保留一条动作链",
-      "busy": "正在检查或应用",
-      "noRepeat_other": "最近 {{count}} 条不重复",
-      "weightSum": "权重和 {{total}}",
-      "draftPools": "池 {{list}}",
-      "draftBlend": "混合 {{list}}",
-      "draftSwitches": "开关 {{list}}",
-      "draftNotes_other": "备注 {{count}} 条",
-      "modeLabel": "池子类型",
-      "modeIdle": "待机 {{n}} 档",
-      "modeEvent": "事件反应 {{n}}",
-      "legendLabel": "衔接色",
-      "legend": "衔接",
-      "idleLoop": "待机循环",
-      "noPools": "当前角色包中没有可编辑的动作池"
+      "noRepeat_other": "最近 {{count}} 条不重复"
     },
     "candidates": {
-      "endHint": "追加至末尾段之后：从下方 8 cm 衔接阈值内匹配的片段中选择（首段不可替换或前置插入）。",
-      "noGhostHint": "8 cm 衔接阈值内无可用后继片段（首段不可替换或前置插入）。",
-      "head": "第 {{n}} 段：替换或在前方插入",
-      "meta_other": "同姿态、同姿势族 │ {{count}} 项 │ 按衔接匹配度排序",
       "hold": "保持",
       "holdLabel": "「{{name}}」保持秒数",
-      "noOptions": "无同姿态、同姿势族的可替换片段",
-      "listLabel": "换「{{name}}」或插在它前面的片段",
-      "before": "前",
-      "after": "后",
       "replace": "替换",
-      "insertBefore": "在此前插入",
-      "ghostsHead": "8 cm 衔接阈值内可连接的片段（全部组）",
-      "ghostsLabel": "8 cm 内能接上的片段",
-      "ghostAt": "接在第 {{n}} 段后",
       "insertAfter": "在其后插入"
     },
     "chainDetail": {
-      "label": "链详情 {{name}}",
-      "flagsLabel": "衔接问题",
-      "flagLine": "{{from}} → {{to}}：{{flags}}",
-      "flagSep": "，",
-      "blendTip": "入向混合时间按动作片段生效：所有接入该片段的位置均使用此数值",
-      "blendInto": "进入 <b>{{name}}</b> 的混合",
-      "blendLabel": "进入「{{name}}」的混合",
-      "pack": "包里 {{time}}",
-      "hint": "点击衔接节点可调整混合时长；亦支持左右拖拽或使用 ← → 方向键调节。",
-      "previewing": "预览中",
-      "stagePreview": "舞台预览",
-      "playOnce": "桌面播放一次",
-      "endEdit": "结束编辑",
-      "editStructure": "编辑结构",
-      "removeFromPool": "从此动作池移除",
       "whenDrawn": "所有动作池触发时",
       "switchLabel": "所有动作池触发「{{name}}」时",
       "notePlaceholder": "仅作本地记录，不会发送给角色"
     },
     "editBar": {
       "noChanges": "当前无修改",
-      "label": "结构提案",
-      "head_other": "结构提案 │ {{count}} 处",
-      "note": "应用修改将重新构建角色包；重建期间（约 1–2 分钟）角色将暂时退出桌面",
-      "checking": "检查中",
-      "check": "检查",
-      "rebuilding": "重建中",
-      "apply": "应用到角色包（重建）",
-      "discard": "放弃改动",
-      "checkOk_other": "检查通过，将修改 {{count}} 条动作链",
       "rebuild": "重建",
       "confirmRebuild_other": "将使用当前 {{count}} 处修改重新构建角色包，并在构建完成后重新加载角色。",
       "confirmWait": "构建过程通常需要 1–2 分钟；期间角色将暂时退出桌面，完成后自动重新加载并按新动作链运行。"
     },
     "strip": {
-      "joint": "进入「{{name}}」的衔接：{{gap}}，混合 {{blend}}",
-      "label": "链条",
-      "noEntry": "不从站姿进入",
-      "insertBefore": "在「{{name}}」前插入",
-      "insertAfter": "在「{{name}}」后插入",
-      "seg": "第 {{n}} 段 {{name}}",
-      "backTitle": "回到站姿：{{gap}}",
-      "noBack": "不回站姿",
-      "back": "回到 │ {{time}}",
-      "backVia": "回到 │ {{time}} │ 经 {{name}}",
-      "altVia": "或经桥接 {{name}}",
-      "alt": "或 {{name}}",
-      "changed": "改"
+      "noBack": "不回站姿"
     },
     "commit": {
-      "label": "保存动作设置",
-      "offline": "角色进程未运行 │ 只读",
-      "unsaved_other": "未保存 <b>{{count}}</b> 项",
-      "undoAll": "全部撤销"
-    },
-    "events": {
-      "none": "当前角色包中没有可编辑的事件池",
-      "label": "事件池",
-      "hard_other": "{{count}} 条会硬切",
-      "hardLabel": "有会硬切的链"
+      "offline": "角色进程未运行 │ 只读"
     },
     "joints": {
       "hard": "会硬切",
@@ -5110,36 +5027,14 @@ export interface Resources {
         "boss": "Boss 姿态时"
       },
       "after": "{{range}} 后",
-      "every": "每 {{range}}",
-      "viaBridge": "经桥接",
-      "viaBridgeTime": "经桥接 │ {{time}}",
-      "noHub": "未配置基础站姿",
-      "otherBases": "其他站姿",
-      "noTiers": "当前角色包未配置空闲档位",
-      "tiersLabel": "空闲档",
-      "noTimes": "角色包未定义触发时间",
-      "hardIn_other": "{{count}} 条存在硬切",
-      "hardTag_other": "{{count}} 硬切",
-      "count_other": "{{count}}<small> 条</small>"
+      "every": "每 {{range}}"
     },
     "pool": {
-      "where": {
-        "entry": "进入",
-        "inner": "段间",
-        "exit": "回站姿"
-      },
-      "label": "池子 {{key}}",
-      "changed": "已改",
       "adjusted": "上次保存未生效：{{reason}}",
-      "off": "已关闭 │ 触发时跳过",
-      "share": "抽中比例",
       "weight": "「{{name}}」的权重",
-      "collapse": "收起「{{name}}」",
-      "expand": "展开「{{name}}」",
       "addLabel": "往 {{key}} 加链",
       "noCandidates": "无可用的同姿态动作链起始项",
       "add": "添加同姿态动作链起始项…",
-      "addList": "能加的链起头",
       "locked": {
         "activity": "活动动作池由行为系统控制，不可在此修改",
         "intent": "对话意图动作池不可在此修改",
@@ -5154,29 +5049,10 @@ export interface Resources {
         "no_return": "无法回到基础站姿",
         "stance_mismatch": "姿态与动作池不一致"
       },
-      "excluded": {
-        "wired": "角色包已在其他流程调用",
-        "in_chain": "仅关联其他动作链",
-        "battle": "战斗",
-        "monster": "怪物与首领",
-        "cutscene": "过场演出",
-        "locomotion": "移动与转向",
-        "prop": "道具交互"
-      },
       "suggested": "角色建议",
       "accept": "采纳",
       "ignore": "忽略",
-      "rejected": "未收录",
-      "outside": "未归入任何动作池",
-      "unclassified": "未分类",
-      "counts": {
-        "clips": "片段",
-        "pooled": "已入池",
-        "proposals": "建议",
-        "rejected": "未收录",
-        "excluded": "排除",
-        "unclassified": "未分类"
-      }
+      "rejected": "未收录"
     },
     "path": {
       "family": {
@@ -5223,6 +5099,108 @@ export interface Resources {
     "chainEdit": {
       "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",
       "applied": "已应用到角色包（版本 {{version}}）"
+    },
+    "graph": {
+      "title": "动作编排",
+      "back": "返回角色页",
+      "canvas": "动作图",
+      "viewLabel": "动作图分组",
+      "undo": "撤销",
+      "redo": "重做",
+      "unsaved_other": "未保存 {{count}} 处",
+      "check": "检查",
+      "problems_other": "{{count}} 处问题",
+      "play": "在桌面上试播",
+      "playPick": "先在图里选一条链",
+      "library": "片段库",
+      "search": "搜索片段或触发",
+      "filterLabel": "片段库筛选",
+      "filter": {
+        "all": "全部",
+        "pose": "姿态",
+        "clip": "片段",
+        "trigger": "触发"
+      },
+      "group": {
+        "pose": "基础姿态",
+        "game": "游戏片段",
+        "imported": "导入的",
+        "generated": "角色生成的",
+        "trigger": "触发"
+      },
+      "more_other": "还有 {{count}} 项，输入名字搜",
+      "inspector": "检视",
+      "trigger": "触发",
+      "triggerLabel": "触发：{{name}}",
+      "pickHint": "点画布上的节点看它的参数。把左边的片段拖到缺过渡、片段或触发上，或者先选中节点再点片段。",
+      "pickTarget": "先选中图里的缺过渡、片段或触发，再点片段",
+      "notInView": "「{{name}}」不在这张图里",
+      "notChainStart": "「{{name}}」不是一条链的开头，不能加给触发",
+      "already": "「{{pool}}」已经会抽「{{name}}」",
+      "draws": "抽哪条",
+      "remove": "拿掉「{{name}}」",
+      "removeFrom": "从「{{name}}」拿掉",
+      "origin": {
+        "game": "游戏片段",
+        "imported": "导入的",
+        "generated": "角色生成的"
+      },
+      "badge": {
+        "imported": "导入",
+        "generated": "生成"
+      },
+      "segOf": "第 {{n}} 段 │ 共 {{count}} 段 │ {{name}}",
+      "clip": "片段",
+      "length": "长度",
+      "poses": "起止姿势",
+      "base": "基础姿态",
+      "blendIn": "进入混合",
+      "joints": "衔接",
+      "joint": "衔接",
+      "from": "从「{{name}}」进来",
+      "to": "接「{{name}}」",
+      "swap": "替换或前插",
+      "insertBefore": "前插",
+      "follow": "能接在后面的",
+      "chain": "这条链 │ {{name}}",
+      "weightIn": "「{{pool}}」抽「{{name}}」的权重",
+      "gap": "缺过渡",
+      "gapNote": "补上之前，角色走到这里接不上「{{name}}」，会直接跳过去。",
+      "fixes": "能补的片段",
+      "noFix": "没有「{{pose}}」的片段：导入一段，或让角色生成一段",
+      "insert": "插入",
+      "hub": "主站姿",
+      "clipName": "片段名",
+      "returnTag": "回到",
+      "via": "经过",
+      "resident": "常驻",
+      "gapLabel": "缺过渡，{{pose}}",
+      "gapDrop": "拖一段过渡过来",
+      "backTo": "回到 {{name}}",
+      "hardSlot": "{{gap}} │ 会硬切",
+      "segs_other": "{{count}} 段",
+      "legend": {
+        "joined": "接得上",
+        "hard": "会硬切或触发"
+      },
+      "sev": {
+        "gap": "缺过渡",
+        "hard": "会硬切",
+        "refused": "不接受"
+      },
+      "hardSub": "差 {{gap}} cm，接过去会跳",
+      "gapSub": "姿势接不上，补一段过渡",
+      "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处会硬切",
+      "closeCheck": "关上检查",
+      "fine_other": "其余 {{count}} 处都接得上",
+      "leave": {
+        "title": "放弃未保存的改动？",
+        "note_other": "还有 {{count}} 处没保存，离开后会丢掉。",
+        "confirm": "放弃并返回"
+      },
+      "rebuild": {
+        "title": "保存并重建角色包"
+      }
     }
   };
   "observe": {

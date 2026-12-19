@@ -12,8 +12,15 @@ const PONDER_END = 'ponder_end';
 const PAT = 'pat_a';
 const WAVE = 'wave_a';
 const FIDGET = 'fidget_a';
+const SIT = 'sit_a';
+const SIT_DOWN = 'sit_down_a';
+const HEART = 'heart_a';
+const STAND_UP = 'stand_up_a';
+const SPIN = 'spin_gen_a';
+const DANCE = 'imported_vmd_dance_a';
 
 const STAND = { start: 'stand', end: 'stand' };
+const SEATED = { start: 'sit', end: 'sit' };
 const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });
 
 export const MOTION_GRAPH = {
@@ -27,6 +34,7 @@ export const MOTION_GRAPH = {
     { id: 'session.thinking', title: '思考', parent: 'session' },
     { id: 'click', title: '点击与进场', parent: null },
     { id: 'idle', title: '空闲各档', parent: null },
+    { id: 'seat', title: '坐到窗边', parent: null },
   ],
   clips: [
     {
@@ -77,6 +85,26 @@ export const MOTION_GRAPH = {
       name: FIDGET, group: 'idle', length_s: 2.6, loop: false, origin: 'game', stance: STAND,
       uses: [{ type: 'tier', key: 'idle.t1', group: 'idle', via: 'idle_tiers', weight: 1, stance: 'stand', active: true }], chains: [FIDGET],
     },
+    // Sitting down by the window ends on a standing clip with no stand-up between: the gap the editor asks to fill.
+    {
+      name: SIT, group: 'base', length_s: 3, loop: true, origin: 'game', stance: SEATED,
+      uses: [{ type: 'base', key: 'sit', group: 'base', active: true }], chains: [SIT_DOWN],
+    },
+    {
+      name: SIT_DOWN, group: 'seat', length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' },
+      uses: [{ type: 'event', key: 'seat.window', group: 'seat', via: 'events', weight: 1, active: true }], chains: [SIT_DOWN],
+    },
+    {
+      name: HEART, group: 'seat', length_s: 3.2, loop: false, origin: 'imported', stance: STAND,
+      uses: [{ type: 'chain', key: SIT_DOWN, group: 'seat', active: true }], chains: [SIT_DOWN],
+    },
+    { name: STAND_UP, group: 'seat', length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' }, uses: [], chains: [] },
+    { name: SPIN, group: 'idle', length_s: 2.6, loop: false, origin: 'generated', stance: STAND, uses: [], chains: [] },
+    // An MMD dance: played on the dance page only, never part of the motion editor.
+    {
+      name: DANCE, group: 'idle', length_s: 12, loop: false, origin: 'imported', stance: STAND,
+      uses: [{ type: 'action', key: 'mmd_dance_a', name: '舞蹈甲', active: true }], chains: [],
+    },
   ],
   edges: [
     edge(THINK, IDLE, 'next', 1.8),
@@ -94,6 +122,10 @@ export const MOTION_GRAPH = {
     edge(WAVE, IDLE, 'end', 7),
     edge(IDLE, FIDGET, 'start', 3),
     edge(FIDGET, IDLE, 'end', 4),
+    edge(IDLE, SIT_DOWN, 'start', 5),
+    edge(SIT_DOWN, SIT, 'next', 2),
+    edge(SIT, HEART, 'next', null),
+    edge(HEART, IDLE, 'end', 6),
   ],
   chains: {
     [THINK]: [{ clip: THINK, length_s: 1.2, loop: false }, { clip: IDLE, length_s: 4, loop: true, note: '站姿循环，一直播', blend_in_s: 0.25 }],
@@ -106,8 +138,13 @@ export const MOTION_GRAPH = {
     [PAT]: [{ clip: PAT, length_s: 2.2, loop: false }],
     [WAVE]: [{ clip: WAVE, length_s: 1.9, loop: false }],
     [FIDGET]: [{ clip: FIDGET, length_s: 2.6, loop: false }],
+    [SIT_DOWN]: [
+      { clip: SIT_DOWN, length_s: 1.6, loop: false },
+      { clip: SIT, length_s: 3, loop: true, hold_range_s: [3, 5], blend_in_s: 0.25 },
+      { clip: HEART, length_s: 3.2, loop: false, blend_in_s: 0.3 },
+    ],
   },
-  counts: { clips: 10, edges: 15, chains: 6 },
+  counts: { clips: 16, edges: 19, chains: 7 },
 };
 
 export const routes: MockRoute[] = [

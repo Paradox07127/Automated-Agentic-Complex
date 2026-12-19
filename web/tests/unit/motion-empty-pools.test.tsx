@@ -1,12 +1,12 @@
-// 编排 with the event pools agentd knows that the pack has no member for: their group, their cell, and 收下 into one.
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+// 动作编排 with the event pools agentd knows that the pack has no member for: their group, their trigger, and 采纳 into one.
+import { cleanup, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MotionGroups } from '../../src/bridge/motionGroups';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { MotionGraph } from '../../src/pages/character/motions/graph';
-import { emptyPools } from '../../src/pages/character/motions/pools';
-import { click, mount, PAT, pool, rows, save, WAVE } from './chainPage';
+import type { MotionGraph } from '../../src/pages/character/graph/graph';
+import { emptyPools } from '../../src/pages/character/graph/pools';
+import { click, inspector, mount, pick, PAT, save, toView, trigger, WAVE } from './graphPage';
 
 const use = (key: string, group: string) => ({ name: key, group, uses: [{ type: 'event', key, group, weight: 1, active: true }] });
 const GRAPH: MotionGraph = {
@@ -70,25 +70,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('an empty-pack pool on 编排', () => {
-  it('has a 0 条 cell under 事件反应, shows her proposals, and saves the one taken', async () => {
+describe('an empty-pack pool on 动作编排', () => {
+  it('has a trigger that draws nothing yet, shows her proposals, and saves the one taken', async () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount();
-    await click(screen.getByRole('radio', { name: /^事件反应/ }));
-    const cell = await waitFor(() => {
-      const c = document.querySelector<HTMLElement>('[data-pool-cell="click.cheek"]');
-      expect(c).not.toBeNull();
-      return c!;
+    await toView('点击与进场');
+    const cheek = await waitFor(() => {
+      const t = trigger('click.cheek');
+      expect(t).toBeTruthy();
+      return t;
     });
-    expect(cell.textContent).toContain('0 条');
-    expect(cell.querySelector('[data-proposed]')!.textContent).toBe('2');
-    await click(cell);
-    expect(pool().dataset.pool).toBe('click.cheek');
-    expect(rows()).toEqual([]);
-    expect(pool().textContent).toContain('角色建议');
-    expect([...pool().querySelectorAll<HTMLElement>('[data-proposal]')].map((x) => x.dataset.proposal)).toEqual([PAT, WAVE]);
-    await click(within(pool().querySelector(`[data-proposal="${PAT}"]`)!).getByRole('button', { name: '采纳' }));
-    expect(rows()).toEqual([PAT]);
+    const ins = await pick(cheek);
+    expect(ins.querySelectorAll('[data-entry]')).toHaveLength(0);
+    expect(ins.textContent).toContain('角色建议');
+    expect([...ins.querySelectorAll<HTMLElement>('[data-proposal]')].map((x) => x.dataset.proposal)).toEqual([PAT, WAVE]);
+    await click(within(ins.querySelector<HTMLElement>(`[data-proposal="${PAT}"]`)!).getByRole('button', { name: '采纳' }));
+    expect([...inspector().querySelectorAll<HTMLElement>('[data-entry]')].map((x) => x.dataset.entry)).toEqual([PAT]);
     await save();
     expect(set.mock.lastCall![1].pools).toEqual({ 'click.cheek': [{ clip: PAT, weight: 1 }] });
   });

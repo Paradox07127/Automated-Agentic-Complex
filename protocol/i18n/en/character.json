@@ -520,13 +520,15 @@
       "title": "Discard Unsaved Motion Switches?",
       "note_one": "{{count}} motion switch hasn’t been saved; going to the Dance page discards this change.",
       "note_other": "{{count}} motion switches haven’t been saved; going to the Dance page discards these changes.",
-      "confirm": "Discard and Go"
+      "confirm": "Discard and Go",
+      "toChain_one": "{{count}} motion switch hasn’t been saved; opening the motion editor discards this change.",
+      "toChain_other": "{{count}} motion switches haven’t been saved; opening the motion editor discards these changes."
     },
     "tab": {
       "outfits": "Outfits",
       "show": "Layers",
       "mods": "Mod Switches",
-      "chain": "Chains",
+      "chain": "Motion editor",
       "library": "Library",
       "switches": "On / Off"
     },

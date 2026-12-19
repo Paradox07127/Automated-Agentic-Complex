@@ -1,64 +1,78 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// 动作 › 编排 layout: lane tracks span the time axis whatever badges they carry, a long chain scrolls in its strip, and the chain
-// inspector keeps every action at compact sizes.
+// 动作编排 over the whole window: its keys, canvas dock and inspector stay in sight at every size, a node drag touches only
+// that node and its wires, and a clip dragged from the library onto a missing transition fills it.
 
-const PONDER = 'ponder_start';
-
-async function openPonder(page: Page) {
+async function open(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
   await page.goto('main.html#/character?still=1&pane=chain');
-  await page.getByRole('radio', { name: /^事件反应/ }).click();
-  await page.locator('[data-pool-cell="session.thinking"]').click();
-  await page.locator(`[data-chain="${PONDER}"]`).getByRole('button', { name: /^展开/ }).click();
-  const d = page.locator('[data-chain-detail]');
-  await expect(d).toBeVisible();
-  return d;
+  const graph = page.getByRole('group', { name: '动作图' });
+  await expect(graph).toBeVisible();
+  return graph;
 }
 
-test('every lane track spans the time axis, with or without its badges', async ({ page }) => {
-  for (const width of [1280, 960]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto('main.html#/character?still=1&pane=chain');
-    const lane = page.locator('[data-lane="idle.t1"]');
-    await expect(lane.locator('[data-proposed]')).toBeVisible();
-    const [tr, axis] = await lane.evaluate((el) => {
-      const box = (e: Element) => e.getBoundingClientRect();
-      return [box(el.children[1]!), box(el.parentElement!.firstElementChild!)].map((r) => ({ left: r.left, right: r.right }));
-    });
-    expect(Math.abs(tr!.left - axis!.left), `left at ${width}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(tr!.right - axis!.right), `right at ${width}`).toBeLessThanOrEqual(1);
-  }
-});
-
-test('a chain of five segments scrolls sideways in its strip to the stance it comes back to', async ({ page }) => {
-  const d = await openPonder(page);
-  await d.getByRole('button', { name: '编辑结构' }).click();
-  for (let i = 0; i < 2; i += 1) {
-    await d.getByRole('button', { name: '在「ponder_loop」前插入' }).click();
-    await d.locator('[data-cand]').first().getByRole('button', { name: '在此前插入' }).click();
-  }
-  await expect(d.locator('[data-seg]')).toHaveCount(5);
-  const strip = d.getByRole('group', { name: '链条' });
-  const m = await strip.evaluate((el) => ({ x: getComputedStyle(el).overflowX, sw: el.scrollWidth, cw: el.clientWidth }));
-  expect(m.x).toBe('auto');
-  expect(m.sw).toBeGreaterThan(m.cw);
-  await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-  const back = await strip.evaluate((el) => {
-    const s = el.getBoundingClientRect();
-    const b = el.querySelector('[data-side="back"]')!.getBoundingClientRect();
-    return { strip: s.right, back: b.right };
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 800],
+  [900, 600],
+] as const) {
+  test(`动作编排 at ${width}×${height} keeps 保存, the zoom bar, the minimap and the inspector in the window`, async ({ page }) => {
+    await open(page, width, height);
+    for (const el of [
+      page.getByRole('button', { name: '保存' }),
+      page.getByRole('toolbar', { name: '缩放' }),
+      page.locator('[data-stub="CanvasMinimap"]'),
+      page.getByRole('complementary', { name: '检视' }),
+      page.getByRole('complementary', { name: '片段库' }),
+    ]) {
+      await expect(el).toBeVisible();
+      const box = (await el.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+    }
+    const top = await page.locator('[data-motion-graph] > div').first().evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(top.sw).toBeLessThanOrEqual(top.cw + 1);
   });
-  expect(back.back).toBeLessThanOrEqual(back.strip + 1);
+}
+
+test('a node drag rewrites only that node and its wires on each frame', async ({ page }) => {
+  const graph = await open(page, 1280, 800);
+  const n = graph.locator('[data-node]').nth(2);
+  const box = (await n.boundingBox())!;
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: Set<Element>[]; mo: MutationObserver };
+    w.seen = [];
+    w.mo = new MutationObserver((list) => w.seen.push(new Set(list.map((m) => m.target as Element))));
+    w.mo.observe(document.querySelector('[data-world]')!, { subtree: true, attributes: true, childList: true, characterData: true });
+  });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i += 1) {
+    await page.mouse.move(box.x + box.width / 2 + i * 8, box.y + box.height / 2 + i * 4);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  }
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { seen: Set<Element>[]; mo: MutationObserver };
+    w.mo.disconnect();
+    return w.seen.map((s) => [...s].map((e) => e.getAttribute('data-node') ?? e.getAttribute('data-wire') ?? e.getAttribute('data-group') ?? e.tagName));
+  });
+  await page.mouse.up();
+  const id = await n.getAttribute('data-node');
+  const most = Math.max(...frames.map((f) => f.length));
+  console.log(`drag frames ${frames.length}, most elements touched in one ${most}: ${JSON.stringify(frames.at(-1))}`);
+  for (const f of frames) for (const x of f) expect(x === id || x.includes(`${id}:`) || x.includes(`>${id}`) || x.startsWith('f') || x.startsWith('c') || x.startsWith('t') || x.startsWith('b')).toBe(true);
+  expect(most).toBeLessThanOrEqual(12);
 });
 
-test('事件反应 has a cell for an event pool the pack has no member for, with her proposals under it', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('main.html#/character?still=1&pane=chain');
-  await page.getByRole('radio', { name: /^事件反应/ }).click();
-  const cell = page.locator('[data-pool-cell="click.cheek"]');
-  await expect(cell).toContainText('0 条');
-  await cell.click();
-  const pool = page.locator('[data-pool="click.cheek"]');
-  await expect(pool.locator('[data-proposal]')).toHaveCount(2);
+test('a stand-up clip dragged from the library onto the missing transition fills it', async ({ page }) => {
+  const graph = await open(page, 1280, 800);
+  // 检查 lists it and takes the canvas there.
+  await page.getByRole('button', { name: '检查' }).click();
+  await page.locator('[data-problem="gap"]').click();
+  const gap = graph.locator('[data-shape="gap"]');
+  await expect(gap).toHaveAttribute('aria-pressed', 'true');
+  await expect(gap).toHaveCount(1);
+  await page.locator('[data-lib-item="stand_up_a"]').dragTo(gap);
+  await expect(gap).toHaveCount(0);
+  await expect(page.locator('[data-unsaved]')).toContainText('未保存 1 处');
 });
-
