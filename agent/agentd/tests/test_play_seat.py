@@ -29,6 +29,7 @@ from test_play_director import Timers
 from test_play_raise_hand import CLIP, package
 from test_plugin_routes import request
 from test_spatial import PACK, SpatialCase
+from traces.trace_format import validate_event
 from traces.trace_store import TraceStore
 
 OPEN = {"open": "cardtable", "station": "cards", "stage": "band"}
@@ -104,22 +105,39 @@ class SeatTest(unittest.TestCase):
 
     def test_on_open_hears_the_open_s_receipt_or_a_close_before_it_once(self):
         heard = []
-        self.seat.on_open = heard.append
-        self.assertTrue(self.seat.open_table())
-        self.assertTrue(self.seat.open_table())  # the open still waits for its receipt
+        self.assertTrue(self.seat.open_table(heard.append))
+        self.assertTrue(self.seat.open_table(heard.append))  # the open still waits for its receipt
         self.seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 1, "ok": True})
-        self.assertFalse(self.seat.open_table())
+        self.assertFalse(self.seat.open_table(heard.append))
         self.seat.close_table("leave")
-        self.seat.on_open = heard.append
-        self.seat.open_table()
+        self.seat.open_table(heard.append)
         self.seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 3, "ok": False, "reason": "timeout"})
-        self.seat.on_open = heard.append
-        self.seat.open_table()
+        self.seat.open_table(heard.append)
         self.seat.close_table("hidden")
         self.seat.receipt({"request_id": self.sent[-2]["request_id"], "seq": 5, "ok": True})
         self.assertEqual(heard, [True, False, False])
         self.on = False
         self.assertFalse(self.seat.open_table())
+
+    def test_an_open_never_answered_closes_at_its_deadline(self):
+        timers, heard, held = Timers(), [], []
+        seat = Seat(self.sent.append, self.traced.append, lambda: True, enabled=lambda: True, hold=held.append,
+                    timer=timers)
+        seat.open_table(heard.append)
+        [deadline] = timers.made
+        deadline.fn(*deadline.args)
+        self.assertEqual((self.sent[-1].get("close"), self.traced[-1]["reason"]), (True, "timeout"))
+        self.assertEqual((heard, held, seat.seated()), ([False], [True, False], False))
+
+    def test_a_receipt_before_the_deadline_keeps_the_table_open(self):
+        timers, heard, held = Timers(), [], []
+        seat = Seat(self.sent.append, self.traced.append, lambda: True, enabled=lambda: True, hold=held.append,
+                    timer=timers)
+        seat.open_table(heard.append)
+        seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 1, "ok": True})
+        [deadline] = timers.made
+        deadline.fn(*deadline.args)
+        self.assertEqual((len(self.sent), heard, held, seat.seated()), (1, [True], [True], True))
 
 
 class SeatRouteTest(unittest.TestCase):
@@ -137,6 +155,8 @@ class SeatRouteTest(unittest.TestCase):
         self.addCleanup(server.trace.db.close)
         self.timers = Timers()
         play_api.director(server, timer=self.timers)
+        self.opens = Timers()  # the deadlines of the table's opens
+        play_api.seat(server, timer=self.opens)
         self.played = []
 
     def call(self, method, path, body=None):
@@ -296,6 +316,42 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
         self.assertEqual((self.server.card_table.game, self.causes()), (None, ["leave"]))  # hidden before she sat
+
+    def test_a_receipt_that_lands_before_the_start_route_returns_begins_the_game(self):
+        support.enable_plugins(self, "card_game")
+        opened = Seat.open_table
+
+        def answered_at_once(seat, *args):  # the shell's receipt is handled as soon as the seat lets go of its lock
+            waiting = opened(seat, *args)
+            room = self.rooms()[-1]
+            seat.receipt({"request_id": room["request_id"], "seq": room["seq"], "ok": True})
+            return waiting
+        with patch.object(Seat, "open_table", answered_at_once):
+            self.step("/play/blackjack/start")
+        self.assertEqual((self.causes(), self.armed()), (["start"], [CHOICE_S]))
+
+    def test_an_open_the_shell_never_answers_leaves_the_game_at_its_deadline(self):
+        support.enable_plugins(self, "card_game")
+        self.step("/play/blackjack/start")
+        [deadline] = self.opens.made
+        deadline.fn(*deadline.args)
+        self.assertEqual((self.server.card_table.game, self.causes()), (None, ["leave"]))
+        self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
+                         [OPEN, {"close": True}])
+        rooms = self.traced("scene.room")
+        self.assertEqual([e["attrs"]["reason"] for e in rooms], ["start", "timeout"])
+        self.assertEqual([validate_event(e) for e in rooms], [[], []])
+        self.assertEqual(self.server.trace_errors, 0)
+
+    def test_a_step_older_than_the_last_one_published_is_dropped(self):
+        support.enable_plugins(self, "card_game")
+        self.step("/play/blackjack/start")
+        self.receipt()
+        game = self.call("GET", "/play/blackjack")[1]["game"]
+        play_api._stepped(self.server, {"game": game}, "turn", 1000)
+        play_api._stepped(self.server, {"game": {**game, "phase": "game_over"}}, "turn", 999)
+        self.assertEqual(self.causes(), ["start", "turn"])
+        self.assertEqual((self.server.card_seat.seated(), len(self.rooms())), (True, 1))
 
 
 class Handler:

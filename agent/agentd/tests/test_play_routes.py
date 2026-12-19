@@ -2,6 +2,7 @@
 turn's and the shop's time and her shop steps, and every step, a route's or the table's own, goes out on /feed as a
 `blackjack` event carrying the new snapshot; a relic of the cap family she buys gets one line of hers."""
 import random
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from play.blackjack import CHARACTER, CHOICE_S, SETTLE_COUNT_S
 from play.shop import SHOP_S, card
 from play.table import LONE_TURN_S, SETTLE_S, Table
 from test_play_director import Timers, start
+from test_play_seat import Handler
 from test_plugin_routes import request
 
 ROUTES = (("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
@@ -206,6 +208,8 @@ class PlayRoutesTest(unittest.TestCase):
                              ({"action": "refresh", "slot": 1}, (400, {"error": "invalid_payload"})),
                              ({"action": "pick"}, (400, {"error": "invalid_payload"})),
                              ({"action": "sell", "slot": 1}, (400, {"error": "invalid_payload"})),
+                             ({"action": []}, (400, {"error": "invalid_payload"})),
+                             ({"action": {}}, (400, {"error": "invalid_payload"})),
                              (None, (400, {"error": "invalid_payload"}))):
             with self.subTest(body=body):
                 self.assertEqual(self.call("POST", "/play/blackjack/shop", body), answer)
@@ -226,6 +230,66 @@ class PlayRoutesTest(unittest.TestCase):
         self.server.muted = True
         self.server.card_table.bought("R32")
         self.assertEqual(len(lines), 1)
+
+    def bought_lines(self, *relics):
+        """The (text, recheck) of each line she is given for buying relics."""
+        lines = []
+        self.server.claim_line = lambda line_id, text, recheck=None, reason=None, **kw: lines.append((text, recheck)) or True
+        self.server.user_title = lambda: "you"
+        self.server.character = "her"
+        for relic in relics:
+            self.server.card_table.bought(relic)
+        return lines
+
+    def test_only_a_relic_that_raises_her_cap_when_bought_gets_a_line(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        self.assertEqual(self.bought_lines("R33", "R37"), [])
+        self.assertEqual(len(self.bought_lines("R35")), 1)
+
+    def test_her_relic_line_is_an_event_cue(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        [(text, _)] = self.bought_lines("R35")
+        self.assertTrue(text.startswith("<event "), text)
+
+    def test_her_relic_line_is_dropped_once_she_hides_or_the_game_is_left(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        [(_, recheck)] = self.bought_lines("R35")
+        self.assertTrue(recheck())
+        self.server.avatar["visible"] = False
+        self.assertFalse(recheck())
+        self.server.avatar["visible"] = True
+        self.call("POST", "/play/blackjack/leave")
+        self.assertFalse(recheck())
+
+    def test_a_start_replaced_before_it_begins_leaves_the_new_game_alone(self):
+        support.enable_plugins(self, "card_game")
+        table = self.server.card_table
+        # her table is already open, and another start lands between this one's answer and its begin
+        self.server.card_seat = SimpleNamespace(open_table=lambda *_: table.start(begin=False) is None)
+        self.assertEqual(self.call("POST", "/play/blackjack/start")[0], 200)
+        self.server.card_seat = SimpleNamespace(open_table=lambda *_: False)
+
+        class Answered(Handler):  # another start lands as soon as this one has answered
+            def _json(h, status, body):
+                super()._json(status, body)
+                table.start(begin=False)
+        play_api.route(Answered(self.server), "POST", "/play/blackjack/start")
+        self.assertEqual((self.causes(), self.armed()), ([], []))  # neither newer game was begun by an older start
+
+    def test_a_late_failed_open_of_a_replaced_game_leaves_the_new_one_in_place(self):
+        support.enable_plugins(self, "card_game")
+        table = self.server.card_table
+        _, first = table.start(begin=False)
+        table.start(begin=False)
+        second = table.game
+        play_api._opened(self.server, first, False)
+        self.assertIsNone(table.begin(first))
+        self.assertIsNotNone(table.leave(first)["game"])
+        self.assertIs(table.game, second)
+        self.assertEqual(self.causes(), [])
 
     def test_a_timer_of_a_game_left_does_nothing(self):
         support.enable_plugins(self, "card_game")

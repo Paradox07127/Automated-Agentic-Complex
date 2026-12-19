@@ -19,7 +19,8 @@ class NoGame(LookupError):
 
 
 class Table:
-    """Holds the current Game; each method returns the {"game": snapshot or None} body, whose snapshot adds choice_left_s:
+    """Holds the current Game; each method returns the {"game": snapshot or None} body (begin, act and shop beside the
+    step's rev, which grows with each step, start beside the Game it made), whose snapshot adds choice_left_s:
     the seconds left of the user's choice, None while the user does not choose, settle_left_s: the seconds left of a
     settled round's summary, None while none is up, and shop_left_s: the seconds left of the shop, None outside it. rng is for tests' seeds; timer has threading.Timer's signature and clock is
     time.monotonic's, for tests."""
@@ -29,7 +30,7 @@ class Table:
         self._timer, self._clock = timer, clock
         self._lock = threading.Lock()
         self.game = None
-        self.stepped = lambda body, cause: None  # cause: timeout or turn
+        self.stepped = lambda body, cause, rev: None  # cause: timeout or turn
         self.bought = lambda relic: None
         self._timers = []  # the timers of the current step
         self._deadline = None  # the clock at which the user's choice times out
@@ -50,7 +51,7 @@ class Table:
             self.game = Game(self._rng)
             if begin:
                 self._arm()
-            return self._body()
+            return self._body(), self.game
 
     def begin(self, game):
         """Starts the time of game, started with begin False; None when it is no longer the current game."""
@@ -58,7 +59,7 @@ class Table:
             if self.game is not game:
                 return None
             self._arm()
-            return self._body()
+            return self._body(), self._armed
 
     def act(self, action):
         """Raises NoGame without a game, blackjack.IllegalAction for a step the game refuses; either leaves it as it was."""
@@ -69,7 +70,7 @@ class Table:
             else:
                 self.game.act(action)
             self._arm()
-            return self._body()
+            return self._body(), self._armed
 
     def shop(self, action, slot=None, choice=None):
         """The user's shop step or pick (blackjack.Game.shop); raises as act does."""
@@ -77,15 +78,17 @@ class Table:
             self._game().shop(action, slot, choice)
             bought = list(self.game.bought)
             self._arm()
-            body = self._body()
+            body, rev = self._body(), self._armed
         for relic in bought:
             self.bought(relic)
-        return body
+        return body, rev
 
-    def leave(self):
+    def leave(self, game=None):
+        """Leaves the current game, or only game when given."""
         with self._lock:
-            self.game = None
-            self._arm()
+            if game is None or self.game is game:
+                self.game = None
+                self._arm()
             return self._body()
 
     def _game(self):
@@ -157,10 +160,10 @@ class Table:
                 cause = "turn"
             bought = list(self.game.bought)
             self._arm()
-            body = self._body()
+            body, rev = self._body(), self._armed
         for relic in bought:
             self.bought(relic)
-        self.stepped(body, cause)
+        self.stepped(body, cause, rev)
 
     def _body(self):
         if self.game is None:

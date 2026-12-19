@@ -242,16 +242,16 @@ class TraceFormatTest(unittest.TestCase):
         base = {k: v for k, v in sample()[16].items() if k != "text"}
         good = {
             "scene.room": {"room": "cardtable", "station": "cards", "reason": "start", "request_id": "0123456789abcdef"},
-            "table.cards": {"event": "deal:character", "deal": {"id": "h7", "action": "playcard_deal_self", "to": "her"},
-                            "her": ["h7"], "user": 0, "deck": 55, "gone": 0},
+            "table.cards": {"event": "draw:character", "deal": None, "her": ["h7"], "user": 0, "deck": 55, "gone": 0},
         }
         for kind, attrs in good.items():
             with self.subTest(kind):
                 self.assertEqual(validate_event({**base, "kind": kind, "attrs": attrs}), [])
-        self.assertEqual(validate_event({**base, "kind": "scene.room", "attrs": {**good["scene.room"], "room": None,
-                                                                                  "station": None, "reason": "hidden"}}), [])
-        self.assertEqual(validate_event({**base, "kind": "table.cards", "attrs": {**good["table.cards"], "deal": None}}), [])
+        for reason in ("hidden", "timeout"):
+            self.assertEqual(validate_event({**base, "kind": "scene.room", "attrs": {**good["scene.room"], "room": None,
+                                                                                      "station": None, "reason": reason}}), [])
         cases = [("scene.room", "reason", "auto"), ("scene.room", "request_id", None), ("table.cards", "deal", {"id": "h7"}),
+                 ("table.cards", "deal", {"id": "h7", "action": "playcard_deal_self", "to": "her"}),
                  ("table.cards", "her", "h7"), ("table.cards", "deck", -1)]
         for kind, key, value in cases:
             with self.subTest(kind=kind, key=key, value=value):

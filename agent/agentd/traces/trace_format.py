@@ -175,7 +175,7 @@ KINDS = {
     "pause.changed": {"until": lambda v: v is None or valid_wall(v)},
     "meeting.changed": {"on": _bool},
     # the card table room opened (room and station set) or closed (both null) for the game (play/seat.py)
-    "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden"),
+    "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden", "timeout"),
                    "request_id": _str},
     "motion.chosen": {"clip": _str, "why": _str, "layer": lambda v: v is None or v in ("base", "overlay"),
                       "behavior_id": _opt_str, "t_s": lambda v: _number(v) and v >= 0},
@@ -231,9 +231,9 @@ KINDS = {
     "face.expression": {"tag": _str, "hold_s": _positive, "fade_s": _positive, "event": _str},
     "gaze.target": {"kind": _enum("user", "own_hand", "room_point"), "duration_s": _positive, "event": _str,
                     "point": lambda v: v is None or _list(v) and len(v) == 3 and all(map(_number, v))},
-    # a C1 cards table state the director sent: the card dealt (null for none), her cards in order and the other counts
+    # a C1 cards table state the director sent: the card dealt (always null), her cards in order and the other counts
     "table.cards": {"event": _str,
-                    "deal": lambda v: v is None or isinstance(v, dict) and all(_str(v.get(k)) for k in ("id", "action", "to")),
+                    "deal": lambda v: v is None,
                     "her": lambda v: _list(v) and all(map(_str, v)), "user": _int, "deck": _int, "gone": _int},
     # one of motion.ambient's decisions: {started}, {skipped}, or its generation's end {motion_id or failed, ms}
     "motion.ambient": {},
