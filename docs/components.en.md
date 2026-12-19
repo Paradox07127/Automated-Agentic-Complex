@@ -11,8 +11,8 @@ Agentic Complex has seven component types, with a separate `characters.<id>` com
 | `host` | The Electron shell `MacOS/AgenticComplex` with its `Resources/app/`, and the platform helper `MacOS/ac-helper`. Resolves components and supervises subprocesses. | C6 and C9 interfaces provided by agentd | Fixed paths in the app |
 | `renderer` | Metal renderer `MacOS/AgenticComplexMetalAvatar` (also serves the character page preview) | — | Fixed paths in the app |
 | `web-ui` | Web UI in `ui/` and bridge routing table in `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
-| `runtime.python` | CPython (stdlib in `python312.zip` with precompiled .pyc) and agentd's Python dependencies. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` |
-| `agentd` | agentd code, `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above |
+| `runtime.python` | CPython (stdlib in `python312.zip`) and agentd's Python dependencies, all with precompiled .pyc. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` |
+| `agentd` | agentd code (with precompiled .pyc), `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above |
 | `harness.pi` | Node and the Pi runtime | — | As above |
 | `characters.<id>` | One character package | — | As above |
 
