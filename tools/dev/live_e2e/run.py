@@ -756,8 +756,9 @@ class Harness:
     def poke(self):
         """The fixture moves the pointer to a blank spot of its window and clicks once, with input no helper marked: the
         user's own. When it did, from the ledger."""
+        asked = time.time()
         self.tell_fixture('poke')
-        found = wait(lambda: next((e['t'] for e in self.ledger() if e['event'] == 'poke'), None), 5, 0.05)
+        found = wait(lambda: next((e['t'] for e in self.ledger() if e['event'] == 'poke' and e['t'] >= asked), None), 5, 0.05)
         if not found:
             raise NotRun('测试窗口没有完成模拟的用户点击')
         return found
