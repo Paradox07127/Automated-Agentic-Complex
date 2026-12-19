@@ -157,6 +157,26 @@ class PiTransportFailureTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.queued(stop_reason='error', error_message=text)['failure']['code'], code)
 
+    def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
+        session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'),
+                                   credential=lambda: 'refreshed-opaque-credential')
+        with patch('character_agent.harness.transport.ManagedRunnerSession._write'):
+            session._write({'type': 'query', 'run_id': 'run-1'})
+        session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
+                        'stop_reason': 'error', 'error_message': '401: key refreshed-opaque-credential is not valid'},
+                       session._events, None)
+        detail = session._events.get_nowait()['failure']['detail']
+        self.assertIn('[redacted]', detail)
+        self.assertNotIn('refreshed-opaque-credential', detail)
+
+    def test_the_model_name_does_not_decide_the_failure_class(self):
+        session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'budget-v2', base_url='https://x'))
+        session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
+                        'stop_reason': 'error', 'error_message': '503: backend down'}, session._events, None)
+        failure = session._events.get_nowait()['failure']
+        self.assertEqual((failure['code'], failure['retryable']), ('provider_overloaded', True))
+        self.assertIn('openai/budget-v2 via https://x', failure['detail'])
+
 
 class FixtureModel:
     def __init__(self, steps=None, status=200, error_message='fixture failure'):
@@ -942,5 +962,35 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(first['success'], first); self.assertTrue(second['success'], second)
         self.assertEqual(first['session_id'], second['session_id'])
         self.assertEqual(model.authorization, ['Bearer query-key-1', 'Bearer query-key-2'])
+
+
+from test_character_agent_integration import IntegrationFixture
+
+
+class PiFailureReportTests(IntegrationFixture):
+    def test_a_failed_line_carries_the_providers_detail(self):
+        detail = 'openai/fixture via https://x: 503: backend down'
+        def failing(session, prompt, options):
+            yield {'type': 'result', 'success': False, 'error': 'model_error',
+                   'failure': {'code': 'provider_overloaded', 'retryable': True, 'public_message': '...', 'detail': detail}}
+        self.script = failing
+        conn, response = self.open_feed()
+        status, body = self.request('POST', '/say', {'text': '你好'})
+        self.assertEqual(status, 202, body)
+        final = self.lines_until_final(response)[-1]; conn.close()
+        self.assertEqual((final['error'], final.get('detail')), ('provider_overloaded', detail))
+
+    def test_a_job_whose_api_key_was_rejected_says_so(self):
+        def failing(session, prompt, options):
+            yield {'type': 'result', 'success': False, 'error': 'model_error', 'failure': {'code': 'credentials_rejected'}}
+        self.script = failing
+        try:
+            job = self.controller.submit_job('核对', '核对资料', '核对资料')
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('queued', 'running'):
+                time.sleep(.01)
+            row = self.controller.jobs.store.get(job['job_id'])
+        finally: self.controller.jobs.close()
+        self.assertEqual((row['state'], row['result']['reason']), ('failed', 'credentials_rejected'))
 
 if __name__ == '__main__': unittest.main()

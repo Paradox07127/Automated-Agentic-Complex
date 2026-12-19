@@ -34,7 +34,7 @@ from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, native_web, pi_catalog
 from character_agent.harness.transport import HarnessError
-from character_agent.services.workspace import WorkspaceError, WorkspaceService
+from character_agent.services.workspace import READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file
 from infra import paths, plugins
 from infra.localtime import local_time
 from infra.secrets import MemorySecrets
@@ -49,7 +49,7 @@ from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
 # Failure codes a failed job reports as its readable reason.
-JOB_FAILURE_REASONS = frozenset({'auth_expired', 'rate_limited', 'quota_exhausted', 'native_login_required'})
+JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 # A model span's model while the harness runs its own default: the trace format refuses an empty one.
 DEFAULT_MODEL = "default"
 NO_CHARACTER_CONTEXT = "character_context_unavailable"
@@ -835,10 +835,14 @@ class CharacterAgentController:
                 scope = self.workspace.validate_scope(run["scope_id"])
             except WorkspaceError:
                 scope = None
+            if (scope or {}).get("kind") != "drop":
+                scope = None
             real = os.path.realpath(locations[0])
             dropped = [os.path.realpath(f["path"]) for f in (scope or {}).get("files", [])]
             answer = None
-            if real in dropped or any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in (scope or {}).get("roots", [])):
+            readable = not _is_env_file(Path(real)) and Path(real).suffix.lower() in READ_SUFFIXES
+            if real in dropped or readable and any(Path(real).is_relative_to(os.path.realpath(r["path"]))
+                                                   for r in (scope or {}).get("roots", [])):
                 answer = {"decision": "allow", "by": "drop_scope"}
             elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
                 # The model retypes a path it was given; naming the right one keeps it from listing the folder.
@@ -2102,7 +2106,7 @@ class CharacterAgentController:
                                 provider=provider, channel=channel,
                                 cost_usd=answer.cost_usd, cost_source="sdk_estimate" if answer.cost_usd is not None else None)
         reply = PreparedReply(mouth, answer.text, answer.model, answer.usage, answer.facts, answer.error,
-                              final_item_id=answer.final_item_id, remember=trace.get("remember", True))
+                              failure=answer.failure, final_item_id=answer.final_item_id, remember=trace.get("remember", True))
         if main and self._main_line == line_id:
             self._main_seen[1].append(reply)
         if resident and self._embodied_line == line_id:

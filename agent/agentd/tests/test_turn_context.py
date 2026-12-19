@@ -381,6 +381,28 @@ class TurnContextTests(unittest.TestCase):
             self.prepare(text, remember=False)
             self.assertEqual(self.sessions[-1].responses[0][2]["error"]["code"], "tool_not_available")
 
+    def test_a_live_offer_that_failed_leaves_the_ordinary_desktop_path_open(self):
+        from infra import plugins
+        from test_live_session import LiveSessionTest
+        live = LiveSessionTest()
+        live.setUp()
+        self.addCleanup(live.doCleanups)
+        self.server.computer_control = object()
+        live.frame(1)
+        def propose(session, prompt, options):
+            live.live._live.view_epoch += 1  # the view moved on after the offer was made
+            yield from session.use(options, "desktop_live", {})
+            yield from session.use(options, "desktop_act", {"action": "press", "snapshot_id": "s", "element_id": "x"})
+            yield from chat(session, prompt, options)
+        self.fixture.script = propose
+        with patch.dict(plugins.resolved, computer_use=True, screen_live=True), \
+                patch.object(self.server, "live", live.live), \
+                patch("tool_gateway.computer_toolset.available", return_value=("act", "guide")):
+            self.prepare("把两笔差异在报表上圈出")
+            failed, acted = self.sessions[-1].responses
+            self.assertEqual(failed[2]["error"]["code"], "live_view_changed")
+            self.assertNotEqual((acted[2].get("error") or {}).get("code"), "desktop_path_already_selected")
+
     def test_guide_examples_follow_a_control_tree_and_stay_out_of_the_system_prompt(self):
         card = self.server.characters.load_card('aster')
         guide = [{'scene': 'guide', 'live': f'窗口 {n}\n1 window 设置\n\t2 button 保存', 'user': f'怎么保存 {n}',

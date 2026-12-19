@@ -475,7 +475,9 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
         prompt = f"{args['goal']}\n\n<window>\n{window.start(guide)}\n</window>"
         definitions, system = (GUIDE_TOOLS, GUIDE_SYSTEM) if guide else (TOOLS, SYSTEM)
         if pi and not guide:
-            definitions = [*TOOLS, READ_CONTROLS]
+            definitions = [*TOOLS, {**READ_CONTROLS, 'description': 'Read the window\'s controls as a text tree, one per '
+                                    'line indented by depth; the number that starts a line is its element_id. It always '
+                                    'lists the whole current tree.'}]
             system += ("\nUse desktop_observe to refresh the control tree. When image input is unavailable, "
                        "use only the tree and control IDs. Never guess screen coordinates.")
         session = session_factory(definitions, {**config, 'timeout_seconds': seconds, 'max_turns': maximum + 2})

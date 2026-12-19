@@ -274,6 +274,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['final_text'], 'Answer')
 
     async def test_codex_error_classes(self):
+        self.runner.config['auth_mode'] = 'existing_login'  # a rejected sign-in is one to renew
         cases = [({'codexErrorInfo': 'unauthorized'}, 'auth_expired', False),
                  ({'codexErrorInfo': 'usageLimitExceeded'}, 'quota_exhausted', False),
                  ({'codexErrorInfo': 'rateLimitExceeded'}, 'rate_limited', True),

@@ -30,6 +30,8 @@ class AgentReply:
     model: str = ""
     usage: dict = field(default_factory=dict)
     error: str | None = None
+    # classify_failure's result for a failed run; its detail goes to the line.
+    failure: dict | None = None
     task_id: str | None = None
     result: dict | None = None
     facts: dict = field(default_factory=lambda: {"trusted": [], "low_trust": []})
@@ -494,6 +496,11 @@ class PersonalAgentRuntime:
                         memory_session.context(knowledge.dependencies())
                 elif family == "orchestration":
                     value = orchestration_session.call(name, args, tool_call_id)
+                    if name == "desktop_live" and isinstance(value, dict) and value.get("error"):
+                        # Nothing went to the panel: the ordinary path or another offer may still be taken.
+                        with self._lock:
+                            if desktop_path == "live":
+                                desktop_path = None
                 elif family == "web":
                     value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
                 elif name == "artifact_read_previous":
@@ -838,7 +845,7 @@ class PersonalAgentRuntime:
             # class is unknown or the run's own code already has words for the user.
             if state == "failed" and failure["code"] != "unknown" and code not in ERRORS:
                 code = failure["code"]
-            reply = AgentReply(model=self.model, error=code, task_id=task_id,
+            reply = AgentReply(model=self.model, error=code, failure=failure, task_id=task_id,
                                usage=(sdk_result or {}).get("usage") or {}, cost_usd=(sdk_result or {}).get("cost_usd"),
                                model_usage=(sdk_result or {}).get("model_usage") or {})
             return reply

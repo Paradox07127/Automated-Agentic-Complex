@@ -918,7 +918,8 @@ class CodexRunner(Runner):
                                "cost_usd": None, "model_usage": {},
                                "failure": None if success or run['cancelled'] else classify_failure(
                                    errors=[(turn.get('error') or {}).get('message', '')],
-                                   codex_info=(turn.get('error') or {}).get('codexErrorInfo')),
+                                   codex_info=(turn.get('error') or {}).get('codexErrorInfo'),
+                                   auth_source=self.config.get("auth_mode", "api_key")),
                                "error": None if success else turn.get("status", "failed")})
                     break
         except asyncio.CancelledError:

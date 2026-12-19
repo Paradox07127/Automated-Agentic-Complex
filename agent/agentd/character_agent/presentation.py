@@ -10,15 +10,17 @@ class PreparedReply:
     history_lock = None  # optional lock guarding mouth.history mutations
     turn = None  # the turn stream() put in the mouth's history, once it did
 
-    def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, final_item_id=None, remember=True):
-        """remember False: the line is delivered but its turn stays out of the mouth's history."""
+    def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
+                 remember=True):
+        """remember False: the line is delivered but its turn stays out of the mouth's history. failure: the failed
+        run's classify_failure result."""
         self.history = mouth.history
         self.remember = remember
         self.max_turns = mouth.max_turns
         self.model = model
         self.usage = None
         self.result_usage = SimpleNamespace(**(usage or {}))
-        self.text, self.error = text, error
+        self.text, self.error, self.run_failure = text, error, failure
         self.final_item_id = final_item_id
         self.facts = facts or {"trusted": [], "low_trust": []}
         self.dispatch_allowed = lambda: True
@@ -30,7 +32,7 @@ class PreparedReply:
         if not self.dispatch_allowed():
             return
         if self.error:
-            raise HarnessError(self.error)
+            raise HarnessError(self.error, failure=self.run_failure)
         yield self.text
         if self.dispatch_allowed():
             self.usage = self.result_usage
@@ -63,7 +65,7 @@ class StreamedReply(PreparedReply):
     def __init__(self, mouth):
         self._mouth, self.model, self.usage = mouth, None, None
         self.remember = True  # prepare's reply sets it
-        self._take("", None, None, None, None)
+        self._take("", None, None, None, None, None)
         self.dispatch_allowed = lambda: True
         self.settled = lambda: None  # run in stream() once the final text, facts and final_item_id are known
         self.memory_changed = False  # the run changed memory: prepare needs the mouth lock its line holds
@@ -80,7 +82,7 @@ class StreamedReply(PreparedReply):
     def ended(self, reply, memory_changed):
         with self._cv:
             if reply is not None:
-                self._take(reply.text, reply.error, reply.usage, reply.facts, reply.final_item_id)
+                self._take(reply.text, reply.error, reply.failure, reply.usage, reply.facts, reply.final_item_id)
             self._ended, self.memory_changed = reply is not None, memory_changed
             self._cv.notify_all()
 
@@ -88,7 +90,8 @@ class StreamedReply(PreparedReply):
         with self._cv:
             if reply is not None and self._parts:  # with no delta yet, the line gets reply itself as before
                 if not self._ended:
-                    self._take(reply.text, reply.error, vars(reply.result_usage), reply.facts, reply.final_item_id)
+                    self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
+                               reply.final_item_id)
                 self.model, self.remember = reply.model, reply.remember
             self.reply, self.failure, self._done = reply, failure, True
             self._cv.notify_all()
@@ -99,8 +102,8 @@ class StreamedReply(PreparedReply):
             self._cv.wait_for(lambda: self._parts or self._done)
             return bool(self._parts)
 
-    def _take(self, text, error, usage, facts, final_item_id):
-        self.text, self.error, self.final_item_id = text, error, final_item_id
+    def _take(self, text, error, failure, usage, facts, final_item_id):
+        self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
         self.result_usage = SimpleNamespace(**(usage or {}))
         self.facts = facts or {"trusted": [], "low_trust": []}
 
@@ -139,7 +142,7 @@ class StreamedReply(PreparedReply):
         if self.failure is not None:
             raise self.failure
         if self.error:
-            raise HarnessError(self.error)
+            raise HarnessError(self.error, failure=self.run_failure)
         self.settled()
         told, gapless = "".join(final_said), "".join(final_parts)
         if not self.text.startswith(told) and self.text.startswith(gapless):

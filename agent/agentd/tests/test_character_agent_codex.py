@@ -840,6 +840,25 @@ class TurnAccountingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result['context_tokens'], totals[0]['inputTokens'])
             previous = total
 
+    async def test_a_rejected_api_key_is_not_a_sign_in_to_renew(self):
+        import asyncio
+        from character_agent.harness.codex_runner import CodexRunner
+        from unittest.mock import AsyncMock
+        for auth_mode, code in (('api_key', 'credentials_rejected'), ('existing_login', 'auth_expired')):
+            with self.subTest(auth_mode=auth_mode):
+                runner = CodexRunner(); runner.thread_id = 'thread'; runner.model = 'codex-model'
+                runner.config = {'auth_mode': auth_mode}
+                events = []; runner.emit = events.append
+                runner.active = {'id': 'run', 'cancelled': False}
+                queue = asyncio.Queue()
+                queue.put_nowait({'method': 'turn/completed', 'params': {'threadId': 'thread', 'turn': {
+                    'id': 'run', 'status': 'failed',
+                    'error': {'message': '401 Unauthorized', 'codexErrorInfo': 'unauthorized'}}}})
+                runner.client = SimpleNamespace(events=queue, next_event=queue.get,
+                                                request=AsyncMock(return_value={'turn': {'id': 'run'}}))
+                await runner.run({'prompt': 'Hello'})
+                self.assertEqual(events[-1]['failure']['code'], code)
+
 
 if __name__ == "__main__":
     unittest.main()

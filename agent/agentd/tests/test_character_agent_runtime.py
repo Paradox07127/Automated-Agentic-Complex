@@ -301,6 +301,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual({k: event.get(k) for k in failure}, failure)
         self.assertEqual(event['error'], 'failed')
 
+    def test_a_failed_reply_raises_its_failure_detail_to_the_line(self):
+        from character_agent.presentation import StreamedReply
+        failure = {'code': 'provider_overloaded', 'retryable': True, 'public_message': '...',
+                   'detail': 'openai/fixture via https://x: 503: backend down'}
+        def script(session, prompt, options):
+            yield {'type': 'result', 'success': False, 'error': 'model_error', 'failure': failure}
+        self.script = script
+        answer = self.run_agent()
+        mouth = SimpleNamespace(history=[], max_turns=2)
+        streamed = StreamedReply(mouth)
+        streamed.ended(answer, False)
+        streamed.prepared()
+        for reply in (PreparedReply(mouth, answer.text, answer.model, error=answer.error, failure=answer.failure), streamed):
+            with self.subTest(reply=type(reply).__name__), self.assertRaises(HarnessError) as raised:
+                list(reply.stream('Question', ''))
+            self.assertEqual(raised.exception.failure['detail'], failure['detail'])
+
     def test_a_reply_keeps_its_own_code_when_the_class_says_less(self):
         cases = (('failed', 'unknown', 'failed'), ('run_timeout', 'timeout', 'run_timeout'),
                  ('acp_prompt_failed', 'quota_exhausted', 'quota_exhausted'))

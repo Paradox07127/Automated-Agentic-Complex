@@ -11,7 +11,7 @@ import time
 from infra.platform import new_group_options, release_group, signal_group, track_group
 
 from .pi_config import PiConfig, pi_runner_environment
-from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure
+from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure, failure_detail
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
@@ -77,6 +77,8 @@ class ManagedPiSession(ManagedRunnerSession):
                          runner_path=runner_path or RUNNER)
         # () -> the connection's current key, sent with every query.
         self.credential = credential
+        # The key the last query carried: the provider may echo it in its error text.
+        self._sent_key = None
         # (ready frame) -> None, each time a runner starts.
         self.on_ready = on_ready
         # (cancelled=, timeout=) -> whether the compatible API can take a query, asked before each one (it may start
@@ -112,14 +114,17 @@ class ManagedPiSession(ManagedRunnerSession):
             elif event.get("subtype") != "cancelled":
                 # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
                 status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
-                if self.config.api_key:
-                    text = text.replace(self.config.api_key, "[redacted]")
+                keys = (self.config.api_key, self._sent_key)
+                for key in keys:
+                    if key:
+                        text = text.replace(key, "[redacted]")
+                failure = classify_failure(event.get("subtype"), errors=[text],
+                                           status=int(status.group(1)) if status else None,
+                                           auth_source=self.config.auth_source)
                 # Which service answered: the gateway's address tells its own error from the model's.
                 where = self.config.base_url or "Pi catalog"
-                text = f"{self.config.provider}/{self.config.model} via {where}: {text}"
-                event.update(error=event.get("subtype"), failure=classify_failure(
-                    event.get("subtype"), errors=[text], status=int(status.group(1)) if status else None,
-                    auth_source=self.config.auth_source))
+                failure["detail"] = failure_detail(f"{self.config.provider}/{self.config.model} via {where}: {text}", keys)
+                event.update(error=event.get("subtype"), failure=failure)
         super()._queue(event, events, proc)
 
     def stream(self, prompt, *, cancelled=None, run_id=None, timeout=None, **options):
@@ -141,6 +146,7 @@ class ManagedPiSession(ManagedRunnerSession):
         if message["type"] == "query" and self.credential is not None:
             try:
                 message = {**message, "api_key": self.credential()}
+                self._sent_key = message["api_key"]
             except ValueError as error:
                 raise HarnessError(str(error)) from None
         super()._write(message, proc)

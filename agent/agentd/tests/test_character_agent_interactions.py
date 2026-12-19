@@ -382,6 +382,26 @@ class HarnessPermissionDropScopeTest(unittest.TestCase):
         self.assertIsNone(self.read(self.dropped))
         self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
 
+    def test_a_read_in_a_chosen_folder_opens_a_card(self):
+        scope = self.workspace.create_scope([str(self.downloads)])
+        self.store.begin('run-folder', 'd' * 32, 'aster', 1, scope['scope_id'])
+        self.assertIsNone(self.ask({'run_id': 'run-folder', 'title': 'Read', 'locations': [str(self.dropped)],
+                                    'raw_input': {'file_path': str(self.dropped)}}))
+        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
+
+    def test_a_dropped_folder_allows_its_readable_files_and_not_its_env_file(self):
+        folder = Path(self.tmp.name) / 'project'
+        folder.mkdir()
+        (folder / 'notes.md').write_text('notes', encoding='utf-8')
+        (folder / '.env').write_text('KEY=private', encoding='utf-8')
+        scope = self.workspace.create_scope(files=[str(folder)])
+        self.store.begin('run-drop', 'd' * 32, 'aster', 1, scope['scope_id'])
+        read = lambda path: self.ask({'run_id': 'run-drop', 'title': 'Read', 'locations': [str(path)],
+                                      'raw_input': {'file_path': str(path)}})
+        self.assertEqual(read(folder / 'notes.md'), 'allow_once')
+        self.assertIsNone(read(folder / '.env'))
+        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
+
     def test_a_command_in_a_run_with_a_drop_scope_opens_a_card(self):
         self.assertIsNone(self.ask({'title': 'Bash: ls -la ' + str(self.downloads), 'locations': None,
                                     'raw_input': {'command': 'ls -la ' + str(self.downloads)}}))
