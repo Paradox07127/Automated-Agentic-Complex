@@ -110,6 +110,26 @@ test('frames keep coming with the bar masked while it verifiably holds the focus
   } finally { stop(); }
 });
 
+test('the bar giving the focus back while the windows are read is read again, not a stop', async () => {
+  const { hub, h } = fixture();
+  h.panel = true;
+  h.focusClear = false;
+  h.focused = { focus: { pid: process.pid, role: 'AXTextArea' }, app_pid: process.pid };
+  let lists = 0;
+  // The user submits: the bar blurs between a snapshot's start and its end.
+  h.onList = () => { if (++lists === 3) { h.panel = false; h.focusClear = true; } };
+  const frames: DesktopFrame[] = [], reasons: string[] = [], done = Promise.withResolvers<void>();
+  const stop = hub.share(60, 2560, async frame => {
+    frames.push(frame);
+    if (frames.length === 3) done.resolve();
+  }, reason => { reasons.push(reason); done.resolve(); });
+  try {
+    await done.promise;
+    assert.deepEqual(reasons, []);
+    assert.deepEqual(frames.map(f => f.gap), [false, true, false]);
+  } finally { stop(); }
+});
+
 test('a brush does not obscure the entire desktop, a moving bubble drops its frame and a private window interrupts', async () => {
   const panel = { x: 110, y: 815, width: 610, height: 98 };
   const { h, hub, requests } = fixture(undefined, () => panel);

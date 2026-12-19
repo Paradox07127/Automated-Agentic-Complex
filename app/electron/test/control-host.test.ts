@@ -826,33 +826,60 @@ test('a key press while the collaboration bar holds the focus waits for the focu
   } finally { h.cleanup(); }
 });
 
-test('a click while the bar holds the focus waits; a press goes at once', async () => {
+test('a pointer step while the bar holds the focus is refused at once as user_typing; a press goes', async () => {
   const { h, actAt } = await timed();
   try {
     h.state.panel = true;
     const at = h.clock;
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
     assert.deepEqual(actAt, [at]);
+    // A position read before a wait may no longer hold what it held, so a pointer step does not wait.
     for (const click of [{ action: 'click', x: 20, y: 20 }, { action: 'double_click', x: 20, y: 20 }, { action: 'right_click', x: 20, y: 20 },
       { action: 'drag', x: 20, y: 20, to_x: 60, to_y: 20 }]) {
-      const id = await h.observe(), back = h.clock + 600;
-      barUntil(h, back);
+      const id = await h.observe(), start = h.clock;
       const r = await h.ask('desktop_act', { snapshot_id: id, ...click });
-      assert.ok(r.result, JSON.stringify(r));
-      assert.ok(actAt.at(-1)! >= back, click.action);
+      assert.deepEqual([r.error?.code, r.error?.dispatched, h.clock - start], ['user_typing', false, 0], click.action + JSON.stringify(r));
     }
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('the user goes back to the bar while the target is read again: user_typing, nothing sent', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe();
+    barUntil(h, h.clock + 600);
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    h.helper['control.observe'] = (p) => { h.hooks.onSleep = () => {}; h.state.panel = true; return read(p); };
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' });
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 0);
+  } finally { h.cleanup(); }
+});
+
+test('own keys that keep coming after the bar gave the focus back end at the same budget', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe(), start = h.clock;
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key', own: true });
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
+    assert.ok(h.clock - start <= 2500, `${h.clock - start}`);
+    assert.equal(h.sent('control.act').length, 0);
   } finally { h.cleanup(); }
 });
 
 test('the wait ends at its budget with user_typing and nothing sent', async () => {
-  for (const ask of [{ action: 'insert_text', text: 'bread' }, { action: 'click', x: 20, y: 20 }]) {
+  for (const ask of [{ action: 'insert_text', text: 'bread' }, { action: 'key', key: 'return' }]) {
     const { h } = await timed();
     try {
       const id = await h.observe(), start = h.clock;
       h.state.panel = true;
       const r = await h.ask('desktop_act', { snapshot_id: id, ...ask });
       assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
-      assert.ok(h.clock - start >= 3000 && h.clock - start <= 3500, `${h.clock - start}`);
+      // agentd gives the whole act 5 s: the wait leaves half of it for the read, the act and the read-back.
+      assert.ok(h.clock - start >= 2000 && h.clock - start <= 2500, `${h.clock - start}`);
       assert.equal(h.sent('control.act').length, 0);
       assert.notEqual(h.host.state.phase, 'failed');
     } finally { h.cleanup(); }

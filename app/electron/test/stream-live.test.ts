@@ -705,7 +705,7 @@ test('a window frame dropped during panel focus breaks coordinate continuity eve
   assert.deepEqual(h.frames.map(f => [f.jpeg_base64, f.gap]), [['JPEG1', undefined], ['JPEG1', true]]);
 });
 
-const barFocus = (pid = OWN): HelperAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: pid } });
+const barFocus = (pid = OWN, app = pid): HelperAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: app } });
 
 /** An `acting` notice while the panel is focused (`panel`) and the helper answers `answers`: the inputs posted, whether
  *  the view was invalidated and whether the stream stopped. */
@@ -731,6 +731,9 @@ test('an acting notice is not armed and drops the view under secure input, an un
   const cases: [boolean, Record<string, () => HelperAnswer>][] = [
     [true, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ secure_input: true }) }],
     [true, { 'ax.focused': () => barFocus(702) }],
+    // The app and its focused element are two reads: both must be this app.
+    [true, { 'ax.focused': () => barFocus(702, OWN) }],
+    [true, { 'ax.focused': () => barFocus(OWN, 702) }],
     [true, { 'ax.focused': () => ({ ok: false, error: { code: 'timeout' } }) }],
     [true, { 'ax.focused': () => ({ ok: true, result: { focus: null, app_pid: OWN } }) }],
     [false, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ focus_clear: false }) }],
@@ -753,22 +756,25 @@ test('a window frame while the bar verifiably holds the focus is sent', async ()
   stream.stop();
 });
 
-test('a browser tab host change while the bar holds the focus still stops the stream', async () => {
+test('a browser window sends no frame while the bar holds the focus: a page change on the same host cannot be seen then', async () => {
   const { h, stream } = await streaming();
   const tab = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
   stream.sampled(sample(641, { front: tab }));
   await settle(5);
-  h.panel = true;
-  h.answers['ax.focused'] = () => barFocus();
   h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'example.com' } });
   stream.event('stream.frame', frame(641));
   await settle(5);
   assert.equal(h.frames.length, 1);
-  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'elsewhere.org' } });
+  h.panel = true;
+  h.answers['ax.focused'] = () => barFocus();
   stream.event('stream.frame', frame(641, 2));
   await settle(5);
   assert.equal(h.frames.length, 1);
-  assert.equal(h.ops().at(-1), 'stream.stop');
+  assert.ok(!h.ops().includes('stream.stop'));
+  h.panel = false;
+  stream.event('stream.frame', frame(641, 3));
+  await settle(5);
+  assert.deepEqual(h.frames.map(f => f.gap), [undefined, true]);
   stream.stop();
 });
 

@@ -46,7 +46,7 @@ const TYPED_ACTIONS: readonly string[] = ['key', 'insert_text'];
 /** The acts that need the keyboard focus or the pointer: they wait while the user types in this app's own windows. */
 const FOCUS_ACTIONS: readonly string[] = [...TYPED_ACTIONS, 'click', 'double_click', 'right_click', 'drag'];
 /** Below agentd's 5 s wait for an act. */
-const USER_TYPING_WAIT_MS = 3500;
+const USER_TYPING_WAIT_MS = 2500;
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -502,8 +502,13 @@ export class ControlHost {
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
     let before = id;
     if (FOCUS_ACTIONS.includes(action) && (this.ports.panelFocused() || this.ports.now() < this.ownKeyQuietUntil)) {
-      await this.whileUserTypes(streaming, signal);
-      before = helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, helperParams.element_id, focused, signal);
+      // A position read before a wait may no longer hold what it held: a pointer step does not wait.
+      if (!TYPED_ACTIONS.includes(action)) throw new ControlError('user_typing', 'userTookInput');
+      const deadline = this.ports.now() + USER_TYPING_WAIT_MS;
+      await this.whileUserTypes(streaming, deadline, signal);
+      before = helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, helperParams.element_id, focused,
+        deadline, signal);
+      if (this.ports.panelFocused()) throw new ControlError('user_typing', 'userTookInput');
     }
     if (streaming) {
       // Held keys can turn a plain click or Save into another operation. Inspect them only at
@@ -582,8 +587,7 @@ export class ControlHost {
 
   /** Until the collaboration bar gives the focus back, `USER_QUIET_MS.key` passed without an own key and, for a live act, no
    *  modifier is held; `user_typing` after `USER_TYPING_WAIT_MS`. */
-  private async whileUserTypes(streaming: boolean, signal: AbortSignal): Promise<void> {
-    const deadline = this.ports.now() + USER_TYPING_WAIT_MS;
+  private async whileUserTypes(streaming: boolean, deadline: number, signal: AbortSignal): Promise<void> {
     for (;;) {
       if (!this.ports.panelFocused() && this.ports.now() >= this.ownKeyQuietUntil) {
         if (!streaming) return;
@@ -601,8 +605,9 @@ export class ControlHost {
    *  read again, and the act goes on that read only while it still has `element`, the control focused when the act was
    *  read (`focused`) is still the focused one, and the keyboard focus is in the controlled app. The fresh snapshot id. */
   private async afterOwnTyping(session: string, target: ControlTarget, text: boolean, streaming: boolean, element: unknown,
-    focused: unknown, signal: AbortSignal): Promise<string> {
+    focused: unknown, deadline: number, signal: AbortSignal): Promise<string> {
     while (this.ports.now() < this.ownKeyQuietUntil) {
+      if (this.ownKeyQuietUntil > deadline) throw new ControlError('user_typing', 'userTookInput');
       await this.ports.sleep(Math.max(0, this.ownKeyQuietUntil - this.ports.now()), signal);
       throwIfAborted(signal);
     }

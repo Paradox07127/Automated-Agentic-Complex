@@ -50,9 +50,9 @@ export async function barFocusSafe(helper: Ports['helper'], own: readonly number
   ]);
   if (!check?.ok || check.result.locked !== false || check.result.secure_input !== false || !focused?.ok) return false;
   const focus = asObject(focused.result.focus);
-  // Without app_pid (Windows) the focus's own pid tells the app.
-  const pid = 'app_pid' in focused.result ? focused.result.app_pid : focus?.pid;
-  return focus !== null && typeof pid === 'number' && own.includes(pid);
+  // The app (macOS only) and its focused element are two reads: the focus can move between them.
+  const pids = [focused.result.app_pid, focus?.pid].filter(pid => pid !== undefined);
+  return focus !== null && pids.length > 0 && pids.every(pid => typeof pid === 'number' && own.includes(pid));
 }
 
 interface Snapshot {
@@ -73,7 +73,9 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
     barFocused ? barFocusSafe(p.helper, p.ownPids()) : focusClear(p.helper),
   ]);
   const sample = p.front();
-  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || barFocused !== p.panelFocused() || !list.ok
+  // The panel took or gave back the focus during the reads: neither check answers for now; the caller reads again.
+  if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
+  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok
     || !Array.isArray(list.result.windows)) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
@@ -220,7 +222,8 @@ export class FrameHub {
       let canvas = this.p.drawing?.();
       const desktopSnapshot = async () => {
         const view = await snapshot(this.p, this.focus).catch((e: unknown) => {
-          if (e instanceof Error && e.message === 'paused' && this.p.panelFocused() && !this.p.paused()) return null;
+          if (e instanceof Error && e.message === 'paused' && !this.p.paused() &&
+              (this.p.panelFocused() || (e as { refocused?: boolean }).refocused)) return null;
           throw e;
         });
         if (!view || view.panel !== this.p.panelFocused()) return null;
