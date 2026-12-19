@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GameSeg } from '../../../ui/game';
 import { Btn, Switch, TimeField, timeText } from '../../../ui';
-import { pluginKey, type PluginId } from '../../../shell/plugins';
+import type { PluginId } from '../../../shell/plugins';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
-import { markDailyDue, useDailyDue } from '../flip';
 import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { RowSource } from '../RowSource';
@@ -51,14 +50,13 @@ function WinTextRow() {
 const STATUS = 'status';
 
 /** 每日简报's rows, from agentd's brief settings: the weekly report and the hour both are written. Read again when agentd comes
- *  back; a failed read leaves them at「未读到」. Once read, a 每日简报 just turned on turns on the daily report agentd still holds off. */
+ *  back; a failed read leaves them at「未读到」. */
 function BriefRows() {
   const { t } = useTranslation('settingsGroups');
   const { model, agentdOff } = useSettings();
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
   const [briefs, setBriefs] = useState<BriefSettings | null>(null);
-  const due = useDailyDue();
 
   useEffect(() => {
     if (!briefsOn) return;
@@ -82,13 +80,6 @@ function BriefRows() {
       },
       notSaved(id),
     );
-  useEffect(() => {
-    if (!due || !briefs) return;
-    markDailyDue(false);
-    // The switch's own notice stays.
-    if (briefs.daily === false) void saveBriefSettings({ daily: true }).then(setBriefs, notSaved(pluginKey('daily_brief')));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [due, briefs]);
   const unread = (id: string) => (
     <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
       {t('see.unread')}

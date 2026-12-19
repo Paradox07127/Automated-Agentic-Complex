@@ -18,7 +18,7 @@ import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from 
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
-import { markDailyDue } from '../pages/settings/flip';
+import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
@@ -85,7 +85,7 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
       toast(i18next.t('shell:palette.plugin.fail', { name, reason: saveRefused(r.error) }), { severity: 'danger' });
       return;
     }
-    if (id === 'daily_brief' && on) markDailyDue(true);
+    if (id === 'daily_brief' && on) dailyOnAfter(Promise.resolve(true), { notify: ({ message, ...opts }) => toast(message, opts) });
     if (r.notApplied.length) {
       toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
       return;

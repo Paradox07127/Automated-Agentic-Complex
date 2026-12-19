@@ -21,7 +21,6 @@ import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import type { SettingValue } from '../../src/bridge';
 import type { SettingsSaveResult } from '../../src/bridge/settings';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
-import { markDailyDue, useDailyDue } from '../../src/pages/settings/flip';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -164,12 +163,9 @@ describe('⌘K search index', () => {
 });
 
 describe('⌘K plug-in switches save what the feature card saves', () => {
-  afterEach(() => markDailyDue(false));
-
   const savedAs = (saved: Record<string, SettingValue>) => vi.spyOn(getBridge().settings, 'read').mockResolvedValue({ saved, statuses: {} });
   const saves = (result: SettingsSaveResult = { restart: 'none', notApplied: [] }) => vi.spyOn(getBridge().settings, 'save').mockResolvedValue(result);
   const search = (query: string) => fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: query } });
-  const Due = () => <i data-testid="due">{String(useDailyDue())}</i>;
 
   it('turning AI 对话 on for a saved non-Pi kernel saves harness_bridge with it even when the runtime read fails', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
@@ -195,19 +191,26 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('daily_brief')]: true, [pluginKey('screen_awareness')]: true }));
   });
 
-  it('turning 每日简报 on also asks for the daily report agentd holds', async () => {
-    serve();
+  it('turning 每日简报 on writes the daily report on in agentd after the switch is saved, with no settings page mounted', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    const calls: string[] = [];
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path === '/observation/briefs/settings') {
+        calls.push(`${method} brief ${JSON.stringify(body ?? null)}`);
+        if (method === 'GET') return { status: 200, body: { enabled: true, daily: false, weekly: true, minute: 540, timezone: 'UTC' } };
+      }
+      return dispatch(method, path, body);
+    });
     savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: true });
-    saves();
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
-        <Due />
-      </QueryClientProvider>,
-    );
+    vi.spyOn(getBridge().settings, 'save').mockImplementation(async (changes) => {
+      calls.push(`save ${JSON.stringify(changes)}`);
+      return { restart: 'none', notApplied: [] };
+    });
+    mount();
     search('每日简报');
     await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 每日简报/ })));
-    await waitFor(() => expect(screen.getByTestId('due').textContent).toBe('true'));
+    await waitFor(() => expect(calls.filter((c) => c.startsWith('POST brief'))).toEqual(['POST brief {"daily":true}']));
+    expect(calls.indexOf(`save ${JSON.stringify({ [pluginKey('daily_brief')]: true })}`)).toBeLessThan(calls.indexOf('POST brief {"daily":true}'));
   });
 
   it('while the saved settings are not read, a switch is disabled with the reason and Enter saves nothing', async () => {

@@ -1,34 +1,14 @@
-import { useSyncExternalStore } from 'react';
 import i18next from '../../i18n';
 import { pluginKey, type PluginId } from '../../shell/plugins';
 import { pluginSaveChanges } from '../../shell/switches';
 import { failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
 import type { Vals } from './fields';
-import type { SettingsModel } from './model';
+import type { SettingsModel, ToastSpec } from './model';
 import { labelOf } from './registry';
 
-// ⌘K's 每日简报 turned on also turns on the daily report agentd holds, once its rows have read agentd's brief settings.
-let dailyDue = false;
-const heard = new Set<() => void>();
-
-export function markDailyDue(on: boolean) {
-  if (dailyDue === on) return;
-  dailyDue = on;
-  heard.forEach((fn) => fn());
-}
-
-export const useDailyDue = () =>
-  useSyncExternalStore(
-    (fn) => {
-      heard.add(fn);
-      return () => void heard.delete(fn);
-    },
-    () => dailyDue,
-  );
-
 /** 每日简报 saved on (`saved` resolves true) also turns on the daily report agentd holds, when agentd holds it off. */
-export function dailyOnAfter(saved: void | Promise<boolean>, model: Pick<SettingsModel, 'notify'>) {
+export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t: ToastSpec) => void }) {
   void Promise.resolve(saved).then(async (ok) => {
     if (ok !== true) return;
     const b = await readBriefSettings().catch(() => null);
