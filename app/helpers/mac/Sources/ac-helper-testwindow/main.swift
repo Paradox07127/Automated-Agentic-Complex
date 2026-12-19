@@ -5,7 +5,10 @@ import AppKit
 // panel is the focused window, without taking the keyboard. Prints "<pid> <window number>" once it is on screen; stdin
 // lines: "move" moves it 40 points and prints "moved"; "title <text>" retitles the panel, "value <text>" sets the field,
 // "other" posts a value change of the button and "focus secret" or "focus field" tells AX that the password field or the
-// field has the focus, each printing "done"; stdin closing ends it.
+// field has the focus, each printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
+// control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
+// With the argument "cover" it shows, in place of the panel, a transparent window that lets clicks through over where the
+// panel shows, a level above it, and prints that window's number.
 final class Presser: NSObject {
     let field: NSTextField
 
@@ -23,6 +26,8 @@ let panel = NSPanel(contentRect: NSRect(x: corner.x + 20, y: corner.y + 20, widt
 panel.title = "c12 replay"
 panel.hidesOnDeactivate = false
 panel.isReleasedWhenClosed = false
+// A click off its fields leaves the keyboard with the app that has it.
+panel.becomesKeyOnlyIfNeeded = true
 let field = NSTextField(frame: NSRect(x: 10, y: 50, width: 200, height: 24))
 field.stringValue = "c12 replay"
 let secret = NSSecureTextField(frame: NSRect(x: 120, y: 13, width: 90, height: 24))
@@ -33,7 +38,14 @@ button.frame = NSRect(x: 10, y: 10, width: 100, height: 30)
 panel.contentView?.addSubview(field)
 panel.contentView?.addSubview(button)
 panel.contentView?.addSubview(secret)
-panel.orderFrontRegardless()
+let cover = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: false)
+cover.isOpaque = false
+cover.backgroundColor = .clear
+cover.hasShadow = false
+cover.ignoresMouseEvents = true
+cover.level = .statusBar
+let shown = CommandLine.arguments.dropFirst().first == "cover" ? cover : panel
+shown.orderFrontRegardless()
 app.setAccessibilityApplicationFocusedUIElement(field.cell)
 app.setAccessibilityFocusedWindow(panel)
 
@@ -41,7 +53,17 @@ func say(_ line: String) {
     FileHandle.standardOutput.write(Data((line + "\n").utf8))
 }
 
-DispatchQueue.main.async { say("\(getpid()) \(panel.windowNumber)") }
+func click(_ point: CGPoint) {
+    let back = CGEvent(source: nil)?.location
+    let source = CGEventSource(stateID: .hidSystemState)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(30_000)
+    }
+    if let back { CGWarpMouseCursorPosition(back) }
+}
+
+DispatchQueue.main.async { say("\(getpid()) \(shown.windowNumber)") }
 Thread {
     while let line = readLine() {
         let (command, text) = line.firstIndex(of: " ").map { (String(line[..<$0]), String(line[line.index(after: $0)...])) } ?? (line, "")
@@ -63,6 +85,10 @@ Thread {
                 say("done")
             case "focus":
                 app.setAccessibilityApplicationFocusedUIElement(text == "secret" ? secret.cell : field.cell)
+                say("done")
+            case "click":
+                let xy = text.split(separator: " ").compactMap { Double($0) }
+                if xy.count == 2 { click(CGPoint(x: xy[0], y: xy[1])) }
                 say("done")
             default:
                 break

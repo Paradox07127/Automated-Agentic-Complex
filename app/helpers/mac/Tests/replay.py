@@ -29,7 +29,9 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   takes focus) under AC_HELPER_INPUT_RECORD, so that no input is posted; ax.watch's watch ids, reads at subscription,
   text, keys and window on the same window, whose app reports its text field as the focus without taking the keyboard;
   ax.window_text's one read of it, and ax.watch and ax.window_text also while that window's app is stopped (SIGSTOP), so
-  that its AX messages time out.
+  that its AX messages time out;
+- input.watch's `own` of a click without control.act's marker that the replay window posts on its own empty area, bare and
+  under a transparent window that lets clicks through (the window's `cover`), the pointer put back after it.
 Events may arrive between answers (input.activity while the user types); they stay in the transcript validate.check
 reads. Opens no window but its own panel and asks for no permission; failure lines print result shapes, never what was read. Ends with `HELPER-MAC: <n> checks, <m> failed`; exits 1 when one failed.
 """
@@ -1404,6 +1406,80 @@ def watch_order_checks(exe, checks, trusted):
     checks.expect(problem is None, 'watch order session validate.check', problem)
 
 
+def own_input_checks(exe, checks, trusted):
+    """input.watch's `own` of a person's click: the replay window (ac-helper-testwindow) posts a press without control.act's
+    marker on its own empty area, under no window of own_pids, and again under a transparent window that lets clicks
+    through, a level above it (ac-helper-testwindow cover), whose process is own_pids: neither is own; with the window's
+    process in own_pids the covered click is. Needs the Accessibility grant; prints a note and checks nothing without."""
+    if not trusted:
+        print('note: no Accessibility grant; input.watch own on the replay window is not checked', flush=True)
+        return
+    started = []
+
+    def start(*args):
+        process = subprocess.Popen([str(TEST_WINDOW), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                   encoding='utf-8', errors='replace')
+        started.append(process)
+        ready, _, _ = select.select([process.stdout], [], [], 10)
+        first = process.stdout.readline().split() if ready else []
+        return process, int(first[0]) if len(first) == 2 else 0
+
+    helper = Helper(exe)
+    helper.request(win.HELLO)
+    n = 1
+
+    def ask(op, params):
+        nonlocal n
+        n += 1
+        return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
+
+    def bounds(pid):
+        for _ in range(20):
+            listed = ask('windows.list', {'pid': pid}).get('result', {}).get('windows', [])
+            if listed:
+                return listed[0]['bounds']
+            helper.events_named('input.activity', 0.1)  # the window server lists a window a moment after it shows
+        return None
+
+    def own_of_click(window, at, own_pids):
+        ask('input.watch', {'enabled': True, 'own_pids': own_pids})
+        helper.events_named('input.activity', 0.2)
+        window.stdin.write(f'click {at[0]} {at[1]}\n')
+        window.stdin.flush()
+        downs = [e for e in helper.events_named('input.activity', 1.0) if e.get('kind') == 'mouse_down']
+        ask('input.watch', {'enabled': False})
+        return [e.get('own') for e in downs]
+
+    try:
+        window, pid = start()
+        frame = bounds(pid) if pid else None
+        if not checks.expect(frame is not None, 'the replay window starts and is listed', f'pid {pid}'):
+            return
+        # The panel's empty area between its text field and its title bar.
+        at = (frame['x'] + 160, frame['y'] + frame['height'] - 84)
+        got = own_of_click(window, at, [os.getpid()])
+        checks.expect(got == [False], "a person's click on another process's window under none of own_pids' is not own",
+                      f'mouse_down own {got}')
+        _, covering = start('cover')
+        over = bounds(covering) if covering else None
+        if not checks.expect(over is not None and over['x'] <= at[0] < over['x'] + over['width'] and over['y'] <= at[1] < over['y'] + over['height'],
+                             'the click-through window shows over the click', f'bounds {over}'):
+            return
+        got = own_of_click(window, at, [covering])
+        checks.expect(got == [False], "a person's click through own_pids' transparent window that lets clicks through is not own",
+                      f'mouse_down own {got}')
+        got = own_of_click(window, at, [pid])
+        checks.expect(got == [True], "a person's click through that window on own_pids' window is own", f'mouse_down own {got}')
+    finally:
+        status = helper.exit_code()
+        for process in started:
+            process.stdin.close()
+            process.wait(10)
+    checks.expect(status == 0, 'own input session exit', '')
+    problem = win.validate.check(helper.transcript, win.SPEC)
+    checks.expect(problem is None, 'own input session validate.check', problem)
+
+
 def voice_probe_checks(exe, checks):
     """ptt.typed and speech.download without a key pressed or a model downloaded: with AC_HELPER_PTT_PROBE right_option's
     poll reads a scripted hold with a key typed inside it; with AC_HELPER_DOWNLOAD_PROBE speech.fetch, of a locale
@@ -1494,6 +1570,7 @@ def main(argv=None):
     stream_checks(args.exe, checks)
     denied_checks(args.exe, checks)
     watch_order_checks(args.exe, checks, trusted)
+    own_input_checks(args.exe, checks, trusted)
     voice_probe_checks(args.exe, checks)
     control_checks(args.exe, checks)
     window_checks(args.exe, checks, trusted)

@@ -230,7 +230,8 @@ enum InputWatch {
         // Checked before the tap: creating one without a grant can show the Input Monitoring prompt.
         guard AX.trusted else { return AX.denied }
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
-        guard let created = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+        // Annotated: only there does a mouse event name the window that takes it; before, that field is 0.
+        guard let created = CGEvent.tapCreate(tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
                                               eventsOfInterest: mask, callback: tapped, userInfo: nil) else {
             return AX.denied
         }
