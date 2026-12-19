@@ -361,8 +361,8 @@ def _desk_log(rows, running, since, start, stop, end, add):
 
 def _switches(server):
     consent, _ = server.consent.snapshot()
-    return {'scr': plugins.on('screen_awareness'),
-            'read': plugins.on('screen_reading') and (consent['window_text'] or consent['page_text']),
+    read = plugins.on('screen_reading') and (consent['window_text'] or consent['page_text'])
+    return {'scr': plugins.on('screen_awareness'), 'read': read, 'sites': read and consent['page_text'],
             'shot': consent['screenshots'], 'code': plugins.on('coding_sessions') and consent['agent_sessions'],
             'agent': plugins.on('personal_agent'),
             'voice': server.speech is not None and not server.muted and server.character_voice_enabled}, consent
@@ -436,8 +436,8 @@ def brief_day(server, day: date, now: float):
     end = min(now, tomorrow)
     # Include an event exactly at now, while keeping tomorrow's midnight exclusive.
     stop = min(math.nextafter(now, math.inf), tomorrow)
-    switches, consent = _switches(server)
-    items = {key: {'enabled': not need or any(switches[s] for s in need), 'today': 0,
+    switches, _ = _switches(server)
+    items ={key: {'enabled': not need or any(switches[s] for s in need), 'today': 0,
                    'hours': None if key in ('mask', 'cost') else [0] * 24, 'avg7': None, 'yesterday': None}
              for key, need in NEED.items()}
     previous = {key: Counter() for key in items}
@@ -482,15 +482,26 @@ def brief_day(server, day: date, now: float):
         if items[key]['enabled']:
             for at, in rows(query, (since, stop)):
                 add(key, at)
+    reminders = [{'title': title, 'due_at': at, 'state': state} for title, at, state in rows(
+        "SELECT text,due_at,state FROM commitments WHERE state!='cancelled' AND due_at>=? AND due_at<?"
+        ' ORDER BY due_at,id', (start, tomorrow))] if items['rem']['enabled'] else []
     for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
                                  (date.fromtimestamp(since).isoformat(), day.isoformat())):
         add('cost', datetime.fromisoformat(stored_day).timestamp(), cost)
     errors, tools = _outcomes(server, rows, switches, since, start, stop, end, add)
-    focus = _focus(server, switches['scr'], switches['read'] and consent['page_text'], since, start, end, add)
+    focus = _focus(server, switches['scr'], switches['sites'], since, start, end, add)
     motions, desk, seen = _traces(rows, switches, server.spatial, since, start, stop, now, add)
     names = _motion_names(server)
     rollup = _rollup(server, day, day)
     categories, stances, stance_hours, clips = _rolled(rollup, names) if rollup is not None else ([], None, None, [])
+    if rollup is not None and focus['enabled'] and start < now - RETENTION:
+        # afk_runs no longer covers the whole day; the rollup's active seconds do.
+        fg = items['fg']
+        fg['hours'] = [0] * 24
+        for (_, hour, key), seconds in rollup[0].items():
+            if key == 'active':
+                fg['hours'][hour] += seconds / 60
+        fg['today'] = sum(fg['hours'])
     focus.update(categories=categories if focus['enabled'] else [], quiet=seen['quiet'] if focus['enabled'] else [])
     touch, logged, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else set(),
                                        since, start, stop, end, add)
@@ -501,7 +512,7 @@ def brief_day(server, day: date, now: float):
         if totals:
             items[key]['avg7'] = sum(totals.values()) / 7
             items[key]['yesterday'] = totals.get(day - timedelta(days=1))
-    her = {'said': {'total': items['line']['today'], 'self': items['say']['today'], 'replied': replied},
+    her = {'said': {'total': items['say']['today'] + items['turn']['today'], 'self': items['say']['today'], 'replied': replied},
            'lines': [lines[k] for k in ('self', 'reply', 'miss') if k in lines], 'touch': touch,
            'why': _counts(reasons), 'motions': _counts(motions, 6, names),
            'desk': [desk[key] for key in ('window_top', 'edge', 'give_way', 'greet') if key in desk], 'tools': tools,
@@ -509,7 +520,7 @@ def brief_day(server, day: date, now: float):
            'places': seen['places'], 'clips': clips, 'states': stances, 'state_hours': stance_hours}
     return {'date': day.isoformat(), 'partial': day == date.fromtimestamp(now), 'switches': switches,
             'items': items, 'focus': focus, 'her': her, 'errors': [e for e in errors if e['at'] >= start],
-            'masked': seen['masked']}
+            'masked': seen['masked'], 'reminders': reminders}
 
 
 def brief_range(server, first: date, last: date, now: float):

@@ -165,7 +165,7 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['items']['turn']['today'], 1)
         self.assertEqual(body['items']['say']['today'], 3)
         self.assertEqual(body['items']['motion']['hours'], [0, 0, 1] + [0] * 21)
-        self.assertEqual(body['her']['said'], {'total': 5, 'self': 3, 'replied': 1})
+        self.assertEqual(body['her']['said'], {'total': 4, 'self': 3, 'replied': 1})
         self.assertEqual([(line['kind'], line['text']) for line in body['her']['lines']],
                          [('self', '1'), ('reply', 'latest reply'), ('miss', '2')])
         self.assertEqual(body['her']['motions'][0]['key'], 'wave')
@@ -238,6 +238,26 @@ class BriefDayTest(unittest.TestCase):
         self.permissions['page_text'] = True
         self.assertEqual(self.brief()['focus']['sites'], [{'host': 'example.org', 'minutes': 70 / 60}])
 
+    def test_sites_switch_is_off_without_page_text_while_window_text_reads(self):
+        plugins.resolved.update(screen_awareness=True, screen_reading=True)
+        self.permissions['window_text'] = True
+        self.attention.db.execute('INSERT INTO events(bucket,start,duration,data) VALUES(?,?,?,?)',
+                                  ('browser', self.clock(1), 60, json.dumps({'url_host': 'example.org'})))
+        body = self.brief()
+        self.assertEqual((body['switches']['read'], body['switches']['sites'], body['focus']['sites']), (True, False, []))
+        self.permissions['page_text'] = True
+        self.assertTrue(self.brief()['switches']['sites'])
+
+    def test_a_day_past_the_afk_retention_takes_its_screen_time_from_the_rollup(self):
+        plugins.resolved.update(screen_awareness=True, daily_brief=True)
+        old = self.day - timedelta(days=10)
+        self.attention.db.execute("INSERT INTO rollup VALUES (?, 10, 'active', 1800)", (str(old),))
+        self.attention.db.execute("INSERT INTO rollup VALUES (?, 10, 'app:coding', 1800)", (str(old),))
+        from personal.brief_day import brief_day
+        body = brief_day(self.server, old, self.now)
+        self.assertEqual((body['items']['fg']['hours'][10], body['items']['fg']['today']), (30, 30))
+        self.assertEqual(body['focus']['categories'][0]['minutes'], 30)
+
     def test_an_app_blacklisted_since_is_not_in_the_focus(self):
         plugins.resolved.update(screen_awareness=True, screen_reading=True)
         t = self.start + 3600
@@ -274,6 +294,15 @@ class BriefDayTest(unittest.TestCase):
         items = self.brief()['items']
         self.assertEqual([items[k]['today'] for k in ('mem', 'rem')], [1, 1])
         self.assertEqual([items[k]['today'] for k in ('voice', 'mask', 'shot', 'cost')], [2, 3, 1, 0.5])
+
+    def test_the_days_reminders_list_delivered_and_armed_ones_but_not_cancelled(self):
+        for state, at in (('armed', self.now + 3600), ('cancelled', self.start), ('fulfilled', self.now - 60),
+                          ('armed', self.clock(1, day=1))):
+            self.db.execute("INSERT INTO commitments(id,text,due_at,state,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                            (f'{state}{at}', f'{state} call', at, state, self.start, self.now))
+        self.assertEqual(self.brief()['reminders'], [
+            {'title': 'fulfilled call', 'due_at': self.now - 60, 'state': 'fulfilled'},
+            {'title': 'armed call', 'due_at': self.now + 3600, 'state': 'armed'}])
 
     def test_done_counts_only_what_the_tasks_page_lists(self):
         from character_agent.services.store import RunStore
@@ -535,6 +564,15 @@ class BriefDayTest(unittest.TestCase):
     def range(self, first, last):
         self.handler.path = f'/brief/range?from={first}&to={last}'
         return self.handler._brief_range_get()
+
+    def test_said_counts_the_same_lines_on_the_day_and_in_the_range(self):
+        self.turn(self.clock(9), 'tap')
+        self.turn(self.clock(9) + 60)
+        self.log.shown('1', 'line', 'break', None, 'hi', None, None, self.clock(10))
+        self.at = self.now
+        said = self.brief()['her']['said']
+        self.assertEqual((said['total'], said['self']), (2, 1))
+        self.assertEqual(self.range(self.day, self.day)[1]['days'][0]['total']['said'], 2)
 
     def test_range_bounds(self):
         day = self.day
