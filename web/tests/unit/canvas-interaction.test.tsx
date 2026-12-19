@@ -184,7 +184,7 @@ describe('Canvas', () => {
     expect(root.querySelectorAll('[data-hit]')).toHaveLength(1);
     fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 150, clientY: 20 });
     fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 20 });
-    fireEvent.click(hit);
+    fireEvent.click(hit, { detail: 1 });
     expect(onSelectWire.mock.calls).toEqual([['a>b']]);
     fireEvent.keyDown(hit, { key: 'Enter' });
     expect(onSelectWire).toHaveBeenLastCalledWith('a>b');
@@ -198,6 +198,37 @@ describe('Canvas', () => {
     fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100, clientY: 100 });
     expect(onSelectWire).toHaveBeenCalledWith(null);
+  });
+
+  it('selects a labelled wire on an assistive click that carries no pointer, and once on a pointer press', () => {
+    const onSelectWire = vi.fn();
+    setup({ wires: [{ from: 'a', to: 'b', label: '甲到乙' }], onSelectWire });
+    const hit = screen.getByRole('button', { name: '甲到乙' });
+    fireEvent.click(hit, { detail: 0 });
+    expect(onSelectWire.mock.calls).toEqual([['a>b']]);
+    onSelectWire.mockClear();
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 150, clientY: 20 });
+    fireEvent.pointerUp(hit, { pointerId: 1, clientX: 150, clientY: 20 });
+    fireEvent.click(hit, { detail: 1 });
+    expect(onSelectWire.mock.calls).toEqual([['a>b']]);
+  });
+
+  it('dims the rest with focusWires when the selected node has no wires', () => {
+    const { el } = setup({ nodes: [...NODES, node('e', 0, 400)], selected: 'e', focusWires: true });
+    expect(el('[data-dim]')).not.toBeNull();
+  });
+
+  it('builds the layout again only when its inputs change, not on a pan', async () => {
+    const geometry = await import('../../src/ui/canvas/geometry');
+    const spy = vi.spyOn(geometry, 'layout');
+    const { root } = setup({ joins: undefined });
+    const before = spy.mock.calls.length;
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 130, clientY: 90 });
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 160, clientY: 80 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 160, clientY: 80 });
+    expect(before).toBeGreaterThan(0);
+    expect(spy.mock.calls.length).toBe(before);
   });
 
   it('hands an item dropped from outside over at its world point after a zoom and a pan, lit while dragged over', () => {
@@ -411,7 +442,7 @@ describe('Canvas', () => {
     fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(root, { pointerId: 1, clientX: 100, clientY: 400 });
     fireEvent.pointerUp(root, { pointerId: 1, clientX: 100, clientY: 400 });
-    const bar = screen.getByRole('toolbar');
+    const bar = screen.getByRole('group', { name: '缩放' });
     fireEvent.click(bar.querySelectorAll('button')[bar.querySelectorAll('button').length - 1]!);
     expect(onView).toHaveBeenCalledTimes(3);
     expect(viewOf(el('[data-world]') as HTMLElement)).toEqual(onView.mock.calls[2]![0]);
@@ -430,6 +461,16 @@ describe('Canvas', () => {
     const sx = 1050 * v.zoom + v.x;
     expect(sx).toBeGreaterThan(0);
     expect(sx).toBeLessThan(800);
+  });
+
+  it('pans a node reached by Tab into view after a press on the add cell that was released outside', () => {
+    sized(800, 600);
+    const onView = vi.fn();
+    const add: CanvasNodeSpec = { id: 'add', x: 0, y: 100, w: 186, h: 62, shape: 'add', label: '导入插件…', onPress: () => undefined };
+    const { el } = setup({ nodes: [node('a', 0, 0), node('b', 2000, 0), add], joins: [], wires: [], onView });
+    fireEvent.pointerDown(el('[data-node="add"]'), { button: 0, pointerId: 1, clientX: 10, clientY: 110 });
+    act(() => (el('[data-node="b"]') as HTMLElement).focus());
+    expect(onView).toHaveBeenCalledTimes(1);
   });
 
   it('pans a node that an arrow key takes past the edge back into view', () => {

@@ -14,7 +14,7 @@ export interface CanvasZoomBarProps {
 export function CanvasZoomBar({ zoom, onZoom, onArrange, onFit }: CanvasZoomBarProps) {
   const { t } = useTranslation('ui');
   return (
-    <div className={styles.bar} data-stub="CanvasZoomBar" role="toolbar" aria-label={t('canvas.zoom')}>
+    <div className={styles.bar} data-stub="CanvasZoomBar" role="group" aria-label={t('canvas.zoom')}>
       <Btn variant="text" size="sm" dense label={t('canvas.zoomOut')} onClick={() => onZoom(-1)}>
         −
       </Btn>

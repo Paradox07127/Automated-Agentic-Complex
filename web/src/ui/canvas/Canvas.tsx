@@ -87,6 +87,8 @@ export interface CanvasProps {
 }
 
 const HOME: CanvasView = { x: 0, y: 0, zoom: 1 };
+/** One empty default for wires, joins and groups, so the layout memos keep their deps across renders. */
+const NONE: never[] = [];
 const WIRE_MARKS = new Set(['lit', 'off', 'missing', 'hard', 'join']);
 const STEP = 8;
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
@@ -156,9 +158,9 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
 export function Canvas({
   label,
   nodes,
-  wires = [],
-  joins = [],
-  groups = [],
+  wires = NONE,
+  joins = NONE,
+  groups = NONE,
   view,
   onView,
   selected,
@@ -278,8 +280,10 @@ export function Canvas({
     const t = e.target as Element;
     if (t.closest('[data-dock]')) return;
     justDragged.current = false;
-    pointerFocus.current = true;
     const nodeEl = t.closest<HTMLElement>('[data-node]');
+    // The add cell takes no capture, so `up` may never run to clear pointerFocus.
+    if (nodeEl?.dataset.shape === 'add') return;
+    pointerFocus.current = true;
     const port = t.closest<HTMLElement>('[data-port]');
     const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
     if (onConnect && nodeEl && port) {
@@ -287,7 +291,6 @@ export function Canvas({
       drag.current = { kind: 'link', ...base, from: `${nodeEl.dataset.node}:${port.dataset.port}`, start: toWorld(e.clientX, e.clientY) };
       return;
     }
-    if (nodeEl?.dataset.shape === 'add') return;
     const n = nodeEl && placed.find((p) => p.id === nodeEl.dataset.node);
     if (nodeEl && n) {
       nodeEl.setPointerCapture(e.pointerId);
@@ -356,6 +359,12 @@ export function Canvas({
   };
 
   const click = (e: MouseEvent<HTMLDivElement>) => {
+    // A pointer click (detail ≥ 1) on a wire was handled on pointerup; detail 0 is an assistive or keyboard click.
+    const hit = (e.target as Element).closest<SVGElement>('[data-hit]');
+    if (hit) {
+      if (e.detail === 0) setWireSel(hit.dataset.wire ?? null);
+      return;
+    }
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
     if (!n) return;
     if (justDragged.current) {
@@ -473,7 +482,7 @@ export function Canvas({
       onDrop={drop}
     >
       {ground && <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />}
-      <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && hot.size > 0) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
+      <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && sel != null && geo.boxes.has(sel)) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>
       {legend && legend.length > 0 && <Legend items={legend} box={legendRef} />}

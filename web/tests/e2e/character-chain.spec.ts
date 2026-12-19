@@ -20,7 +20,7 @@ for (const [width, height] of [
     await open(page, width, height);
     for (const el of [
       page.getByRole('button', { name: '保存' }),
-      page.getByRole('toolbar', { name: '缩放' }),
+      page.getByRole('group', { name: '缩放' }),
       page.locator('[data-stub="CanvasMinimap"]'),
       page.getByRole('complementary', { name: '检视' }),
       page.getByRole('complementary', { name: '片段库' }),
