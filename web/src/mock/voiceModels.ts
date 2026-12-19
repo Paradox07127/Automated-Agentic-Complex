@@ -1,31 +1,31 @@
 // The Breeze model library (voice/breeze_models.py state()) in agentd's shapes. `demo=voice-breeze-none` has no model yet,
-// `voice-breeze-job` a download under way, `voice-breeze-failed` a download whose file did not match; any other page has Q8_0 current.
+// `voice-breeze-job` a download under way, `voice-breeze-failed` a download whose file did not match; any other page has q8_0 current.
 // The GPT-SoVITS base model (voice_provider.py base_wire) beside it, under any demo: `base=absent`, `base=downloading`, `base=failed`,
-// `base=old` (ready, one old version left beside it), else ready; in use under the `voice-builtin` demos, which speak through it.
+// `base=old` (ready, one old version left beside it), else downloading under `voice-builtin-base` and ready elsewhere; in use under the `voice-builtin` demos, which speak through it.
 import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import { hashParam } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
 
 const CATALOG: WireVoiceModel[] = [
-  { id: 'Q8_0', name: 'Q8_0', precision: 'Q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null },
+  { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null },
   { id: 'q4_k', name: 'Q4_K', precision: 'q4_k', bytes: 2_538_909_376, estimate_gib: 2.9, default: false, installed: false, current: false, source: null },
   { id: 'f16', name: 'F16', precision: 'f16', bytes: 6_279_630_784, estimate_gib: 6.6, default: false, installed: false, current: false, source: null },
 ];
 const HF = 'huggingface@e4fae64';
 /** breeze_models.json's win_vram_gib; CATALOG holds its mac_ram_gib. */
-const WIN_VRAM: Readonly<Record<string, number>> = { Q8_0: 4.7, q4_k: 3.5, f16: 7.2 };
+const WIN_VRAM: Readonly<Record<string, number>> = { q8_0: 4.7, q4_k: 3.5, f16: 7.2 };
 
 /** The library each demo opens with. */
 function opening(): WireVoiceModels {
   const demo = hashParam('demo');
   const job = (state: WireVoiceModelJob['state'], fraction: number, reason: string | null): WireVoiceModelJob =>
-    ({ id: 'Q8_0', source: 'huggingface', fraction, bytes: CATALOG[0]!.bytes, state, reason });
+    ({ id: 'q8_0', source: 'huggingface', fraction, bytes: Math.round(fraction * CATALOG[0]!.bytes), state, reason });
   const models = shellPlatform() === 'windows' ? CATALOG.map((m) => ({ ...m, estimate_gib: WIN_VRAM[m.id]! })) : CATALOG;
   if (demo === 'voice-breeze-none') return { models, job: null, current: null };
   if (demo === 'voice-breeze-job') return { models, job: job('downloading', 0.42, null), current: null };
   if (demo === 'voice-breeze-failed') return { models, job: job('failed', 1, 'sha_mismatch'), current: null };
-  return { models: models.map((m) => (m.id === 'Q8_0' ? { ...m, installed: true, current: true, source: HF } : m)), job: null, current: 'Q8_0' };
+  return { models: models.map((m) => (m.id === 'q8_0' ? { ...m, installed: true, current: true, source: HF } : m)), job: null, current: 'q8_0' };
 }
 
 let lib: WireVoiceModels | null = null;
@@ -47,7 +47,7 @@ const BASE_READY: WireVoiceBaseModel = {
 function baseOpening(): WireVoiceBaseModel {
   const in_use = (hashParam('demo') ?? '').startsWith('voice-builtin');
   const absent: WireVoiceBaseModel = { ...BASE_READY, state: 'absent', fraction: null, bytes_done: null, in_use };
-  switch (hashParam('base')) {
+  switch (hashParam('base') ?? (hashParam('demo') === 'voice-builtin-base' ? 'downloading' : null)) {
     case 'absent':
       return absent;
     case 'downloading':
@@ -91,7 +91,7 @@ export const routes: MockRoute[] = [
     handler: ({ body }) => {
       const m = now().models.find((x) => x.id === idOf(body));
       if (!m) return { status: 404, body: { error: 'unknown_model' } };
-      return busy() ?? set({ job: { id: m.id, source: 'huggingface', fraction: 0.05, bytes: m.bytes, state: 'downloading', reason: null } });
+      return busy() ?? set({ job: { id: m.id, source: 'huggingface', fraction: 0.05, bytes: Math.round(0.05 * m.bytes), state: 'downloading', reason: null } });
     },
   },
   { method: 'POST', path: '/voice/models/cancel', handler: () => set({ job: null }) },
@@ -99,7 +99,7 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/voice/models/import',
     handler: () => {
-      const job: WireVoiceModelJob = { id: 'imported-1', source: null, fraction: 0.1, bytes: 3_100_000_000, state: 'importing', reason: null };
+      const job: WireVoiceModelJob = { id: 'imported-1', source: null, fraction: 0.1, bytes: 310_000_000, state: 'importing', reason: null };
       return busy() ?? (set({ job }), { status: 202, body: { job } });
     },
   },

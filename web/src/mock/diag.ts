@@ -340,7 +340,7 @@ const localVoice = (): WireDiagState | null => {
     'voice-builtin': WIRE_TTS_LOCAL.ready,
     'voice-builtin-base': WIRE_TTS_LOCAL.base_downloading,
     'voice-builtin-nomodel': { ...WIRE_TTS.off, reason: 'unsupported:no_model' },
-    'voice-breeze': { ...WIRE_TTS_LOCAL.ready, provider: 'local-breeze' as const, breeze_model: 'Q8_0' },
+    'voice-breeze': { ...WIRE_TTS_LOCAL.ready, provider: 'local-breeze' as const, breeze_model: 'q8_0' },
     'voice-breeze-none': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-breeze-job': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-breeze-failed': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
