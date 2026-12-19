@@ -203,6 +203,7 @@ class Turn:
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
+        self._unread = False  # the last reply held a line the parser could not read and verified no step
         self._done = []  # (kind, title) of each verified step, for the bar
         self._told = None  # a verified step's line, spoken only once another step follows
         self._told_at = None
@@ -1373,6 +1374,7 @@ class Turn:
         if self.clicks and self.clicks.form:
             return self._fill_form()
         lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
+        broken = False  # this reply held a line that could not be read; its parser drops the rest of it
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
@@ -1380,6 +1382,10 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
+                if event.op == "invalid" and self.mode == "act":
+                    # The model sometimes adds words or a stray bracket: that ends this reply, not the request.
+                    broken = True
+                    continue
                 lines, last = lines + 1, event.op
                 if self.live.single_view and event.op != "say":
                     raise Refused("read_only")
@@ -1406,6 +1412,21 @@ class Turn:
                 raise Refused("invalid")
             if self._reached():
                 return
+            if broken:
+                # One more reply on the current view; two in a row that verified no step end the turn.
+                stuck = not any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
+                if stuck and self._unread:
+                    raise Refused("invalid")
+                self._unread, self._continued, self._waiting = stuck, self._continued + 1, None
+                if self._continued > CONTINUATIONS:
+                    raise Refused("step_limit")
+                self._tell()
+                if self.desktop:
+                    self.desktop.observe()
+                self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
+                lines, start, last, broken = 0, len(self.receipts), None, False
+                continue
+            self._unread = False
             if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
                     self._resume():
                 lines, start, last = 0, len(self.receipts), None

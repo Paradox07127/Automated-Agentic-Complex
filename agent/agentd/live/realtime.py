@@ -296,7 +296,9 @@ class Realtime:
             if prompt:
                 question = goal = prompt
             if resume and goal:
-                question = goal + "\nContinue from the new picture: receipts list the steps already done; send only what this picture needs next."
+                question = goal + ("\nThis is the same request on the new picture. Receipts list the steps already done. If the request is "
+                                   "complete now, reply only [\"say\",\"done\"]: never do again a step it asked for once. "
+                                   "Otherwise send only the next steps this picture needs, as command lines and nothing else.")
             for phase, pcm, source, queued in chunks:
                 # send() can block with an entire batch already detached from the shared queue. A discard,
                 # change of target or takeover must reach the rest of that batch before its next chunk.

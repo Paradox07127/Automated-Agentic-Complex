@@ -1514,6 +1514,35 @@ class StepLoop(unittest.TestCase):
     def test_the_text_a_keep_pressing_until_names_ends_the_request_on_the_device(self):
         self.until("点击 Next，一直点到显示 Step 12 of 12")
 
+    def test_a_line_that_cannot_be_read_ends_only_its_reply(self):
+        s = self.s
+        self.wizard(12)
+        self.routed("Click Next until it says Step 12 of 12")
+        s.emit("invalid", "syntax")  # words before any step
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
+        s.emit("click", "Next")
+        s.emit("invalid", "shape")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [0, 1]))
+        for _ in range(10):
+            s.emit("click", "Next")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertNotIn("没能解析", reply)
+
+    def test_two_replies_in_a_row_that_cannot_be_read_and_did_nothing_end_the_turn(self):
+        s = self.s
+        self.wizard(12)
+        self.routed("Click Next until it says Step 12 of 12")
+        s.emit("invalid", "syntax")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
+        s.emit("invalid", "syntax")
+        reply = s.done()
+        self.assertEqual(s.dispatches, [])
+        self.assertIn("没能解析", reply)
+
     def test_a_check_of_another_text_does_not_end_an_until(self):
         s = self.s
         self.wizard(12)
