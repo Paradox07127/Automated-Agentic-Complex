@@ -579,6 +579,22 @@ test('cursor: clickThroughAll sends hit false except during a drag, off at first
   });
 });
 
+test('cursor: while she acts for the user the pointer goes through her, apart from the user\'s own click-through switch', async () => {
+  await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: [] });
+    a.send(FRAME);
+    a.send(CAPSULES);
+    const hit = () => a.last('cursor')?.hit;
+    assert.ok(await until(1, () => hit() === true));
+    link.actingThrough = true;
+    assert.ok(await until(1, () => hit() === false), 'acting');
+    assert.equal(link.clickThroughAll, false);
+    link.actingThrough = false;
+    assert.ok(await until(1, () => hit() === true), 'done');
+    a.close();
+  });
+});
+
 test('drag: an `end` with x and y is onDragRelease at that point, her renderer\'s and this shell\'s pids excluded', async () => {
   const released: { at: { x: number; y: number }; excludedPids: number[] }[] = [];
   await withLink({ onDragRelease: (at, excludedPids) => released.push({ at, excludedPids: [...excludedPids] }) }, async (link) => {

@@ -29,6 +29,8 @@ interface Ports {
   drawing?(): number | null;
   panelBounds?(): Rect | null;
   avatar?(): DesktopFrame['target'];
+  /** The renderer keeps her player surface out of every capture (Windows' display affinity): no pixel of her to mask. */
+  avatarUncaptured?(): boolean;
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
@@ -98,7 +100,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const rules = p.blacklist(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
   const panel = p.panelBounds?.();
   if (panel) masks.push(panel);
-  if (avatar) {
+  if (avatar && !p.avatarUncaptured?.()) {
     // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
     const b = avatar.bounds, cell = 32;
     const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;

@@ -123,7 +123,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, privacyListsTakeDrops, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  pageWindowOptions, privacyListsTakeDrops, qualityGpus, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -1006,6 +1006,7 @@ const frames = helper && sharedBlacklist && new FrameHub({
     const y = helperYFor()(box.y, box.height, screen.getPrimaryDisplay().bounds.height);
     return { pid, windowId, bounds: { ...box, y } };
   },
+  avatarUncaptured: () => rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false,
   ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.holdingFocus() ?? false,
@@ -1036,6 +1037,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   },
   changed: status => {
     collaboration?.state(status);
+    if (hostLink) hostLink.actingThrough = status.phase === 'acting';
     annotationOverlay?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink?.hidden);
     desktop?.pushState();
   },

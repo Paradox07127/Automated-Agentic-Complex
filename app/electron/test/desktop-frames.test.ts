@@ -13,7 +13,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null };
+    avatar: null as DesktopFrame['target'], uncaptured: false, onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },
@@ -36,7 +36,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, panelBounds,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, avatarUncaptured: () => h.uncaptured, panelBounds,
     panelFocused: () => h.panel, paused: () => false,
     blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
     front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
@@ -173,6 +173,20 @@ test('only the linked player surface uses the figure mask, a different host wind
       && mask.y + mask.height >= figure.y + figure.height && mask.x > target.x + target.width);
     assert.deepEqual([other, privateMask], [target, left]);
     assert.deepEqual(requests[1].masks, [right, target, left]);
+  } finally { stop(); }
+});
+
+test('a player surface the renderer keeps out of every capture is not masked: what is behind her is seen', async () => {
+  const { h, hub, requests } = fixture();
+  h.windows.unshift({ ...foreground, pid: 271, window_id: 120, bounds: right },
+    { ...foreground, pid: 271, window_id: 121, bounds: target });
+  h.avatar = { pid: 271, windowId: 120, bounds: { x: 1347, y: 544, width: 231, height: 355 } };
+  h.uncaptured = true;
+  const first = Promise.withResolvers<void>();
+  const stop = hub.share(60, 2560, async () => first.resolve(), first.reject);
+  try {
+    await first.promise;
+    assert.deepEqual(requests[0].masks, [target, left]);
   } finally { stop(); }
 });
 

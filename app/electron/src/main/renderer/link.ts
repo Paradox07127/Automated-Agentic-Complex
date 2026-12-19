@@ -306,6 +306,8 @@ export class HostLink {
   private _hidden = false;
   /** 临时全部点穿; kept across reconnects, off at launch. */
   private _clickThroughAll = false;
+  /** HostLink.actingThrough: she acts for the user in collaboration; the pointer, hers or theirs, goes through her. */
+  private _actingThrough = false;
   /** HostLink.cursorMovedPending: the next cursor sample goes past the gate of a still pointer once. */
   private cursorMovedPending = false;
   /** Lock or sleep, as setSystemPaused last said; kept across reconnects. */
@@ -363,6 +365,11 @@ export class HostLink {
   set clickThroughAll(on: boolean) {
     if (this._clickThroughAll !== on) this.cursorMovedPending = true;
     this._clickThroughAll = on;
+  }
+  get actingThrough(): boolean { return this._actingThrough; }
+  set actingThrough(on: boolean) {
+    if (this._actingThrough !== on) this.cursorMovedPending = true;
+    this._actingThrough = on;
   }
   get lastStats(): Stats | null { return this.conn?.hello != null ? this.conn.stats : null; }
   get lastPipeline(): C3Message | null { return this.pipeline; }
@@ -1270,7 +1277,7 @@ export class HostLink {
     const onCapsules = fresh && capsuleHit(hp, c.capsules) && !c.above.some((b) => boxContains(b, g)) && (!held || heldOnHer)
       && !(c.passThrough.some((b) => boxContains(b, g)) && !heldOnHer);
     const sample = { x: p.x, y: p.y, inside: p.x >= 0 && p.x < f.w && p.y >= 0 && p.y < f.h,
-      hit: !pinnedOff && (c.dragging || c.rightHeld || (!this._clickThroughAll && onCapsules)) };
+      hit: !pinnedOff && (c.dragging || c.rightHeld || (!this._clickThroughAll && !this._actingThrough && onCapsules)) };
     const last = c.lastCursor;
     const same = last !== null && last.x === sample.x && last.y === sample.y && last.inside === sample.inside && last.hit === sample.hit;
     if (same && t - c.lastCursorAt < CURSOR.keepalive) return;
