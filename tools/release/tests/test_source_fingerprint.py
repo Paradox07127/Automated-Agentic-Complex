@@ -48,6 +48,12 @@ class SourceFingerprintTests(unittest.TestCase):
         # The build downloads the previous release through it to make the delta package.
         self.assertTrue(source_fingerprint.shipping_path('tools/release/publish_github.py'))
 
+    def test_breezes_lock_and_patches_ship_and_its_tests_do_not(self):
+        # build_components.py builds and stages voice.breeze from them.
+        for path in ('voice/breeze/lock.json', 'voice/breeze/patches/0004-breeze-server-token.patch'):
+            self.assertTrue(source_fingerprint.shipping_path(path), path)
+        self.assertFalse(source_fingerprint.shipping_path('voice/breeze/tests/test_server.py'))
+
     def test_selected_profile_content_changes_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'checkout'

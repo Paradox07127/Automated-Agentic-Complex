@@ -11,16 +11,19 @@ cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed m
 <main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
 A red stack is searched by prefixes: the longest green prefix lands, the request after it is the one that turns the gate
 red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
-the run) is run once more before it counts. A request that does not cherry-pick onto the requests before it waits for
-the next batch. A landed request whose worktree still holds the requested commit moves to its landed copy.
+the run) is run once more; a second one, or a run with no receipt, refuses the batch and blames no request. Each gate
+run first links the stack (`gate_daemon.py link`) for the commit it holds. A request that does not cherry-pick onto the
+requests before it waits for the next batch. A landed request whose worktree still holds the requested commit moves to
+its landed copy.
 The request found red is checked before it is blamed: its prefix runs the red suites and those skipped behind them
-again, and a pass there lands the prefix; a request found red first is blamed only if main alone passes the red suites
-(else the batch is blocked). The stack path must be land.py's own worktree of the repository, and each git step on it
-must leave it on the commit intended; else the requests it holds are refused and nothing is merged.
+again, and a pass there lands the prefix; it is blamed only if its base alone passes the red suites its base knows
+(else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
+path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
+else the requests it holds are refused and nothing is merged.
 Exit codes: 0 landed, 1 gate red, 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
-stack path is not land.py's worktree, or a git step on the stack failed).
+stack path is not land.py's worktree, a git step or the link on the stack failed, or the gate gave no verdict).
 """
 import argparse
 import json
@@ -47,9 +50,14 @@ def rev(where, name):
     return git(where, 'rev-parse', '--verify', '-q', f'{name}^{{commit}}').stdout.strip()
 
 
+class GateError(Exception):
+    """The gate gave no verdict: it failed twice with no red suite in a receipt, or wrote none."""
+
+
 def gate(worktree, log, first, only=None):
     """Runs the worktree's dev gate on the changes since main, or on the suites only names, with first ahead of the
-    waiting gate runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more."""
+    waiting gate runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more, then
+    raises GateError."""
     for attempt in range(2):
         lines = []
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first or attempt else None
@@ -70,8 +78,9 @@ def gate(worktree, log, first, only=None):
             red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
         passed = code == 0 and lines[-1:] == ['GATE PASS']
         if passed or red:
-            break
-    return passed, red, receipt
+            return passed, red, receipt
+    raise GateError(f'LAND REFUSED: the gate in {worktree} exited {code} twice with no failed suite in '
+                    f'{receipt or "a receipt"}; nothing merged; log {log}')
 
 
 def unpassed(receipt):
@@ -83,7 +92,8 @@ def unpassed(receipt):
 
 
 class StackError(Exception):
-    """The stack is not where land.py put it, or is not land.py's own worktree: nothing in the batch can land."""
+    """The stack is not where land.py put it, is not land.py's own worktree or could not be linked: nothing in the batch
+    can land."""
 
 
 class Batch:
@@ -119,8 +129,6 @@ class Batch:
             made = git(self.main, 'worktree', 'add', '-B', 'land-batch', str(self.stack), 'main')
             if made.returncode:
                 raise SystemExit(f'LAND: git worktree add {self.stack} failed:\n{made.stderr}')
-            subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link', str(self.stack)],
-                           check=True)
         self.owned()
         # A leader that died mid-stack leaves its cherry-pick.
         git(self.stack, 'cherry-pick', '--abort')
@@ -219,10 +227,25 @@ class Batch:
                     if base != mine else f'{request["branch"]} had no commits over main')
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
 
+    def suites(self):
+        """The suite ids the stack's gate knows: those its tools/qa/suites.json and private/suites.json define."""
+        ids = set(json.loads((self.stack / 'tools/qa/suites.json').read_text(encoding='utf-8'))['suites'])
+        private = self.stack / 'private/suites.json'
+        if private.is_file():
+            ids |= set(json.loads(private.read_text(encoding='utf-8'))['suites'])
+        return ids
+
     def gated(self, sha, only=None):
         self.moved_to(sha)
         with open(self.log, 'a', encoding='utf-8') as f:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
+            f.flush()
+            # The venv and the Pi runtime follow the locks of the commit the stack now holds.
+            linked = subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link',
+                                     str(self.stack)], stdout=f, stderr=subprocess.STDOUT)
+        if linked.returncode:
+            raise StackError(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
+                             f'{sha[:12]}; nothing merged; log {self.log}')
         result = gate(self.stack, self.log, self.runs > 0, only)
         self.runs += 1
         after = rev(self.stack, 'HEAD')
@@ -239,7 +262,7 @@ class Batch:
         queued = self.pending()
         try:
             self.led(queued)
-        except StackError as error:
+        except (StackError, GateError) as error:
             print(error, flush=True)
             for request in queued:
                 if not request['path'].with_suffix('.result').exists():
@@ -287,26 +310,34 @@ class Batch:
             culprit = placed[hi - 1]
             # Prefix hi is red once: its red suites and those skipped behind them run on it again, and a pass there
             # (every other suite of the selection passed in the red run) means the red was the machine's load.
-            again = unpassed(last[1]) if last[0] else []
-            if again and self.gated(culprit['range'][1], only=again)[0]:
+            again = unpassed(last[1])
+            if self.gated(culprit['range'][1], only=again)[0]:
                 print(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red', flush=True)
                 lo = hi
             else:
-                # A first request is red only if main alone passes the same suites: a suite red on main, or on the
-                # private directory every checkout shares, would otherwise blame each batch's first request in turn.
-                if lo == 0 and last[0]:
-                    passed, red, receipt = self.gated(old, only=last[0])
-                    if not passed:
-                        print(f'LAND main is red on {", ".join(red or last[0])} without any request', flush=True)
-                        for request in placed:
-                            self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on '
-                                        f'{", ".join(red or last[0])} without any request; nothing merged; log '
-                                        f'{self.log}; receipt {receipt}. Run land.py again once main or the private '
-                                        'directory is fixed\n')
-                        return
-                print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0]) or "see the log"})',
-                      flush=True)
-                self.red(culprit, *last, culprit['range'][0])
+                # A request is red only if its base alone passes the same suites: a suite red on main, or on the
+                # private directory every checkout shares, would otherwise blame each batch's first request in turn,
+                # and the prefix before it may not have selected that suite. A suite its base does not know passes
+                # there.
+                base = culprit['range'][0]
+                self.moved_to(base)
+                known = [suite for suite in last[0] if suite in self.suites()]
+                _, red, receipt = self.gated(base, only=known) if known else (True, [], None)
+                red = [suite for suite in red if suite in last[0]]
+                if red and lo == 0:
+                    print(f'LAND main is red on {", ".join(red)} without any request', flush=True)
+                    for request in placed:
+                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
+                                    f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
+                                    'land.py again once main or the private directory is fixed\n')
+                    return
+                if red:
+                    print(f'LAND {", ".join(red)} red before {culprit["branch"]} too: not its red; it is stacked again',
+                          flush=True)
+                    hi = lo
+                else:
+                    print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0])})', flush=True)
+                    self.red(culprit, *last, culprit['range'][0])
             batch = placed[hi:]
             if lo:
                 tip = placed[lo - 1]['range'][1]

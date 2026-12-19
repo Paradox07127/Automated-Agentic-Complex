@@ -20,7 +20,10 @@ import main_moved  # noqa: E402
 # A red suite named in $LAND_STUB_CTL/skipped is skipped while another suite is red. While $LAND_STUB_CTL/move holds a
 # number above 0, each run commits to main in the main checkout and counts it down; while $LAND_STUB_CTL/move-stack
 # exists, the next run commits in its checkout. Writes the checkout's dev receipt as gate.py
-# does, elsewhere while $LAND_STUB_CTL/no-receipt exists.
+# does, elsewhere while $LAND_STUB_CTL/no-receipt exists. Only the suites of the checkout's tools/qa/suites.json are
+# red, and --only naming another exits 2 without a receipt as gate.py does; with --changed, a suite that
+# $LAND_STUB_CTL/selects ({suite: path prefix}) names is red only when a changed file starts with its prefix. While
+# $LAND_STUB_CTL/crash exists, each run exits 1 without a receipt.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
 a = sys.argv[1:]
@@ -30,6 +33,13 @@ git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capt
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head, first=os.environ.get('AAC_LOCK_FIRST'))) + '\\n')
+if (ctl / 'crash').exists():
+    print('Traceback: the runner stopped')
+    sys.exit(1)
+known = set(json.loads((checkout / 'tools/qa/suites.json').read_text())['suites'])
+if opt('--only') and set(opt('--only').split(',')) - known:
+    print('gate.py: error: --only names suites not in dev: ' + ', '.join(sorted(set(opt('--only').split(',')) - known)))
+    sys.exit(2)
 print('STUB-SUITE: 3 tests, 0 failed')
 moves = int((ctl / 'move').read_text()) if (ctl / 'move').exists() else 0
 if moves:
@@ -45,6 +55,11 @@ if (ctl / 'red-once').exists():
     (ctl / 'red-once').unlink()
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
+red = [s for s in red if s in known]
+if opt('--changed'):
+    selects = json.loads((ctl / 'selects').read_text()) if (ctl / 'selects').exists() else {}
+    changed = git(checkout, 'diff', '--name-only', opt('--changed') + '...HEAD').split()
+    red = [s for s in red if s not in selects or any(name.startswith(selects[s]) for name in changed)]
 if opt('--only'):
     red = [s for s in red if s in opt('--only').split(',')]
 behind = (ctl / 'skipped').read_text().split() if (ctl / 'skipped').exists() else []
@@ -61,6 +76,15 @@ print('receipt: ' + str(receipt))
 print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
 '''
+# Records each link in $LAND_STUB_CTL/links.jsonl; exits 1 while $LAND_STUB_CTL/link-fail exists.
+LINK_STUB = '''import json, os, sys
+from pathlib import Path
+ctl = Path(os.environ['LAND_STUB_CTL'])
+with open(ctl / 'links.jsonl', 'a') as f:
+    f.write(json.dumps(sys.argv[1:]) + '\\n')
+sys.exit(1 if (ctl / 'link-fail').exists() else 0)
+'''
+SUITES = {'suites': {name: {} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
 
 
 class LandTest(unittest.TestCase):
@@ -77,7 +101,8 @@ class LandTest(unittest.TestCase):
         self.write(self.main, '.gitignore', '.local/\n')
         self.write(self.main, 'tools/qa/gate.py', STUB)
         self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text(encoding='utf-8'))
-        self.write(self.main, 'tools/qa/gate_daemon.py', 'import sys\n')
+        self.write(self.main, 'tools/qa/gate_daemon.py', LINK_STUB)
+        self.write(self.main, 'tools/qa/suites.json', json.dumps(SUITES))
         self.write(self.main, 'shared.txt', 'base\n')
         self.base = self.commit(self.main, 'base')
         self.git(self.main, 'worktree', 'add', '-q', '-b', 'work', str(self.wt), 'main')
@@ -391,6 +416,52 @@ class LandTest(unittest.TestCase):
         self.assertNotIn('LANDED', result.stdout)
         self.assertIn('LAND RED', result.stderr)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_reused_stack_that_does_not_link_refuses_the_batch(self):
+        self.assertEqual(self.land().returncode, 0)
+        self.assertEqual([json.loads(line) for line in (self.ctl / 'links.jsonl').read_text(encoding='utf-8').splitlines()],
+                         [['link', str(self.lb)]])
+        self.write(self.wt, 'feature.txt', 'newer\n')
+        self.commit(self.wt, 'newer')
+        (self.ctl / 'link-fail').touch()
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn(f'LAND REFUSED: `gate_daemon.py link {self.lb}`', result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+
+    def test_a_gate_that_stops_without_a_failed_suite_or_a_receipt_blames_no_request(self):
+        (self.ctl / 'crash').touch()
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertNotIn('LAND RED', result.stdout + result.stderr)
+        [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
+        self.assertIn(f'log {log}', result.stderr)
+        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_red_suite_main_does_not_have_yet_blames_the_request_that_adds_it(self):
+        (self.ctl / 'red').write_text('new-suite', encoding='utf-8')
+        self.write(self.wt, 'tools/qa/suites.json', json.dumps({'suites': dict(SUITES['suites'], **{'new-suite': {}})}))
+        self.commit(self.wt, 'new suite')
+        result = self.land()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('LAND RED: new-suite', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_main_red_on_a_suite_the_prefix_before_a_request_did_not_select_does_not_blame_it(self):
+        # Main is red on web-unit, which only a change under web/ selects: the first request's prefix passes.
+        (self.ctl / 'red').write_text('web-unit', encoding='utf-8')
+        (self.ctl / 'selects').write_text(json.dumps({'web-unit': 'web/'}), encoding='utf-8')
+        wt2, _ = self.worktree('work2', {'web/page.ts': 'page\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        (code1, out1), (code2, out2) = self.finish(*lands)
+        self.assertEqual((code1, code2), (0, 5), out1 + out2)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        self.assertNotIn('LAND RED', out2)
+        self.assertIn(f'LAND BLOCKED: main {self.work[:12]} is red on web-unit', out2)
 
     def test_the_move_of_main_is_recorded_with_the_session_that_ran_land(self):
         hook = Path(self.git(self.main, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks')) / 'reference-transaction'
