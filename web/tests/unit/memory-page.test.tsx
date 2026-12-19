@@ -15,6 +15,8 @@ import { MemoryPage } from '../../src/pages/memory/Page';
 import { Plate } from '../../src/pages/memory/Index';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { NOW } from '../../src/mock/fixtures';
+import { TODAY } from '../../src/mock/fixtures/clock';
+import { dayKey } from '../../src/domain';
 import { ToastHost } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -173,7 +175,11 @@ describe('memory › 档案', () => {
     expect(askRow('c2').getAttribute('aria-pressed')).toBe('true');
     const seen = await askDetail('写代码时减少主动发言');
     await waitFor(() => expect(seen.textContent).toMatch(/观察摘要：/));
-    expect(within(seen).getByRole('button', { name: /在简报中查看此段/ })).toBeTruthy();
+    fireEvent.click(within(seen).getByRole('button', { name: /在简报中查看此段/ }));
+    expect(window.location.hash).toMatch(/^#\/overview\?/);
+    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(hash.get('tab')).toBe('tm');
+    expect(hash.get('date')).toBe(TODAY);
   });
 
   it('a row\'s 确认并记住 confirms that row with its version, without opening it', async () => {
@@ -321,11 +327,15 @@ describe('memory › 档案', () => {
     expect(within(detail).getByText('由您在对话中直接陈述')).toBeTruthy();
   });
 
-  it('an observed fact names what she saw', async () => {
-    mount(`?still=1&sel=${v31Id('a3')}`);
+  it('an observed fact names what she saw and opens the 时间 tab of the day she saw it', async () => {
+    mount(`?still=1&sel=${v31Id('p3')}`);
     const detail = await screen.findByRole('complementary', { name: '这条记忆' });
     expect(await within(detail).findByText(/观察摘要：/)).toBeTruthy();
-    expect(within(detail).getByRole('button', { name: /在简报中查看此段/ })).toBeTruthy();
+    fireEvent.click(within(detail).getByRole('button', { name: /在简报中查看此段/ }));
+    expect(window.location.hash).toMatch(/^#\/overview\?/);
+    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(hash.get('tab')).toBe('tm');
+    expect(hash.get('date')).toBe('2026-10-24');
   });
 
   it('删除 sits in ⋯ and asks on the warning strip first, then sends DELETE with the version', async () => {
@@ -435,6 +445,21 @@ describe('memory › 档案', () => {
     await openAll();
     fireEvent.keyDown(window, { key: 'f', metaKey: true });
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '搜索记忆' }));
+  });
+});
+
+describe('memory › 回顾', () => {
+  it('前往简报 opens the 时间 tab of the record\'s day', async () => {
+    mount('?still=1&view=activity');
+    const record = await screen.findByRole('button', { name: /核对渲染测试结果/ }, { timeout: 3000 });
+    const at = Date.parse(record.querySelector('time')!.getAttribute('dateTime')!);
+    fireEvent.click(record);
+    const detail = await screen.findByRole('complementary', { name: '这段记录' });
+    fireEvent.click(within(detail).getByRole('button', { name: /前往简报/ }));
+    expect(window.location.hash).toMatch(/^#\/overview\?/);
+    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(hash.get('tab')).toBe('tm');
+    expect(hash.get('date')).toBe(dayKey(at));
   });
 });
 

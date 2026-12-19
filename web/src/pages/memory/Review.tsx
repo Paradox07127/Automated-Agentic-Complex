@@ -15,6 +15,7 @@ import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { isAccessChange } from '../../data/accessReset';
+import { dayKey } from '../../domain';
 
 type SourceKind = 'work_events' | 'raw';
 type Metadata = Record<string, unknown>;
@@ -218,7 +219,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
       </section>
       {open && (
         <DetailCol narrow={narrow} open={drawer} label={t('review.detailLabel')} onClose={() => setDrawer(false)}>
-          <ActivityDetail key={open.id} item={open} onBrief={() => go({ page: 'overview', focus: 'timeline' })} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
+          <ActivityDetail key={open.id} item={open} onBrief={() => go({ page: 'overview', tab: 'tm', date: dayKey(open.at * 1000) })} {...(narrow ? { onClose: () => setDrawer(false) } : {})} />
         </DetailCol>
       )}
     </div>

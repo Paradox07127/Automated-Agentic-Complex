@@ -6,6 +6,7 @@ import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { Btn, Empty, ErrBar, pageKeysOff, Pill, SearchField, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
+import type { Evidence } from './data';
 import { Detail } from './Detail';
 import { Keys } from './Keys';
 import { LeftCol, Plate } from './Index';
@@ -41,7 +42,7 @@ export interface ArchiveProps {
     mark: (f: Fact, mark: 'locked' | 'quiet', on: boolean) => Promise<boolean>;
     add: (text: string, kind: FactKind) => Promise<boolean>;
   };
-  onJump: (k: 'chat' | 'obs') => void;
+  onJump: (ev: Evidence) => void;
   onChat: () => void;
   /** The page has view tabs, so the key legend names Q / E. */
   tabbed?: boolean;

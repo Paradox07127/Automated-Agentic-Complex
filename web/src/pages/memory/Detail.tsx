@@ -5,7 +5,7 @@ import { formatClock, type Fact } from '../../domain';
 import { DAY } from '../../domain/units';
 import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
-import { useEvidence } from './data';
+import { useEvidence, type Evidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Lnk, PANEL, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
@@ -42,7 +42,7 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
 }
 
 /** 出处: the chat line it was read from, or the episode she saw; nothing at all means the user added it here. */
-export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (k: 'chat' | 'obs') => void }) {
+export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation('memory');
   const { ev } = useEvidence(fact, now);
   if (!ev) return <Quote>{t('source.manual')}</Quote>;
@@ -52,7 +52,7 @@ export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump:
         meta={
           <>
             <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} />
-            <Lnk onClick={() => onJump('chat')}>{t('source.viewChat')}</Lnk>
+            <Lnk onClick={() => onJump(ev)}>{t('source.viewChat')}</Lnk>
           </>
         }
       >
@@ -64,7 +64,7 @@ export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump:
       meta={
         <>
           <span className="num">{ev.when}</span>
-          <Lnk onClick={() => onJump('obs')}>{t('source.viewBrief')}</Lnk>
+          <Lnk onClick={() => onJump(ev)}>{t('source.viewBrief')}</Lnk>
         </>
       }
     >
@@ -113,7 +113,7 @@ export interface DetailProps {
   onSave: (text: string, from: Fact) => Promise<boolean>;
   onDelete: () => void;
   onMark: (mark: 'locked' | 'quiet', on: boolean) => void;
-  onJump: (k: 'chat' | 'obs') => void;
+  onJump: (ev: Evidence) => void;
   /** The drawer's close button; absent in the wide column. */
   onClose?: () => void;
 }

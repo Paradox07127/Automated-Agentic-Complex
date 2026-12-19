@@ -40,7 +40,7 @@ export interface VotesProps {
   onConfirm: (f: Fact) => Promise<boolean>;
   onFix: (f: Fact, text: string) => Promise<boolean>;
   onDeny: (f: Fact) => Promise<boolean>;
-  onJump: (k: 'chat' | 'obs') => void;
+  onJump: (ev: Evidence) => void;
   /** The foot bar's key legend. */
   legend: Array<[string[], string]>;
   /** The page's 管理 menu, at the foot bar's right end. */
@@ -272,7 +272,7 @@ function Ask({ fact: f, i, now, fresh, held, selected, compact, edited, onSelect
 }
 
 /** The selected row's detail: the sentence to edit, where it came from and when, and the line she read or what she saw. wikiItemIn plays as it mounts. */
-function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: number; text: string; onText: (v: string) => void; onJump: (k: 'chat' | 'obs') => void }) {
+function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: number; text: string; onText: (v: string) => void; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev, pending } = useEvidence(f, now);
   const cat = CATS.find((c) => c.id === catOf(f));
@@ -313,7 +313,7 @@ function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: nu
 }
 
 /** 出处: the line she read or what she saw, with its time and the jump to it; nothing read means it came from outside the chat. */
-function Source({ ev, pending, onJump }: { ev: Evidence | null; pending: boolean; onJump: (k: 'chat' | 'obs') => void }) {
+function Source({ ev, pending, onJump }: { ev: Evidence | null; pending: boolean; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
   if (pending) return <Quote>{t('common:status.loading')}</Quote>;
   if (!ev) return <Quote>{t('source.external')}</Quote>;
@@ -323,7 +323,7 @@ function Source({ ev, pending, onJump }: { ev: Evidence | null; pending: boolean
       meta={
         <>
           {chat ? <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} /> : <span className="num">{ev.when}</span>}
-          <Lnk onClick={() => onJump(ev.k)}>{chat ? t('source.viewChat') : t('source.viewBrief')}</Lnk>
+          <Lnk onClick={() => onJump(ev)}>{chat ? t('source.viewChat') : t('source.viewBrief')}</Lnk>
         </>
       }
     >

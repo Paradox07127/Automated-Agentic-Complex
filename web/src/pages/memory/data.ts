@@ -52,8 +52,8 @@ export function useLastConsolidation(enabled: boolean) {
 }
 
 /** What a fact or candidate was read from: a chat line (agent_run ref) or an activity episode. */
-export interface Evidence {
-  k: 'chat' | 'obs';
+export type Evidence = Seen & ({ k: 'chat' } | { k: 'obs'; /** The episode's day, `YYYY-MM-DD`. */ date: string });
+interface Seen {
   when: string;
   /** The episode's title; null for a chat line or an episode no longer listed. */
   title: string | null;
@@ -83,7 +83,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const day = e ? dayText(e.start, now) : i18next.t('memory:day.date', { month: m, day: d });
     const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
-      ev: { k: 'obs', when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
+      ev: { k: 'obs', date: ep[2]!, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
       pending: epQ.isPending,
     };
   }

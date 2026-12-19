@@ -22,7 +22,7 @@ import { PowerState } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
-import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
+import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation, type Evidence } from './data';
 import { errorText } from './errors';
 import { factText, isCandidate, profileBlock, SRC, SRC_ORDER } from './model';
 import { ClearCard } from './Papers';
@@ -158,7 +158,7 @@ export function MemoryPage() {
       return r.ok;
     },
   };
-  const jump = (k: 'chat' | 'obs') => go(k === 'chat' ? { page: 'chat' } : { page: 'overview', focus: 'timeline' });
+  const jump = (ev: Evidence) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date });
 
   // One PUT at a time: a press before agentd answers is dropped.
   const toggling = useRef(false);
