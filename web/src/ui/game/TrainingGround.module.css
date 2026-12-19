@@ -1,0 +1,175 @@
+/* Training ground after the game's CharInfo scene: fixed colours in both themes, under everything on the page. */
+/* Registered so a section switch eases the floor with the stage (useSectionSwitch: a 200 ms wait, then the 667 ms in clip). */
+@property --ground-floor-y {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 76.9%;
+}
+
+@property --ground-shadow {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.ground {
+  transition:
+    --ground-floor-y 667ms cubic-bezier(0.333, 0, 0, 1) 200ms,
+    --ground-shadow 667ms cubic-bezier(0.333, 0, 0, 1) 200ms;
+  /* Screen values of the game's scene: the dome darkest at the top and brightest at the floor line, the floor dark under her. */
+  --ground-c-wall-0: #878787;
+  --ground-c-wall-1: #9c9c9c;
+  --ground-c-wall-2: #b4b4b3;
+  --ground-c-wall-3: #c4c4c3;
+  --ground-c-wall-4: #cbcbca;
+  --ground-c-floor-0: #b6b6b5;
+  --ground-c-floor-1: #949493;
+  --ground-c-floor-2: #848483;
+  --ground-c-floor-3: #747473;
+  /* m_gridfar's _TintColor: grey 0.51 at 0.6. */
+  --ground-c-line: rgb(130 130 130 / 60%);
+  --ground-c-contour: #fff;
+  --ground-c-disk: #b2b2b2;
+  --ground-c-vignette: rgb(17 17 19 / 7%);
+  --f: var(--ground-floor-y, 76.9%);
+  /* The view box's y 70 (the far wall's foot) lands on the floor line. */
+  --box-h: calc(var(--f) * 100 / 70);
+
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--ground-c-wall-0) 0,
+    var(--ground-c-wall-1) calc(var(--f) * 0.3),
+    var(--ground-c-wall-2) calc(var(--f) * 0.62),
+    var(--ground-c-wall-3) calc(var(--f) * 0.86),
+    var(--ground-c-wall-4) var(--f)
+  );
+  pointer-events: none;
+}
+
+/* In the catalog ([data-modal-inline] figures) the ground is a block of its own. */
+:global([data-modal-inline]) .ground {
+  position: relative;
+  height: 320px;
+}
+
+.ground > i {
+  position: absolute;
+  inset: 0;
+}
+
+.ground > .floor {
+  top: var(--f);
+  background: linear-gradient(
+    180deg,
+    var(--ground-c-floor-0) 0,
+    var(--ground-c-floor-1) 8%,
+    var(--ground-c-floor-2) 28%,
+    var(--ground-c-floor-3) 100%
+  );
+}
+
+/* The contour texture covers the view box's y 70..100: the floor from the far wall toward the camera. */
+.ground > .contour {
+  top: var(--f);
+  bottom: auto;
+  height: calc(var(--box-h) * 0.3);
+  display: none;
+  opacity: 0.043;
+}
+
+.grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--box-h);
+}
+
+.grid line {
+  stroke: var(--ground-c-line);
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.rings path {
+  fill: none;
+  stroke: var(--ground-c-contour);
+  stroke-width: 1.5px;
+  stroke-opacity: 0.043;
+  vector-effect: non-scaling-stroke;
+}
+
+/* With the kit: the dome's gradient texture under m_charinfo_wall's tint and the scene's light, the floor's grey spot lifted
+   to the scene's floor, and the contour texture in place of the drawn rings. */
+.ground > .wall {
+  bottom: auto;
+  height: var(--f);
+  display: none;
+}
+
+/* The texture's lower part, where the dome brightens toward the floor line, spans the wall. */
+:global(html[data-kit]) .ground > .wall {
+  display: block;
+  background:
+    linear-gradient(#c9c9c9, #c9c9c9),
+    url('/game-ui/kit/t_d_charwall.png') 0 100% / 100% 160% no-repeat;
+  background-blend-mode: multiply, normal;
+}
+
+:global(html[data-kit]) .ground > .floor {
+  background:
+    linear-gradient(#c8c8c8, #c8c8c8),
+    url('/game-ui/kit/t_d_charfloor.png') 50% 17.5% / 220% 140% no-repeat,
+    #444;
+  background-blend-mode: multiply, screen;
+}
+
+:global(html[data-kit]) .ground > .contour {
+  display: block;
+  background: url('/game-ui/kit/deco_charinfo_floor_output_1.png') 0 0 / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .rings {
+  display: none;
+}
+
+/* The stage's span: her shadow under it. */
+.scene {
+  position: absolute;
+  top: 0;
+  right: var(--ground-stage-r, 28%);
+  bottom: var(--ground-stage-b, 0px);
+  left: var(--ground-stage-l, 28%);
+  container-type: size;
+}
+
+/* The scene's shadow catcher: a soft grey disk, solid to 1.26 m and gone 2.14 m further, centred on the stage's bottom. */
+.disk {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 140cqh;
+  height: 16cqh;
+  translate: -50% 50%;
+  background: radial-gradient(closest-side, var(--ground-c-disk) 37%, transparent);
+  mix-blend-mode: multiply;
+  opacity: var(--ground-shadow);
+}
+
+.ground > .shade {
+  background: radial-gradient(farthest-corner, transparent 45%, var(--ground-c-vignette));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ground {
+    transition: none;
+  }
+}
+
+:global(.still) .ground {
+  transition: none;
+}

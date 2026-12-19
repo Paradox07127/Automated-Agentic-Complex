@@ -942,8 +942,8 @@
   "src/ui/game/TopIcon.tsx": {
     "btn": 1
   },
-  "src/ui/game/TrainingRoom.module.css": {
-    "color": 19
+  "src/ui/game/TrainingGround.module.css": {
+    "color": 18
   },
   "src/ui/game/WatchKey.module.css": {
     "color": 2
