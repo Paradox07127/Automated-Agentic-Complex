@@ -27,6 +27,8 @@ export interface ArchiveProps {
   onRetry: () => void;
   now: number;
   still: boolean;
+  /** False while memory is off or agentd is gone: 待确认's foot bar and keys write nothing. */
+  interactive: boolean;
   fresh: ReadonlySet<string>;
   /** `?sel=` and `?q=` on arrival. */
   initial: { sel: string | null; q: string };
@@ -50,7 +52,7 @@ export interface ArchiveProps {
 }
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的收件箱。 */
-export function Archive({ facts, error, onRetry, now, still, fresh, initial, write, onJump, onChat, tabbed = false, scope = null, actions }: ArchiveProps) {
+export function Archive({ facts, error, onRetry, now, still, interactive, fresh, initial, write, onJump, onChat, tabbed = false, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const all = facts ?? [];
@@ -250,7 +252,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
         ))}
       </LeftCol>
       {cat === 'pending' ? (
-        <Votes asks={asks} now={now} still={still} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} legend={legend} manage={actions} />
+        <Votes asks={asks} now={now} still={still} interactive={interactive} initialSel={initial.sel} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} legend={legend} manage={actions} />
       ) : (
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>

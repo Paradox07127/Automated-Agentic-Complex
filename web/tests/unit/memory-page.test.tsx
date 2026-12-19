@@ -232,6 +232,23 @@ describe('memory › 档案', () => {
     await waitFor(() => expect([...new Set(sent('POST', '/memory/facts/').map(([, p]) => p))].sort()).toEqual(['c1', 'c2', 'c3'].map((k) => `/memory/facts/${v31Id(k)}/confirm`).sort()));
   });
 
+  it('?sel= naming a candidate opens 待确认 on that candidate', async () => {
+    mount(`?still=1&sel=${v31Id('c2')}`);
+    await openAsks();
+    expect(askRow('c2').getAttribute('aria-pressed')).toBe('true');
+    expect(await askDetail('写代码时减少主动发言')).toBeTruthy();
+  });
+
+  it('disconnected with candidates cached: the inbox foot bar is off and key 1 sends nothing', async () => {
+    mount('?still=1&demo=disconnected');
+    await openAsks();
+    for (const name of ['不用记', '全部确认']) expect(within(voteBar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '全部确认' }));
+    fireEvent.keyDown(window, { key: '1' });
+    await act(async () => {});
+    expect(sent('POST', '/memory/facts/')).toEqual([]);
+  });
+
   it('清空记忆 asks on the alarm strip and lists what goes, by category', async () => {
     mount();
     await openAsks();

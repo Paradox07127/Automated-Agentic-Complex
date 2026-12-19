@@ -30,6 +30,10 @@ export interface VotesProps {
   asks: Fact[];
   now: number;
   still: boolean;
+  /** False while memory is off or agentd is gone: the foot bar and the keys write nothing. */
+  interactive: boolean;
+  /** The row to show first (`?sel=`). */
+  initialSel?: string | null;
   /** Ids that arrived while the page was open: their row's lead gets the orange diamond edge. */
   fresh?: ReadonlySet<string>;
   /** Each resolves true when agentd took it. */
@@ -48,11 +52,11 @@ export interface VotesProps {
  * the selected row's detail beside it with the sentence to edit, and one foot bar: 不用记 and 修改后记住 act on the selected row,
  * 全部确认 on every untouched row. Keys 1 2 3 confirm, edit and drop the selected row.
  */
-export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJump, legend, manage }: VotesProps) {
+export function Votes({ asks, now, still, interactive, initialSel = null, fresh, onConfirm, onFix, onDeny, onJump, legend, manage }: VotesProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
   const [editing, setEditing] = useState<Record<string, string>>({});
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(initialSel);
   // First-seen order, so a confirmed row keeps its place after the reread drops it from `asks`.
   const order = useRef(new Map<string, number>());
   for (const a of asks) if (!order.current.has(a.id)) order.current.set(a.id, order.current.size);
@@ -130,20 +134,28 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
   const cur = live.find((f) => f.id === sel) ?? live[0] ?? null;
   const text = cur ? (editing[cur.id] ?? cur.text) : '';
   const changed = cur != null && text.trim() !== '' && text.trim() !== cur.text;
-  // 全部确认 leaves a row whose sentence is being rewritten.
-  const untouched = live.filter((f) => editing[f.id] == null);
+  // A rewritten row is kept only through 修改后记住: its check, key 1 and 全部确认 leave it.
+  const edited = (f: Fact) => editing[f.id] != null && editing[f.id]?.trim() !== f.text;
+  const untouched = live.filter((f) => !edited(f));
+  // The row on show stays on show while it is live, whatever comes back above it; a row waiting on its confirm or
+  // rewrite gets the detail back if agentd refuses it.
+  const waiting = sel != null ? held.get(sel) : undefined;
+  useEffect(() => {
+    if (cur && cur.id !== sel && (waiting == null || waiting.how === 'no')) setSel(cur.id);
+  }, [cur, sel, waiting]);
 
   // 1 / 2 / 3 confirm, edit and drop the selected row.
-  const keys = useRef({ cur, decide });
-  keys.current = { cur, decide };
+  const keys = useRef({ cur, decide, edited, interactive });
+  keys.current = { cur, decide, edited, interactive };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !/^[123]$/.test(e.key) || pageKeysOff(e)) return;
-      const { cur: f, decide: act } = keys.current;
-      if (!f) return;
+      const { cur: f, decide: act, edited: isEdited, interactive: on } = keys.current;
+      if (!f || !on) return;
       e.preventDefault();
       if (e.key === '2') detail.current?.querySelector('textarea')?.focus();
-      else act(f, e.key === '1' ? 'keep' : 'no');
+      else if (e.key === '3') act(f, 'no');
+      else if (!isEdited(f)) act(f, 'keep');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -165,6 +177,7 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
                 held={held.get(f.id) ?? null}
                 selected={cur?.id === f.id}
                 compact={narrow}
+                edited={edited(f)}
                 onSelect={() => setSel(f.id)}
                 onKeep={() => decide(f, 'keep')}
               />
@@ -183,16 +196,16 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
           hint={<Keys keys={legend} />}
           actions={
             <>
-              <Btn variant="secondary" disabled={!cur} disabledReason={t('votes.noneOpen')} onClick={() => cur && decide(cur, 'no')}>
+              <Btn variant="secondary" disabled={!interactive || !cur} disabledReason={interactive ? t('votes.noneOpen') : t('votes.off')} onClick={() => cur && decide(cur, 'no')}>
                 {t('votes.deny')}
               </Btn>
-              <Btn variant="secondary" disabled={!changed} disabledReason={t('votes.fixNeedsEdit')} onClick={() => cur && changed && decide(cur, 'fix', text.trim())}>
+              <Btn variant="secondary" disabled={!interactive || !changed} disabledReason={interactive ? t('votes.fixNeedsEdit') : t('votes.off')} onClick={() => cur && changed && decide(cur, 'fix', text.trim())}>
                 {t('votes.fix')}
               </Btn>
               <Btn
                 variant="primary"
-                disabled={untouched.length === 0}
-                disabledReason={t('votes.noneOpen')}
+                disabled={!interactive || untouched.length === 0}
+                disabledReason={interactive ? t('votes.noneOpen') : t('votes.off')}
                 onClick={() => {
                   for (const f of untouched) decide(f, 'keep');
                 }}
@@ -217,12 +230,14 @@ interface AskProps {
   selected: boolean;
   /** Below 1200 px the row takes the narrow lead. */
   compact: boolean;
+  /** Its sentence was rewritten, so its check would keep the old one. */
+  edited: boolean;
   onSelect: () => void;
   onKeep: () => void;
 }
 
 /** An inbox row: the category glyph, the sentence, its category, source and time; a decided row says how and slides out. */
-function Ask({ fact: f, i, now, fresh, held, selected, compact, onSelect, onKeep }: AskProps) {
+function Ask({ fact: f, i, now, fresh, held, selected, compact, edited, onSelect, onKeep }: AskProps) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev } = useEvidence(f, now);
   return (
@@ -249,7 +264,7 @@ function Ask({ fact: f, i, now, fresh, held, selected, compact, onSelect, onKeep
         }
         selected={selected}
         compact={compact}
-        {...(held ? { state: 'busy' as const } : { end: <IconBtn icon="check" size="sm" label={t('votes.keep')} onClick={onKeep} /> })}
+        {...(held ? { state: 'busy' as const } : { end: <IconBtn icon="check" size="sm" label={t('votes.keep')} disabled={edited} disabledReason={t('votes.keepEdited')} onClick={onKeep} /> })}
         onPress={onSelect}
       />
     </div>
@@ -259,7 +274,7 @@ function Ask({ fact: f, i, now, fresh, held, selected, compact, onSelect, onKeep
 /** The selected row's detail: the sentence to edit, where it came from and when, and the line she read or what she saw. wikiItemIn plays as it mounts. */
 function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: number; text: string; onText: (v: string) => void; onJump: (k: 'chat' | 'obs') => void }) {
   const { t } = useTranslation(['memory', 'common']);
-  const { ev } = useEvidence(f, now);
+  const { ev, pending } = useEvidence(f, now);
   const cat = CATS.find((c) => c.id === catOf(f));
   return (
     <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={cat?.en ?? ''} />}>
@@ -287,19 +302,20 @@ function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: nu
               </>
             ),
           },
-          { key: t('detail.recordedAt'), value: <span className="num">{ev?.when ?? stamp(f.recorded_at, now)}</span> },
+          { key: t('detail.recordedAt'), value: <span className="num">{stamp(f.recorded_at, now)}</span> },
         ]}
       />
       <Block title={t('detail.evidence')}>
-        <Source ev={ev} onJump={onJump} />
+        <Source ev={ev} pending={pending} onJump={onJump} />
       </Block>
     </Frame>
   );
 }
 
 /** 出处: the line she read or what she saw, with its time and the jump to it; nothing read means it came from outside the chat. */
-function Source({ ev, onJump }: { ev: Evidence | null; onJump: (k: 'chat' | 'obs') => void }) {
-  const { t } = useTranslation('memory');
+function Source({ ev, pending, onJump }: { ev: Evidence | null; pending: boolean; onJump: (k: 'chat' | 'obs') => void }) {
+  const { t } = useTranslation(['memory', 'common']);
+  if (pending) return <Quote>{t('common:status.loading')}</Quote>;
   if (!ev) return <Quote>{t('source.external')}</Quote>;
   const chat = ev.k === 'chat';
   return (

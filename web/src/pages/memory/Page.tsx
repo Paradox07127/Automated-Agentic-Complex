@@ -243,6 +243,7 @@ export function MemoryPage() {
       onRetry={() => void mem.refetch()}
       now={now}
       still={still}
+      interactive={plugins.light_ai && !offline}
       fresh={fresh}
       initial={{ sel, q }}
       write={write}

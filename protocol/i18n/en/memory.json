@@ -346,6 +346,8 @@
     "keep": "Confirm & Remember",
     "fix": "Remember Edited",
     "deny": "Don’t Keep",
-    "fixNeedsEdit": "Edit the text on the right first"
+    "fixNeedsEdit": "Edit the text on the right first",
+    "keepEdited": "Edited. Save it with Remember Edited",
+    "off": "Memory is off or the background service isn’t running"
   }
 }
