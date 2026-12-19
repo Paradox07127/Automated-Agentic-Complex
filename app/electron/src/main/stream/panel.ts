@@ -3,7 +3,7 @@ import { PANEL_ACTION, PANEL_DRAFT, PANEL_ROLE, PANEL_STATE, type PanelRequest }
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { ORIGIN } from '../../common/ui.ts';
-import { captureBounds } from '../platform/index.ts';
+import { captureBounds, releaseKeyWindow } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
@@ -319,7 +319,7 @@ export class CollaborationPanel {
     const releaseFocus = () => {
       if (!win.isFocused()) return;
       this.returning(win);
-      win.blur();
+      releaseKeyWindow(win);
     };
     win.on('blur', () => this.returning(win));
     win.on('closed', end);

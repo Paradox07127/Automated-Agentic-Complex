@@ -21,6 +21,12 @@ export interface PipeAddon {
   close(handle: number): void;
   /** The DXGI adapters, `luid` as `<HighPart>:<LowPart>` in 8 lower-case hex digits each. */
   adapters(): Adapter[];
+  /** From now on remembers the last window of another process that took the foreground, and gives it that back at once from
+   *  an unfocusable (WS_EX_NOACTIVATE) window of this process that took it; false when it cannot. Once, on the main thread. */
+  watchForeground(): boolean;
+  /** While `window` (an HWND of this process) holds the foreground, gives it to the window `watchForeground` saw last, when
+   *  that one is still shown; whether it did. */
+  giveForeground(window: number): boolean;
 }
 
 export interface Adapter {

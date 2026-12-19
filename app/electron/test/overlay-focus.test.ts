@@ -1,11 +1,12 @@
 // A desktop panel's window options (src/main/platform/index.ts `overlayOptions`) and a DesktopPanel on them: on Windows
-// unfocusable from the start and shown without activating; 快速输入's panel still takes the keyboard.
+// unfocusable from the start and shown without activating; 快速输入's panel still takes the keyboard, and a window that took it
+// gives the foreground back as it lets go.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
-import { makeOverlay, OVERLAY_LEVELS, overlayOptions } from '../src/main/platform/index.ts';
+import { makeOverlay, OVERLAY_LEVELS, overlayOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
 
 test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and the bubble, the command layer and the console over every other overlay', () => {
   const L = OVERLAY_LEVELS;
@@ -169,4 +170,64 @@ test('overlay: a page that crashes a fourth time within 60 s is not loaded again
   crash();
   assert.equal(loads, 1 + 1);
   p.stop();
+});
+
+/** An HWND as `getNativeWindowHandle` gives it on Windows. */
+function hwnd(n: number): Buffer {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(n));
+  return b;
+}
+
+/** The Windows addon's foreground calls, each `giveForeground` recorded in `calls` and answered `given`. */
+function foregroundAddon(calls: string[], given = () => true) {
+  return { pipe: { watchForeground: () => true, giveForeground: (w: number) => { calls.push(`give ${w}`); return given(); } } };
+}
+
+test('overlay: on Windows the wheel that took key gives the foreground back to the other app\'s window as it hides, so no hidden panel of ours keeps it; on the Mac nothing', (t) => {
+  const frame = { x: 400, y: 600, w: 380, h: 200 };
+  const input = fakeWindow(overlayOptions('windows'));
+  Object.assign(input.win, {
+    setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setHiddenInMissionControl() {}, isVisible: () => false, moveTop() {},
+    getNativeWindowHandle: () => hwnd(0x1234),
+    hide: () => { input.calls.push('hide'); input.win.emit('hide'); },
+  });
+  assert.equal(watchForeground(foregroundAddon(input.calls)), true);
+  makeOverlay(input.win, 'cmd', null, 'windows');
+  const q = panel('/cmd', input.win);
+  t.after(() => {
+    q.stop();
+    input.win.emit('closed');
+    watchForeground(null);
+  });
+  q.start();
+  q.takeKey();
+  q.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
+  q.move(frame, false);
+  input.calls.length = 0;
+  q.releaseKey();
+  // Hidden first: a visible window that turns unfocusable as it loses the foreground would hand it to the next window down.
+  assert.deepEqual(input.calls, ['hide', `give ${0x1234}`]);
+  input.calls.length = 0;
+  assert.equal(watchForeground({ mac: {} }), false);
+  input.win.emit('hide');
+  assert.deepEqual(input.calls, []);
+});
+
+test('overlay: the collaboration bar lets go of the keyboard on Windows by giving the foreground back, blurring only when it cannot; on the Mac by blurring', (t) => {
+  t.after(() => watchForeground(null));
+  const calls: string[] = [];
+  let given = true;
+  const bar = { isDestroyed: () => false, getNativeWindowHandle: () => hwnd(0x99), blur: () => calls.push('blur') } as unknown as BrowserWindow;
+  watchForeground(foregroundAddon(calls, () => given));
+  releaseKeyWindow(bar);
+  assert.deepEqual(calls, [`give ${0x99}`]);
+  calls.length = 0;
+  given = false;
+  releaseKeyWindow(bar);
+  assert.deepEqual(calls, [`give ${0x99}`, 'blur']);
+  calls.length = 0;
+  watchForeground({ mac: {} });
+  releaseKeyWindow(bar);
+  assert.deepEqual(calls, ['blur']);
 });

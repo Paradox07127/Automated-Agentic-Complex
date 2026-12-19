@@ -124,6 +124,7 @@ import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, privacyListsTakeDrops, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
 import { placementScale, type PlacementSpace } from './platform/screens.ts';
@@ -582,9 +583,10 @@ const agentdRestart = supervisor && coalescedRestart((full) => { void supervisor
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
 const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor?.plugins ?? DEFAULT_PLUGINS);
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's named pipe. */
+ *  on Windows the preview's named pipe and the foreground our windows give back. */
 const nativeAddon = config ? previewAddon(join(import.meta.dirname, 'native/preview.node')) : null;
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
+watchForeground(nativeAddon);
 /** The preview's transport to the renderer. */
 const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? nativeAddon.mac : new PipeTransport({
   addon: nativeAddon.pipe, name: previewPipePath(config!.supportDir, process.pid), log: (line) => log(line),

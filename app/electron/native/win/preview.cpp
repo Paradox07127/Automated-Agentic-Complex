@@ -1,6 +1,7 @@
 // Node-API addon for the Windows shell: the named pipe of the character page's preview, the handle calls that pull a ring's shared textures out of the efw, and the DXGI adapters. Lines, hello,
 // ring and frame are src/main/preview/pipe.ts's. listen(name, onData), write(connection, line), openClient(connection),
-// duplicate(process, handle), close(handle), adapters().
+// duplicate(process, handle), close(handle), adapters(); and the foreground our windows give back: watchForeground(),
+// giveForeground(window).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <delayimp.h>
@@ -309,6 +310,58 @@ napi_value Adapters(napi_env env, napi_callback_info) {
   return result;
 }
 
+// The last window of another process that took the foreground, as watchForeground's hook saw it; main thread only.
+HWND otherFront = nullptr;
+HWINEVENTHOOK frontHook = nullptr;
+
+bool Others(HWND hwnd) {
+  DWORD pid = 0;
+  return hwnd != nullptr && GetWindowThreadProcessId(hwnd, &pid) != 0 && pid != GetCurrentProcessId();
+}
+
+// While `from` holds the foreground, to otherFront when that one is still shown and not minimized; this process holds the
+// foreground, so the foreground lock lets it. Whether it did.
+bool GiveFrom(HWND from) {
+  HWND to = otherFront;
+  return GetForegroundWindow() == from && to != nullptr && IsWindow(to) && IsWindowVisible(to) && !IsIconic(to) &&
+         SetForegroundWindow(to) && GetForegroundWindow() == to;
+}
+
+void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
+  if (object != OBJID_WINDOW || child != CHILDID_SELF || hwnd == nullptr) return;
+  if (Others(hwnd)) otherFront = hwnd;
+  // An overlay of ours made unfocusable never takes the foreground on its own: Chromium's Deactivate and a closing active
+  // window hand it to the next visible window down the z-order, whatever its style.
+  else if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) GiveFrom(hwnd);
+}
+
+// watchForeground(): boolean. From now on remembers the last window of another process that took the foreground, and gives
+// it back at once from an unfocusable (WS_EX_NOACTIVATE) window of this process that took it (EVENT_SYSTEM_FOREGROUND out
+// of context, delivered by the calling thread's message loop: Electron's main thread); false when the hook cannot be set.
+// Once.
+napi_value WatchForeground(napi_env env, napi_callback_info) {
+  if (frontHook == nullptr) {
+    HWND front = GetForegroundWindow();
+    if (Others(front)) otherFront = front;
+    frontHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+  }
+  return Bool(env, frontHook != nullptr);
+}
+
+// giveForeground(window: number): boolean. While `window`, one of this process's, holds the foreground (a hidden window
+// keeps it: Chromium hides without activating another), hands it to the window watchForeground saw last (GiveFrom).
+napi_value GiveForeground(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value argv[1];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  HANDLE window = nullptr;
+  if (argc < 1 || !HandleArg(env, argv[0], &window)) {
+    Throw(env, "giveForeground(window)");
+    return nullptr;
+  }
+  return Bool(env, GiveFrom(static_cast<HWND>(window)));
+}
+
 // node.exe is delay-loaded (build.mjs): the Node-API symbols resolve in the process that loads the addon, Electron or Node.
 FARPROC WINAPI LoadHost(unsigned event, PDelayLoadInfo info) {
   if (event != dliNotePreLoadLibrary || _stricmp(info->szDll, "node.exe") != 0) return nullptr;
@@ -327,6 +380,8 @@ NAPI_MODULE_INIT() {
     {"duplicate", nullptr, Duplicate, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"adapters", nullptr, Adapters, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"watchForeground", nullptr, WatchForeground, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"giveForeground", nullptr, GiveForeground, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   napi_define_properties(env, exports, sizeof functions / sizeof functions[0], functions);
   return exports;

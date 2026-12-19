@@ -471,11 +471,38 @@ export function isOverlay(win: BaseWindow): boolean {
   return overlays.has(win);
 }
 
+/** Windows: the addon that gives the foreground back, once `watchForeground` set it. */
+let foreground: Pick<PipeAddon, 'giveForeground'> | null = null;
+
+/**
+ * Windows: a window that takes the keyboard (the wheel, the collaboration bar) takes the foreground, and Chromium hides a
+ * window without activating another, so a hidden key panel kept the foreground and the user's window got no keys; and
+ * Chromium hands the foreground of a window that lets go of it or closes to the next visible window down the z-order, often
+ * an unfocusable overlay of ours. From now on the Windows addon remembers the last other app's window in the foreground, for
+ * `giveForeground`, and gives it back at once from an unfocusable overlay that took it. macOS's non-activating panels never
+ * take it; its addon (and none) turns this off.
+ */
+export function watchForeground(addon: { mac: unknown } | { pipe: Pick<PipeAddon, 'watchForeground' | 'giveForeground'> } | null): boolean {
+  foreground = addon !== null && 'pipe' in addon && addon.pipe.watchForeground() ? addon.pipe : null;
+  return foreground !== null;
+}
+
+/** `win` hands the foreground it holds to the other app's window that had it last (`watchForeground`); whether it did. */
+function giveForeground(win: BaseWindow): boolean {
+  return foreground !== null && !win.isDestroyed() && foreground.giveForeground(Number(win.getNativeWindowHandle().readBigUInt64LE(0)));
+}
+
+/** The collaboration bar lets go of the keyboard: macOS's `blur` hands key back to the window that had it; Windows's activates
+ *  the next window down the z-order, often an overlay of ours, so there it gives the foreground back first. */
+export function releaseKeyWindow(win: BrowserWindow): void {
+  if (!giveForeground(win)) win.blur();
+}
+
 /**
  * `overlay`'s place in OVERLAY_LEVELS, on every Space and over fullscreen apps, clicks
  * passing through until the pointer reaches an interactive region, and on macOS clicks in it never activating the app
- * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable, and each show or focus raises
- * the shown overlays); `addon` is the macOS one, null elsewhere.
+ * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable, each show or focus raises
+ * the shown overlays, and one that hides while it holds the foreground gives it back); `addon` is the macOS one, null elsewhere.
  */
 export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
   platform: ShellPlatform = shellPlatform()): void {
@@ -487,6 +514,7 @@ export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<Ma
     windowsOverlays.set(win, OVERLAY_LEVELS[overlay]);
     win.on('show', raiseOverlays);
     win.on('focus', raiseOverlays);
+    win.on('hide', () => giveForeground(win));
     win.on('closed', () => windowsOverlays.delete(win));
   }
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });

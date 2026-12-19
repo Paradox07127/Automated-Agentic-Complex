@@ -79,6 +79,13 @@ test('adapters lists DXGI\'s with their LUIDs; a write without a connection is f
   assert.equal(addon.write(0, 'x'), false);
 });
 
+test('giveForeground hands nothing over from a window that does not hold the foreground; a handle that is no number throws',
+  { skip: SKIP }, () => {
+    assert.equal(typeof addon.watchForeground(), 'boolean');
+    assert.equal(addon.giveForeground(4), false);
+    assert.throws(() => (addon.giveForeground as (window: unknown) => boolean)('x'), /giveForeground\(window\)/);
+  });
+
 test('the pipe serves one efw at a time: kept sends after connected, a ring\'s handles that hold the colour, stop, the efw\'s end and the next efw',
   { skip: SKIP, timeout: 60_000 }, async () => {
     const name = previewPipePath(dir, process.pid);

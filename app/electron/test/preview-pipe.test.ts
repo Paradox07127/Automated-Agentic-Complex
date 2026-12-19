@@ -50,6 +50,12 @@ class FakePipe implements PipeAddon {
   adapters(): Adapter[] {
     return this.adapterList;
   }
+  watchForeground(): boolean {
+    return false;
+  }
+  giveForeground(): boolean {
+    return false;
+  }
   connect(): number {
     return this.current = ++this.next;
   }

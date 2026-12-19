@@ -31,7 +31,7 @@ export function buildPreviewAddonWin(out) {
       `lib /nologo /def:"${headers.def_paths.node_api_def}" /name:node.exe /machine:x64 /out:"${lib}" || exit /b 1`,
       `cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /DNAPI_VERSION=8`
         + ` /I"${headers.include_dir}" "${join(import.meta.dirname, 'preview.cpp')}" /Fo"${work}\\\\" /LD /Fe"${target}"`
-        + ` /link /IMPLIB:"${join(work, 'preview.lib')}" "${lib}" delayimp.lib /DELAYLOAD:node.exe advapi32.lib dxgi.lib || exit /b 1`,
+        + ` /link /IMPLIB:"${join(work, 'preview.lib')}" "${lib}" delayimp.lib /DELAYLOAD:node.exe advapi32.lib dxgi.lib user32.lib || exit /b 1`,
     ].join('\r\n') + '\r\n');
     execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit' });
   } finally {
