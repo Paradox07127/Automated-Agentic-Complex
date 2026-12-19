@@ -2,7 +2,7 @@
 id: reminders
 group: talk
 title: 提醒
-order: 4
+order: 5
 plugin: light_ai
 target: {"page":"settings","group":"general","item":"n_remind"}
 related: ai-chat, quick-input, daily-brief

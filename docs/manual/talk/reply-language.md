@@ -2,7 +2,7 @@
 id: reply-language
 group: talk
 title: 回复语言
-order: 3
+order: 4
 target: {"page":"settings","group":"general","item":"replyLang"}
 related: voice, ai-chat
 ---

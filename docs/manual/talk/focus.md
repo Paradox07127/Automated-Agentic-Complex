@@ -2,7 +2,7 @@
 id: focus
 group: talk
 title: 陪你专注
-order: 6
+order: 7
 plugin: light_ai
 related: reminders, ai-chat
 ---

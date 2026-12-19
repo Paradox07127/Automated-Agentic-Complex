@@ -2,7 +2,7 @@
 id: memory
 group: talk
 title: 记忆页：看她记住了什么
-order: 5
+order: 6
 plugin: light_ai
 target: {"page":"memory"}
 related: ai-chat, local-data, usage-cap

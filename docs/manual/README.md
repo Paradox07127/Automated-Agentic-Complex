@@ -37,6 +37,7 @@
 
 - [AI 对话](talk/ai-chat.md)
 - [语音：听她说、对她说](talk/voice.md)
+- [Breeze 语音：模型、声线和情绪](talk/breeze-voice.md)
 - [回复语言](talk/reply-language.md)
 - [提醒](talk/reminders.md)
 - [记忆页：看她记住了什么](talk/memory.md)
