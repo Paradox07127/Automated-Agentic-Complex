@@ -13,11 +13,14 @@ A red stack is searched by prefixes: the longest green prefix lands, the request
 red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
 the run) is run once more before it counts. A request that does not cherry-pick onto the requests before it waits for
 the next batch. A landed request whose worktree still holds the requested commit moves to its landed copy.
-The request found red is checked before it is blamed: its prefix runs the red suites again, and a pass there lands
-the prefix; a request found red first is blamed only if main alone passes the red suites (else the batch is blocked).
+The request found red is checked before it is blamed: its prefix runs the red suites and those skipped behind them
+again, and a pass there lands the prefix; a request found red first is blamed only if main alone passes the red suites
+(else the batch is blocked). The stack path must be land.py's own worktree of the repository, and each git step on it
+must leave it on the commit intended; else the requests it holds are refused and nothing is merged.
 Exit codes: 0 landed, 1 gate red, 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
-its request, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
+its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
+stack path is not land.py's worktree, or a git step on the stack failed).
 """
 import argparse
 import json
@@ -71,6 +74,18 @@ def gate(worktree, log, first, only=None):
     return passed, red, receipt
 
 
+def unpassed(receipt):
+    """The suites of the receipt that did not pass: the red ones, then those skipped behind a failed or fatal one."""
+    data = json.loads(Path(receipt).read_text(encoding='utf-8'))
+    ids = [s['id'] for s in data.get('suites', []) if s.get('status') != 'PASS']
+    behind = [s['id'] for s in data.get('skipped_suites', []) if s.get('reason', '').startswith(('after failed ', 'after fatal '))]
+    return list(dict.fromkeys(ids + behind))
+
+
+class StackError(Exception):
+    """The stack is not where land.py put it, or is not land.py's own worktree: nothing in the batch can land."""
+
+
 class Batch:
     """The leader's view of the queue: requests in, a result file for each request out."""
 
@@ -106,12 +121,34 @@ class Batch:
                 raise SystemExit(f'LAND: git worktree add {self.stack} failed:\n{made.stderr}')
             subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link', str(self.stack)],
                            check=True)
+        self.owned()
         # A leader that died mid-stack leaves its cherry-pick.
         git(self.stack, 'cherry-pick', '--abort')
 
+    def owned(self):
+        """Raises StackError unless the stack is land.py's worktree of this repository: in a plain directory there, git
+        would act on the main checkout."""
+        found = git(self.stack, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir')
+        common = git(self.main, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
+        listed = {Path(line[len('worktree '):]).resolve() for line in
+                  git(self.main, 'worktree', 'list', '--porcelain').stdout.splitlines() if line.startswith('worktree ')}
+        top, mine = (found.stdout.split('\n') + ['', ''])[:2]
+        if (found.returncode or self.stack.is_symlink() or Path(top).resolve() != self.stack.resolve()
+                or Path(mine).resolve() != Path(common).resolve() or self.stack.resolve() not in listed
+                or git(self.stack, 'branch', '--show-current').stdout.strip() not in ('', 'land-batch')):
+            raise StackError(f'LAND REFUSED: {self.stack} is not the land worktree of {self.main} (its git worktree on '
+                             'land-batch or a detached HEAD); nothing merged. Move it away, then run land.py again')
+
+    def moved_to(self, sha):
+        """Resets the stack to sha; raises StackError when it is not there after."""
+        reset = git(self.stack, 'reset', '-q', '--hard', sha)
+        if reset.returncode or rev(self.stack, 'HEAD') != sha:
+            raise StackError(f'LAND REFUSED: `git -C {self.stack} reset --hard {sha[:12]}` failed; nothing merged:\n'
+                             + reset.stderr)
+
     def stacked(self, batch, main_sha):
         """Stacks batch on main_sha; returns the requests on the stack, each with its range on it (base, tip)."""
-        git(self.stack, 'reset', '-q', '--hard', main_sha)
+        self.moved_to(main_sha)
         placed = []
         for request in batch:
             sha, worktree = request['sha'], Path(request['worktree'])
@@ -121,14 +158,30 @@ class Batch:
                 continue
             head = rev(self.stack, 'HEAD')
             if git(self.stack, 'merge-base', '--is-ancestor', head, sha).returncode == 0:
-                git(self.stack, 'merge', '-q', '--ff-only', sha)
+                merge = git(self.stack, 'merge', '-q', '--ff-only', sha)
+                if merge.returncode or rev(self.stack, 'HEAD') != sha:
+                    self.settle(request, 4, err=f'LAND REFUSED: `git -C {self.stack} merge --ff-only {sha[:12]}` '
+                                                f'failed; nothing merged:\n{merge.stdout}{merge.stderr}')
+                    self.moved_to(head)
+                    continue
             else:
-                commits = git(self.stack, 'rev-list', '--reverse', f'{head}..{sha}').stdout.split()
+                listed = git(self.stack, 'rev-list', '--reverse', f'{head}..{sha}')
+                if listed.returncode:
+                    self.settle(request, 4, err=f'LAND REFUSED: `git -C {self.stack} rev-list {head[:12]}..{sha[:12]}` '
+                                                f'failed; nothing merged:\n{listed.stderr}')
+                    continue
+                commits = listed.stdout.split()
                 picked = git(self.stack, 'cherry-pick', '--empty=drop', *commits) if commits else None
+                if picked and not picked.returncode and git(self.stack, 'merge-base', '--is-ancestor', head,
+                                                            'HEAD').returncode:
+                    self.settle(request, 4, err=f'LAND REFUSED: the cherry-pick of {sha[:12]} left {self.stack} off '
+                                                f'{head[:12]}; nothing merged\n')
+                    self.moved_to(head)
+                    continue
                 if picked and picked.returncode:
                     files = git(self.stack, 'diff', '--name-only', '--diff-filter=U').stdout.split()
                     git(self.stack, 'cherry-pick', '--abort')
-                    git(self.stack, 'reset', '-q', '--hard', head)
+                    self.moved_to(head)
                     if placed:
                         print(f'LAND {request["branch"]} does not apply after the requests before it '
                               f'({", ".join(files) or picked.stderr.strip()}); it waits for the next batch', flush=True)
@@ -167,11 +220,15 @@ class Batch:
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
 
     def gated(self, sha, only=None):
-        git(self.stack, 'reset', '-q', '--hard', sha)
+        self.moved_to(sha)
         with open(self.log, 'a', encoding='utf-8') as f:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
         result = gate(self.stack, self.log, self.runs > 0, only)
         self.runs += 1
+        after = rev(self.stack, 'HEAD')
+        if after != sha:
+            raise StackError(f'LAND REFUSED: {self.stack} moved from {sha[:12]} to {after[:12] or "nothing"} during '
+                             f'its gate run; nothing merged; log {self.log}')
         return result
 
     def red(self, request, red, receipt, on):
@@ -179,7 +236,17 @@ class Batch:
                                     f'{on[:12]}; log {self.log}; receipt {receipt}\n')
 
     def lead(self):
-        batch, moves = self.pending(), 0
+        queued = self.pending()
+        try:
+            self.led(queued)
+        except StackError as error:
+            print(error, flush=True)
+            for request in queued:
+                if not request['path'].with_suffix('.result').exists():
+                    self.settle(request, 4, err=f'{error}\n')
+
+    def led(self, batch):
+        moves = 0
         self.prepare()
         while batch:
             old = rev(self.main, 'main')
@@ -218,10 +285,11 @@ class Batch:
                 else:
                     hi, last = mid, (red, receipt)
             culprit = placed[hi - 1]
-            # Prefix hi is red once: its red suites run on it again, and a pass there (the other suites passed in
-            # that same run) means the red was the machine's load, not the request.
-            if last[0] and self.gated(culprit['range'][1], only=last[0])[0]:
-                print(f'LAND {", ".join(last[0])} passed again with {culprit["branch"]}: not its red', flush=True)
+            # Prefix hi is red once: its red suites and those skipped behind them run on it again, and a pass there
+            # (every other suite of the selection passed in the red run) means the red was the machine's load.
+            again = unpassed(last[1]) if last[0] else []
+            if again and self.gated(culprit['range'][1], only=again)[0]:
+                print(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red', flush=True)
                 lo = hi
             else:
                 # A first request is red only if main alone passes the same suites: a suite red on main, or on the
@@ -307,7 +375,8 @@ def main(argv=None):
     print(done['out'], end='')
     print(done['err'], end='', file=sys.stderr)
     landed = next((line[len('landed as '):] for line in done['out'].splitlines() if line.startswith('landed as ')), None)
-    if landed and landed != sha and rev(worktree, 'HEAD') == sha:
+    if (done['code'] == 0 and landed and landed != sha and rev(worktree, 'HEAD') == sha
+            and git(worktree, 'merge-base', '--is-ancestor', landed, 'main').returncode == 0):
         moved = git(worktree, 'reset', '-q', '--keep', landed)
         if moved.returncode:
             print(f'LAND note: {worktree} stays on {sha[:12]}; its landed copy is {landed[:12]}: {moved.stderr.strip()}',

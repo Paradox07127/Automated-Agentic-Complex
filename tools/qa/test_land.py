@@ -16,8 +16,10 @@ sys.path.insert(0, str(QA))
 import main_moved  # noqa: E402
 
 # Red on the suites named in $LAND_STUB_CTL/red, on those in $LAND_STUB_CTL/red-once in the next run only, and on
-# web-unit when the checkout has the file named in $LAND_STUB_CTL/red-file. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
-# main in the main checkout and counts it down. Writes the checkout's dev receipt as gate.py
+# web-unit when the checkout has the file named in $LAND_STUB_CTL/red-file; with --only, only on the suites it names.
+# A red suite named in $LAND_STUB_CTL/skipped is skipped while another suite is red. While $LAND_STUB_CTL/move holds a
+# number above 0, each run commits to main in the main checkout and counts it down; while $LAND_STUB_CTL/move-stack
+# exists, the next run commits in its checkout. Writes the checkout's dev receipt as gate.py
 # does, elsewhere while $LAND_STUB_CTL/no-receipt exists.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
@@ -34,18 +36,27 @@ if moves:
     (ctl / 'move').write_text(str(moves - 1))
     main = Path(git(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')).parent
     git(main, 'commit', '-q', '--allow-empty', '-m', f'moved {moves}')
+if (ctl / 'move-stack').exists():
+    (ctl / 'move-stack').unlink()
+    git(checkout, 'commit', '-q', '--allow-empty', '-m', 'stray')
 red = (ctl / 'red').read_text().split() if (ctl / 'red').exists() else []
 if (ctl / 'red-once').exists():
     red += (ctl / 'red-once').read_text().split()
     (ctl / 'red-once').unlink()
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
+if opt('--only'):
+    red = [s for s in red if s in opt('--only').split(',')]
+behind = (ctl / 'skipped').read_text().split() if (ctl / 'skipped').exists() else []
+skipped = [s for s in red if s in behind] if any(s not in behind for s in red) else []
+red = [s for s in red if s not in skipped]
 n = sum(1 for _ in open(ctl / 'calls.jsonl'))
 receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').exists() else 'dev')
 receipts.mkdir(parents=True, exist_ok=True)
 suites = [dict(id=s, status='FAIL', log=s + '.log') for s in red] + [dict(id='swift', status='PASS', log='swift.log')]
 receipt = receipts / f'{n}.json'
-receipt.write_text(json.dumps(dict(profile='dev', head=head, result='FAIL' if red else 'PASS', suites=suites)))
+receipt.write_text(json.dumps(dict(profile='dev', head=head, result='FAIL' if red else 'PASS', suites=suites,
+                                   skipped_suites=[dict(id=s, reason='after failed ' + red[0]) for s in skipped])))
 print('receipt: ' + str(receipt))
 print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
@@ -310,6 +321,75 @@ class LandTest(unittest.TestCase):
         result = self.land()
         self.assertEqual(result.returncode, 4)
         self.assertIn('GATE PASS', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
+    def test_a_fast_forward_that_fails_on_the_stack_refuses_the_request_and_leaves_its_worktree(self):
+        self.git(self.main, 'worktree', 'add', '-q', '-b', 'land-batch', str(self.lb), 'main')
+        # An untracked file in the stack that the request tracks stops `git merge --ff-only` there.
+        self.write(self.lb, 'feature.txt', 'left over\n')
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertNotIn('LANDED', result.stdout)
+        self.assertIn('LAND REFUSED', result.stderr)
+        self.assertIn('feature.txt', result.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        self.assertEqual(self.git(self.wt, 'rev-parse', 'HEAD'), self.work)
+
+    def test_a_stack_that_moves_during_its_gate_is_not_landed(self):
+        (self.ctl / 'move-stack').touch()
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertNotIn('LANDED', result.stdout)
+        self.assertIn('LAND REFUSED', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        self.assertEqual(self.git(self.wt, 'rev-parse', 'HEAD'), self.work)
+
+    def test_a_land_batch_path_that_is_not_lands_own_worktree_is_refused_and_left_alone(self):
+        self.write(self.main, 'shared.txt', 'edited in main\n')
+
+        def directory():
+            self.write(self.lb, 'note.txt', 'mine\n')
+            return lambda: self.assertEqual((self.lb / 'note.txt').read_text(encoding='utf-8'), 'mine\n')
+
+        def session_worktree():
+            self.git(self.main, 'worktree', 'add', '-q', '-b', 'worktree-land-batch', str(self.lb), 'main')
+            self.write(self.lb, 'shared.txt', 'session edit\n')
+            return lambda: (self.assertEqual((self.lb / 'shared.txt').read_text(encoding='utf-8'), 'session edit\n'),
+                            self.assertEqual(self.git(self.lb, 'branch', '--show-current'), 'worktree-land-batch'),
+                            self.assertEqual(self.git(self.lb, 'rev-parse', 'HEAD'), self.base))
+
+        def other_repository():
+            self.lb.mkdir(parents=True)
+            self.git(self.lb, 'init', '-q', '-b', 'main')
+            return lambda: self.assertEqual(self.git(self.lb, 'rev-parse', '--show-toplevel'), str(self.lb))
+
+        for case in (directory, session_worktree, other_repository):
+            with self.subTest(case=case.__name__):
+                intact = case()
+                result = self.land()
+                self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+                self.assertIn(f'LAND REFUSED: {self.lb}', result.stderr)
+                self.assertEqual(self.calls(), [])
+                self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+                self.assertEqual(self.git(self.main, 'branch', '--show-current'), 'main')
+                self.assertEqual((self.main / 'shared.txt').read_text(encoding='utf-8'), 'edited in main\n')
+                self.assertEqual(self.git(self.wt, 'rev-parse', 'HEAD'), self.work)
+                intact()
+            if case is session_worktree:
+                self.git(self.main, 'worktree', 'remove', '--force', str(self.lb))
+            shutil.rmtree(self.lb, ignore_errors=True)
+
+    def test_a_retried_red_runs_the_suites_skipped_behind_it_too(self):
+        # web-ci is red once, and web-unit, red with this request, is skipped behind it in that run.
+        (self.ctl / 'red-once').write_text('web-ci', encoding='utf-8')
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+        (self.ctl / 'skipped').write_text('web-unit', encoding='utf-8')
+        result = self.land()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-ci,web-unit'])
+        self.assertNotIn('LANDED', result.stdout)
+        self.assertIn('LAND RED', result.stderr)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
     def test_the_move_of_main_is_recorded_with_the_session_that_ran_land(self):
