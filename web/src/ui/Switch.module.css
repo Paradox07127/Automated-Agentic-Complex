@@ -64,7 +64,8 @@
   left: var(--pad);
   width: var(--knob-w);
   --anchor-min-x: 1;
-  transform: translateX(calc(var(--anchor-min-x) * (var(--w) - 2 * var(--pad) - var(--knob-w))));
+  /* The knob is half the track, so 关 is one knob width right; % here is the knob's own width, which holds when --w is a %. */
+  transform: translateX(calc(var(--anchor-min-x) * 100%));
 }
 
 .sw[aria-checked='true'] .knob {
