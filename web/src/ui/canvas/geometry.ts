@@ -83,14 +83,32 @@ export function portPoint(box: CanvasRect, side: 'in' | 'out', index: number, co
   return { x: side === 'in' ? box.x : box.x + box.w, y: box.y + (y ?? (box.h * (index + 1)) / (count + 1)) };
 }
 
-/** Horizontal cubic from a to b; the handles reach half the gap, at least 24. */
-export function wirePath(a: CanvasPoint, b: CanvasPoint): string {
+/** How far a backward wire's handles drop below its ends. */
+const BACK_DROP = 60;
+
+/**
+ * Handles of the cubic from a to b: horizontal, reaching half the gap and at least 24; when b lies left of a they also
+ * drop below the ends, so the wire loops under the two nodes instead of running through them.
+ */
+function wireHandles(a: CanvasPoint, b: CanvasPoint): [CanvasPoint, CanvasPoint] {
   const d = Math.max(24, Math.abs(b.x - a.x) / 2);
-  return `M${a.x},${a.y} C${a.x + d},${a.y} ${b.x - d},${b.y} ${b.x},${b.y}`;
+  const k = b.x < a.x ? BACK_DROP : 0;
+  return [
+    { x: a.x + d, y: a.y + k },
+    { x: b.x - d, y: b.y + k },
+  ];
 }
 
-/** The curve's midpoint (t = 0.5 of wirePath, where the handles cancel out). */
-export const wireMid = (a: CanvasPoint, b: CanvasPoint): CanvasPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+export function wirePath(a: CanvasPoint, b: CanvasPoint): string {
+  const [c1, c2] = wireHandles(a, b);
+  return `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`;
+}
+
+/** The curve's point at t = 0.5. */
+export function wireMid(a: CanvasPoint, b: CanvasPoint): CanvasPoint {
+  const [c1, c2] = wireHandles(a, b);
+  return { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 };
+}
 
 const midY = (r: CanvasRect) => r.y + r.h / 2;
 

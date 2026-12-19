@@ -10,7 +10,35 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+/** Gives the canvas a `w`×`h` box and its legend a measured `legend` px height (jsdom lays nothing out). */
+function sized(w: number, h: number, legend = 0) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const isRoot = (e: Element) => e.matches('[data-stub="Canvas"]');
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+    return isRoot(this) ? w : 0;
+  });
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+    return isRoot(this) ? h : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.querySelector(':scope > span > [data-mark]') ? legend : 0;
+  });
+}
+
+const viewOf = (world: HTMLElement) => {
+  const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(world.style.transform);
+  return { x: Number(m?.[1]), y: Number(m?.[2]), zoom: Number(m?.[3]) };
+};
 
 let renders = 0;
 function Probe({ name }: { name: string }) {
@@ -329,5 +357,91 @@ describe('Canvas', () => {
     expect([g.style.getPropertyValue('--gx'), g.style.getPropertyValue('--gy'), g.style.getPropertyValue('--gz')]).toEqual(['40px', '-20px', '1.5']);
     rerender(<Canvas label="功能画布" nodes={NODES} arrange={() => ({})} view={{ x: 0, y: 0, zoom: 1 }} />);
     expect(el('[data-ground]')).toBeNull();
+  });
+
+  it('keeps a node drag on its own pointer while a second finger presses and lifts elsewhere', () => {
+    const onMove = vi.fn();
+    const onView = vi.fn();
+    const onSelect = vi.fn();
+    const { el, root } = setup({ onMove, onView, onSelect });
+    const a = el('[data-node="a"]') as HTMLElement;
+    const world = el('[data-world]') as HTMLElement;
+    fireEvent.pointerDown(a, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(a, { pointerId: 1, clientX: 70, clientY: 50 });
+    fireEvent.pointerDown(root, { button: 0, pointerId: 2, clientX: 400, clientY: 400 });
+    fireEvent.pointerMove(root, { pointerId: 2, clientX: 450, clientY: 420 });
+    fireEvent.pointerUp(root, { pointerId: 2, clientX: 450, clientY: 420 });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onView).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(root.hasAttribute('data-panning')).toBe(false);
+    expect(viewOf(world)).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(a.style.transform).toBe('translate(60px, 40px)');
+    fireEvent.pointerUp(a, { pointerId: 1, clientX: 70, clientY: 50 });
+    expect(onMove).toHaveBeenCalledExactlyOnceWith({ a: { x: 60, y: 40 } });
+  });
+
+  it('ignores a wheel or pinch during a pan, so the pan neither undoes it nor reports early', () => {
+    vi.useFakeTimers();
+    const onView = vi.fn();
+    const { root, el } = setup({ onView });
+    const world = el('[data-world]') as HTMLElement;
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 130, clientY: 90 });
+    act(() => {
+      root.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -60, clientX: 240, clientY: 120, bubbles: true, cancelable: true }));
+    });
+    expect(viewOf(world)).toEqual({ x: 30, y: -10, zoom: 1 });
+    act(() => vi.advanceTimersByTime(300));
+    expect(onView).not.toHaveBeenCalled();
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 140, clientY: 90 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 140, clientY: 90 });
+    expect(onView.mock.calls).toEqual([[{ x: 40, y: -10, zoom: 1 }]]);
+  });
+
+  it('fits every node above the legend, on first sight and on 看全部', () => {
+    sized(800, 600, 40);
+    const onView = vi.fn();
+    const nodes = [node('a', 0, 0), node('b', 300, 400), node('c', 0, 760)];
+    const legend = [{ mark: 'lit' as const, label: '前提已开' }];
+    const { root, el } = setup({ nodes, wires: [], joins: [], legend, view: undefined, onView });
+    const bottoms = (v: { x: number; y: number; zoom: number }) => nodes.map((n) => (n.y + n.h) * v.zoom + v.y);
+    expect(onView).toHaveBeenCalledTimes(1);
+    for (const b of bottoms(onView.mock.calls[0]![0])) expect(b).toBeLessThan(600 - 16 - 40);
+    fireEvent.pointerDown(root, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(root, { pointerId: 1, clientX: 100, clientY: 400 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 100, clientY: 400 });
+    const bar = screen.getByRole('toolbar');
+    fireEvent.click(bar.querySelectorAll('button')[bar.querySelectorAll('button').length - 1]!);
+    expect(onView).toHaveBeenCalledTimes(3);
+    expect(viewOf(el('[data-world]') as HTMLElement)).toEqual(onView.mock.calls[2]![0]);
+    for (const b of bottoms(onView.mock.calls[2]![0])) expect(b).toBeLessThan(600 - 16 - 40);
+  });
+
+  it('pans a labelled wire reached by Tab into view', () => {
+    sized(800, 600);
+    const onView = vi.fn();
+    const nodes = [node('a', 0, 0), node('b', 2000, 0)];
+    const { el } = setup({ nodes, joins: [], wires: [{ from: 'a', to: 'b', label: '甲到乙' }], onView });
+    act(() => (el('[data-hit]') as SVGElement).focus());
+    expect(onView).toHaveBeenCalledTimes(1);
+    const v = onView.mock.calls[0]![0];
+    // The wire's midpoint is (1050, 20) in the world.
+    const sx = 1050 * v.zoom + v.x;
+    expect(sx).toBeGreaterThan(0);
+    expect(sx).toBeLessThan(800);
+  });
+
+  it('pans a node that an arrow key takes past the edge back into view', () => {
+    sized(800, 600);
+    const onView = vi.fn();
+    const onMove = vi.fn();
+    const nodes = [node('a', 0, 0), node('b', 670, 0)];
+    setup({ nodes, joins: [], wires: [], selected: 'b', onMove, onView });
+    fireEvent.keyDown(screen.getByRole('button', { name: '节点 b' }), { key: 'ArrowRight' });
+    expect(onMove).toHaveBeenLastCalledWith({ b: { x: 678, y: 0 } });
+    expect(onView).toHaveBeenCalledTimes(1);
+    const v = onView.mock.calls[0]![0];
+    expect((678 + 100) * v.zoom + v.x).toBeLessThanOrEqual(800);
   });
 });

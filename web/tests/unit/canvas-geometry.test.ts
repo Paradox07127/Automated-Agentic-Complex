@@ -30,6 +30,27 @@ describe('canvas geometry', () => {
     expect(wireMid({ x: 0, y: 0 }, { x: 200, y: 50 })).toEqual({ x: 100, y: 25 });
   });
 
+  it('routes a wire whose end lies left of its start below the line, off the two nodes', () => {
+    const d = wirePath({ x: 300, y: 40 }, { x: 0, y: 40 });
+    const [, c1y, , c2y] = d.split(' C')[1]!.split(/[ ,]/).map(Number);
+    expect(c1y).not.toBe(40);
+    expect(c2y).not.toBe(40);
+  });
+
+  it('puts the midpoint on the drawn curve at t = 0.5, forwards and backwards', () => {
+    const half = (d: string) => {
+      const [ax, ay, c1x, c1y, c2x, c2y, bx, by] = d.match(/-?[\d.]+/g)!.map(Number) as [number, number, number, number, number, number, number, number];
+      return { x: (ax + 3 * c1x + 3 * c2x + bx) / 8, y: (ay + 3 * c1y + 3 * c2y + by) / 8 };
+    };
+    const pairs = [
+      [{ x: 0, y: 0 }, { x: 200, y: 50 }],
+      [{ x: 300, y: 40 }, { x: 0, y: 40 }],
+      [{ x: 300, y: 40 }, { x: 280, y: 120 }],
+    ] as const;
+    for (const [a, b] of pairs) expect(wireMid(a, b)).toEqual(half(wirePath(a, b)));
+    expect(wireMid({ x: 300, y: 40 }, { x: 0, y: 40 }).y).toBeGreaterThan(40);
+  });
+
   it('spaces ports evenly down a side', () => {
     const r = { x: 10, y: 20, w: 100, h: 60 };
     expect(portPoint(r, 'in', 0, 1)).toEqual({ x: 10, y: 50 });

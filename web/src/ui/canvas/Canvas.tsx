@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
@@ -94,13 +94,15 @@ const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRig
 const WHEEL_IDLE = 200;
 
 type Drag =
-  | { kind: 'node'; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
-  | { kind: 'pan'; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null }
-  | { kind: 'link'; sx: number; sy: number; from: string; start: CanvasPoint; moved: boolean };
+  | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
+  | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null }
+  | { kind: 'link'; pointer: number; sx: number; sy: number; from: string; start: CanvasPoint; moved: boolean };
+/** Room kept between 看全部's fit and the legend along the bottom: the legend's own inset. */
+const LEGEND_GAP = 16;
 
-function Legend({ items }: { items: CanvasLegendItem[] }) {
+function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
-    <div className={styles.legend} data-dock="">
+    <div ref={box} className={styles.legend} data-dock="">
       {items.map((it) => {
         const wire = WIRE_MARKS.has(it.mark);
         return (
@@ -174,10 +176,12 @@ export function Canvas({
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<SVGPathElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const justDragged = useRef(false);
   const pointerFocus = useRef(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [legendH, setLegendH] = useState(0);
   const [panning, setPanning] = useState(false);
   const [own, setOwn] = useState<Record<string, CanvasPoint>>({});
   const [sel, setSel] = useControlled(selected ?? null, onSelect);
@@ -213,20 +217,26 @@ export function Canvas({
   const hot = useMemo(() => hotWires(geo.wires, joins, sel), [geo, joins, sel]);
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
   const everything = () => [...placed, ...geo.frames.values()];
+  const showLegend = !!legend && legend.length > 0;
+  const fitAll = () => fitView(everything(), legendH > 0 ? { w: size.w, h: size.h - legendH - LEGEND_GAP } : size);
 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+      setLegendH(legendRef.current?.offsetHeight ?? 0);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    if (legendRef.current) ro.observe(legendRef.current);
     return () => ro.disconnect();
-  }, []);
+  }, [showLegend]);
 
   // No view from the caller: show everything once the size is known.
   useEffect(() => {
-    if (live == null && size.w > 0 && size.h > 0) commitView(fitView(everything(), size));
+    if (live == null && size.w > 0 && size.h > 0) commitView(fitAll());
   });
 
   useEffect(() => {
@@ -235,6 +245,8 @@ export function Canvas({
     let idle: ReturnType<typeof setTimeout> | undefined;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // A pan builds on the view it started from and reports at its end.
+      if (drag.current) return;
       const v = liveRef.current;
       const r = el.getBoundingClientRect();
       // Pinch arrives as a wheel with ctrlKey; a line-mode wheel is a mouse wheel. A pixel wheel without a modifier is a
@@ -262,14 +274,14 @@ export function Canvas({
   };
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag.current) return;
     const t = e.target as Element;
     if (t.closest('[data-dock]')) return;
     justDragged.current = false;
     pointerFocus.current = true;
     const nodeEl = t.closest<HTMLElement>('[data-node]');
     const port = t.closest<HTMLElement>('[data-port]');
-    const base = { sx: e.clientX, sy: e.clientY, moved: false };
+    const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
     if (onConnect && nodeEl && port) {
       root.current?.setPointerCapture(e.pointerId);
       drag.current = { kind: 'link', ...base, from: `${nodeEl.dataset.node}:${port.dataset.port}`, start: toWorld(e.clientX, e.clientY) };
@@ -290,7 +302,7 @@ export function Canvas({
 
   const moveTo = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || e.pointerId !== d.pointer) return;
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
     if (!d.moved) {
@@ -312,6 +324,7 @@ export function Canvas({
 
   const up = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
+    if (d && e.pointerId !== d.pointer) return;
     drag.current = null;
     pointerFocus.current = false;
     if (!d) return;
@@ -374,12 +387,18 @@ export function Canvas({
     const cur = placed.find((p) => p.id === n?.dataset.node);
     if (!step || !cur || cur.id !== sel) return;
     e.preventDefault();
-    move({ [cur.id]: { x: cur.x + step[0], y: cur.y + step[1] } });
+    const to = { x: cur.x + step[0], y: cur.y + step[1] };
+    move({ [cur.id]: to });
+    if (size.w === 0) return;
+    const v = revealView(liveRef.current, { ...to, w: cur.w, h: cur.h }, size);
+    if (v !== liveRef.current) commitView(v);
   };
 
-  // A node reached by Tab is panned into view; one under the pointer is already in it.
+  // A node or labelled wire reached by Tab is panned into view; one under the pointer is already in it.
   const focus = (e: FocusEvent<HTMLDivElement>) => {
-    const box = geo.boxes.get((e.target as HTMLElement).dataset.node ?? '');
+    const t = e.target as HTMLElement | SVGElement;
+    const mid = geo.wires.find((w) => w.id === t.dataset.wire)?.mid;
+    const box = t.dataset.node != null ? geo.boxes.get(t.dataset.node) : mid && { x: mid.x - 8, y: mid.y - 8, w: 16, h: 16 };
     if (!box || pointerFocus.current || size.w === 0) return;
     const v = revealView(liveRef.current, box, size);
     if (v !== liveRef.current) commitView(v);
@@ -457,10 +476,10 @@ export function Canvas({
       <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && hot.size > 0) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>
-      {legend && legend.length > 0 && <Legend items={legend} />}
+      {legend && legend.length > 0 && <Legend items={legend} box={legendRef} />}
       <div className={styles.dock} data-dock="">
         <CanvasMinimap items={placed} view={shown} size={size} />
-        <CanvasZoomBar zoom={shown.zoom} onZoom={zoomStep} onArrange={() => move(arrange())} onFit={() => commitView(fitView(everything(), size))} />
+        <CanvasZoomBar zoom={shown.zoom} onZoom={zoomStep} onArrange={() => move(arrange())} onFit={() => commitView(fitAll())} />
       </div>
     </div>
   );
