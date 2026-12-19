@@ -4,11 +4,10 @@ The installed package is only read; the secondary_fit model and the reference id
 cache_dir.
 """
 import io
-from pathlib import Path
 
 import numpy as np
 from character import pack_rows
-from character_library import read_json, write_json
+from character_library import read_json
 from .common import canonical_json, need, sha256_bytes
 from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
 from .import_vmd import encode_clip, package_rig
@@ -81,10 +80,8 @@ class LiveRetarget:
         """package: the character_library Package of the target character."""
         self.rig_doc, self.rig_package = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
         self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_dir)
-        # null when the package has no usable idle clip.
-        reference_path = Path(cache_dir)/(cache_stem(package)+'.reference.json')
-        if not reference_path.exists(): write_json(reference_path, style_retarget.rig_reference(package))
-        self.reference = read_json(reference_path); self.stand = style_retarget.load_stand()
+        # None when the package has no usable idle clip.
+        self.reference = style_retarget.load_reference(package, cache_dir); self.stand = style_retarget.load_stand()
         self.seat_offset = seat_offset(package)
         self.sk = self.convert = None
 

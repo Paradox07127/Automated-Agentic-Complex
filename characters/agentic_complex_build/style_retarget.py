@@ -9,6 +9,7 @@ import argparse
 from importlib import resources
 import json
 from pathlib import Path
+import re
 
 import numpy as np
 from character_library import read_json, write_json
@@ -25,6 +26,12 @@ STAND_FILE = 'stand_reference.json'
 NEUTRAL_TOLERANCE = 1e-5
 # A reference clip's median ankle spread over hip-joint distance; outside it the idle is a posed (feet together) stance.
 REFERENCE_STANCE = (1.0, 2.0)
+# Tried in archive order when every idle base is outside REFERENCE_STANCE: the dialog idle stands in an ordinary stance.
+DIALOG_IDLE = re.compile(r'_dialog_state_idle(_loop)?$')
+# Last, its first frame only: the talking-hands idle starts in the dialog idle's pose (within 4.5 deg) and gestures after.
+TALKHANDS_IDLE = re.compile(r'_dialog_virtual_single_idle_talkhands$')
+# rig_reference's cache file suffix; a new rule takes a new one so an older rule's null is not read.
+REFERENCE_CACHE = '.reference-v2.json'
 # Seated knee gap over hip width: the authored seated clips' medians are 0.51-0.62.
 SIT_KNEE = 0.6
 # Turning ankle spread over hip width: the authored turn clips' medians are 1.41-1.45.
@@ -173,7 +180,7 @@ def load_stand():
 def rig_reference(package):
     """The character's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis:
     dict(clip, rotations: node name -> 3x3), or None without an idle clip of an ordinary stance. package: a
-    character_library Package."""
+    character_library Package. The declared idle bases come first, then DIALOG_IDLE and TALKHANDS_IDLE's first frame."""
     rig_doc = package_rig(package)[0]
     humanoid = package_humanoid(package); rig = NativeRig(rig_doc, humanoid)
     archive = package.resolve(package.native_entry['actor_archive'])
@@ -183,15 +190,19 @@ def rig_reference(package):
     bindings_path = package.root/'animation/motion-bindings.json'
     bindings = read_json(bindings_path) if bindings_path.exists() else {}
     wanted = bindings.get('idle_bases') or [bindings[k] for k in ('overview',) if k in bindings]
-    found = {c['name']: read_json(package.root/c['file']) for c in read_json(archive)['clips'] if c['name'] in wanted}
+    clips = read_json(archive)['clips']; files = {c['name']: c['file'] for c in clips}
+    # (clip name, first frame only) in the order tried.
+    tries = ([(n, False) for n in wanted if n in files]+[(c['name'], False) for c in clips if DIALOG_IDLE.search(c['name'])]
+             +[(c['name'], True) for c in clips if TALKHANDS_IDLE.search(c['name'])])
     # secondary_fit's body bones are Retarget's mapped bones with the pelvis in place of the hips.
     pelvis = secondary_fit.pack_pelvis(pack)
     nodes = [rig.hips]+[rig.ids[n] for n in secondary_fit.roles(rig_doc, humanoid, pelvis)[0]]
     lat_rest = rig.rest[rig.humanoid['rightUpperLeg'], :3, 3]-rig.rest[rig.humanoid['leftUpperLeg'], :3, 3]
     feet = [rig.humanoid[bone(side, 'Foot')] for side in 'LR']
-    for name in (n for n in wanted if n in found):
-        clip = found[name]
+    for name, first in tries:
+        clip = read_json(package.root/files[name])
         times = np.linspace(0, clip['length'], max(2, int(round(clip['length']*import_generated.FPS))+1))
+        if first: times = times[:1]
         pose = secondary_fit.sample_clip(package.root, clip, rest, times, list(range(rig.N)))
         # Unity -> RH is NativeRig's mirrorX boundary.
         world = rig.fk(pose[..., 3:7]*[1, -1, -1, 1], pose[..., :3]*[-1, 1, 1])
@@ -201,6 +212,20 @@ def rig_reference(package):
         H = yaw_to(lat, lat_rest); R = world_rotations(world)
         return dict(clip=name, rotations={rig.nodes[j]['name']: mean_rot(H@R[:, j]).tolist() for j in nodes})
     return None
+
+
+def load_reference(package, cache_dir):
+    """rig_reference of package (None without one), cached in cache_dir; writing it removes the character's other
+    reference caches."""
+    cache = Path(cache_dir)
+    path = cache/(secondary_fit.cache_stem(package)+REFERENCE_CACHE)
+    if not path.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        write_json(path, rig_reference(package))
+        for old in [*cache.glob(package.id+'@*.reference.json'), *cache.glob(package.id+'@*'+REFERENCE_CACHE)]:
+            if old != path:
+                old.unlink(missing_ok=True)
+    return read_json(path)
 
 
 def calibrate(convert, stand, reference):

@@ -90,6 +90,21 @@ def lock_ankles(rig, Q, T, worlds, legs, intervals):
     return overshoot
 
 
+def ground_toes(rig, Q, T, legs, heights):
+    """Solve each leg of Q, T (F,N,4/3) in place, in the frames where its toe node stands below heights[side] (F,), so the
+    toe stands at that height, moving the ankle straight up and keeping the foot's world rotation; returns the largest
+    overshoot. A toe above it is left: her limbs, not the floor, put it there. The knee takes the point of its circle
+    nearest where it stood, so a lift near 0 leaves the leg near its pose."""
+    overshoot = 0.0
+    worlds = rig.fk(Q, T, sum(legs.values(), ()))
+    for side, leg in legs.items():
+        th, ca, fo, to = leg
+        lift = heights[side]-worlds[:, to, 1, 3]; frames = np.flatnonzero(lift > 0); w = worlds[frames]
+        goal = w[:, fo, :3, 3].copy(); goal[:, 1] += lift[frames]
+        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), frames=frames))
+    return overshoot
+
+
 def hinge(rig, chain, forward, back):
     """(axis, rest bend, (c0, c1)) of the middle joint of chain (upper, lower, end nodes): the axis in the lower node's rest
     frame about which a positive turn swings the lower bone toward forward (back: away from it), at right angles to the rest
@@ -180,6 +195,10 @@ class SomaToRig:
                        ((tuple(ids[bone(side, x)] for x in ['UpperArm', 'LowerArm', 'Hand']), False), (self.leg[side][:3], True))]
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
+        # Per side (source toe joint, its neutral height over that ground): on the ground the rig's rest toe height stands
+        # for it, as the rest hips height stands for stand_hips_y, so each foot keeps its own height from ankle to sole.
+        self.toe = {side: (si[word+'ToeBase'], ret.neutral[si[word+'ToeBase'], 1]-ret.neutral[sk['foot_indices'], 1].min())
+                    for side, _, word in SIDES}
         self.calibration, self.reference_clip = 'bone-direction', None
         if stand and reference and style_retarget.same_skeleton(stand, sk):
             style_retarget.calibrate(self, stand, reference)
@@ -203,6 +222,12 @@ class SomaToRig:
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
         hinge_limbs(r, Q, T, self.hinges)
+        if ground:
+            # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
+            # lifted knees back onto their hinges and leaves the hinged ones as they are.
+            heights = {side: r.rest[self.leg[side][3], 1, 3]+ret.scale*(xyz[:, k, 1]-stand) for side, (k, stand) in self.toe.items()}
+            overshoot = max(overshoot, ground_toes(r, Q, T, self.leg, heights))
+            hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] in (self.leg['L'][:3], self.leg['R'][:3])])
         spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         locked = dict(L=ankles[:, 0], R=ankles[:, 1])

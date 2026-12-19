@@ -19,12 +19,11 @@ import zipfile
 import numpy as np
 
 from character import pack_rows
-from character_library import read_json, write_json
+from character_library import read_json
 from . import secondary_fit, style_retarget
 from .common import need, sha256_bytes
 from .import_generated import contact_intervals, lock_ankles
 from .import_vmd import encode_clip, package_rig
-from .live_motion import cache_stem
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
 from .mmd.rig_math import DIGITS, basis, bone, swing, unit
@@ -365,10 +364,7 @@ class MocapRetarget:
         cache_path.mkdir(parents=True, exist_ok=True)
         self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_path)
 
-        ref_path = cache_path / (cache_stem(package) + '.reference.json')
-        if not ref_path.exists():
-            write_json(ref_path, style_retarget.rig_reference(package))
-        self.reference = read_json(ref_path)
+        self.reference = style_retarget.load_reference(package, cache_path)
 
         self.idle_ref = None
         if isinstance(self.reference, dict) and isinstance(self.reference.get('rotations'), dict):

@@ -7,6 +7,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
@@ -328,6 +329,45 @@ class GeneratedImportTests(unittest.TestCase):
         ankles=lambda **k:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(xyz,rot,contacts,**k))
         np.testing.assert_allclose(ankles(ground=True),rest+np.array([lift]+[0]*(frames-1))[:,None],atol=1e-6)
         np.testing.assert_allclose(ankles(),rest-np.array([0]+[lift]*(frames-1))[:,None],atol=1e-6)
+    def testAFlatSourceFootKeepsTheTallerTargetFootsToesAtItsOwnHeight(self):
+        # The source foot reaches twice as far forward as the rig's 45-degree foot; the reference pose keeps the rig's foot.
+        sk=soma_skeleton(self.rig);neutral=np.array(sk['neutral_joints']);si=self.si
+        for word in ('Left','Right'):neutral[si[word+'ToeBase'],2]+=.11
+        sk['neutral_joints']=neutral.tolist();names={j:n for n,j in self.rig.ids.items()}
+        plain=SomaToRig(self.rig,sk)
+        stand=dict(skeleton=sk,body_basis=plain.ret.sb.tolist(),rotations={n:np.eye(3).tolist()for n in SOMA})
+        reference=dict(clip='idle',rotations={names[j]:self.rig.restR[j].tolist()for j in plain.ret.mapping})
+        convert=SomaToRig(self.rig,sk,stand,reference);self.assertEqual(convert.calibration,'reference-pose')
+        # The source lowers its body 6 cm and pitches its feet toes-up so that its toes stay on the ground, then holds still on them.
+        frames=13;grounded=neutral-[0,neutral[sk['foot_indices'],1].min(),0];xyz=np.repeat(grounded[None],frames,0)
+        rot=np.broadcast_to(np.eye(3),(frames,30,3,3)).copy();contacts=np.zeros((frames,4),bool);contacts[6:]=True
+        foot=grounded[si['LeftToeBase']]-grounded[si['LeftFoot']];length=np.linalg.norm(foot);flat=math.atan2(-foot[1],foot[2])
+        for f,drop in enumerate(np.minimum(np.arange(frames)*.01,.06)):
+            pitch=rotvec_matrix([math.asin((-foot[1]-drop)/length)-flat,0,0]);xyz[f,:,1]-=drop
+            for word in ('Left','Right'):
+                rot[f,[si[word+'Foot'],si[word+'ToeBase']]]=pitch;xyz[f,si[word+'ToeBase']]=xyz[f,si[word+'Foot']]+pitch@foot
+        np.testing.assert_allclose(xyz[:,[si['LeftToeBase'],si['RightToeBase']],1],0,atol=1e-12)
+        Q,T,_=convert.bake(xyz,rot,contacts,ground=True)
+        nodes=[self.rig.ids[n]for n in('Bip001_L_Foot','Bip001_L_Toe0','Bip001_R_Toe0')];world=self.rig.fk(Q,T,nodes)
+        # The rig's toes stay at their rest height, while the source's toes stay on its ground; the locked ankle does not slide.
+        np.testing.assert_allclose(world[:,nodes[1:],1,3],self.rig.rest[nodes[1],1,3],atol=1e-6)
+        ankle=world[6:,nodes[0],:3,3];self.assertLess(np.abs(ankle[:,[0,2]]-ankle[0,[0,2]]).max(),1e-6)
+    def testAToeLiftedOneMillimetreMovesTheKneeAboutAsLittle(self):
+        frames=5;xyz,rot,contacts=self.still(frames);si=self.si;xyz[:,:,1]-=self.neutral[self.sk['foot_indices'],1].min()
+        # A bent left knee turned out 30 degrees from the toes holds the rig's toe above its rest height, so the ground leaves
+        # it until the source asks for more.
+        out=rotvec_matrix([0,math.radians(30),0])
+        rot[:,si['LeftLeg']]=out@rotvec_matrix([-math.radians(30),0,0]);rot[:,si['LeftShin']]=out@rotvec_matrix([math.radians(30),0,0])
+        convert=SomaToRig(self.rig,self.sk);knee,ankle,toe=(self.rig.ids[n]for n in('Bip001_L_Calf','Bip001_L_Foot','Bip001_L_Toe0'))
+        world=lambda:(lambda Q,T,_:self.rig.fk(Q,T,[knee,ankle,toe]))(*convert.bake(xyz,rot,contacts,ground=True))
+        before=world();self.assertGreater(before[:,toe,1,3].min()-self.rig.rest[toe,1,3],.01)
+        # In frame 2 the source's toe asks for the rig's toe 1 mm higher.
+        xyz[2,si['LeftToeBase'],1]+=(before[2,toe,1,3]-self.rig.rest[toe,1,3]+.001)/convert.ret.scale
+        after=world();lift=np.array([0,0,.001,0,0])
+        np.testing.assert_allclose(after[:,toe,1,3]-before[:,toe,1,3],lift,atol=1e-6)
+        np.testing.assert_allclose(after[:,ankle,:3,3]-before[:,ankle,:3,3],lift[:,None]*[0,1,0],atol=1e-6)
+        np.testing.assert_allclose(self.rig.rotations(after[:,ankle]),self.rig.rotations(before[:,ankle]),atol=1e-6)
+        self.assertLess(np.linalg.norm(after[:,knee,:3,3]-before[:,knee,:3,3],axis=-1).max(),.002)
     def testReferencePoseHipsTakeTheSourceHipsRotation(self):
         doc=twisted_rig()
         # The thighs on the hips' lateral axis, as on the game rigs, so pitching the hips leaves the legs in place.
@@ -425,6 +465,60 @@ class GeneratedImportTests(unittest.TestCase):
         after = neck_pitch_deg(Q_guarded)
         self.assertGreater(before, 25.0)
         self.assertLess(after, before - 8.0)
+
+    def spread(self,stance):
+        """Unity local TRS rows of the rig at rest with the ankles moved apart along the hip axis to stance hip widths."""
+        rig=self.rig;W=rig.rest;rows=np.array([n['position']+n['rotation']+n['scale']for n in self.doc['nodes']],float)
+        hl,hr=(W[rig.humanoid[k],:3,3]for k in('leftUpperLeg','rightUpperLeg'));lat=hr-hl;lat[1]=0;lat/=np.linalg.norm(lat)
+        feet=[rig.humanoid[bone(side,'Foot')]for side in 'LR'];shift=(stance*np.linalg.norm(hr-hl)-(W[feet[1],:3,3]-W[feet[0],:3,3])@lat)/2
+        for j,sign in zip(feet,(-1,1)):
+            p=rig.parent[j];rows[j,:3]=np.linalg.solve(W[p,:3,:3],W[j,:3,3]+sign*shift*lat-W[p,:3,3])*[-1,1,1]
+        return rows
+    def idle_package(self,name,bases,clips):
+        """A package stub on this rig declaring idle_bases bases, its archive the still clips {name: (first frame's ankle
+        spread over hip width, the other frames')}, with the rig, humanoid, body roles and clip sampling patched in."""
+        from agentic_complex_build import style_retarget
+        root=self.root/name;(root/'animation').mkdir(parents=True)
+        (root/'animation/motion-bindings.json').write_text(json.dumps(dict(idle_bases=bases)),encoding='utf-8')
+        for clip,stances in clips.items():(root/(clip+'.json')).write_text(json.dumps(dict(length=1.0,stance=stances)),encoding='utf-8')
+        (root/'archive.json').write_text(json.dumps(dict(clips=[dict(name=c,file=c+'.json')for c in clips])),encoding='utf-8')
+        def sample(root,clip,rest,times,nodes):
+            first,other=clip['stance'];return np.array([self.spread(first if k==0 else other)for k in range(len(times))])
+        for target,attr,value in [(style_retarget,'package_rig',lambda p:(self.doc,'pkg@1.0.0')),
+                                  (style_retarget,'package_humanoid',lambda p:humanoid_map(self.doc)),
+                                  (secondary_fit,'pack_pelvis',lambda p:None),(secondary_fit,'roles',lambda *a:([],{},{})),
+                                  (secondary_fit,'sample_clip',sample)]:
+            patch=mock.patch.object(target,attr,value);patch.start();self.addCleanup(patch.stop)
+        return SimpleNamespace(root=root,resolve=lambda p:root/p,native_entry=dict(actor_archive='archive.json',presentation='presentation.json'))
+    def testRigReferenceFallsBackToTheDialogIdleThenTheTalkingHandsIdlesFirstFrame(self):
+        from agentic_complex_build import style_retarget
+        bases=['ch_ui_overview_loop','ch_ui_relax_loop']
+        # Both idle bases outside the stance window; the talking-hands idle comes first in the archive but ranks last.
+        clips={'ch_ui_overview_loop':(.5,.5),'ch_ui_relax_loop':(2.5,2.5),'ch_dialog_virtual_single_idle_talkhands':(1.5,1.5),
+               'ch_dialog_state_idle_loop':(1.6,1.6)}
+        self.assertEqual(style_retarget.rig_reference(self.idle_package('dialog',bases,clips))['clip'],'ch_dialog_state_idle_loop')
+        # An idle base in the window still wins over the fallbacks.
+        clips['ch_ui_relax_loop']=(1.8,1.8)
+        self.assertEqual(style_retarget.rig_reference(self.idle_package('base',bases,clips))['clip'],'ch_ui_relax_loop')
+        # Without a dialog idle only the talking-hands idle's first frame counts: its gesturing frames are out of the window.
+        clips={'ch_ui_overview_loop':(.5,.5),'ch_ui_relax_loop':(2.5,2.5),'ch_dialog_virtual_single_idle_talkhands':(1.5,3.0)}
+        self.assertEqual(style_retarget.rig_reference(self.idle_package('talk',bases,clips))['clip'],'ch_dialog_virtual_single_idle_talkhands')
+        clips['ch_dialog_virtual_single_idle_talkhands']=(3.0,1.5)
+        self.assertIsNone(style_retarget.rig_reference(self.idle_package('none',bases,clips)))
+    def testReferenceCacheIsWrittenOnceAndReplacesTheCharactersOlderOnes(self):
+        from agentic_complex_build import style_retarget
+        cache=self.root/'cache';cache.mkdir()
+        package=SimpleNamespace(id='ch',key_text='ch@1.0.0#0',path=self.root/'ch-abc.pack')
+        stem=secondary_fit.cache_stem(package)
+        # A null cached under the earlier rule's name, for this build and an older one, must not stand in for the new rule.
+        stale=[cache/(stem+'.reference.json'),cache/'ch@0.9.0+0+old.reference.json',cache/'ch@0.9.0+0+old.reference-v2.json']
+        kept=[cache/'other@1.0.0+0+x.reference.json',cache/'ch@1.0.0+0+abc.secondary-v2.npz']
+        for path in stale+kept:path.write_text('null',encoding='utf-8')
+        calls=[]
+        with mock.patch.object(style_retarget,'rig_reference',lambda p:calls.append(p) or dict(clip='ch_dialog_state_idle_loop',rotations={})):
+            first=style_retarget.load_reference(package,cache);again=style_retarget.load_reference(package,cache)
+        self.assertEqual((first['clip'],again,len(calls)),('ch_dialog_state_idle_loop',first,1))
+        self.assertEqual([p.exists()for p in stale+kept],[False,False,False,True,True])
 
     def shaping(self,frames=30):
         """style_retarget, frames of the rig at rest (Q, T), and the anime_shape geometry with the rest pose as the stand pose.
