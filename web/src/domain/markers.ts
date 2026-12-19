@@ -10,7 +10,7 @@ const SOUNDS = ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]', '(laugh)', '(sig
 const SOUND = new RegExp(SOUNDS.map((s) => s.replace(/[[\]()]/g, '\\$&')).join('|'), 'g');
 const LONGEST_SOUND = Math.max(...SOUNDS.map((s) => s.length));
 
-/** Her streamed text as the user reads it: without control markers, known or not, and inline sounds; other brackets stay.
+/** Her streamed text as the user reads it: without control markers, known or not, and inline sounds outside code; other brackets stay.
  *  Until `done` a tail that may still become a marker or a sound waits; then a cut-off control marker is dropped. */
 export function unmarked(raw: string, done: boolean): string {
   let text = '';
@@ -38,11 +38,43 @@ export function unmarked(raw: string, done: boolean): string {
     if (!MARKER.test(inner)) text += data.slice(0, end + 1);
     data = data.slice(end + 1);
   }
-  text = text.replace(SOUND, '');
-  if (done) return text;
-  for (let at = Math.max(0, text.length - LONGEST_SOUND); at < text.length; at++) {
-    const tail = text.slice(at);
-    if (SOUNDS.some((s) => s.startsWith(tail))) return text.slice(0, at);
+  return unsounded(text, done);
+}
+
+/** Text without its inline sounds, as brain/markers.py Unsounded; one inside `code` or a ``` block stays. Until `done`
+ *  a tail that may still become a sound or a longer run of backticks waits. */
+function unsounded(text: string, done: boolean): string {
+  let out = '';
+  let code: '' | '`' | '```' = '';
+  let data = text;
+  while (data) {
+    const tick = data.indexOf('`');
+    let part = tick < 0 ? data : data.slice(0, tick);
+    data = tick < 0 ? '' : data.slice(tick);
+    if (!code) {
+      part = part.replace(SOUND, '');
+      if (!data && !done) {
+        for (let at = Math.max(0, part.length - LONGEST_SOUND); at < part.length; at++) {
+          if (SOUNDS.some((s) => s.startsWith(part.slice(at)))) {
+            part = part.slice(0, at);
+            break;
+          }
+        }
+      }
+    }
+    out += part;
+    const run = data.length - data.replace(/^`+/, '').length;
+    if (data && run === data.length) {
+      if (done) out += data;
+      break;
+    }
+    if (run) {
+      const block = run >= 3;
+      if (code === '```') code = block ? '' : '```';
+      else code = block ? '```' : code ? '' : '`';
+      out += data.slice(0, run);
+      data = data.slice(run);
+    }
   }
-  return text;
+  return out;
 }

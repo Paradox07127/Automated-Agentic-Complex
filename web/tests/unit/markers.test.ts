@@ -50,6 +50,23 @@ describe('unmarked', () => {
     expect(run(['[laugh] (笑) (smile)'])).toBe('[laugh] (笑) (smile)');
   });
 
+  it('keeps a sound inside inline code or a code block and drops it in plain text, however the text is split', () => {
+    const cases = [
+      ['可以用 `[笑]` 来表示笑声[笑]。', '可以用 `[笑]` 来表示笑声。'],
+      ['代码：```\n(laugh)\n```[叹气]好。', '代码：```\n(laugh)\n```好。'],
+      ['用 `[笑]` 吧[笑]', '用 `[笑]` 吧'],
+    ] as const;
+    for (const [text, shown] of cases) {
+      for (let a = 0; a <= text.length; a++) {
+        for (let b = a; b <= text.length; b++) {
+          const all = frames([text.slice(0, a), text.slice(a, b), text.slice(b)]);
+          expect(all.at(-1)).toBe(shown);
+          for (const frame of all) expect(shown.startsWith(frame)).toBe(true);
+        }
+      }
+    }
+  });
+
   it('shows a held tail that never became a sound at the end', () => {
     expect(frames(['好(la'])).toEqual(['好', '好(la']);
   });

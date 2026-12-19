@@ -132,13 +132,14 @@ function lists(lines: string[], live: boolean, key: string): ReactNode[] {
       const item = items[i]!;
       const k = `${key}-${i}`;
       i += 1;
-      const child = i < items.length && items[i]!.indent > item.indent ? list(items[i]!.indent) : null;
+      const kids: ReactNode[] = [];
+      while (i < items.length && items[i]!.indent > item.indent) kids.push(list(items[i]!.indent));
       const task = TASK.exec(item.text);
       lis.push(
         <li key={k}>
           {task && <input type="checkbox" className={styles.task} checked={task[1] !== ' '} readOnly disabled />}
           {inline(task ? item.text.slice(task[0].length) : item.text, live, k)}
-          {child}
+          {kids}
         </li>,
       );
     }
@@ -184,9 +185,9 @@ function paragraph(text: string, key: string, live: boolean) {
 
 /** A reply's last paragraph still arriving, as one inline run; what lies between fences stays plain, so an open fence makes
  *  no link or picture. */
-function arriving(text: string, live: boolean) {
+function arriving(text: string, live: boolean, cut: number) {
   const parts = text.split(/^```/m);
-  return parts.flatMap((part, i) => (i % 2 ? [`\`\`\`${part}${i < parts.length - 1 ? '```' : ''}`] : inline(part, live, `s${i}`)));
+  return parts.flatMap((part, i) => (i % 2 ? [`\`\`\`${part}${i < parts.length - 1 ? '```' : ''}`] : inline(part, live, `s${cut}-${i}`)));
 }
 
 const fences = (text: string) => text.split(/^```/m).length - 1;
@@ -195,18 +196,19 @@ const fences = (text: string) => text.split(/^```/m).length - 1;
  *  as it arrives; all of it as it arrives while a fence before that line is still open. */
 function streamed(text: string, live: boolean) {
   const cut = text.lastIndexOf('\n\n');
-  if (cut < 0 || fences(text.slice(0, cut)) % 2) return arriving(text, live);
-  return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live)];
+  if (cut < 0 || fences(text.slice(0, cut)) % 2) return arriving(text, live, 0);
+  return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live, cut)];
 }
 
 function blocks(text: string, live: boolean, copy: boolean) {
   return text.split(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm).map((section, i) => i % 2
     ? live && copy ? <MessageCode code={section.trimEnd()} key={i} /> : <pre className={styles.messageCode} key={i}><code>{section.trimEnd()}</code></pre>
-    : section.trim().split(/\n\s*\n/).filter(Boolean).map((p, j) => paragraph(p, `${i}-${j}`, live)));
+    : section.replace(/^(?:[ \t]*\n)+|\s+$/g, '').split(/\n\s*\n/).filter(Boolean).map((p, j) => paragraph(p, `${i}-${j}`, live)));
 }
 
 /** A reply's blocks; while it streams, one inline run, so an open fence stays text. Without `live` there are no copy buttons and links and images stay words. */
 export function messageBlocks(text: string, streaming?: boolean, live = true) {
+  text = text.replace(/\r\n?/g, '\n');
   if (streaming) return streamed(text, live);
   return blocks(text, live, true);
 }

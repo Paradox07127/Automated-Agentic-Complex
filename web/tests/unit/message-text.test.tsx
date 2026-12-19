@@ -79,6 +79,48 @@ describe('MessageText', () => {
     expect(container.textContent).not.toContain('~~');
   });
 
+  it('draws a list whose lines end in Windows line breaks, streaming or not', () => {
+    for (const streaming of [false, true]) {
+      for (const [text, tag] of [['- a\r\n- b', 'ul'], ['1. a\r\n2. b', 'ol']] as const) {
+        // While streaming only paragraphs before the last blank line are drawn as blocks.
+        const { container, unmount } = render(<MessageText text={streaming ? `${text}\r\n\r\n然后` : text} streaming={streaming} />);
+        expect([...container.querySelectorAll(`${tag} > li`)].map((li) => li.textContent)).toEqual(['a', 'b']);
+        unmount();
+      }
+    }
+  });
+
+  it('keeps a bullet group and a numbered group under the same item in that item', () => {
+    const { container } = render(<MessageText text={'- parent\n  - A\n  1. B\n- sibling'} />);
+    const top = container.querySelectorAll(':scope > div > ul');
+    expect(top).toHaveLength(1);
+    const items = top[0]!.querySelectorAll(':scope > li');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.querySelector(':scope > ul > li')?.textContent).toBe('A');
+    expect(items[0]!.querySelector(':scope > ol > li')?.textContent).toBe('B');
+    expect(items[1]!.textContent).toBe('sibling');
+    expect(container.querySelectorAll(':scope > div > ol')).toHaveLength(0);
+  });
+
+  it('keeps list items that are all indented as siblings', () => {
+    for (const text of ['  - A\n  - B\n  - C', '\n  - A\n  - B\n  - C']) {
+      const { container, unmount } = render(<MessageText text={text} />);
+      expect(container.querySelectorAll('ul')).toHaveLength(1);
+      expect([...container.querySelectorAll('ul > li')].map((li) => li.textContent)).toEqual(['A', 'B', 'C']);
+      unmount();
+    }
+  });
+
+  it('never moves an open link confirm to the next link that streams in', () => {
+    const { rerender } = render(<MessageText text={'Intro\n\nhttps://first.dev'} streaming />);
+    fireEvent.click(screen.getByRole('link', { name: 'https://first.dev' }));
+    expect(screen.getByRole('dialog').textContent).toContain('first.dev');
+    rerender(<MessageText text={'Intro\n\nhttps://first.dev\n\nhttps://second.dev'} streaming />);
+    const dialog = screen.queryByRole('dialog');
+    if (dialog) expect(dialog.textContent).toContain('first.dev');
+    expect(dialog?.textContent ?? '').not.toContain('second.dev');
+  });
+
   it('draws the finished paragraphs of a streaming reply, the last one still as it arrives', () => {
     const { container } = render(<MessageText text={'| 项 | A |\n| --- | --- |\n| 价格 | 1 |\n\n然后 **加'} streaming />);
     expect(container.querySelector('table')).not.toBeNull();
