@@ -850,9 +850,8 @@ class Turn:
                     self._answer = args[0]
         elif op == "check":
             if self.clicks and self.clicks.until:
-                # The device ends an "until" by the text the user named; a check of a page on the way is not the end.
-                if canonical(args[0]) == canonical(self.clicks.until):
-                    self._check(self.clicks.until, shows)
+                # _reached() ends an "until" by the text the user named; the model's check, early or of a page on the
+                # way, is not the end.
                 return
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")

@@ -951,6 +951,19 @@ class LiveWireTest(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: sum(isinstance(e, provider.Say) and e.final for e in received) == n + 1))
         self.assertLess(sorted(delays)[2], .003, delays)
 
+    def test_an_action_reply_whose_last_line_cannot_be_read_has_no_end(self):
+        client, received, drain = self.connected()
+        self.addCleanup(client.close)
+        for mode, ends in (("act", 0), ("plain", 1)):
+            client.text("click Next", mode)
+            request = self.receive("response.create")["response"]
+            self.reply("response.created", response={"id": mode, "metadata": request["metadata"]})
+            self.reply("response.output_text.delta", response_id=mode, delta='I will click it.["click","Next"]')
+            self.reply("response.done", response={"id": mode, "status": "completed"})
+            self.assertTrue(support.wait_for(lambda: sum(getattr(e, "op", "") == "invalid" for e in received) == ends + 1))
+            threading.Event().wait(.05)
+            self.assertEqual(sum(isinstance(e, provider.Say) and e.final for e in received), ends)
+
     def test_close_leaves_no_thread_of_the_client(self):
         before = set(threading.enumerate())
         client, received, drain = self.connected()

@@ -1557,6 +1557,21 @@ class StepLoop(unittest.TestCase):
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
 
+    def test_a_check_of_the_named_text_before_it_shows_does_not_end_an_until(self):
+        s = self.s
+        self.wizard(12)
+        s.request("Click Next until it says Step 12 of 12")
+        for _ in range(6):  # the model miscounts and checks for the end too early
+            s.emit("click", "Next")
+        s.emit("check", "Step 12 of 12")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [6]))
+        for _ in range(5):
+            s.emit("click", "Next")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertIn("Step 12 of 12", reply)
+
     def test_a_request_that_names_no_step_goes_on_until_the_model_says_done(self):
         s = self.s
         self.wizard(3)

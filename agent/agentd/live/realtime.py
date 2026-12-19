@@ -296,9 +296,10 @@ class Realtime:
             if prompt:
                 question = goal = prompt
             if resume and goal:
-                question = goal + ("\nThis is the same request on the new picture. Receipts list the steps already done. If the request is "
-                                   "complete now, reply only [\"say\",\"done\"]: never do again a step it asked for once. "
-                                   "Otherwise send only the next steps this picture needs, as command lines and nothing else.")
+                question = goal + ("\nThis is the same request on the new picture. Receipts list the steps already done. Only if this "
+                                   "picture shows the request's end state, reply just [\"say\",\"done\"]; never do again a step the "
+                                   "request asked for once. Otherwise send only the next steps this picture needs, as command "
+                                   "lines and nothing else.")
             for phase, pcm, source, queued in chunks:
                 # send() can block with an entire batch already detached from the shared queue. A discard,
                 # change of target or takeover must reach the rest of that batch before its next chunk.
@@ -573,5 +574,6 @@ class Realtime:
                         active.answer += command.args[0]
                     yield replace(command, response=active.request)
                 previous = goal[:400] + "\n" + active.answer[:600] if mode in ("ask", "guide") else ""
-                yield Say("", True, seq, revision)
+                if not (mode == "act" and active.parser.failed):  # the turn asks again on the line that failed
+                    yield Say("", True, seq, revision)
                 active = None
