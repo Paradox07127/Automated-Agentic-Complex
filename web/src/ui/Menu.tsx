@@ -145,7 +145,7 @@ function MenuList({
             data-check={it.checked === undefined && !it.radio ? undefined : String(!!it.checked)}
             data-off={it.off ? '' : undefined}
             aria-current={it.current || undefined}
-            aria-description={it.off}
+            aria-description={it.desc ? undefined : it.off}
             title={it.disabled ? it.reason : it.off}
             onClick={(e) => {
               if (it.disabled) return;

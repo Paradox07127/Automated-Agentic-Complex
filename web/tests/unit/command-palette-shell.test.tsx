@@ -355,7 +355,9 @@ describe('舞蹈 while its plug-in is off', () => {
     expect(row.textContent).toContain('已关闭：请在「功能」开启「舞蹈」');
     cleanup();
     const item = barDance();
-    expect(item.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「舞蹈」');
+    // The reason is the entry's visible description line, so it is not read a second time.
+    expect(item.textContent).toContain('已关闭：请在「功能」开启「舞蹈」');
+    expect(item.getAttribute('aria-description')).toBeNull();
     fireEvent.click(item);
     expect(window.location.hash).toMatch(/^#\/character\?(.*&)?pane=mmd/);
   });
