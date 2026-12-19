@@ -59,10 +59,22 @@
   outline-offset: -1.5px;
 }
 
-/* The field is TextArea's HUD look; this holds the failed-send line over it. */
+/* The field is TextArea's HUD look, with the round keys and 结束 beside it; this holds the failed-send line over it. */
 .body {
   position: relative;
   display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+}
+
+.body > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.end {
+  flex: none;
+  margin-left: var(--ef-sp-6);
 }
 
 /* The error bar, dark in both themes; its button wraps under the words when the line is full. */

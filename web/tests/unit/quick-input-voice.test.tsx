@@ -6,8 +6,8 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { QuickInputBox } from '../../src/surfaces/desktop/cmd/input/QuickInputBox';
 import { stubMatchMedia } from './mediaStub';
 
-// 快速输入 under the bubble: no key hints; 附上当前窗口, 无痕对话 and, while push-to-talk is on (`pips.voice`), 语音输入 are icons
-// beside 发送消息.
+// 快速输入 under the bubble: no key hints; 语音输入 (while push-to-talk is on, `pips.voice`) and 附上当前窗口 (while 屏幕识读 is
+// on) are round keys beside the capsule with 结束, 无痕对话 an icon beside 发送消息.
 
 stubMatchMedia();
 afterEach(() => {
@@ -32,11 +32,11 @@ const STATE: DesktopState = {
   plugins: ['light_ai'],
 };
 
-async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips']['voice'] = 'on') {
+async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips']['voice'] = 'on', plugins: DesktopState['plugins'] = ['light_ai', 'screen_reading']) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
-    queueMicrotask(() => cb({ ...STATE, hotkeys, pips: { ...STATE.pips, voice } }));
+    queueMicrotask(() => cb({ ...STATE, hotkeys, plugins, pips: { ...STATE.pips, voice } }));
     return () => {};
   });
   window.location.hash = '#/bubble?mode=input&still=1';
@@ -45,17 +45,46 @@ async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips'
 }
 
 describe('快速输入 controls', () => {
-  it('shows no key hints, and its options are icon buttons in the row of 发送消息', async () => {
+  it('shows no key hints; 语音输入 and 附上当前窗口 are round keys beside the capsule, 无痕对话 an icon in the row of 发送消息', async () => {
     const dialog = await mount({ hk_ptt: '右⌥', hk_quick: '⌃Space' });
     expect(dialog.querySelectorAll('kbd')).toHaveLength(0);
     expect(within(dialog).queryByText(/按住/)).toBeNull();
-    const send = within(dialog).getByRole('button', { name: '发送消息' });
-    for (const name of [/^附上当前窗口/, '无痕对话', '语音输入']) {
+    const field = within(dialog).getByRole('textbox').closest('[data-row="field"]');
+    expect(field).not.toBeNull();
+    for (const name of ['语音输入', '附上当前窗口']) {
       const b = within(dialog).getByRole('button', { name });
-      expect(b.querySelector('svg')).not.toBeNull();
-      expect(b.textContent).toBe('');
-      expect(b.closest('[data-row="send"]')).toBe(send.closest('[data-row="send"]'));
+      expect(b.getAttribute('data-shape')).toBe('disc');
+      expect(b.closest('[data-row="field"]')).toBe(field);
     }
+    const send = within(dialog).getByRole('button', { name: '发送消息' });
+    expect(within(dialog).getByRole('button', { name: '无痕对话' }).closest('[data-row="send"]')).toBe(send.closest('[data-row="send"]'));
+  });
+
+  it('附上当前窗口 beside the capsule sends the next line with the current window', async () => {
+    const dialog = await mount({});
+    const say = vi.spyOn(window.agenticComplex!.desktop, 'say').mockResolvedValue({ ok: true });
+    const look = within(dialog).getByRole('button', { name: '附上当前窗口' });
+    fireEvent.click(look);
+    expect(look.getAttribute('aria-pressed')).toBe('true');
+    const ta = within(dialog).getByRole('textbox');
+    fireEvent.change(ta, { target: { value: '这是什么' } });
+    await act(async () => fireEvent.keyDown(ta, { key: 'Enter' }));
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '这是什么', attachWindow: true }));
+  });
+
+  it('leaves 附上当前窗口 out while 屏幕识读 is off', async () => {
+    const dialog = await mount({}, 'on', ['light_ai']);
+    expect(within(dialog).queryByRole('button', { name: /^附上当前窗口/ })).toBeNull();
+  });
+
+  it('结束 beside the capsule closes the 通讯窗 and hands the key back, as its ✕ does', async () => {
+    const dialog = await mount({});
+    const release = vi.spyOn(window.agenticComplex!.window, 'releaseKey');
+    const end = within(dialog).getByRole('button', { name: '结束' });
+    expect(end.closest('[data-row="field"]')).toBe(within(dialog).getByRole('textbox').closest('[data-row="field"]'));
+    fireEvent.click(end);
+    expect(release).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
   });
 
   it('leaves 语音输入 out while push-to-talk is off or the microphone is denied', async () => {

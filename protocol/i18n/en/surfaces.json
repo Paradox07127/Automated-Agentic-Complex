@@ -355,7 +355,7 @@
     "retrySend": "Retry Sending",
     "notAccepted": "The background service didn't accept the message",
     "attachWindow": "Attach Current Window",
-    "attachWindowOff": "Attach Current Window (off; click to turn on Read My Screen in Features)",
+    "end": "End",
     "noMemory": "Incognito Chat",
     "voiceLive": "Recording, click to send",
     "typeFirst": "Type a message first",

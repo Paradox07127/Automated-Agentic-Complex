@@ -34,10 +34,8 @@ export interface QuickInputBoxProps {
   /** 附上当前窗口 can't be turned on, as when a window is attached already. */
   attachDisabled?: boolean;
   noMemory: boolean;
-  /** Absent, 附上当前窗口 does not show. */
+  /** Absent, as while 屏幕识读 is off, 附上当前窗口 does not show. */
   onAttach?: (on: boolean) => void;
-  /** 屏幕识读 is off: 附上当前窗口 shows as 已关闭 and a click opens its switch. */
-  onLookOff?: () => void;
   /** What it cannot reach before anything is sent, as 未接入 over the input, which stays usable. */
   unlinked?: Pick<PowerStateProps, 'title' | 'reason' | 'action'> | undefined;
   onNoMemory: (on: boolean) => void;
@@ -97,7 +95,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
 
   const err = p.error;
   const field = (
-    <div className={styles.body}>
+    <div className={styles.body} data-row="field">
       <TextArea
         hud
         textareaRef={ta}
@@ -116,6 +114,12 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         }}
         onKeyDown={onKey}
       />
+      {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+      {/* 附上当前窗口 is left out while a window is attached already. */}
+      {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
+      <span className={styles.end}>
+        <Btn variant="secondary" size="sm" tail="close" onClick={p.onClose}>{t('quickInput.end')}</Btn>
+      </span>
     </div>
   );
   return (
@@ -155,11 +159,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         </div>
       )}
       <div className={styles.footer} data-row="send">
-        {/* 附上当前窗口 is left out while a window is attached already. */}
-        {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" size="sm" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
-        {p.onLookOff && <IconBtn icon="g-window" size="sm" label={t('quickInput.attachWindowOff')} onClick={p.onLookOff} />}
         <IconBtn icon="ghost" size="sm" label={t('quickInput.noMemory')} pressed={p.noMemory} onClick={() => p.onNoMemory(!p.noMemory)} />
-        {p.voice && <IconBtn icon="mic" size="sm" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
         <span className={styles.send}>
           <Btn variant="primary" icon="send" disabled={!said || tooLong} disabledReason={tooLong ? tooLongText : t('quickInput.typeFirst')} loading={p.sending} onClick={send}>
             {t('quickInput.sendMessage')}

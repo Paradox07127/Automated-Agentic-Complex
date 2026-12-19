@@ -148,10 +148,9 @@ describe('快速输入', () => {
     expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=kernel.*item=svc/);
   });
 
-  it('keeps 附上当前窗口 with 屏幕识读 off, as 已关闭, and a click opens its switch', async () => {
-    const m = mount({ plugins: ['light_ai'] });
-    const chip = await screen.findByRole('button', { name: '附上当前窗口（已关闭，点击前往设置开启屏幕识读）' });
-    fireEvent.click(chip);
-    expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/features\?.*item=plugins\.screen_reading/);
+  it('leaves 附上当前窗口 out with 屏幕识读 off', async () => {
+    mount({ plugins: ['light_ai'] });
+    await screen.findByRole('dialog', { name: '快速输入' });
+    expect(screen.queryByRole('button', { name: /^附上当前窗口/ })).toBeNull();
   });
 });

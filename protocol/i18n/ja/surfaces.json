@@ -344,7 +344,7 @@
     "retrySend": "送信を再試行",
     "notAccepted": "バックグラウンドサービスがメッセージを受け付けませんでした",
     "attachWindow": "現在のウィンドウを添付",
-    "attachWindowOff": "現在のウィンドウを添付（OFF。クリックして「機能」で画面読み取りをONに）",
+    "end": "終了",
     "noMemory": "シークレット会話",
     "voiceLive": "録音中、クリックで送信",
     "typeFirst": "メッセージを入力してから送信してください",

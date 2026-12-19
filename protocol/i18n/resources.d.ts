@@ -9853,7 +9853,7 @@ export interface Resources {
       "retrySend": "重试发送",
       "notAccepted": "后台服务未接收该消息",
       "attachWindow": "附上当前窗口",
-      "attachWindowOff": "附上当前窗口（已关闭，点击前往设置开启屏幕识读）",
+      "end": "结束",
       "noMemory": "无痕对话",
       "voiceLive": "录音中，点击发送",
       "typeFirst": "请输入消息后再发送",

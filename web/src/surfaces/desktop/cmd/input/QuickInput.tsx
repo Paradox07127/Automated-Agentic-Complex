@@ -60,7 +60,7 @@ export interface QuickInputProps {
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
   autoFocus: boolean;
-  /** 屏幕识读 is on: 附上当前窗口 works; off, it shows as 已关闭 and opens its switch. */
+  /** 屏幕识读 is on: 附上当前窗口 shows. */
   look: boolean;
   /** Preview preset: the text and error a demo starts with. */
   initial?: { text: string; error: SayFailure };
@@ -195,7 +195,6 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       attachDisabled={attachment?.kind === 'window'}
       noMemory={noMemory}
       onAttach={look ? setAttach : undefined}
-      onLookOff={look ? undefined : () => settings({ page: 'settings', group: 'perm', item: 'plugins.screen_reading' })}
       unlinked={unlinked}
       onNoMemory={setNoMemory}
       error={error}
