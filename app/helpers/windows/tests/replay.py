@@ -1614,6 +1614,24 @@ def input_probe(exe, checks):
         checks.expect(got.get('result') == {'watching': True} and owns == [expected] * 8,
                       f'input probe: with own_pids {own_pids} each input.activity has own {expected}',
                       f'answer {got!r:.200}, own {owns}')
+    # escape: the probe adds an Escape press, its auto-repeat and its release, tagged and untagged; only the untagged
+    # press is a key with key escape and its time, and an enable without escape keeps it on.
+    for params in ({'enabled': True, 'escape': True}, {'enabled': True}):
+        if 'escape' in params:
+            helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}})
+        seen = len(helper.events)
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': params}) or {}
+        helper.wait_event(lambda e: len([x for x in helper.events[seen:] if x['event'] == 'input.activity']) >= 9, 3)
+        escapes = [e['data'] for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
+        checks.expect(got.get('result') == {'watching': True} and len(escapes) == 1 and escapes[0]['kind'] == 'key'
+                      and escapes[0]['key'] == 'escape' and isinstance(escapes[0].get('at'), (int, float)),
+                      f'input probe: with {params} one real Escape press is reported with its time', escapes)
+    helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}})
+    seen = len(helper.events)
+    helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}})
+    helper.wait_event(lambda e: len([x for x in helper.events[seen:] if x['event'] == 'input.activity']) >= 8, 3)
+    escapes = [e for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
+    checks.expect(escapes == [], 'input probe: after a stop an enable without escape reports no Escape', escapes)
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
     checks.expect(got.get('result') == {'watching': False}, 'input probe input.watch off', f'answer {got!r:.300}')
     checks.expect(helper.exit_code() == 0, 'input probe session exit', '')

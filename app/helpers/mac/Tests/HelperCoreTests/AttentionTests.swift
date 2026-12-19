@@ -166,6 +166,28 @@ final class AttentionTests: XCTestCase {
                        ["kind": "mouse_down"] as NSDictionary)
     }
 
+    func testOnlyAnAskedFirstRealEscapePressIsReportedWithItsTime() {
+        func press(asked: Bool = true, type: CGEventType = .keyDown, code: Int64 = 53, repeats: Int64 = 0, data: Int64 = 0) -> Bool {
+            InputWatch.escapePress(asked: asked, type: type, keyCode: code, autorepeat: repeats, userData: data)
+        }
+        XCTAssertTrue(press())
+        XCTAssertFalse(press(asked: false))
+        XCTAssertFalse(press(code: 0))
+        XCTAssertFalse(press(repeats: 1))
+        XCTAssertFalse(press(data: InputWatch.marker))
+        XCTAssertFalse(press(type: .leftMouseDown))
+        XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: [500], target: 77, escapeAt: 12.5) as NSDictionary,
+                       ["kind": "key", "own": false, "key": "escape", "at": 12.5] as NSDictionary)
+    }
+
+    func testEscapeReportsFollowTheEnableThatAsksAndEndWithTheWatch() {
+        XCTAssertTrue(InputWatch.escapeWanted(enabled: true, asked: true, running: false, was: false))
+        XCTAssertTrue(InputWatch.escapeWanted(enabled: true, asked: nil, running: true, was: true))
+        XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: false, running: true, was: true))
+        XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: nil, running: false, was: true))
+        XCTAssertFalse(InputWatch.escapeWanted(enabled: false, asked: true, running: true, was: true))
+    }
+
     func testAKeyGoesToItsEventsTargetElseTheFocusedApp() {
         XCTAssertEqual(InputWatch.keyTarget(event: 501, focused: { XCTFail("focus read"); return 77 }), 501)
         XCTAssertEqual(InputWatch.keyTarget(event: 0, focused: { 77 }), 77)

@@ -53,7 +53,7 @@ inline const std::vector<Op>& ops() {
         {"presence.watch", Platforms::both, {{"enabled", "bool"}}, {}, {}},
         {"browser.front_tab", Platforms::both, {{"app_id", "str+"}}, {}, {}},
         {"input.modifiers", Platforms::both, {}, {}, {}},
-        {"input.watch", Platforms::both, {{"enabled", "bool"}}, {{"own_pids", "arr<int+>"}}, {}},
+        {"input.watch", Platforms::both, {{"enabled", "bool"}}, {{"own_pids", "arr<int+>"}, {"escape", "bool"}}, {}},
         {"input.actions", Platforms::both, {{"enabled", "bool"}}, {}, {}},
         {"ax.focused", Platforms::both, {}, {{"pid", "int+"}, {"check_selection", "bool"}}, {}},
         {"ax.dialog_buttons", Platforms::both, {{"pid", "int+"}}, {}, {}},

@@ -55,6 +55,7 @@ std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // eac
 std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<uint64_t> g_input_watch{0};  // a new watch cannot inherit an earlier pointer gesture
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
+std::atomic<bool> g_escape{false};    // input.watch's escape: Escape presses are reported
 HWND g_window = nullptr;              // the watch window, set before g_started
 std::mutex g_own_lock;
 std::optional<std::vector<DWORD>> g_own;  // the last enabling input.watch's own_pids; none: no event carries own
@@ -108,8 +109,8 @@ DWORD pointer_target() {
     return root ? owner_pid(root) : 0;
 }
 
-// sent: the tick of the last event of a throttled kind, else nullptr.
-void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr) {
+// sent: the tick of the last event of a throttled kind, else nullptr. escape: the key is an Escape press.
+void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false) {
     if (!g_input) return;
     if (sent) {
         if (now - *sent < kActivityMs) return;
@@ -118,6 +119,10 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     json::Value data = json::object();
     data.set("kind", json::str(kind));
     if (motion) data.set("motion", json::str(motion));
+    if (escape) {
+        data.set("key", json::str("escape"));
+        data.set("at", json::number(static_cast<double>(now) / 1000.0));
+    }
     std::optional<std::vector<DWORD>> own;
     {
         std::lock_guard<std::mutex> hold(g_own_lock);
@@ -242,12 +247,16 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
         // control.act's own keys (SendInput's dwExtraInfo) are no user's.
         if (raw.data.keyboard.ExtraInformation == kInputMarker) return;
+        // Read before key_action marks the key down: a held Escape's auto-repeat is no press.
+        bool escape = g_escape && raw.data.keyboard.VKey == VK_ESCAPE && !(raw.data.keyboard.Flags & RI_KEY_BREAK) &&
+                      !g_down[VK_ESCAPE];
         ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.MakeCode, raw.data.keyboard.Flags);
         key_action(raw.data.keyboard, synthetic);
         if (raw.data.keyboard.Flags & RI_KEY_BREAK) return;
         ++g_keys;
         g_last_key = now;
-        activity("key", &g_key_sent, now);
+        if (escape) activity("key", nullptr, now, nullptr, true);
+        else activity("key", &g_key_sent, now);
         return;
     }
     if (raw.header.dwType != RIM_TYPEMOUSE) return;
@@ -332,6 +341,15 @@ void probe_input() {
         key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW('A', MAPVK_VK_TO_VSC));
         key.data.keyboard.Message = WM_KEYDOWN;
         key.data.keyboard.ExtraInformation = extra;
+        count_input(key, now, false);
+        // With escape on: an Escape press, its auto-repeat and its release.
+        if (!g_escape) continue;
+        key.data.keyboard.VKey = VK_ESCAPE;
+        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW(VK_ESCAPE, MAPVK_VK_TO_VSC));
+        count_input(key, now, false);
+        count_input(key, now, false);
+        key.data.keyboard.Flags = RI_KEY_BREAK;
+        key.data.keyboard.Message = WM_KEYUP;
         count_input(key, now, false);
     }
 }
@@ -907,6 +925,9 @@ Outcome input_watch(const json::Value& params) {
         std::lock_guard<std::mutex> hold(g_own_lock);
         g_own = std::move(own);
     }
+    // An enable without escape keeps it while the watch runs; a stop turns it off.
+    const json::Value* escape = params.get("escape");
+    g_escape = flag(params, "enabled") && (escape ? flag(params, "escape") : g_input && g_escape);
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;

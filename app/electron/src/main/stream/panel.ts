@@ -20,7 +20,7 @@ const html = `<!doctype html><html><head><style>
     background:linear-gradient(110deg,#292a2b,transparent 65%),
     repeating-linear-gradient(120deg,#ffffff0e 0 1px,transparent 1px 5px) right top / 76px 100% no-repeat,#171819}
   body:after{content:'';position:fixed;inset:auto 10px 0;height:2px;background:linear-gradient(90deg,#fff100 10%,transparent 10% 11%,#ffffff40 11%,transparent)}
-  main{flex:none;display:grid;grid-template-columns:auto minmax(0,auto) auto minmax(min-content,1fr) auto auto auto auto;align-items:end;
+  main{flex:none;display:grid;grid-template-columns:auto minmax(0,auto) auto minmax(min-content,1fr) auto auto auto auto auto;align-items:end;
     padding:7px 10px 8px;border-top:1px solid #686969;-webkit-app-region:drag}
   main>*{grid-row:2;margin-left:6px}
   b{grid-column:1;margin:0;display:flex;align-items:center;width:16px;height:30px;font-size:0}
@@ -39,7 +39,9 @@ const html = `<!doctype html><html><head><style>
   #wave{display:flex;align-items:center;gap:1px;height:22px}
   #wave i{width:2px;background:currentColor;border-radius:1px;height:2px;opacity:.35;transition:height 60ms ease-out}
   form{grid-column:4;display:flex;align-items:end;gap:6px}
-  #cancel{grid-column:5}#voice{grid-column:6}#interrupt{grid-column:7}#end{grid-column:8}
+  #cancel{grid-column:5}#voice{grid-column:6}#interrupt{grid-column:7}kbd{grid-column:8}#end{grid-column:9}
+  kbd{align-self:center;padding:0 4px;border:1px solid #ffffff32;border-radius:4px;font:11px/16px system-ui;color:#bfbfbc;white-space:nowrap}
+  main:has(>#interrupt[hidden])>kbd{display:none}
   button,textarea{min-width:0;border:1px solid #ffffff32;font:inherit;color:inherit;-webkit-app-region:no-drag}
   button{flex:none;height:30px;padding:0 12px;border-radius:15px;font-size:12px;white-space:nowrap;background:#373839;cursor:pointer}
   textarea{resize:none;flex:1;padding:5px 10px;line-height:18px;border-radius:8px;background:#0b0b0b}
@@ -83,7 +85,7 @@ const html = `<!doctype html><html><head><style>
       <button id="mic" type="button"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></button></form>
     <button id="cancel" hidden></button>
     <button id="voice" hidden aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M4.5 7h.5M7.5 7h1M11 7h.5M5.5 9.5h5"/></svg></button>
-    <button id="interrupt" hidden></button>
+    <button id="interrupt" hidden></button><kbd>Esc Esc</kbd>
     <button id="end"><svg class="stop" aria-hidden="true" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg><svg class="close" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
     <div id="standby" hidden><span></span><button id="restart"></button></div>
     <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
@@ -290,7 +292,9 @@ export class CollaborationPanel {
     old?.destroy();
     if (!id) return;
     this.placed = null;
-    const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: WIDTH, height: REST });
+    // The key cap's hint is its title; the bar's other strings come with its labels.
+    const hint = i18n.t('appMain:collaboration.escapeTwice').replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`);
+    const win = this.win = isolated(this.preload, PANEL_ROLE, html.replace('<kbd>', `<kbd title="${hint}">`), { width: WIDTH, height: REST });
     this.addon?.setPreventsActivation(win.getNativeWindowHandle());
     // Leave the document centre open, especially when a draft and a source share the display.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;

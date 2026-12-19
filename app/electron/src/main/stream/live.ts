@@ -42,6 +42,9 @@ export interface LiveStreamPorts {
   log(line: string): void;
 }
 
+/** Two Escape presses this close (seconds) stop her. */
+const ESCAPE_TWICE_S = 0.4;
+
 interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; data: string }
 
 /** A `stream.frame` event's data, or null when a field is missing or of another type. */
@@ -113,6 +116,8 @@ export class LiveStream {
   private needsMonitor = false;
   private acknowledged: string | null = null;
   private inputToken: string | null = null;
+  /** The last Escape press elsewhere while she acts: the helper's time in seconds and the turn it fell in. */
+  private escapeAt: { at: number; token: string } | null = null;
   private practiceToken: string | null = null;
   private noticeVersion = 0;
   private panelPhase: string | null = null;
@@ -160,7 +165,11 @@ export class LiveStream {
 
   private watch(on: boolean) {
     if (on === !!this.monitor) return;
-    const ready = this.ports.helper.request('input.watch', { enabled: on }, undefined, 'live')
+    this.escapeAt = null;
+    const request = (params: Record<string, unknown>) => this.ports.helper.request('input.watch', params, undefined, 'live');
+    // Another watcher can keep the watch on after this stop: turn the Escape reports off first.
+    if (!on) void request({ enabled: true, escape: false }).catch(() => {});
+    const ready = request(on ? { enabled: true, escape: true } : { enabled: false })
       .then(r => r.ok && r.result.watching === true, () => false);
     this.monitor = on ? ready : null;
     this.acknowledged = null;
@@ -338,6 +347,10 @@ export class LiveStream {
       if (this.sessionId) this.inputsOwn++;
       return;
     }
+    if (name === 'input.activity' && data.key === 'escape' && this.inputToken && this.active && this.sessionId) {
+      this.escape(data.at);
+      return;
+    }
     if (name === 'input.activity' && this.practiceToken && this.active && this.sessionId &&
         (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused?.()) {
       const token = this.practiceToken;
@@ -357,6 +370,20 @@ export class LiveStream {
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
     } else if (name === (this.video ? 'stream.video' : 'stream.frame')) this.frame(data);
     else if (name === 'stream.ended') this.ended(data);
+  }
+
+  /** An Escape press in another app while she acts: the second within ESCAPE_TWICE_S of the first is the bar's stop. */
+  private escape(at: unknown) {
+    const token = this.inputToken!, last = this.escapeAt;
+    if (typeof at !== 'number' || !Number.isFinite(at)) return;
+    if (!last || last.token !== token || at < last.at || at - last.at > ESCAPE_TWICE_S) {
+      this.escapeAt = { at, token };
+      return;
+    }
+    this.escapeAt = null;
+    this.inputToken = null;
+    this.ports.log('LIVE stop by escape twice');
+    void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
   }
 
   /** For the attention sampler's `ownCaptureRecent`: our stream runs or just ended. */

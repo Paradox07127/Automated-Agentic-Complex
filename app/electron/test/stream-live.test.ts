@@ -250,6 +250,37 @@ test('keys and clicks in this app\'s own windows neither nudge nor revoke the ac
   stream.stop();
 });
 
+test('Escape pressed twice within 400 ms elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
+  const acting = (token: string) =>
+    h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token }) });
+  const escape = (at: number, own = false) => stream.event('input.activity', { kind: 'key', own, key: 'escape', at });
+  acting('one');
+  await settle();
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [{ enabled: true, escape: true }]);
+  escape(10);
+  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
+  escape(10.5);
+  escape(10.2, true);
+  escape(10.95);
+  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
+  escape(11.3);
+  assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'),
+    [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  escape(11.4);
+  assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
+  acting('two');
+  escape(12);
+  acting('three');
+  escape(12.1);
+  assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
+  await settle();
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p).slice(1),
+    [{ enabled: true, escape: false }, { enabled: false }]);
+  stream.stop();
+});
+
 test('only sustained motion revokes the active turn, never a panel review or another session', async () => {
   const { h, stream } = await streaming();
   const notice = (code: string, token: string, id = 'session') =>
@@ -629,7 +660,7 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   assert.equal(stream.status().ended, 'capture_failed');
   assert.equal(stream.status().receiving, false);
   assert.deepEqual(panels, ['session', null]);
-  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, args]) => args.enabled), [true, false]);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, args]) => args.enabled), [true, true, false]);
   h.live(state);
   assert.equal(stream.status().on, false);
   h.live({ ...state, session_id: 'next' });
@@ -940,8 +971,8 @@ test('only the current operation is armed, before a window read and once per rev
   assert.deepEqual(h.inputs, [post('armed', 'first'), post('armed', 'second'),
     { session_id: 'session', phase: 'panel', mode: 'ask' }, post('interrupt', 'second'), post('interrupt', 'third')]);
   h.live(OFF);
-  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch'),
-    [true, false, true, false].map(enabled => ['input.watch', { enabled }]));
+  const on = { enabled: true, escape: true }, off = [{ enabled: true, escape: false }, { enabled: false }];
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [on, ...off, on, ...off]);
   stream.stop();
 });
 

@@ -22,6 +22,7 @@
     "confirm": "実行",
     "decline": "キャンセル",
     "interrupt": "止める",
+    "escapeTwice": "どのアプリでも Esc を2回押すと止まります",
     "interrupted": "止めました",
     "micHint": "長押しで話す、またはクリック",
     "onWindow": "協力中・前面ウィンドウ",

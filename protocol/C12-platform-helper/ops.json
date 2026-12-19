@@ -172,8 +172,9 @@
     },
     "input.watch": {
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 2000,
+      "description": "escape on an enable turns the Escape reports of input.activity on or off; an enable without it keeps them as they were, and a stop turns them off.",
       "params": {"enabled": "bool"},
-      "params_optional": {"own_pids": "arr<int+>"},
+      "params_optional": {"own_pids": "arr<int+>", "escape": "bool"},
       "result": {"watching": "bool"},
       "errors": ["permission_denied"],
       "events": ["input.activity"]
@@ -462,9 +463,9 @@
     "workspace.changed": {"platforms": ["macos", "windows"], "after": ["workspace.watch"], "data": {"reason": "enum(front_app|space|screens|geometry)", "front_pid": "int+?"}},
     "presence.edge": {"platforms": ["macos", "windows"], "after": ["presence.watch"], "data": {"edge": "enum(lock|unlock|sleep|wake|display_sleep|display_wake)"}},
     "input.activity": {"platforms": ["macos", "windows"], "after": ["input.watch"],
-      "description": "Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. No pointer position, displacement, device id or key is sent.",
+      "description": "Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. No pointer position, displacement, device id or key is sent, but that a key is Escape: while input.watch's escape is on, each real press of Escape (not an auto-repeat, not control.act's own) is a key with key escape and at, its time in seconds on the helper's monotonic clock, and is never held back by the one-key-per-100-ms limit.",
       "data": {"kind": "enum(key|mouse_down|mouse_up|scroll|move)"},
-      "data_optional": {"motion": "enum(nudge|continuous|drag)", "own": "bool"}},
+      "data_optional": {"motion": "enum(nudge|continuous|drag)", "own": "bool", "key": "enum(escape)", "at": "num"}},
     "input.action": {
       "platforms": ["macos", "windows"],
       "after": ["input.actions"],

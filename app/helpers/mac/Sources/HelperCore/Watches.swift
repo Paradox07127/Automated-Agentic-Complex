@@ -159,6 +159,9 @@ enum InputWatch {
     private static var pointer = PointerMotion()
     /// The last enabling request's `own_pids`; nil without them, and then no event carries `own`.
     private static var own: Set<Int32>?
+    /// Escape presses are reported (escapeWanted).
+    private static var escape = false
+    static let escapeKeyCode: Int64 = 53
     /// The window and focus reads of `own` run here, off the main thread that runs the tap's callback, in the events' order.
     private static let reads = DispatchQueue(label: "ac-helper.input-watch")
     static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
@@ -175,11 +178,23 @@ enum InputWatch {
     }
 
     /// An input.activity's data; `own`, only when the watch got own_pids, says whether the input's process is one of them.
-    static func activityData(kind: String, motion: String?, own: Set<Int32>?, target: Int32?) -> [String: Any] {
+    static func activityData(kind: String, motion: String?, own: Set<Int32>?, target: Int32?, escapeAt: TimeInterval? = nil) -> [String: Any] {
         var data: [String: Any] = ["kind": kind]
         if let motion { data["motion"] = motion }
         if let own { data["own"] = target.map(own.contains) ?? false }
+        if let escapeAt {
+            data["key"] = "escape"
+            data["at"] = escapeAt
+        }
         return data
+    }
+
+    /// Escape reports after an input.watch request: an enable's `escape`, else kept while the watch runs; off with a stop.
+    static func escapeWanted(enabled: Bool, asked: Bool?, running: Bool, was: Bool) -> Bool { enabled && (asked ?? (running && was)) }
+
+    /// A key down that input.activity reports as an Escape press: asked for, a first press, and not control.act's own.
+    static func escapePress(asked: Bool, type: CGEventType, keyCode: Int64, autorepeat: Int64, userData: Int64) -> Bool {
+        asked && type == .keyDown && keyCode == escapeKeyCode && autorepeat == 0 && userData != marker
     }
 
     /// The process a key goes to: the event's target, else the one with the keyboard focus.
@@ -202,6 +217,7 @@ enum InputWatch {
     static func watch(_ params: [String: Any]) -> Outcome {
         let enabled = flag(params, "enabled")
         if enabled { own = (params["own_pids"] as? [Any]).map { Set($0.compactMap { JSON.int($0).flatMap(Int32.init(exactly:)) }) } }
+        escape = escapeWanted(enabled: enabled, asked: JSON.bool(params["escape"]), running: state.on, was: escape)
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
             state.stop()
@@ -236,7 +252,11 @@ enum InputWatch {
         }
         guard event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
-        if kind == "move" {
+        if escapePress(asked: escape, type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+                       autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat),
+                       userData: event.getIntegerValueField(.eventSourceUserData)) {
+            send(kind, nil, event, escapeAt: now)
+        } else if kind == "move" {
             let motion = pointer.change(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
                                         dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved)
             if throttle.allow(kind, at: now) || motion.changed { send(kind, motion.motion, event) }
@@ -247,10 +267,11 @@ enum InputWatch {
     }
 
     /// Main thread. With own_pids the event waits for its target's reads on `reads`.
-    private static func send(_ kind: String, _ motion: String?, _ event: CGEvent) {
+    private static func send(_ kind: String, _ motion: String?, _ event: CGEvent, escapeAt: TimeInterval? = nil) {
         let generation = started
         guard let own else {
-            return state.send("input.activity", activityData(kind: kind, motion: motion, own: nil, target: nil), generation)
+            return state.send("input.activity", activityData(kind: kind, motion: motion, own: nil, target: nil, escapeAt: escapeAt),
+                              generation)
         }
         let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
         let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
@@ -259,7 +280,8 @@ enum InputWatch {
             guard state.live(generation) else { return }
             let target = kind == "key" ? keyTarget(event: pid, focused: focusedPid)
                 : pointerTarget(window: window, at: point, in: Windows.onScreen(titles: false))
-            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target), generation)
+            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt),
+                       generation)
         }
     }
 }

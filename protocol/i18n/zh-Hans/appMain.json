@@ -22,6 +22,7 @@
     "confirm": "执行",
     "decline": "取消",
     "interrupt": "停下",
+    "escapeTwice": "在任意应用中连按两次 Esc 即可停下",
     "interrupted": "已停下",
     "micHint": "按住说话，或点一下开始",
     "onWindow": "协作中·当前窗口",

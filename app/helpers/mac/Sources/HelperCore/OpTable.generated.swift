@@ -40,7 +40,7 @@ enum C12Ops {
         Op(name: "presence.watch", platforms: .both, params: [("enabled", "bool")], optional: [], oneOf: []),
         Op(name: "browser.front_tab", platforms: .both, params: [("app_id", "str+")], optional: [], oneOf: []),
         Op(name: "input.modifiers", platforms: .both, params: [], optional: [], oneOf: []),
-        Op(name: "input.watch", platforms: .both, params: [("enabled", "bool")], optional: [("own_pids", "arr<int+>")], oneOf: []),
+        Op(name: "input.watch", platforms: .both, params: [("enabled", "bool")], optional: [("own_pids", "arr<int+>"), ("escape", "bool")], oneOf: []),
         Op(name: "input.actions", platforms: .both, params: [("enabled", "bool")], optional: [], oneOf: []),
         Op(name: "ax.focused", platforms: .both, params: [], optional: [("pid", "int+"), ("check_selection", "bool")], oneOf: []),
         Op(name: "ax.dialog_buttons", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
