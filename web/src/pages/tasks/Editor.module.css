@@ -16,26 +16,26 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 16px;
+  gap: var(--ef-sp-6) var(--ef-sp-16);
   padding-bottom: 10px;
-  font-size: 12px;
+  font-size: var(--ef-fs-caption);
   color: var(--ef-text-2);
 }
 
 .meta b {
-  font: 500 13px var(--ef-font-num);
+  font: 500 var(--ef-fs-body) var(--ef-font-num);
   color: var(--ef-text-1);
 }
 
 .sep {
   height: 2px;
-  margin: 0 0 2px;
+  margin: 0 0 var(--ef-sp-2);
   background: var(--ef-line);
 }
 
 .form {
   display: grid;
-  gap: 6px;
+  gap: var(--ef-sp-6);
 }
 
 .fr {
@@ -43,7 +43,7 @@
   display: grid;
   grid-template-columns: 156px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: var(--ef-sp-12);
   min-height: 52px;
   padding: 8px 14px 8px 18px;
   border-radius: 3px;
