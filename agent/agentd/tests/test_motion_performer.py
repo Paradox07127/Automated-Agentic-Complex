@@ -141,6 +141,9 @@ class MotionCase(unittest.TestCase):
         self.clock, self.traced, self.texts = Clock(), [], []
         self.settings = MotionSettings(self.state, MemorySecrets())
         self.server.turn_generation = 4  # the turn the tests' motions belong to
+        # A motion a test started may still write her library under state after its last assertion.
+        self.addCleanup(lambda: self.assertTrue(not isinstance(self.server.motion, Performer)
+                                                or wait_for(lambda: not self.server.motion.generating())))
 
     request = support.request
 

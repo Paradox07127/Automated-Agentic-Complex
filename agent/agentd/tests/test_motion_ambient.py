@@ -46,8 +46,6 @@ class TickTest(base.MotionCase):
         self.performer()
         self.driver, self.power, self.stage = "generated", True, "normal"
         self.ambient = self.made()
-        # A test may end once the service was called; the variant thread then still writes into the state directory.
-        self.addCleanup(lambda: self.assertTrue(wait_for(lambda: not self.server.motion.generating())))
 
     def tearDown(self):
         # A generation still writing its clip, tried row or end trace holds files in the temp dir and the trace store.
