@@ -183,7 +183,8 @@ describe('CommandBar', () => {
     fireEvent.click(within(nav).getByRole('button', { name: '任务' }));
     const brief = within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent?.startsWith('每日简报'))!;
     expect(brief.hasAttribute('data-off')).toBe(true);
-    expect(brief.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「每日简报」');
+    // Its description line shows the reason, so it is not read a second time.
+    expect(brief.getAttribute('aria-description')).toBeNull();
     expect(brief.querySelector('[data-desc]')?.textContent).toBe('已关闭：请在「功能」开启「每日简报」');
     fireEvent.click(brief);
     expect(window.location.hash).toMatch(/^#\/overview\?/);

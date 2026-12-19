@@ -378,7 +378,7 @@ class ModelsTest(unittest.TestCase):
         for provider, code in (("chatgpt", "auth_expired"), ("compatible", "credentials_rejected")):
             self.config(provider, api_key="local-key")
             with self.subTest(provider=provider), patch.object(self.settings.auth, "access_token", return_value="oauth"), \
-                    patch("httpx.get", return_value=refused), self.assertRaises(ModelError) as raised:
+                    patch("httpx.stream", return_value=self._stream(refused)), self.assertRaises(ModelError) as raised:
                 self.settings.catalog(self.no_pi)
             self.assertEqual(str(raised.exception), code)
 
