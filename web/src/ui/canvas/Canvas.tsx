@@ -436,6 +436,7 @@ export function Canvas({
       ref={root}
       className={styles.root}
       data-stub="Canvas"
+      data-cut="pan"
       data-panning={panning || undefined}
       data-drop={dropping || undefined}
       role="group"

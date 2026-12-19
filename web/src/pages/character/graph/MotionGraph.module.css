@@ -15,9 +15,11 @@
   .root {
     grid-template-columns: 196px minmax(0, 1fr) 264px;
   }
+}
 
-  .crumb {
-    display: none;
+@media (max-width: 900px) {
+  .root {
+    grid-template-columns: 172px minmax(0, 1fr) 232px;
   }
 }
 
@@ -27,17 +29,44 @@
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
-  padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-6) var(--ef-sp-8);
+  padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-6) max(var(--ef-sp-8), var(--ef-chrome-left, var(--ef-sp-8)));
   background: var(--ef-surface-1);
   box-shadow: inset 0 calc(var(--ef-lw-hair) * -1) 0 var(--ef-line-strong);
+  -webkit-app-region: drag;
+}
+
+.top > * {
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.top > .sp {
+  -webkit-app-region: drag;
+}
+
+.pick {
+  flex: 0 1 240px;
+  min-width: 120px;
+}
+
+.pick > * {
+  width: 100%;
 }
 
 .crumb {
   display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: var(--ef-sp-6);
   font: var(--ef-t-h3);
   white-space: nowrap;
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crumb em {
@@ -240,6 +269,7 @@
   overflow: hidden;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

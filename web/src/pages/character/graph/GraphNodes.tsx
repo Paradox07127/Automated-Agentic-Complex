@@ -50,7 +50,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       children: (
         <span className={styles.card} data-kind="base">
           <span className={styles.head}>{name}</span>
-          <span className={styles.body}>
+          <span className={styles.body} title={`${i18next.t('motions:graph.resident')} ${r.base.hub ? i18next.t('motions:graph.hub') : ''}`.trim()}>
             <span className={styles.role}>{i18next.t('motions:graph.resident')}</span>
             {r.base.hub ? i18next.t('motions:graph.hub') : null}
             <br />
@@ -74,7 +74,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
           <span className={styles.head}>{name}</span>
-          <span className={styles.body}>
+          <span className={styles.body} title={`${r.role} ${len}`}>
             <span className={styles.role}>{r.role}</span>
             {len}
             {hold && (
@@ -111,7 +111,11 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   return {
     ...box,
     label: i18next.t('motions:graph.backTo', { name }),
-    children: <span className={styles.back}>{i18next.t('motions:graph.backTo', { name })}</span>,
+    children: (
+      <span className={styles.back} title={i18next.t('motions:graph.backTo', { name })}>
+        {i18next.t('motions:graph.backTo', { name })}
+      </span>
+    ),
   };
 }
 

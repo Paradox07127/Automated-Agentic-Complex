@@ -172,4 +172,19 @@ describe('动作编排 · 入口', () => {
     await click(screen.getByRole('button', { name: '返回角色页' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).get('pane')).toBe('motion'));
   });
+
+  it('goes back to 动作库 on Esc, as the window has no other top bar while it is open', async () => {
+    setDevMode(false);
+    const root = createRootRoute({ component: CharacterPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('group', { name: '动作图' });
+    await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
+    await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).get('pane')).toBe('motion'));
+  });
 });

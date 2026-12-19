@@ -77,10 +77,13 @@
   left: var(--ef-sp-16);
   bottom: var(--ef-sp-16);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-16);
-  height: var(--ef-h-md);
-  padding: 0 var(--ef-sp-12);
+  gap: var(--ef-sp-4) var(--ef-sp-16);
+  /* Left of the zoom bar and minimap column (about 170 px at their narrowest); past that it wraps into more rows. */
+  max-width: calc(100% - 220px);
+  min-height: var(--ef-h-md);
+  padding: var(--ef-sp-4) var(--ef-sp-12);
   border-radius: calc(var(--ef-h-md) / 2);
   background: var(--ef-hud-plate);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);

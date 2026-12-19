@@ -36,6 +36,8 @@ export function Layout() {
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const focus = new URLSearchParams(searchStr).get('focus');
   const route = findRoute(pathname);
+  // 主页 and the full-window 动作编排 draw their own top edge; the editor's back key goes up to 动作库, not 主页.
+  const bare = route?.id === 'home' || (route?.id === 'character' && new URLSearchParams(searchStr).get('pane') === 'chain');
   const guide = route?.id === 'onboarding';
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
@@ -190,10 +192,10 @@ export function Layout() {
 
   return (
     <HeaderSlotContext.Provider value={slot}>
-      <div className={styles.window} data-bare={route?.id === 'home' || undefined}>
+      <div className={styles.window} data-bare={bare || undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
-        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
-        {route?.id !== 'home' && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
+        {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
+        {!bare && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>
             <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />

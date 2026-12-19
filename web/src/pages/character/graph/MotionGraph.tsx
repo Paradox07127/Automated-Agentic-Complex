@@ -1,7 +1,7 @@
 // 动作编排: the current character's motion graph over the whole window. Triggers, stances and chains on a node canvas,
 // the clip library on the left, the selection's settings on the right; 保存 sends the override set through
 // avatar.motionOverrides and the structure edits through avatar.motionChain.
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
@@ -9,6 +9,7 @@ import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { Btn, CountBadge, ErrBar, IconBtn, Pill, Row, Select, Skel } from '../../../ui';
 import { Canvas, revealView, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
+import { pageKeysOff } from '../../../ui/overlay';
 import { Diamond, RoundKey, YellowKey } from '../../../ui/game';
 import { failure } from '../api';
 import { shellFailure } from '../labels';
@@ -223,6 +224,18 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     if (edit.n === 0) return go({ pane: 'motion' });
     ask({ title: t('graph.leave.title'), note: t('graph.leave.note', { count: edit.n }), danger: true, confirmLabel: t('graph.leave.confirm'), onConfirm: () => go({ pane: 'motion' }) });
   };
+  // The window's top bar is hidden while the editor is open, so Esc going up a level is the editor's.
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || pageKeysOff(e)) return;
+      e.preventDefault();
+      leaveRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const ctx: GraphCtx = {
     g,
@@ -269,21 +282,25 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
       <div className={styles.top}>
         <RoundKey kind="back" label={t('graph.back')} onClick={leave} />
         <span className={styles.crumb}>
-          {name}
+          <span className={styles.who} title={name}>
+            {name}
+          </span>
           <em>/</em>
           {t('graph.title')}
           <em>/</em>
         </span>
-        <Select
-          label={t('graph.viewLabel')}
-          value={view}
-          options={views.map((x) => ({ value: x.id, label: x.title }))}
-          onChange={(v) => {
-            setView(v);
-            setSel(null);
-            setCam(HOME_VIEW);
-          }}
-        />
+        <span className={styles.pick}>
+          <Select
+            label={t('graph.viewLabel')}
+            value={view}
+            options={views.map((x) => ({ value: x.id, label: x.title }))}
+            onChange={(v) => {
+              setView(v);
+              setSel(null);
+              setCam(HOME_VIEW);
+            }}
+          />
+        </span>
         <Btn variant="dark" size="sm" disabled={!edit.canUndo} onClick={edit.undo}>
           {t('graph.undo')}
         </Btn>
