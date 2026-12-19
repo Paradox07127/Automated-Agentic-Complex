@@ -9,7 +9,8 @@ const event = () => ({ listeners: [], addListener(f) { this.listeners.push(f); }
 async function harness() {
   let now = 100000, focused = true, text = "First article", lastText = null, delayed = null, tabsDelayed = null, windowDelayed = null;
   const out = [], requests = [], writes = [];
-  let asks = 0;
+  let asks = 0, results = [], contentText = false, timerId = 0;
+  const timers = new Map();
   const tab = { id: 1, windowId: 1, url: "https://example.com/private-path?secret=1", title: "Article", active: true, audible: false };
   let tabs = [tab];
   let policy = { type: "config", enabled: true, text_enabled: true, mode: "deny", domains: [], allow_domains: [], title_patterns: [] };
@@ -24,6 +25,9 @@ async function harness() {
       query: async q => q.active ? [{ ...tab }] : (tabsDelayed || tabs),
       sendMessage: async (_id, message) => {
         requests.push(message);
+        // Like the content script: links only while text is on for this request or its last snapshot.
+        if (message.type === "results") return message.text_enabled === true || contentText ? results : [];
+        contentText = message.enabled === true && message.text_enabled === true;
         if (!message.enabled) return null;
         if (delayed) return delayed;
         const result = { captured_at: now, scroll_percent: 25, max_scroll_percent: 50, media: null };
@@ -33,8 +37,23 @@ async function harness() {
     },
   };
   class Clock extends Date { static now() { return now; } }
-  vm.runInNewContext(source, { ...helpers, chrome, setTimeout: () => 1, clearTimeout: () => {}, Date: Clock, crypto: { randomUUID: () => "session" }, Map, RegExp });
+  const setTimeout = (f, ms = 0) => { timers.set(++timerId, { f, at: now + ms }); return timerId; };
+  const clearTimeout = id => { timers.delete(id); };
+  vm.runInNewContext(source, { ...helpers, chrome, setTimeout, clearTimeout, Date: Clock, crypto: { randomUUID: () => "session" }, Map, RegExp, URL });
   const flush = async () => { for (let i = 0; i < 20; ++i) await new Promise(setImmediate); };
+  // Advances the fake clock by ms and runs each timer that falls due on the way, in order.
+  const wait = async ms => {
+    const end = now + ms;
+    for (;;) {
+      const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      now = Math.max(now, due[1].at);
+      due[1].f();
+      await flush();
+    }
+    now = end;
+  };
   const emit = (type, extra = {}) => chrome.runtime.onMessage.fire({ type, captured_at: now, ...extra }, { tab: { ...tab }, url: tab.url, frameId: 0, documentId: "D1" });
   emit("hello"); await flush();
   return { out, requests, writes, chrome, tab, port, flush, emit,
@@ -42,7 +61,8 @@ async function harness() {
     setText: s => { text = s; }, focus: value => { focused = value; chrome.windows.onFocusChanged.fire(value ? 1 : -1); },
     setPolicy: p => { policy = { ...policy, ...p }; }, setTabs: t => { tabs = t; },
     delay: p => { delayed = p; }, delayTabs: p => { tabsDelayed = p; }, delayWindow: p => { windowDelayed = p; },
-    advance: ms => { now += ms; }, now: () => now, asks: () => asks };
+    advance: ms => { now += ms; }, now: () => now, asks: () => asks,
+    wait, pending: () => timers.size, setResults: r => { results = r; } };
 }
 
 for (const [reason, policy] of [["disabled", { enabled: false }], ["blocked domain", { domains: ["example.com"] }],
@@ -301,4 +321,87 @@ test("only the current visible document can receive a live browser action", asyn
   await h.flush();
   assert.deepEqual(reloads, [1]);
   assert.ok(!h.out.some(m => ["new-url", "private"].includes(m.ticket)));
+});
+
+test("a tab switch while the window is still being read sends no action to the tab that went to the background", async () => {
+  const h = await harness();
+  const reloads = [];
+  h.chrome.tabs.reload = async id => { reloads.push(id); };
+  h.setPolicy({ live: true });
+  await h.tick();
+  const heartbeat = h.out.filter(m => m.type === "heartbeat").at(-1);
+  let release;
+  h.delayWindow(new Promise(resolve => { release = resolve; }));
+  h.port.onMessage.fire({ ...heartbeat, type: "navigate", action: "reload", ticket: "switched" });
+  await h.flush();
+  h.tab.id = 2; h.tab.url = "https://other.example/"; h.tab.title = "Other";
+  release({ focused: true, state: "normal" }); await h.flush();
+  assert.deepEqual(reloads, []);
+  assert.ok(!h.out.some(m => m.ticket === "switched"));
+});
+
+test("the live poll keeps running without a reply and stops when live ends or the host goes away", async () => {
+  const h = await harness();
+  const frames = () => h.out.filter(m => m.type === "live" && !m.ticket).length;
+  h.setPolicy({ live: true, text_enabled: false });
+  h.tab.status = "complete";
+  await h.tick();
+  const first = frames();
+  await h.wait(350);
+  assert.equal(frames(), first + 1);
+  await h.wait(350);
+  await h.wait(350);
+  assert.equal(frames(), first + 3, "one lost reply stopped the poll");
+  const frame = h.out.filter(m => m.type === "live").at(-1);
+  h.port.onMessage.fire({ ...frame, type: "navigate", active: true }); await h.flush();
+  assert.equal(h.pending(), 1, "a reply armed a second timer");
+  h.setPolicy({ live: false }); await h.tick();
+  assert.equal(h.pending(), 0);
+  h.setPolicy({ live: true }); await h.tick();
+  assert.equal(h.pending(), 1);
+  h.port.onDisconnect.fire(); await h.flush();
+  assert.equal(h.pending(), 0);
+});
+
+async function searchTab() {
+  const h = await harness();
+  h.setPolicy({ live: true });
+  h.tab.url = "https://search.example/search?q=cats";
+  h.tab.title = "cats - Search";
+  h.tab.status = "complete";
+  h.emit("hello"); await h.flush();
+  const frame = h.out.filter(m => m.type === "live").at(-1);
+  const inspect = { ...frame, type: "navigate", inspect: "look", search: h.tab.url };
+  const replies = () => JSON.parse(JSON.stringify(h.out.filter(m => m.ticket === "look")));
+  return { h, inspect, replies };
+}
+
+test("a search inspect that arrives before the page dwell answers with the visible links once the dwell has passed", async () => {
+  const { h, inspect, replies } = await searchTab();
+  h.setResults([{ url: "https://cats.example/", title: "Cats" }]);
+  h.advance(1000);
+  h.port.onMessage.fire(inspect); await h.flush();
+  assert.deepEqual(replies(), []);
+  await h.wait(4000);
+  assert.deepEqual(replies().map(m => m.links), [[{ url: "https://cats.example/", title: "Cats" }]]);
+});
+
+test("a search inspect waiting for the dwell answers nothing when the tab changed meanwhile", async () => {
+  const { h, inspect, replies } = await searchTab();
+  h.setResults([{ url: "https://cats.example/", title: "Cats" }]);
+  h.advance(1000);
+  h.port.onMessage.fire(inspect); await h.flush();
+  h.tab.url = "https://search.example/search?q=dogs";
+  await h.wait(4000);
+  assert.deepEqual(replies(), []);
+});
+
+test("a result title is checked against the title patterns in full and sent cut to 140 characters", async () => {
+  const { h, inspect, replies } = await searchTab();
+  h.setPolicy({ title_patterns: ["PRIVATE"] });
+  await h.tick(); await h.tick();
+  h.setResults([{ url: "https://a.example/", title: "a".repeat(140) + "PRIVATE".padEnd(20, "x") },
+    { url: "https://b.example/", title: "b".repeat(300) }]);
+  h.port.onMessage.fire({ ...inspect, ...h.out.filter(m => m.type === "heartbeat").at(-1), type: "navigate" }); await h.flush();
+  assert.deepEqual(replies().map(m => m.links), [[{ url: "https://b.example/", title: "b".repeat(140) }]]);
 });

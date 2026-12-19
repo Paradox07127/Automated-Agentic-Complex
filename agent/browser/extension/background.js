@@ -22,7 +22,10 @@ async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return null;
   const win = await chrome.windows.get(tab.windowId);
-  return { tab, focused: win.focused && win.state !== "minimized" && !win.incognito && !tab.incognito };
+  // The user may have switched tabs while the window was read.
+  const [now] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!now || now.id !== tab.id || now.url !== tab.url || now.title !== tab.title) return null;
+  return { tab: now, focused: win.focused && win.state !== "minimized" && !win.incognito && !now.incognito };
 }
 function see(tab, documentId = docs[tab.id]?.document_id ?? null) {
   const allowed = policy.enabled && !hidden(tab);
@@ -140,6 +143,8 @@ function watchLive() {
     liveTimer = null;
     const tab = await liveTab().catch(() => null);
     if (tab) announce(tab, false);
+    // A lost reply must not end the poll; only live turning off does.
+    watchLive();
   }, 350);
 }
 const handled = new Set();
@@ -163,8 +168,13 @@ async function navigate(message) {
     let links = [];
     if (actual.origin === target.origin && actual.pathname === target.pathname && target.searchParams.has("q") &&
         actual.searchParams.getAll("q").length === 1 && actual.searchParams.get("q") === target.searchParams.get("q")) {
-      const result = await chrome.tabs.sendMessage(tab.tab_id, { type: "results", url }, { documentId: tab.document_id });
-      if (Array.isArray(result)) links = result.filter(item => item && !hidden(item)).slice(0, 8);
+      // Results are page text: read them only once this document has been in front for 5 s.
+      const dwell = focusedSince + 5000 - Date.now();
+      if (dwell > 0) await new Promise(resolve => setTimeout(resolve, dwell));
+      const result = await chrome.tabs.sendMessage(tab.tab_id, { type: "results", url, text_enabled: policy.text_enabled },
+        { documentId: tab.document_id });
+      if (Array.isArray(result)) links = result.filter(item => item && !hidden(item)).slice(0, 8)
+        .map(item => ({ ...item, title: item.title.slice(0, 140) }));
     }
     const fresh = await liveTab();
     if (fresh && policy.text_enabled && fresh.document_id === tab.document_id && fresh.tab_id === tab.tab_id &&

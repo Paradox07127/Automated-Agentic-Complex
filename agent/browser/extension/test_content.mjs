@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("content.js", import.meta.url), "utf8");
 function harness() {
   let receive, mutated, reads = 0, selected = "", media = [], selectionReads = 0;
-  let tick, sendFailure = null, stoppedTimers = 0, disconnectedObservers = 0;
+  let tick, sendFailure = null, stoppedTimers = 0, disconnectedObservers = 0, anchors = [];
   const handlers = {}, sent = [];
   const runtime = { id: "test-extension", onMessage: {
     addListener: f => { receive = f; }, removeListener: () => {},
@@ -24,14 +24,16 @@ function harness() {
   const document = {
     activeElement: article, visibilityState: "visible", documentElement: {}, body: article,
     scrollingElement: { scrollHeight: 2000, clientHeight: 1000, scrollTop: 250 },
-    querySelector: () => article, querySelectorAll: selector => selector === "video, audio" ? media : [],
-    createTreeWalker: (_root, _show, filter) => { let i = 0; return { nextNode() {
-      while (i < nodes.length) { const node = nodes[i++]; if (filter.acceptNode(node) === 1) return node; } return null;
+    querySelector: () => article, querySelectorAll: selector => selector === "video, audio" ? media : selector === "a[href]" ? anchors : [],
+    hasFocus: () => true,
+    createTreeWalker: (root, _show, filter) => { let i = 0; const texts = root.texts || nodes; return { nextNode() {
+      while (i < texts.length) { const node = texts[i++]; if (filter.acceptNode(node) === 1) return node; } return null;
     } }; }, addEventListener: (event, f) => { handlers[event] = f; },
     removeEventListener: (event, f) => { if (handlers[event] === f) delete handlers[event]; },
   };
   const window = { addEventListener: document.addEventListener, removeEventListener: document.removeEventListener };
-  vm.runInNewContext(source, { document, window, location: { href: "https://example.com" },
+  vm.runInNewContext(source, { document, window, location: { href: "https://example.com", hostname: "example.com" },
+    innerWidth: 1200, innerHeight: 800, getComputedStyle: () => ({ visibility: "visible" }),
     NodeFilter: { SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 },
     MutationObserver: class { constructor(f) { mutated = f; } observe() {} disconnect() { disconnectedObservers++; } },
     chrome: { runtime },
@@ -45,6 +47,12 @@ function harness() {
     snapshot: (enabled = true, text_enabled = false, force_text = false) => {
       let value; receive({ type: "snapshot", enabled, text_enabled, force_text }, {}, v => { value = v; }); return value;
     }, mutate: () => mutated([{ target: article }]),
+    // A visible external link; parts are [text, inside an excluded element] in document order.
+    link: (origin, parts) => { anchors.push({ nodeType: 1, protocol: "https:", hostname: new URL(origin).hostname, origin, port: "",
+      username: "", password: "", closest: () => null, getBoundingClientRect: () => ({ width: 100, height: 20, top: 10, left: 10, bottom: 30, right: 110 }),
+      get innerText() { return parts.map(([text]) => text).join(""); },
+      texts: parts.map(([text, excluded]) => ({ parentElement: element(excluded), textContent: text })) }); },
+    results: (extra = {}) => { let value; receive({ type: "results", url: "https://example.com", ...extra }, {}, v => { value = v; }); return JSON.parse(JSON.stringify(value)); },
   };
 }
 
@@ -132,4 +140,26 @@ test("a transient receiver outage keeps the valid script available for the next 
   assert.equal(h.stoppedTimers(), 0);
   h.fail(null); h.tick();
   assert.equal(h.sent.at(-1).type, "sample");
+});
+
+test("search results are read when the request says text is on, even before the page dwell turned it on", () => {
+  const h = harness(); h.link("https://cats.example", [["Cats", false]]);
+  h.snapshot(true, false);
+  assert.deepEqual(h.results(), []);
+  assert.deepEqual(h.results({ text_enabled: true }), [{ url: "https://cats.example/", title: "Cats" }]);
+  h.snapshot(false);
+  assert.deepEqual(h.results({ text_enabled: true }), []);
+});
+
+test("a result title leaves out text inside hidden and editable elements", () => {
+  const h = harness(); h.snapshot(true, true);
+  h.link("https://cats.example", [["Cats", false], ["ARIA_HIDDEN", true], ["guide", false], ["EDITABLE", true]]);
+  assert.deepEqual(h.results({ text_enabled: true }).map(l => l.title), ["Cats guide"]);
+});
+
+test("result titles longer than 140 characters arrive whole up to 512", () => {
+  const h = harness(); h.snapshot(true, true);
+  h.link("https://a.example", [["a".repeat(300), false]]);
+  h.link("https://b.example", [["b".repeat(600), false]]);
+  assert.deepEqual(h.results({ text_enabled: true }).map(l => l.title), ["a".repeat(300), "b".repeat(512)]);
 });

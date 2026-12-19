@@ -39,7 +39,10 @@ const editable = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.
 function pageText() {
   const root = document.querySelector("article") || document.querySelector("main") || document.body;
   if (!root || editable(root)) return "";
-  // Walk rendered text only, never form values or contenteditable contents. Stop at the existing cap.
+  return renderedText(root, 2000);
+}
+function renderedText(root, limit) {
+  // Walk rendered text only, never form values or contenteditable contents. Stop at the cap.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (editable(node) || !node.parentElement?.checkVisibility?.({ checkVisibilityCSS: true })) return NodeFilter.FILTER_REJECT;
@@ -47,8 +50,8 @@ function pageText() {
     },
   });
   let text = "", node;
-  while (text.length < 2000 && (node = walker.nextNode())) text += " " + node.textContent.replace(/\s+/g, " ");
-  return text.trim().slice(0, 2000);
+  while (text.length < limit && (node = walker.nextNode())) text += " " + node.textContent.replace(/\s+/g, " ");
+  return text.trim().slice(0, limit);
 }
 
 function snapshot(collectText, forceText) {
@@ -78,7 +81,7 @@ function snapshot(collectText, forceText) {
 function receiveSnapshot(message, _sender, respond) {
   if (message?.type === "results") {
     const links = [];
-    if (enabled && textEnabled && alive() && document.visibilityState === "visible" && document.hasFocus() &&
+    if (message.text_enabled === true && enabled && alive() && document.visibilityState === "visible" && document.hasFocus() &&
         location.href === message.url) {
       const origins = new Set();
       for (const a of document.querySelectorAll("a[href]")) {
@@ -88,7 +91,8 @@ function receiveSnapshot(message, _sender, respond) {
         const rect = a.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight ||
             rect.left >= innerWidth || getComputedStyle(a).visibility !== "visible") continue;
-        const title = a.innerText?.trim().slice(0, 140);
+        // Whole up to 512: background tests the title patterns on it before cutting it to 140.
+        const title = renderedText(a, 512);
         if (!title) continue;
         origins.add(a.origin);
         links.push({ url: a.origin + "/", title });
