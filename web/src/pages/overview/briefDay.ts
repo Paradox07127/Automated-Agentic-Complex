@@ -128,6 +128,8 @@ export interface BriefDay {
 
 export interface BriefRangeDay {
   date: string;
+  /** False when agentd kept no record of the day: the app did not run, or the day is past history_retention. */
+  recorded: boolean;
   /** By hour, length 24: minutes at the computer, lines with her, tasks done. */
   active_min: number[];
   said: number[];

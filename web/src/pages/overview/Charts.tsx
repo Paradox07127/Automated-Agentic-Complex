@@ -110,12 +110,10 @@ export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartPr
 }
 
 /** One cell a day of a range, shaded by how often she and you talked; a cell opens its day. 7 days stand in one row of
- *  big cells, more in a calendar a week a row, Monday first. A day before the first one with any record is hatched. */
+ *  big cells, more in a calendar a week a row, Monday first. A day agentd kept no record of is hatched and opens nothing. */
 export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDay[]; today: string; label: string; onPick: (date: string) => void }) {
   const { t } = useTranslation('overview');
-  const first = days.findIndex((d) => Object.values(d.total).some((v) => v > 0));
-  const recorded = (i: number) => first >= 0 && i >= first;
-  const said = days.filter((_, i) => recorded(i) && days[i]!.total.said > 0).map((d) => d.total.said);
+  const said = days.filter((d) => d.recorded && d.total.said > 0).map((d) => d.total.said);
   const lo = Math.min(...said);
   const hi = Math.max(...said);
   const week = days.length <= 7;
@@ -131,7 +129,7 @@ export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDa
       )}
       <div className={s.calGrid} style={{ '--weeks': Math.ceil((lead + days.length) / 7) } as CSSProperties}>
         {days.map((d, i) => {
-          const none = !recorded(i);
+          const none = !d.recorded;
           const tip = none ? t('stats.cal.none') : t('stats.cal.tip', { count: d.total.said, self: d.total.self, reply: d.total.replied });
           const wd = new Date(`${d.date}T12:00:00`).getDay();
           return (
@@ -146,6 +144,7 @@ export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDa
               title={tip}
               aria-label={`${md(d.date)} ${tip}`}
               style={week ? undefined : { gridColumnStart: ((lead + i) % 7) + 1 }}
+              disabled={none}
               onClick={() => onPick(d.date)}
             >
               <span className={`${s.calDate} num`}>
@@ -157,7 +156,7 @@ export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDa
           );
         })}
       </div>
-      <SrTable label={label} head={[t('stats.cal.day'), t('stats.cal.count')]} rows={days.map((d, i) => [md(d.date), [recorded(i) ? d.total.said : '—']])} />
+      <SrTable label={label} head={[t('stats.cal.day'), t('stats.cal.count')]} rows={days.map((d) => [md(d.date), [d.recorded ? d.total.said : '—']])} />
     </div>
   );
 }

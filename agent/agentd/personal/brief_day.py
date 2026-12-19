@@ -8,7 +8,7 @@ import math
 
 import c1
 from infra import plugins
-from observation.attention import CHROMIUM, RETENTION, _union
+from observation.attention import CHROMIUM, RETENTION, ROLLUP_RETENTION, _union
 from observation.blacklist import HIDDEN
 from personal.history import HEARD
 from voice.speech import SAMPLE_RATE
@@ -509,7 +509,8 @@ def brief_day(server, day: date, now: float):
 def brief_range(server, first: date, last: date, now: float):
     """GET /brief/range: each local day first..last by hour, and the range's app categories, apps, her stances and
     clips. The apps come from attention's windows, which go after RETENTION: from apps_from on, None when no day has
-    them."""
+    them. A day is recorded when it counts anything, or when the app ran that day (a desk_log or rollup row) and the
+    day is not past history_retention, after which those rows go."""
     start, tomorrow = (datetime.combine(d, time.min).timestamp() for d in (first, last + timedelta(days=1)))
     end = min(now, tomorrow)
     stop = min(math.nextafter(now, math.inf), tomorrow)
@@ -517,7 +518,7 @@ def brief_range(server, first: date, last: date, now: float):
     days = {}
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)
-        days[day] = {'date': day.isoformat(), 'active_min': [0] * 24, 'said': [0] * 24, 'tasks': [0] * 24,
+        days[day] = {'date': day.isoformat(), 'recorded': False, 'active_min': [0] * 24, 'said': [0] * 24, 'tasks': [0] * 24,
                      'total': {'active_min': 0, 'said': 0, 'self': 0, 'replied': 0, 'done': 0, 'err': 0}}
 
     def add(key, at, value=1):
@@ -550,6 +551,16 @@ def brief_range(server, first: date, last: date, now: float):
         if key == 'active' and row is not None:
             row['active_min'][hour] += seconds / 60
             row['total']['active_min'] += seconds / 60
+    ran = {date.fromisoformat(key[0]) for part in rollup for key in part} if rollup is not None else set()
+    for at, until in rows('SELECT at,COALESCE(until,at) FROM desk_log WHERE at<? AND COALESCE(until,at)>=?',
+                          (stop, start)):
+        day, to = max(first, date.fromtimestamp(at)), min(last, date.fromtimestamp(until))
+        while day <= to:
+            ran.add(day)
+            day += timedelta(days=1)
+    kept = date.fromtimestamp(now - min(ROLLUP_RETENTION, server.history_retention() or ROLLUP_RETENTION))
+    for day, row in days.items():
+        row['recorded'] = day >= kept and day in ran or any(row['total'][key] for key in ('said', 'done', 'err'))
     apps_from = max(first, date.fromtimestamp(now) - timedelta(days=RETENTION // 86400 - 1))
     apps = []
     if apps_from <= last and switches['scr'] and server.attention is not None:

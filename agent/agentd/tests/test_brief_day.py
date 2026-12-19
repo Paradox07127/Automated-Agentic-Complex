@@ -41,6 +41,7 @@ class BriefDayTest(unittest.TestCase):
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
             attention=None, spatial=SimpleNamespace(running=lambda: []), _pauses=[], _meetings=[],
+            history_retention=lambda: None,
             characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package')))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
         self.switches.start()
@@ -562,4 +563,29 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['clips'], [{'key': 'A_wave', 'label': 'A_wave', 'plays': 1, 'seconds': 2.0}])
         self.assertEqual(body['apps_from'], str(self.day - timedelta(days=6)))
         self.assertEqual(body['apps'], [{'name': 'Code', 'minutes': 2}])
+
+    def test_a_day_is_recorded_when_the_app_ran_that_day_talked_or_not(self):
+        plugins.resolved.update(screen_awareness=True, daily_brief=True)
+        for hours, day, on in ((23, -5, True), (1, -4, False), (10, 0, True)):  # a desk span over midnight, one running
+            self.at = self.clock(hours, day)
+            self.desk.span('visible', on)
+        self.attention.her(self.clock(9, -3), 'sit')
+        self.attention.her(self.clock(9, -3) + 60, 'stand')
+        self.turn(self.clock(9, -2))
+        self.at = self.now
+        _, body = self.range(self.day - timedelta(days=6), self.day)
+        self.assertEqual([(d['recorded'], d['total']['said']) for d in body['days']],
+                         [(False, 0), (True, 0), (True, 0), (True, 0), (True, 1), (False, 0), (True, 0)])
+
+    def test_a_day_past_the_retention_is_not_recorded_by_its_traces_alone(self):
+        for day in (-35, -30):
+            self.db.execute("INSERT INTO desk_log (kind,at,until) VALUES ('visible',?,?)",
+                            (self.clock(9, day), self.clock(10, day)))
+        self.turn(self.clock(9, -34))
+        self.at = self.now
+        first = self.day - timedelta(days=35)
+        recorded = lambda: {d['date']: d['recorded'] for d in self.range(first, first + timedelta(days=5))[1]['days']}
+        self.assertEqual(recorded(), {str(self.day - timedelta(days=n)): n in (35, 34, 30) for n in range(35, 29, -1)})
+        self.server.history_retention = lambda: 30 * 86400
+        self.assertEqual(recorded(), {str(self.day - timedelta(days=n)): n in (34, 30) for n in range(35, 29, -1)})
 

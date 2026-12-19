@@ -140,7 +140,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(paths.some((p) => p.startsWith('/brief/day'))).toBe(false);
     const range = await rangeFor('7');
     expect(cellsOf().map((c) => c.dataset.calDay)).toEqual(range.days.map((d) => d.date));
-    expect(cellsOf().map((c) => Number(c.querySelector('b')?.textContent))).toEqual(range.days.map((d) => d.total.said));
+    expect(cellsOf().map((c) => c.querySelector('b')?.textContent ?? null)).toEqual(range.days.map((d) => (d.recorded ? String(d.total.said) : null)));
     const said = range.days.reduce((a, d) => a + d.total.said, 0);
     expect(block('角色开口').querySelector('b')?.textContent).toBe(String(said));
   });
@@ -157,7 +157,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     const cells = cellsOf();
     expect(cells[3]!.dataset.l).toBe('0');
-    const counts = cells.map((c) => Number(c.querySelector('b')?.textContent));
+    const counts = cells.map((c) => Number(c.querySelector('b')?.textContent ?? -1));
     expect(cells[counts.indexOf(Math.max(...counts))]!.dataset.l).toBe('4');
     expect(new Set(cells.map((c) => c.dataset.l)).size).toBeGreaterThan(1);
   });
@@ -179,27 +179,38 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(search.date).toBe(range.days[5]!.date);
   });
 
-  it('draws a day with no record hatched and without a number', async () => {
+  it('draws a day agentd kept no record of hatched, without a number, not to be opened; a recorded day without talk stays a 0 cell', async () => {
     pluginsOn();
     const real = getBridge().agentd.request.bind(getBridge().agentd);
+    const empty = () => ({ active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 });
     vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
       const r = await real(method, path, body);
       if (path.startsWith('/brief/range')) {
-        for (const d of (r.body as BriefRange).days.slice(0, 2)) {
-          d.total = { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 };
-          d.active_min = d.said = d.tasks = Array.from({ length: 24 }, () => 0);
+        const days = (r.body as BriefRange).days;
+        for (const [i, recorded] of [[1, false], [2, true], [4, false]] as const) {
+          days[i]!.total = empty();
+          days[i]!.recorded = recorded;
         }
+        days[3]!.recorded = true;
       }
       return r as never;
     });
-    mount('&range=7');
+    const router = mount('&range=7');
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     const cells = cellsOf();
-    for (const c of cells.slice(0, 2)) {
+    for (const c of [cells[1]!, cells[4]!]) {
       expect(c.dataset.none).toBe('true');
       expect(c.querySelector('b')).toBeNull();
+      expect((c as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(c);
     }
+    await settle();
+    expect(String((router.state.location.search as Record<string, unknown>).range).replaceAll('"', '')).toBe('7');
     expect(cells[2]!.dataset.none).toBeUndefined();
+    expect(cells[2]!.dataset.l).toBe('0');
+    expect(cells[2]!.querySelector('b')?.textContent).toBe('0');
+    expect(cells[3]!.dataset.none).toBeUndefined();
+    expect(screen.getByText('没有记录')).toBeTruthy();
   });
 
   it('has no hour heat map and no per-day bars any more', async () => {

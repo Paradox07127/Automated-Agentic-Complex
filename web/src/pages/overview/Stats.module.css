@@ -557,7 +557,7 @@
   cursor: pointer;
 }
 
-.calCell:hover {
+.calCell:hover:enabled {
   outline: 1px solid var(--ef-text-1);
   outline-offset: -1px;
 }
@@ -571,8 +571,13 @@
   box-shadow: inset 0 0 0 2px var(--ef-accent);
 }
 
-.calCell[data-none] {
+.calCell[data-none],
+.legend i[data-none] {
   background: var(--ef-chart-hatch), var(--ef-chart-cell-empty);
+}
+
+.calCell[data-none] {
+  cursor: default;
 }
 
 .calCell b {

@@ -33,7 +33,8 @@ function peak(range: BriefRange, m: Metric): string | null {
 }
 
 function kpis(range: BriefRange): Kpi[] {
-  const n = Math.max(1, range.days.length);
+  // Averages are per recorded day, the same days the calendar's mean counts.
+  const n = Math.max(1, range.days.filter((d) => d.recorded).length);
   const all = (m: keyof BriefRange['days'][number]['total']) => sum(range.days.map((d) => d.total[m]));
   const sw = range.switches;
   const active = all('active_min');
@@ -63,8 +64,7 @@ export function RangeView({ range, view, today, side, onSide, go, onDay }: Range
   const replied = sum(range.days.map((d) => d.total.replied));
   const partial = range.apps_from && range.apps_from > range.from ? t('apps.since', { date: md(range.apps_from) }) : undefined;
   const title = t('cal.title', { from: md(range.from), to: md(range.to) });
-  const first = range.days.findIndex((d) => Object.values(d.total).some((v) => v > 0));
-  const kept = first >= 0 ? range.days.slice(first) : [];
+  const kept = range.days.filter((d) => d.recorded);
   const best = kept.reduce<BriefRange['days'][number] | null>((b, d) => (d.total.said > (b?.total.said ?? 0) ? d : b), null);
   return (
     <div className={s.span} data-view={view}>
@@ -74,6 +74,12 @@ export function RangeView({ range, view, today, side, onSide, go, onDay }: Range
         right={
           <span className={s.legend}>
             <CalScale />
+            {kept.length < range.days.length && (
+              <span>
+                <i data-none />
+                {t('cal.none')}
+              </span>
+            )}
             {kept.length > 0 && <span>{t('cal.mean', { value: +(sum(kept.map((d) => d.total.said)) / kept.length).toFixed(1) })}</span>}
             {best && <span>{t('cal.peak', { date: md(best.date), value: best.total.said })}</span>}
           </span>

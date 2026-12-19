@@ -176,12 +176,18 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   };
 }
 
-/** One day of a range: the same seeded day /brief/day reads, by hour. */
+// Days back from today the app did not run in the demo: one this week, and the oldest of 30.
+const UNRECORDED = (back: number) => back === 2 || back >= 28;
+
+/** One day of a range: the same seeded day /brief/day reads, by hour; all 0 on a day the app did not run. */
 function rangeDay(d: BriefDay): BriefRangeDay {
+  const back = Math.round((new Date(`${dayOf(appNow())}T12:00:00`).getTime() - new Date(`${d.date}T12:00:00`).getTime()) / 86400_000);
+  if (UNRECORDED(back)) return { date: d.date, recorded: false, active_min: z(24), said: z(24), tasks: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
   const at = (id: BriefItemId) => d.items[id].hours ?? z(24);
   const said = at('say').map((v, h) => v + (at('turn')[h] ?? 0));
   return {
     date: d.date,
+    recorded: true,
     active_min: at('fg'),
     said,
     tasks: at('done'),
