@@ -469,6 +469,9 @@ def _cards(m):
         listed.add(ident)
     if deal is not None:
         problems.append("deal is null: nobody deals")
+    busted = m.get("busted")
+    if not isinstance(busted, dict) or set(busted) != {"her", "user"} or not all(isinstance(v, bool) for v in busted.values()):
+        problems.append("busted is {her, user}, each a bool: the seat has busted this round")
     if not isinstance(m.get("trace_id"), str):
         problems.append("trace_id is a string")
     return problems

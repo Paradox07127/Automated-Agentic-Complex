@@ -2,11 +2,11 @@
 
 A step's events play one after another, BEAT apart; each beat is an `expression` tag, a `gaze` target and an action row
 of her package, any of them absent. Nobody deals: each side draws from its own deck, and she raises a hand at each of her
-draws and stands. The first beat of a round's start, a draw and a round's end also sends the whole table as a `cards`
-event, whose deal is always null: the renderer flies a drawn card from the top of its seat's own deck to that seat's hand
-itself, and a round's end puts each hand back on its own deck. Every card row tells its enhancement, back cards too. A
-newer step drops the beats an older one has still to play. Every C1 command sent is traced as face.expression,
-gaze.target or table.cards."""
+draws and stands. The first beat of a round's start, a draw, a bust and a round's end also sends the whole table as a
+`cards` event, whose deal is always null: the renderer flies a drawn card from the top of its seat's own deck to that seat's
+hand itself, and a round's end puts each hand back on its own deck. Every card row tells its enhancement, back cards too;
+`busted` tells each seat that has busted, from its bust to the round's end. A newer step drops the beats an older one has
+still to play. Every C1 command sent is traced as face.expression, gaze.target or table.cards."""
 import threading
 
 from play.blackjack import CHARACTER, USER
@@ -24,7 +24,7 @@ USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
 ACTIONS = (RAISE_HAND,)  # every action row the table plays, the only body clips while she sits at it
 BACKS = 64  # back cards u0..u63: her cards' numbers first, then the user's; the place tells the owner
-CARD_EVENTS = ("round_start", "draw", "round_end")  # the events whose first beat sends the table
+CARD_EVENTS = ("round_start", "draw", "bust", "round_end")  # the events whose first beat sends the table
 
 
 def _at(point):
@@ -35,13 +35,26 @@ def _card_id(card):
     return card["suit"][0] + str(card["rank"])
 
 
+def _busted(game, n, side):
+    """Whether `side` has busted once events[n] of the step `game` has played: from its bust to the round's end."""
+    events = game["events"]
+    busted = game["sides"][side]["busted"] and not any(
+        e["type"] == "round_start" or e["type"] == "bust" and e.get("side") == side for e in events)
+    for e in events[:n + 1]:
+        if e["type"] == "bust" and e.get("side") == side:
+            busted = True
+        elif e["type"] in ("round_start", "round_end"):
+            busted = False
+    return busted
+
+
 def table(game, n):
-    """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Each seat's deck
-    holds the back cards of the cards it has not drawn, order 0 its bottom, each with its enhancement; her hand is her
-    drawn cards face up, the user's hand the back cards drawn off the top of the user's deck; a card discarded this round
-    is gone. Her cards number from u0 and the user's after all of hers, so a card keeps its id through a round. Once the
-    round has ended each hand and discard lies face down on top of its own deck again. A face her hand already shows
-    once, and any card past u63, stays off the table."""
+    """The `cards` event's {"cards", "deal", "busted"} once events[n] of the step `game` (its snapshot) has played. Each
+    seat's deck holds the back cards of the cards it has not drawn, order 0 its bottom, each with its enhancement; her hand
+    is her drawn cards face up, the user's hand the back cards drawn off the top of the user's deck; a card discarded this
+    round is gone. Her cards number from u0 and the user's after all of hers, so a card keeps its id through a round. Once
+    the round has ended each hand and discard lies face down on top of its own deck again. A face her hand already shows
+    once, and any card past u63, stays off the table. busted: per seat (her, user), _busted."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
     back = any(e["type"] == "round_end" for e in events)
     rows, base = [], 0
@@ -79,7 +92,7 @@ def table(game, n):
                  for k, (ident, enh) in enumerate(deck)]
         base += total
     rows = [row for row in rows if not row["id"].startswith("u") or int(row["id"][1:]) < BACKS]
-    return {"cards": rows[:BACKS], "deal": None}
+    return {"cards": rows[:BACKS], "deal": None, "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
 def beats(event, game):

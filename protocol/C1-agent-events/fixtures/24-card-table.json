@@ -1,5 +1,5 @@
 {
- "description": "牌桌上的牌：cards 是一步之后整张牌桌的状态（不是增量），晚到或丢掉的一条会被下一条纠正。没有人发牌：每个座位有自己的一副牌（开局各 10 张，商店里买牌、复制会让它变多），抽牌时牌从自己那副牌的顶上自己飞到自己手里，所以 deal 总是 null。id：她的牌面是花色首字母（s 黑桃、h 红心、d 方块、c 梅花）加点数 1-13；背面牌 u0-u63 代表看不见牌面的牌，按惯例先给她的牌编号、再给用户的牌编号，谁的牌看 place。place：deck_her 她的牌堆、deck_user 用户的牌堆、hand_her 她的手牌（正面朝上，最多 15 张）、hand_user 用户抽到的牌（背面朝上从用户的牌堆飞向镜头后隐藏，牌面由牌桌浮层显示）、gone 不在桌上（本轮丢弃的牌）。hand_her 只放牌面，deck_user 和 hand_user 只放背面牌。order：在各自位置里的次序，牌堆里 0 在最底下。enh：这张牌的附术（null、colorful、gold、rewind、kingdom），背面牌也带，因为附术牌的背面不同。每局开始两副牌都是满的背面牌；结算后各自的手牌背面朝下回到自己牌堆的顶上",
+ "description": "牌桌上的牌：cards 是一步之后整张牌桌的状态（不是增量），晚到或丢掉的一条会被下一条纠正。没有人发牌：每个座位有自己的一副牌（开局各 10 张，商店里买牌、复制会让它变多），抽牌时牌从自己那副牌的顶上自己飞到自己手里，所以 deal 总是 null。id：她的牌面是花色首字母（s 黑桃、h 红心、d 方块、c 梅花）加点数 1-13；背面牌 u0-u63 代表看不见牌面的牌，按惯例先给她的牌编号、再给用户的牌编号，谁的牌看 place。place：deck_her 她的牌堆、deck_user 用户的牌堆、hand_her 她的手牌（正面朝上，最多 15 张）、hand_user 用户抽到的牌（背面朝上从用户的牌堆飞向镜头后隐藏，牌面由牌桌浮层显示）、gone 不在桌上（本轮丢弃的牌）。hand_her 只放牌面，deck_user 和 hand_user 只放背面牌。order：在各自位置里的次序，牌堆里 0 在最底下。enh：这张牌的附术（null、colorful、gold、rewind、kingdom），背面牌也带，因为附术牌的背面不同。每局开始两副牌都是满的背面牌；结算后各自的手牌背面朝下回到自己牌堆的顶上。busted：每个座位（her 她、user 用户）这一轮是否已爆牌，从爆牌那一步（爆牌也发一次整张牌桌）到结算为 true，牌桌桌沿那一侧的灯条随之变粉",
  "messages": [
   {
    "event": "cards",
@@ -27,6 +27,7 @@
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
    "deal": null,
+   "busted": {"her": false, "user": false},
    "turn_generation": 3,
    "trace_id": "t-50"
   },
@@ -56,6 +57,7 @@
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
    "deal": null,
+   "busted": {"her": false, "user": false},
    "turn_generation": 3,
    "trace_id": "t-51"
   },
@@ -85,6 +87,7 @@
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null}
    ],
    "deal": null,
+   "busted": {"her": false, "user": false},
    "turn_generation": 3,
    "trace_id": "t-51"
   },
@@ -114,6 +117,7 @@
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null}
    ],
    "deal": null,
+   "busted": {"her": false, "user": true},
    "turn_generation": 3,
    "trace_id": "t-52"
   },
@@ -143,6 +147,7 @@
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
    "deal": null,
+   "busted": {"her": false, "user": false},
    "turn_generation": 3,
    "trace_id": "t-54"
   }

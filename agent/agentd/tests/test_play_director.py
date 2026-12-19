@@ -207,6 +207,25 @@ class DirectorTest(unittest.TestCase):
         self.assertEqual(deck(end, "deck_user"), [(f"u{10 + k}", k, "down") for k in range(10)])
         self.assertEqual({row["place"] for row in end["cards"]}, {"deck_her", "deck_user"})
 
+    def test_a_bust_sends_the_table_with_that_seat_busted_until_the_round_ends(self):
+        her, user = [card(10, "spades"), card(6, "clubs"), card(9, "hearts")], [card(3, "clubs")]
+        self.director.step(game([draw(CHARACTER, her[2]), {"type": "bust", "side": CHARACTER, "points": 25}], busted=True, her=her),
+                           lambda: True)
+        self.timers.run()
+        # A later step of the round: she is still busted at the user's draw; the round's end clears it.
+        self.director.step(game([draw(USER, user[0]), {"type": "bust", "side": USER, "points": 23},
+                                 {"type": "round_end", "winner": None}], busted=True, her=her, user=user), lambda: True)
+        self.timers.run()
+        self.director.step(game([{"type": "round_start"}]), lambda: True)
+        self.assertEqual([(data["cards"] != [], data["busted"]) for data in self.cards()],
+                         [(True, {"her": False, "user": False}), (True, {"her": True, "user": False}),
+                          (True, {"her": True, "user": False}), (True, {"her": True, "user": True}),
+                          (True, {"her": False, "user": False}), (True, {"her": False, "user": False})])
+        for data in self.cards():
+            self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **data}), [], data)
+        traced = [attrs["event"] for kind, attrs in self.traced if kind == "table.cards"]
+        self.assertEqual(traced, ["draw:character", "bust:character", "draw:user", "bust:user", "round_end", "round_start"])
+
     def test_backs_tell_enhancements_number_the_user_s_cards_after_all_of_hers_and_discards_are_gone(self):
         her = [card(5, "hearts", "kingdom")]
         user = [card(2, "diamonds"), card(9, "clubs", "gold")]
@@ -230,8 +249,8 @@ class DirectorTest(unittest.TestCase):
         her = [card(10, "spades"), card(10, "spades", "gold")]
         rows = table(game([{"type": "round_start"}], her=her), 0)["cards"]
         self.assertEqual([row["id"] for row in rows if row["place"] == "hand_her"], ["s10"])
-        self.assertEqual(c1.check_message({"event": "cards", "seq": 1, "cards": rows, "deal": None, "turn_generation": 1,
-                                           "trace_id": "t"}), [])
+        self.assertEqual(c1.check_message({"event": "cards", "seq": 1, "cards": rows, "deal": None,
+                                           "busted": {"her": False, "user": False}, "turn_generation": 1, "trace_id": "t"}), [])
 
     def test_the_deck_looks_aim_at_each_seat_s_deck(self):
         # Her seated root: room (0, 0, 1.97), facing -z, so her right is room -x; the decks' tops (cards.json deck_her and

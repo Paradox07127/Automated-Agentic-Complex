@@ -851,12 +851,12 @@ TABLE = {"event": "cards", "seq": 11, "cards": [{"id": "h7", "face": "up", "plac
                                                {"id": "u10", "face": "down", "place": "deck_user", "order": 0, "enh": None},
                                                {"id": "u63", "face": "down", "place": "hand_user", "order": 0,
                                                 "enh": "rewind"}],
-         "deal": None, "turn_generation": 3, "trace_id": "t-9"}
+         "deal": None, "busted": {"her": False, "user": True}, "turn_generation": 3, "trace_id": "t-9"}
 
 
 class CardsTest(unittest.TestCase):
     """`cards` is the whole table after a step: faces and back cards u0-u63 at each seat's deck and hand, each with its
-    enhancement or none; nobody deals."""
+    enhancement or none, and which seats have busted; nobody deals."""
     def broken(self, change):
         bad = copy.deepcopy(TABLE)
         change(bad)
@@ -883,6 +883,8 @@ class CardsTest(unittest.TestCase):
                        lambda m: m.update(cards=[dict(m["cards"][1], id=f"u{n % 20}" if n < 20 else "s1", order=n % 64)
                                                  for n in range(65)]),
                        lambda m: m.pop("deal"), lambda m: m.update(deal={"id": "h7", "action": "playcard_deal_self", "to": "her"}),
+                       lambda m: m.pop("busted"), lambda m: m.update(busted=None), lambda m: m.update(busted={"her": False}),
+                       lambda m: m.update(busted={"her": False, "user": 1}), lambda m: m["busted"].update(dealer=False),
                        lambda m: m.pop("trace_id"), lambda m: m.pop("turn_generation"), lambda m: m.pop("seq")):
             self.assertTrue(self.broken(change))
 
