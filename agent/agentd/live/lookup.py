@@ -242,7 +242,9 @@ def checked_answer(answer, evidence):
     if clocks(answer).issubset(times):
         return answer
     sentences = re.split(r"(?<=[。！？!?])|(?<=\.)(?=\s)", answer)
-    return "".join(s for s in sentences if clocks(s).issubset(times)).strip()
+    kept = "".join(s for s in sentences if clocks(s).issubset(times)).strip()
+    # What is left of the answer must still give a reading, not only its source.
+    return kept if re.search(r"\d", kept) else ""
 
 
 def run(turn):

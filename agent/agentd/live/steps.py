@@ -142,6 +142,18 @@ def page_advanced(before, after, label):
     return bool(old and new and old != new and window_title(before) and window_title(before) == window_title(after))
 
 
+def page_changed(before, after):
+    """Any press moved the same titled window on: its step marker or its one heading changed, in either direction."""
+    if before.get("truncated") or after.get("truncated") or not window_title(before) or \
+            window_title(before) != window_title(after):
+        return False
+    prior, current = _page(before), _page(after)
+    if prior or current:
+        return bool(prior and current and prior != current)
+    old, new = _heading(before), _heading(after)
+    return bool(old and new and old != new)
+
+
 class ClickSteps:
     """No model-supplied counter. Only a new command for an explicit, verified step may repeat a press."""
 
@@ -157,7 +169,9 @@ class ClickSteps:
         self.matched = False
 
     def missing(self):
-        return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
+        # With one requested button, also missing while no button at all was pressed.
+        return (self.matched or bool(self.point_first) or len(self.requested) > 1 or not self.previous) and \
+            self.completed < len(self.requested)
 
     def done(self):
         """The user's words alone say the request is complete."""

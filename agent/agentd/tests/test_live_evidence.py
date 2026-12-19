@@ -453,6 +453,26 @@ class ReadTable(unittest.TestCase):
         s.emit("table", "sum", "Cost")
         self.assertIn("90 + 90 + 15 = 195", s.done())
 
+    def test_rows_are_not_sent_once_screen_reading_is_turned_off_after_the_grid(self):
+        from infra import plugins
+        _, items = self.rows()
+        s = fixtures.DesktopStream()
+        self.addCleanup(s.doCleanups)
+        s.setUp()
+        s.live.allow_text = lambda: True
+        instructions = tables.instructions
+
+        def switched_off(*args):
+            plugins.resolved["screen_reading"] = False
+            return instructions(*args)
+        with patch("live.tables.instructions", side_effect=switched_off):
+            s.request("What is the total of this column?", "auto")
+            self.assertTrue(support.wait_for(lambda: any(k == "live.read" for k, _ in s.events)))
+            read = next(v for k, v in s.events if k == "live.read")
+            self.assertEqual(s.live.input({**read, "phase": "evidence", "mode": "auto", "lines": items}, None)[0], 200)
+            s.notice("ready")
+        self.assertFalse(s.provider.texts)
+
     def test_an_equality_binds_to_the_column_named_before_it_and_to_the_whole_number(self):
         data = [["ID", "Group", "Sales"], ["10", "1", "4"], ["11", "2", "10"], ["12", "3", "7"]]
         rows, column = tables.focus_rows(data, "total Sales where ID=10")
@@ -547,8 +567,58 @@ class ReadBrowser(unittest.TestCase):
         self.assertEqual(sites.candidates(links, Denied()), {"a.example": "B"})
         page = ("browser", 3, "old", 1, "a.example")
         check = sites.Landing("https://a.example/", (page, 0))
+        check.dispatched = True
         for ident in (page, ("browser", 3, "other", 1, "b.example")):
             check.observe(ident, "title", True, True, None, None, lambda: True)
             self.assertFalse(check.loaded)
         check.observe(("browser", 3, "current", 1, "a.example"), "loaded", True, True, None, None, lambda: True)
         self.assertTrue(check.loaded)
+
+    def fixture(self):
+        s = fixtures.DesktopStream()
+        self.addCleanup(s.doCleanups)
+        s.setUp()
+        return s
+
+    def test_a_title_rule_added_while_the_site_review_is_open_stops_the_launch(self):
+        s = self.fixture()
+
+        class Rules:
+            title = None
+
+            def hides(self, window):
+                return bool(self.title) and self.title in (window.get("title") or "")
+        s.live.blacklist = Rules()
+        results = s.results()
+        with patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"}), \
+                patch("live.turn.launch") as launch:
+            s.request("帮我打开示例工具官网", "auto")
+            s.emit("site", "tool.example.org")
+            s.provider.emit(provider.Say("", True, 1, s.revision))
+            review = s.notice("review")
+            s.live.blacklist.title = "Sample"
+            s.live.input(dict(session_id=s.session, phase="confirm", mode="auto", token=review["token"]), None)
+            self.assertTrue(support.wait_for(lambda: results))
+        launch.assert_not_called()
+        self.assertEqual(results, ["blocked"])
+
+    def test_a_same_host_tab_seen_before_the_launch_returns_is_not_the_page_it_opened(self):
+        from live.turn import message
+        s = self.fixture()
+        s.live.allow_browser = lambda: True
+        old = ("browser", 3, "old", 1, "example.org")
+        results = s.results()
+        for n, (root, expected) in enumerate(((False, "website"), (True, "page_loaded"))):
+            with self.subTest(root=root):
+                s.events.clear()
+
+                def launched(target, website):
+                    s.live.browser_step(old, None, None, title="Example", loaded=True, root=True)
+                with patch("live.turn.launch", side_effect=launched):
+                    s.request("打开 example.org", "auto")
+                    self.assertTrue(support.wait_for(lambda: any(
+                        e == "live.notice" and d.get("hint") == message("website", "zh-Hans") for e, d in s.events)))
+                    s.live.browser_step(("browser", 3, f"new{n}", 1, "example.org"), None, None, title="Example",
+                                        loaded=True, root=root)
+                    self.assertTrue(support.wait_for(lambda: len(results) == n + 1))
+                self.assertEqual(results[-1], expected)

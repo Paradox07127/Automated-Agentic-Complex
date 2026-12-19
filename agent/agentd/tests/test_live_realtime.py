@@ -110,6 +110,10 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(checked_answer("更新时间为13:40。", evidence), "更新时间为13:40。")
         self.assertFalse(checked_answer("气温39°C。", evidence))
 
+    def test_an_answer_left_with_no_reading_once_an_unconfirmed_time_is_dropped_is_no_answer(self):
+        from live.lookup import checked_answer
+        self.assertEqual(checked_answer("Source BBC. It is 12:40.", "Local time 13:40"), "")
+
     def test_a_request_that_refuses_the_internet_or_needs_a_guide_or_the_page_is_not_looked_up(self):
         from live.lookup import requested
         for text in ("What's the weather today? no internet", "今天天气怎么样，别联网", "weather now, no web search",

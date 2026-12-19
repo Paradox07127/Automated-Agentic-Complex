@@ -1355,6 +1355,56 @@ class DesktopStream(unittest.TestCase):
                     self.assertTrue(support.wait_for(lambda: results))
                 self.assertEqual((self.dispatches, results), ([], ["invalid"]))
 
+    def test_a_line_of_a_selection_reply_that_was_sent_no_picture_is_carried_out(self):
+        self.formatting_view()
+        self.request("把选中的文字加粗")
+        self.provider.emit(Command("format", ("bold", True), -1, self.revision))
+        self.done()
+        self.assertEqual(self.dispatches, ["Bold"])
+
+    def test_a_line_with_no_picture_in_an_ordinary_act_reply_is_refused(self):
+        self.request("点击审核")
+        self.provider.emit(Command("click", ("审核",), -1, self.revision))
+        self.done()
+        self.assertEqual(self.dispatches, [])
+
+    def test_a_save_waits_for_the_one_named_button_too(self):
+        self.form()
+        results = self.results()
+        self.request('Fill Name with "Bob", click Public, then save')
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1"], ["missing_steps"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_fill_refused_before_dispatch_and_then_verified_ends_verified(self):
+        self.form()
+        results = self.results()
+        self.after = lambda _: {"error": {"code": "user_paused", "dispatched": False}}
+        self.request('Fill Name with "Bob"')
+        self.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: getattr(self.provider, "receipts", [{}])[-1].get("skipped") == "user_input"))
+        self.after = lambda _: {}
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1"], ["verified"]))
+
+    def test_a_windows_app_whose_exe_the_blacklist_lists_is_not_opened(self):
+        import tempfile
+        from observation.blacklist import Blacklist
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.live.blacklist = Blacklist(Path(folder.name) / "blacklist.json")
+        app = "{6D809377-6AF0-444B-8957-A3773F02200E}\\Telegram Desktop\\Telegram.exe"
+        results = self.results()
+        with patch("live.turn.applications", return_value=[("Telegram", app, app)]), patch("live.turn.launch") as launch:
+            self.request("打开 Telegram", "auto")
+            self.assertTrue(support.wait_for(lambda: results))
+        launch.assert_not_called()
+        self.assertEqual(results, ["blocked"])
+
 
 class SessionRecord(unittest.TestCase):
     """The session's record of desktop writes across the replies of one request and across requests."""
@@ -2067,3 +2117,185 @@ class StepLoop(unittest.TestCase):
             self.picture()
             self.assertTrue(support.wait_for(lambda: self.asked))
             self.assertIs(s.live._live.turn, turn)
+
+    def test_input_that_meets_an_emptied_queue_still_makes_her_step_aside(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            s.request("Click Next until it says Step 5 of 5")
+            turn = s.live._live.turn
+            self.first()
+            # The worker took the last line between the check and the take.
+            with patch.object(turn.queue, "empty", return_value=False):
+                self.assertEqual(self.touch("click"), 200)
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+        self.assertEqual(self.asked[0][0][-1]["skipped"], "user_input")
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_dictated_insert_does_not_follow_focus_the_user_moved_while_she_waited(self):
+        s = self.s
+        focus = ["1"]
+
+        def read(method, args, **kw):
+            s.calls.append((method, args))
+            if method == "desktop_act":
+                s.dispatches.append(args["action"])
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(s.calls)), focused=focus[0],
+                        elements=[control("1", "AXTextField", 10), control("2", "AXTextField", 60)],
+                        tree="1 text field Title\n2 text field Note", user_inputs=0,
+                        **({"action_id": "local"} if method == "desktop_act" else {}))
+        s.client.call = read
+        results = s.results()
+        req = dict(mode="auto", session_id=s.session, draft_id="dictated")
+        self.assertEqual(s.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor is not None))
+        self.assertEqual(s.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated"), None)[0], 200)
+        turn = s.live._live.turn
+        self.assertTrue(support.wait_for(lambda: turn.yields))
+        focus[0] = "2"
+        self.assertEqual(self.touch("click"), 200)
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: results or self.asked))
+        if self.asked:
+            s.provider.emit(Command("insert", ("周三",), self.seq, turn.revision))
+            s.provider.emit(provider.Say("", True, self.seq, turn.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), ([], ["target_changed"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_save_after_a_verified_edit_does_not_go_to_the_document_the_user_switched_to(self):
+        s = self.s
+        s.form()
+        plain, document = s.client.call, ["Draft A"]
+
+        def titled(method, args, **kw):
+            view = plain(method, args, **kw)
+            view["elements"].append(dict(control("0", "AXWindow", 0), actions=[]))
+            view["tree"] = f"0 window {document[0]}\n" + view["tree"]
+            return dict(view, focused="1")
+        s.client.call = titled
+        results = s.results()
+        s.request('Fill Name with "Bob" and save')
+        s.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
+        document[0] = "Draft B"
+        self.assertEqual(self.touch("click"), 200)
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: self.asked))
+        s.provider.emit(provider.Say("", True, self.seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), (["1"], ["target_changed"]))
+
+    def test_a_drag_begun_in_a_reply_that_could_not_be_read_is_not_carried_into_the_next(self):
+        s = self.s
+        original = s.client.call
+
+        def still(*args, **kwargs):
+            value = original(*args, **kwargs)
+            value["tree"] = value["tree"].split("\n5 static text")[0]
+            return value
+        s.client.call = still
+        s.request("把保存草稿拖到下面")
+        s.emit("down", 1080, 336)
+        s.emit("invalid", "shape")
+        self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
+        s.emit("down", 1080, 136)
+        s.emit("move", 1080, 236)
+        s.emit("up", 1080, 236)
+        review = s.notice("review")
+        self.assertEqual(s.live.input(dict(session_id=s.session, phase="confirm", mode="act", token=review["token"]), None)[0], 200)
+        s.done()
+        drags =[args for method, args in s.calls if method == "desktop_act"]
+        self.assertEqual([(d["action"], d["y"], d["to_y"]) for d in drags], [("drag", 68, 118)])
+
+    def test_a_stray_line_after_the_one_requested_press_ends_the_request(self):
+        s = self.s
+        self.wizard(12)
+        results = s.results()
+        s.request("Click Next")
+        s.emit("click", "Next")
+        s.emit("invalid", "shape")
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, self.resumed, results), (["3"], [], ["verified"]))
+
+    def test_an_until_whose_text_already_shows_presses_nothing(self):
+        s = self.s
+        self.wizard(12)
+        s.state = "Step 12 of 12"
+        results = s.results()
+        s.request("Click Next until it says Step 12 of 12")
+        s.emit("click", "Next")
+        s.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), ([], ["already"]))
+
+    def installer(self, changes):
+        """A setup window titled Setup with one heading and Continue and Install; with changes each press shows the next
+        page's heading in a new picture."""
+        s = self.s
+        heading = ["Welcome"]
+
+        def read(method, args, **kw):
+            s.calls.append((method, args))
+            result = {}
+            if method == "desktop_act":
+                s.dispatches.append(args.get("element_id"))
+                result = dict(action_id="local", verified=False)
+                if changes:
+                    heading[0] = {"1": "License", "2": "Installing"}[args["element_id"]]
+                    self.picture()
+            elements = [dict(control("0", "AXWindow", 0), actions=[]), dict(control("9", "AXHeading", 5), actions=[]),
+                        control("1", "AXButton", 50), control("2", "AXButton", 100)]
+            rows = ["0 window Setup", f"9 heading {heading[0]}", "1 button Continue", "2 button Install"]
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(s.calls)), elements=elements,
+                        tree="\n".join(rows), user_inputs=0, **result)
+        s.client.call = read
+
+    def test_presses_of_a_task_of_many_steps_go_on_while_each_moves_the_window_on(self):
+        s = self.s
+        self.installer(True)
+        self.routed("帮我把这个安装程序一路装完")
+        s.emit("click", "Continue")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
+        s.emit("click", "Install")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1, 2]))
+        s.emit("say", "done")
+        s.done()
+        self.assertEqual(s.dispatches, ["1", "2"])
+
+    def test_a_press_of_a_task_of_many_steps_that_changes_nothing_ends_it(self):
+        s = self.s
+        self.installer(False)
+        results = s.results()
+        self.routed("帮我把这个安装程序一路装完")
+        s.emit("click", "Continue")
+        s.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, self.resumed, results), (["1"], [], ["sent"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_write_the_pointer_stopped_twice_goes_once_after_the_user_input(self):
+        s = self.s
+        s.form()
+        results = s.results()
+
+        def moved(args):
+            if not s.dispatches and not getattr(self, "touched", False):
+                self.touched = True
+                self.assertEqual(self.touch("move"), 200)
+                return {"error": {"code": "pointer_moved", "dispatched": False}}
+            return {}
+        s.after = moved
+        s.request('Fill Name with "Bob"')
+        s.emit("fill", "Bob")
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: self.asked))
+        s.provider.emit(Command("fill", ("Bob",), self.seq, s.revision))
+        s.provider.emit(provider.Say("", True, self.seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual(s.dispatches, ["1"])
+        self.assertNotEqual(results, ["duplicate"])

@@ -72,9 +72,15 @@ class Landing:
         self.rows = []
         self.loaded = False
         self.done = threading.Event()
+        self.dispatched = False  # set once the OS took the launch; a document seen before it is one already open
+        self.seen = set()
 
     def observe(self, identity, title, loaded, root, reply, links, allow_page):
-        if self.done.is_set() or identity[-1] != self.host or self.previous and identity[:3] == self.previous[:3]:
+        if not self.dispatched:
+            self.seen.add(identity[:3])
+            return {}
+        if self.done.is_set() or identity[-1] != self.host or self.previous and identity[:3] == self.previous[:3] or \
+                identity[:3] in self.seen:
             return {}
         if not loaded or not clean_title(title):
             return {}
