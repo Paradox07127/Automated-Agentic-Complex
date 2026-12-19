@@ -50,20 +50,44 @@ OBSERVED = {"target": {**TARGET, "bounds": {"x": 40, "y": 60, "width": 640, "hei
             "focused": "2", "selected_text": "ann", "pointer": "3", "expires_in_s": 60}
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
 C12_OPS = Path(__file__).resolve().parents[3] / "protocol" / "C12-platform-helper" / "ops.json"
+SOCKET_DIR = None if sys.platform == "win32" else "/tmp"  # a Unix socket path must fit in 104 bytes; the default temp dir is longer
 
 
 class Native:
+    """The desktop endpoint in the shell's place: a Unix socket in folder, on Windows a named pipe (folder unused)."""
+
     def __init__(self, folder):
-        self.path = str(Path(folder) / "desktop.sock")
-        self.config = ComputerControlConfig(self.path)
         self.requests, self.reply, self.observations = [], None, 0
-        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.socket.bind(self.path)
-        self.socket.listen()
-        self.socket.settimeout(.1)
         self.stopped = threading.Event()
-        self.thread = threading.Thread(target=self.run, daemon=True)
+        if sys.platform == "win32":
+            self.path = f"\\\\.\\pipe\\cc-test-{os.getpid()}-{secrets.token_hex(4)}"
+            self.handle = self.instance()
+            self.thread = threading.Thread(target=self.run_pipe, daemon=True)
+        else:
+            self.path = str(Path(folder) / "desktop.sock")
+            self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.socket.bind(self.path)
+            self.socket.listen()
+            self.socket.settimeout(.1)
+            self.thread = threading.Thread(target=self.run, daemon=True)
+        self.config = ComputerControlConfig(self.path)
         self.thread.start()
+
+    def answer(self, request):
+        self.requests.append(request)
+        if self.reply is not None:
+            return self.reply(request)
+        if request["method"] == "desktop_observe":
+            self.observations += 1
+            result = {"snapshot_id": f"snap-{self.observations}", **OBSERVED}
+            if request["params"].get("include_image"):
+                result["image"] = {"mime_type": "image/png", "data": PNG}
+            return {"id": request["id"], "result": result}
+        if request["method"] == "desktop_act":
+            return {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable"}}
+        if request["method"] == "desktop_verify":
+            return {"id": request["id"], "result": {"effect": "confirmed", "snapshot_id": "snap-2"}}
+        return {"id": request["id"], "result": {"enabled": True}}
 
     def run(self):
         while not self.stopped.is_set():
@@ -74,22 +98,7 @@ class Native:
             except OSError:
                 break
             with connection:
-                request = json.loads(connection.makefile("rb").readline())
-                self.requests.append(request)
-                if self.reply is not None:
-                    reply = self.reply(request)
-                elif request["method"] == "desktop_observe":
-                    self.observations += 1
-                    result = {"snapshot_id": f"snap-{self.observations}", **OBSERVED}
-                    if request["params"].get("include_image"):
-                        result["image"] = {"mime_type": "image/png", "data": PNG}
-                    reply = {"id": request["id"], "result": result}
-                elif request["method"] == "desktop_act":
-                    reply = {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable"}}
-                elif request["method"] == "desktop_verify":
-                    reply = {"id": request["id"], "result": {"effect": "confirmed", "snapshot_id": "snap-2"}}
-                else:
-                    reply = {"id": request["id"], "result": {"enabled": True}}
+                reply = self.answer(json.loads(connection.makefile("rb").readline()))
                 if reply is None:
                     time.sleep(.15)
                 else:
@@ -98,36 +107,81 @@ class Native:
                     except (BrokenPipeError, ConnectionResetError):
                         pass
 
+    def instance(self):
+        # Byte mode is 0 (_winapi has no PIPE_TYPE_BYTE).
+        return _winapi.CreateNamedPipe(self.path, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT,
+                                       _winapi.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, _winapi.NULL)
+
+    def run_pipe(self):
+        while True:
+            try:
+                _winapi.ConnectNamedPipe(self.handle, False)
+            except OSError as error:
+                if error.winerror != _winapi.ERROR_PIPE_CONNECTED:
+                    raise
+            if self.stopped.is_set():
+                _winapi.CloseHandle(self.handle)
+                return
+            # The next instance listens before this one closes: a client never finds the pipe name absent.
+            connection, self.handle = self.handle, self.instance()
+            try:
+                data = b""
+                while b"\n" not in data:
+                    data += _winapi.ReadFile(connection, 65536)[0]
+                reply = self.answer(json.loads(data.split(b"\n", 1)[0]))
+                if reply is None:
+                    time.sleep(.15)
+                else:
+                    _winapi.WriteFile(connection, json.dumps(reply).encode() + b"\n")
+            except OSError:
+                pass
+            finally:
+                _winapi.CloseHandle(connection)
+
     def close(self):
         self.stopped.set()
-        self.socket.close()
+        if sys.platform == "win32":
+            # Wakes run_pipe's blocking ConnectNamedPipe.
+            try:
+                _winapi.CloseHandle(_winapi.CreateFile(self.path, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0,
+                                                       _winapi.NULL, _winapi.OPEN_EXISTING, 0, _winapi.NULL))
+            except OSError:
+                pass
+        else:
+            self.socket.close()
         self.thread.join(1)
 
 
 class ComputerControlGrantTest(unittest.TestCase):
     def setUp(self):
+        self.requests = []
+        self.code = None
+        if sys.platform == "win32":
+            # infra.platform.posix, patched below, is not the transport on Windows; a pipe of this test answers instead.
+            native = Native(None)
+            native.reply = self.answer
+            self.addCleanup(native.close)
+            self.client = ComputerControlClient(native.config, "own:test", allow_control=True)
+            return
         self.client = ComputerControlClient(ComputerControlConfig("/fake/control.sock"),
                                             "own:test", allow_control=True)
         self.connection = Mock()
         self.connection.__enter__ = Mock(return_value=self.connection)
         self.connection.__exit__ = Mock(return_value=False)
-        self.requests = []
-        self.code = None
         def send(payload):
-            request = json.loads(payload)
-            self.requests.append(request)
-            if self.code:
-                reply = {"id": request["id"], "error": {"code": self.code, "message": "Grant this action in Companion"}}
-            else:
-                reply = {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET, "expires_in_s": 60}}
-            self.connection.recv.return_value = json.dumps(reply).encode() + b"\n"
+            self.connection.recv.return_value = json.dumps(self.answer(json.loads(payload))).encode() + b"\n"
         self.connection.sendall.side_effect = send
         for replacement in (patch("infra.platform.posix.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
                             patch("infra.platform.posix.socket.socket", return_value=self.connection)):
             replacement.start()
             self.addCleanup(replacement.stop)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def answer(self, request):
+        self.requests.append(request)
+        if self.code:
+            return {"id": request["id"], "error": {"code": self.code, "message": "Grant this action in Companion"}}
+        return {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET, "expires_in_s": 60}}
+
     def test_act_refusals_reach_the_model_as_companion_gave_them(self):
         for code in ("target_changed", "stopped", "disabled"):
             self.client.call("desktop_observe", OBSERVE)
@@ -139,7 +193,6 @@ class ComputerControlGrantTest(unittest.TestCase):
             self.code = None
         self.assertEqual(len(self.requests), 6)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_more_than_twenty_acts_are_sent_without_asking_again(self):
         for _ in range(25):
             self.client.call("desktop_observe", OBSERVE)
@@ -149,7 +202,7 @@ class ComputerControlGrantTest(unittest.TestCase):
 
 class ComputerUseTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="cc-", dir="/tmp")
+        self.tmp = tempfile.TemporaryDirectory(prefix="cc-", dir=SOCKET_DIR)
         self.native = Native(self.tmp.name)
         self.client = ComputerControlClient(self.native.config, "own:test", allow_control=True)
 
@@ -157,7 +210,6 @@ class ComputerUseTest(unittest.TestCase):
         self.native.close()
         self.tmp.cleanup()
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_release_reaches_native_and_clears_snapshots(self):
         self.client.call("desktop_observe", OBSERVE)
         self.client.call("desktop_release", {})
@@ -167,7 +219,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError):
             self.client.call("desktop_release", {"x": 1})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_agentds_own_observe_flags_reach_the_shell_and_the_snapshot_keeps_its_count_of_the_users_inputs(self):
         self.native.reply = lambda request: {"id": request["id"], "result": {"snapshot_id": "snap-1", **OBSERVED, "user_inputs": 4}}
         self.client.call("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True})
@@ -182,7 +233,6 @@ class ComputerUseTest(unittest.TestCase):
             with self.subTest(flag=flag), self.assertRaises(ComputerUseError):
                 self.client.call("desktop_observe", {**OBSERVE, flag: "yes"})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observe_act_verify_loop_pins_session_and_snapshot(self):
         observed = self.client.call("desktop_observe", OBSERVE)
         self.assertEqual(observed["target"], OBSERVED["target"])
@@ -196,7 +246,6 @@ class ComputerUseTest(unittest.TestCase):
         self.client.call("desktop_cancel", {})
         self.assertEqual(self.client.snapshots, {})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_model_reads_the_tree_without_places_or_the_element_table(self):
         expected = ("app com.example.Editor | window 7 | snapshot snap-1 | focused 2 | pointer 3 | truncated no | diff no\n"
                     "1 window Draft\n\t2 text field To = ann\n\t3 button Send\nselected text: \"ann\"")
@@ -214,7 +263,6 @@ class ComputerUseTest(unittest.TestCase):
             self.assertNotIn("bounds", shown)
             self.assertLessEqual(set(re.findall(r"\d+", shown)), {"1", "2", "3", "7"}, "no place reaches the model")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_click_and_scroll_at_an_element_send_its_center(self):
         self.client.call("desktop_observe", OBSERVE)
         self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "click", "element_id": "2"})
@@ -227,7 +275,6 @@ class ComputerUseTest(unittest.TestCase):
         self.client.call("desktop_act", {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
         self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_click_needs_a_point_or_an_element_with_a_place_in_the_snapshot(self):
         self.client.call("desktop_observe", OBSERVE)
         for params in ({"element_id": "9"}, {"element_id": "3"}, {}, {"x": 1}):
@@ -237,7 +284,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe"])
         self.assertIn("snap-1", self.client.snapshots, "a refused act consumes nothing")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_the_new_actions_go_to_companion_with_an_element_s_center_for_a_point(self):
         sent = [({"action": "right_click", "element_id": "2"}, {"action": "right_click", "x": 270, "y": 52}),
                 ({"action": "double_click", "x": 5, "y": 6}, {"action": "double_click", "x": 5, "y": 6}),
@@ -257,7 +303,6 @@ class ComputerUseTest(unittest.TestCase):
                 self.client.call("desktop_act", {"snapshot_id": snapshot, **asked})
                 self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": snapshot, **wanted})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_snapshot_table_keeps_the_newest_16_with_places_for_agentd(self):
         for _ in range(17):
             self.client.call("desktop_observe", OBSERVE)
@@ -270,7 +315,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(self.client.snapshots["snap-17"]["elements"]["3"],
                          {"bounds": None, "actions": ["AXPress"], "role": "AXButton", "enabled": True})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_a_snapshot_a_later_read_of_its_window_replaced_or_that_expired_has_no_place_and_cannot_be_waited_on(self):
         self.client.call("desktop_observe", OBSERVE)
         self.client.call("desktop_observe", OBSERVE)
@@ -294,7 +338,6 @@ class ComputerUseTest(unittest.TestCase):
             self.client.call("desktop_observe", OBSERVE)
         self.assertEqual(error.exception.code, "bridge_protocol", "a snapshot whose life the shell does not say")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_status_discovery_is_scoped_to_one_explicit_app(self):
         self.client.call("desktop_status", {"target": {"bundle_id": "com.example.Editor"}})
         self.assertEqual(self.native.requests[0]["params"], {"target": {"bundle_id": "com.example.Editor"}})
@@ -302,7 +345,6 @@ class ComputerUseTest(unittest.TestCase):
             self.client.call("desktop_status", {"target": {}})
         self.assertEqual(len(self.native.requests), 1)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_no_request_asks_companion_to_wait_for_the_user(self):
         client = ComputerControlClient(self.native.config, "own:plain", allow_control=True)
         client.call("desktop_observe", OBSERVE)
@@ -322,7 +364,6 @@ class ComputerUseTest(unittest.TestCase):
                                                     "target": OBSERVED["target"], **extra}}
         self.native.reply = reply
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_an_act_returns_the_settled_window_and_its_snapshot_seeds_the_next_act(self):
         self.act_reply({"snapshot_id": "snap-9", "tree": "~\t2 text field To = draft", "mode": "diff", "lines": 3,
                         "truncated": False, "elements": OBSERVED["elements"], "focused": "2", "selected_text": None, "pointer": "3",
@@ -338,7 +379,6 @@ class ComputerUseTest(unittest.TestCase):
                          "effect unverifiable\napp com.example.Editor | window 7 | snapshot snap-9 | focused 2 | pointer 3 | "
                          "truncated no | diff yes\n~\t2 text field To = draft")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_the_user_s_own_input_comes_back_as_user_acted_with_the_window_read_again_as_it_was_observed(self):
         for extra, effect in (({"error": {"code": "user_paused", "message": "The user used the keyboard or mouse"}}, None),
                               ({"user_acted": True}, "unverifiable")):
@@ -357,7 +397,6 @@ class ComputerUseTest(unittest.TestCase):
                 self.assertIn("user_acted yes: The user just used their own mouse or keyboard", text)
                 self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_a_refusal_the_shell_made_before_any_input_carries_dispatched_false(self):
         for code in ("user_typing", "user_paused"):
             for sent in (False, None):
@@ -372,7 +411,6 @@ class ComputerUseTest(unittest.TestCase):
                         self.client.call("desktop_act", act)
                     self.assertEqual((error.exception.code, error.exception.dispatched), (code, sent))
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_a_read_after_the_user_s_input_that_is_refused_gives_its_refusal(self):
         self.client.call("desktop_observe", OBSERVE)
         self.native.reply = lambda r: {"id": r["id"], "error": {"code": "user_paused" if r["method"] == "desktop_act" else "stopped",
@@ -382,7 +420,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "stopped")
         self.assertEqual(self.client.snapshots, {})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observation_of_another_window_cannot_seed_an_action(self):
         self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "wrong", "target": {**TARGET, "window_id": 8}}}
         with self.assertRaises(ComputerUseError) as error:
@@ -390,7 +427,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "target_changed")
         self.assertEqual(self.client.snapshots, {})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_denial_is_structured_and_never_retried(self):
         self.native.reply = lambda r: {"id": r["id"], "error": {"code": "disabled", "message": "Turn it on in Settings"}}
         with self.assertRaises(ComputerUseError) as error:
@@ -399,7 +435,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(len(self.native.requests), 1)
         self.assertEqual(self.client.snapshots, {})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_read_only_or_unobserved_actions_never_reach_native(self):
         readonly = ComputerControlClient(self.native.config, "own:read")
         for client, code in ((readonly, "task_read_only"), (self.client, "unknown_snapshot")):
@@ -408,7 +443,6 @@ class ComputerUseTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_only_closed_actions_and_bounded_inputs_are_accepted(self):
         cases = [("desktop_observe", {"target": {"pid": True}}),
                  ("desktop_observe", {"target": {"pid": 2147483648}}),
@@ -424,7 +458,6 @@ class ComputerUseTest(unittest.TestCase):
                 self.client.call(method, params)
         self.assertEqual(self.native.requests, [])
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
         with self.assertRaises(ComputerUseError) as error:
@@ -436,7 +469,6 @@ class ComputerUseTest(unittest.TestCase):
             self.client.call("desktop_status", {})
         self.assertEqual(error.exception.code, "bridge_timeout")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_images_are_mcp_image_blocks_and_absent_from_text(self):
         result = mcp_result({"target": TARGET, "image": {"data": PNG, "mime_type": "image/png"}})
         self.assertEqual(result["content"][1], {"type": "image", "data": PNG, "mimeType": "image/png"})
@@ -445,7 +477,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError):
             mcp_result({"image": {"mime_type": "image/png", "data": base64.b64encode(b"not png").decode()}})
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_real_mcp_stdio_process_routes_tools_and_emits_images(self):
         server = self.native.config.server("own:stdio", "workspace_write")
         requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
@@ -600,7 +631,7 @@ class PipeClientTest(unittest.TestCase):
 
 class OwnComputerWiringTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="cw-", dir="/tmp")
+        self.tmp = tempfile.TemporaryDirectory(prefix="cw-", dir=SOCKET_DIR)
         self.config = ComputerControlConfig("/tmp/desktop.sock")
         self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
                                       computer_control=self.config)
@@ -609,7 +640,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.manager.close()
         self.tmp.cleanup()
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_optional_scoped_mcp_config_preserves_modes_and_contains_no_approval_bypass(self):
         for target in ("codex", "claude"):
             session = OwnSession(target, self.tmp.name, "task", "workspace_write")
@@ -621,7 +651,8 @@ class OwnComputerWiringTest(unittest.TestCase):
                 self.assertGreater(config["tool_timeout_sec"], 195)
             else:
                 path = Path(args[args.index("--mcp-config") + 1])
-                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                if sys.platform != "win32":  # on Windows the state directory's DACL protects it
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
                 config = json.loads(path.read_text(encoding="utf-8"))["mcpServers"][SERVER_NAME]
                 self.assertEqual(args[args.index("--permission-mode") + 1], "acceptEdits")
             self.assertIn(session.session_id, config["args"])
@@ -630,12 +661,10 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_cli_takes_the_socket_and_defaults_off(self):
         self.assertIsNone(parse_args([]).computer_control_socket)
         self.assertEqual(parse_args(["--computer-control-socket", "/tmp/s"]).computer_control_socket, "/tmp/s")
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):
         session = OwnSession("codex", self.tmp.name, "desktop task")
         session.native_id = "thread-1"
@@ -659,7 +688,6 @@ class OwnComputerWiringTest(unittest.TestCase):
             self.assertEqual(process.write.call_args.args[0], {"id": 3, "result": {"action": "decline", "content": None}})
         self.assertEqual(manager.ask.call_count, 2)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_computer_use_on_avoids_the_desktop_action_card(self):
         session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
         session.native_id = "thread-1"
@@ -704,7 +732,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         patcher.start(); self.addCleanup(patcher.stop)
         return calls
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_every_turn_end_releases_the_sessions_grant(self):
         calls = self.native_calls()
         for status in ("completed", "interrupted", "failed"):
@@ -715,7 +742,6 @@ class OwnComputerWiringTest(unittest.TestCase):
             time.sleep(.05)
             self.assertEqual(calls, [(session.session_id, "desktop_release")], status)
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_late_report_from_a_replaced_backend_or_run_releases_nothing(self):
         calls = self.native_calls()
         session = self.busy_session()
@@ -727,7 +753,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         time.sleep(.05)
         self.assertEqual(calls, [(session.session_id, "desktop_release")])
 
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_turn_end_without_computer_control_sends_nothing(self):
         calls = self.native_calls()
         self.manager.computer_control = None
@@ -780,9 +805,8 @@ for line in sys.stdin:
 
 
 class OwnComputerEndToEndTest(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_user_task_approval_mcp_native_action_fresh_observation_and_result(self):
-        with tempfile.TemporaryDirectory(prefix="ce-", dir="/tmp") as folder:
+        with tempfile.TemporaryDirectory(prefix="ce-", dir=SOCKET_DIR) as folder:
             native = Native(folder)
             broker = ApprovalBroker(hook_timeout=10)
             manager = SessionManager(broker, lambda *_: None, Path(folder), "http://localhost", "hook", 10,
