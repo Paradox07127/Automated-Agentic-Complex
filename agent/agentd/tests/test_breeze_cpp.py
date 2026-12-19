@@ -576,9 +576,9 @@ class Counted:
 # model and the shipped reference clip test_server.py reads; the tests below skip without one of them.
 CACHE = REPO / ".local" / "cache" / "breeze-build" / "server"
 MODEL = Path(os.environ.get("BREEZE_MODEL")
-             or "/Users/taijial/Endfield/.local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf")
+             or str(REPO / ".local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf"))
 REFERENCE = Path(os.environ.get("BREEZE_REFERENCE")
-                 or "/Users/taijial/Endfield/.local/inputs/breeze-si-finetune/参考音频.wav")
+                 or str(REPO / ".local/inputs/breeze-si-finetune/参考音频.wav"))
 REFERENCE_TEXT = "嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。"
 
 

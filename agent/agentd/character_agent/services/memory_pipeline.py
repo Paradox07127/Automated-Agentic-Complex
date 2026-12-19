@@ -291,7 +291,7 @@ class MemoryPipeline:
 
     def tick(self, now):
         if self.stopped.is_set(): return
-        if self.server.memory.paused(): return
+        if self.server.memory.paused() or not getattr(self.server, 'avatar', {'visible': True})['visible']: return
         with self.lock:
             if self.running or now-self.last < 120: return
             self.running, self.last = True, now
@@ -313,11 +313,11 @@ class MemoryPipeline:
 
     def _run_once(self):
         s, c = self.server, self.controller
-        if self.stopped.is_set() or s.memory.paused() or s.resetting or s.closing: return None
+        if self.stopped.is_set() or s.memory.paused() or not getattr(s, 'avatar', {'visible': True})['visible'] or s.resetting or s.closing: return None
         sources = self.sources()
         if not sources: return None
         epoch, history = s.memory.content_epoch, s.history_generation
-        valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set()
+        valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and getattr(s, 'avatar', {'visible': True})['visible']
         findings = None
         def validate_output(value):
             nonlocal findings

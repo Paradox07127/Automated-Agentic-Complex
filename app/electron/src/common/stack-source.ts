@@ -451,8 +451,10 @@ export class StackSource implements EventSource {
       return 'failed';
     }
     const body = parse<Json>(reply.body);
-    if (reply.status === 404 || (reply.status === 503
-      && (any503 || ['no_tasks', 'no_commitments'].includes(agentdError(reply.status, body).code)))) {
+    if (reply.status === 404
+      || (reply.status === 409 && agentdError(reply.status, body).code === 'plugin_off')
+      || (reply.status === 503
+        && (any503 || ['no_tasks', 'no_commitments'].includes(agentdError(reply.status, body).code)))) {
       if (epoch === this.epoch) this.offline = false;
       return 'absent';
     }

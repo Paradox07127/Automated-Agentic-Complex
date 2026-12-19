@@ -112,6 +112,26 @@ describe('快速输入 controls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '打开对话页' }));
     expect(open).toHaveBeenCalledWith(expect.stringContaining('chat'));
   });
+
+  it('surfaces plugin_off from GET /character/runtime before the user submits', async () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    window.agenticComplex = bridge;
+    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+      queueMicrotask(() => cb({ ...STATE, plugins: [] }));
+      return () => {};
+    });
+    const orig = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+      if (path.startsWith('/character/runtime')) {
+        return { status: 409, body: { error: 'plugin_off', plugin: 'light_ai' }, error: { code: 'plugin_off' } };
+      }
+      return orig(method, path, body, headers);
+    });
+    window.location.hash = '#/bubble?mode=input&still=1';
+    render(<BubbleRoot />);
+    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
+    expect(await within(dialog).findByText('所需功能已关闭，请在「功能」开启后重试')).toBeTruthy();
+  });
 });
 
 describe('快速输入 theme', () => {

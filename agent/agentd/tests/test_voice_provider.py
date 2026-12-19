@@ -1160,6 +1160,22 @@ class VramHandoffTest(unittest.TestCase):
                 handoff.hold(30)()
                 self.assertEqual((self.voice.unloads, self.voice.loads, handoff.unloaded()), (0, 0, False))
 
+    def test_handoff_loads_outside_its_lock(self):
+        from voice.providers.breeze_cpp_proc import Device as Listed
+        lock_held_on_load = []
+        voice = Namespace(unloads=0, loads=0)
+        voice.unload = lambda: setattr(voice, "unloads", voice.unloads + 1) or True
+        handoff = voice_provider.VramHandoff(
+            lambda: voice,
+            lambda: [Listed("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)],
+        )
+        voice.load = lambda: (lock_held_on_load.append(handoff._lock.locked()),
+                              setattr(voice, "loads", voice.loads + 1))
+        release = handoff.hold(30)
+        self.assertEqual((voice.unloads, handoff.unloaded()), (1, True))
+        release()
+        self.assertEqual((voice.loads, lock_held_on_load), (1, [False]))
+
 
 if __name__ == "__main__":
     unittest.main()

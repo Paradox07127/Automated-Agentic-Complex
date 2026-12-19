@@ -386,6 +386,8 @@ def open_store(path):
         db.close()
         raise NewerStoreError(path, version)
     db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=NORMAL")
+    db.execute("PRAGMA busy_timeout=5000")
     db.execute("PRAGMA journal_size_limit=4194304")
     db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so a checkpoint leaves no copy of them
     # Reads go through the OS page cache instead of pread into SQLite's 2 MB heap cache; mapped pages are reclaimable.
@@ -415,6 +417,7 @@ def open_derived(path, version):
         db.execute(f"PRAGMA user_version = {int(version)}")
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=NORMAL")
+    db.execute("PRAGMA busy_timeout=5000")
     return db
 
 
@@ -443,6 +446,7 @@ def open_private_db(path, schema, *, row_factory=None):
         db.row_factory = row_factory
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=NORMAL")
+    db.execute("PRAGMA busy_timeout=5000")
     db.execute("PRAGMA journal_size_limit=4194304")
     db.execute("PRAGMA secure_delete=ON")
     db.executescript(schema)

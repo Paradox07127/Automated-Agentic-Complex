@@ -82,6 +82,8 @@ export const ttsText = (code: string): string => {
   const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
   if (missing) return i18next.t('domain:voice.result.missingBase', { count: Number(missing) });
   const c = code.startsWith('probe:') ? code.slice(6) : code.startsWith('base_failed:') ? 'base_failed' : code;
+  if (c === 'base_absent') return i18next.t('domain:voice.baseAbsent');
+  if (c === 'base_downloading') return i18next.t('domain:voice.baseDownloading');
   const key = TTS_RESULT[c];
   if (key === 'unreachable') return stateText('unreachable');
   if (key) return resultText(key);

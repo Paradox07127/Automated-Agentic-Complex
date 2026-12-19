@@ -220,6 +220,8 @@ test("after the shared page process is gone each panel makes its window again; o
   const before = h.made.length;
   for (const w of h.made.slice(0, 3)) w.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
   assert.equal(h.made.slice(0, 3).every((w) => w.isDestroyed()), true);
+  assert.deepEqual(h.made[1]!.webContents.scripts, [], 'dead siblings are never asked to window.open');
+  assert.deepEqual(h.made[2]!.webContents.scripts, [], 'dead siblings are never asked to window.open');
   const again = () => h.made.slice(before);
   assert.deepEqual(again().map((w) => w.kind), ['bubble']);
   assert.deepEqual(again()[0]!.loads, [url('/bubble')]);

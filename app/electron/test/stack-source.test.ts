@@ -85,6 +85,18 @@ test('an approval card has epoch milliseconds and the backend fields', async () 
   assert.equal(h.source.pendingCount, 1);
 });
 
+test('a 409 plugin_off reply is treated as absent, clearing stale cards without marking offline', async () => {
+  const h = new Harness();
+  h.listen();
+  h.transport.set('GET', '/approvals', { approvals: [approval()] });
+  await h.source.refresh();
+  assert.equal(h.source.pendingCount, 1);
+  h.transport.set('GET', '/approvals', { error: 'plugin_off', plugin: 'coding_sessions' }, 409);
+  await h.source.refresh();
+  assert.equal(h.source.pendingCount, 0);
+  assert.equal(h.pushes.at(-1)?.offline, undefined);
+});
+
 test('a vanished approval shows elsewhere, then moves to history', async () => {
   const h = new Harness();
   h.transport.set('GET', '/approvals', { approvals: [approval()] });

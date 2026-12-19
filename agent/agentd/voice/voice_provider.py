@@ -756,8 +756,8 @@ class VramHandoff:
                     return
                 self._taken = False
                 held, self._held = self._held, []
-                for voice in held:
-                    voice.load()
+            for voice in held:
+                voice.load()
         timer = threading.Timer(limit, release)
         timer.daemon = True
         timer.start()

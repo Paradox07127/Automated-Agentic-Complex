@@ -22,18 +22,19 @@ let draft = '';
  *  while one can or nothing was read. */
 function useNoModel() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [why, setWhy] = useState<string | null>(null);
+  const [why, setWhy] = useState<{ reason: string; pluginOff?: boolean } | null>(null);
   const probe = (refresh: boolean) => {
     const demo = fakeDemo();
     const qs = [refresh ? 'refresh=1' : '', demo ? `demo=${demo}` : ''].filter(Boolean).join('&');
     return get<WireRuntimePublic>(`/character/runtime${qs ? `?${qs}` : ''}`).then(
       ({ routes: { chat: r } }) => {
         if (!r.ready && r.error && !r.error.endsWith('_pending')) {
-          return codeText(r.error) ?? t('quickInput.noModel');
+          return { reason: codeText(r.error) ?? t('quickInput.noModel') };
         }
         return null;
       },
       (e) => {
+        if (bridgeFailure(e).code === 'plugin_off') return { reason: t('quickInput.pluginOff'), pluginOff: true };
         console.error('character runtime read failed', e);
         return null;
       },
@@ -161,7 +162,9 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const unlinked = offline
     ? { title: t('agentd.noResponse'), reason: t('quickInput.notSentKept'), action: { label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
     : noModel != null
-      ? { title: t('quickInput.noModelTitle'), reason: noModel, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
+      ? noModel.pluginOff
+        ? { title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) } }
+        : { title: t('quickInput.noModelTitle'), reason: noModel.reason, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
       : undefined;
 
   if (echo != null)

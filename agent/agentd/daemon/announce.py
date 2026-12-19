@@ -123,7 +123,7 @@ class AnnounceMixin:
                 with FAILURES("timeline.expire"):
                     self.timeline.expire(self.clock())
             with FAILURES("summaries.tick"):
-                if summaries: summaries.tick()
+                if summaries and not self.screen_paused(): summaries.tick()
             with FAILURES("desk.tick"):
                 if self.desk is not None:
                     self.desk.tick()
@@ -388,7 +388,8 @@ class AnnounceMixin:
             for key in [key for key, at in self._ended.items() if now - at >= ANNOUNCE_TTL]:
                 del self._ended[key]
             if not self._announce_slots or self.speech is None or self._text_only("announce") or self.closing \
-                    or self.resetting or self.switch is not None or self.speech.busy():
+                    or self.resetting or self.switch is not None or self.speech.busy() \
+                    or self.spatial.dancing() or (self.live is not None and self.live.active()):
                 return
             _, seq, headline, kind, level = self._announce_slots.pop(next(iter(self._announce_slots)))
             if level == "P0" or self.gate.check(kind, level=level) in (None, *COUNTED):  # a gate closed since is a drop
@@ -436,7 +437,8 @@ class AnnounceMixin:
             self._announce_slots.pop(key, None)
             # Voiced like a mouth line; only P0 cuts a speech still playing, the rest wait in their key's slot.
             # While a character switch is open every one waits.
-            if announcement["level"] != "P0" and self.speech.busy() or self.switch is not None:
+            if self.spatial.dancing() or self.switch is not None \
+                    or announcement["level"] != "P0" and (self.speech.busy() or self.live is not None and self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
                                              announcement["level"])
             else:
@@ -499,7 +501,8 @@ class AnnounceMixin:
 
     def _text_announcement(self, seq, headline, kind):
         # The host does not return to a session pose after a text line, so she greets only while idle.
-        if kind == "reminder_due" and self.avatar["visible"] and self.registry.snapshot()["focus"]["state"] == "idle":
+        if kind == "reminder_due" and self.avatar["visible"] and not self.spatial.dancing() \
+                and getattr(self.spatial, "_table", None) is None and self.registry.snapshot()["focus"]["state"] == "idle":
             self._show_announcement(seq, headline)
 
     def _show_announcement(self, seq, headline):

@@ -260,6 +260,7 @@ class Spatial:
         self._hold_at = 0.0  # clock time the chooser's loop that does not run may be proposed again
         self._held = False  # whether the current chooser has had a base loop sent
         self._user_play = False  # the user's own play or pose scene holds the base layer: no base clip goes out
+        self._user_play_since = None  # clock time user_play(True) was asked for; bounds release_stale_hold
         self._user_clip = None  # the clip the user's play last started, which her body's posture follows; None for none
         # the action ids of the card table's own performs while its seat holds her body (table); None while it does not
         self._table = None
@@ -672,6 +673,8 @@ class Spatial:
                     and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
                 self._unchoose(record, phase, body.get("reason"))
             if phase == "cancelled" and body.get("reason") == "user_play":
+                if not self._user_play:
+                    self._user_play_since = self.clock()
                 self._user_play = True  # its started may come after this receipt
             if body.get("reason") == "connection_lost":
                 self._unsupported.clear()  # the next Avatar may run other types
@@ -1413,6 +1416,7 @@ class Spatial:
                 self._user_play_over()
                 return
             self._user_play = True
+            self._user_play_since = self.clock()
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
@@ -1464,7 +1468,7 @@ class Spatial:
         """The user's play gave the body back: the chooser goes on from what the base layer plays, her rest loop, and a
         row or posture it kept from her is sent again."""
         if self._user_play:
-            self._user_play, self._user_clip = False, None
+            self._user_play, self._user_clip, self._user_play_since = False, None, None
             self.director.forget()
             if self.chooser is not None:
                 self.chooser.interrupt(*self._played())
@@ -2120,7 +2124,8 @@ class Spatial:
         renderer's behind it: no body_state holder that takes her body, nor without a body_state a started motion_state.
         Whether it did."""
         # the renderer starts a play within frames, and LOCAL_BUSY_MAX is how long a hold goes on without its word
-        if held_s < LOCAL_BUSY_MAX or not self._user_play or self.body_state.holder in TAKEN \
+        user_held_s = held_s if self._user_play_since is None else min(held_s, self.clock() - self._user_play_since)
+        if user_held_s < LOCAL_BUSY_MAX or not self._user_play or self.body_state.holder in TAKEN \
                 or not self.body_state.known and self._user_clip is not None:
             return False
         self._trace_clock()

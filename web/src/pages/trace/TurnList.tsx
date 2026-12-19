@@ -61,6 +61,14 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
   else if (list.length === 0)
     body = <Empty size="compact" title={t('list.noMatch')} action={<Btn variant="secondary" size="sm" onClick={() => (onQ(''), onGroup('all'), onRes('all'))}>{t('list.showAll')}</Btn>} />;
   else {
+    const hourStats = new Map<string, { count: number; bad: number }>();
+    for (const x of list) {
+      const h = hourOf(isoToMs(x.started_at));
+      const stat = hourStats.get(h) ?? { count: 0, bad: 0 };
+      stat.count += 1;
+      if (shapeOf(x) === 'fail') stat.bad += 1;
+      hourStats.set(h, stat);
+    }
     const out: ReactNode[] = [];
     let hour = '';
     for (const r of list.slice(0, shown)) {
@@ -68,11 +76,10 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
       const h = hourOf(at);
       if (h !== hour) {
         hour = h;
-        const inHour = list.filter((x) => hourOf(isoToMs(x.started_at)) === h);
-        const bad = inHour.filter((x) => shapeOf(x) === 'fail').length;
+        const stat = hourStats.get(h)!;
         out.push(
           <div key={`h${h}`} className={s.hsep} role="presentation">
-            {h} │ {t('list.hourTurns', { count: inHour.length })}{bad > 0 && <b> │ {t('list.hourFailed', { count: bad })}</b>}
+            {h} │ {t('list.hourTurns', { count: stat.count })}{stat.bad > 0 && <b> │ {t('list.hourFailed', { count: stat.bad })}</b>}
           </div>,
         );
       }

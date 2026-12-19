@@ -235,6 +235,13 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(live, [True])
 
+    def test_barge_in_wakes_local_voice_engine(self):
+        woke = []
+        self.server.voice = unittest.mock.Mock(wake=lambda: woke.append(True))
+        self.server.muted = False
+        self.assertEqual(self.cancel()[0], 202)
+        self.assertEqual(woke, [True])
+
     def test_clause_splitter_follows_the_voice_under_auto_and_the_language_the_user_picked(self):
         from types import SimpleNamespace
         import daemon.turns as daemon_turns
@@ -999,6 +1006,11 @@ class ClauseEmotionTest(test_server.FeedServerCase):
     def test_a_feeling_change_sends_the_clause_with_the_new_emotion(self):
         self.assertEqual(self.cues(["[intent:greet][emotion:happy]你好，管", "理员。[emotion:wor", "ried]可是构建失败了。"]),
                          [("u1.c0", "greet", "happy"), ("u1.c1", "greet", "worried")])
+
+    def test_an_emotion_without_an_intent_still_emits_clause_intent_in_voiced_and_text_only_modes(self):
+        self.assertEqual(self.cues(["[emotion:happy]太好了！明天见。"]), [("u1.c0", "none", "happy")])
+        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
+        self.assertEqual(self.cues(["[emotion:happy]太好了！"]), [("u1.c0", "none", "happy"), (None, "none", "happy")])
 
     def test_each_clause_goes_to_tts_with_its_emotion(self):
         self.cues(["你好，管理员。[emotion:happy]构建通过了，", "[emotion:wor", "ried]可是测试失败了。"])

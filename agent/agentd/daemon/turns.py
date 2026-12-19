@@ -561,7 +561,7 @@ class TurnsMixin:
                 the reply's latest emotion marker before its end, else None."""
                 intent = next((intent for at, intent in marks if start <= at < end), None)
                 if intent is None and any(start <= at < end for at, _ in felt):
-                    intent = next((intent for at, intent in reversed(marks) if at < end), None)
+                    intent = next((intent for at, intent in reversed(marks) if at < end), "none")
                 return intent, next((emotion for at, emotion in reversed(felt) if at < end), None)
 
             def voice(clauses, last=False):
@@ -616,9 +616,10 @@ class TurnsMixin:
                                                 relay.clause_ref(speech_id))
 
             def shown_cue(last):
-                """(intent, emotion) of a text-only line's one clause_intent: its first intent marker, with the latest
-                emotion marker before the end of the clause it is in; None while that clause is still coming."""
-                at, intent = marks[0] if marks else (float("inf"), intents[0])
+                """(intent, emotion) of a text-only line's one clause_intent: its first intent marker (or 'none' when
+                the line has emotion markers only), with the latest emotion marker before the end of the clause it is
+                in; None while that clause is still coming."""
+                at, intent = marks[0] if marks else ((float("inf"), intents[0]) if intents else (felt[0][0], "none"))
                 end = next((clause.end for clause in said if clause.end > at), float("inf") if last else None)
                 return None if end is None else (intent, next((emotion for o, emotion in reversed(felt) if o < end), None))
 
@@ -649,7 +650,7 @@ class TurnsMixin:
                         for _, element in markers.elements[framed:]:
                             self.guide.show(trace["snapshot_id"], element)
                     framed = len(markers.elements)
-                cued = shown_cue(False) if shown is not None and intents and not shown_intent else None
+                cued = shown_cue(False) if shown is not None and (intents or felt) and not shown_intent else None
                 if cued is not None:
                     shown_intent = True
                     self._clause_intent(line_id, *cued, generation, trace["trace_id"], None)
@@ -776,7 +777,7 @@ class TurnsMixin:
                 if reply_language in SUPPORTED:  # only a language the user picked is checked
                     self.language_lines += 1
                     self.language_mismatched += mismatch(reply_language, words)
-            if utterance is None and intents and state == "completed" and not shown_intent \
+            if utterance is None and (intents or felt) and state == "completed" and not shown_intent \
                     and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)  # shown only
             self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), *tail[1:3], cancel, generation, source,

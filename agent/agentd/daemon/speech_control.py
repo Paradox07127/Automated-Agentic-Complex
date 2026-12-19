@@ -350,8 +350,11 @@ class SpeechControlMixin:
             if row["slots"]:
                 with self._announce_lock:
                     self._announce_slots.clear()
-            if row["warm"] and self.tts_ensurer is not None and not self.muted:
-                self.tts_ensurer.request()  # the user is about to speak: a cold TTS starts now
+            if row["warm"] and not self.muted:
+                if self.tts_ensurer is not None:
+                    self.tts_ensurer.request()  # the user is about to speak: a cold TTS starts now
+                if self.voice is not None:
+                    self.voice.wake()
             look = self._look if row["look"] else None
             observation = look is not None and self.capture is not None \
                 and self.capture.cancel(look, "turn_cancelled")

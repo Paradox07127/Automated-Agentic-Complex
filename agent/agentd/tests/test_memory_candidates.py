@@ -224,5 +224,15 @@ class DailyPassTests(unittest.TestCase):
         self.pipeline.run_day()
         self.assertEqual([f['fact_id'] for f in self.memory.active()], [candidate])
 
+    def test_memory_pipeline_does_not_run_while_character_is_hidden(self):
+        self.server.avatar = {'visible': False}
+        self.episode(datetime.datetime(2026, 12, 16, 23, 30).timestamp(), '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
+        self.assertIsNone(self.pipeline.run_once())
+        self.pipeline.tick(self.now + 200)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.pipeline.running)
+
 
 if __name__ == '__main__': unittest.main()

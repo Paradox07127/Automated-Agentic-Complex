@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import { composeHealth } from '../../src/domain/adapt';
-import { voiceBaseOffer, voiceLamp, voiceShort, voiceSource, voiceState, voiceText } from '../../src/domain/voiceState';
+import { ttsText, voiceBaseOffer, voiceLamp, voiceShort, voiceSource, voiceState, voiceText } from '../../src/domain/voiceState';
 import type { WireDiagConnections, WireVoice } from '../../src/domain/wire';
 import { WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { diagView } from '../../src/pages/settings/diag';
@@ -105,6 +105,8 @@ test('an absent base model waits for the user: 底模未下载, short 未下载�
   const absent = voiceState(WIRE_TTS_LOCAL.base_absent);
   expect(voiceLamp(absent, null)).toEqual(['waiting', '底模未下载']);
   expect(voiceText('cold', null, 'base_absent')).toBe('底模未下载');
+  expect(ttsText('base_absent')).toBe('底模未下载');
+  expect(ttsText('base_downloading')).toBe('底模下载中');
   expect(voiceShort('cold', 'base_absent')).toBe('未下载底模');
   expect(diagView({ connections: connections(WIRE_TTS_LOCAL.base_absent) }).voiceBaseAsk).toBe('约 2.6 GB，来自 GitHub、Hugging Face');
   expect(diagView({ connections: connections(WIRE_TTS_LOCAL.base_downloading) }).voiceBaseAsk).toBeNull();

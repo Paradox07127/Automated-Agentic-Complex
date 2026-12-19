@@ -130,6 +130,17 @@ class UserPlayTest(SpatialCase):
         self.assertEqual(self.spatial.running(), [])
         self.assertValid()
 
+    def test_user_play_over_existing_table_hold_keeps_its_own_stale_hold_window(self):
+        self.spatial.table({"card_deal"})
+        self.now += spatial.LOCAL_BUSY_MAX + 5.0
+        self.spatial.user_play(True)
+        self.now += 1.0
+        self.assertFalse(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX + 6.0))
+        self.assertTrue(self.spatial._user_play)
+        self.now += spatial.LOCAL_BUSY_MAX
+        self.assertTrue(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX * 2 + 6.0))
+        self.assertFalse(self.spatial._user_play)
+
 
 class UserPlayServerTest(ServerCase):
     def test_post_user_play_reaches_spatial(self):
@@ -167,6 +178,23 @@ class DanceLineTest(FeedServerCase):
         start_play(self.server.spatial, "wave")
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+
+    def test_announcements_wait_during_dance_and_live_and_tap_skips_during_live(self):
+        self.server.gate.set_interaction(True, "balanced")
+        self.server.voice = unittest.mock.Mock(voiced=lambda: True)
+        start_play(self.server.spatial, DANCE)
+        self.server.announce({"ts": 1.0, "level": "P1", "kind": "dispatch_done", "headline": "任务完成了",
+                              "project": "/repo", "session_id": None, "detail": None})
+        self.assertEqual(self.server.speech.calls, [])
+        self.assertTrue(self.server._announce_slots)
+        end_play(self.server.spatial, DANCE)
+        self.server.live = unittest.mock.Mock(active=lambda: True)
+        self.assertEqual(self.server.tap(), (200, {"kind": None}))
+        self.server._announce_due()
+        self.assertEqual(self.server.speech.calls, [])
+        self.server.live = unittest.mock.Mock(active=lambda: False)
+        self.server._announce_due()
+        self.assertEqual(len(self.server.speech.calls), 1)
 
 
 if __name__ == "__main__":

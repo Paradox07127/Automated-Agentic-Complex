@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import { Kbd } from './Kbd';
+import { overlayOpen } from './overlay';
 import { useControlled } from './useControlled';
 import styles from './SearchField.module.css';
 
@@ -50,7 +51,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
     if (!shortcut) return;
     const want = chord(shortcut);
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.shiftKey || e.metaKey !== want.meta || e.ctrlKey !== want.ctrl || e.key.toLowerCase() !== want.key) return;
+      if (e.defaultPrevented || overlayOpen() || e.altKey || e.shiftKey || e.metaKey !== want.meta || e.ctrlKey !== want.ctrl || e.key.toLowerCase() !== want.key) return;
       e.preventDefault();
       own.current?.focus();
     };

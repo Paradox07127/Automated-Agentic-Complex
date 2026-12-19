@@ -93,7 +93,15 @@ export class PanelGroup {
       this.ready.add(win);
       this.next();
     });
-    contents.on('render-process-gone', () => this.ready.delete(win));
+    contents.on('render-process-gone', () => {
+      // Every window in this group shares one renderer process, so none of the survivors can run window.open.
+      this.ready.clear();
+      const o = this.opening;
+      if (o) {
+        this.opening = null;
+        if (o.request.take) this.waiting.unshift(o.request);
+      }
+    });
     win.on('closed', () => {
       this.windows.delete(win);
       this.ready.delete(win);

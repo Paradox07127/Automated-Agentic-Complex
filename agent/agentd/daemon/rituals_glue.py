@@ -59,7 +59,7 @@ class RitualsGlueMixin:
         with self._slot_lock, self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
-            if self.spatial.dancing():
+            if self.spatial.dancing() or (self.live is not None and self.live.active()):
                 return 200, {"kind": None}
             picked = scripted = None
             if self.mouth is None or lane is None:

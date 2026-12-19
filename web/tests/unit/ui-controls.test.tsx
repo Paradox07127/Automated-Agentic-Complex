@@ -144,6 +144,18 @@ describe('SearchField', () => {
     fireEvent.keyDown(window, { key: 'f', metaKey: true });
     expect(document.activeElement).toBe(box);
   });
+
+  it('does not steal focus on its shortcut while a modal overlay is open', () => {
+    render(
+      <>
+        <SearchField value="" label="搜索记忆" shortcut="⌘F" />
+        <div role="dialog" aria-modal="true" />
+      </>,
+    );
+    const box = screen.getByRole('textbox', { name: '搜索记忆' });
+    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    expect(document.activeElement).not.toBe(box);
+  });
 });
 
 describe('RadioDot', () => {
