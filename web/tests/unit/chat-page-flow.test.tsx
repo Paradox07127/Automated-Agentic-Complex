@@ -205,6 +205,17 @@ describe('opening topics', () => {
     const order = b.calls.filter((c) => c.path.endsWith('/activate')).map((c) => c.path);
     expect(order).toEqual([`/conversations/${C2}/activate`, `/conversations/${C1}/activate`]);
   });
+
+  it('opening another topic makes it the default one, marked only as the open row', async () => {
+    const b = bridge(topicServer(C1).routes);
+    await mount();
+    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
+    await waitFor(() => expect(b.of('GET', '/conversations?character=si').length).toBeGreaterThan(1));
+    const rows = [...topics().querySelectorAll<HTMLElement>('[data-topic]')];
+    expect(rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.dataset.topic)).toEqual([C2]);
+    expect(rows.filter((row) => row.textContent?.includes('默认'))).toEqual([]);
+  });
 });
 
 /** agentd's topics with one active at a time: activate checks the revision and bumps it, a line goes only to the active one. */

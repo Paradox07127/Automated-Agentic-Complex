@@ -1,8 +1,8 @@
 /* Chat page: contact list column, then the dialog plate. */
 .root {
   --msg-pad: 24px;
-  /* LeftArea 600 g scaled into the window: the topic cards' column. */
-  --list-width: clamp(260px, 24vw, 356px);
+  /* LeftArea 600 g scaled into the window, less the head the topic cards no longer carry. */
+  --list-width: clamp(200px, 19vw, 292px);
   position: relative;
   display: grid;
   grid-template-columns: var(--list-width) minmax(0, 1fr);

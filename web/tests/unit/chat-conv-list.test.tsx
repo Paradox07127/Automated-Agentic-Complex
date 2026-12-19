@@ -49,24 +49,31 @@ describe('archived topics and a search', () => {
   });
 });
 
-describe('the default topic', () => {
-  it('marks her active topic, the one her desktop lines go to, as 默认 and no other', () => {
-    render(<ConvList {...props({ selected: 'b' })} />);
-    const marked = [...document.querySelectorAll<HTMLElement>('[data-topic]')].filter((row) => row.textContent?.includes('默认')).map((row) => row.dataset.topic);
-    expect(marked).toEqual(['a']);
+describe('her contact line and the topic rows', () => {
+  afterEach(() => localStorage.clear());
+
+  it('her head is on the contact line with her unread count; the topic rows carry no head, only a mark on the one with unread lines', () => {
+    localStorage.setItem('ef.chat.seenTurns.si', JSON.stringify({ a: 1, b: 1, z: 1 }));
+    render(<ConvList {...props({ contact: { id: 'si', name: '示例乙', head: '/si.png' }, conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销', { turn_count: 3 })] })} />);
+    const contact = document.querySelector('[data-contact="si"]')!;
+    expect(contact.querySelector('img')?.getAttribute('src')).toBe('/si.png');
+    expect(contact.querySelector('[data-unread]')?.getAttribute('data-unread')).toBe('2');
+    expect(document.querySelectorAll('[data-topic] img, [data-topic] [aria-hidden="true"] > i')).toHaveLength(0);
+    expect([...document.querySelectorAll<HTMLElement>('[data-topic]:has([data-unread])')].map((row) => row.dataset.topic)).toEqual(['b']);
   });
 
-  it('a topic\'s menu offers 设为默认 unless it is the default or archived; while she works it waits', () => {
-    const setDefault = vi.fn();
-    const acts = { restore: () => {}, pin: () => {}, archive: () => {}, rename: () => {}, remove: () => {}, setDefault };
+  it('the open topic is the default one and wears one mark: the selection, no 默认 tag', () => {
+    render(<ConvList {...props({ selected: 'b' })} />);
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-topic]')];
+    expect(rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.dataset.topic)).toEqual(['b']);
+    expect(rows.filter((row) => row.textContent?.includes('默认'))).toEqual([]);
+  });
+
+  it('a topic\'s menu has no 设为默认: opening the topic is that', () => {
+    const acts = { restore: () => {}, pin: () => {}, archive: () => {}, rename: () => {}, remove: () => {} };
     const labels = (c: Conversation, busy = false) => manageItems(c, busy, acts).flatMap((i) => (i.kind === 'item' ? [i.label] : []));
-    expect(labels(conv('a', '周报整理', { active: true }))).not.toContain('设为默认');
-    expect(labels(conv('z', '旧版协议的问题', { archived: true }))).not.toContain('设为默认');
-    const item = manageItems(conv('b', '十月开销'), false, acts).find((i) => i.kind === 'item' && i.label === '设为默认');
-    expect(item).toMatchObject({ disabled: false });
-    if (item?.kind === 'item') item.onSelect?.({ altKey: false, shiftKey: false, metaKey: false, ctrlKey: false });
-    expect(setDefault).toHaveBeenCalledTimes(1);
-    expect(manageItems(conv('b', '十月开销'), true, acts).find((i) => i.kind === 'item' && i.label === '设为默认')).toMatchObject({ disabled: true });
+    expect(labels(conv('b', '十月开销'))).toEqual(['置顶', '重命名', '归档', '删除…']);
+    expect(labels(conv('b', '十月开销'), true)).not.toContain('设为默认');
   });
 });
 

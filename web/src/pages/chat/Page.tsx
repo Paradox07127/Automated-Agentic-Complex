@@ -185,7 +185,7 @@ export function ChatPage() {
   });
 
   const manage = (c: Conversation) =>
-    manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c), setDefault: () => openTopic(c) });
+    manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c) });
 
   const pickChar = (id: string) => {
     setPickedChar(id);

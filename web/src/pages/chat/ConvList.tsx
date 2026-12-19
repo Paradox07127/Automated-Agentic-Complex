@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
-import { Btn, ContextMenu, Field, IconBtn, Pill, SearchField, type MenuItem } from '../../ui';
+import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
 import { Diamond, WhiteCapsule } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
@@ -87,14 +87,12 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic card: her square head, the title, her last line under it, at the title's right 默认 on her active topic and a state capsule (执行中, else 置顶 or the time, which the default leaves out); the list takes its right click and keys. */
-function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
-  c: Conversation; who: ChatCharacter | undefined; on: boolean; now: number; working: boolean; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
+/** One topic card, headless under her contact line: the title, her last line under it, at the title's right a state capsule (执行中, else 置顶 or the time), under it a mark while it has unread turns; the list takes its right click and keys. */
+function TopicCard({ c, on, now, working, unread, editing, onOpen, onDone }: {
+  c: Conversation; on: boolean; now: number; working: boolean; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
   const { t } = useTranslation(['chat', 'common']);
   const live = working && c.active;
-  // agentd puts her desktop lines into her active topic.
-  const dflt = c.active && !c.archived;
   const open = () => {
     if (!editing) onOpen();
   };
@@ -130,35 +128,27 @@ function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
           <span className={styles.corners} data-g="selFrame" aria-hidden="true" />
         </>
       )}
-      <span className={styles.cava}>
-        <Face c={who} />
-      </span>
       <span className={styles.cname}>{editing ? <TitleBox c={c} onDone={onDone} /> : c.title}</span>
       <span className={styles.pv}>{c.preview}</span>
-      <span className={styles.ends}>
-        {dflt && (
-          <Pill tone="attention" title={t('topics.defaultTitle')}>
-            {t('topics.default')}
-          </Pill>
-        )}
-        {(!dflt || live) && (
-          <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
-            {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
-          </span>
-        )}
+      <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
+        {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
       </span>
+      {unread > 0 && (
+        <span className={styles.dot} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
+          <Diamond />
+        </span>
+      )}
     </div>
   );
 }
 
 /** Her contact line: head, name, her topics' message count and an orange count of the unread ones; folded, the head alone. */
-function Contact({ c, topics, open, folded }: { c: ChatCharacter; topics: Conversation[]; open: string | null; folded: boolean }) {
+function Contact({ c, topics, unread, folded }: { c: ChatCharacter; topics: Conversation[]; unread: number; folded: boolean }) {
   const { t } = useTranslation('chat');
-  const unread = useUnread(c.id, topics, open);
   const turns = topics.reduce((n, x) => (x.archived ? n : n + x.turn_count), 0);
   const count = t('topics.messages', { count: turns });
   return (
-    <div className={styles.contact} data-contact={c.id} title={folded ? t('topics.contactTitle', { name: c.name, messages: count }) : undefined}>
+    <div className={styles.contact} data-contact={c.id} title={t('topics.contactTitle', { name: c.name, messages: count })}>
       <span className={styles.ava}>
         <Face c={c} />
       </span>
@@ -199,6 +189,7 @@ export function ConvList(p: ConvListProps) {
   const live = conversations.filter(hit);
   const arch = archived.filter(hit);
   const all = [...conversations, ...archived];
+  const unread = useUnread(p.contact?.id ?? null, all, selected);
   const menuRow = all.find((c) => c.id === ctx?.id);
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
@@ -208,10 +199,10 @@ export function ConvList(p: ConvListProps) {
     <TopicCard
       key={c.id}
       c={c}
-      who={p.contact ?? undefined}
       on={c.id === selected}
       now={now}
       working={busy}
+      unread={unread[c.id] ?? 0}
       editing={p.renaming === c.id}
       onOpen={() => {
         setCtx(null);
@@ -248,7 +239,7 @@ export function ConvList(p: ConvListProps) {
   };
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')} data-fold={folded || undefined}>
-      {p.contact && <Contact c={p.contact} topics={all} open={selected} folded={folded} />}
+      {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} folded={folded} />}
       <div className={styles.head}>
         <IconBtn icon="g-fold" size="sm" label={folded ? t('topics.expand') : t('topics.collapse')} onClick={p.onFold} />
         {!folded && <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />}

@@ -116,8 +116,8 @@ describe('chat reads', () => {
     await mount();
     const nav = topics();
     expect(await within(nav).findByText('周报整理')).toBeTruthy();
-    // Her default topic says 默认; she works in it, so its state capsule (置顶) stays beside it, where the others have their last time.
-    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*默认置顶$/);
+    // A pinned topic's capsule says 置顶 where the others have their last time.
+    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*置顶$/);
     expect(rowOf('HostLink 断线排查').textContent).toMatch(/^HostLink 断线排查日志里 11:38 心跳连续 3 次超时，之后重连成功。.*11:40$/);
     expect(within(nav).getByRole('button', { name: '已归档 3' })).toBeTruthy();
     const thread = screen.getByRole('region', { name: '消息' });

@@ -1750,9 +1750,7 @@ export interface Resources {
       "whose": "{{name}}的话题",
       "archived": "已归档 {{n}}",
       "noMatch": "{{name}}的话题里没有「{{query}}」",
-      "manage": "管理「{{title}}」",
-      "default": "默认",
-      "defaultTitle": "在桌面上和角色说的话都接在这个话题里"
+      "manage": "管理「{{title}}」"
     },
     "manage": {
       "delete": "删除…",
@@ -1762,9 +1760,7 @@ export interface Resources {
       "unpin": "取消置顶",
       "rename": "重命名",
       "archive": "归档",
-      "busyArchive": "角色执行中，结束后可归档",
-      "setDefault": "设为默认",
-      "busyDefault": "角色执行中，结束后可切换"
+      "busyArchive": "角色执行中，结束后可归档"
     },
     "tabMenu": {
       "switch": "切换「{{name}}」出场",

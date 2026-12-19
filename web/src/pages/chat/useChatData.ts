@@ -293,11 +293,11 @@ function readSeen(id: string): Record<string, number> | null {
 
 const keepSeen = (id: string, seen: Record<string, number>) => localStorage.setItem(seenKey(id), JSON.stringify(seen));
 
-/** Her turns that came since the user last left her chat: each unarchived topic's turns less the count kept for it then (a topic
- *  with none kept counts all). `topics` includes the archived ones; empty, her list is not loaded and nothing is kept. The counts are
- *  kept as the user leaves her (another character, another page, the window hidden); none is unread on her first visit, nor in
- *  `open` while the window shows. */
-export function useUnread(id: string, topics: readonly Conversation[], open: string | null): number {
+/** Her turns that came since the user last left her chat, by topic: each unarchived topic's turns less the count kept for it then
+ *  (a topic with none kept counts all); topics with none unread are left out. `topics` includes the archived ones; empty, her list
+ *  is not loaded and nothing is kept. The counts are kept as the user leaves her (another character, another page, the window
+ *  hidden); none is unread on her first visit, nor in `open` while the window shows. `id` null: no character, nothing unread. */
+export function useUnread(id: string | null, topics: readonly Conversation[], open: string | null): Record<string, number> {
   const latest = useRef(topics);
   // Set after commit: leaving her keeps her counts, not the next character's.
   useEffect(() => {
@@ -305,17 +305,18 @@ export function useUnread(id: string, topics: readonly Conversation[], open: str
   });
   const [visit, setVisit] = useState(0);
   // A new visit reads the kept counts again.
-  const seen = useMemo(() => readSeen(id), [id, visit]);
+  const seen = useMemo(() => (id === null ? null : readSeen(id)), [id, visit]);
   const visible = document.visibilityState === 'visible';
   const openTurns = topics.find((c) => c.id === open)?.turn_count;
   useEffect(() => {
-    if (open === null || openTurns === undefined || document.visibilityState !== 'visible') return;
+    if (id === null || open === null || openTurns === undefined || document.visibilityState !== 'visible') return;
     const kept = readSeen(id);
     if (kept?.[open] === openTurns) return;
     keepSeen(id, { ...(kept ?? Object.fromEntries(latest.current.map((c) => [c.id, c.turn_count]))), [open]: openTurns });
     setVisit((v) => v + 1);
   }, [id, open, openTurns, visit]);
   useEffect(() => {
+    if (id === null) return;
     const keep = () => {
       if (latest.current.length > 0) keepSeen(id, Object.fromEntries(latest.current.map((c) => [c.id, c.turn_count])));
     };
@@ -330,8 +331,8 @@ export function useUnread(id: string, topics: readonly Conversation[], open: str
       if (document.visibilityState === 'visible') keep();
     };
   }, [id]);
-  if (seen === null) return 0;
-  return topics.reduce((n, c) => (c.archived || (visible && c.id === open) ? n : n + Math.max(0, c.turn_count - (seen[c.id] ?? 0))), 0);
+  if (seen === null) return {};
+  return Object.fromEntries(topics.flatMap((c) => (c.archived || (visible && c.id === open) || c.turn_count <= (seen[c.id] ?? 0) ? [] : [[c.id, c.turn_count - (seen[c.id] ?? 0)]])));
 }
 
 /** `/state` character: the one on the desktop, whom agentd answers as; the avatar's pushed state keeps it current. */
