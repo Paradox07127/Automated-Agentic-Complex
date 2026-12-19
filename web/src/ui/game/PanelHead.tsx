@@ -14,7 +14,9 @@ export interface PanelHeadProps {
 export function PanelHead({ title, count, right }: PanelHeadProps) {
   return (
     <div className={styles.head} data-stub="PanelHead">
-      <h3 className={styles.title}>{title}</h3>
+      <h3 className={styles.title} title={title}>
+        {title}
+      </h3>
       {count != null && <span className={`${styles.count} num`}>{count}</span>}
       {right != null && <div className={styles.right}>{right}</div>}
     </div>

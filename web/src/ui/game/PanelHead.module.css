@@ -13,6 +13,8 @@
 
 .title {
   position: relative;
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   margin: 0;
   padding-left: var(--ef-sp-12);
@@ -46,10 +48,12 @@
 
 .right {
   display: flex;
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--ef-sp-8);
+  gap: 0 var(--ef-sp-8);
+  min-width: 0;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
