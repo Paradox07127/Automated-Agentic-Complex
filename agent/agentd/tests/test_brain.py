@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
-from brain.markers import MarkerStream  # noqa: E402
+from brain.markers import MarkerStream, Unsounded, unsounded  # noqa: E402
 from brain.parser import parse_command  # noqa: E402
 
 
@@ -13,6 +13,18 @@ def run(chunks):
     stream = MarkerStream()
     out = [stream.feed(chunk) for chunk in chunks] + [stream.close()]
     return "".join(o[0] for o in out), [i for o in out for i in o[1]], [p for o in out for p in o[2]]
+
+
+def split_every_way(text):
+    """text whole, a character at a time, and cut in two at each place."""
+    return [[text], list(text)] + [[text[:at], text[at:]] for at in range(1, len(text))]
+
+
+def shown(chunks):
+    """(the text the markers let through, the bubble's text) of a reply streamed as chunks."""
+    stream, bubble = MarkerStream(), Unsounded()
+    text = [stream.feed(chunk)[0] for chunk in chunks] + [stream.close()[0]]
+    return "".join(text), "".join(bubble.feed(piece) for piece in text) + bubble.close()
 
 
 class MarkerStreamTest(unittest.TestCase):
@@ -60,6 +72,37 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(run(["结尾[emotion:", "hap"]), ("结尾", [], []))
         self.assertEqual(run(["结尾[注"]), ("结尾[注", [], []))
         self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, [], []))
+
+    def test_a_stream_that_ends_inside_a_marker_name_drops_it(self):
+        for cut in ("[e", "[emot", "[emotion", "[intent:", "[mot", "[po"):
+            with self.subTest(cut=cut):
+                stream = MarkerStream()
+                self.assertEqual(stream.feed("好的，我来看看。") + stream.feed(cut)[:1] + stream.close()[:1],
+                                 ("好的，我来看看。", [], [], [], "", ""))
+                self.assertEqual(stream.dropped[0]["reason"], "cut_off")
+        self.assertEqual(run(["结尾["]), ("结尾[", [], []))
+        self.assertEqual(run(["结尾[ex"]), ("结尾[ex", [], []))
+
+    def test_a_sound_tag_before_a_parenthesis_is_not_a_link(self):
+        for chunks in split_every_way("好的[笑](别告诉他)我知道了。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(shown(chunks), ("好的[笑](别告诉他)我知道了。", "好的(别告诉他)我知道了。"))
+        for chunks in split_every_way("她[笑](laugh)了一下。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(shown(chunks), ("她[笑](laugh)了一下。", "她了一下。"))
+        for chunks in split_every_way("看[注](laugh)这里。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(shown(chunks), ("看[注](laugh)这里。", "看[注]这里。"))
+        self.assertEqual(shown(["详见[说明](https://example.com/a)。"]), ("详见说明。", "详见说明。"))
+
+    def test_a_sound_tag_inside_inline_code_is_shown(self):
+        for chunks in split_every_way("可以用 `[笑]` 来表示笑声[笑]。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(shown(chunks)[1], "可以用 `[笑]` 来表示笑声。")
+        for chunks in split_every_way("代码：```\n(laugh)\n```[叹气]好。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(shown(chunks)[1], "代码：```\n(laugh)\n```好。")
+        self.assertEqual(unsounded("用 `[笑]` 吧[笑]"), "用 `[笑]` 吧")
 
     def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):
         stream = MarkerStream()

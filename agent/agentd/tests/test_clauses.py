@@ -198,9 +198,10 @@ class BreezePolicyTest(unittest.TestCase):
         from voice.clauses import LONGEST
         self.assertEqual(LONGEST, 60)
 
-    def test_a_long_clause_without_a_comma_before_the_limit_waits_for_its_end(self):
-        text = "这一段话写得很长" * 8 + "，最后。"
-        self.assertEqual(ClauseSplitter("zh", "breeze").feed(text), [text])
+    def test_a_long_clause_without_a_comma_before_the_limit_is_cut_at_its_comma_after_it(self):
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("这一段话写得很长" * 8 + "，最后。") + splitter.close(),
+                         ["这一段话写得很长" * 8 + "，", "最后。"])
 
     def test_no_cut_falls_inside_an_inline_sound(self):
         splitter = ClauseSplitter("zh", "breeze", sounds=True)
@@ -213,6 +214,78 @@ class BreezePolicyTest(unittest.TestCase):
                          ["真好笑[笑]，(laugh)不过[注]要看(clears throat)这里。"])
         self.assertEqual(in_pieces_with(text, ClauseSplitter("zh", "breeze")), ["真好笑，不过[注]要看这里。"])
         self.assertEqual(in_pieces_with(text, ClauseSplitter("zh")), ["真好笑，不过[注]要看这里。"])
+
+
+    def test_a_long_clause_without_a_comma_before_the_limit_is_cut_at_its_first_pause_after_it(self):
+        for text, first in (("我" * 65 + "，" + "你" * 30 + "。", "我" * 65 + "，"),
+                            ("嗯，" + "我" * 63 + "，" + "你" * 30 + "。", "嗯，" + "我" * 63 + "，"),
+                            ("我" * 30 + "；" + "他" * 30 + "；" + "你" * 30 + "。", "我" * 30 + "；")):
+            with self.subTest(text=text):
+                splitter = ClauseSplitter("zh", "breeze")
+                outs = [splitter.feed(char) for char in text]
+                got = next(out for out in outs if out)
+                self.assertEqual(got[0], first)
+                self.assertLess(next(i for i, out in enumerate(outs) if out), len(text) - 1)
+                for chunks in split_every_way(text):
+                    self.assertEqual(fed(chunks, "breeze")[0], first)
+
+    def test_a_closer_after_a_comma_stays_with_the_clause_it_closes(self):
+        text = "一" * 40 + "“" + "二" * 10 + "，”" + "三" * 20 + "。"
+        for chunks in split_every_way(text):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze"), ["一" * 40 + "“" + "二" * 10 + "，”", "三" * 20 + "。"])
+
+    def test_a_sound_tag_before_a_parenthesis_is_a_sound(self):
+        for chunks in split_every_way("好的[笑](别告诉他)我知道了。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze", sounds=True), ["好的[笑](别告诉他)我知道了。"])
+                self.assertEqual(fed(chunks, "breeze"), ["好的(别告诉他)我知道了。"])
+        for chunks in split_every_way("她[笑](laugh)了一下。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze", sounds=True), ["她[笑](laugh)了一下。"])
+        for chunks in split_every_way("看[注](laugh)这里吧。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze", sounds=True), ["看[注](laugh)这里吧。"])
+
+
+def split_every_way(text):
+    """text whole, a character at a time, and cut in two at each place."""
+    return [[text], list(text)] + [[text[:at], text[at:]] for at in range(1, len(text))]
+
+
+def fed(chunks, policy="gsv", sounds=False, language="zh"):
+    splitter = ClauseSplitter(language, policy, sounds)
+    return [out for chunk in chunks for out in splitter.feed(chunk)] + splitter.close()
+
+
+class StreamedPunctuationTest(unittest.TestCase):
+    def test_a_clause_of_closers_only_joins_the_clause_before_it(self):
+        text = "她说：“今天很开心！”"
+        for policy in ("gsv", "breeze"):
+            for chunks in split_every_way(text):
+                with self.subTest(policy=policy, chunks=chunks):
+                    out = fed(chunks, policy)
+                    self.assertEqual(len(out), 1)
+                    self.assertIn(out[0], (text, text[:-1]))
+            self.assertEqual(fed(["她说：“今天很开心！", "”"], policy), ["她说：“今天很开心！"])
+
+    def test_straight_quotes_close_a_sentence_like_curly_ones(self):
+        text = 'She said "Hello world." Then she left. Bye'
+        for policy in ("gsv", "breeze"):
+            for chunks in split_every_way(text):
+                with self.subTest(policy=policy, chunks=chunks):
+                    self.assertEqual(fed(chunks, policy, language="en"),
+                                     ['She said "Hello world." ', "Then she left. ", "Bye"])
+
+    def test_a_sound_tag_inside_inline_code_is_read_as_words(self):
+        text = "可以用 `[笑]` 来表示笑声。"
+        for policy, sounds in (("gsv", False), ("breeze", False), ("breeze", True)):
+            for chunks in split_every_way(text):
+                with self.subTest(policy=policy, sounds=sounds, chunks=chunks):
+                    self.assertEqual(fed(chunks, policy, sounds), ["可以用 笑 来表示笑声。"])
+        for chunks in split_every_way("试试 `(clears throat)` 吧。"):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze", True), ["试试 clears throat 吧。"])
 
 
 class GsvPolicyTest(unittest.TestCase):

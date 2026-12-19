@@ -3,7 +3,8 @@ wrong than leaving the text to the TTS frontend. The frontend reads English word
 Chinese-trained voice reads badly, so words in WORDS become Chinese (unless the Chinese the entry ends with already follows
 the word, as in GitHub 仓库), all-caps words and single letters are spelled with Chinese letter names, digits beside
 letters are read one by one, - and . inside a word are read out and any other word stays as written. A number with a unit
-or a currency sign gets the Chinese unit, a file name loses its extension, °C becomes ℃ and emoji go. The TTS server
+or a currency sign gets the Chinese unit, a file name loses its extension, °C becomes ℃, card suits and stars
+are read and other emoji go; a lone * between blanks or letters is 乘 and the # of C# is read. The TTS server
 cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so
 times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay.
 spoken_breeze is the same without the English rewriting, for a voice that reads English words and spells letters itself:
@@ -30,43 +31,60 @@ UNITS = {"k": "千", "K": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "
          "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "开", "MB": "兆", "GB": "吉", "TB": "提",
          "G": "吉", "T": "提"}
 SEPARATORS = {"-": "杠", ".": "点", "_": ""}
+SUITS = {"♠": "黑桃", "♥": "红桃", "♣": "梅花", "♦": "方块"}
 
+_STAR = re.compile(r"(?<=[A-Za-z0-9])\*(?=[A-Za-z0-9])|(?<!\S)\*(?!\S)")  # 2 * 3, a*b: times, not emphasis
+_SHARP = re.compile(r"(?<=[A-Za-z])#(?![A-Za-z0-9])")  # C#, F#
 _MARKDOWN = re.compile(r"[*`#]+")
+_SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
-_CURRENCY = re.compile(r"([$¥￥€£])\s?(\d+(?:\.\d+)?)(元?)")
+_CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(元?)")
+_DECADE = re.compile(r"(?<![A-Za-z0-9.])(\d0|\d{3}0)s(?![A-Za-z])")  # 90s, 1990s
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")
 _DEGREE_C = re.compile(r"°C(?![A-Za-z])")
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 _RUN = re.compile(r"[A-Za-z]+|[0-9]+|[-_.]")
-_TIME = re.compile(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?![\d:])")
+_CLOCK = r"(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)"  # hours up to 24
+_DURATION = re.compile(_CLOCK + r":([0-5]\d)(?![\d:])")
+_TIME = re.compile(_CLOCK + r"(?![\d:])")
+_DOTTED = re.compile(r"(?<![\d.])\d+(?:\.\d+){2,}(?!\.?\d)")  # 1.2.3, 127.0.0.1
 _DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)?")
-_SOUNDED = re.compile(r"[0-9\u3400-\u9fff]")
+_SOUNDED = re.compile(r"[A-Za-z0-9\u3400-\u9fff]")
 
 
 def spoken_zh(written):
-    return _shaped(written, _token)
+    return _shaped(written, _token, "升")
 
 
 def spoken_breeze(written):
-    return _shaped(written, _breeze_token)
+    return _shaped(written, _breeze_token, " sharp")
 
 
 # EngineInfo.shaper -> its function
 SHAPERS = {"spoken_zh": spoken_zh, "breeze": spoken_breeze}
 
 
-def _shaped(written, token):
-    """written with every rule applied, token(match) rewriting each word."""
-    text = _EMOJI.sub("", _MARKDOWN.sub("", written))
-    text = _CURRENCY.sub(lambda m: m[2] + (CURRENCY[m[1]] if m[3] != CURRENCY[m[1]] else "") + m[3], text)
-    text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], text)
+def _shaped(written, token, sharp):
+    """written with every rule applied, token(match) rewriting each word, sharp the reading of the # in C#."""
+    text = _SHARP.sub(sharp, _STAR.sub("乘", written))
+    text = _EMOJI.sub("", _SYMBOL.sub(_symbol, _MARKDOWN.sub("", text)))
+    text = _CURRENCY.sub(lambda m: m[2].replace(",", "") + (CURRENCY[m[1]] if m[3] != CURRENCY[m[1]] else "") + m[3],
+                         text)
+    text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], _DECADE.sub(r"\1年代", text))
     text = _FILE.sub(lambda m: m[1], text)
     text = _TOKEN.sub(token, _DEGREE_C.sub("℃", text))
-    text = _TIME.sub(_time, text)
+    text = _DOTTED.sub(lambda m: m[0].replace(".", "点"), text)
+    text = _TIME.sub(_time, _DURATION.sub(r"\1小时\2分\3秒", text))
     text = _DECIMAL.sub(_decimal, text)
     return text if _SOUNDED.search(text) else written
+
+
+def _symbol(m):
+    if m[1] is None:
+        return SUITS[m[0]]
+    return "星" if len(m[0]) == 1 else f"{len(m[0])}星"
 
 
 def _time(m):

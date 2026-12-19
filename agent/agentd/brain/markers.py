@@ -12,6 +12,7 @@ EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "p
 MAX_MARKER = 64
 MAX_MOTION_MARKER = 200  # a [motion:...] marker carries an English description
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
+_KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
 _XY = re.compile(r"^(-?\d+),(-?\d+)$")
@@ -25,23 +26,44 @@ SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
 
 
 def unsounded(text):
-    """text without its inline sounds."""
-    return SOUND.sub("", text)
+    """text without its inline sounds; one inside code stays."""
+    shown = Unsounded()
+    return shown.feed(text) + shown.close()
 
 
 class Unsounded:
-    """feed(text) / close() -> the text fed so far without its inline sounds, as the user reads it; a tail that may
-    still become one waits for the next piece."""
+    """feed(text) / close() -> the text fed so far without its inline sounds, as the user reads it; one inside `code`
+    or a ``` block stays. A tail that may still become a sound or a longer run of backticks waits for the next piece."""
 
     def __init__(self):
         self._held = ""
+        self._code = ""  # the code the text is in: "" none, "`" inline, "```" a block
 
     def feed(self, text):
-        text = unsounded(self._held + text)
-        cut = next((at for at in range(max(0, len(text) - max(map(len, SOUNDS))), len(text))
-                    if any(sound.startswith(text[at:]) for sound in SOUNDS)), len(text))
-        self._held = text[cut:]
-        return text[:cut]
+        data, self._held, out = self._held + text, "", []
+        while data:
+            tick = data.find("`")
+            part, data = (data, "") if tick < 0 else (data[:tick], data[tick:])
+            if not self._code:
+                part = SOUND.sub("", part)
+                if not data:
+                    cut = next((at for at in range(max(0, len(part) - max(map(len, SOUNDS))), len(part))
+                                if any(sound.startswith(part[at:]) for sound in SOUNDS)), len(part))
+                    part, self._held = part[:cut], part[cut:]
+            out.append(part)
+            run = len(data) - len(data.lstrip("`"))
+            if data and run == len(data):
+                self._held = data
+                break
+            if run:
+                block = run >= 3
+                if self._code == "```":
+                    self._code = "" if block else "```"
+                else:
+                    self._code = "```" if block else "" if self._code else "`"
+                out.append(data[:run])
+                data = data[run:]
+        return "".join(out)
 
     def close(self):
         text, self._held = self._held, ""
@@ -90,11 +112,13 @@ class MarkerStream:
             if match is None:
                 after = data[end + 1:]
                 close = after.find(")") if after.startswith("(") else -1
-                if not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET \
-                        and not any(c.isspace() for c in after):
+                linkable = data[:end + 1] not in SOUNDS  # an inline sound is never a link's label or target
+                if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
+                                 and not any(c.isspace() for c in after)):
                     self._pending = data  # a link's "(target)" may still come
                     break
-                if close > 1 and not any(c.isspace() for c in after[1:close]):
+                if linkable and close > 1 and not any(c.isspace() for c in after[1:close]) \
+                        and after[:close + 1] not in SOUNDS:
                     text.append(inner)  # a Markdown link: its label only, as it is shown and voiced
                     data = after[close + 1:]
                     continue
@@ -107,11 +131,13 @@ class MarkerStream:
 
     def close(self):
         text, self._pending = self._pending, ""
-        # A control marker the stream cut off is never shown or voiced; other unclosed brackets are her text.
+        # A control marker the stream cut off, in its name too, is never shown or voiced; other unclosed brackets are
+        # her text.
         cut = _CUT.match(text)
-        if cut:
-            self.dropped.append({"kind": cut.group(1), "reason": "cut_off"})
-        return ("" if cut else text), [], [], []
+        kind = cut.group(1) if cut else next((k for k in _KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
+        if kind:
+            self.dropped.append({"kind": kind, "reason": "cut_off"})
+        return ("" if kind else text), [], [], []
 
     def _marker(self, name, value, intents, points, emotions, at):
         if name == "intent" and value in INTENTS:

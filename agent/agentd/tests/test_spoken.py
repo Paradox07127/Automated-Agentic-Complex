@@ -68,6 +68,49 @@ class SpokenZhTest(unittest.TestCase):
         self.assertEqual(spoken_zh("从1.5-2.05倍"), "从1点五-2点零五倍")
         self.assertEqual(spoken_zh("3:05和10:00"), "3点零五分和10点")
 
+    def test_currency_with_thousands_separators_is_one_amount(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("这台显卡花了$1,299，还挺值的。"), "这台显卡花了1299美元，还挺值的。")
+            self.assertEqual(shaper("$1,234.5"), "1234点五美元")
+            self.assertEqual(shaper("价格¥10,000元。"), "价格10000元。")
+
+    def test_a_lone_star_between_blanks_or_letters_is_times(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("把 max 改成 2 * 3。"), "把 max 改成 2 乘 3。")
+            self.assertEqual(shaper("等于2*3"), "等于2乘3")
+            self.assertEqual(shaper("**注意** `max` *好*"), "注意 max 好")
+
+    def test_only_a_clock_time_is_read_as_one(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("比例是 50:50。"), "比例是 50:50。")
+            self.assertEqual(shaper("用时 1:02:03。"), "用时 1小时02分03秒。")
+            self.assertEqual(shaper("比分 3:05，24:00"), "比分 3点零五分，24点")
+            self.assertEqual(shaper("那是 90s 的歌，1990s 也行"), "那是 90年代 的歌，1990年代 也行")
+            self.assertEqual(shaper("等 5s，再等 25s"), "等 5秒，再等 25秒")
+
+    def test_a_clause_of_english_words_is_shaped(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("Nice work everyone 😊"), "Nice work everyone ")
+            self.assertEqual(shaper("😊"), "😊")
+
+    def test_digits_with_two_or_more_points_read_each_group(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("升级到 1.2.3 就好。"), "升级到 1点2点3 就好。")
+            self.assertEqual(shaper("连 127.0.0.1 试试。"), "连 127点0点0点1 试试。")
+
+    def test_card_suits_and_stars_are_read(self):
+        from voice.spoken import spoken_breeze
+        self.assertEqual(spoken_breeze("我出♠A，♥2♣3♦4。"), "我出黑桃A，红桃2梅花3方块4。")
+        self.assertEqual(spoken_breeze("评分 ★★★★。"), "评分 4星。")
+        self.assertEqual(spoken_breeze("★，☆☆"), "星，2星")
+        self.assertEqual(spoken_breeze("完成 ✓ 三项。"), "完成  三项。")
+        self.assertEqual(spoken_zh("我出♠A。"), "我出黑桃诶。")
+
     def test_chinese_the_frontend_reads_is_left_alone(self):
         for text in ("今天是2026年12月4日，湿度80%。", "第1、2、3步都完成了（共3步）。", "气温-3℃"):
             self.assertEqual(spoken_zh(text), text)
@@ -90,6 +133,12 @@ class SpokenBreezeTest(unittest.TestCase):
         from voice.spoken import spoken_breeze
         self.assertEqual(spoken_breeze("OK，这个API很快"), "OK，这个API很快")
         self.assertEqual(spoken_breeze("GPT4和gpt-4o都在"), "GPT四和gpt杠四o都在")
+
+    def test_a_sharp_after_a_letter_is_read(self):
+        from voice.spoken import spoken_breeze
+        self.assertEqual(spoken_breeze("这个用 C# 写比较快。"), "这个用 C sharp 写比较快。")
+        self.assertEqual(spoken_zh("这个用 C# 写比较快。"), "这个用 西升 写比较快。")
+        self.assertEqual(spoken_breeze("## 标题 #3"), " 标题 3")
 
     def test_inline_sounds_pass_unchanged(self):
         from voice.spoken import spoken_breeze

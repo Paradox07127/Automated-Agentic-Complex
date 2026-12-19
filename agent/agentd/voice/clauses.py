@@ -4,7 +4,9 @@ import re
 
 from brain.markers import SOUND, SOUNDS
 
-PUNCT = "。！？!?…" + "，、；：,;:" + "」』”’）)"  # sentence ends, clause pauses, closers; a clause keeps its punctuation
+CLOSERS = "」』”’）)"
+PUNCT = "。！？!?…" + "，、；：,;:" + CLOSERS  # sentence ends, clause pauses, closers; a clause keeps its punctuation
+QUOTES = "\"'"  # straight quotes: closers after a sentence end only, as elsewhere they may open a quote
 # A shorter clause joins the next: zh (under about 0.8 s of audio leaves a gap); ja (a 1-4 kana clause alone
 # leaves at most 0.07 s); en (about 0.8 s of letters). Counted in characters other than punctuation and
 # spaces; for ja a kanji counts as one kana.
@@ -12,13 +14,14 @@ MIN_CLAUSE = {"zh": 5, "zh-Hans": 5, "ja": 4, "en": 12}
 # A sentence end, with the closers fed along with it, is a boundary at once, whatever follows goes to the next
 # clause; a full stop is one with the space after it, unless it ends a decimal (1.2.); a run of pauses (and …)
 # is one once a character other than punctuation or space follows it. A , or : between digits (1,024, 3:30) is none.
-_SENTENCE_END = r"[。！？!?][」』”’）)]*|(?<![0-9]\.[0-9])\.[」』”’）)]*\s+"
-_BOUNDARY = re.compile(_SENTENCE_END +
-                       rf"|(?:[…，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))[…，、；：,;:」』”’）)\s]*(?=[^{PUNCT}\s])")
+_CLOSER = f"[{CLOSERS}]"
+_PAUSE = r"(?:[，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))"
+_SENTENCE_END = rf"[。！？!?][{CLOSERS}{QUOTES}]*|(?<![0-9]\.[0-9])\.[{CLOSERS}{QUOTES}]*\s+"
+_BOUNDARY = re.compile(_SENTENCE_END + rf"|(?:…|{_PAUSE})[…，、；：,;:{CLOSERS}\s]*(?=[^{PUNCT}\s])")
 # The breeze policy: a clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
-# characters, at its last comma before LONGEST.
+# characters, at its last pause before LONGEST, else at its first pause after it; a pause keeps the closers after it.
 _SENTENCE = re.compile(_SENTENCE_END)
-_COMMA = re.compile(r"，|(?<![0-9]),|,(?![0-9])")
+_PAUSE_END = re.compile(rf"{_PAUSE}{_CLOSER}*(?!{_CLOSER}|$)")
 LONGEST = 60
 # Markdown that is shown but not spoken: a bare address runs to a space or a Chinese punctuation mark.
 _URL = re.compile(r"https?://[^\s。！？，、；：「」『』“”‘’（）【】《》…]*")
@@ -30,7 +33,7 @@ _PLAIN = re.compile(r"[^`*_\[(h\n]+")
 
 
 def _sounded(text):
-    return sum(c not in PUNCT and not c.isspace() for c in text)
+    return sum(c not in PUNCT and c not in QUOTES and not c.isspace() for c in text)
 
 
 def _blank(char):
@@ -79,7 +82,7 @@ class ClauseSplitter:
         """What is left once the reply is over, however short."""
         self._clean(final=True)
         out = self._cut()
-        if not self._text.strip():
+        if not _sounded(self._text):  # spaces and closers only: they belong to the clause before, given out already
             return out
         return out + self._take(len(self._text))
 
@@ -107,6 +110,18 @@ class ClauseSplitter:
             elif self._code:
                 stop = rest.find("`")
                 stop = len(rest) if stop < 0 else stop
+                sound = SOUND.search(rest, 0, stop)
+                if sound:  # a sound tag in code is the words it holds, inline sounds on or off
+                    self._emit(i, i + sound.start())
+                    self._emit(i + sound.start() + 1, i + sound.end() - 1)
+                    i += sound.end()
+                    continue
+                if stop == len(rest) and not final:  # the start of a sound tag waits for the rest of it
+                    stop = next((at for at in range(max(0, stop - max(map(len, SOUNDS))), stop)
+                                 if any(tag.startswith(rest[at:]) for tag in SOUNDS)), stop)
+                    self._emit(i, i + stop)
+                    i += stop
+                    break
                 self._emit(i, i + stop)
                 i += stop
             elif self._line:
@@ -134,10 +149,12 @@ class ClauseSplitter:
                     self._emit(i, i + run)
                 i += run
             elif rest[0] == "[":
-                link = _LINK.match(rest)
-                if link is None and not final and _LINK_PART.fullmatch(rest):
+                sound = SOUND.match(rest)
+                link = None if sound else _LINK.match(rest)
+                if link and SOUND.fullmatch(rest, link.end(1) + 1, link.end()):
+                    link = None  # an inline sound is never a link's label or target
+                if link is None and sound is None and not final and _LINK_PART.fullmatch(rest):
                     break
-                sound = None if link else SOUND.match(rest)
                 if link:
                     self._emit(i + 1, i + 1 + len(link.group(1)))
                 elif sound:
@@ -213,9 +230,10 @@ class ClauseSplitter:
                 break
             self._changes.pop(0)
         if len(self._text) > LONGEST:
-            commas = [m.end() for m in _COMMA.finditer(self._text) if m.end() <= LONGEST]
-            if commas and _sounded(self._text[:commas[-1]]) >= self._min_for(self._text[:commas[-1]]):
-                ends.append(commas[-1])
+            pauses = [m.end() for m in _PAUSE_END.finditer(self._text)
+                      if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])]
+            early = [end for end in pauses if end <= LONGEST]
+            ends += early[-1:] or pauses[:1]
         return min(ends, default=None)
 
     def _clause(self, end):
