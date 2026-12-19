@@ -708,7 +708,7 @@
     "loudnessTip": "Adjust this when this Operator’s voice is too loud or too quiet, so every Operator sounds equally loud",
     "advanced": "Advanced Parameters",
     "interface": "API",
-    "toServices": "Go to Services",
+    "toServices": "Features › Voice",
     "unsupported": "Unsupported: {{reason}}",
     "canSpeak": "Can Speak",
     "model": "Voice Model",
@@ -742,7 +742,7 @@
       "style": "Style"
     },
     "desc": {
-      "interface": "Switch the speech service in Settings › Services › Speech Synthesis; here you only tune this Operator’s voice.",
+      "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice.",
       "model": "The voice model that comes with the Operator package.",
       "pack": "The voice the Lip Sync API speaks with; importing a voice pack switches to it.",
       "reference": "The recording the voice imitates; press ▶ to hear it.",
@@ -863,7 +863,7 @@
       "en": "English"
     },
     "noInstruction": "No instruction",
-    "toServices": "Go to Services",
+    "toServices": "Features › Voice",
     "emotion": {
       "happy": "Happy",
       "sad": "Sad",

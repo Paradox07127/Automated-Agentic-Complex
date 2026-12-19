@@ -489,7 +489,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(3);
-    expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色语音输出、按住说话');
+    expect(guide().textContent).toContain('在「功能」里开启「语音」后可设置：角色语音输出、按住说话');
     expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
     press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });

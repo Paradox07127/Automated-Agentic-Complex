@@ -94,6 +94,15 @@ export const TOURS: readonly GuideTour[] = [
     ],
   }),
   tour({
+    id: 'features',
+    page: 'features',
+    kind: 'weak',
+    steps: [
+      { target: 'features-canvas', speaker: 'her' },
+      { target: 'features-detail', speaker: 'tip' },
+    ],
+  }),
+  tour({
     id: 'teach-voice',
     page: 'features',
     kind: 'strong',

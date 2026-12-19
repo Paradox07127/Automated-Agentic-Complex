@@ -191,7 +191,7 @@
       "noApiVoice": "No voice style chosen for the GPT-SoVITS interface yet",
       "noOpenaiVoice": "No voice chosen for the OpenAI-compatible interface yet",
       "noReference": "This Operator has no reference audio yet; add one in the Voice tab of the Operator page",
-      "languageUnsupported": "Breeze can’t speak this language yet; you can switch to GPT-SoVITS on the Services page",
+      "languageUnsupported": "Breeze can’t speak this language yet; you can switch to GPT-SoVITS in Features › Voice",
       "pluginOff": "Voice is off",
       "syncNoAddress": "Lip sync interface has no address",
       "gsvEngineMissing": "GPT-SoVITS engine not installed",

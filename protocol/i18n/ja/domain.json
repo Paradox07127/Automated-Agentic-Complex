@@ -191,7 +191,7 @@
       "noApiVoice": "GPT-SoVITS インターフェースの声質がまだ指定されていません",
       "noOpenaiVoice": "OpenAI 互換インターフェースの音色がまだ選ばれていません",
       "noReference": "このオペレーターにはまだ参照音声がありません。オペレーターページの「ボイス」タブで追加できます",
-      "languageUnsupported": "Breeze はまだこの言語を話せません。「サービス」ページで GPT-SoVITS に切り替えられます",
+      "languageUnsupported": "Breeze はまだこの言語を話せません。「機能 › ボイス」で GPT-SoVITS に切り替えられます",
       "pluginOff": "ボイスはOFFです",
       "syncNoAddress": "リップシンクインターフェースのアドレスが未入力",
       "gsvEngineMissing": "GPT-SoVITS エンジンが未インストール",

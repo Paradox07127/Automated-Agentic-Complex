@@ -896,63 +896,63 @@
   },
   "band": {
     "light_ai": {
-      "desc": "Lets the Operator chat with you, remember what you’ve said and start a chat when the time is right.",
+      "desc": "Chat with the Operator from Chat, desktop Quick Input, or voice, remember what you say, and check in proactively.",
       "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI Engine you choose). Chat content is sent to the selected AI Engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat. Takes effect after the background service restarts."
     },
     "voice": {
-      "desc": "Lets the Operator read replies aloud, and lets you talk to the Operator by holding a shortcut.",
+      "desc": "Hear the Operator speak replies aloud, and hold your shortcut or click Voice Input on hover to talk.",
       "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
     },
     "screen_awareness": {
-      "desc": "Lets the Operator see your current window and task, for chats and the Daily Report.",
+      "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
       "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; only the items turned on below are sent to the model. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no activity to work from. Takes effect after the background service restarts."
     },
     "screen_reading": {
-      "desc": "When you press the shortcut, the Operator reads the current screen, the selected text or the clipboard once.",
-      "tip": "Reads the screen, selected text or clipboard only when you press the Read My Screen shortcut; nothing is collected continuously. Needs Screen Recording permission. With “Attach Screenshots to Read My Screen” on, each read uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "desc": "Press the shortcut or click Read My Screen on hover to have the Operator read your current screen, selection, or clipboard once.",
+      "tip": "Reads the screen, selected text or clipboard only when you trigger Read My Screen via shortcut or button; nothing is collected continuously. Needs Screen Recording permission. With “Attach Screenshots to Read My Screen” on, each read uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
-      "desc": "Lets the Operator read the Claude Code and Codex sessions on this computer to follow the tasks you gave them.",
+      "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
       "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
-      "desc": "Writes a daily and weekly report each day from the previous day’s Screen Awareness records.",
+      "desc": "Generates daily and weekly reports from Screen Awareness on schedule; view them on the Daily Report page.",
       "tip": "At the set daily or weekly time, Screen Awareness records are summed up into a summary on the Daily Report page; each report calls the model once. Without Screen Awareness on, there is nothing to write about. Takes effect after the background service restarts."
     },
     "computer_use": {
-      "desc": "Lets the Operator click and type for you in windows you authorize.",
+      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you in windows you authorize.",
       "tip": "Computer Control needs Accessibility and Screen Recording. Chat may send window images to the computer model. Live collaboration uses its own key and checks controls and selections locally. Apply your settings to activate changes."
     },
     "personal_agent": {
-      "desc": "Lets the Operator finish longer tasks in the background, and set up scheduled tasks.",
+      "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",
       "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Takes effect after the background service restarts."
     },
     "external_access": {
-      "desc": "Lets other agents on this computer talk to the Operator through MCP or the command line.",
+      "desc": "Lets other agents on this computer connect via MCP or the CLI to exchange messages and reminders with the Operator.",
       "tip": "Lets other agents on this computer connect through MCP or the CLI and work with the Operator; no extra system permission needed. Each external call uses the model quota you’ve already set up. Takes effect after the background service restarts."
     },
     "motion_generation": {
-      "desc": "Generates new motions for the Operator from a one-line description.",
+      "desc": "Type a one-line prompt in Operator › Motions › Generate or from the right-click wheel to create and preview new motions.",
       "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation. Takes effect after the background service restarts."
     },
     "dance": {
-      "desc": "Import MMD dances and have the Operator dance to the music on the desktop.",
+      "desc": "Drop .vmd or MMD dance files onto the desktop Operator, or import in Operator › Dance, to dance with music.",
       "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
     },
     "card_game": {
-      "desc": "Play a game of twenty-one with the character.",
-      "tip": "Runs on this computer only: no model calls and nothing is sent out. Turning it off ends the current game. Takes effect after the background service restarts."
+      "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the character.",
+      "tip": "Game rules run locally and board state is never sent out; when the character buys certain shop blessings, the current model writes one short remark (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
     },
     "screen_live": {
-      "desc": "Start a session to ask questions, get guidance or request actions.",
+      "desc": "Start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live.",
       "tip": "OpenAI bills for shared views and submitted text. Dictation stays on your device until you send the text. Screen text is not automatically redacted. Actions require Computer Control."
     },
     "motion_capture": {
-      "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
+      "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video; in Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
     },
     "harness_bridge": {
-      "desc": "Runs chats and tasks with the Claude Code, Codex or ACP agent installed on this computer instead.",
+      "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
       "tip": "When on, the AI Engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
   },
@@ -1080,20 +1080,20 @@
     "customEmpty": "No plug-ins of your own yet",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
-      "voice": "Speaks replies and hears you",
-      "screen_awareness": "Knows which window you use and for what",
-      "screen_reading": "Reads the screen once on a key press",
-      "daily_brief": "Writes a page about each day",
-      "coding_sessions": "Follows the tasks of your coding agents",
-      "personal_agent": "Runs longer jobs in the background, on schedule too",
-      "harness_bridge": "Uses an agent installed here as the engine",
+      "voice": "Speaks replies; hold or click to talk",
+      "screen_awareness": "Tracks active window for chats & reports",
+      "screen_reading": "Reads screen on shortcut or hover key",
+      "daily_brief": "Writes daily and weekly summaries",
+      "coding_sessions": "Tracks coding agents & desktop approvals",
+      "personal_agent": "Runs longer jobs & schedules in background",
+      "harness_bridge": "Uses an installed local agent as engine",
       "computer_use": "Clicks and types in windows you allow",
-      "external_access": "Lets other agents here talk to the Operator",
-      "motion_generation": "Makes a new motion from one sentence",
-      "motion_capture": "Puts a video's motion on the Operator",
-      "card_game": "A round of blackjack with the Operator",
-      "dance": "Import MMD dances for the Operator",
-      "screen_live": "Ask the Operator to explain, guide or act"
+      "external_access": "Lets local MCP/CLI agents talk to Operator",
+      "motion_generation": "Creates a new motion from one sentence",
+      "motion_capture": "Applies a video's motion to the Operator",
+      "card_game": "Right-click Play › Cards for twenty-one",
+      "dance": "Drop MMD files or play from Dance",
+      "screen_live": "Share screen live to explain or act"
     },
     "needs": "Needs",
     "drives": "Enables",
@@ -1107,7 +1107,7 @@
     "whereOff": "Shows up once on in",
     "place": {
       "palette": "Command palette",
-      "ring": "Desktop wheel",
+      "ring": "Right-click wheel",
       "dock": "Desktop hover keys",
       "quick": "Quick input",
       "hotkey": "Global shortcuts",
@@ -1116,81 +1116,82 @@
     },
     "entry": {
       "light_ai": {
-        "page": "The whole page",
+        "page": "Full chat page and topic list",
         "profile": "The Profile tab",
         "keys": "The Chat and Profile keys",
         "ring": "Open Chat",
         "palette": "Open AI Chat"
       },
       "voice": {
-        "mic": "The input's microphone key",
-        "pane": "The Voice Style pane",
-        "quick": "The microphone key",
-        "dock": "The Talk key",
+        "mic": "Mic button beside the input",
+        "pane": "Voice Style pane (preview & tune)",
+        "quick": "Mic button (voice input)",
+        "dock": "Voice Input button (hold or tap to talk)",
         "stop": "The Stop Speech key",
-        "hotkey": "Push to talk, tap to talk"
+        "hotkey": "Hold to talk / tap to talk"
       },
       "screen_awareness": {
         "tabs": "The Recap and Projects tabs",
         "key": "The Recap key",
-        "ring": "Pause Observing",
+        "ring": "Do Not Disturb › Pause Observing (1 hour)",
         "brief": "The Time tab and the exclusion list"
       },
       "screen_reading": {
         "home": "The Read My Screen key",
-        "dock": "The Read My Screen key",
-        "quick": "Attach this window",
+        "dock": "Read My Screen button (hover the Operator)",
+        "quick": "Attach Current Window toggle",
         "palette": "Read My Screen",
         "hotkey": "Read the screen, read the selection"
       },
       "daily_brief": {
-        "page": "The whole page",
+        "page": "Full page (daily, weekly & timeline)",
         "keys": "The Daily Report, Today and Time keys",
         "projects": "The Projects tab"
       },
       "coding_sessions": {
-        "group": "The Agent Sessions group",
+        "group": "The Agent Sessions list",
         "editor": "Code session in a new task",
         "brief": "Sessions in progress"
       },
       "personal_agent": {
         "tasks": "The Scheduled tab and new tasks",
-        "attach": "The input's + to add files",
+        "attach": "Input + to add files, or drop files on the Operator",
         "home": "The Scheduled key",
         "palette": "Assign Task ⌘N"
       },
       "harness_bridge": {
-        "kernel": "The engine picker on AI Engine",
+        "kernel": "Engine picker in Settings › AI Engine",
         "palette": "Recheck engine"
       },
       "computer_use": {
-        "banner": "The Computer Control banner while the Operator acts",
-        "none": "No key of its own: ask in chat or in a task"
+        "banner": "Top Computer Control banner while acting (take over anytime)",
+        "none": "No dedicated button; ask directly in Chat, Tasks, or Live Collaboration"
       },
       "external_access": {
         "count": "Counted in pending items and reminders",
-        "none": "No key of its own"
+        "none": "No UI button; called by local MCP or CLI clients"
       },
       "motion_generation": {
-        "tab": "The Generate tab of Motions",
-        "ring": "Motion Generation",
+        "tab": "Motions › Generate tab",
+        "ring": "Play › Motion Generation",
         "palette": "Open Motion Generation"
       },
       "motion_capture": {
-        "page": "Video Motion Capture",
-        "ring": "Video Motion Capture",
+        "page": "Video Motion Capture tab (pick a video)",
+        "ring": "Play › Video Motion Capture",
         "palette": "Video Motion Capture"
       },
       "dance": {
-        "rail": "The Dance cell on the right",
-        "drop": "MMD files dropped on the Operator on the desktop",
+        "rail": "Dance cell on the right rail (import & setlist)",
+        "ring": "Motions › Dances for quick setlist playback",
+        "drop": "Drop .vmd or MMD files onto the desktop Operator",
         "palette": "Open Dance"
       },
       "card_game": {
-        "ring": "Cards under Play"
+        "ring": "Play › Cards (opens the card table)"
       },
       "screen_live": {
-        "ring": "Collaborate, Collaboration settings"
+        "ring": "Play › Collaborate (start), or Stop collaborating"
       }
     },
     "facts": "Permissions & cost",

@@ -135,6 +135,22 @@ describe('功能 canvas', () => {
     const saved = (await window.agenticComplex!.settings.read()).saved;
     expect([saved[pluginKey('screen_awareness')], saved[pluginKey('daily_brief')]]).toEqual([true, true]);
   });
+
+  it('offers a direct 打开 button in details for features with PLUGIN_OPEN and disables it while off', async () => {
+    pluginsOn('light_ai');
+    await mount('&item=plugins.daily_brief');
+    const panel = await screen.findByRole('complementary');
+    const closed = within(panel).getByRole('button', { name: '打开' });
+    expect(closed.getAttribute('aria-disabled')).toBe('true');
+    cleanup();
+    pluginsOn('light_ai');
+    await mount('&item=plugins.light_ai');
+    const aiPanel = await screen.findByRole('complementary');
+    const open = within(aiPanel).getByRole('button', { name: '打开' });
+    expect(open.hasAttribute('aria-disabled')).toBe(false);
+    fireEvent.click(open);
+    expect(window.location.hash.replace(/\?$/, '')).toBe('#/chat');
+  });
 });
 
 describe('设置 without the plug-ins\' own rows', () => {

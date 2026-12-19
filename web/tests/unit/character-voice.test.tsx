@@ -461,7 +461,7 @@ describe('声线 tab on each voice interface', () => {
     await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
     expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: { ...UNSET_TUNING, reference_id: 'reference-2' } }]);
     expect(screen.getByRole('button', { name: /^高级参数/ })).toBeTruthy();
-    await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '前往服务' })));
+    await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '功能 › 语音' })));
     expect(window.location.hash).toContain('#/features?item=svc_tts');
   });
 

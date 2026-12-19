@@ -41,7 +41,7 @@
     "char": {
       "label": "Operator",
       "title": "Pick an Operator",
-      "lead": "The Operator will appear on your desktop. You can switch Operators or import another Operator Pack at any time."
+      "lead": "The Operator will appear on your desktop—hover to talk or type, right-click for the wheel. Switch or import packs anytime in Operator."
     },
     "chat": {
       "label": "Chat",
@@ -51,7 +51,7 @@
     "voice": {
       "label": "Voice",
       "title": "Talk Out Loud?",
-      "lead": "Set up the Operator’s voice and Hold to Talk here, or later."
+      "lead": "Set up the Operator’s voice and Hold to Talk here, or adjust anytime in Features › Voice."
     },
     "done": {
       "label": "Done",
@@ -129,7 +129,7 @@
     "hers": "The Operator’s Voice",
     "yours": "Your Voice",
     "micOnly": "This system needs only the microphone permission",
-    "foldVoiceOff": "Turn on Voice in Settings to set up: Operator Voice Output, Hold to Talk",
+    "foldVoiceOff": "Turn on Voice in Features to set up: Operator Voice Output, Hold to Talk",
     "foldChatOff": "Turn on chat to set up: Operator Voice Output, Hold to Talk",
     "readsAloud": "{{name}}'s Voice Output",
     "silentDesc": "An Operator without a voice stays silent and doesn’t switch to system speech",
@@ -181,8 +181,8 @@
     "noCharTitle": "Setup Complete",
     "noCharLead": "Import an Operator Pack and the Operator will appear on your desktop.",
     "title": "{{name}} Is Ready",
-    "talks": "You can now chat with {{name}}. Turn on other features in Settings when you need them.",
-    "desktopOnly": "{{name}} is keeping you company on the desktop.",
+    "talks": "You can now chat with {{name}}—hover to talk or type, and turn on more capabilities anytime in Features.",
+    "desktopOnly": "{{name}} is on your desktop—right-click for the wheel, and enable Chat or more capabilities anytime in Features.",
     "textOnly": "Text replies only",
     "running": "{{name}} is running on the desktop",
     "noOperator": "No Operator chosen",

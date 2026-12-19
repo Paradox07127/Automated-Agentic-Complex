@@ -1,27 +1,31 @@
 {
   "tours": {
     "home": {
-      "1": "Welcome back! The big keys on the left take you straight to each page.",
-      "2": "On the right are common actions and each page's sections, one click away. A feature with a lock is not on yet; click it and I'll take you to turn it on.",
-      "3": "The 「?」 at the top right opens Help: page notes, the manual and troubleshooting are all there."
+      "1": "Welcome back! Left keys open main pages. On desktop, hover the Operator to talk or type, right-click for the wheel.",
+      "2": "Right side holds quick tools and sections. Locked items aren’t on yet—click one to open it in Features.",
+      "3": "Top-right 「?」 opens Help and the manual. The desktop status strip tracks pending cards and Do Not Disturb."
     },
     "chat": {
-      "1": "Type here and press Return to send it to me. You can also hold {key:hk_ptt} and talk to me.",
-      "2": "The topic list is on the left; each Operator's topics are kept apart.",
-      "3": "No model is ready yet. Click 「Set Up」 and sign in under Settings › AI Engine, then we can chat."
+      "1": "Type here and press Return to send; hold {key:hk_ptt} to talk, or press {key:hk_quick} for Quick Input.",
+      "2": "Topics are on the left, kept per Operator. Drop files here or onto the desktop Operator to ask about them.",
+      "3": "No model is ready yet. Click 「Set Up」 to sign in or add a key under Settings › AI Engine."
     },
     "character": {
-      "1": "My appearance, motions and voice style are all on this page; switch between them with the bar on the right. The last cell is Dance.",
-      "2": "Click here to see all Operators and click a portrait to switch; import, export and remove them under 「Manage」 in the panel that opens.",
-      "3": "Want to see me move? Pick one in 「Motions」 and try it."
+      "1": "Appearance, motions, voice style, persona and Dance are all here—switch with the bar on the right.",
+      "2": "Click here to view and switch Operators; import, export and remove live under 「Manage」.",
+      "3": "Try poses or dances under 「Motions」 and 「Dance」, or pick them anytime from the right-click wheel."
     },
     "settings": {
-      "1": "Settings are grouped by what you want to do; switch groups with the tabs above.",
-      "2": "Can't remember the group? Search here and you'll find any setting."
+      "1": "Preferences, graphics, AI Engine and privacy are grouped here; toggle capabilities on the 「Features」 page.",
+      "2": "Not sure where something lives? Search keywords here to jump straight to any setting or feature."
     },
     "memory": {
       "1": "These are the things I remember about you. If one is wrong, open it to edit it, or delete it.",
       "2": "「Recap」 sorts what you did on your computer by time. It records only while Screen Awareness is on."
+    },
+    "features": {
+      "1": "Here is your feature map: pick any card to view or toggle it; yellow wires mean prerequisites are on.",
+      "2": "Tune settings on the right and see where each feature lives—right-click wheel, hover buttons, or shortcuts."
     },
     "teach-voice": {
       "title": "Voice",
@@ -32,7 +36,7 @@
     "teach-reading": {
       "title": "Read My Screen",
       "1": "This is the Read My Screen switch. With it on I can look at your screen; the first time, your system may ask you to allow it.",
-      "2": "From now on, press {key:hk_look} and I'll take a look at your screen, then answer you."
+      "2": "From now on, press {key:hk_look} or click 「Read My Screen」 on hover, and I'll look before answering."
     },
     "teach-import": {
       "title": "Import Operator Pack",
@@ -45,7 +49,7 @@
       "title": "Connect a Model",
       "1": "This is the AI Chat switch. Only while it is on can I chat with you and remember what you said. If it is off, turn it on first.",
       "2": "This is the AI Engine I use now. If it is not ready, this says what is missing; follow the link beside it to sign in or pick an account.",
-      "3": "Once a model is connected, go to the 「Chat」 page and say something to me."
+      "3": "Once a model is connected, head to 「Chat」 or press {key:hk_quick} and say hi."
     }
   },
   "run": {

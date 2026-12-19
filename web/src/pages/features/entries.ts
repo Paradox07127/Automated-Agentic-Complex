@@ -24,7 +24,7 @@ const WHERE: Readonly<Record<PluginId, ReadonlyArray<[Place, string]>>> = {
   external_access: [['home', 'count'], ['elsewhere', 'none']],
   motion_generation: [['operator', 'tab'], ['ring', 'ring'], ['palette', 'palette']],
   motion_capture: [['dance', 'page'], ['ring', 'ring'], ['palette', 'palette']],
-  dance: [['operator', 'rail'], ['elsewhere', 'drop'], ['palette', 'palette']],
+  dance: [['operator', 'rail'], ['ring', 'ring'], ['elsewhere', 'drop'], ['palette', 'palette']],
   card_game: [['ring', 'ring']],
   screen_live: [['ring', 'ring']],
 };

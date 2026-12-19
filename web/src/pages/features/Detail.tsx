@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
-import { pluginKey, type PluginId } from '../../shell/plugins';
-import { switchRoute } from '../../shell/switches';
-import { Icon, KV, Pill, SecHead, SRow, StatusTag } from '../../ui';
+import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
+import { offReason, openable, PLUGIN_OPEN, switchRoute } from '../../shell/switches';
+import { Btn, Icon, KV, Pill, SecHead, SRow, StatusTag } from '../../ui';
 import { WhiteCapsule, YellowKey } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
@@ -48,8 +48,9 @@ function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) =
  * its grant; then one yellow key that turns it on (with its missing prerequisites) or off.
  */
 export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const { model, perms, native, goRow } = useSettings();
+  const running = usePlugins();
   const flip = usePluginFlip();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
@@ -66,6 +67,13 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const kernel = id === 'harness_bridge';
   const open = isOn || kernel;
   const entries = entriesOf(id);
+  const to = PLUGIN_OPEN[id];
+  const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
+  const go = to && (
+    <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
+      {t('common:actions.open')}
+    </Btn>
+  );
 
   const missing = (p.permissions as readonly string[]).flatMap((kind) => {
     const row = perms.find((r) => r.kind === kind);
@@ -160,7 +168,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
 
         {entries.length > 0 && (
           <>
-            <SecHead title={t(isOn ? 'featureBoard.where' : 'featureBoard.whereOff')} />
+            <SecHead title={t(isOn ? 'featureBoard.where' : 'featureBoard.whereOff')} right={go} />
             <dl className={styles.ent} data-off={!isOn || undefined}>
               {entries.map((e) => (
                 <div key={`${e.place}${e.what}`}>

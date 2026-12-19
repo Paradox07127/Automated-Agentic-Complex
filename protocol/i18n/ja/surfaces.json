@@ -326,7 +326,7 @@
       "path": "ファイルパス：{{path}}",
       "header": "ユーザーがドロップした内容："
     },
-    "noModel": "Claude Code か Codex にログインするか、設定で pi に API キーを入力してください",
+    "noModel": "「設定 › AIエンジン」でログインするか、モデルの API キーを入力してください",
     "notSentKept": "まだ送信していません。入力内容は残してあります",
     "noModelTitle": "使用できるモデルが未設定",
     "youSaid": "あなた：",

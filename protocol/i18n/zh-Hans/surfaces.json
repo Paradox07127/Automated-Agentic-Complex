@@ -326,7 +326,7 @@
       "path": "文件路径：{{path}}",
       "header": "用户拖入："
     },
-    "noModel": "登录 Claude Code 或 Codex，或在设置里给 pi 填一个 API key",
+    "noModel": "请前往「设置 › AI 引擎」登录账号或填写模型 API Key",
     "notSentKept": "当前内容尚未发送，已保留在输入框中",
     "noModelTitle": "未配置可用模型",
     "youSaid": "你：",

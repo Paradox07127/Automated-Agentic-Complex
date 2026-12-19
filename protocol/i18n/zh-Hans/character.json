@@ -685,7 +685,7 @@
     "loudnessTip": "这个角色的声线偏响或偏轻时调整，让各角色音量一致",
     "advanced": "高级参数",
     "interface": "接口",
-    "toServices": "前往服务",
+    "toServices": "功能 › 语音",
     "unsupported": "不支持：{{reason}}",
     "canSpeak": "能念",
     "model": "声音模型",
@@ -718,7 +718,7 @@
       "style": "风格"
     },
     "desc": {
-      "interface": "用哪个语音服务在「设置 › 服务 › 语音合成」里换；这里只调这个角色的声线。",
+      "interface": "用哪个语音服务在「功能 › 语音」里换；这里只调这个角色的声线。",
       "model": "角色包自带的声音模型。",
       "pack": "口型同步接口用的声线；导入一个声线包就换成它。",
       "reference": "合成时模仿的那段录音；点 ▶ 听一遍。",
@@ -839,7 +839,7 @@
       "en": "英文"
     },
     "noInstruction": "不加说明",
-    "toServices": "前往服务",
+    "toServices": "功能 › 语音",
     "emotion": {
       "happy": "开心",
       "sad": "难过",

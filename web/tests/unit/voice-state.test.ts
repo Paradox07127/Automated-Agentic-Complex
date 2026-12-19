@@ -84,7 +84,7 @@ describe('voiceText', () => {
   it('a voice Breeze cannot give says why it is not supported', () => {
     expect(voiceText('off', null, 'not_configured:breeze_cpp')).toBe('不支持：Breeze 语音引擎没装好');
     expect(voiceText('off', null, 'unsupported:no_reference')).toBe('不支持：这个角色还没有参考音频，可在角色页的「声线」里上传');
-    expect(voiceText('off', null, 'unsupported:language_unsupported')).toBe('不支持：Breeze 还不会说这种语言，可在服务页换 GPT-SoVITS');
+    expect(voiceText('off', null, 'unsupported:language_unsupported')).toBe('不支持：Breeze 还不会说这种语言，可在「功能 › 语音」换 GPT-SoVITS');
     expect(voiceShort('off', 'unsupported:language_unsupported')).toBe('不支持');
   });
 

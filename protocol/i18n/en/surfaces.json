@@ -336,7 +336,7 @@
       "path": "File path: {{path}}",
       "header": "Dropped in by the user:"
     },
-    "noModel": "Sign in to Claude Code or Codex, or enter an API key for pi in Settings",
+    "noModel": "Go to Settings › AI Engine to sign in or enter a model API key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
     "noModelTitle": "No Model Set Up",
     "youSaid": "You: ",

@@ -147,7 +147,7 @@ export function FeatureBoard() {
         }
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
-        <div ref={box} className={styles.canvas}>
+        <div ref={box} className={styles.canvas} data-guide="features-canvas">
           <Canvas
             label={t('common:nav.features')}
             view={view}
@@ -166,7 +166,7 @@ export function FeatureBoard() {
           />
         </div>
         {picks && (
-          <aside className={styles.side} aria-label={nameOf(picks)}>
+          <aside className={styles.side} aria-label={nameOf(picks)} data-guide="features-detail">
             <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={items} on={on} services={services} components={components} onPick={pick} />
           </aside>
         )}

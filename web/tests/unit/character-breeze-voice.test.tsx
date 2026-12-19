@@ -316,8 +316,8 @@ describe('BreezeVoice parameters', () => {
 describe('BreezeVoice in Japanese', () => {
   it('shows the unsupported state and where to change the engine, with no clips read', async () => {
     draw('ja');
-    expect(await screen.findByText('Breeze 还不会说这种语言，可在服务页换 GPT-SoVITS')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /前往服务/ })).toBeTruthy();
+    expect(await screen.findByText('Breeze 还不会说这种语言，可在「功能 › 语音」换 GPT-SoVITS')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /功能 › 语音/ })).toBeTruthy();
     expect(screen.queryByText('角色包自带')).toBeNull();
     expect(calls).toEqual([]);
   });
