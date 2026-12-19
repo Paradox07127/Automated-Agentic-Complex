@@ -86,7 +86,7 @@ describe('功能 card state and tags', () => {
     await waitFor(() => expect(status('light_ai')).toBe('账号未就绪'));
     const ai = row('plugins.light_ai')!;
     expect(ai.textContent).toContain('尚未配置模型连接');
-    await act(async () => void fireEvent.click(within(ai).getByRole('button', { name: '去 AI 引擎' })));
+    await act(async () => void fireEvent.click(within(ai).getByRole('button', { name: '前往 AI 引擎' })));
     expect(window.location.hash).toBe('#/settings?group=kernel&item=kcur&focus=set-kcur');
   });
 
@@ -145,7 +145,7 @@ describe('功能 card state and tags', () => {
     await waitFor(() => expect(status('motion_generation')).toBe('服务未连接'));
     const card = row('plugins.motion_generation')!;
     expect(card.textContent).toContain('动作生成服务未连接');
-    expect(within(card).getByRole('button', { name: '去连接服务' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: '前往连接服务' })).toBeTruthy();
   });
 
   it('is unknown while the backend does not answer, never usable', async () => {
@@ -161,8 +161,8 @@ describe('功能 card state and tags', () => {
     await waitFor(() => expect(row('plugins.screen_awareness')).not.toBeNull());
     const sense = row('plugins.screen_awareness')!;
     expect(within(sense).getByText(/^送出：/).textContent).not.toContain('网页正文');
-    expect(within(row('plugins.card_game')!).getByText('只用本机')).toBeTruthy();
-    expect(within(row('plugins.voice')!).getByText('只用本机')).toBeTruthy();
+    expect(within(row('plugins.card_game')!).getByText('仅限本机运行')).toBeTruthy();
+    expect(within(row('plugins.voice')!).getByText('仅限本机运行')).toBeTruthy();
     expect(within(row('plugins.screen_reading')!).getByText('按模型用量计费')).toBeTruthy();
     const keys = within(row('plugins.screen_reading')!).getAllByRole('button', { name: /^快捷键 .+ ›$/ });
     expect(keys.map((k) => k.title)).toEqual([labelOf('hk_look'), labelOf('hk_sel')]);

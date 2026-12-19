@@ -25,7 +25,7 @@ describe('shared approval and question cards', () => {
     const onAnswer = vi.fn();
     render(<QuestionBox question={pick(QUESTIONS, Q1)} now={NOW} compact onAnswer={onAnswer} />);
     expect(screen.queryByText(/不限时/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列，但放最后' } });
+    fireEvent.change(screen.getByLabelText('输入回答'), { target: { value: '单列，但放最后' } });
     fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
     act(() => void vi.advanceTimersByTime(5000));
     vi.useRealTimers();

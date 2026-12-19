@@ -958,7 +958,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       );
       const row = within(screen.getByRole('region', { name: '当前穿着：野外装' }));
       fireEvent.click(row.getByRole('button', { name: '1 处导入提示' }));
-      expect(within(row.getByRole('list', { name: '「野外装」导入提示' })).getByRole('listitem').textContent).toBe('01没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关');
+      expect(within(row.getByRole('list', { name: '「野外装」导入提示' })).getByRole('listitem').textContent).toBe('01未能读取模组的开关配置，当前按全部关闭状态显示且无可用选项');
     });
 
     it('keeps the worn imported appearance\'s import warnings in its detail, folded until opened, and none for an original one', () => {

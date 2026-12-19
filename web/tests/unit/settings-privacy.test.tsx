@@ -134,7 +134,7 @@ describe('隐私与数据 › 系统权限 › 用于', () => {
   it('says no feature that is on needs it, and counts it as not missing', async () => {
     only();
     await open();
-    expect(automation().textContent).toContain('没有开着的功能需要');
-    expect(document.querySelector('[data-row="perms"]')!.textContent).toContain('开着的功能所需权限都已授予');
+    expect(automation().textContent).toContain('当前已启用的功能无需此权限');
+    expect(document.querySelector('[data-row="perms"]')!.textContent).toContain('已启用功能所需权限均已授予');
   });
 });

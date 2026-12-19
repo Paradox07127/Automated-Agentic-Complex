@@ -18,6 +18,7 @@ const MAIN_EFFORT: ReadonlySet<TableRoute> = new Set(['chat', 'background', 'com
 export interface KernelModels {
   lists: Readonly<Record<string, WireKernelModel[]>>;
   failed: Readonly<Record<string, string>>;
+  refreshing: string | null;
   refresh: (key: string) => void;
 }
 
@@ -29,6 +30,7 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
   const { model } = useSettings();
   const [lists, setLists] = useState<Record<string, WireKernelModel[]>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   const asked = useRef<{ stamp: string; keys: Set<string> }>({ stamp, keys: new Set() });
   const wanted = [...new Set(keys.filter((k) => k && k !== 'acp:'))].sort().join('\n');
   useEffect(() => {
@@ -49,17 +51,21 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
   }, [wanted, stamp]);
   const { notify } = model;
   const refresh = useCallback(
-    (k: string) =>
-      void readKernelModels(...split(k), true).then(
-        (r) => {
-          setLists((l) => ({ ...l, [k]: r.models }));
-          notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
-        },
-        (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-      ),
+    (k: string) => {
+      setRefreshing(k);
+      void readKernelModels(...split(k), true)
+        .then(
+          (r) => {
+            setLists((l) => ({ ...l, [k]: r.models }));
+            notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
+          },
+          (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+        )
+        .finally(() => setRefreshing((cur) => (cur === k ? null : cur)));
+    },
     [notify, t],
   );
-  return { lists, failed, refresh };
+  return { lists, failed, refreshing, refresh };
 }
 
 /** 按用途指定: each purpose's kernel, model and effort; a row on 跟随主内核 runs on the kernel picked above with its model, and 对话, 后台任务 and 电脑操作 with its effort too. */

@@ -38,7 +38,7 @@ describe('功能 › 语音 › 语音音量', () => {
     const slider = (await screen.findByRole('slider', { name: '语音音量' })) as HTMLInputElement;
     const rows = [...screen.getByRole('region', { name: '对话与语音' }).querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'));
     expect(rows.slice(rows.indexOf('mute'), rows.indexOf('mute') + 2)).toEqual(['mute', 'voice_volume']);
-    expect(row('voice_volume').textContent).toContain('角色说话的音量，所有角色通用');
+    expect(row('voice_volume').textContent).toContain('统一调节所有角色的语音播报音量');
     expect([slider.min, slider.max, slider.getAttribute('aria-valuenow')]).toEqual(['0', '100', '100']);
   });
 

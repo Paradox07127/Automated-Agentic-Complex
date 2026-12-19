@@ -57,7 +57,7 @@ describe('approval hook install steps', () => {
   it('disables both terminal steps when this build gives no installer', async () => {
     vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, hookInstallSteps: [] });
     render(<Harness />);
-    await waitFor(() => expect(within(steps()).getByText('这个版本没有提供安装命令')).toBeTruthy());
+    await waitFor(() => expect(within(steps()).getByText('当前版本未提供自动安装命令')).toBeTruthy());
     const buttons = within(steps()).getAllByRole('button', { name: '在终端运行' });
     expect(buttons).toHaveLength(2);
     expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(['true', 'true']);

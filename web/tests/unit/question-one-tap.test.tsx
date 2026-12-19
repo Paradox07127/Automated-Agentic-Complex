@@ -19,7 +19,7 @@ describe('the question card says only what it waits for', () => {
     const { container } = render(<QuestionBox question={q1} now={NOW} onAnswer={() => {}} onCancel={() => {}} />);
     expect(container.textContent).not.toMatch(/角色|不限时|待回答/);
     expect(container.querySelector('[data-stub="StatusTag"]')).toBeNull();
-    expect(screen.getByText(/等了/)).toBeTruthy();
+    expect(screen.getByText(/已等待/)).toBeTruthy();
   });
 
   it('writes 剩余 N 秒 when the question has a deadline', () => {
@@ -107,7 +107,7 @@ describe('a tap on an option answers', () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();
     render(<QuestionBox question={q1} now={NOW} onAnswer={onAnswer} />);
-    const box = screen.getByLabelText('写下回答');
+    const box = screen.getByLabelText('输入回答');
     fireEvent.change(box, { target: { value: '单列，但放最后' } });
     expect(screen.getByRole('button', { name: '提交回答' })).toBeTruthy();
     fireEvent.keyDown(box, { key: 'Enter' });

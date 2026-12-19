@@ -109,14 +109,14 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
               {a.native_backend ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
                   <StatusTag state="idle" label={t('kernelAcp.direct')} />
-                  <Btn disabled={ro || !native || !usable(native)} disabledReason={t('kernelAcp.nativeMissing', { name: String(nativeName) })} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: String(nativeName) })}</Btn>
+                  <Btn disabled={ro || !native || !usable(native)} disabledReason={!native || !usable(native) ? t('kernelAcp.nativeMissing', { name: String(nativeName) }) : t('shared.cantOperate')} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: String(nativeName) })}</Btn>
                 </span>
               ) : a.source !== 'local' ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
                   <Btn disabled={off} disabledReason={runnable(a) ? undefined : t('kernelAcp.launcherMissing', { launcher: a.source })} onClick={() => pickAcp(key)}>
                     {t('kernelAcp.downloadRun')}
                   </Btn>
-                  <Btn loading={installing === a.id} disabled={ro || agentdOff || installing != null} disabledReason={agentdOff ? t('shared.agentdOff') : t('kernelAcp.installing')} onClick={() => void installAcp(a)}>
+                  <Btn loading={installing === a.id} disabled={ro || agentdOff || installing != null} disabledReason={agentdOff ? t('shared.agentdOff') : installing != null ? t('kernelAcp.installing') : t('shared.cantOperate')} onClick={() => void installAcp(a)}>
                     {t('kernelAcp.install')}
                   </Btn>
                 </span>

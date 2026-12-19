@@ -140,7 +140,7 @@ describe('settings › 观察 › 每日简报', () => {
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
-    await waitFor(() => expect(screen.getByTestId('toast').textContent).toMatch(/^没有保存「每日简报功能」/));
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toMatch(/^未能保存「每日简报功能」/));
   });
 
   it('turns the switches read-only while agentd is down', async () => {

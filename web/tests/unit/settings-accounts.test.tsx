@@ -85,10 +85,10 @@ describe('账号', () => {
     expect(GROUP_LABEL.kernel).toBe('AI 引擎');
     render(<Harness d={d}><PiSections /></Harness>);
     const names = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio').map((o) => o.querySelector('span')!.textContent);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Pi 目录里的其他提供方/ })).not.toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pi 目录中的其他提供方/ })).not.toBeNull());
     expect(names('模型提供方')).toEqual(['Anthropic API', 'DeepSeek', 'Grok / xAI', 'OpenAI API', '兼容 API', 'ChatGPT 订阅']);
-    await click(screen.getByRole('button', { name: /Pi 目录里的其他提供方/ }));
-    expect(names('Pi 目录里的其他提供方')).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
+    await click(screen.getByRole('button', { name: /Pi 目录中的其他提供方/ }));
+    expect(names('Pi 目录中的其他提供方')).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
   });
 
   it("offers the DeepSeek models of Pi's catalog and a key with no editable endpoint", async () => {
@@ -222,7 +222,7 @@ describe('restart notice', () => {
     vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockRejectedValue({ code: 'not_implemented' });
     render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
     await click(screen.getByRole('button', { name: '立即重启后台服务' }));
-    expect(screen.getByTestId('toast').textContent).toBe('没能重启后台服务：桌面端没有响应');
+    expect(screen.getByTestId('toast').textContent).toBe('未能重启后台服务：桌面端无响应');
     expect(screen.getByRole('button', { name: '立即重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
   });

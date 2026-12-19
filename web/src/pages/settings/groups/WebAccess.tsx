@@ -32,6 +32,7 @@ export function WebAccessSection() {
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
   const [backend, setBackend] = useState<SearchBackend | null>(null);
   const [readFailed, setReadFailed] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const read = useCallback(
     () =>
       void get<SearchBackend>('/agent/web-search').then(
@@ -48,10 +49,18 @@ export function WebAccessSection() {
     if (!agentdOff) read();
   }, [agentdOff, read]);
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>) => {
+    setSaving(true);
     try {
       setBackend(await put<SearchBackend>('/agent/web-search', body));
+      if ('key' in body) {
+        model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
+      } else {
+        model.notify({ message: t('shared.changed', { label: 'url' in body ? t('webAccess.url') : t('webAccess.searchService') }), severity: 'success' });
+      }
     } catch (e) {
       model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
+    } finally {
+      setSaving(false);
     }
   };
   const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
@@ -93,7 +102,7 @@ export function WebAccessSection() {
             title={t('webAccess.searchService')}
             desc={i18next.t('settings:rowDesc.webSearchProvider')}
             indent
-            control={<Select label={t('webAccess.searchService')} value={backend.provider ?? ''} options={[{ value: '', label: t('common:status.notSetUp') }, ...PROVIDERS]} disabled={ro} onChange={(v) => void save({ provider: v || null })} />}
+            control={<Select label={t('webAccess.searchService')} value={backend.provider ?? ''} options={[{ value: '', label: t('common:status.notSetUp') }, ...PROVIDERS]} disabled={ro || saving} onChange={(v) => void save({ provider: v || null })} />}
           />
           {backend.provider === 'searxng' && (
             <SetRow
@@ -102,7 +111,7 @@ export function WebAccessSection() {
               desc={i18next.t('settings:rowDesc.webSearchUrl')}
               indent
               control={
-                <Field key={backend.url ?? ''} label={t('webAccess.url')} placeholder="http://127.0.0.1:8888" defaultValue={backend.url ?? ''} disabled={ro} spellCheck={false}
+                <Field key={backend.url ?? ''} label={t('webAccess.url')} placeholder="http://127.0.0.1:8888" defaultValue={backend.url ?? ''} disabled={ro || saving} spellCheck={false}
                   onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== backend.url) void save({ url: v }); }}
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
               }
@@ -116,11 +125,11 @@ export function WebAccessSection() {
               indent
               control={
                 <>
-                  <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro} spellCheck={false}
+                  <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro || saving} spellCheck={false}
                     onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v) void save({ key: v }); }}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
                   {backend.key_set && (
-                    <Btn variant="danger" tail="del" disabled={ro} onClick={removeKey}>
+                    <Btn variant="danger" tail="del" disabled={ro || saving} onClick={removeKey}>
                       {t('common:actions.remove')}
                     </Btn>
                   )}

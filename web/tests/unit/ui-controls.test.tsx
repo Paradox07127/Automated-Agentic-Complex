@@ -246,8 +246,8 @@ describe('Tabs', () => {
   it('writes 读不到 in place of a count that could not be read, never 0', () => {
     render(<Tabs tabs={[{ id: 'r', label: '角色任务', count: 'error' }, ...tabs]} value="r" />);
     const tab = screen.getByRole('tab', { name: /角色任务/ });
-    expect(tab.textContent).toBe('角色任务读不到');
-    expect(tab.querySelector('[data-error]')?.textContent).toBe('读不到');
+    expect(tab.textContent).toBe('角色任务读取失败');
+    expect(tab.querySelector('[data-error]')?.textContent).toBe('读取失败');
   });
 
   it('leaves Q/E alone while typing', () => {

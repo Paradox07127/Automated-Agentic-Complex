@@ -13,7 +13,7 @@ export function useModelTest(saved: string) {
     setTesting(true);
     try {
       const r = await testModels();
-      setTest({ ok: r.ok, text: t('shared.connectedDetail', { detail: modelTestText(r) }) });
+      setTest({ ok: r.ok, text: r.ok ? t('shared.connectedDetail', { detail: modelTestText(r) }) : t('shared.notConnected', { error: modelTestText(r) || t('shared.unknownReason') }) });
     } catch (e) {
       setTest({ ok: false, text: t('shared.notConnected', { error: failure(e).text }) });
     }

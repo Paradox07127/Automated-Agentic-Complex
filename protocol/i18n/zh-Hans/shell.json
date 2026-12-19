@@ -35,7 +35,7 @@
   },
   "palette": {
     "groups": {
-      "pages": "跳页",
+      "pages": "页面",
       "actions": "动作"
     },
     "mmdWords": "MMD 舞蹈 视频动捕",
@@ -58,7 +58,7 @@
     "recheck": {
       "label": "重新检测内核",
       "words": "kernel runtime recheck 运行时 内核",
-      "noEngine": "重新检测失败：未选中内核",
+      "noEngine": "重新检测失败：未选择 AI 引擎",
       "notSignedIn": "已重新检测：{{name}} 未登录",
       "notReady": "已重新检测：{{name}} 尚未就绪",
       "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
@@ -111,17 +111,17 @@
     "help": "帮助",
     "searchAll": "搜索全部",
     "use": {
-      "search": "页面、设置和操作都能在这里搜到",
-      "home": "角色现在的状态和全部入口",
-      "overview": "这一天角色做了什么、发生了什么",
-      "character": "换人、换装、动作、声音、设定",
-      "dance": "导入和播放舞蹈",
-      "chat": "和角色聊天，回看之前的对话",
-      "memory": "角色记住了什么，哪些待确认",
-      "tasks": "派发的任务：待处理、进行中、定时",
-      "features": "打开或关闭各项能力",
-      "settings": "窗口、语音、隐私和数据",
-      "diag": "查看各部分是否正常运行"
+      "search": "可搜索所有页面、设置与操作",
+      "home": "查看角色当前状态与全部功能入口",
+      "overview": "查看当日活动记录与角色动态",
+      "character": "切换角色、外观、动作、声线与设定",
+      "dance": "导入与播放舞蹈",
+      "chat": "与角色对话，回顾历史记录",
+      "memory": "查看角色已记住的内容与待确认条目",
+      "tasks": "管理待处理、进行中与定时任务",
+      "features": "开启或关闭各项功能模块",
+      "settings": "配置窗口、语音、隐私与数据",
+      "diag": "检查各组件运行状态与日志"
     }
   },
   "computerUse": {

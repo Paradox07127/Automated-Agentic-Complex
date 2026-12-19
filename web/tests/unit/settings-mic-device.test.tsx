@@ -42,7 +42,7 @@ describe('功能 › 语音 › 麦克风', () => {
   it('follows the system by default, naming its microphone, with every input listed after it', async () => {
     const { row, trigger } = await mount();
     await waitFor(() => expect(trigger.textContent).toBe('跟随系统（MacBook Pro 麦克风）'));
-    expect(row.textContent).toContain('按住说话时从哪个麦克风收音');
+    expect(row.textContent).toContain('选择语音输入时使用的麦克风设备');
     await act(async () => fireEvent.click(trigger));
     const options = within(screen.getByRole('listbox', { name: '麦克风' })).getAllByRole('option').map((o) => o.textContent);
     expect(options).toEqual(['跟随系统（MacBook Pro 麦克风）', 'MacBook Pro 麦克风', 'USB 耳机', 'AirPods Pro']);
@@ -77,7 +77,7 @@ describe('功能 › 语音 › 麦克风', () => {
     vi.spyOn(window.agenticComplex!.permissions, 'status').mockResolvedValue({ microphone: 'denied' });
     const { row, trigger } = await mount();
     await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(true));
-    const go = within(row).getByRole('button', { name: '没有麦克风权限，先去开启' });
+    const go = within(row).getByRole('button', { name: '未授予麦克风权限，请先前往开启' });
     await act(async () => fireEvent.click(go));
     expect(window.location.hash).toBe('#/settings?group=privacy&item=microphone&focus=set-microphone');
   });
@@ -85,7 +85,7 @@ describe('功能 › 语音 › 麦克风', () => {
   it('without the microphone grant the way to the grant stays on screen and in the tab order, on the page whose descriptions go to the foot line', async () => {
     vi.spyOn(window.agenticComplex!.permissions, 'status').mockResolvedValue({ microphone: 'denied' });
     const { row } = await mount();
-    const go = await waitFor(() => within(row).getByRole('button', { name: '没有麦克风权限，先去开启' }));
+    const go = await waitFor(() => within(row).getByRole('button', { name: '未授予麦克风权限，请先前往开启' }));
     expect(row.hasAttribute('data-foot')).toBe(true);
     // The foot scope hides the row's own description; its copy in the foot line is aria-hidden.
     const desc = row.getAttribute('aria-describedby');

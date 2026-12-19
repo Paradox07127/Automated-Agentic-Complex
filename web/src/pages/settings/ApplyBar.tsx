@@ -63,7 +63,7 @@ export function ApplyBar() {
           <Btn size="sm" disabled={model.applying} disabledReason={t('applyBar.applying')} onClick={model.revertAll}>
             {t('common:actions.undo')}
           </Btn>
-          <Btn size="sm" variant="primary" loading={model.applying} disabled={ro || (agentdOff && needsAgentd)} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.applyAll()}>
+          <Btn size="sm" variant="primary" loading={model.applying} disabled={ro || (agentdOff && needsAgentd)} disabledReason={agentdOff && needsAgentd ? t('applyBar.agentdDown') : t('page.nativeRo')} onClick={() => void model.applyAll()}>
             {t('common:actions.apply')}
           </Btn>
         </>

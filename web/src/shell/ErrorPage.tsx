@@ -5,6 +5,7 @@ import { getBridge } from '../bridge';
 import { FixActions } from '../features/fix';
 import i18next from '../i18n';
 import { Btn, ErrBar, Fold } from '../ui';
+import { toast } from './toast';
 import styles from './ErrorPage.module.css';
 
 /** `message\nstack` of whatever a page threw. */
@@ -55,7 +56,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
       await getBridge().clipboard.writeText(text);
       setCopied(true);
     } catch {
-      // Nothing was copied; the fold below still shows the text.
+      toast(i18next.t('features:fix.copyUnsupported'), { severity: 'warning' });
     }
   };
   return (

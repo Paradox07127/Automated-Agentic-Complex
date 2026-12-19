@@ -195,9 +195,9 @@ describe('settings › 角色内核 › 按用途指定', () => {
       </Harness>,
     );
     await act(async () => k.onCopy('codex login'));
-    expect(screen.getByTestId('toast').textContent).toBe('没能完成「复制」');
+    expect(screen.getByTestId('toast').textContent).toBe('未能完成「复制」');
     await act(async () => k.onRunInTerminal('codex login'));
-    expect(screen.getByTestId('toast').textContent).toBe('没能完成「在终端运行」');
+    expect(screen.getByTestId('toast').textContent).toBe('未能完成「在终端运行」');
   });
 
   it('drops a route set back to 跟随主内核', () => {

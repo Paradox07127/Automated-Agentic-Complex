@@ -31,7 +31,7 @@ function tag(h: Hook) {
 /** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
 export function HookRows() {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, diag, reload } = useSettings();
+  const { model, ro, agentdOff, diag, reload } = useSettings();
   const bridge = getBridge();
   const [installer, setInstaller] = useState<Step[] | null>(null);
   useEffect(() => {
@@ -75,8 +75,14 @@ export function HookRows() {
       control={
         <>
           {h && tag(h)}
-          {h?.installed && <Btn onClick={uninstall}>{t('hooks.uninstall')}</Btn>}
-          <Btn onClick={() => reload('diag')}>{t('shared.recheck')}</Btn>
+          {h?.installed && (
+            <Btn disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={uninstall}>
+              {t('hooks.uninstall')}
+            </Btn>
+          )}
+          <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => reload('diag')}>
+            {t('shared.recheck')}
+          </Btn>
         </>
       }
     >

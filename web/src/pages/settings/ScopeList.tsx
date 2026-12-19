@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatDuration, secToMs } from '../../domain';
@@ -17,20 +18,36 @@ export function ScopeList() {
   const { model, ro: groupRo, agentdOff, caps, scopes, reload } = useSettings();
   const ro = groupRo || agentdOff;
   const bridge = getBridge();
+  const [adding, setAdding] = useState(false);
   const now = clock();
   const live = (scopes ?? []).filter((s) => !s.revoked && secToMs(s.expires_at) > now);
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
   const add = async () => {
-    const root = await bridge.files.pickFolder({ purpose: 'scope_root' });
-    if (!root) return model.notify({ message: t('scope.noFolder') });
-    const out = await bridge.files.pickFolder({ purpose: 'scope_output' });
-    if (!out) return model.notify({ message: t('scope.noOutput') });
-    await createScope(root, out).then((s) => {
-      reload('scopes');
-      model.notify({ message: t('scope.granted', { name: root.displayName, duration: formatDuration(secToMs(s.expires_at - s.created_at)) }) });
-    }, fail(t('scope.grantFailed', { name: root.displayName })));
+    setAdding(true);
+    try {
+      let root;
+      try {
+        root = await bridge.files.pickFolder({ purpose: 'scope_root' });
+      } catch (e) {
+        return model.notify({ message: failure(e).text, severity: 'warning' });
+      }
+      if (!root) return model.notify({ message: t('scope.noFolder') });
+      let out;
+      try {
+        out = await bridge.files.pickFolder({ purpose: 'scope_output' });
+      } catch (e) {
+        return model.notify({ message: failure(e).text, severity: 'warning' });
+      }
+      if (!out) return model.notify({ message: t('scope.noOutput') });
+      await createScope(root, out).then((s) => {
+        reload('scopes');
+        model.notify({ message: t('scope.granted', { name: root.displayName, duration: formatDuration(secToMs(s.expires_at - s.created_at)) }), severity: 'success' });
+      }, fail(t('scope.grantFailed', { name: root.displayName })));
+    } finally {
+      setAdding(false);
+    }
   };
   const revoke = (s: WireScope) =>
     model.ask({
@@ -55,7 +72,7 @@ export function ScopeList() {
       indent
       title={labelOf('scope')}
       right={
-        <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={t('scope.noPicker')} onClick={() => void add()}>
+        <Btn loading={adding} disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('scope.noPicker') : agentdOff ? t('api.offline') : t('page.nativeRo')} onClick={() => void add()}>
           {t('scope.add')}
         </Btn>
       }
@@ -73,7 +90,18 @@ export function ScopeList() {
             {current === s.scope_id ? (
               <b className={styles.t2}>{t('scope.default')}</b>
             ) : (
-              !ro && <Btn variant="link" onClick={() => void model.save({ scope: s.scope_id }, t('scope.defaultScope'))}>{t('scope.setDefault')}</Btn>
+              !ro && (
+                <Btn
+                  variant="link"
+                  onClick={() =>
+                    void model.save({ scope: s.scope_id }, t('scope.defaultScope')).then((ok) => {
+                      if (ok) model.notify({ message: t('model.changed', { label: t('scope.defaultScope') }), severity: 'success' });
+                    })
+                  }
+                >
+                  {t('scope.setDefault')}
+                </Btn>
+              )
             )}
             {!ro && (
               <Btn variant="danger" size="sm" onClick={() => revoke(s)}>

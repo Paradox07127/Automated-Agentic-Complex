@@ -45,7 +45,7 @@ export function WorkspaceRow({ indent }: { indent?: boolean }) {
       control={
         <>
           <code className={styles.path}>{workspace ? String(workspace) : defaultWorkspaceText()}</code>
-          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={t('shared.noFilePicker')} onClick={() => void pick()}>
+          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pick()}>
             {t('shared.choose')}
           </Btn>
         </>

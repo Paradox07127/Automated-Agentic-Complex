@@ -8,7 +8,7 @@ import { WhiteCapsule, YellowKey } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
-import { usePluginFlip } from '../settings/flip';
+import { usePluginFlip, kernelKnown } from '../settings/flip';
 import type { Components } from '../settings/groups/Components';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
@@ -49,7 +49,7 @@ function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) =
  */
 export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
   const { t } = useTranslation(['settings', 'common']);
-  const { model, perms, native, goRow } = useSettings();
+  const { model, perms, native, runtime, goRow } = useSettings();
   const running = usePlugins();
   const flip = usePluginFlip();
   const f = useFeature(id);
@@ -81,6 +81,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   });
   const sends = sendsOf(id, model.value);
   const withIds = unmet.map((r) => r.split('|')[0] as PluginId);
+  const blocked = !native || ([id, ...withIds].includes('light_ai') && !kernelKnown(model, runtime));
 
   // Yellow is for turning on alone; what an on plug-in offers is a white capsule.
   let key;
@@ -90,13 +91,13 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
     ) : (
       <YellowKey label={t('featureBoard.pickKernel')} icon="kernel" onClick={() => navigate(switchRoute('harness_bridge'))} />
     );
-  else if (isOn) key = <WhiteCapsule label={t('featureBoard.turnOff')} icon="power" size="lg" disabled={!native} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)} />;
+  else if (isOn) key = <WhiteCapsule label={t('featureBoard.turnOff')} icon="power" size="lg" disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)} />;
   else
     key = (
       <YellowKey
         label={withIds.length ? t('featureBoard.turnOnWith', { names: withIds.map(nameOf).join(t('listSep')) }) : t('featureBoard.turnOn')}
         icon="power"
-        disabled={!native}
+        disabled={blocked}
         disabledReason={t('bandRow.unread')}
         onClick={() => flip(id, true, withIds)}
       />

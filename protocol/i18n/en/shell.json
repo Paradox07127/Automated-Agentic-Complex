@@ -113,13 +113,13 @@
     "searchAll": "Search everything",
     "use": {
       "search": "Find any page, setting or action here",
-      "home": "Your character's state now, and every way in",
+      "home": "Current character status and quick entry points",
       "overview": "What your character did and what happened that day",
       "character": "Switch characters, outfits, motions, voice and persona",
       "dance": "Import and play dances",
       "chat": "Talk with your character and look back on past chats",
-      "memory": "What your character remembers, and what needs your OK",
-      "tasks": "Tasks you handed out: to handle, running, scheduled",
+      "memory": "What your character remembers and items awaiting confirmation",
+      "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each ability on or off",
       "settings": "Window, voice, privacy and data",
       "diag": "Check that every part is running"

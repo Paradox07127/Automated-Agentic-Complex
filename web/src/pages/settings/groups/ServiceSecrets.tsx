@@ -24,7 +24,7 @@ function motionTestFailure(reason: string | undefined): string {
 }
 
 /** A service card's token row: 已保存 with 移除, or a field with 保存; both wait while the card has a draft. */
-function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off, pending, save }: {
+function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off, pending, saving, save }: {
   id: string;
   desc: string;
   info?: string;
@@ -35,6 +35,7 @@ function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off,
   setToken: (v: string) => void;
   off: boolean;
   pending: boolean;
+  saving: boolean;
   save: (body: { token: string }, done: string, failed: (error: string) => string) => unknown;
 }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
@@ -46,13 +47,13 @@ function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off,
       info={info}
       control={
         <>
-          {saved && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={label} placeholder={t('shared.pasteToken')} value={token} disabled={off} onChange={setToken} />}
+          {saved && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={label} placeholder={t('shared.pasteToken')} value={token} disabled={off || saving} onChange={setToken} />}
           {saved && !token ? (
-            <Btn disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
+            <Btn loading={saving} disabled={off || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
               {t('common:actions.remove')}
             </Btn>
           ) : (
-            <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
+            <Btn loading={saving} disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
               {t('common:actions.save')}
             </Btn>
           )}
@@ -72,6 +73,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
   const [testing, setTesting] = useState(false);
   const [savingBackend, setSavingBackend] = useState(false);
   const [savingAmbient, setSavingAmbient] = useState(false);
+  const [savingToken, setSavingToken] = useState(false);
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
   useEffect(() => setTest(null), [src?.token_set]);
@@ -89,16 +91,20 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
       live = false;
     };
   }, [agentdOff, motionOn]);
-  const save = (body: { token: string }, done: string, failed: (error: string) => string) =>
-    src &&
-    void saveMotion({ backend: src.backend, ...body }).then(
-      (r) => {
-        setSrc(r);
-        setToken('');
-        model.notify({ message: done, severity: 'success' });
-      },
-      (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-    );
+  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
+    if (!src) return;
+    setSavingToken(true);
+    void saveMotion({ backend: src.backend, ...body })
+      .then(
+        (r) => {
+          setSrc(r);
+          setToken('');
+          model.notify({ message: done, severity: 'success' });
+        },
+        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSavingToken(false));
+  };
   const toggleBackend = (on: boolean) => {
     if (!src) return;
     setSavingBackend(true);
@@ -209,6 +215,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
         setToken={setToken}
         off={off}
         pending={pending}
+        saving={savingToken}
         save={save}
       />
       <SetRow
@@ -235,6 +242,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
   const [token, setToken] = useState('');
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [savingToken, setSavingToken] = useState(false);
   useEffect(() => setTest(null), [src?.token_set]);
 
   useEffect(() => {
@@ -252,16 +260,20 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
     };
   }, [agentdOff, mocapOn]);
 
-  const save = (body: { token: string }, done: string, failed: (error: string) => string) =>
-    src &&
-    void saveMocap({ engine: src.engine, ...body }).then(
-      (r) => {
-        setSrc(r);
-        setToken('');
-        model.notify({ message: done, severity: 'success' });
-      },
-      (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-    );
+  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
+    if (!src) return;
+    setSavingToken(true);
+    void saveMocap({ engine: src.engine, ...body })
+      .then(
+        (r) => {
+          setSrc(r);
+          setToken('');
+          model.notify({ message: done, severity: 'success' });
+        },
+        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSavingToken(false));
+  };
 
   const runTest = async () => {
     setTesting(true);
@@ -288,6 +300,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
         setToken={setToken}
         off={off}
         pending={pending}
+        saving={savingToken}
         save={save}
       />
       <SetRow

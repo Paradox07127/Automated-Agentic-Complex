@@ -146,7 +146,7 @@ describe('Tabs variants', () => {
   it('reads the step state as a diamond', () => {
     render(steps);
     expect(screen.getByRole('img', { name: '完成' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: '要处理' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '待处理' })).toBeTruthy();
   });
 });
 

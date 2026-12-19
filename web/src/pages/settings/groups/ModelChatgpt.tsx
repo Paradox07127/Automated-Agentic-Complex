@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { chatgptCancel, chatgptLogout, chatgptSelect, chatgptStart, failure } from '../api';
@@ -22,15 +23,20 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
   const gpt = models?.chatgpt;
   const profiles = gpt?.profiles ?? [];
   const active = profiles.find((p) => p.id === gpt?.active && p.connected) ?? null;
-  const busy = ro || !!gpt?.pending;
-  const act = (run: () => Promise<unknown>, done: string, failed: (error: string) => string) =>
-    void run().then(
-      () => {
-        reload('models');
-        model.notify({ message: done });
-      },
-      (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-    );
+  const [acting, setActing] = useState<string | null>(null);
+  const busy = ro || !!gpt?.pending || acting !== null;
+  const act = (key: string, run: () => Promise<unknown>, done: string, failed: (error: string) => string) => {
+    setActing(key);
+    void run()
+      .then(
+        () => {
+          reload('models');
+          model.notify({ message: done });
+        },
+        (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setActing((cur) => (cur === key ? null : cur)));
+  };
   // agentd never removes a profile, so its place in the list is the number it was added under.
   const label = (p: Profile) => t('chatgpt.connection', { n: profiles.indexOf(p) + 1 });
   const name = (p: Profile) => p.email || label(p);
@@ -42,11 +48,11 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
       desc={gpt?.pending ? t('shared.loginPendingBrowser') : active ? t('chatgpt.current', { name: name(active) }) : profiles.length ? t('chatgpt.pick') : t('chatgpt.notConnected')}
       control={
         gpt?.pending ? (
-          <Btn disabled={ro} onClick={() => act(chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+          <Btn loading={acting === 'cancel'} disabled={ro || acting !== null} onClick={() => act('cancel', chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
             {t('shared.cancelLogin')}
           </Btn>
         ) : (
-          <Btn disabled={ro} onClick={() => act(() => chatgptStart(), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+          <Btn loading={acting === 'start'} disabled={ro || acting !== null} onClick={() => act('start', () => chatgptStart(), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
             {profiles.length ? t('chatgpt.add') : t('chatgpt.connect')}
           </Btn>
         )
@@ -62,17 +68,17 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
                 {p.email && <span className={styles.t3}>{p.email}</span>}
                 {stateOf(p, on)}
                 {!on && p.connected && (
-                  <Btn disabled={busy} onClick={() => act(() => chatgptSelect(p.id), t('chatgpt.switched', { name: name(p) }), (error) => t('chatgpt.switchFailed', { error }))}>
+                  <Btn loading={acting === `use:${p.id}`} disabled={busy} onClick={() => act(`use:${p.id}`, () => chatgptSelect(p.id), t('chatgpt.switched', { name: name(p) }), (error) => t('chatgpt.switchFailed', { error }))}>
                     {t('chatgpt.use')}
                   </Btn>
                 )}
                 {!p.connected && (
-                  <Btn disabled={busy} onClick={() => act(() => chatgptStart(p.id), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+                  <Btn loading={acting === `reconnect:${p.id}`} disabled={busy} onClick={() => act(`reconnect:${p.id}`, () => chatgptStart(p.id), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
                     {t('shared.reconnect')}
                   </Btn>
                 )}
                 {p.connected && (
-                  <Btn disabled={ro} onClick={() => act(() => chatgptLogout(p.id), t('chatgpt.signedOut', { name: name(p) }), (error) => t('shared.logoutFailed', { error }))}>
+                  <Btn loading={acting === `logout:${p.id}`} disabled={ro || acting !== null} onClick={() => act(`logout:${p.id}`, () => chatgptLogout(p.id), t('chatgpt.signedOut', { name: name(p) }), (error) => t('shared.logoutFailed', { error }))}>
                     {t('chatgpt.signOut')}
                   </Btn>
                 )}

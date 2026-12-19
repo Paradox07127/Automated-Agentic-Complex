@@ -37,6 +37,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const [listed, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<Opt[]>([]);
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
+  const [fetching, setFetching] = useState(false);
   const savedCfg = models ? models.backends[models.provider] : undefined;
   const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key].join('\n'));
   // The compatible service's address is the shell's `services.llm`.
@@ -69,11 +70,13 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     setCatalog(r);
     if (r.providers?.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)).map((p) => ({ value: p.id, label: p.name })));
   };
-  const fetchCatalog = () =>
+  const fetchCatalog = () => {
+    setFetching(true);
     void readCatalog().then((r) => {
       took(r);
       model.notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
-    }, (e: unknown) => model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }));
+    }, (e: unknown) => model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true })).finally(() => setFetching(false));
+  };
   // Read as the page opens: Pi's offline catalog, or a signed-in ChatGPT account's own list. A compatible API's list would
   // start its service, so it waits for 刷新列表.
   const gpt = models?.chatgpt;
@@ -189,7 +192,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           control={
             <>
               {catalog?.models.length ? c.select('chatModel', catalog.models.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, t('shared.defaultModel')) : c.text('chatModel', t('shared.defaultModel'), t('shared.modelId'))}
-              <Btn disabled={ro || svcDraft} disabledReason={t('model.applyProviderFirst')} onClick={fetchCatalog}>
+              <Btn loading={fetching} disabled={ro || svcDraft} disabledReason={svcDraft ? t('model.applyProviderFirst') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={fetchCatalog}>
                 {t('shared.refreshList')}
               </Btn>
             </>
@@ -205,7 +208,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           control={
             <>
               {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-              <Btn loading={testing} disabled={ro || drafted} disabledReason={t('model.applyAbove')} onClick={() => void runTest()}>
+              <Btn loading={testing} disabled={ro || drafted} disabledReason={drafted ? t('model.applyAbove') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
                 {t('shared.test')}
               </Btn>
             </>
@@ -225,7 +228,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
                 title={labelOf(id)}
                 desc={desc}
                 control={
-                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={t('model.applyProviderFirst')} onChange={(n) => n != null && model.set(id, n)} />
+                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={svcDraft ? t('model.applyProviderFirst') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set(id, n)} />
                 }
               />
             ))}

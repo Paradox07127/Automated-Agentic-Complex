@@ -3526,45 +3526,45 @@ export interface Resources {
       },
       "argLine": "{{key}}：{{value}}",
       "expired": {
-        "dispatch": "任务没有派出，什么都没有开始",
+        "dispatch": "任务未派发，未执行任何操作",
         "own": "这次调用没有执行，会话按「拒绝」继续",
         "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，待用户在终端处理"
       },
       "scope": {
-        "allEdits": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed",
-        "allEditsAnd": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
-        "sameFiles": "之后不再问：对 {{files}} 的改动",
-        "other": "之后不再问：{{detail}}"
+        "allEdits": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed",
+        "allEditsAnd": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
+        "sameFiles": "本会话后续不再询问：对 {{files}} 的改动",
+        "other": "本会话后续不再询问：{{detail}}"
       },
       "cwdFrom": {
         "explicit": "指定的目录",
         "focusSession": "取自焦点会话 {{session}}（{{state}}）",
         "project": "按项目 {{project}} 找到",
-        "cwd": "角色给的目录",
+        "cwd": "角色指定的目录",
         "focus": "取自焦点会话",
         "workspace": "默认工作区"
       },
       "dangerRule": {
         "sudo": "以管理员身份运行",
-        "pipe_to_shell": "把下载的内容直接交给终端执行",
+        "pipe_to_shell": "将下载的内容直接交由终端执行",
         "rm_recursive": "强制递归删除",
         "recursive_permissions": "递归修改权限或所有者",
-        "disk": "直接写入或抹掉磁盘",
+        "disk": "直接写入或抹除磁盘",
         "find_delete": "批量查找并删除文件",
         "git_force_push": "强制推送 Git 分支",
         "git_discard": "丢弃未提交的 Git 改动",
-        "sensitive_path": "改动系统、密钥或配置文件"
+        "sensitive_path": "修改系统、密钥或配置文件"
       },
       "dangerRuleGeneric": "命中危险规则",
       "ruleLine": "命中危险规则：{{rule}}",
       "confirmLeft": "（{{seconds}} 秒）",
       "confirmApprove": "确认批准",
       "dir": "目录",
-      "noSession": "没有会话关联",
+      "noSession": "未关联会话",
       "openSessionTip": "打开这个会话",
       "sessionLink": "会话 ↗",
-      "noTurn": "这次审批没有记到对话轮次",
-      "openTurnTip": "在诊断的对话轮次里打开这一轮",
+      "noTurn": "此次审批未记录到对话轮次",
+      "openTurnTip": "在「诊断 › 对话轮次」中查看此轮次",
       "timelineLink": "时间线 ↗",
       "scopeCheck": "本会话都允许同类操作",
       "dispatchTo": "派给",
@@ -3572,13 +3572,13 @@ export interface Resources {
       "runMode": "运行模式",
       "mode": {
         "read_only": "只读",
-        "workspace_write": "可改工作区"
+        "workspace_write": "可修改工作区"
       },
       "dangerSuffix": "（危险操作）",
       "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
       "bar": {
         "reasonLabel": "{{action}}理由",
-        "reasonPlaceholder": "可附一句拒绝理由，回车即拒绝，esc 收起"
+        "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
       },
       "receipt": {
         "approved": "已批准",
@@ -3589,7 +3589,7 @@ export interface Resources {
         "expiredHook": "已超时 │ 已交回终端处理",
         "consequence": "后果：{{note}}",
         "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
-        "goTerminal": "去终端 ↗"
+        "goTerminal": "前往终端 ↗"
       },
       "question": {
         "answered": "✓ 已回答",
@@ -3597,21 +3597,21 @@ export interface Resources {
         "undoWithin": "{{seconds}} 秒内可撤销",
         "options": "选项",
         "optionsFor": "选项：{{question}}",
-        "writeAnswer": "写下回答",
-        "writeAnswerFor": "写下回答：{{question}}",
-        "placeholder": "或者直接写你的回答…（⏎ 提交，⇧⏎ 换行）",
-        "needAnswer": "选一个选项或写下回答",
+        "writeAnswer": "输入回答",
+        "writeAnswerFor": "输入回答：{{question}}",
+        "placeholder": "或直接输入回答…（⏎ 提交，⇧⏎ 换行）",
+        "needAnswer": "请选择选项或输入回答",
         "submit": "提交回答",
         "cancel": "取消请求"
       },
-      "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，后台只传来上面这一段",
+      "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，以上仅显示后台返回的前段内容",
       "diff": {
         "title": "差异预览",
         "content": "内容预览"
       },
       "wait": {
         "label": "已等待 {{duration}}，{{level}}/3 格",
-        "text": "等了 {{duration}}"
+        "text": "已等待 {{duration}}"
       },
       "receiptText": {
         "allowed": "已允许",
@@ -3636,13 +3636,13 @@ export interface Resources {
         "steps": {
           "produced": "产出",
           "presented": "送达",
-          "viewed": "看过详情",
+          "viewed": "已查看详情",
           "decided": "决定"
         },
         "tips": {
-          "produced": "角色写出产物",
+          "produced": "角色已生成产物",
           "presented": "交付第一次出现在界面上",
-          "viewed": "你打开过任务详情或抽屉（不代表打开过产物）",
+          "viewed": "已打开任务详情或抽屉（不代表已打开产物文件）",
           "decided": "接受或驳回"
         },
         "decidedAt": "{{verdict}} {{time}}",
@@ -3696,9 +3696,9 @@ export interface Resources {
         "opened": "产物 <frac/> 打开过",
         "tableLabel": "产物，回车打开",
         "colName": "名称",
-        "colSeen": "看过",
+        "colSeen": "已查看",
         "colActions": "操作",
-        "seen": "看过"
+        "seen": "已查看"
       },
       "versions": {
         "label": "版本链",
@@ -3729,8 +3729,8 @@ export interface Resources {
       "switchTo": "改用 {{name}}"
     },
     "plan": {
-      "waiting": "正在等计划",
-      "endedNoPlan": "运行已结束 │ 没有保存的计划",
+      "waiting": "正在等待计划",
+      "endedNoPlan": "运行已结束 │ 未保存计划",
       "runningNoPlan": "已在运行 │ 还没有计划",
       "stepsLabel": "计划步骤",
       "steps": "步骤",
@@ -3750,9 +3750,9 @@ export interface Resources {
         "awaitingReview": "待复核"
       },
       "decideFail": {
-        "task_not_reviewable": "这项任务现在不能复核",
-        "delivery_superseded": "已有更新的一版",
-        "delivery_already_decided": "这一版已经处理过",
+        "task_not_reviewable": "当前任务暂不支持复核",
+        "delivery_superseded": "已存在更新版本",
+        "delivery_already_decided": "此版本已处理",
         "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
         "invalid_delivery_revision": "版本校验未通过",
         "delivery_version_changed": "当前版本已在其他位置更新",
@@ -3763,7 +3763,7 @@ export interface Resources {
         "invalid_delivery_payload": "提交失败：请求内容不完整"
       },
       "decideNext": {
-        "seeLatest": "看最新版",
+        "seeLatest": "查看最新版",
         "viewLatest": "查看最新版",
         "permSettings": "前往「功能」"
       },
@@ -3778,7 +3778,7 @@ export interface Resources {
         "fromChat": "来自这段对话",
         "status": "状态",
         "version": "版本",
-        "stoppedNote": "已写出的产物保留。这一版不能再接受或驳回。",
+        "stoppedNote": "已生成的产物将继续保留，此版本无法再接受或驳回。",
         "collapse": "收起",
         "reject": "驳回",
         "versionAccepted": "✓ 当前版本已接受",
@@ -3810,7 +3810,7 @@ export interface Resources {
         "placeholderContinue": "例如：金额保留两位小数",
         "useKernel": "使用当前选中的内核",
         "useKernelNamed": "使用当前选中的内核（{{name}}）",
-        "noteEmpty": "先写补充要求",
+        "noteEmpty": "请先填写补充要求",
         "submit": "驳回并继续"
       }
     },
@@ -3834,10 +3834,10 @@ export interface Resources {
         "task_failed": "任务执行失败",
         "session_error": "对话发生异常",
         "user_spoke": "与你对话",
-        "feedback_useful": "你标记了有用",
-        "short_walk": "走了一段",
-        "climb_window_top": "爬上了窗口顶",
-        "line": "说了一句"
+        "feedback_useful": "已标记为有用",
+        "short_walk": "短距离走动",
+        "climb_window_top": "登上了窗口顶部",
+        "line": "主动发言"
       },
       "causeShort": {
         "session_done": "会话完成",
@@ -3965,7 +3965,7 @@ export interface Resources {
         "geometry_invalid": "模组模型文件已损坏或数据不一致；请重新下载或更换模组",
         "channel_unresolved": "当前版本无法补全此模组的模型数据；请更换模组或等待后续版本支持",
         "geometry_too_large": "模组模型体积超出导入上限；请更换更精简的模组",
-        "ambiguous_ini": "模组里有 .ini 无法确定使用哪一个；请只保留要导入的部分后重试",
+        "ambiguous_ini": "模组包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试",
         "absent_template_mesh": "当前角色模型中不存在该模组试图替换的网格；请确认目标角色或更换模组",
         "absent_template_submesh": "当前角色模型中不存在该模组试图替换的子网格部分；请确认目标角色或更换模组",
         "index_format": "模组模型索引数据格式当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -3991,7 +3991,7 @@ export interface Resources {
       "outfitImportNamed": {
         "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
         "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持",
-        "ambiguous_ini": "模组中「{{name}}」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试"
+        "ambiguous_ini": "模组中「{{name}}」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试"
       },
       "outfitGeometry": {
         "custom_shader_output": "模组中的「{{name}}」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -4004,7 +4004,7 @@ export interface Resources {
         "buffer_size": "模组模型文件「{{name}}」大小异常，文件可能未下载完整；请重新下载或更换模组",
         "index_range": "模组中的「{{name}}」模型索引超出范围，文件可能已损坏；请重新下载或更换模组",
         "stream_count": "模组中的「{{name}}」多项模型数据长度不一致，文件可能已损坏；请重新下载或更换模组",
-        "virtual_bones": "模组的「{{name}}」用到模组自己生成的骨骼，暂不支持；请更换模组"
+        "virtual_bones": "模组中的「{{name}}」使用了自定义生成的虚拟骨骼，当前版本暂不支持；请更换模组"
       },
       "outfitWarning": {
         "texture_unbound": "贴图「{{name}}」未找到对应部件，未应用",
@@ -4035,11 +4035,11 @@ export interface Resources {
         "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
         "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
         "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图",
-        "eff_controls_unread": "没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关"
+        "eff_controls_unread": "未能读取模组的开关配置，当前按全部关闭状态显示且无可用选项"
       },
       "settingIgnored": {
-        "unplaced": "它切换的部件或贴图无法放到当前角色模型上",
-        "shader_constant": "它只调整模组着色器的参数，暂不支持",
+        "unplaced": "对应切换的部件或贴图无法适配当前角色模型",
+        "shader_constant": "仅用于调整模组着色器参数，当前版本暂不支持",
         "no_change": "切换后当前角色模型没有可见变化"
       },
       "playRefused": {
@@ -4093,8 +4093,8 @@ export interface Resources {
         "remove": "删除动作"
       },
       "motionLibrary": {
-        "renameFailed": "改名没有完成：{{reason}}",
-        "removeFailed": "删除没有完成：{{reason}}"
+        "renameFailed": "重命名失败：{{reason}}",
+        "removeFailed": "删除失败：{{reason}}"
       },
       "generatedFormat": "生成"
     },
@@ -4104,7 +4104,7 @@ export interface Resources {
       "logsOpened": "已打开日志目录",
       "logsUnsupported": "当前环境暂不支持打开日志目录",
       "restarting": "后台服务正在重启",
-      "restartFailed": "没能重启后台服务：桌面端没有响应",
+      "restartFailed": "未能重启后台服务：桌面端无响应",
       "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
       "voiceFailed": "语音服务测试未通过",
       "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -4148,7 +4148,7 @@ export interface Resources {
         "trouble": "排障"
       },
       "replay": "重看本页导览",
-      "pageEmpty": "这一页没有导览和手册条目",
+      "pageEmpty": "当前页面无导览或手册条目",
       "browse": "浏览手册",
       "back": "返回手册",
       "go": "带我去",
@@ -4156,8 +4156,8 @@ export interface Resources {
       "on": "已开启",
       "off": "已关闭",
       "recent": "最近的错误",
-      "noErrors": "最近没有出错",
-      "errorsUnread": "读不到错误记录",
+      "noErrors": "近期无错误记录",
+      "errorsUnread": "无法读取错误记录",
       "common": "常见问题"
     }
   };
@@ -6974,8 +6974,8 @@ export interface Resources {
   "settings": {
     "general": {
       "uiLang": {
-        "desc": "主窗口、桌面气泡与菜单使用这种语言",
-        "info": "跟随系统：使用系统首选语言里第一个本应用支持的语言，都不支持时用 English。回复语言为「跟随对话」且角色没有开着声线说话时，还没有对话也先用这种语言。"
+        "desc": "控制主窗口、桌面气泡与菜单的显示语言",
+        "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，角色亦将优先使用此语言。"
       }
     },
     "listSep": "、",
@@ -7076,56 +7076,56 @@ export interface Resources {
     },
     "api": {
       "reason": {
-        "invalid_runtime_settings": "设置不合规",
-        "provider_not_supported_by_harness": "这个内核不支持该服务提供方",
-        "handle_required": "可执行文件要用「选择」重新选一次",
-        "invalid_base_url": "API 地址要以 https:// 开头（本机可用 http）",
-        "invalid_output_budget": "回复长度要在 128–32768 之间",
-        "invalid_pattern": "标题规则不是有效的正则",
-        "invalid_payload": "内容不合规",
+        "invalid_runtime_settings": "设置参数无效",
+        "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
+        "handle_required": "请点击「选择」重新指定可执行文件",
+        "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
+        "invalid_output_budget": "最大输出长度须在 128–32768 之间",
+        "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
+        "invalid_payload": "请求内容无效",
         "credentials_rejected": "凭据被拒绝",
-        "model_access_denied": "没有这个模型的权限",
-        "provider_unreachable": "连不上模型服务",
-        "provider_request_failed": "模型服务出错",
-        "sign_in_pending": "已有一次登录在进行",
-        "hook_file_unavailable": "后台还没找到这个工具的配置文件",
-        "hook_settings_unreadable_or_changed": "配置正在被别的程序修改",
-        "invalid_scope": "文件夹不可用",
-        "scope_expired": "这个范围已过期",
-        "no_attention": "后台的观察模块没有运行",
-        "acp_install_unsupported": "这个 agent 没有可安装的包",
-        "acp_installer_missing": "本机没有 npm 或 uv",
-        "runtime_unavailable": "内核暂不可用",
-        "auth_required": "内核尚未登录",
-        "models_unavailable": "内核没有提供模型列表",
-        "account_mismatch": "登录的账号和这个登录配置不是同一个账号",
-        "auth_unavailable": "暂时连不上登录服务",
-        "invalid_api_key": "API Key 的格式不对或太长",
-        "invalid_context_window": "上下文长度要在 1024 到 10000000 之间",
-        "invalid_identity": "登录服务返回的账号信息读不出来",
-        "invalid_model": "模型 ID 的格式不对或太长",
-        "invalid_pi_provider": "Pi 目录提供方的名称只能用字母、数字、- 和 _",
-        "invalid_provider": "不认识这个模型服务",
-        "invalid_reasoning": "「思考」只能是开或关",
-        "invalid_reasoning_effort": "不认识这个思考强度",
-        "invalid_registration": "登录服务返回的注册信息读不出来",
-        "invalid_revocation_endpoint": "登录服务给出的退出地址不能用",
-        "invalid_supports_images": "「图像输入」只能是开或关",
-        "invalid_token_response": "登录服务返回的凭据读不出来",
-        "llm_ensure_failed": "自建模型接口没能启动",
-        "llm_service_off": "还没有填写自建模型接口（兼容 API）的地址",
-        "sign_in_denied": "登录被拒绝了",
-        "sign_in_expired": "登录等待太久已失效，请重新登录",
-        "unknown_profile": "找不到这个登录配置",
-        "model_list_unavailable": "这个模型服务没有提供可用的模型列表，请直接填写模型 ID",
-        "semantic_incomplete": "模型没有给出完整的回答"
+        "model_access_denied": "无权访问所选模型",
+        "provider_unreachable": "无法连接模型服务",
+        "provider_request_failed": "模型服务返回错误",
+        "sign_in_pending": "已有登录流程进行中",
+        "hook_file_unavailable": "后台服务未找到该工具的配置文件",
+        "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
+        "invalid_scope": "所选文件夹不可用",
+        "scope_expired": "该目录授权已过期",
+        "no_attention": "后台观察模块未运行",
+        "acp_install_unsupported": "该智能体无可用安装包",
+        "acp_installer_missing": "本机未安装 npm 或 uv",
+        "runtime_unavailable": "AI 引擎暂不可用",
+        "auth_required": "AI 引擎尚未登录",
+        "models_unavailable": "当前 AI 引擎未提供模型列表",
+        "account_mismatch": "当前登录的账号与所选登录配置不匹配",
+        "auth_unavailable": "暂时无法连接登录服务",
+        "invalid_api_key": "API Key 格式无效或超出长度限制",
+        "invalid_context_window": "上下文长度须在 1,024 至 10,000,000 之间",
+        "invalid_identity": "无法解析登录服务返回的账号信息",
+        "invalid_model": "模型 ID 格式无效或超出长度限制",
+        "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",
+        "invalid_provider": "不支持所选模型服务",
+        "invalid_reasoning": "「思考」仅支持开启或关闭",
+        "invalid_reasoning_effort": "无效的思考强度等级",
+        "invalid_registration": "无法解析登录服务返回的注册信息",
+        "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
+        "invalid_supports_images": "「图像输入」仅支持开启或关闭",
+        "invalid_token_response": "无法解析登录服务返回的凭据",
+        "llm_ensure_failed": "未能启动自建模型接口",
+        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
+        "sign_in_denied": "登录请求已被拒绝",
+        "sign_in_expired": "登录超时已失效，请重新发起登录",
+        "unknown_profile": "未找到对应的登录配置",
+        "model_list_unavailable": "当前模型服务未提供可用模型列表，请手动填写模型 ID",
+        "semantic_incomplete": "模型未返回完整响应"
       },
-      "noNative": "原生设置服务没有响应",
+      "noNative": "设置服务无响应",
       "offline": "后台服务未运行",
-      "refused": "后台没有接受这次修改"
+      "refused": "后台服务未接受此项修改"
     },
     "perms": {
-      "neededGranted": "开着的功能所需权限都已授予",
+      "neededGranted": "已启用功能所需权限均已授予",
       "screenRecording": {
         "label": "屏幕录制",
         "purpose": "用于屏幕识读、屏幕感知与电脑操作",
@@ -7170,8 +7170,8 @@ export interface Resources {
         "notDetermined": "未询问",
         "unsupported": "此系统不需要"
       },
-      "noFeature": "没有开着的功能需要",
-      "attention": "{{perm}}未允许，{{features}}在用"
+      "noFeature": "当前已启用的功能无需此权限",
+      "attention": "{{perm}}未授予，{{features}}需要此权限"
     },
     "diag": {
       "redaction": {
@@ -7186,7 +7186,7 @@ export interface Resources {
     },
     "marks": {
       "attention": "需要注意",
-      "deletes": "关掉会删数据",
+      "deletes": "关闭将删除数据",
       "restart": "⟳ 重启后台服务后生效",
       "draft": "未应用"
     },
@@ -7197,35 +7197,35 @@ export interface Resources {
     },
     "search": {
       "placeholder": "搜索设置",
-      "deletes": "删数据",
+      "deletes": "关闭删数据",
       "crumb": "设置 › {{group}} › {{section}}",
       "crumbFeatures": "功能 › {{section}}",
       "empty": "未找到「{{q}}」，可尝试搜索「截图」「快捷键」「外发」",
       "found_other": "找到 <num>{{count}}</num> 项 │ Enter 打开第一项",
       "results_other": "搜索结果 {{count}} 项",
-      "elsewhere": "在别的页"
+      "elsewhere": "位于其他页面"
     },
     "nav": {
       "label": "设置分组"
     },
     "controls": {
       "days": "天",
-      "offReason": "后台服务未运行，这一项暂时只读",
-      "unreadTip": "{{label}}：还没读到后台的设置",
-      "unread": "未读到",
+      "offReason": "后台服务未运行，此项暂为只读",
+      "unreadTip": "{{label}}：尚未读取后台设置",
+      "unread": "未读取",
       "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-      "turnOnAbove": "打开上面的「{{plugin}}」"
+      "turnOnAbove": "请先开启上方的「{{plugin}}」"
     },
     "overlays": {
       "gotIt": "知道了",
-      "failed": "没能完成「{{action}}」",
+      "failed": "未能完成「{{action}}」",
       "typeWord": "输入「{{word}}」确认",
-      "typeFirst": "先输入「{{word}}」",
+      "typeFirst": "请先输入「{{word}}」",
       "busy": "正在处理…"
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
-      "configUnreadable": "config.json 读不到",
+      "configUnreadable": "无法读取 config.json",
       "attention": {
         "voice": "语音合成未连接",
         "perm": "{{perm}}未授予",
@@ -7244,24 +7244,24 @@ export interface Resources {
       "unknown": "将删除已收集的{{what}}，条数未知。采集立即停止。",
       "counted_other": "将删除 {{count}} 条已收集的{{what}}。采集立即停止。",
       "title": "关闭「{{label}}」并删除已收集的内容？",
-      "warning": "删除后不能恢复",
+      "warning": "删除后无法恢复",
       "confirm": "关闭并删除"
     },
     "voiceSlow": {
-      "title": "仍要打开语音？",
-      "note": "这台电脑没有合适的独立显卡，语音会很慢：每说一句话，可能要等五六秒才出声。",
-      "confirm": "仍然打开"
+      "title": "仍要开启语音？",
+      "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
+      "confirm": "仍然开启"
     },
     "model": {
-      "noRuntime": "还没读到角色内核设置",
-      "noModels": "还没读到模型设置",
-      "notSaved": "没有保存「{{what}}」：{{reason}}",
-      "savedNeedsRestart": "已保存，{{list}}要重启 Agentic Complex 后生效",
-      "undoStale": "「{{label}}」已经又改过，没有撤销",
+      "noRuntime": "尚未读取 AI 引擎设置",
+      "noModels": "尚未读取模型设置",
+      "notSaved": "未能保存「{{what}}」：{{reason}}",
+      "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
+      "undoStale": "「{{label}}」已被再次修改，未执行撤销",
       "changed": "已更改「{{label}}」",
       "nChanges_other": "{{count}} 项改动",
       "applied_other": "已应用 {{count}} 项",
-      "restartFailed": "没能重启后台服务：桌面端没有响应",
+      "restartFailed": "未能重启后台服务：桌面端无响应",
       "restarting": "后台服务正在重启，完成后改动生效",
       "defaults": "默认设置"
     },
@@ -7289,7 +7289,7 @@ export interface Resources {
       "pasteToRun": "已复制「{{cmd}}」 │ 当前环境无法直接拉起终端，请粘贴至终端运行后点击「重新检测」",
       "switchTo": "改用 {{name}}",
       "switched": "已改用 {{name}}",
-      "recheckFailed": "重新检测失败：后台服务没有响应",
+      "recheckFailed": "重新检测失败：后台服务无响应",
       "stuck": {
         "installed": "重新检测：{{name}} 仍未找到可执行文件（停在「已安装」这一格）",
         "entry": "重新检测：{{name}} 入口仍不可用（停在「入口可用」这一格）",
@@ -7309,7 +7309,7 @@ export interface Resources {
     },
     "applyBar": {
       "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
-      "drafts_other": "未应用 <num>{{count}}</num> 项 │ 要一起生效，点「应用」后保存",
+      "drafts_other": "未应用 <num>{{count}}</num> 项 │ 点击「应用」统一保存生效",
       "readOnly": "AI 设置暂时只读",
       "agentdDown": "后台服务未运行",
       "restartNow": "立即重启后台服务",
@@ -7320,8 +7320,8 @@ export interface Resources {
       "regionPage": "本页设置"
     },
     "bandRow": {
-      "missingPerm": "{{perm}}没开，去系统权限",
-      "unread": "还没读到设置",
+      "missingPerm": "{{perm}}未授予，前往系统权限",
+      "unread": "尚未读取设置",
       "fold": "开启后可设置：{{rows}}"
     },
     "fold": {
@@ -7361,24 +7361,24 @@ export interface Resources {
       },
       "failed": "{{what}}：{{reason}}",
       "added": "已添加「{{value}}」",
-      "addFailed": "没能添加「{{value}}」",
+      "addFailed": "未能添加「{{value}}」",
       "removeLabel": "移除 {{value}}",
       "rest": "其余",
       "add": "添加"
     },
     "allow": {
-      "removed": "已移除「{{value}}」，以后不再读取",
-      "removeFailed": "没能移除「{{value}}」",
+      "removed": "已移除「{{value}}」，后续不再读取",
+      "removeFailed": "未能移除「{{value}}」",
       "title": "允许读取的应用与网站",
       "empty": "当前列表为空，不会读取任何应用或网站",
       "type": "读取类型",
       "value": "要读取的内容"
     },
     "exclude": {
-      "addedPurged_other": "已添加「{{value}}」，删掉已记下的 {{count}} 条，连同相关的活动摘要、工作记录和记忆",
-      "purgeTitle": "添加「{{value}}」并删掉已记下的？",
-      "purgeWarning": "不能恢复",
-      "purgeNote": "删除从这些窗口记下的活动、上下文、观察记录和操作时间线，连同由它们生成的活动摘要、工作记录和记忆，不能恢复。",
+      "addedPurged_other": "已添加「{{value}}」，并已删除相关的 {{count}} 条既有记录及其关联的活动摘要、工作记录与记忆",
+      "purgeTitle": "添加「{{value}}」并删除既有记录？",
+      "purgeWarning": "删除后无法恢复",
+      "purgeNote": "将删除来自这些窗口的活动、上下文、观察记录与操作时间线，连同由此生成的活动摘要、工作记录与记忆，删除后无法恢复。",
       "purgeConfirm": "添加并删除",
       "removed": "已移除「{{value}}」，此后将恢复正常读取",
       "removeFailed": "移除「{{value}}」失败",
@@ -7395,7 +7395,7 @@ export interface Resources {
       "desc": "列表内的应用与网站不读取、不外发",
       "type": "排除类型",
       "value": "要排除的内容",
-      "purge": "顺手删掉已记下的",
+      "purge": "同时删除既有记录",
       "restore": "恢复默认排除"
     },
     "outbound": {
@@ -7560,7 +7560,7 @@ export interface Resources {
       "exe": "可执行文件",
       "svc_motion": "动作生成服务",
       "motionBackend": "对话实时动作生成",
-      "motionAmbient": "空闲时想新动作",
+      "motionAmbient": "空闲时构思新动作",
       "motionToken": "动作生成服务令牌",
       "svc_mocap": "动捕服务",
       "mocapToken": "动捕服务令牌",
@@ -7858,20 +7858,20 @@ export interface Resources {
     },
     "band": {
       "light_ai": {
-        "desc": "在对话页、桌面快速输入或语音里和角色聊天，记住你说过的事，并适时主动搭话。",
-        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后需重启后台服务生效。"
+        "desc": "可在对话页、桌面快速输入或语音中与角色交流，自动记忆重要内容并适时主动互动。",
+        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后角色无法对话。修改后须重启后台服务生效。"
       },
       "voice": {
-        "desc": "让角色用语音说出回复；按住快捷键或点桌面悬停「语音输入」即可直接说话。",
-        "tip": "角色的语音由「功能 › 语音」选的提供方合成，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。"
+        "desc": "让角色用语音播报回复；按住快捷键或点击桌面悬停「语音输入」即可直接说话。",
+        "tip": "角色的语音由「功能 › 语音」所选提供方合成，所有角色共用；按住语音输入需要麦克风权限。关闭后仅显示文字。修改后须重启后台服务生效。"
       },
       "screen_awareness": {
-        "desc": "自动了解你正在用的窗口和活动，用于适时搭话、记忆回顾和每日简报；可随时在右键轮盘暂停。",
-        "tip": "开启后将在本机持续读取前台窗口与活动摘要，只占用少量本机 CPU；仅下方开启的项会发送至模型。需要辅助功能与屏幕录制权限。关闭后将减少主动交互触发时机，且每日简报无活动素材可用。修改后需重启后台服务生效。"
+        "desc": "自动感知当前前台窗口与活动状态，用于适时互动、记忆回顾与每日简报；可随时在右键轮盘暂停。",
+        "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；仅下方开启的项会发送至模型。需要辅助功能与屏幕录制权限。关闭后将减少主动交互触发时机，且每日简报无活动素材可用。修改后须重启后台服务生效。"
       },
       "screen_reading": {
-        "desc": "按快捷键或点桌面悬停「屏幕识读」，让角色看一次当前屏幕、选中文字或剪贴板。",
-        "tip": "仅在主动触发识读快捷键或按钮时读取屏幕画面、选中文本或剪贴板内容，日常不持续采集。需要屏幕录制权限。若开启「屏幕识读时附带截图」，每次消耗 1 张每日截图配额。修改后需重启后台服务生效。"
+        "desc": "通过快捷键或桌面悬停「屏幕识读」，让角色读取一次当前屏幕画面、选中文本或剪贴板。",
+        "tip": "仅在主动触发识读快捷键或按钮时读取屏幕画面、选中文本或剪贴板内容，日常不持续采集。需要屏幕录制权限。若开启「屏幕识读时附带截图」，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
         "desc": "让角色读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
@@ -7882,12 +7882,12 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，汇总屏幕感知记录并在「每日简报」页生成总结，每次生成调用 1 次模型。未开启屏幕感知时无法生成内容。修改后需重启后台服务生效。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作里直接吩咐，让角色在你授权的窗口中替你点击和输入。",
+        "desc": "在对话或实时协作中发出指令，让角色在您授权的窗口内代为点击与输入。",
         "tip": "电脑操作需要辅助功能与屏幕录制权限。普通对话可能向电脑模型发送目标窗口截图。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
       },
       "personal_agent": {
-        "desc": "在对话里直接吩咐或在「任务」页新建，让角色在后台完成长任务或按时自动执行。",
-        "tip": "将复杂任务交给后台执行或配置周期性定时任务。需至少授权一个可访问文件夹，角色仅能读取下方授权目录中的文件；执行消耗按模型实际用量计费。修改后需重启后台服务生效。"
+        "desc": "可在对话中委托或在「任务」页新建任务，让角色在后台执行长任务或按定时计划自动运行。",
+        "tip": "将复杂任务交给后台执行或配置周期性定时任务。需至少授权一个可访问文件夹，角色仅能读取下方授权目录中的文件；执行消耗按模型实际用量计费。修改后须重启后台服务生效。"
       },
       "external_access": {
         "desc": "让本机其他智能体通过 MCP 或命令行接入，直接与角色收发消息和提醒。",
@@ -7898,12 +7898,12 @@ export interface Resources {
         "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。修改后需重启后台服务生效。"
       },
       "dance": {
-        "desc": "把 .vmd 等 MMD 舞蹈直接拖到桌面角色身上，或在「角色 › 舞蹈」导入，让角色跟着音乐跳。",
-        "tip": "只在本机读取你导入的舞蹈、音乐和镜头文件，不调用模型，也不外发任何内容，不需要系统权限。关闭后正在播放的舞蹈会停下，舞蹈库保留。"
+        "desc": "可将 .vmd 等 MMD 舞蹈文件直接拖放到桌面角色上，或在「角色 › 舞蹈」中导入并配乐播放。",
+        "tip": "仅在本机读取您导入的舞蹈、音乐与镜头文件，不调用模型、不外发数据，亦无需系统权限。关闭后将停止当前播放，已导入的舞蹈库仍予保留。"
       },
       "card_game": {
-        "desc": "开启后在右键轮盘选「玩法 › 打牌」，在桌面上摆出牌桌和角色打一局 21 点。",
-        "tip": "牌局在本机计算，不外发牌局内容；角色在商店买到特定祝福时，会调用当前模型说一句台词（按模型实际用量计费）。关闭后结束当前对局。修改后需重启后台服务生效。"
+        "desc": "开启后可在右键轮盘选择「玩法 › 打牌」，在桌面展开牌桌与角色进行 21 点对局。",
+        "tip": "牌局全程在本机计算，无需配置模型账号即可游玩，且不外发牌局内容；若已配置模型，角色在商店购得特定祝福时会调用模型说一句台词（按模型实际用量计费）。关闭后结束当前对局。修改后须重启后台服务生效。"
       },
       "screen_live": {
         "desc": "从右键轮盘「玩法 › 协作」发起共享，用语音或文字请角色实时讲解、指引或代为操作。",
@@ -7923,38 +7923,38 @@ export interface Resources {
     },
     "rowDesc": {
       "logdir": "打开保存运行日志的文件夹，排查问题时使用",
-      "onb": "重新走一遍首次设置：选角色、连接模型、设置声音",
-      "agentd": "查看后台服务是否在运行，出问题时可在此重启",
-      "mainEffort": "模型回答前思考的深浅",
-      "provider": "调用模型时使用哪家服务",
-      "capUsd": "当天模型花费到上限后，后台任务暂停，对话照常",
-      "capTokens": "当天 Token 用量到上限后，后台任务暂停，对话照常",
-      "unpricedIn": "没有公开价格的模型，按此单价估算输入费用",
-      "unpricedOut": "没有公开价格的模型，按此单价估算输出费用",
-      "mainModel": "该内核默认使用的模型",
-      "svc": "Pi 使用哪家的模型",
+      "onb": "重新执行首次设置向导：选择角色、配置模型与语音",
+      "agentd": "查看后台服务运行状态，异常时可在此重启",
+      "mainEffort": "控制模型生成回复前的推理深度",
+      "provider": "选择调用模型所使用的服务提供方",
+      "capUsd": "当日模型费用达到上限后将暂停后台任务，日常对话不受影响",
+      "capTokens": "当日 Token 用量达到上限后将暂停后台任务，日常对话不受影响",
+      "unpricedIn": "对于无公开定价的模型，按此单价估算输入 Token 费用",
+      "unpricedOut": "对于无公开定价的模型，按此单价估算输出 Token 费用",
+      "mainModel": "该 AI 引擎默认使用的模型",
+      "svc": "选择内置 Pi 引擎所使用的模型提供方",
       "apiBase": "该提供方的接口地址",
       "chatModel": "Pi 对话时默认使用的模型",
-      "ctxWindow": "模型一次能读入的最大长度",
-      "maxOut": "模型单次回复的最大长度",
-      "images": "模型能否看图片",
-      "reasoning": "模型能否先思考再回答",
-      "think": "模型回答前思考的深浅",
-      "mtest": "用当前设置发一次请求，确认能连通",
-      "runsrc": "使用随应用内置的 Pi，或本机安装的 Pi",
-      "hk_talk": "按一下开始听，说完自动发给角色；听的时候再按一下立即发送，按 Esc 取消",
-      "hk_quick": "在任何应用里呼出输入框，给角色发消息",
-      "hk_look": "让角色看一眼当前屏幕",
-      "hk_hide": "让角色从桌面暂时消失，再按一次回来",
-      "hk_pass": "鼠标点击穿过角色，落到下面的窗口；再按一次恢复",
-      "hk_wheel": "在角色旁打开常用操作的轮盘",
-      "webAccess": "角色能否上网搜索、读网页",
-      "webSearchProvider": "角色联网搜索时使用的服务",
-      "webSearchUrl": "你自己部署的 SearXNG 的地址",
-      "webSearchKey": "所选搜索服务的密钥",
-      "voiceMode": "这项语音服务在哪里运行",
-      "lookScale": "桌面角色在屏幕上的大小",
-      "quietRange": "这段时间里角色不主动搭话"
+      "ctxWindow": "模型单次请求可接收的最大上下文长度",
+      "maxOut": "模型单次回复的最大输出长度",
+      "images": "声明该模型是否支持图像输入",
+      "reasoning": "声明该模型是否支持推理思考模式",
+      "think": "控制模型生成回复前的推理深度",
+      "mtest": "使用当前配置发送一次测试请求，验证服务连通性",
+      "runsrc": "选择使用应用内置的 Pi，或本机已安装的 Pi",
+      "hk_talk": "点按开始语音输入，说完后自动发送；录音期间再次点按立即发送，按 Esc 取消",
+      "hk_quick": "在任意应用中呼出快速输入框，向角色发送消息",
+      "hk_look": "触发角色识读当前前台屏幕内容",
+      "hk_hide": "暂时隐藏桌面角色，再次按下恢复显示",
+      "hk_pass": "开启后鼠标点击将穿透角色至下方窗口，再次按下恢复",
+      "hk_wheel": "在角色旁呼出常用操作快捷轮盘",
+      "webAccess": "控制角色是否允许联网搜索与读取网页内容",
+      "webSearchProvider": "选择角色联网搜索所使用的服务",
+      "webSearchUrl": "自建 SearXNG 服务的访问地址",
+      "webSearchKey": "所选搜索服务的 API 密钥",
+      "voiceMode": "选择该语音合成服务的运行方式",
+      "lookScale": "调节桌面角色在屏幕上的显示大小",
+      "quietRange": "该时段内角色不会主动发起交互"
     },
     "feature": {
       "liveKey": "需要密钥",
@@ -7989,9 +7989,9 @@ export interface Resources {
       "cost": {
         "model": "按模型用量计费",
         "model_high": "模型用量较高",
-        "own_account": "用它自己的账号和额度",
-        "service": "用你自建的服务",
-        "local": "只用本机"
+        "own_account": "使用对应工具自有账号与额度",
+        "service": "使用自建服务",
+        "local": "仅限本机运行"
       },
       "outbound": {
         "collaboration": "共享画面和确认发送的文字",
@@ -8001,8 +8001,8 @@ export interface Resources {
         "mocap": "视频画面"
       },
       "action": {
-        "account": "去 AI 引擎",
-        "service": "去连接服务"
+        "account": "前往 AI 引擎",
+        "service": "前往连接服务"
       },
       "rows": {
         "tts": "语音状态",
@@ -8018,7 +8018,7 @@ export interface Resources {
         "canvas": "画布",
         "list": "列表"
       },
-      "count": "{{on}}/{{total}} 开着",
+      "count": "已开启 {{on}}/{{total}}",
       "sections": {
         "chat": "对话与语音",
         "tasks": "任务与操作",
@@ -8034,35 +8034,35 @@ export interface Resources {
       },
       "any": "任一",
       "legend": {
-        "lit": "前提已开",
-        "off": "前提没开",
-        "join": "任一项开着就行"
+        "lit": "前置已开启",
+        "off": "前置未开启",
+        "join": "任一前置开启即可"
       },
       "plugin": "插件",
       "customEmpty": "还没有自己加的插件",
       "effect": {
-        "light_ai": "和你对话，记住你说过的事",
-        "voice": "语音回复，按住或点击说话",
-        "screen_awareness": "了解当前窗口，用于搭话与简报",
-        "screen_reading": "按快捷键或悬停键读一次屏幕",
-        "daily_brief": "每天自动生成日报和周报",
+        "light_ai": "与角色对话并记忆重要内容",
+        "voice": "语音回复，按住或点按说话",
+        "screen_awareness": "感知前台窗口，用于互动与简报",
+        "screen_reading": "按快捷键或悬停键识读当前屏幕",
+        "daily_brief": "按时自动生成日报与周报",
         "coding_sessions": "跟进编程智能体任务与审批",
-        "personal_agent": "在后台办长任务，支持定时",
-        "harness_bridge": "改用本机已装智能体当内核",
-        "computer_use": "在授权窗口里替你点击输入",
+        "personal_agent": "在后台执行长任务与定时计划",
+        "harness_bridge": "使用本机已安装的外部 AI 引擎",
+        "computer_use": "在授权窗口内代为点击与输入",
         "external_access": "本机其他智能体接入对话",
         "motion_generation": "用一句话为角色生成新动作",
-        "motion_capture": "把视频里的动作套到角色上",
-        "card_game": "右键「玩法 › 打牌」玩 21 点",
-        "dance": "拖入 MMD 或在舞蹈页跳舞",
-        "screen_live": "实时共看屏幕，讲解或代操作"
+        "motion_capture": "提取视频动作并应用到角色",
+        "card_game": "右键「玩法 › 打牌」进行 21 点对局",
+        "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
+        "screen_live": "实时共享屏幕，讲解或代操作"
       },
       "needs": "需要",
       "drives": "带动",
       "or": "或",
       "settings": "设置",
       "settingsOff": "开启后可设置",
-      "noSettings": "这个功能没有自己的设置项",
+      "noSettings": "此功能无独立设置项",
       "kernelRows": "内核、账号和模型",
       "kernelGo": "在 AI 引擎页设置",
       "where": "出现在",
@@ -8156,17 +8156,17 @@ export interface Resources {
           "ring": "「玩法 › 协作」（开始共享），协作中可点「结束协作」"
         }
       },
-      "facts": "权限和花费",
+      "facts": "权限与费用",
       "perm": "系统权限",
-      "sends": "会往外送",
-      "cost": "花费",
-      "permNone": "不需要",
-      "costNone": "不花钱",
-      "stops": "关掉后，{{names}}也会停。",
+      "sends": "外发内容",
+      "cost": "费用",
+      "permNone": "无需权限",
+      "costNone": "无额外费用",
+      "stops": "关闭后，{{names}}也将同步停用。",
       "turnOn": "开启",
       "turnOff": "关闭",
       "turnOnWith": "连同{{names}}一起开启",
-      "pickKernel": "去 AI 引擎选择内核",
+      "pickKernel": "前往 AI 引擎选择",
       "jump": {
         "keys": "{{name}}的快捷键",
         "records": "{{name}}的记录",
@@ -8190,7 +8190,7 @@ export interface Resources {
       "stop": "结束协作",
       "idle": "需要时会将所有显示器的可见画面发给 OpenAI，按用量计费。",
       "starting": "正在连接，可以随时停止。",
-      "watching": "已连接，请在浮窗里打字或说话。",
+      "watching": "已连接，请在浮窗中输入文字或发起语音。",
       "stopping": "正在结束协作。",
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取窗口画面。请检查屏幕录制权限，再重新开始协作。",
@@ -8280,12 +8280,12 @@ export interface Resources {
     },
     "about": {
       "update": {
-        "desc": "启动后和每 6 小时查一次新版本，有新版本只提示，你同意才下载",
+        "desc": "启动后及每 6 小时检查一次更新，发现新版本时仅提示，经确认后再下载",
         "check": "立即检查",
-        "unsupported": "只有安装的 app 能检查更新"
+        "unsupported": "仅正式安装的应用支持检查更新"
       },
       "updateChannel": {
-        "desc": "稳定版只收正式版；开发版也收预发布版本，更新更勤，可能不稳定"
+        "desc": "稳定版仅接收正式发布版本；开发版同时接收预发布版本，更新更频繁但可能不稳定"
       },
       "troubleshooting": "排障",
       "copyDiag": {
@@ -8385,7 +8385,7 @@ export interface Resources {
       "restarting": "正在重启角色进程…",
       "restartFailed": "未能重启角色进程：角色渲染进程无响应",
       "saveFailed": "未能保存「{{label}}」",
-      "changedAgain": "「{{label}}」已经又改过，没有撤销",
+      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "resetFailed": "未能恢复本页默认设置",
       "desktopOperator": "桌面角色",
       "offline": "角色进程未运行，修改将在重启角色进程后生效",
@@ -8538,7 +8538,7 @@ export interface Resources {
         },
         "n_brief": {
           "label": "用量提醒",
-          "note": "快到每日费用上限时"
+          "note": "接近每日费用上限时"
         },
         "n_remind": {
           "label": "提醒",
@@ -8550,7 +8550,7 @@ export interface Resources {
         "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
-        "subtitle": "角色和气泡不会出现在录下或共享的画面里"
+        "subtitle": "角色与气泡不会出现在录制或共享的画面中"
       },
       "appearance": "外观",
       "appTheme": {
@@ -8561,7 +8561,7 @@ export interface Resources {
         "desc": "磨砂模式可透出窗口下方桌面背景，不透明模式使用纯色背景",
         "infoWindows": "系统关闭「透明效果」或开启「高对比度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
         "infoMac": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
-        "subtitle": "磨砂透出后面的桌面，不透明用纯色底"
+        "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
       },
       "glassAlpha": {
         "desc": "强度越高，底色遮盖程度越高，文字对比度越清晰",
@@ -8572,7 +8572,7 @@ export interface Resources {
         "desc": "开启后将关闭切页、展开及按键反馈等过渡动画",
         "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。",
         "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。",
-        "subtitle": "开启后不再有切页、展开和按键动画"
+        "subtitle": "开启后将停用切页、展开与按键过渡动画"
       },
       "uiZoom": {
         "desc": "等比例缩放主窗口内的文字与控件尺寸",
@@ -8580,9 +8580,9 @@ export interface Resources {
       },
       "language": "语言",
       "replyLang": {
-        "desc": "角色回复、角色语音输出和识别你说话都用这种语言",
-        "info": "跟随对话：角色开着声线说话时按声线的语言回复、语音输出和识别；否则按你最近一条消息的语言，还没有对话时用界面语言。按内核设置：回复语言交由内核自身配置决定，识别说话用界面语言。",
-        "subtitle": "跟随对话：你用什么语言说，角色就用什么语言回"
+        "desc": "控制角色回复、语音输出与语音识别所用的语言",
+        "info": "跟随对话：角色启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按内核设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
+        "subtitle": "跟随对话：角色将使用与您一致的语言回复"
       },
       "desktop": "桌面显示",
       "switchTitleDesc": "切换角色时在所在屏幕中央短暂展示角色名称标题",
@@ -8615,12 +8615,12 @@ export interface Resources {
       "uninstallNote": "只移除 Agentic Complex 的审批 hook；会话记录保留。",
       "uninstall": "卸载",
       "uninstalled": "已卸载 Claude Code 审批 hook",
-      "uninstallFailed": "没能卸载 Claude Code 审批 hook：{{error}}",
+      "uninstallFailed": "未能卸载 Claude Code 审批 hook：{{error}}",
       "title": "Claude Code 桌面审批",
       "desc": "仅用于在桌面审批 Claude Code 的权限请求",
       "stepsLabel": "Claude Code 审批 hook 安装步骤",
       "runInTerminal": "在终端运行",
-      "noInstaller": "这个版本没有提供安装命令"
+      "noInstaller": "当前版本未提供自动安装命令"
     },
     "kernel": {
       "offHint": "开启后可设置内核、账号与模型",
@@ -8673,30 +8673,30 @@ export interface Resources {
       "llmSection": "自建模型接口",
       "state": {
         "done": "已完成",
-        "stop": "停在这里",
-        "wait": "等上一步"
+        "stop": "待完成",
+        "wait": "等待前置步骤"
       },
       "aiOff": "AI 对话未开启",
-      "noKey": "{{provider}} 的 API Key 还没填",
-      "noCatalogProvider": "还没选 Pi 目录里的提供方",
-      "chatgptOff": "ChatGPT 账号还没连接",
-      "fillKey": "去填写",
-      "connect": "去连接",
-      "waitPrev": "等上一步完成",
-      "waitAccount": "等账号连上后可选",
+      "noKey": "尚未填写 {{provider}} 的 API Key",
+      "noCatalogProvider": "尚未选择 Pi 目录中的提供方",
+      "chatgptOff": "尚未连接 ChatGPT 账号",
+      "fillKey": "前往填写",
+      "connect": "前往连接",
+      "waitPrev": "等待上一步完成",
+      "waitAccount": "连接账号后即可选择",
       "provider": {
         "connected": "已连接",
         "notConnected": "未连接",
         "keySaved": "已保存 Key",
-        "noKey": "未填 Key",
+        "noKey": "未配置 Key",
         "keyless": "本机无需 Key"
       },
-      "moreProviders": "Pi 目录里的其他提供方",
+      "moreProviders": "Pi 目录中的其他提供方",
       "more": "更多",
-      "today": "今天 {{used}} / 上限 {{cap}}",
-      "todayNoCap": "今天 {{used}} │ 未设上限",
-      "noUsage": "今日用量未读到",
-      "agentdOff": "后台服务未运行：上面谁来回答、账号、模型、用量上限和运行里的设置暂不能修改。自建模型接口存在本机配置里，不经过后台服务，照常可改。"
+      "today": "今日 {{used}} / 上限 {{cap}}",
+      "todayNoCap": "今日 {{used}} │ 未设上限",
+      "noUsage": "未能读取今日用量",
+      "agentdOff": "后台服务未运行：上方「谁来回答」「账号」「模型」「用量上限」与「运行」设置暂不可修改。自建模型接口保存于本机配置文件中，不依赖后台服务，仍可正常修改。"
     },
     "kernelAcp": {
       "exitCode": "退出码 {{code}}",
@@ -8759,29 +8759,29 @@ export interface Resources {
     },
     "kernelPi": {
       "toolMissing": {
-        "bash_not_found": "没找到 bash",
-        "powershell_not_found": "没找到 PowerShell",
-        "rg_not_found": "本机没有 rg",
-        "fd_not_found": "本机没有 fd"
+        "bash_not_found": "未找到 bash",
+        "powershell_not_found": "未找到 PowerShell",
+        "rg_not_found": "本机未安装 rg",
+        "fd_not_found": "本机未安装 fd"
       },
-      "noFolder": "没有选择文件夹，工作区保持不变",
-      "workspaceDesc": "角色写的文件放在这里",
-      "info": "改了要点底部「应用」才生效。",
+      "noFolder": "未选择文件夹，工作区保持不变",
+      "workspaceDesc": "角色生成与修改的文件将保存于此目录",
+      "info": "修改后须点击底部「应用」生效。",
       "approval": {
-        "descOn": "bash、PowerShell、write、edit 出审批卡",
-        "descOff": "这四种工具直接运行，不出审批卡",
-        "info": "打开时，Pi 跑 bash、PowerShell 或用 write、edit 改文件前，先弹审批卡，你点允许才运行；read、grep、find、ls 只读不改，不问。关掉后这四种工具直接运行。改了要点「应用」才生效。"
+        "descOn": "执行 bash、PowerShell 及 write、edit 前弹出审批卡",
+        "descOff": "上述四项工具将直接执行，不再弹出审批卡",
+        "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。修改后须点击底部「应用」生效。"
       },
       "maxCost": {
-        "unpriced": "这个模型没有目录价格，上限不起作用",
-        "desc": "超过就停下这次运行；模型没有目录价格时不起作用",
-        "unpricedShort": "这个模型没有目录价格"
+        "unpriced": "当前模型无目录定价，此费用上限不生效",
+        "desc": "超出上限时将自动中止本次运行；无目录定价的模型不受此限制",
+        "unpricedShort": "当前模型无目录定价"
       },
       "toolsLabel": "Pi 的工具",
       "tool": "工具",
       "path": "路径",
       "approvalHead": "审批",
-      "needsApproval": "要批准",
+      "needsApproval": "需审批",
       "notStarted": "未启动"
     },
     "kernelRoutes": {
@@ -8827,9 +8827,9 @@ export interface Resources {
       "noHotkeysShort": "当前平台不支持全局快捷键",
       "readOnly": "设置当前不可写",
       "change": "更改",
-      "mainSection": "主窗口里",
-      "fixed": "固定，不能改",
-      "mainLabel": "主窗口里的快捷键",
+      "mainSection": "主窗口内",
+      "fixed": "固定快捷键，不可修改",
+      "mainLabel": "主窗口内快捷键",
       "switchGroup": "切换分组"
     },
     "model": {
@@ -8863,11 +8863,11 @@ export interface Resources {
       "title": "通知方式"
     },
     "see": {
-      "keysDesc": "只计次数，不记按了什么",
-      "notSaved": "没有保存「{{label}}」：{{error}}",
-      "unreadTitle": "{{label}}：还没读到后台的设置",
-      "unread": "未读到",
-      "agentdOffRo": "后台服务未运行，这一项暂时只读",
+      "keysDesc": "仅统计按键与点击次数，不记录具体按键内容",
+      "notSaved": "未能保存「{{label}}」：{{error}}",
+      "unreadTitle": "{{label}}：尚未读取后台设置",
+      "unread": "未读取",
+      "agentdOffRo": "后台服务未运行，此项暂为只读",
       "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
@@ -8881,13 +8881,13 @@ export interface Resources {
       "shotDesc": "超出每日上限后仅发送文字",
       "sessionsFold": "Claude Code 桌面审批",
       "briefFold": "每周简报、简报时间",
-      "briefWeekly": "每周 {{time}} 后写上一周的",
+      "briefWeekly": "每周 {{time}} 后生成上一周的简报",
       "briefHour": {
-        "desc": "两种简报都等到这个钟点再写",
-        "info": "按系统时区算。挑一个你通常已经开着电脑的钟点：那时电脑没开，就在当天之后开机时写；简报要用模型，会算进模型用量。"
+        "desc": "每日简报与每周简报均在此时间后生成",
+        "info": "按系统时区计算。建议选择电脑通常处于开机状态的时间；若届时未开机，将在当天后续开机时补发生成。生成简报需调用模型，并计入模型用量。"
       },
       "maskSection": "遮蔽与排除",
-      "maskInfo": "前台应用名和窗口状态始终在本机读取，用来决定角色的动作，不外发；无痕窗口一律不读。",
+      "maskInfo": "前台应用名称与窗口状态始终仅在本机读取，用于触发角色行为反应，不会外发；无痕浏览窗口一律不读取。",
       "masked": "本次启动已遮蔽 <list/>；截图像素不遮蔽",
       "maskDesc": "密钥、邮箱和电话；截图像素不遮蔽"
     },
@@ -8913,12 +8913,12 @@ export interface Resources {
       "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
       "realtime": "对话实时动作生成",
       "realtimeInfo": "开启后，模型可在合适语境输出动作标记；已有的角色原片动作仍优先播放，断线或超时自动回退。",
-      "ambient": "空闲时想新动作",
-      "ambientDesc": "你不忙时，角色偶尔自己想一个新的小动作；只在接通电源时",
-      "ambientInfo": "会在后台使用动作生成服务，最多约每 10 分钟一次，且只在接通电源时进行。角色想出的动作会出现在角色页「生成」的「角色的动作」里。",
+      "ambient": "空闲时构思新动作",
+      "ambientDesc": "空闲时段角色会偶发构思新动作，仅在接通电源时运行",
+      "ambientInfo": "将在后台调用动作生成服务，每 10 分钟最多触发一次，且仅在接通电源时运行。生成的动作将归入「角色 › 动作 › 生成」中的「角色的动作」。",
       "ambientNeedRealtime": "需先开启上方的「对话实时动作生成」",
-      "ambientOn": "角色空闲时会想新动作了",
-      "ambientOff": "角色空闲时不再想新动作",
+      "ambientOn": "已开启空闲时构思新动作",
+      "ambientOff": "已关闭空闲时构思新动作",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
       "motionTokenInfo": "令牌仅保存于后台服务；更改动作生成服务地址后将自动清除旧令牌。",
       "motionTokenLabel": "动作生成服务令牌",
@@ -8957,10 +8957,10 @@ export interface Resources {
         "external": "沿用已有转发"
       },
       "interface": {
-        "breeze": "本应用内置，有情绪的中文和英文语音；第一次用要下载模型",
-        "gsv": "原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它",
-        "openai": "/v1/audio/speech，用服务自带的音色",
-        "sync": "本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡"
+        "breeze": "应用内置，支持带情绪表现的中文与英文语音；首次使用需下载模型",
+        "gsv": "兼容原版 GPT-SoVITS 的 /tts 接口，同时适用于 gsv.cpp、MLX 及各加速版本",
+        "openai": "标准 /v1/audio/speech 接口，使用服务端自带音色",
+        "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
       },
       "section": "服务",
       "info": "仅 SSH 与本机命令模式由应用托管启停。修改后须点击底部「应用」，生效后将自动重启对应服务与后台服务。更换服务地址将清除原有的访问令牌或 API Key。",
@@ -8983,7 +8983,7 @@ export interface Resources {
       "pluginOff": "未启用：功能已关闭",
       "checking": "检测中",
       "reachable": "可连接",
-      "unreachable": "连不上",
+      "unreachable": "无法连接",
       "draftMark": "未应用 │ 当前：{{mode}}",
       "connectMode": "{{name}} 连接方式",
       "noUrl": "未填写地址",
@@ -8999,17 +8999,17 @@ export interface Resources {
       },
       "runMode": "运行方式",
       "runModeOf": "{{name}} 运行方式",
-      "engineInfo": "第一次需要时会先问你，再下载约 2.6 GB 的底模。",
+      "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",
       "gsvVariant": {
-        "desc": "快速出声快；细腻每句计算更多，出声更慢",
-        "info": "细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时细腻可能跟不上播放，说话会断续。改动在重启后台服务后生效。"
+        "desc": "快速模式起声延迟更低；细腻模式每句计算更充分，出声略慢",
+        "info": "首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱，细腻模式可能出现合成延迟或语音断续。修改后须重启后台服务生效。"
       },
       "base": "底模",
       "baseAsk": "未下载 │ {{ask}}",
-      "baseInfo": "也可以先用别的方式下载这些文件放进一个文件夹再导入：Hugging Face 上 KakaruHayate/GSV.CPP 仓库里的文件，和 GitHub 上 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。",
+      "baseInfo": "亦可手动下载以下文件并放入同一文件夹后导入：Hugging Face 仓库 KakaruHayate/GSV.CPP 中的文件，以及 GitHub 仓库 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。",
       "download": "下载",
       "baseProgress": "底模下载进度",
-      "baseMissing_other": "文件夹里缺 {{count}} 个底模文件",
+      "baseMissing_other": "所选文件夹缺少 {{count}} 个必需底模文件",
       "baseFailed": "底模下载失败",
       "baseModel": {
         "groupBreeze": "Breeze 模型",
@@ -9021,11 +9021,11 @@ export interface Resources {
         "more": "更多",
         "old": "旧版本",
         "deleteTitle": "删除 GPT-SoVITS 底模 {{version}}？",
-        "deleteInUse": "这是正在用的底模。删除后回复只有文字，直到重新下载或导入。",
+        "deleteInUse": "当前正在使用该底模。删除后角色将仅以文字回复，直至重新下载或导入。",
         "replaceTitle": "替换 GPT-SoVITS 底模 {{version}}？",
-        "replaceNote": "先删除现在的文件，再从你选的文件夹导入。",
+        "replaceNote": "将先删除现有文件，再从所选文件夹重新导入。",
         "deleteOldTitle": "删除旧版本 {{version}}？",
-        "deleteOldNote": "将腾出约 {{size}} 磁盘空间。旧版本不能再下载，当前版本不受影响。",
+        "deleteOldNote": "将释放约 {{size}} 磁盘空间。旧版本删除后不可重新下载，当前版本不受影响。",
         "oldTitle": "{{family}} │ {{date}}",
         "deleteFailed": "删除底模失败：{{error}}"
       }
@@ -9033,9 +9033,9 @@ export interface Resources {
     "breeze": {
       "vram": "约 {{gb}} GB 显存",
       "ram": "约 {{gb}} GB 内存",
-      "estimateInfo": "占用是按同类机器实测给出的估计，不含桌面和渲染器自己的占用。实时占用见「关于 › 组件」的负载条。",
+      "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与渲染器自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
       "model": "语音模型",
-      "noModel": "还没有语音模型",
+      "noModel": "未下载语音模型",
       "sep": " │ ",
       "imported": "本地导入",
       "plain": {
@@ -9064,26 +9064,26 @@ export interface Resources {
         "hf_mirror": "镜像（hf-mirror.com）"
       },
       "failed": {
-        "disk_space": "磁盘空间不够。腾出空间后重试",
-        "download": "下载中断了。检查网络，或在「语音模型」里换下载来源后重试",
-        "sha_mismatch": "下载的文件和官方的不一致，已删除。请重试或换下载来源",
-        "error": "下载或导入没有完成。请重试，仍失败时看 ⓘ 里的错误类型",
+        "disk_space": "磁盘空间不足，请释放空间后重试",
+        "download": "下载已中断，请检查网络连接或在「语音模型」中切换下载来源后重试",
+        "sha_mismatch": "下载文件校验未通过，已自动删除，请重试或切换下载来源",
+        "error": "下载或导入未能完成，请重试；若持续失败，请查看 ⓘ 中的错误类型",
         "errorInfo": "错误类型：{{type}}"
       },
       "deleteTitle": "删除模型「{{name}}」？",
-      "deleteCurrent": "这是正在用的模型。删除后角色只用文字回复，直到你改用另一个模型。",
-      "deleteNote": "将腾出约 {{size}} 磁盘空间，需要时可以再下载。",
-      "deleteNoteImported": "将腾出约 {{size}} 磁盘空间。这是本地导入的模型，删除后不能再下载，只能重新导入。",
+      "deleteCurrent": "当前正在使用该模型。删除后角色将仅以文字回复，直至切换为其他模型。",
+      "deleteNote": "将释放约 {{size}} 磁盘空间，后续可按需重新下载。",
+      "deleteNoteImported": "将释放约 {{size}} 磁盘空间。该模型为本地导入项，删除后无法在线重新下载，须再次从本地导入。",
       "import": "导入本地模型",
-      "importDesc": "复制一份到应用里，原文件不动",
-      "importInfo": "选择 Breeze 的模型文件（.gguf）。能不能用以加载结果为准；占用按文件大小加固定余量估计。",
+      "importDesc": "将复制文件至应用目录，不修改原文件",
+      "importInfo": "请选择 Breeze 模型文件（.gguf）。实际可用性以加载结果为准，内存占用按文件体积加固定余量估算。",
       "pickFile": "选择文件",
-      "sourceDesc": "Breeze 模型和 GPT-SoVITS 底模从哪里下载",
-      "sourceInfo": "自动：先试 Hugging Face，5 秒内没回应就用镜像。两边的文件相同，下载完都会核对。",
+      "sourceDesc": "设置 Breeze 模型与 GPT-SoVITS 底模的下载来源",
+      "sourceInfo": "自动：优先尝试 Hugging Face，若 5 秒内无响应则自动切换至镜像站。两处来源文件一致，下载后均会进行完整性校验。",
       "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
       "licenceLink": "查看许可",
-      "soundsDesc": "让角色偶尔笑、叹气或咳嗽",
-      "soundsInfo": "只在 Breeze 下有效，中文和英文回复里会用，日语不用。对话文字里不显示这些声音。",
+      "soundsDesc": "允许角色在语音中自然穿插笑声、叹气等语气音",
+      "soundsInfo": "仅在使用 Breeze 语音模型时生效，适用于中英文回复（暂不支持日语），且不会在文字对话中显示对应标记。",
       "actFailed": "{{what}}失败：{{error}}"
     },
     "servicesData": {
@@ -9108,11 +9108,11 @@ export interface Resources {
       "reconnectFailed": "重新连接语音合成失败：{{error}}",
       "muteMismatch": "当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步",
       "redownloadFailed": "重新下载底模失败：{{error}}",
-      "muteDesc": "关闭时仍正常生成回复，只是不播放语音",
+      "muteDesc": "关闭后角色仍正常生成文字回复，但不再播放语音",
       "muteInfo": "使用语音播放角色回复与主动发言。",
       "muted": "当前已静音",
-      "volumeDesc": "角色说话的音量，所有角色通用",
-      "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。",
+      "volumeDesc": "统一调节所有角色的语音播报音量",
+      "volumeInfo": "静音状态下不播放语音。若单个角色音量偏大或偏小，可在「角色 › 声线」的响度补偿中单独微调。修改自下一句语音起生效。",
       "proactiveSection": "主动交互"
     },
     "quiet": {
@@ -9140,11 +9140,11 @@ export interface Resources {
         "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
       },
       "apiKey": {
-        "saved": "API Key已保存",
-        "saveFailed": "未能保存API Key：{{error}}",
-        "stored": "API Key仅保存于后台服务，不予回显",
-        "info": "API Key仅保存于后台服务；更改{{service}}地址后将自动清除旧API Key。",
-        "paste": "粘贴API Key"
+        "saved": "API Key 已保存",
+        "saveFailed": "未能保存 API Key：{{error}}",
+        "stored": "API Key 仅保存于后台服务，不予回显",
+        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。",
+        "paste": "粘贴 API Key"
       }
     },
     "speakWhen": {
@@ -9168,7 +9168,7 @@ export interface Resources {
       "viaKernel": "当前内核自带",
       "searchService": "搜索服务",
       "builtIn": "内置",
-      "noSearch": "当前内核没有自带搜索，配置搜索服务后可用",
+      "noSearch": "当前 AI 引擎未内置联网搜索，请配置下方搜索服务后使用",
       "searchVia": "搜索：{{via}}",
       "fetchVia": "读网页：{{via}}",
       "readFailed": "读取失败：{{error}}",
@@ -9177,12 +9177,12 @@ export interface Resources {
       "pasteKey": "粘贴密钥"
     },
     "micDevice": {
-      "desc": "按住说话时从哪个麦克风收音",
-      "info": "选中的麦克风没接上时，改用系统默认的。改动从下一次按住说话起生效；麦克风只在按住时打开。",
+      "desc": "选择语音输入时使用的麦克风设备",
+      "info": "若所选麦克风未连接，将自动回退至系统默认设备。修改自下次语音输入起生效；麦克风仅在录音期间启用。",
       "system": "跟随系统（{{name}}）",
       "systemUnnamed": "跟随系统",
       "missing": "{{name}}（未连接，使用系统默认）",
-      "noPermission": "没有麦克风权限，先去开启"
+      "noPermission": "未授予麦克风权限，请先前往开启"
     }
   };
   "settingsItems": {
@@ -9247,7 +9247,7 @@ export interface Resources {
       "hotkey_quick_input": "打开快速输入",
       "hotkey_radial_menu": "打开快捷轮盘",
       "hotkey_selection": "读取当前选中文本",
-      "hotkey_talk": "按一下语音输入",
+      "hotkey_talk": "点按语音输入",
       "desktop_presence": "状态图标",
       "desktop_bubble": "对话气泡",
       "desktop_bubble_opacity": "气泡透明度",
@@ -9432,7 +9432,7 @@ export interface Resources {
         "on": "开启"
       },
       "notify": {
-        "sound": "卡片并提示音",
+        "sound": "卡片与提示音",
         "card": "仅显示卡片",
         "silent": "不提示"
       },
@@ -9511,7 +9511,7 @@ export interface Resources {
     },
     "palette": {
       "groups": {
-        "pages": "跳页",
+        "pages": "页面",
         "actions": "动作"
       },
       "mmdWords": "MMD 舞蹈 视频动捕",
@@ -9534,7 +9534,7 @@ export interface Resources {
       "recheck": {
         "label": "重新检测内核",
         "words": "kernel runtime recheck 运行时 内核",
-        "noEngine": "重新检测失败：未选中内核",
+        "noEngine": "重新检测失败：未选择 AI 引擎",
         "notSignedIn": "已重新检测：{{name}} 未登录",
         "notReady": "已重新检测：{{name}} 尚未就绪",
         "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
@@ -9587,17 +9587,17 @@ export interface Resources {
       "help": "帮助",
       "searchAll": "搜索全部",
       "use": {
-        "search": "页面、设置和操作都能在这里搜到",
-        "home": "角色现在的状态和全部入口",
-        "overview": "这一天角色做了什么、发生了什么",
-        "character": "换人、换装、动作、声音、设定",
-        "dance": "导入和播放舞蹈",
-        "chat": "和角色聊天，回看之前的对话",
-        "memory": "角色记住了什么，哪些待确认",
-        "tasks": "派发的任务：待处理、进行中、定时",
-        "features": "打开或关闭各项能力",
-        "settings": "窗口、语音、隐私和数据",
-        "diag": "查看各部分是否正常运行"
+        "search": "可搜索所有页面、设置与操作",
+        "home": "查看角色当前状态与全部功能入口",
+        "overview": "查看当日活动记录与角色动态",
+        "character": "切换角色、外观、动作、声线与设定",
+        "dance": "导入与播放舞蹈",
+        "chat": "与角色对话，回顾历史记录",
+        "memory": "查看角色已记住的内容与待确认条目",
+        "tasks": "管理待处理、进行中与定时任务",
+        "features": "开启或关闭各项功能模块",
+        "settings": "配置窗口、语音、隐私与数据",
+        "diag": "检查各组件运行状态与日志"
       }
     },
     "computerUse": {
@@ -10924,7 +10924,7 @@ export interface Resources {
       "zoomOut": "缩小",
       "zoomIn": "放大",
       "arrange": "整理",
-      "fitAll": "看全部"
+      "fitAll": "查看全部"
     },
     "btn": {
       "mouseOnly": "仅限鼠标点击"
@@ -10987,12 +10987,12 @@ export interface Resources {
     },
     "region": {
       "failed": "无法读取{{what}}：{{reason}}",
-      "slow": "仍在读取 │ 已等 <num>{{seconds}}</num> 秒",
+      "slow": "仍在读取 │ 已等待 <num>{{seconds}}</num> 秒",
       "empty": "尚无{{what}}",
       "refreshing": "正在刷新",
       "dataAt": "<num>{{time}}</num> 的数据",
       "cached": "之前读取的缓存数据",
-      "unknownReason": "原因不明"
+      "unknownReason": "原因未知"
     },
     "searchField": {
       "clear": "清除搜索"
@@ -11013,11 +11013,11 @@ export interface Resources {
     "tabs": {
       "step": {
         "done": "完成",
-        "todo": "未到",
-        "mark": "要处理",
+        "todo": "未开始",
+        "mark": "待处理",
         "skip": "跳过"
       },
-      "countError": "读不到",
+      "countError": "读取失败",
       "draft": "草稿",
       "markTitle": "{{label}}：{{mark}}"
     },
@@ -11030,7 +11030,7 @@ export interface Resources {
         "h": "{{value}} 时",
         "m": "{{value}} 分"
       },
-      "empty": "未填",
+      "empty": "未填写",
       "pick": "选择{{label}}"
     }
   };

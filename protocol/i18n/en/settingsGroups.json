@@ -501,7 +501,7 @@
     "llmSection": "Self-Hosted Model API",
     "state": {
       "done": "Done",
-      "stop": "Stopped here",
+      "stop": "Action needed",
       "wait": "Waiting"
     },
     "aiOff": "AI chat is off",
@@ -663,8 +663,8 @@
   "model": {
     "piCatalog": "{{name}} (Pi catalog)",
     "noKeyNeeded": "Local connections need no key",
-    "keySavedIn": "The key is saved in Settings › AI Engine › Custom Model API",
-    "fillIn": "Enter the address and API Key in Settings › AI Engine › Custom Model API",
+    "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
+    "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",
     "applyProviderFirst": "Apply the model provider change first",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
     "applyAboveToTest": "Apply the changes above before testing",
@@ -753,7 +753,7 @@
     "mocapTokenStored": "The token is kept only in the background service and never shown again; save it again after changing the address",
     "mocapTokenLabel": "Motion capture service token",
     "mocapOff": "Video Motion Capture is off",
-    "llmKeyLabel": "Custom Model API key",
+    "llmKeyLabel": "Self-Hosted Model API key",
     "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",
     "llmNotUsed": "Pi isn’t using this API right now"
   },

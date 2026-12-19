@@ -54,7 +54,7 @@ function Draft() {
 const pi = (over: Partial<WireRuntimePublic> = {}) => runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: 'anthropic', auth_source: 'api_key', ready: true, error: null, ...over } as WireRuntimePublic);
 const keyed = (has_key: boolean) => ({ ...models, provider: 'anthropic' as const, backends: { ...models.backends, anthropic: { ...models.backends.anthropic, has_key } } });
 const cells = () => within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getAllByRole('listitem');
-const states = () => cells().slice(0, 3).map((c) => within(c).getByText(/^(已完成|停在这里|等上一步)$/).textContent);
+const states = () => cells().slice(0, 3).map((c) => within(c).getByText(/^(已完成|待完成|等待前置步骤)$/).textContent);
 const section = (name: string) => screen.getByRole('region', { name });
 const opened = (name: string) => within(section(name)).getAllByRole('button')[0]!.getAttribute('aria-expanded');
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -64,16 +64,16 @@ describe('AI 引擎 › steps bar', () => {
     models = keyed(false);
     const goRow = vi.fn();
     render(<Harness runtime={pi()} o={{ goRow }}><KernelGroup /></Harness>);
-    expect(states()).toEqual(['已完成', '停在这里', '等上一步']);
+    expect(states()).toEqual(['已完成', '待完成', '等待前置步骤']);
     const [who, account, model] = cells();
     expect(who!.textContent).toContain('Pi');
-    expect(account!.textContent).toContain('Anthropic API 的 API Key 还没填');
-    expect(model!.textContent).toContain('等账号连上后可选');
+    expect(account!.textContent).toContain('尚未填写 Anthropic API 的 API Key');
+    expect(model!.textContent).toContain('连接账号后即可选择');
     expect(within(model!).getAllByRole('button')[0]!.getAttribute('aria-disabled')).toBe('true');
     expect([opened('谁来回答'), opened('账号'), opened('模型')]).toEqual(['false', 'true', 'false']);
     expect(document.querySelector('[data-row="apikey"]')).not.toBeNull();
     expect(document.querySelector('[data-row="chatModel"]')).toBeNull();
-    await click(within(account!).getByRole('button', { name: '去填写' }));
+    await click(within(account!).getByRole('button', { name: '前往填写' }));
     expect(goRow).toHaveBeenCalledWith('apikey');
   });
 
@@ -81,7 +81,7 @@ describe('AI 引擎 › steps bar', () => {
     const signedOut = runtimeView({ ...WIRE_RUNTIME, installed_runtimes: WIRE_RUNTIME.installed_runtimes.map((r) => ({ ...r, authenticated: false })), selected_runtime: null });
     const copy = vi.spyOn(window.agenticComplex!.clipboard, 'writeText');
     render(<Harness runtime={signedOut} o={{ saved: { 'plugins.harness_bridge': true } }}><KernelGroup /></Harness>);
-    expect(states()).toEqual(['已完成', '停在这里', '等上一步']);
+    expect(states()).toEqual(['已完成', '待完成', '等待前置步骤']);
     const account = cells()[1]!;
     expect(account.textContent).toContain('未登录');
     expect(account.textContent).toContain('在终端执行 /opt/homebrew/bin/codex login');
@@ -94,7 +94,7 @@ describe('AI 引擎 › steps bar', () => {
     pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'light_ai'));
     const goRow = vi.fn();
     render(<Harness runtime={pi()} o={{ goRow, saved: { 'plugins.light_ai': false } }}><KernelGroup /></Harness>);
-    expect(states()).toEqual(['停在这里', '等上一步', '等上一步']);
+    expect(states()).toEqual(['待完成', '等待前置步骤', '等待前置步骤']);
     const who = cells()[0]!;
     expect(who.textContent).toContain('AI 对话未开启');
     await click(within(who).getByRole('button', { name: '前往配置' }));
@@ -111,7 +111,7 @@ describe('AI 引擎 › steps bar', () => {
     expect(who!.textContent).toContain('Pi');
     expect(account!.textContent).toContain('Anthropic API │ 已保存 Key');
     expect(within(model!).getByRole('button', { name: '测试连接' })).toBeTruthy();
-    expect(cost!.textContent).toMatch(/今天 \$0\.\d\d/);
+    expect(cost!.textContent).toMatch(/今日 \$0\.\d\d/);
     expect([opened('谁来回答'), opened('账号'), opened('模型')]).toEqual(['false', 'false', 'false']);
     expect(within(section('账号')).getAllByRole('button')[0]!.textContent).toContain('Anthropic API │ 已保存 Key');
     await click(within(model!).getAllByRole('button')[0]!);

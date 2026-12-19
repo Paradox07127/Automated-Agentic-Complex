@@ -338,8 +338,8 @@ describe('其他（Pi 目录）', () => {
     expect(row('apiBase')).toBeNull();
     // The catalog's providers join the provider cards by name, folded, in place of the bare 其他（Pi 目录）; picking one is a draft of that section.
     expect(within(screen.getByRole('radiogroup', { name: '模型提供方' })).queryByRole('radio', { name: /其他（Pi 目录）/ })).toBeNull();
-    await click(screen.getByRole('button', { name: /Pi 目录里的其他提供方/ }));
-    expect(within(screen.getByRole('radiogroup', { name: 'Pi 目录里的其他提供方' })).getAllByRole('radio').map((r) => r.querySelector('span')!.textContent)).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
+    await click(screen.getByRole('button', { name: /Pi 目录中的其他提供方/ }));
+    expect(within(screen.getByRole('radiogroup', { name: 'Pi 目录中的其他提供方' })).getAllByRole('radio').map((r) => r.querySelector('span')!.textContent)).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
     await click(screen.getByRole('radio', { name: /^Groq（Pi 目录）/ }));
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'pi_catalog', pi_provider: 'groq' });
@@ -410,7 +410,7 @@ describe('Pi readiness codes', () => {
 
   it('failure() falls back to the code text before the generic sentence', () => {
     expect(failure(new AgentdCallError(400, 'rate_limited', undefined, {}, 'x')).text).toBe('请求过于频繁，请稍后重试');
-    expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台没有接受这次修改');
+    expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台服务未接受此项修改');
   });
 });
 
@@ -430,12 +430,12 @@ describe("Pi's own section of 角色内核", () => {
     openSteps();
     expect(tools()).toEqual([
       ['read', '可用', '无', '无'],
-      ['bash', '可用', '/bin/bash', '要批准'],
-      ['edit', '可用', '无', '要批准'],
-      ['write', '可用', '无', '要批准'],
+      ['bash', '可用', '/bin/bash', '需审批'],
+      ['edit', '可用', '无', '需审批'],
+      ['write', '可用', '无', '需审批'],
       ['ls', '可用', '无', '无'],
-      ['grep', '本机没有 rg', '无', '无'],
-      ['find', '本机没有 fd', '无', '无'],
+      ['grep', '本机未安装 rg', '无', '无'],
+      ['find', '本机未安装 fd', '无', '无'],
     ]);
     await click(within(row('piApproval')!).getByRole('switch', { name: '写文件或运行命令前请求批准' }));
     expect(tools().map((t) => t[3])).toEqual(['无', '无', '无', '无', '无', '无', '无']);
@@ -493,7 +493,7 @@ describe("Pi's own section of 角色内核", () => {
     render(<Harness d={pi({ capability_flags: flags(false) })}><KernelGroup /></Harness>);
     openSteps();
     expect(more().getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(box().getAttribute('aria-describedby')!)?.textContent).toBe('这个模型没有目录价格');
+    expect(document.getElementById(box().getAttribute('aria-describedby')!)?.textContent).toBe('当前模型无目录定价');
     cleanup();
     // Picked but not applied: the flag still describes the saved Codex.
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);

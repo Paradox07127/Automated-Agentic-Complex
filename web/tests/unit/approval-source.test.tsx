@@ -62,7 +62,7 @@ describe('what a grant or a dispatch covers', () => {
   it('a session grant says what later calls it lets through', () => {
     const edits = { ...pick(APPROVALS, A2), session_scope: { kind: 'all_edits', detail: 'Bash(npm test)' } };
     const main = render(<ApprovalCard approval={edits} />);
-    expect(main.container.textContent).toContain('工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed');
+    expect(main.container.textContent).toContain('工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed');
     expect(main.container.textContent).toContain('Bash(npm test)');
     main.unmount();
     const { container } = render(<ApprovalCard approval={{ ...edits, session_scope: { kind: 'same_files', detail: 'a.swift\nb.swift' } }} />);
@@ -85,7 +85,7 @@ describe('expired receipt by card kind', () => {
     const { container } = render(<ApprovalCard approval={{ ...dispatchCard(), seconds_left: 0 }} onOpenSession={() => {}} />);
     const receipt = container.querySelector('[data-stub="DecisionReceipt"]')!;
     expect(receipt.textContent).not.toContain('终端');
-    expect(receipt.textContent).toContain('任务没有派出');
+    expect(receipt.textContent).toContain('任务未派发');
   });
 
   it('an expired own-session call offers no terminal either; an external hook card does', () => {
@@ -93,7 +93,7 @@ describe('expired receipt by card kind', () => {
     expect(own.container.querySelector('[data-stub="DecisionReceipt"]')!.textContent).not.toContain('终端');
     own.unmount();
     render(<ApprovalCard approval={{ ...pick(APPROVALS, A1), seconds_left: 0 }} onOpenSession={() => {}} />);
-    expect(screen.getByRole('button', { name: '去终端 ↗' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '前往终端 ↗' })).toBeTruthy();
   });
 });
 

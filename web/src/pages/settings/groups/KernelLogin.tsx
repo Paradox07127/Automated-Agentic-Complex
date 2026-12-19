@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { codeText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
@@ -16,18 +17,23 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
   const { model, ro, agentdOff, runtime, reload } = useSettings();
   const login = runtime!.wire.product_login;
   const account = login.accounts[backend];
-  const off = ro || agentdOff;
-  const act = (run: () => Promise<unknown>, done: string, failed: (error: string) => string) =>
-    void run().then(
-      () => {
-        reload('runtime');
-        model.notify({ message: done });
-      },
-      (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-    );
+  const [acting, setActing] = useState<string | null>(null);
+  const off = ro || agentdOff || acting !== null;
+  const act = (key: string, run: () => Promise<unknown>, done: string, failed: (error: string) => string) => {
+    setActing(key);
+    void run()
+      .then(
+        () => {
+          reload('runtime');
+          model.notify({ message: done });
+        },
+        (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setActing((cur) => (cur === key ? null : cur)));
+  };
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
-    act(async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
+    act(`start:${method?.id ?? ''}`, async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
   const errorLabel = login.error ? (RUNTIME_ERROR[login.error]?.label ?? codeText(login.error) ?? login.error) : null;
   const failed = errorLabel && login.detail ? t('shared.withDetail', { text: errorLabel, detail: login.detail }) : errorLabel;
   const desc = login.pending
@@ -46,24 +52,24 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
       descTone={failed && !login.pending ? 'bad' : undefined}
       control={
         login.pending ? (
-          <Btn disabled={off} onClick={() => act(loginCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+          <Btn loading={acting === 'cancel'} disabled={off} onClick={() => act('cancel', loginCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
             {t('shared.cancelLogin')}
           </Btn>
         ) : (
           <>
             {methods.length > 1 ? (
               methods.map((m) => (
-                <Btn key={m.id} disabled={off} onClick={() => start(m)}>
+                <Btn key={m.id} loading={acting === `start:${m.id ?? ''}`} disabled={off} onClick={() => start(m)}>
                   {signedIn ? t('kernelLogin.reloginWith', { method: String(m.name ?? m.id) }) : t('kernelLogin.loginWith', { method: String(m.name ?? m.id) })}
                 </Btn>
               ))
             ) : (
-              <Btn disabled={off} onClick={() => start(methods[0])}>
+              <Btn loading={acting === `start:${methods[0]?.id ?? ''}`} disabled={off} onClick={() => start(methods[0])}>
                 {again}
               </Btn>
             )}
             {((account?.signed_in && !deepseek) || backend === 'acp') && (
-              <Btn disabled={off} onClick={() => act(loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
+              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
                 {t('kernelLogin.logout')}
               </Btn>
             )}

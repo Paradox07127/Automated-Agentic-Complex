@@ -129,7 +129,7 @@ describe('native rows (settings.schema / read / save)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(<Harness d={d}><GeneralGroup /></Harness>);
     await click(within(screen.getByRole('radiogroup', { name: '界面主题' })).getByRole('radio', { name: '浅色' }));
-    expect(screen.getByTestId('toast').textContent).toBe('没有保存「界面主题」：桌面端没有接受这次修改');
+    expect(screen.getByTestId('toast').textContent).toBe('未能保存「界面主题」：桌面端没有接受这次修改');
     expect(warn).toHaveBeenCalledWith('settings.save refused', 'app_theme: light');
   });
 
@@ -148,7 +148,7 @@ describe('native rows (settings.schema / read / save)', () => {
     vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: ['wintext'], error: undefined });
     render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('switch', { name: '屏幕感知' }));
-    expect(screen.getByTestId('toast').textContent).toBe('已保存，读取窗口文本要重启 Agentic Complex 后生效');
+    expect(screen.getByTestId('toast').textContent).toBe('已保存，读取窗口文本须重启 Agentic Complex 后生效');
     expect(screen.queryByTestId('toast-action')).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe('native rows (settings.schema / read / save)', () => {
     again.rerender(<Harness d={{ ...off, native: { ...off.native, saved: { ...off.native.saved } } }}><ActGroup /></Harness>);
     await click(screen.getByTestId('toast-action'));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTestId('toast').textContent).toBe('「读取窗口文本」已经又改过，没有撤销');
+    expect(screen.getByTestId('toast').textContent).toBe('「读取窗口文本」已被再次修改，未执行撤销');
     expect(save).toHaveBeenCalledTimes(2);
   });
 
@@ -291,8 +291,8 @@ describe('hot keys', () => {
     const rows = [...container.querySelectorAll('[data-row^="hk_"]')].map((r) => r.getAttribute('data-row'));
     expect(rows.slice(0, 2)).toEqual(['hk_ptt', 'hk_talk']);
     const talk = container.querySelector('[data-row="hk_talk"]')!;
-    expect(talk.textContent).toContain('按一下语音输入');
-    expect(talk.textContent).toContain('按一下开始听，说完自动发给角色；听的时候再按一下立即发送，按 Esc 取消');
+    expect(talk.textContent).toContain('点按语音输入');
+    expect(talk.textContent).toContain('点按开始语音输入，说完后自动发送；录音期间再次点按立即发送，按 Esc 取消');
     expect(within(talk as HTMLElement).queryByRole('button', { name: '清除' })).toBeNull();
   });
 
@@ -425,16 +425,16 @@ describe('隐私 and 数据 through agentd', () => {
     await click(screen.getByRole('button', { name: '移除 icbc.com.cn' }));
     expect(sent('DELETE', '/blacklist')).toEqual({ field: 'domains', value: 'icbc.com.cn' });
     fireEvent.change(screen.getByLabelText('要排除的内容'), { target: { value: '微信' } });
-    await click(screen.getByRole('switch', { name: '顺手删掉已记下的' }));
+    await click(screen.getByRole('switch', { name: '同时删除既有记录' }));
     await click(screen.getByRole('button', { name: '添加' }));
     expect(sent('POST', '/blacklist')).toBeUndefined();
-    const ask = screen.getByRole('dialog', { name: '添加「微信」并删掉已记下的？' });
-    expect(ask.textContent).toContain('不能恢复');
-    expect(ask.textContent).toContain('删除从这些窗口记下的活动、上下文、观察记录和操作时间线，连同由它们生成的活动摘要、工作记录和记忆，不能恢复。');
+    const ask = screen.getByRole('dialog', { name: '添加「微信」并删除既有记录？' });
+    expect(ask.textContent).toContain('删除后无法恢复');
+    expect(ask.textContent).toContain('将删除来自这些窗口的活动、上下文、观察记录与操作时间线，连同由此生成的活动摘要、工作记录与记忆，删除后无法恢复。');
     await click(within(ask).getByRole('button', { name: '添加并删除' }));
     expect(sent('POST', '/blacklist')).toEqual({ field: 'app_names', value: '微信', delete_existing: true });
     expect(reload).toHaveBeenLastCalledWith('purged');
-    expect(screen.getByTestId('toast').textContent).toBe('已添加「微信」，删掉已记下的 4 条，连同相关的活动摘要、工作记录和记忆');
+    expect(screen.getByTestId('toast').textContent).toBe('已添加「微信」，并已删除相关的 4 条既有记录及其关联的活动摘要、工作记录与记忆');
     await click(screen.getByRole('button', { name: '恢复默认排除' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
     expect(sent('POST', '/blacklist/defaults')).toEqual({});
@@ -856,9 +856,9 @@ describe('agentd rows before their settings are read', () => {
   it('disables 回复语言 and 历史记录保留时长 and says they are not read yet', () => {
     render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /><DataSections /></SettingsHost>);
     expect(screen.queryByRole('button', { name: '回复语言' })).toBeNull();
-    expect(document.querySelector('[data-row="replyLang"] [title="回复语言：还没读到后台的设置"]')).not.toBeNull();
+    expect(document.querySelector('[data-row="replyLang"] [title="回复语言：尚未读取后台设置"]')).not.toBeNull();
     expect(screen.queryByRole('radiogroup', { name: '历史记录保留时长' })).toBeNull();
-    expect(document.querySelector('[data-row="archive"] [title="历史记录保留时长：还没读到后台的设置"]')).not.toBeNull();
+    expect(document.querySelector('[data-row="archive"] [title="历史记录保留时长：尚未读取后台设置"]')).not.toBeNull();
   });
 
   it('names the AI switch as the cause while both of its plug-ins are off', () => {
@@ -892,16 +892,16 @@ describe('errors', () => {
   it('reads offline as disconnected and a conflict code as changed elsewhere, never raw codes', () => {
     expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'x')).text).toBe('后台服务未运行');
     expect(failure(new AgentdCallError(409, 'version_conflict', undefined, {}, 'x'))).toEqual({ text: '已在其他位置更新', reason: '已在其他位置更新', conflict: true });
-    expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台没有接受这次修改');
+    expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台服务未接受此项修改');
   });
 
   it('puts the service own cause, untranslated, on the line after the reason', () => {
     const cause = 'GET http://127.0.0.1:3425/v1/models -> HTTP 502: {"error":"upstream models route failed"}';
     expect(failure(new AgentdCallError(400, 'model_list_unavailable', cause, {}, 'x'))).toEqual({
-      text: `这个模型服务没有提供可用的模型列表，请直接填写模型 ID\n${cause}`,
-      reason: '这个模型服务没有提供可用的模型列表，请直接填写模型 ID',
+      text: `当前模型服务未提供可用模型列表，请手动填写模型 ID\n${cause}`,
+      reason: '当前模型服务未提供可用模型列表，请手动填写模型 ID',
       conflict: false,
     });
-    expect(failure(new AgentdCallError(400, 'llm_service_off', undefined, {}, 'x')).text).toBe('还没有填写自建模型接口（兼容 API）的地址');
+    expect(failure(new AgentdCallError(400, 'llm_service_off', undefined, {}, 'x')).text).toBe('尚未填写自建模型接口（兼容 API）的服务地址');
   });
 });

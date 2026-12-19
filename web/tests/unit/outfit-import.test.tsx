@@ -476,11 +476,11 @@ describe('导入外观 · 失败原因', () => {
     );
     expect(outfitImportReason('unsupported_mod', 'summer: unsupported_mod:nothing_to_import')).toBe(outfitImportReason('nothing_to_import', undefined));
     expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:Sub/c.ini:ResourceTex')).toBe(
-      '模组中「Sub/c.ini」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试',
+      '模组中「Sub/c.ini」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试',
     );
-    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:A, B')).toBe('模组中「A, B」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试');
+    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:A, B')).toBe('模组中「A, B」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试');
     expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:virtual_bones:8:526')).toBe(
-      '模组的「8」用到模组自己生成的骨骼，暂不支持；请更换模组',
+      '模组中的「8」使用了自定义生成的虚拟骨骼，当前版本暂不支持；请更换模组',
     );
   });
 

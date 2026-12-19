@@ -60,7 +60,7 @@
     "hotkey_quick_input": "打开快速输入",
     "hotkey_radial_menu": "打开快捷轮盘",
     "hotkey_selection": "读取当前选中文本",
-    "hotkey_talk": "按一下语音输入",
+    "hotkey_talk": "点按语音输入",
     "desktop_presence": "状态图标",
     "desktop_bubble": "对话气泡",
     "desktop_bubble_opacity": "气泡透明度",
@@ -245,7 +245,7 @@
       "on": "开启"
     },
     "notify": {
-      "sound": "卡片并提示音",
+      "sound": "卡片与提示音",
       "card": "仅显示卡片",
       "silent": "不提示"
     },

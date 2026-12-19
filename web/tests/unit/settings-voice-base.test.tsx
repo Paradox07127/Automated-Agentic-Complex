@@ -161,18 +161,18 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     for (const d of deletes) expect(d.getAttribute('data-variant')).toBe(plain);
     await click(within(row('mine', panel())).getByRole('button', { name: '删除' }));
     const imported = dialog('删除模型「mine」？');
-    expect(imported.textContent).toContain('将腾出约 1.5 GB 磁盘空间');
-    expect(imported.textContent).toContain('不能再下载');
+    expect(imported.textContent).toContain('将释放约 1.5 GB 磁盘空间');
+    expect(imported.textContent).toContain('无法在线重新下载');
     await click(within(imported).getByRole('button', { name: '取消' }));
     await click(within(row('标准', panel())).getByRole('button', { name: '删除' }));
     const catalog = dialog('删除模型「标准」？');
-    expect(catalog.textContent).toContain('将腾出约 3.6 GB 磁盘空间，需要时可以再下载');
+    expect(catalog.textContent).toContain('将释放约 3.6 GB 磁盘空间，后续可按需重新下载');
   });
 
   it('says the download source covers both kinds of model', async () => {
     await draw('gsv_cpp');
     await openPanel();
-    expect(row('模型下载来源', panel()).textContent).toContain('Breeze 模型和 GPT-SoVITS 底模从哪里下载');
+    expect(row('模型下载来源', panel()).textContent).toContain('设置 Breeze 模型与 GPT-SoVITS 底模的下载来源');
   });
 
   it('deletes the base model after a dialog, then offers 下载 and 从文件夹导入', async () => {
@@ -181,8 +181,8 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await click(within(current).getByRole('button', { name: '删除' }));
     expect(sent('DELETE', '/voice/base')).toEqual([]);
     const ask = dialog('删除 GPT-SoVITS 底模 gsv-v5-9bee803？');
-    expect(ask.textContent).not.toContain('正在用');
-    expect(ask.textContent).toContain('将腾出约 2.6 GB 磁盘空间，需要时可以再下载');
+    expect(ask.textContent).not.toContain('正在使用');
+    expect(ask.textContent).toContain('将释放约 2.6 GB 磁盘空间，后续可按需重新下载');
     await click(within(ask).getByRole('button', { name: '删除' }));
     expect(sent('DELETE', '/voice/base')).toEqual([undefined]);
     await waitFor(() => expect(row('当前版本', panel()).textContent).toContain('未下载'));
@@ -200,7 +200,7 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await draw('gsv_cpp');
     const current = await openPanel();
     await click(within(current).getByRole('button', { name: '删除' }));
-    expect(dialog('删除 GPT-SoVITS 底模 gsv-v5-9bee803？').textContent).toContain('这是正在用的底模。删除后回复只有文字，直到重新下载或导入。');
+    expect(dialog('删除 GPT-SoVITS 底模 gsv-v5-9bee803？').textContent).toContain('当前正在使用该底模。删除后角色将仅以文字回复，直至重新下载或导入。');
   });
 
   it('replaces the base model: delete, then pick a folder, then import it', async () => {
@@ -232,7 +232,7 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await click(within(old).getByRole('button', { name: '删除' }));
     expect(sent('DELETE', '/voice/base/old/gsv-v4-0a1b2c3')).toEqual([]);
     const ask = dialog('删除旧版本 v4 │ 12月3日？');
-    expect(ask.textContent).toContain('将腾出约 1.2 GB 磁盘空间。旧版本不能再下载');
+    expect(ask.textContent).toContain('将释放约 1.2 GB 磁盘空间。旧版本删除后不可重新下载');
     await click(within(ask).getByRole('button', { name: '删除' }));
     expect(sent('DELETE', '/voice/base/old/gsv-v4-0a1b2c3')).toEqual([undefined]);
     await waitFor(() => expect(within(panel()).queryByRole('group', { name: 'v4 │ 12月3日' })).toBeNull());
@@ -282,7 +282,7 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     base = { ...ABSENT, state: 'failed', reason: 'import_missing:3' };
     await draw('breeze_cpp');
     const current = await openPanel();
-    expect(current.textContent).toContain('文件夹里缺 3 个底模文件');
+    expect(current.textContent).toContain('所选文件夹缺少 3 个必需底模文件');
     expect(within(current).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['下载', '从文件夹导入']));
   });
 

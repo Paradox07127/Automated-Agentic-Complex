@@ -145,7 +145,7 @@ describe('HelpPanel', () => {
     vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [] });
     show();
     tab('排障');
-    expect(await screen.findByText('最近没有出错')).toBeTruthy();
+    expect(await screen.findByText('近期无错误记录')).toBeTruthy();
   });
 
   it('closes and opens first-run setup from 重新运行首次设置 on every tab, with no confirm', async () => {

@@ -163,7 +163,7 @@ describe('settings › 服务 cards', () => {
     draw({ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' }, mocap: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7870' },
       llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' } }, { ...NONE, motion: url(true), mocap: url(false), llm: url(null) });
     expect(lamp('动作生成服务')).toBe('可连接');
-    expect(lamp('动捕服务')).toBe('连不上');
+    expect(lamp('动捕服务')).toBe('无法连接');
     expect(lamp(LLM)).toBe('检测中');
   });
 
@@ -288,9 +288,9 @@ describe('settings › 服务 cards', () => {
     expect(within(choice).getAllByRole('radio').map((r) => [r.getAttribute('aria-label'), r.getAttribute('aria-checked')])).toEqual([
       ['Breeze', 'false'], ['GPT-SoVITS 接口', 'true'], ['OpenAI 兼容接口', 'false'], [SYNC, 'false'],
     ]);
-    expect(within(choice).getByRole('row', { name: new RegExp('GPT-SoVITS 接口') }).textContent).toContain('原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它');
-    expect(within(choice).getByRole('row', { name: new RegExp('OpenAI 兼容接口') }).textContent).toContain('/v1/audio/speech，用服务自带的音色');
-    expect(within(choice).getByRole('row', { name: new RegExp(SYNC) }).textContent).toContain('本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡');
+    expect(within(choice).getByRole('row', { name: new RegExp('GPT-SoVITS 接口') }).textContent).toContain('兼容原版 GPT-SoVITS 的 /tts 接口，同时适用于 gsv.cpp、MLX 及各加速版本');
+    expect(within(choice).getByRole('row', { name: new RegExp('OpenAI 兼容接口') }).textContent).toContain('标准 /v1/audio/speech 接口，使用服务端自带音色');
+    expect(within(choice).getByRole('row', { name: new RegExp(SYNC) }).textContent).toContain('本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡');
     expect(within(head(VOICE)).queryAllByRole('radiogroup')).toHaveLength(0);
     expect(within(voiceSeg('GPT-SoVITS 接口')).getAllByRole('radio').map((r) => r.textContent)).toEqual(['应用内置', '地址', 'SSH', '本机命令']);
     expect(pickedVoice('GPT-SoVITS 接口')).toBe('应用内置');
@@ -612,8 +612,8 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
       await click(within(within(card(VOICE)).getByRole('group', { name })).getByRole('button', { name: '说明' }));
       return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('\n');
     };
-    expect(await tip('GPT-SoVITS 引擎')).toContain('第一次需要时会先问你，再下载约 2.6 GB 的底模。');
-    expect(await tip('合成档位')).toContain('细腻第一次使用前会先问你，再另外下载约 0.8 GB 的底模。显卡较弱时');
+    expect(await tip('GPT-SoVITS 引擎')).toContain('首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。');
+    expect(await tip('合成档位')).toContain('首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱');
   });
 
   it('imports the absent base model from a picked folder, and posts nothing when the pick is cancelled', async () => {
@@ -637,7 +637,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     await vi.waitFor(() => expect(toast()).toMatch(/^导入底模失败：/));
     await click(within(row).getByRole('button', { name: '说明' }));
     expect([...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('\n')).toContain(
-      '也可以先用别的方式下载这些文件放进一个文件夹再导入：Hugging Face 上 KakaruHayate/GSV.CPP 仓库里的文件，和 GitHub 上 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。');
+      '亦可手动下载以下文件并放入同一文件夹后导入：Hugging Face 仓库 KakaruHayate/GSV.CPP 中的文件，以及 GitHub 仓库 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。');
   });
 
   it('says how many files the folder lacked after a failed import and offers the import again beside 重试', async () => {
@@ -649,7 +649,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(folder);
     await mount();
     const row = within(card(VOICE)).getByRole('group', { name: '底模' });
-    expect(row.textContent).toContain('文件夹里缺 3 个底模文件');
+    expect(row.textContent).toContain('所选文件夹缺少 3 个必需底模文件');
     expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['从文件夹导入', '重试']);
     await click(within(row).getByRole('button', { name: '从文件夹导入' }));
     expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toContainEqual(['POST', '/voice/base/import', { folder }]);

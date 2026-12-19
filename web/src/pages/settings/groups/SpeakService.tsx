@@ -67,18 +67,23 @@ export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { p
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
   const apiKey = service === 'tts_openai';
   const what = apiKey ? 'API Key' : t('shared.token');
 
-  const saveToken = () =>
-    void saveVoiceToken(token.trim(), service === 'tts' ? undefined : service).then(
-      () => {
-        setToken('');
-        reload('diag');
-        model.notify({ message: apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved'), severity: 'success' });
-      },
-      (e) => model.notify({ message: apiKey ? t('ttsSecret.apiKey.saveFailed', { error: failure(e).text }) : t('ttsSecret.token.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-    );
+  const saveToken = () => {
+    setSaving(true);
+    void saveVoiceToken(token.trim(), service === 'tts' ? undefined : service)
+      .then(
+        () => {
+          setToken('');
+          reload('diag');
+          model.notify({ message: apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved'), severity: 'success' });
+        },
+        (e) => model.notify({ message: apiKey ? t('ttsSecret.apiKey.saveFailed', { error: failure(e).text }) : t('ttsSecret.token.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSaving(false));
+  };
 
   return (
     <>
@@ -89,8 +94,8 @@ export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { p
         info={apiKey ? t('ttsSecret.apiKey.info', { service: SERVICE_NAME[service] }) : t('ttsSecret.token.info', { service: SERVICE_NAME[service] })}
         control={
           <>
-            <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff} onChange={setToken} />
-            <Btn disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={saveToken}>
+            <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff || saving} onChange={setToken} />
+            <Btn loading={saving} disabled={agentdOff || !token.trim() || pending} disabledReason={pending ? t('shared.pendingApply') : undefined} onClick={saveToken}>
               {t('common:actions.save')}
             </Btn>
           </>

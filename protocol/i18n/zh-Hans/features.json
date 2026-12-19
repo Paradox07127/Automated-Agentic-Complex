@@ -29,45 +29,45 @@
     },
     "argLine": "{{key}}：{{value}}",
     "expired": {
-      "dispatch": "任务没有派出，什么都没有开始",
+      "dispatch": "任务未派发，未执行任何操作",
       "own": "这次调用没有执行，会话按「拒绝」继续",
       "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，待用户在终端处理"
     },
     "scope": {
-      "allEdits": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed",
-      "allEditsAnd": "之后不再问：本会话在工作区里的所有编辑和 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
-      "sameFiles": "之后不再问：对 {{files}} 的改动",
-      "other": "之后不再问：{{detail}}"
+      "allEdits": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed",
+      "allEditsAnd": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed；另含 {{detail}}",
+      "sameFiles": "本会话后续不再询问：对 {{files}} 的改动",
+      "other": "本会话后续不再询问：{{detail}}"
     },
     "cwdFrom": {
       "explicit": "指定的目录",
       "focusSession": "取自焦点会话 {{session}}（{{state}}）",
       "project": "按项目 {{project}} 找到",
-      "cwd": "角色给的目录",
+      "cwd": "角色指定的目录",
       "focus": "取自焦点会话",
       "workspace": "默认工作区"
     },
     "dangerRule": {
       "sudo": "以管理员身份运行",
-      "pipe_to_shell": "把下载的内容直接交给终端执行",
+      "pipe_to_shell": "将下载的内容直接交由终端执行",
       "rm_recursive": "强制递归删除",
       "recursive_permissions": "递归修改权限或所有者",
-      "disk": "直接写入或抹掉磁盘",
+      "disk": "直接写入或抹除磁盘",
       "find_delete": "批量查找并删除文件",
       "git_force_push": "强制推送 Git 分支",
       "git_discard": "丢弃未提交的 Git 改动",
-      "sensitive_path": "改动系统、密钥或配置文件"
+      "sensitive_path": "修改系统、密钥或配置文件"
     },
     "dangerRuleGeneric": "命中危险规则",
     "ruleLine": "命中危险规则：{{rule}}",
     "confirmLeft": "（{{seconds}} 秒）",
     "confirmApprove": "确认批准",
     "dir": "目录",
-    "noSession": "没有会话关联",
+    "noSession": "未关联会话",
     "openSessionTip": "打开这个会话",
     "sessionLink": "会话 ↗",
-    "noTurn": "这次审批没有记到对话轮次",
-    "openTurnTip": "在诊断的对话轮次里打开这一轮",
+    "noTurn": "此次审批未记录到对话轮次",
+    "openTurnTip": "在「诊断 › 对话轮次」中查看此轮次",
     "timelineLink": "时间线 ↗",
     "scopeCheck": "本会话都允许同类操作",
     "dispatchTo": "派给",
@@ -75,13 +75,13 @@
     "runMode": "运行模式",
     "mode": {
       "read_only": "只读",
-      "workspace_write": "可改工作区"
+      "workspace_write": "可修改工作区"
     },
     "dangerSuffix": "（危险操作）",
     "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
     "bar": {
       "reasonLabel": "{{action}}理由",
-      "reasonPlaceholder": "可附一句拒绝理由，回车即拒绝，esc 收起"
+      "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
     },
     "receipt": {
       "approved": "已批准",
@@ -92,7 +92,7 @@
       "expiredHook": "已超时 │ 已交回终端处理",
       "consequence": "后果：{{note}}",
       "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
-      "goTerminal": "去终端 ↗"
+      "goTerminal": "前往终端 ↗"
     },
     "question": {
       "answered": "✓ 已回答",
@@ -100,21 +100,21 @@
       "undoWithin": "{{seconds}} 秒内可撤销",
       "options": "选项",
       "optionsFor": "选项：{{question}}",
-      "writeAnswer": "写下回答",
-      "writeAnswerFor": "写下回答：{{question}}",
-      "placeholder": "或者直接写你的回答…（⏎ 提交，⇧⏎ 换行）",
-      "needAnswer": "选一个选项或写下回答",
+      "writeAnswer": "输入回答",
+      "writeAnswerFor": "输入回答：{{question}}",
+      "placeholder": "或直接输入回答…（⏎ 提交，⇧⏎ 换行）",
+      "needAnswer": "请选择选项或输入回答",
       "submit": "提交回答",
       "cancel": "取消请求"
     },
-    "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，后台只传来上面这一段",
+    "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，以上仅显示后台返回的前段内容",
     "diff": {
       "title": "差异预览",
       "content": "内容预览"
     },
     "wait": {
       "label": "已等待 {{duration}}，{{level}}/3 格",
-      "text": "等了 {{duration}}"
+      "text": "已等待 {{duration}}"
     },
     "receiptText": {
       "allowed": "已允许",
@@ -139,13 +139,13 @@
       "steps": {
         "produced": "产出",
         "presented": "送达",
-        "viewed": "看过详情",
+        "viewed": "已查看详情",
         "decided": "决定"
       },
       "tips": {
-        "produced": "角色写出产物",
+        "produced": "角色已生成产物",
         "presented": "交付第一次出现在界面上",
-        "viewed": "你打开过任务详情或抽屉（不代表打开过产物）",
+        "viewed": "已打开任务详情或抽屉（不代表已打开产物文件）",
         "decided": "接受或驳回"
       },
       "decidedAt": "{{verdict}} {{time}}",
@@ -199,9 +199,9 @@
       "opened": "产物 <frac/> 打开过",
       "tableLabel": "产物，回车打开",
       "colName": "名称",
-      "colSeen": "看过",
+      "colSeen": "已查看",
       "colActions": "操作",
-      "seen": "看过"
+      "seen": "已查看"
     },
     "versions": {
       "label": "版本链",
@@ -232,8 +232,8 @@
     "switchTo": "改用 {{name}}"
   },
   "plan": {
-    "waiting": "正在等计划",
-    "endedNoPlan": "运行已结束 │ 没有保存的计划",
+    "waiting": "正在等待计划",
+    "endedNoPlan": "运行已结束 │ 未保存计划",
     "runningNoPlan": "已在运行 │ 还没有计划",
     "stepsLabel": "计划步骤",
     "steps": "步骤",
@@ -253,9 +253,9 @@
       "awaitingReview": "待复核"
     },
     "decideFail": {
-      "task_not_reviewable": "这项任务现在不能复核",
-      "delivery_superseded": "已有更新的一版",
-      "delivery_already_decided": "这一版已经处理过",
+      "task_not_reviewable": "当前任务暂不支持复核",
+      "delivery_superseded": "已存在更新版本",
+      "delivery_already_decided": "此版本已处理",
       "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
       "invalid_delivery_revision": "版本校验未通过",
       "delivery_version_changed": "当前版本已在其他位置更新",
@@ -266,7 +266,7 @@
       "invalid_delivery_payload": "提交失败：请求内容不完整"
     },
     "decideNext": {
-      "seeLatest": "看最新版",
+      "seeLatest": "查看最新版",
       "viewLatest": "查看最新版",
       "permSettings": "前往「功能」"
     },
@@ -281,7 +281,7 @@
       "fromChat": "来自这段对话",
       "status": "状态",
       "version": "版本",
-      "stoppedNote": "已写出的产物保留。这一版不能再接受或驳回。",
+      "stoppedNote": "已生成的产物将继续保留，此版本无法再接受或驳回。",
       "collapse": "收起",
       "reject": "驳回",
       "versionAccepted": "✓ 当前版本已接受",
@@ -313,7 +313,7 @@
       "placeholderContinue": "例如：金额保留两位小数",
       "useKernel": "使用当前选中的内核",
       "useKernelNamed": "使用当前选中的内核（{{name}}）",
-      "noteEmpty": "先写补充要求",
+      "noteEmpty": "请先填写补充要求",
       "submit": "驳回并继续"
     }
   },
@@ -337,10 +337,10 @@
       "task_failed": "任务执行失败",
       "session_error": "对话发生异常",
       "user_spoke": "与你对话",
-      "feedback_useful": "你标记了有用",
-      "short_walk": "走了一段",
-      "climb_window_top": "爬上了窗口顶",
-      "line": "说了一句"
+      "feedback_useful": "已标记为有用",
+      "short_walk": "短距离走动",
+      "climb_window_top": "登上了窗口顶部",
+      "line": "主动发言"
     },
     "causeShort": {
       "session_done": "会话完成",
@@ -468,7 +468,7 @@
       "geometry_invalid": "模组模型文件已损坏或数据不一致；请重新下载或更换模组",
       "channel_unresolved": "当前版本无法补全此模组的模型数据；请更换模组或等待后续版本支持",
       "geometry_too_large": "模组模型体积超出导入上限；请更换更精简的模组",
-      "ambiguous_ini": "模组里有 .ini 无法确定使用哪一个；请只保留要导入的部分后重试",
+      "ambiguous_ini": "模组包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试",
       "absent_template_mesh": "当前角色模型中不存在该模组试图替换的网格；请确认目标角色或更换模组",
       "absent_template_submesh": "当前角色模型中不存在该模组试图替换的子网格部分；请确认目标角色或更换模组",
       "index_format": "模组模型索引数据格式当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -494,7 +494,7 @@
     "outfitImportNamed": {
       "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
       "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持",
-      "ambiguous_ini": "模组中「{{name}}」处的 .ini 无法确定使用哪一个；请只保留要导入的部分后重试"
+      "ambiguous_ini": "模组中「{{name}}」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试"
     },
     "outfitGeometry": {
       "custom_shader_output": "模组中的「{{name}}」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持",
@@ -507,7 +507,7 @@
       "buffer_size": "模组模型文件「{{name}}」大小异常，文件可能未下载完整；请重新下载或更换模组",
       "index_range": "模组中的「{{name}}」模型索引超出范围，文件可能已损坏；请重新下载或更换模组",
       "stream_count": "模组中的「{{name}}」多项模型数据长度不一致，文件可能已损坏；请重新下载或更换模组",
-      "virtual_bones": "模组的「{{name}}」用到模组自己生成的骨骼，暂不支持；请更换模组"
+      "virtual_bones": "模组中的「{{name}}」使用了自定义生成的虚拟骨骼，当前版本暂不支持；请更换模组"
     },
     "outfitWarning": {
       "texture_unbound": "贴图「{{name}}」未找到对应部件，未应用",
@@ -538,11 +538,11 @@
       "setting_ignored": "模组设置「{{name}}」未导入：{{reason}}",
       "eff_target_absent": "当前角色不存在模组需替换的目标「{{name}}」，未应用",
       "eff_material_other": "模组中的「{{name}}」引用了其他部件的材质，已保留原贴图",
-      "eff_controls_unread": "没能读出模组的开关设置，模组按开关全部关闭显示，也没有可调的开关"
+      "eff_controls_unread": "未能读取模组的开关配置，当前按全部关闭状态显示且无可用选项"
     },
     "settingIgnored": {
-      "unplaced": "它切换的部件或贴图无法放到当前角色模型上",
-      "shader_constant": "它只调整模组着色器的参数，暂不支持",
+      "unplaced": "对应切换的部件或贴图无法适配当前角色模型",
+      "shader_constant": "仅用于调整模组着色器参数，当前版本暂不支持",
       "no_change": "切换后当前角色模型没有可见变化"
     },
     "playRefused": {
@@ -596,8 +596,8 @@
       "remove": "删除动作"
     },
     "motionLibrary": {
-      "renameFailed": "改名没有完成：{{reason}}",
-      "removeFailed": "删除没有完成：{{reason}}"
+      "renameFailed": "重命名失败：{{reason}}",
+      "removeFailed": "删除失败：{{reason}}"
     },
     "generatedFormat": "生成"
   },
@@ -607,7 +607,7 @@
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",
     "restarting": "后台服务正在重启",
-    "restartFailed": "没能重启后台服务：桌面端没有响应",
+    "restartFailed": "未能重启后台服务：桌面端无响应",
     "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
     "voiceFailed": "语音服务测试未通过",
     "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -651,7 +651,7 @@
       "trouble": "排障"
     },
     "replay": "重看本页导览",
-    "pageEmpty": "这一页没有导览和手册条目",
+    "pageEmpty": "当前页面无导览或手册条目",
     "browse": "浏览手册",
     "back": "返回手册",
     "go": "带我去",
@@ -659,8 +659,8 @@
     "on": "已开启",
     "off": "已关闭",
     "recent": "最近的错误",
-    "noErrors": "最近没有出错",
-    "errorsUnread": "读不到错误记录",
+    "noErrors": "近期无错误记录",
+    "errorsUnread": "无法读取错误记录",
     "common": "常见问题"
   }
 }

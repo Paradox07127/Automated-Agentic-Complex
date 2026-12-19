@@ -137,7 +137,7 @@ describe('服务 › 语音合成 under Breeze', () => {
     await click(tip);
     expect(screen.queryByRole('region', { name: '语音模型' })).toBeNull();
     act(() => void fireEvent.focus(tip));
-    expect(screen.getByRole('tooltip').textContent).toContain('占用是按同类机器实测给出的估计');
+    expect(screen.getByRole('tooltip').textContent).toContain('资源占用基于同类设备实测估算');
   });
 
   it('shows GPT-SoVITS at 2.7 GB of graphics memory on Windows and Breeze at the default model before any is current', async () => {
@@ -150,13 +150,13 @@ describe('服务 › 语音合成 under Breeze', () => {
 
   it('tells no model yet from a missing engine by agentd\'s reason', async () => {
     draw();
-    await waitFor(() => expect(providerLamp('breeze')).toBe('还没有语音模型'));
-    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
+    await waitFor(() => expect(providerLamp('breeze')).toBe('未下载语音模型'));
+    await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
     cleanup();
     // No model either: the engine is what is missing.
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, reason: 'not_configured:breeze_cpp' } } } as WireDiagSlice;
     draw();
-    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
+    await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
     expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎没装好');
   });
 
@@ -190,11 +190,11 @@ describe('服务 › 语音合成 under Breeze', () => {
     await click(within(row('精简', panel)).getByRole('button', { name: '删除' }));
     expect(posted('/voice/models/q4_k')).toEqual([]);
     const dialog = screen.getByRole('dialog', { name: '删除模型「精简」？' });
-    expect(dialog.textContent).toContain('这是正在用的模型。删除后角色只用文字回复');
+    expect(dialog.textContent).toContain('当前正在使用该模型。删除后角色将仅以文字回复');
     await click(within(dialog).getByRole('button', { name: '删除' }));
     expect(posted('/voice/models/q4_k')).toEqual([['DELETE', undefined]]);
     await click(within(modelFold()).getByRole('button', { name: /^语音模型/ }));
-    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
+    await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
   });
 
   it('imports a picked file as a job titled 导入的模型 with progress, and posts nothing when the pick is cancelled', async () => {
@@ -217,10 +217,10 @@ describe('服务 › 语音合成 under Breeze', () => {
 
   it('says what each failure means and what to do, with retry for a catalog model', async () => {
     const sentences: Array<[string, string]> = [
-      ['disk_space', '磁盘空间不够。腾出空间后重试'],
-      ['download', '下载中断了。检查网络，或在「语音模型」里换下载来源后重试'],
-      ['sha_mismatch', '下载的文件和官方的不一致，已删除。请重试或换下载来源'],
-      ['error:OSError', '下载或导入没有完成。请重试，仍失败时看 ⓘ 里的错误类型'],
+      ['disk_space', '磁盘空间不足，请释放空间后重试'],
+      ['download', '下载已中断，请检查网络连接或在「语音模型」中切换下载来源后重试'],
+      ['sha_mismatch', '下载文件校验未通过，已自动删除，请重试或切换下载来源'],
+      ['error:OSError', '下载或导入未能完成，请重试；若持续失败，请查看 ⓘ 中的错误类型'],
     ];
     for (const [reason, text] of sentences) {
       lib = { ...NONE, job: job('failed', 0.6, reason) };
@@ -326,7 +326,7 @@ describe('说话 and the guide under Breeze', () => {
     );
     const tts = await waitFor(() => {
       const r = document.querySelector('[data-row="tts"]') as HTMLElement;
-      expect(r.textContent).toContain('还没有语音模型');
+      expect(r.textContent).toContain('未下载语音模型');
       return r;
     });
     // agentd's reason says it at once; the offer waits for the library's read.
@@ -392,7 +392,7 @@ describe('说话 and the guide under Breeze', () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole('radiogroup', { name: '角色名册' });
     fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
-    const sentence = '下载的文件和官方的不一致，已删除。请重试或换下载来源';
+    const sentence = '下载文件校验未通过，已自动删除，请重试或切换下载来源';
     await waitFor(() => expect(document.querySelector('[data-row="voiceModel"]')?.textContent).toContain(sentence));
     const modelRow = document.querySelector('[data-row="voiceModel"]') as HTMLElement;
     expect(modelRow.textContent).toContain('语音模型');

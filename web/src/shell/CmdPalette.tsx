@@ -94,7 +94,16 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
       i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
       r.restart === 'backend'
         ? {}
-        : { action: { label: i18next.t('common:actions.restartBackgroundService'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' })) } },
+        : {
+            action: {
+              label: i18next.t('common:actions.restartBackgroundService'),
+              onClick: () =>
+                void bridge.supervisor.restart('agentd').then(
+                  () => toast(i18next.t('settings:model.restarting'), { severity: 'success' }),
+                  () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }),
+                ),
+            },
+          },
     );
   } catch (e) {
     toast(i18next.t('shell:palette.plugin.fail', { name, reason: errText(e) }), { severity: 'danger' });

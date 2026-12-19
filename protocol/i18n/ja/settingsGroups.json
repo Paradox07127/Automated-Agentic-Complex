@@ -497,7 +497,7 @@
     "llmSection": "自前のモデルAPI",
     "state": {
       "done": "完了",
-      "stop": "ここで停止中",
+      "stop": "要設定",
       "wait": "前のステップ待ち"
     },
     "aiOff": "AI 会話がオフです",
@@ -659,8 +659,8 @@
   "model": {
     "piCatalog": "{{name}}（Pi カタログ）",
     "noKeyNeeded": "ローカル接続ではキーは不要です",
-    "keySavedIn": "キーは「設定 › AIエンジン › 独自モデル API」に保存されています",
-    "fillIn": "「設定 › AIエンジン › 独自モデル API」でアドレスと API Key を入力してください",
+    "keySavedIn": "キーは「設定 › AIエンジン › 自前のモデルAPI」に保存されています",
+    "fillIn": "「設定 › AIエンジン › 自前のモデルAPI」でアドレスと API Key を入力してください",
     "applyProviderFirst": "先にモデルプロバイダーの変更を適用してください",
     "thinkInfo": "レベルが高いほどモデルはよく推論し、複雑な質問により正確に答えますが、応答時間とトークン使用量も増えます。",
     "applyAboveToTest": "上の変更を適用してからテストしてください",
@@ -749,7 +749,7 @@
     "mocapTokenStored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません。アドレスを変えたら保存し直してください",
     "mocapTokenLabel": "モーションキャプチャサービスのトークン",
     "mocapOff": "動画モーションキャプチャがOFFです",
-    "llmKeyLabel": "独自モデル API の API Key",
+    "llmKeyLabel": "自前のモデルAPI の API Key",
     "llmNeedPi": "テストするには、AIエンジンを Pi にし、モデルプロバイダーで「互換 API」を選んでください",
     "llmNotUsed": "Pi は現在この API を使っていません"
   },

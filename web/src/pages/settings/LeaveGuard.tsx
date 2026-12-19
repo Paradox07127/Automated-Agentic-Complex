@@ -65,7 +65,7 @@ export function LeaveGuard() {
             {t('leave.stay')}
           </Btn>
           {canApply && <Btn onClick={() => void drop()}>{dropLabel}</Btn>}
-          <Btn variant={!canApply ? 'danger' : 'primary'} onClick={() => void (canApply ? go() : drop())}>
+          <Btn variant={!canApply ? 'danger' : 'primary'} loading={model.applying} onClick={() => void (canApply ? go() : drop())}>
             {!canApply ? dropLabel : t('common:actions.apply')}
           </Btn>
         </>

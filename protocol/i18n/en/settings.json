@@ -540,8 +540,8 @@
     "weather": "Weather",
     "mmd": "Dance",
     "memoryProfile": "Memory › Profile",
-    "sense": "What she can see",
-    "act": "What she can do",
+    "sense": "What the Operator Can See",
+    "act": "What the Operator Can Do",
     "create": "Create"
   },
   "rows": {
@@ -941,7 +941,7 @@
     },
     "card_game": {
       "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the character.",
-      "tip": "Game rules run locally and board state is never sent out; when the character buys certain shop blessings, the current model writes one short remark (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
+      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the character may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
     },
     "screen_live": {
       "desc": "Start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live.",
@@ -983,7 +983,7 @@
     "hk_talk": "Press once to start listening; it sends to the Operator when you stop talking. Press again to send now, or Esc to cancel",
     "hk_quick": "Opens the input box from any app to message the Operator",
     "hk_look": "Has the Operator take a look at your screen",
-    "hk_hide": "Hides the Operator from the desktop; press again to bring her back",
+    "hk_hide": "Hides the Operator from the desktop; press again to show the Operator again",
     "hk_pass": "Clicks pass through the Operator to the window below; press again to stop",
     "hk_wheel": "Opens a wheel of common actions beside the Operator",
     "webAccess": "Whether the Operator may search the web and read pages",

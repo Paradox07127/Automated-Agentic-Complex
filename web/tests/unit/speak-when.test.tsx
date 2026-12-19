@@ -129,7 +129,7 @@ describe('会不会主动找你', () => {
     cleanup();
     render(<Harness agentdOff><SpeakGroup /></Harness>);
     expect(screen.queryByRole('radiogroup', { name: '主动交互' })).toBeNull();
-    expect(document.querySelector('[data-row="speakWhen"]')?.textContent).toContain('未读到');
+    expect(document.querySelector('[data-row="speakWhen"]')?.textContent).toContain('未读取');
   });
 
   /** agentd's GET /proactive/settings: never answered, or refused. */
@@ -154,7 +154,7 @@ describe('会不会主动找你', () => {
       );
       await act(async () => {});
       expect(screen.queryByRole('radiogroup', { name: '主动交互' }), answer).toBeNull();
-      expect(document.querySelector('[data-row="speakWhen"]')?.textContent, answer).toContain('未读到');
+      expect(document.querySelector('[data-row="speakWhen"]')?.textContent, answer).toContain('未读取');
       expect(document.querySelector('[data-row="quiet_hours"]'), answer).toBeNull();
       expect(save).not.toHaveBeenCalled();
       cleanup();

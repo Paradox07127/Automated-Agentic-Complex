@@ -178,10 +178,10 @@ describe('settings › 功能 › 语音', () => {
   it('on a slow machine says voice will be slow and turns it on only once confirmed', async () => {
     const { request, save } = machine(true);
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '语音' })));
-    const dialog = await screen.findByRole('dialog', { name: '仍要打开语音？' });
+    const dialog = await screen.findByRole('dialog', { name: '仍要开启语音？' });
     expect(request).toHaveBeenCalledWith('GET', '/capabilities?voice_speed=1');
     expect(save).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '仍然打开' })));
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '仍然开启' })));
     expect(save).toHaveBeenCalledWith({ 'plugins.voice': true });
   });
 
@@ -208,7 +208,7 @@ describe('settings › 通用 › 通知方式', () => {
     const row = screen.getByRole('radiogroup', { name: '提醒' });
     const companion = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]');
     expect(companion?.textContent).toContain('任务结果与已设提醒仍正常送达');
-    expect(within(row).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['提醒：卡片并提示音', '提醒：仅显示卡片', '提醒：不提示']);
+    expect(within(row).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['提醒：卡片与提示音', '提醒：仅显示卡片', '提醒：不提示']);
     await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '提醒：仅显示卡片' })));
     expect(save).toHaveBeenCalledWith({ n_remind: 'card' });
   });
@@ -290,7 +290,7 @@ describe('settings › 启动与关于', () => {
     expect(screen.queryByTestId('toast')).toBeNull();
     action.mockRejectedValueOnce(new Error('not_implemented'));
     await act(async () => fireEvent.click(within(row).getByRole('button', { name: '立即检查' })));
-    expect(screen.getByTestId('toast').textContent).toBe('只有安装的 app 能检查更新');
+    expect(screen.getByTestId('toast').textContent).toBe('仅正式安装的应用支持检查更新');
   });
 
   it('shows 更新渠道 indented right under 自动检查更新 only while that is on, and saves the channel picked', async () => {
@@ -600,7 +600,7 @@ describe('settings › 角色内核 › ACP', () => {
     expect(within(claude!).getByRole('radio').getAttribute('aria-disabled')).toBeNull();
     expect(within(claude!).getByText('直连模式')).toBeTruthy();
     await act(async () => fireEvent.click(within(gemini!).getByRole('button', { name: '安装' })));
-    expect(screen.getByTestId('toast').textContent).toBe('安装 Gemini CLI 失败：本机没有 npm 或 uv');
+    expect(screen.getByTestId('toast').textContent).toBe('安装 Gemini CLI 失败：本机未安装 npm 或 uv');
   });
 
   it('re-checks the local agents with refresh=1', async () => {

@@ -219,7 +219,7 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     const save = saves();
     mount();
     search('语音');
-    const flip = await screen.findByRole('option', { name: /还没读到设置/ });
+    const flip = await screen.findByRole('option', { name: /尚未读取设置/ });
     expect(flip.getAttribute('aria-disabled')).toBe('true');
     expect(flip.textContent).not.toMatch(/关闭 语音|开启 语音/);
     fireEvent.mouseEnter(flip);

@@ -27,7 +27,7 @@ describe('DecisionBar on questions and reviews', () => {
     expect(container.querySelector('[data-stub="DecisionBar"]')).toBeNull();
     expect(screen.getByRole('button', { name: '取消请求' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '提交回答' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列' } });
+    fireEvent.change(screen.getByLabelText('输入回答'), { target: { value: '单列' } });
     expect(screen.getByRole('button', { name: '提交回答' })).toBeTruthy();
   });
 
@@ -44,7 +44,7 @@ describe('DecisionBar on questions and reviews', () => {
     expect(container.querySelector('[data-stub="DecisionBar"]')).toBeNull();
     expect(container.querySelector('[data-stub="StatusTag"]')).toBeNull();
     expect(screen.queryByRole('button', { name: '提交回答' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('写下回答'), { target: { value: '单列' } });
+    fireEvent.change(screen.getByLabelText('输入回答'), { target: { value: '单列' } });
     for (const name of ['提交回答', '取消请求']) expect(screen.getByRole('button', { name }).getAttribute('data-size')).toBe('sm');
   });
 

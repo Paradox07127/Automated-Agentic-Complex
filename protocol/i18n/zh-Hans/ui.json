@@ -8,7 +8,7 @@
     "zoomOut": "缩小",
     "zoomIn": "放大",
     "arrange": "整理",
-    "fitAll": "看全部"
+    "fitAll": "查看全部"
   },
   "btn": {
     "mouseOnly": "仅限鼠标点击"
@@ -71,12 +71,12 @@
   },
   "region": {
     "failed": "无法读取{{what}}：{{reason}}",
-    "slow": "仍在读取 │ 已等 <num>{{seconds}}</num> 秒",
+    "slow": "仍在读取 │ 已等待 <num>{{seconds}}</num> 秒",
     "empty": "尚无{{what}}",
     "refreshing": "正在刷新",
     "dataAt": "<num>{{time}}</num> 的数据",
     "cached": "之前读取的缓存数据",
-    "unknownReason": "原因不明"
+    "unknownReason": "原因未知"
   },
   "searchField": {
     "clear": "清除搜索"
@@ -97,11 +97,11 @@
   "tabs": {
     "step": {
       "done": "完成",
-      "todo": "未到",
-      "mark": "要处理",
+      "todo": "未开始",
+      "mark": "待处理",
       "skip": "跳过"
     },
-    "countError": "读不到",
+    "countError": "读取失败",
     "draft": "草稿",
     "markTitle": "{{label}}：{{mark}}"
   },
@@ -114,7 +114,7 @@
       "h": "{{value}} 时",
       "m": "{{value}} 分"
     },
-    "empty": "未填",
+    "empty": "未填写",
     "pick": "选择{{label}}"
   }
 }

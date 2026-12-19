@@ -339,7 +339,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
           control={
             <>
               {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))}
-              <Btn disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? t('kernel.pickAcpFirst') : undefined} onClick={() => kernelModels.refresh(mainKey)}>
+              <Btn loading={kernelModels.refreshing === mainKey} disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? t('kernel.pickAcpFirst') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => kernelModels.refresh(mainKey)}>
                 {t('shared.refreshList')}
               </Btn>
             </>
@@ -454,7 +454,7 @@ function RunSection() {
       control={
         <>
           <code className={styles.path}>{exe ? String(exe) : t('kernel.exe.auto')}</code>
-          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={t('shared.noFilePicker')} onClick={() => void pickExe()}>
+          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pickExe()}>
             {t('shared.choose')}
           </Btn>
         </>

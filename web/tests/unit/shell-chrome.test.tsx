@@ -399,7 +399,7 @@ describe('NotFound', () => {
 
 describe('CmdPalette', () => {
   it('gives page items their shortcut and no English hint', () => {
-    const pages = paletteItems('', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
+    const pages = paletteItems('', visibleRoutes(true), undefined).filter((i) => i.group === '页面');
     expect(pages.find((i) => i.label === '每日简报')?.shortcut).toBe('⌘1');
     expect(pages.find((i) => i.label === '设置')?.shortcut).toBe('⌘,');
     expect(pages.map((i) => i.label)).not.toContain('首次设置');
@@ -407,7 +407,7 @@ describe('CmdPalette', () => {
     expect(pages.map((i) => i.label).indexOf('舞蹈')).toBe(pages.map((i) => i.label).indexOf('角色') + 1);
     const at = (label: string) => pages.map((i) => i.label).indexOf(label);
     expect([at('每日简报'), at('角色'), at('对话'), at('记忆'), at('任务'), at('设置')].every((n, i, a) => n >= 0 && (i === 0 || n > a[i - 1]!))).toBe(true);
-    const mmd = paletteItems('mmd', visibleRoutes(true), undefined).filter((i) => i.group === '跳页');
+    const mmd = paletteItems('mmd', visibleRoutes(true), undefined).filter((i) => i.group === '页面');
     expect(mmd.map((i) => [i.label, i.run])).toEqual([['舞蹈', { kind: 'nav', target: { page: 'character', pane: 'mmd' } }]]);
   });
 
@@ -420,7 +420,7 @@ describe('CmdPalette', () => {
     );
     const list = screen.getByRole('listbox');
     const heads = [...list.querySelectorAll('[data-group]')].map((h) => h.textContent);
-    expect(heads[0]).toBe(`跳页[${pageRoutes.filter((r) => r.nav !== false).length + 1}]`);
+    expect(heads[0]).toBe(`页面[${pageRoutes.filter((r) => r.nav !== false).length + 1}]`);
     expect(heads.at(-1)).toMatch(/^动作\[\d+\]$/);
     const overview = within(list).getByRole('option', { name: /每日简报/ });
     expect(overview.querySelector('kbd')?.textContent).toBe('⌘1');

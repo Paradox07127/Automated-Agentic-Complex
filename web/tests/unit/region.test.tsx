@@ -50,9 +50,9 @@ describe('Region: the eight placeholder states', () => {
     );
     act(() => vi.advanceTimersByTime(8000));
     expect(region(container).dataset.state).toBe('slow');
-    expect(screen.getByRole('status').textContent).toBe('仍在读取 │ 已等 8 秒 │ 重试');
+    expect(screen.getByRole('status').textContent).toBe('仍在读取 │ 已等待 8 秒 │ 重试');
     act(() => vi.advanceTimersByTime(4000));
-    expect(screen.getByRole('status').textContent).toContain('已等 12 秒');
+    expect(screen.getByRole('status').textContent).toContain('已等待 12 秒');
     expect(region(container).style.minHeight).toBe('120px');
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(refetch).toHaveBeenCalledOnce();

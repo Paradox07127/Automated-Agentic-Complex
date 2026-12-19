@@ -110,6 +110,6 @@ describe('「AI 对话」 while the kernel is not read', () => {
     expect(save).not.toHaveBeenCalled();
     const sw = screen.getByRole('switch', { name: 'AI 对话' });
     expect(sw.getAttribute('aria-disabled')).toBe('true');
-    expect(sw.getAttribute('title')).toBe('还没读到设置');
+    expect(sw.getAttribute('title')).toBe('尚未读取设置');
   });
 });

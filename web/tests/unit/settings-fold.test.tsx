@@ -134,9 +134,9 @@ describe('内核 rows of the other kernels while 「AI 对话」 is off for them
     );
     openSteps();
     const acct = row('acct')!;
-    expect(acct.textContent).toContain('打开上面的「AI 对话」');
+    expect(acct.textContent).toContain('请先开启上方的「AI 对话」');
     expect(acct.textContent).not.toContain('外部内核接入');
-    await click(within(acct).getByRole('button', { name: '打开上面的「AI 对话」' }));
+    await click(within(acct).getByRole('button', { name: '请先开启上方的「AI 对话」' }));
     expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
   });
 
@@ -249,7 +249,7 @@ describe('通知方式', () => {
       </Host>,
     );
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    await click(within(screen.getByRole('radiogroup', { name: '待批准' })).getByRole('radio', { name: '待批准：卡片并提示音' }));
+    await click(within(screen.getByRole('radiogroup', { name: '待批准' })).getByRole('radio', { name: '待批准：卡片与提示音' }));
     expect(save).toHaveBeenCalledWith({ n_appr: 'sound' });
   });
 
@@ -318,7 +318,7 @@ describe('系统权限 a feature that is off needs', () => {
         <SeeGroup />
       </Host>,
     );
-    expect(row('perms')!.textContent).toContain('开着的功能所需权限都已授予');
+    expect(row('perms')!.textContent).toContain('已启用功能所需权限均已授予');
     await click(screen.getByRole('button', { name: /^各项权限/ }));
     const denied = row('automation')!.querySelector('[data-stub="StatusTag"]')!;
     expect(denied.textContent).toBe('未允许');
@@ -357,7 +357,7 @@ describe('系统权限 a feature that is off needs', () => {
   it('mark the tab once a feature that is on needs one, naming the permission and the feature', async () => {
     pluginsOn('screen_awareness');
     await page();
-    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（浏览器）未允许，屏幕感知在用）'));
+    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（浏览器）未授予，屏幕感知需要此权限）'));
     expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).not.toBeNull();
   });
 });

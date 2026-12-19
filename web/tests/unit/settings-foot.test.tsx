@@ -52,10 +52,10 @@ describe('设置: the foot line', () => {
     pluginsOn();
     await mount('&group=general');
     for (const [id, sub] of [
-      ['winBg', '磨砂透出后面的桌面，不透明用纯色底'],
-      ['reduceMotion', '开启后不再有切页、展开和按键动画'],
-      ['replyLang', '跟随对话：你用什么语言说，角色就用什么语言回'],
-      ['capHide', '角色和气泡不会出现在录下或共享的画面里'],
+      ['winBg', '磨砂模式可透出后方桌面，不透明模式使用纯色背景'],
+      ['reduceMotion', '开启后将停用切页、展开与按键过渡动画'],
+      ['replyLang', '跟随对话：角色将使用与您一致的语言回复'],
+      ['capHide', '角色与气泡不会出现在录制或共享的画面中'],
     ] as const)
       expect((await row(id)).textContent).toContain(sub);
   });
