@@ -12,6 +12,7 @@
     "external_access": false,
     "motion_generation": false,
     "motion_capture": false,
+    "dance": true,
     "card_game": false,
     "screen_live": false
   },
