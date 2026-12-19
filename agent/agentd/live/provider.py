@@ -101,6 +101,12 @@ class Session(Protocol):
     def feedback(self, revision: int, entries: list, resume: bool = False) -> None:
         """Attach input receipts to subsequent pictures. Resume only when a fresh picture is available."""
 
+    def cut(self, revision: int) -> None:
+        """Cancel the reply in progress and keep the request, to be asked again on a new picture."""
+
+    def align(self, revision: int) -> None:
+        """A new connection takes over at the session's revision, before any event is read from it."""
+
     def dismissed(self, mark_id: str) -> None:
         """The user closed the session's mark mark_id."""
 

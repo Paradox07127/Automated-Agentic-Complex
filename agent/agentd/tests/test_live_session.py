@@ -25,6 +25,7 @@ class ScriptedSession:
 
     def __init__(self, config):
         self.config, self.frames, self.texts, self.dismissals, self.cuts = config, [], [], [], []
+        self.revision = 0  # what a provider stamps its events with, as Realtime counts it
         self.closed = threading.Event()
         self._queue = queue.Queue()
 
@@ -33,7 +34,10 @@ class ScriptedSession:
             self.frames.append(seq)
 
     def interrupt(self):
-        pass
+        self.revision += 1
+
+    def align(self, revision):
+        self.revision = revision
 
     def finish(self, revision):
         pass
@@ -104,6 +108,30 @@ class FakeRelay:
 
     def busy(self):
         return self.playing
+
+
+class Router:
+    """Answers every route() with answer once go is set; states: the state lines it was given."""
+
+    def __init__(self, answer):
+        self.answer, self.states, self.go = answer, [], threading.Event()
+        self.go.set()
+
+    def route(self, text, state, timeout):
+        self.states.append(state)
+        self.go.wait(5)
+        return self.answer
+
+    def usage(self):
+        return {}
+
+    def close(self):
+        pass
+
+
+def acting(goal):
+    """An act turn in progress, as far as a newer request sees one."""
+    return SimpleNamespace(mode="act", goal=goal, receipts=[], cancel=lambda reason: None)
 
 
 def arm(live, event, data):
@@ -895,6 +923,215 @@ class LiveSessionTest(unittest.TestCase):
             self.assertEqual(self.presence()[0], 200)
             self.assertTrue(support.wait_for(lambda: not self.live.state()["on"]))
         self.assertEqual(self.live.state()["ended"], "connection_failed")
+
+    def routed(self, answer):
+        """The session restarted with a router that gives answer."""
+        router = Router(answer)
+        self.live.stop()
+        self.live._router = lambda key: router
+        self.live.start()
+        self.session = self.opened[-1]
+        return router
+
+    def notices(self):
+        return [data["code"] for event, data in self.events if event == "live.notice"]
+
+    def draft(self, phase, **extra):
+        return self.live.input(dict(session_id=self.live.state()["session_id"], mode="auto", draft_id="take",
+                                    phase=phase, **extra), None)
+
+    def spoken(self):
+        return "".join(line["text_delta"] for line in self.lines())
+
+    def test_a_request_after_a_dormant_reconnect_is_answered(self):
+        from live.commands import Command
+        self.assertEqual(self.ask("问题")[0], 200)
+        self.session.emit(Say("", True, 0, self.session.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.session.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(self.session.closed.wait(5))
+        self.assertEqual(self.ask("第二个问题")[0], 200)
+        self.assertTrue(support.wait_for(lambda: len(self.opened) == 2 and self.opened[1].texts == ["第二个问题"]))
+        fresh = self.opened[1]
+        fresh.emit(Command("say", ("这是答案。",), -1, fresh.revision))
+        fresh.emit(Say("", True, 0, fresh.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertIn("这是答案。", "".join(c[2] for c in self.relay.calls if c[0] == "clause"))
+
+    def test_the_idle_minute_counts_from_a_turn_that_ended_between_checks(self):
+        self.assertEqual(self.ask("问题")[0], 200)
+        self.later(50)
+        self.session.emit(Say("", True, 0, self.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.later(20)
+        self.live.expire()
+        self.assertNotIn("dormant", self.live.state())
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_a_dictated_request_whose_target_moved_meanwhile_is_not_acted_on(self):
+        router = self.routed({"route": "act", "view": True})
+        self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        self.assertEqual(self.draft("draft_begin", unbound=True, target={"pid": 42, "window_id": 7})[0], 200)
+        self.assertEqual(self.draft("draft_ready")[0], 200)
+        self.assertEqual(self.draft("text", text="Next", target={"pid": 42, "window_id": 9})[0], 200)
+        self.assertTrue(support.wait_for(lambda: "stale_draft" in self.notices()), self.notices())
+        self.assertEqual(len(router.states), 1)
+        self.assertNotIn("acting", self.notices())
+
+    def test_a_stop_dictated_over_her_work_stops_it_and_the_session_goes_on(self):
+        self.frame(1)
+        self.live._live.turn = acting("save the file")
+        self.assertEqual(self.draft("draft_begin")[0], 200)
+        self.assertEqual(self.draft("draft_ready")[0], 200)
+        self.assertEqual(self.draft("text", text="停")[0], 200)
+        self.assertTrue(self.live.state()["on"])
+        self.assertEqual(self.notices()[-1], "interrupted")
+
+    def test_a_dictated_correction_tells_the_router_what_it_cut(self):
+        router = self.routed({"route": "ask", "view": True})
+        self.frame(1)
+        self.live._live.turn = acting("open the report")
+        self.assertEqual(self.draft("draft_begin")[0], 200)
+        self.assertEqual(self.draft("draft_ready")[0], 200)
+        self.assertEqual(self.draft("text", text="the other one")[0], 200)
+        self.assertTrue(support.wait_for(lambda: router.states))
+        self.assertTrue(router.states[0].startswith("operating: "), router.states)
+
+    def test_the_router_never_sees_a_quoted_value_of_the_request_it_cut(self):
+        router = self.routed({"route": "ask", "view": True})
+        self.frame(1)
+        self.live._live.turn = acting('fill Name with "Bob Example"')
+        self.assertEqual(self.ask("What does that mean?", "auto")[0], 200)
+        self.assertTrue(support.wait_for(lambda: router.states))
+        self.assertTrue(router.states[0].startswith("operating: "), router.states)
+        self.assertNotIn("Bob Example", router.states[0])
+
+    @patch.dict(plugins.resolved, computer_use=True, personal_agent=True)
+    def test_a_handoff_routed_after_a_frame_came_releases_the_view_and_survives_a_window_change(self):
+        router = self.routed({"route": "handoff", "view": False})
+        router.go.clear()
+        controller = SimpleNamespace(jobs=unittest.mock.Mock(), submit_job=unittest.mock.Mock(return_value={"job_id": "task"}))
+        controller.jobs.store.get.return_value = {"state": "queued"}
+        self.live._controller = lambda: controller
+        self.assertEqual(self.ask("这个你慢慢弄，弄好了告诉我", "auto")[0], 200)
+        self.assertIn("capture_id", self.live.state())
+        self.frame(1)
+        router.go.set()
+        sid = self.live.state()["session_id"]
+
+        def panel():
+            return self.live.input(dict(session_id=sid, phase="panel", mode="act"), None)[1]
+        self.assertTrue(support.wait_for(lambda: panel()["code"] == "review"), self.notices())
+        self.assertNotIn("capture_id", self.live.state())
+        self.frame(2, window_id=8)
+        review = panel()
+        self.assertEqual(review["code"], "review")
+        self.assertEqual(self.live.input(dict(session_id=sid, phase="confirm", mode="act", token=review["token"]), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: controller.submit_job.called))
+
+    def test_a_waiting_job_once_reported_lets_the_session_go_dormant(self):
+        self.live._live.jobs["task"] = None
+        self.live.job_updated("task", "waiting_user")
+        self.assertIn(provider_message("job_waiting"), self.spoken())
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.assertTrue(self.live.state().get("dormant"))
+
+    def test_a_job_result_held_back_during_a_draft_is_said_once_it_is_discarded(self):
+        self.live._live.jobs["task"] = None
+        self.assertEqual(self.draft("draft_begin")[0], 200)
+        self.live.job_updated("task", "succeeded")
+        self.assertNotIn(provider_message("job_done"), self.spoken())
+        self.assertEqual(self.draft("draft_discard")[0], 200)
+        self.assertEqual(self.spoken().count(provider_message("job_done")), 1)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_a_landing_cleared_meanwhile_does_not_break_the_browser_step(self):
+        self.live.allow_browser = lambda: True
+        reads = iter([SimpleNamespace(observe=lambda *args: {"follow": True})])
+
+        class Landing:
+            landing = property(lambda self: next(reads, None))
+            receipts = ()
+
+            def cancel(self, reason):
+                pass
+
+            def current(self):
+                return True
+        self.live._live.turn = Landing()
+        self.assertEqual(self.live.browser_step(("client", 5, "doc", 1, "example.org"), None, None),
+                         {"active": True, "follow": True})
+
+    def test_closing_an_earlier_note_does_not_cancel_the_newer_request(self):
+        self.frame(1)
+        self.ask("请留一张便签")
+        self.session.emit(Mark("memo", "note", dict(x=100, y=50, width=40, height=20), 1, text="复核",
+                               revision=self.live._live.revision))
+        note, = self.shown()
+        self.ask("这里是哪一周？")
+        turn = self.live._live.turn
+        self.assertIsNotNone(turn)
+        self.guide.gone(note["id"], "user")
+        self.assertIs(self.live._live.turn, turn)
+        self.assertEqual(self.session.dismissals, ["memo"])
+
+    def test_an_isolated_lookup_window_on_the_desktop_can_lose_its_capture(self):
+        self.live.stop()
+        sid = self.live.start("desktop")[1]["session_id"]
+        live = self.live._live
+        with self.live._lock:
+            self.live._acquire_view(live, source="calculator")
+        self.live.invalidate(sid, 1, "capture_failed", capture_id=live.capture_id)
+        self.assertTrue(self.live.state()["on"])
+
+    def test_a_mark_for_the_next_clause_waits_for_that_clause(self):
+        from live.commands import Command
+        self.frame(1)
+        self.ask("说明两列", "guide")
+        revision = self.live._live.revision
+
+        def command(op, *args):
+            self.session.emit(Command(op, args, 1, revision))
+        command("ring", "left", 10, 10, 40, 20)
+        command("say", "First the left column.")
+        command("ring", "right", 300, 10, 40, 20)
+        command("say", " Then the right column.")
+        self.session.emit(Say("", True, 1, revision))
+        self.assertTrue(support.wait_for(lambda: len([c for c in self.relay.calls if c[0] == "clause"]) == 2))
+        self.live.reached("s2")
+        self.assertEqual(len(self.shown()), 1)
+        self.live.reached("s3")
+        self.assertEqual(len(self.shown()), 2)
+
+    def test_a_voiced_mark_outside_the_view_is_not_drawn(self):
+        from live.commands import Command
+        self.frame(1)
+        live = self.live._live
+        with self.live._lock:
+            drawn = live.reactor.draw(Command("ring", ("far", 2000, 2000, 10, 10), 1, live.revision), live.frames[1],
+                                      with_speech=True)
+        self.assertFalse(drawn)
+
+    def test_a_pointer_at_the_edge_of_a_second_display_is_drawn(self):
+        from live.commands import Command
+        self.live.stop()
+        self.live.start("desktop", 60)
+        self.live.frame(1, "anBlZw==", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, 1, pid=20,
+                        screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
+                        views=[dict(x=0, y=50, width=640, height=400), dict(x=640, y=0, width=960, height=540)],
+                        focus=dict(x=100, y=40, width=700, height=500))
+        live = self.live._live
+        with self.live._lock:
+            self.assertTrue(live.reactor.draw(Command("look", (1597, 270), 1, live.revision), live.frames[1]))
+        self.assertEqual([m["kind"] for m in self.shown()], ["pointer"])
+
+
+def provider_message(code):
+    from live.turn import message
+    return message(code, "zh-Hans")
 
 
 if __name__ == "__main__":

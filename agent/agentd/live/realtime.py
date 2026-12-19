@@ -177,6 +177,11 @@ class Realtime:
             self._receipts = []
         self._inbox.put(None)
 
+    def align(self, revision):
+        with self._lock:
+            self._revision = revision
+            self._finished = -1
+
     def finish(self, revision):
         with self._lock:
             if self._revision != revision:
