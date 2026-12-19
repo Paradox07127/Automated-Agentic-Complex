@@ -128,7 +128,7 @@ describe('角色 · 未接入', () => {
   it('keeps 动作表, 编排 and 导入 without an avatar host, each under 未接入', async () => {
     install({ avatar: false });
     await mount('character', CharacterPage, '&pane=motion');
-    const panel = await screen.findByRole('region', { name: '动作开关' });
+    const panel = await screen.findByRole('region', { name: '动作库' });
     expect(power(panel.firstElementChild)?.dataset.state).toBe('unlinked');
     expect(screen.queryByText(/桌面角色没有接入/)).toBeNull();
     expect(screen.getByRole('tab', { name: /编排/ })).toBeTruthy();

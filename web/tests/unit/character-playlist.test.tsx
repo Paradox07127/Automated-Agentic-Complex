@@ -192,7 +192,7 @@ describe('speed lock reads media', () => {
     await mount('&pane=motion');
     await screen.findAllByText('点头附和');
     const mmd = document.querySelector('[data-motion="dance_a"]')!;
-    expect(mmd.textContent).toContain('BGM');
+    expect(mmd.textContent).toContain('背景音乐');
     expect(mmd.textContent).toContain('表情');
     expect(mmd.textContent).not.toContain('相机');
     await click(within(mmd as HTMLElement).getByRole('button', { pressed: false }));
