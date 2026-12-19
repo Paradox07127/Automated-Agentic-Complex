@@ -44,6 +44,7 @@ FOLDS = 5
 BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sample widens it to that distance
 MAX_SAMPLES = 4000  # kept training rows per driver set
 MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
+FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
 MIN_VARIANCE = 1e-8
 CLUSTERS = 4
 # Share rule baseline (segment, its child, roll source, twist nodes (extras.twist names), cumulative roll share per node).
@@ -442,10 +443,21 @@ def apply(model, rig_doc, q, t):
     index = {n: i for i, n in enumerate(names)}
     q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
     for group in model['groups']:
-        query = np.concatenate([unwrap(qlog(qmul(qconj(q0[index[d]]), q[:, index[d]]))) for d in group['drivers']], 1)
-        x = np.asarray(group['x'], float)
-        position, turn = _blend(weights(x, query, group['low'], group['high']), np.asarray(group['t'], float),
-                                np.asarray(group['r'], float))
+        low, high = np.asarray(group['low'], float), np.asarray(group['high'], float)
+        query = []
+        for k, d in enumerate(group['drivers']):
+            principal = qlog(qmul(qconj(q0[index[d]]), q[:, index[d]]))
+            turned = unwrap(principal)
+            # Whole turns out of the samples' reach and back within it: the principal vector, as the samples are.
+            reach = np.linalg.norm(np.maximum(np.abs(low[3*k:3*k+3]), np.abs(high[3*k:3*k+3])))
+            back = (np.linalg.norm(turned, axis=-1) > reach) & (np.linalg.norm(principal, axis=-1) <= reach)
+            query.append(np.where(back[:, None], principal, turned))
+        query = np.concatenate(query, 1)
+        x, samples_t, samples_r = (np.asarray(group[name], float) for name in ('x', 't', 'r'))
+        position, turn = np.zeros((len(q), len(group['bones']), 3)), np.zeros((len(q), len(group['bones']), 4))
+        for s in range(0, len(q), FRAME_BLOCK):
+            position[s:s+FRAME_BLOCK], turn[s:s+FRAME_BLOCK] = _blend(
+                weights(x, query[s:s+FRAME_BLOCK], low, high), samples_t, samples_r)
         for b, name in enumerate(group['bones']):
             if name in index:
                 j = index[name]

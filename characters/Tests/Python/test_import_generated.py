@@ -207,6 +207,23 @@ class GeneratedImportTests(unittest.TestCase):
         q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.outer(angle,[1,1,0])/math.sqrt(2)))
         self.assertLess(np.linalg.norm(np.diff(t[:,j],axis=0),axis=1).max(),1e-3)
         self.assertLess(steps(q[:,j]).max(),.5)
+    def testSecondaryBonesOfALongClipAreFittedInBoundedFrameBlocksAsEachRangeAlone(self):
+        model=secondary_fit.fit_data(self.secondary_data())
+        s=np.linspace(0,1.2,1000);q_in,t_in=self.forearm_pose(np.stack([s,s+.02*np.sin(5*s),0*s],1))
+        rows,weights=[],secondary_fit.weights
+        def record(x,query,low,high):rows.append(len(query));return weights(x,query,low,high)
+        with mock.patch.object(secondary_fit,'weights',record):q,t=secondary_fit.apply(model,self.doc,q_in,t_in)
+        self.assertLessEqual(max(rows),256)
+        parts=[secondary_fit.apply(model,self.doc,q_in[a:b],t_in[a:b])for a,b in [(0,300),(300,1000)]]
+        np.testing.assert_allclose(q,np.concatenate([p[0]for p in parts]),rtol=0,atol=1e-12)
+        np.testing.assert_allclose(t,np.concatenate([p[1]for p in parts]),rtol=0,atol=1e-12)
+    def testSecondaryBonesReturnToTheirStartPoseAfterTheirDriverTurnsAFullTurn(self):
+        model=secondary_fit.fit_data(self.secondary_data());j=self.rig.ids['Bip001_R_ForeTwist']
+        # The forearm windmills once about its training direction, 1 degree per frame, back to rest.
+        angle=np.radians(np.arange(361.))
+        q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.outer(angle,[1,1,0])/math.sqrt(2)))
+        np.testing.assert_allclose(t[-1,j],t[0,j],rtol=0,atol=1e-6)
+        self.assertLess(rotation_angles(q[-1,j],q[0,j]),1e-3)
     def testTurnsAroundAHalfTurnBlendToAHalfTurn(self):
         # 179 and 181 degrees about x; stored with w >= 0 they point opposite ways and an unaligned mean cancels to rest.
         half=np.radians([179,181])/2
