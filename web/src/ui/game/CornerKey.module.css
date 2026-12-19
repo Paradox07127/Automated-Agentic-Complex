@@ -94,9 +94,10 @@
 }
 
 /* With the game's sprites: btn_charlist_img is the triangle, deco_bg01 the preview key's soft shadow, icon_fulllist and
-   tab_secmenu_icon_01 the glyphs. The preview key's rounded face (bg_common_r5_p2) is not in the kit: it stays drawn. */
+   tab_secmenu_icon_01 the glyphs. The preview key's rounded face (bg_common_r5_p2) is not in the kit: it stays drawn.
+   The list key's clip-path traces the sprite's opaque outline, so its transparent margin lets a click through. */
 :global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
-  clip-path: none;
+  clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
   -webkit-mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
 }

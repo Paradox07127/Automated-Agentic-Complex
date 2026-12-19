@@ -70,3 +70,26 @@ test("only the list key's drawn triangle takes a click", async ({ page }) => {
   await page.mouse.click(box.x + 10, box.y + 50);
   expect(await hits()).toBe(1);
 });
+
+test("under the game sprites only the list key's drawn sprite takes a click", async ({ page }) => {
+  await open(page, 'CornerKey', 'list');
+  await kit(page);
+  const key = page.locator('[data-demo="CornerKey-list"] [data-stub="CornerKey"]');
+  await key.evaluate((el) => {
+    (window as unknown as { hits: number }).hits = 0;
+    el.addEventListener('click', () => ((window as unknown as { hits: number }).hits += 1));
+  });
+  const box = (await key.boundingBox())!;
+  const hits = () => page.evaluate(() => (window as unknown as { hits: number }).hits);
+  // The sprite leaves a transparent margin on the left and below its triangle.
+  for (const [x, y] of [
+    [55, 5],
+    [3, 30],
+    [30, 55],
+  ] as const) {
+    await page.mouse.click(box.x + x, box.y + y);
+  }
+  expect(await hits()).toBe(0);
+  await page.mouse.click(box.x + 20, box.y + 40);
+  expect(await hits()).toBe(1);
+});
