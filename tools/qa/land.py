@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Lands worktree branches on main in batches: each run queues a request, and the run that gets the land lock stacks
-every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
+"""Lands worktree branches on main in batches: each run gates its worktree and queues a green request, and the run that
+gets the land lock stacks every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-A run rebases the worktree on main, writes a request to <main checkout>/.local/land-queue/ and waits for the one-slot
-`land` lock of tools/platform/fifo_lock.py. Holding it, a run whose request has a result prints it and exits; any other
-run leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
+A run rebases the worktree on main, links it (`gate_daemon.py link`) and runs its own `tools/qa/gate.py --profile dev
+--changed main` in the worktree, behind the stack's gate runs, with its output in the log named below; a red there exits
+1 at once and queues nothing. A green run writes a request to <main checkout>/.local/land-queue/ and waits for the
+one-slot `land` lock of tools/platform/fifo_lock.py. Holding it, a run whose request has a result prints it and exits;
+any other run leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
 <main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
 cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
 <main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
@@ -20,10 +22,11 @@ again, and a pass there lands the prefix; it is blamed only if its base alone pa
 (else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
 path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
 else the requests it holds are refused and nothing is merged.
-Exit codes: 0 landed, 1 gate red, 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
+Exit codes: 0 landed, 1 gate red (the worktree's own run or the stack), 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
-stack path is not land.py's worktree, a git step or the link on the stack failed, or the gate gave no verdict).
+stack path is not land.py's worktree, a git step or the link on the stack or the worktree failed, or the gate gave no
+verdict).
 """
 import argparse
 import json
@@ -40,6 +43,8 @@ import gate_guard  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
 BATCH = 8
+# The leader's current gate run on the stack, in the queue directory; gate_daemon.py status reads it.
+LEADER = 'leader.json'
 
 
 def git(where, *args):
@@ -99,16 +104,23 @@ class StackError(Exception):
 class Batch:
     """The leader's view of the queue: requests in, a result file for each request out."""
 
-    def __init__(self, main_checkout, log, tries):
-        self.main, self.log, self.tries = main_checkout, log, tries
+    def __init__(self, main_checkout, log, tries, branch):
+        self.main, self.log, self.tries, self.branch = main_checkout, log, tries, branch
         self.queue = main_checkout / '.local/land-queue'
         self.stack = main_checkout / '.claude/worktrees/land-batch'
         self.runs = 0
+        # The LAND lines of the batch, put before each request's result.
+        self.story = []
+        self.branches = []
+
+    def say(self, line):
+        print(line, flush=True)
+        self.story.append(line)
 
     def pending(self):
         requests = []
         for path in sorted(self.queue.glob('*.json')):
-            if path.with_suffix('.result').exists():
+            if path.name == LEADER or path.with_suffix('.result').exists():
                 continue
             request = dict(json.loads(path.read_text(encoding='utf-8')), path=path)
             if fifo_lock.alive(request['pid']):
@@ -120,7 +132,8 @@ class Batch:
     def settle(self, request, code, out='', err=''):
         """Writes the request's result, read by the run that queued it (or by this one)."""
         path = request['path'].with_suffix('.result')
-        path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, out=out, err=err)), encoding='utf-8')
+        story = ''.join(line + '\n' for line in self.story)
+        path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, story=story, out=out, err=err)), encoding='utf-8')
         path.with_suffix('.tmp').replace(path)
 
     def prepare(self):
@@ -235,8 +248,13 @@ class Batch:
             ids |= set(json.loads(private.read_text(encoding='utf-8'))['suites'])
         return ids
 
-    def gated(self, sha, only=None):
+    def gated(self, sha, step, only=None):
         self.moved_to(sha)
+        leader = self.queue / LEADER
+        leader.with_suffix('.tmp').write_text(json.dumps(dict(
+            branch=self.branch, log=str(self.log), branches=self.branches, run=self.runs + 1, step=step,
+            started=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))), encoding='utf-8')
+        leader.with_suffix('.tmp').replace(leader)
         with open(self.log, 'a', encoding='utf-8') as f:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
             f.flush()
@@ -246,7 +264,7 @@ class Batch:
         if linked.returncode:
             raise StackError(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
                              f'{sha[:12]}; nothing merged; log {self.log}')
-        result = gate(self.stack, self.log, self.runs > 0, only)
+        result = gate(self.stack, self.log, True, only)
         self.runs += 1
         after = rev(self.stack, 'HEAD')
         if after != sha:
@@ -260,6 +278,7 @@ class Batch:
 
     def lead(self):
         queued = self.pending()
+        self.story = []
         try:
             self.led(queued)
         except (StackError, GateError) as error:
@@ -267,6 +286,8 @@ class Batch:
             for request in queued:
                 if not request['path'].with_suffix('.result').exists():
                     self.settle(request, 4, err=f'{error}\n')
+        finally:
+            (self.queue / LEADER).unlink(missing_ok=True)
 
     def led(self, batch):
         moves = 0
@@ -276,14 +297,14 @@ class Batch:
             placed = self.stacked(batch, old)
             if not placed:
                 return
-            print(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(r["branch"] for r in placed)}; '
-                  f'log {self.log}', flush=True)
+            self.branches = [r['branch'] for r in placed]
+            self.say(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(self.branches)}; log {self.log}')
             tip = placed[-1]['range'][1]
-            passed, red, receipt = self.gated(tip)
+            passed, red, receipt = self.gated(tip, 'batch')
             if passed:
                 refused = self.merged(tip, old)
                 if refused is None:
-                    print(f'LANDED {old[:12]}..{tip[:12]}', flush=True)
+                    self.say(f'LANDED {old[:12]}..{tip[:12]}')
                     self.landed(placed, old, tip)
                     return
                 if refused != 'moved':
@@ -296,13 +317,13 @@ class Batch:
                         self.settle(request, 3, err=f'LAND GAVE UP: main moved during each of {self.tries} gate runs; '
                                                     'run land.py again\n')
                     return
-                print(f'LAND main moved to {rev(self.main, "main")[:12]} since the gate; stacking again', flush=True)
+                self.say(f'LAND main moved to {rev(self.main, "main")[:12]} since the gate; stacking again')
                 continue
             # Prefix i is main plus placed[:i]: prefix lo passed (prefix 0 is main), prefix hi is red.
             lo, hi, last = 0, len(placed), (red, receipt)
             while hi - lo > 1:
                 mid = (lo + hi) // 2
-                passed, red, receipt = self.gated(placed[mid - 1]['range'][1])
+                passed, red, receipt = self.gated(placed[mid - 1]['range'][1], f'prefix {mid} of {len(placed)}')
                 if passed:
                     lo = mid
                 else:
@@ -311,8 +332,8 @@ class Batch:
             # Prefix hi is red once: its red suites and those skipped behind them run on it again, and a pass there
             # (every other suite of the selection passed in the red run) means the red was the machine's load.
             again = unpassed(last[1])
-            if self.gated(culprit['range'][1], only=again)[0]:
-                print(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red', flush=True)
+            if self.gated(culprit['range'][1], 'again', only=again)[0]:
+                self.say(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red')
                 lo = hi
             else:
                 # A request is red only if its base alone passes the same suites: a suite red on main, or on the
@@ -322,28 +343,28 @@ class Batch:
                 base = culprit['range'][0]
                 self.moved_to(base)
                 known = [suite for suite in last[0] if suite in self.suites()]
-                _, red, receipt = self.gated(base, only=known) if known else (True, [], None)
+                _, red, receipt = self.gated(base, 'base', only=known) if known else (True, [], None)
                 red = [suite for suite in red if suite in last[0]]
                 if red and lo == 0:
-                    print(f'LAND main is red on {", ".join(red)} without any request', flush=True)
+                    self.say(f'LAND main is red on {", ".join(red)} without any request')
                     for request in placed:
                         self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
                                     f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
                                     'land.py again once main or the private directory is fixed\n')
                     return
                 if red:
-                    print(f'LAND {", ".join(red)} red before {culprit["branch"]} too: not its red; it is stacked again',
-                          flush=True)
+                    self.say(f'LAND {", ".join(red)} red before {culprit["branch"]} too: not its red; it is stacked '
+                             'again')
                     hi = lo
                 else:
-                    print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0])})', flush=True)
+                    self.say(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0])})')
                     self.red(culprit, *last, culprit['range'][0])
             batch = placed[hi:]
             if lo:
                 tip = placed[lo - 1]['range'][1]
                 refused = self.merged(tip, old)
                 if refused is None:
-                    print(f'LANDED {old[:12]}..{tip[:12]}', flush=True)
+                    self.say(f'LANDED {old[:12]}..{tip[:12]}')
                     self.landed(placed[:lo], old, tip)
                 elif refused == 'moved':
                     batch = placed[:lo] + batch
@@ -384,9 +405,28 @@ def main(argv=None):
     branch = git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.strip().replace('/', '-')
     log = main_checkout / '.local/gate-logs' / f'land-{branch}-{time.strftime("%Y%m%d-%H%M%S")}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
-    batch = Batch(main_checkout, log, args.tries)
+    sha, main_sha = rev(worktree, 'HEAD'), rev(main_checkout, 'main')
+    # A request red on its own would turn its batch red and cost the batch a prefix search.
+    with open(log, 'a', encoding='utf-8') as f:
+        f.write(f'== own run: {sha} on main {main_sha}\n')
+        f.flush()
+        linked = subprocess.run([sys.executable, '-I', str(main_checkout / 'tools/qa/gate_daemon.py'), 'link',
+                                 str(worktree)], stdout=f, stderr=subprocess.STDOUT)
+    if linked.returncode:
+        print(f'LAND REFUSED: `gate_daemon.py link {worktree}` exited {linked.returncode}; nothing queued; log {log}',
+              file=sys.stderr)
+        return 4
+    try:
+        passed, red, receipt = gate(worktree, log, False)
+    except GateError as error:
+        print(error, file=sys.stderr)
+        return 4
+    if not passed:
+        print(f'LAND RED: {", ".join(red)} with {branch} on main {main_sha[:12]}; log {log}; receipt {receipt}',
+              file=sys.stderr)
+        return 1
+    batch = Batch(main_checkout, log, args.tries, branch)
     batch.queue.mkdir(parents=True, exist_ok=True)
-    sha = rev(worktree, 'HEAD')
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
     # Written aside and renamed: a leader reads every *.json in the queue.
     request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid())), encoding='utf-8')
@@ -395,7 +435,7 @@ def main(argv=None):
     result = request.with_suffix('.result')
     try:
         with fifo_lock.held('land', f'land {branch}', main_checkout / '.local/cache',
-                            lambda text: print(text, flush=True)):
+                            lambda text: print(text, flush=True)) as waited:
             # A request the leader could not stack after the ones before it is still pending.
             while not result.exists():
                 batch.lead()
@@ -403,7 +443,9 @@ def main(argv=None):
     finally:
         request.unlink(missing_ok=True)
         result.unlink(missing_ok=True)
-    print(done['out'], end='')
+    print(f'LAND waited {waited / 60:.1f} min for the land lock', flush=True)
+    # A run that led a batch printed its LAND lines as they came.
+    print(('' if batch.runs else done['story']) + done['out'], end='')
     print(done['err'], end='', file=sys.stderr)
     landed = next((line[len('landed as '):] for line in done['out'].splitlines() if line.startswith('landed as ')), None)
     if (done['code'] == 0 and landed and landed != sha and rev(worktree, 'HEAD') == sha

@@ -803,6 +803,16 @@ def status(daemon, as_json):
         holds = ', '.join(named(t) for t in tickets if t['holding'])
         waits = ', '.join(named(t) for t in tickets if not t['holding'])
         print(f'lock {name}: ' + (f'held by {holds}' + (f'; waiting: {waits}' if waits else '') if tickets else 'free'))
+    # land.py's queue: its leader's current gate run on the stack and the requests without a result.
+    queue = daemon.root / '.local/land-queue'
+    leader = queue / 'leader.json'
+    waiting = sum(1 for p in queue.glob('*.json') if p != leader and not p.with_suffix('.result').exists())
+    with contextlib.suppress(OSError, ValueError):
+        lead = json.loads(leader.read_text(encoding='utf-8'))
+        print(f'land: {lead["branch"]} leads {len(lead["branches"])} ({lead["step"]}, run {lead["run"]}) since '
+              f'{lead["started"]}; log {lead["log"]}')
+    if waiting or leader.exists():
+        print(f'land queue: {waiting} waiting')
     return 0
 
 

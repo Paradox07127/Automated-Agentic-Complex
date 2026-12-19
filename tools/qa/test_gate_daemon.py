@@ -280,6 +280,23 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(gate_daemon.wait(self.daemon, f'{c1}..{c2}'), 1)
         self.assertEqual(out.getvalue(), report + '\n')
 
+    def test_status_names_the_land_leader_and_the_waiting_requests(self):
+        queue = self.repo / '.local/land-queue'
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertNotIn('land', out.getvalue().replace('lock land', ''))
+        log = str(self.repo / '.local/gate-logs/land-work-1.log')
+        self.write('.local/land-queue/leader.json', json.dumps(dict(
+            branch='work', log=log, branches=['work', 'work2'], run=3, step='prefix 1 of 2', started='2026-12-19T10:00:00Z')))
+        for name in ('1-1.json', '2-2.json', '2-2.result', '3-3.json'):
+            (queue / name).write_text('{}', encoding='utf-8')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertIn(f'land: work leads 2 (prefix 1 of 2, run 3) since 2026-12-19T10:00:00Z; log {log}\n'
+                      'land queue: 2 waiting\n', out.getvalue())
+
     def test_suites_red_on_the_previous_verdict_are_not_rerun_and_a_new_red_suite_is(self):
         self.daemon.tick()
         self.commit_file('broken', 'agentd', 'Break agentd')
