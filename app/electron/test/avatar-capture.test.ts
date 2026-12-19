@@ -166,10 +166,11 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
   }
 });
 
-test('psCpuSeconds reads a process\'s user + system CPU time from ps; a gone process is null', { skip: process.platform === 'win32' ? 'ps is macOS\'s' : false }, () => {
-  const t = psCpuSeconds(process.pid, () => {});
+test('psCpuSeconds reads a process\'s user + system CPU time asynchronously from ps; a gone process is null', { skip: process.platform === 'win32' ? 'ps is macOS\'s' : false }, async () => {
+  const t = await psCpuSeconds(process.pid, () => {});
   assert.ok(t !== null && t > 0, `${t}`);
-  assert.equal(psCpuSeconds(99_999_999, () => {}), null);
+  assert.equal(await psCpuSeconds(99_999_999, () => {}), null);
+  assert.equal(await psCpuSeconds(0, () => {}), null);
 });
 
 test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, async () => {

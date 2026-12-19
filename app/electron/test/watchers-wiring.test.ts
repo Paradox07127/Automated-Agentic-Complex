@@ -70,6 +70,8 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   const listeners = new Set<(e: LinkEvent) => void>();
   let capabilities: string[] = [];
   let hidden = false;
+  let systemPaused = false;
+  let cursorReads = 0;
   const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
     requests.push([op, params]);
     return answers[op] ?? { ok: false, error: { code: 'unsupported' } };
@@ -91,10 +93,10 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(OPEN_STATE, 'blacklist.json')),
     saved: () => (o.saved === undefined ? {} : o.saved),
     plan: () => o.plan ?? AWARE,
-    cursor: () => cursor,
+    cursor: () => { cursorReads += 1; return cursor; },
     unitAt: o.unitAt ?? (() => 1),
     ownPids: () => [77],
-    attention: () => ({ reflex: null, systemPaused: false, frontFullscreen: o.frontFullscreen ?? false, user: user ?? NO_ANSWER,
+    attention: () => ({ reflex: null, systemPaused, frontFullscreen: o.frontFullscreen ?? false, user: user ?? NO_ANSWER,
       reading: user !== null && !user.paused }),
     keyIdle: () => 60,
     avatarHidden: () => hidden,
@@ -128,7 +130,9 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   const lost = () => { for (const l of listeners) l({ kind: 'lost' } as never); };
   return { watchers, recorders, workspace, requests, posts, sent, hides, step, hello, message, lost, timers, ops: () => requests.map(([op]) => op), answers,
     point: (p: { x: number; y: number }) => { cursor = p; }, cursorHit: (hit: boolean) => { lastCursorHit = hit; },
-    setHidden: (h: boolean) => { hidden = h; }, answer: (over: Partial<UserAnswer>) => { user = { ...NO_ANSWER, ...over }; } };
+    cursorReads: () => cursorReads, resetCursorReads: () => { cursorReads = 0; },
+    setHidden: (h: boolean) => { hidden = h; }, setSystemPaused: (p: boolean) => { systemPaused = p; },
+    answer: (over: Partial<UserAnswer>) => { user = { ...NO_ANSWER, ...over }; } };
 }
 
 test('the helper up: the surfaces send their first snapshot, give-way its first screen targets, and the recorder watches the front app', async () => {
@@ -387,4 +391,44 @@ test('keep_clear sources: the pass-through control under the pointer is a `contr
   await t.step(10_100);
   assert.deepEqual(controls(), []);
   w.stop();
+});
+
+test('shellWatchers merges surfaces and control ticks into one 60 Hz timer, shares one cursor read per tick, and stops while hidden or paused', async () => {
+  const t = setup({ helper: { 'ax.hit_chain': ok({ chain: [{ role: 'AXButton', subrole: null, frame: r(650, 560, 40, 20) }] }) } });
+  const w = t.watchers!;
+  w.helper(true);
+  t.hello();
+  for (const m of COVERED) t.message(m);
+  t.point({ x: 660, y: 330 });
+  const fastTimers = () => [...t.timers].filter((timer) => timer.ms < 100).length;
+  assert.equal(fastTimers(), 1, 'surfaces and watchers share one 60 Hz timer instead of two');
+
+  // Settle initial surface snapshot and pass-through probe so both surfaces and keep_clear controls are active.
+  await t.step(200);
+  t.resetCursorReads();
+  await t.step(17);
+  assert.equal(t.cursorReads(), 1, 'surfaces and control hover share one cursor read per tick');
+
+  // Hiding the avatar stops the 60 Hz timer completely; unhiding restores it.
+  t.setHidden(true);
+  w.userSetHidden();
+  assert.equal(fastTimers(), 0, '60 Hz timer stops when avatar is hidden');
+  t.resetCursorReads();
+  await t.step(500);
+  assert.equal(t.cursorReads(), 0, 'no cursor polling while hidden');
+
+  t.setHidden(false);
+  w.userSetHidden();
+  assert.equal(fastTimers(), 1, '60 Hz timer resumes when avatar is shown again');
+
+  // System pause stops the 60 Hz timer on the next sample and resumes when unpaused.
+  t.setSystemPaused(true);
+  w.sampled(sample({ locked: true }));
+  assert.equal(fastTimers(), 0, '60 Hz timer stops when system is paused');
+  t.setSystemPaused(false);
+  w.sampled(sample({ locked: false }));
+  assert.equal(fastTimers(), 1, '60 Hz timer resumes after system pause');
+
+  w.stop();
+  assert.equal(t.timers.size, 0);
 });

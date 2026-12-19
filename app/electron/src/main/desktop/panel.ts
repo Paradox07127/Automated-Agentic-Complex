@@ -96,6 +96,7 @@ export class DesktopPanel implements FollowPanel {
   private crashes: number[] = [];
   private preferredSize: { w: number; h: number } | null = null;
   private regions: Region[] = [];
+  private regionsKey = '';
   private glass: Rect[] = [];
   private awaitingFrame = false;
   private frozen = false;
@@ -314,6 +315,7 @@ export class DesktopPanel implements FollowPanel {
     const finite = (v: number[]) => v.every(Number.isFinite);
     if (!regions.every((r) => finite([r.x, r.y, r.width, r.height])) || !glass.every((g) => finite([g.x, g.y, g.w, g.h]))) return;
     this.regions = regions.filter((r) => r.width > 0 && r.height > 0);
+    this.regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
     this.glass = glass;
     this.updateShown();
     if (this.isShown) this.poll();
@@ -371,6 +373,7 @@ export class DesktopPanel implements FollowPanel {
 
   private clearRegions(): void {
     this.regions = [];
+    this.regionsKey = '';
     this.glass = [];
     this.lastPollKey = null;
   }
@@ -433,19 +436,18 @@ export class DesktopPanel implements FollowPanel {
   }
 
   /** One pointer poll from the owner's clock; none while hidden. */
-  tick(): void {
-    if (this.isShown) this.poll();
+  tick(cursor?: { x: number; y: number }): void {
+    if (this.isShown) this.poll(cursor);
   }
 
   /** Sets click-through from the pointer and pushes `window.onPointer` and the frozen state on change. */
-  private poll(): void {
+  private poll(cursor?: { x: number; y: number }): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
-    const b = win.getBounds(), m = this.o.cursor(), passAll = this.o.passAll();
+    const b = win.getBounds(), m = cursor ?? this.o.cursor(), passAll = this.o.passAll();
     const holes = this.holes(b);
     this.clip(win.webContents, holes);
-    const regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
-    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0},${this.clipPath}`;
+    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0},${this.clipPath}`;
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;

@@ -109,7 +109,29 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   let cells = new NearClickCells();
   /** The rects of the latest `pass_through`, the `control` source's. */
   let passThrough: readonly Box[] = [];
+  let controlHoverActive = false;
   const kinematics = new NearClickCount();
+  const surfaceTicks = new Set<() => void>();
+  let wantsWatcherTick = false;
+  let clockCancel: (() => void) | null = null;
+  let pausedFlushed = false;
+  let ticking = false;
+  let readCachedCursor: (() => { x: number; y: number }) | null = null;
+  const readCursor = (): { x: number; y: number } => (readCachedCursor ? readCachedCursor() : o.cursor());
+  const isPaused = (): boolean => link.hidden || o.avatarHidden() || (o.attention()?.systemPaused ?? false);
+  const stopClock = (): void => {
+    clockCancel?.();
+    clockCancel = null;
+  };
+  const sharedEvery = (ms: number, fn: () => void): (() => void) => {
+    if (ms !== TICK_MS) return clock.every(ms, fn);
+    surfaceTicks.add(fn);
+    syncClock();
+    return () => {
+      surfaceTicks.delete(fn);
+      syncClock();
+    };
+  };
   const surfaceLink: SurfaceLink = {
     get hello() { return link.hello; },
     get capabilities() { return link.capabilities; },
@@ -127,10 +149,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     cursorMoved: () => link.cursorMoved(),
   };
   const surfaces = startSurfaces({
-    helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids,
+    helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
     pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
-    ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: clock.every, log: o.linkLog,
+    ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: sharedEvery, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = startGiveWay({
@@ -139,33 +161,45 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     // A fullscreen app is given way to, not hidden from.
     hideOnScreenCapture: () => !rendererExcludesCapture(o.platform) && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
-    setHidden: o.setHidden, log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, unitAt: o.unitAt,
+    setHidden: (hidden, reason) => {
+      o.setHidden(hidden, reason);
+      syncClock();
+    },
+    log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, unitAt: o.unitAt,
   });
   // HostLink.avatarBodySample's frame: the bounds of this avatar's latest `hit_capsules` in global points.
   let avatar: { capsules: Box | null; list: Capsule[]; global: boolean; frame: Box | null } | null = null;
-  let cancelTick: (() => void) | null = null;
   const unlisten = link.on((e) => {
     if (e.kind === 'hello') {
       avatar = { capsules: null, list: [], global: false, frame: null };
       controls = new ControlTargets();
       cells = new NearClickCells();
       passThrough = [];
-      cancelTick ??= clock.every(TICK_MS, tick);
+      controlHoverActive = false;
+      pausedFlushed = false;
+      wantsWatcherTick = true;
+      syncClock();
       syncMouseDemand();
     } else if (e.kind === 'lost') {
-      cancelTick?.();
-      cancelTick = null;
+      wantsWatcherTick = false;
       avatar = null;
+      passThrough = [];
+      controlHoverActive = false;
+      pausedFlushed = false;
+      syncClock();
       syncMouseDemand();
     } else if (e.kind === 'message' && avatar && e.message.type === 'hit_capsules') {
       avatar.list = readCapsules(e.message.capsules);
       avatar.capsules = capsulesBox(avatar.list);
       avatar.global = e.message.space === 'global';
+      syncClock();
     } else if (e.kind === 'message' && avatar && e.message.type === 'window_frame') {
       const f = e.message.frame as Record<string, number>;
       avatar.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
+      syncClock();
     }
   });
+  const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
   const bodyBox = (): Box | null => {
     const b = avatar?.capsules, origin = avatar?.global ? { x: 0, y: 0 } : avatar?.frame;
     return b && origin ? { x: b.x + origin.x, y: b.y + origin.y, w: b.w, h: b.h } : null;
@@ -179,7 +213,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   let pressed = false;
   /** Where the latest press began. */
   let pressAt: { x: number; y: number } | null = null;
-  const mouse = new MouseDowns({ helper: o.helper, cursor: o.cursor, now: seconds, log: o.log });
+  const mouse = new MouseDowns({ helper: o.helper, cursor: readCursor, now: seconds, log: o.log });
   let outsideListeners = 0;
   function syncMouseDemand(): void {
     mouse.setWanted(link.hello !== null || outsideListeners > 0);
@@ -193,18 +227,64 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     kinematics.click(ts, at, box, hitAt(at), unit);
     if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null
       && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near * unit) cells.record(at, ts, unit);
+    syncClock();
   });
   function tick(): void {
     const a = avatar, press = pressed;
     pressed = false;
     if (!a || (o.attention()?.systemPaused ?? false)) return;
-    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, seconds());
+    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')
+      && (passThrough.length > 0 || controls.rects.length > 0 || controlHoverActive)) {
+      controls.update(readCursor(), passThrough, press, seconds());
+      controlHoverActive = passThrough.length > 0;
+    }
+  }
+  function runSharedTick(): void {
+    if (ticking) return;
+    const paused = isPaused();
+    if (paused && pausedFlushed && !pressed) {
+      stopClock();
+      return;
+    }
+    ticking = true;
+    let cached: { x: number; y: number } | null = null;
+    readCachedCursor = () => (cached ??= o.cursor());
+    try {
+      for (const fn of [...surfaceTicks]) fn();
+      if (wantsWatcherTick) tick();
+    } finally {
+      readCachedCursor = null;
+      ticking = false;
+    }
+    if (paused) {
+      pausedFlushed = true;
+      if (!pressed) stopClock();
+    } else {
+      pausedFlushed = false;
+    }
+  }
+  function syncClock(): void {
+    const active = surfaceTicks.size > 0 || wantsWatcherTick;
+    if (!active) {
+      stopClock();
+      return;
+    }
+    const paused = isPaused();
+    if (!paused) {
+      pausedFlushed = false;
+      clockCancel ??= clock.every(TICK_MS, runSharedTick);
+      return;
+    }
+    if (!pausedFlushed) runSharedTick();
+    if (pressed) clockCancel ??= clock.every(TICK_MS, runSharedTick);
+    else stopClock();
   }
   return {
     helper(running) {
       surfaces.helper(running);
       giveWay.helper(running);
       mouse.helper(running);
+      syncClock();
     },
     event(name, data) {
       mouse.event(name, data);
@@ -212,15 +292,25 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     sampled(s, freshWorkspace = true) {
       giveWay.sampled(s, freshWorkspace);
       surfaces.sampled(s, freshWorkspace);
+      syncClock();
     },
-    track: (e) => surfaces.track(e),
-    point: (ids) => surfaces.point(ids),
+    track: (e) => {
+      surfaces.track(e);
+      syncClock();
+    },
+    point: (ids) => {
+      surfaces.point(ids);
+      syncClock();
+    },
     // The screen targets, then the controls, then the near click cells.
     keepClear: (fromC3) => [...rects, ...controls.rects.map((frame) => ({ kind: 'control' as const, frame })),
       ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
     get frontFullscreen() { return o.attention()?.frontFullscreen ?? false; },
     get fullscreenHidden() { return giveWay.fullscreenHidden; },
-    userSetHidden: () => giveWay.userSetHidden(),
+    userSetHidden: () => {
+      giveWay.userSetHidden();
+      syncClock();
+    },
     onMouseDown(listener) {
       outsideListeners += 1;
       syncMouseDemand();
@@ -234,8 +324,11 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     nearClicks10s: () => kinematics.count(seconds()),
     get buttonsDown() { return pressed || mouse.buttonsDown; },
     stop() {
-      cancelTick?.();
+      wantsWatcherTick = false;
+      surfaceTicks.clear();
+      stopClock();
       mouse.setWanted(false);
+      unwatchWorkspace();
       unlisten();
       giveWay.stop();
       surfaces.stop();

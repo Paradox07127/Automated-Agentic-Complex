@@ -1,5 +1,5 @@
 // The only module that reads process.platform; the rest of the shell asks it.
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmodSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -130,24 +130,68 @@ export function ownSshListeners(listeners: Listener[], platform: ShellPlatform =
   return listeners.length > 0 && listeners.every(ours);
 }
 
-/** CPU seconds (user + system) from `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
-export function psCpuSeconds(pid: number, log: (line: string) => void): number | null {
-  let out: string;
-  try {
-    out = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch (e) {
-    log(`ps cpu time pid=${pid} not read: ${e instanceof Error ? e.message : String(e)}`);
-    return null;
-  }
-  const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out);
+/** Parses `ps -o time=` output (`[[dd-]hh:]mm:ss.cc`) into CPU seconds; null when empty or unreadable. */
+export function parsePsCpuTime(out: string): number | null {
+  const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out.trim());
   if (m === null) return null;
   const seconds = m[2]!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
   return Number.isFinite(seconds) ? Number(m[1] ?? 0) * 86400 + seconds : null;
 }
 
-/** A process's CPU seconds without the helper: `ps` on macOS; Windows has none. */
-export function cpuSecondsReader(log: (line: string) => void, platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
-  return platform === 'mac' ? (pid) => psCpuSeconds(pid, log) : null;
+/** CPU seconds (user + system) from async `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
+export function psCpuSeconds(pid: number, log: (line: string) => void): Promise<number | null> {
+  if (!Number.isInteger(pid) || pid <= 0) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      execFile('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, timeout: 5_000 }, (error, stdout) => {
+        if (error) {
+          log(`ps cpu time pid=${pid} not read: ${error.message}`);
+          resolve(null);
+          return;
+        }
+        resolve(parsePsCpuTime(stdout));
+      });
+    } catch (e) {
+      log(`ps cpu time pid=${pid} not read: ${e instanceof Error ? e.message : String(e)}`);
+      resolve(null);
+    }
+  });
+}
+
+const MAX_CPU_CACHE_PIDS = 64;
+
+/** A process's CPU seconds without the helper: cached async `ps` on macOS (never blocks the main event loop); Windows has none. */
+export function cpuSecondsReader(
+  log: (line: string) => void,
+  platform: ShellPlatform = shellPlatform(),
+  read: (pid: number, log: (line: string) => void) => Promise<number | null> = psCpuSeconds,
+): ((pid: number) => number | null) | null {
+  if (platform !== 'mac') return null;
+  const last = new Map<number, number>();
+  const inFlight = new Set<number>();
+  const refresh = (pid: number) => {
+    if (inFlight.has(pid)) return;
+    inFlight.add(pid);
+    void read(pid, log).then((value) => {
+      if (value === null) {
+        last.delete(pid);
+        return;
+      }
+      last.set(pid, value);
+      if (last.size > MAX_CPU_CACHE_PIDS) {
+        const oldest = last.keys().next().value;
+        if (oldest !== undefined) last.delete(oldest);
+      }
+    }, () => {
+      last.delete(pid);
+    }).finally(() => {
+      inFlight.delete(pid);
+    });
+  };
+  return (pid) => {
+    refresh(pid);
+    return last.get(pid) ?? null;
+  };
 }
 
 /** No Dock icon on macOS. */

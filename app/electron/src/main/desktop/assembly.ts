@@ -177,7 +177,8 @@ export class DesktopAssembly {
   private presenceTimer: ReturnType<typeof setInterval> | null = null;
   /** Between start and stop. */
   private started = false;
-  private hoverTimer: ReturnType<typeof setInterval> | null = null;
+  /** `desktop.onState`'s `showHoverHints`; true until a state push turns it off. */
+  private hoverHints = true;
   private dock: DockState = DOCK_IDLE;
   /** 说话 records from the hover buttons: they stay. */
   private talking = false;
@@ -214,6 +215,11 @@ export class DesktopAssembly {
     this.o = options;
     this.source = new StackSource({ request: options.request, notify: options.notify, avatarHidden: options.avatarHidden,
       frontFullscreen: options.frontFullscreen, playSound: options.playSound, ...(options.notifier && { notifier: options.notifier }) });
+    const setSystemPaused = this.source.setSystemPaused.bind(this.source);
+    this.source.setSystemPaused = (paused: boolean) => {
+      setSystemPaused(paused);
+      this.syncClock();
+    };
     const panel = (kind: PanelKind, route: string, aliveOn: 'stack.onCards' | 'window.onAnchor') => {
       const url = options.url(route), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
@@ -319,7 +325,7 @@ export class DesktopAssembly {
     if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log));
     this.started = true;
     this.syncPresenceDemand();
-    this.syncHoverTimer();
+    this.syncClock();
     if (this.unlisten.length > 0) return;
     if (this.o.feed) {
       this.unlisten.push(this.o.feed.subscribe((e) => {
@@ -342,11 +348,12 @@ export class DesktopAssembly {
 
   /** `desktop.onState` goes out now, not at the next presence poll. */
   pushState(): void {
-    this.syncHoverTimer();
-    this.syncPresenceDemand();
     const dock = this.dockView();
     this.dockSent = JSON.stringify(dock);
     const state = this.o.state(), presenceShown = state.showPresence !== false;
+    this.hoverHints = state.showHoverHints !== false;
+    this.syncClock();
+    this.syncPresenceDemand();
     // 状态图标 turned off closes the status column; turned on, it comes back while she shows.
     if (!presenceShown && this.panels.chip.loaded) this.panels.chip.stop();
     else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.panels.chip.start();
@@ -390,8 +397,7 @@ export class DesktopAssembly {
     this.stopOutsideClicks = null;
     if (this.timer) clearInterval(this.timer);
     if (this.presenceTimer) clearInterval(this.presenceTimer);
-    if (this.hoverTimer) clearInterval(this.hoverTimer);
-    this.timer = this.presenceTimer = this.hoverTimer = null;
+    this.timer = this.presenceTimer = null;
     for (const cancel of this.unlisten) cancel();
     this.unlisten = [];
     this.hotkey.stop();
@@ -557,29 +563,68 @@ export class DesktopAssembly {
     }
   }
 
-  private syncHoverTimer(): void {
-    const want = this.started && !this.o.systemPaused?.() && (!this.o.avatarHidden() || dockOpen(this.dock));
-    if (want && this.hoverTimer === null) this.hoverTimer = setInterval(() => this.hoverTick(), TICK_MS);
-    else if (!want && this.hoverTimer !== null) {
-      clearInterval(this.hoverTimer);
-      this.hoverTimer = null;
+  private wantsHover(): boolean {
+    if (!this.started || this.o.systemPaused?.()) return false;
+    if (dockOpen(this.dock)) return true;
+    if (this.o.avatarHidden() || this.o.clickThroughAll() || this.moving || this.follow.cmdMode === 'ring' || !this.hoverHints) return false;
+    return true;
+  }
+
+  private wantsFollow(): boolean {
+    return !this.o.systemPaused?.() && this.follow.wantsTicks;
+  }
+
+  /** One shared 30 Hz clock for both hover buttons and visible panels; stops when idle, hidden, or paused. */
+  private syncClock(): void {
+    const hover = this.wantsHover();
+    if (!hover && !dockOpen(this.dock) && this.dock.phase !== 'idle') this.dock = DOCK_IDLE;
+    const want = hover || this.wantsFollow();
+    if (want && this.timer === null) this.timer = setInterval(() => this.onTick(), TICK_MS);
+    else if (!want && this.timer !== null) {
+      clearInterval(this.timer);
+      this.timer = null;
     }
   }
 
+  private onTick(): void {
+    if (this.o.systemPaused?.()) {
+      this.syncClock();
+      return;
+    }
+    let sampleCache: ReturnType<DesktopOptions['sample']> | null = null;
+    let mouseCache: { x: number; y: number } | null = null;
+    const shared = {
+      sample: () => (sampleCache ??= this.o.sample()),
+      mouse: () => (mouseCache ??= this.o.mouse()),
+    };
+    let followed = false;
+    if (this.wantsHover()) {
+      const was = dockOpen(this.dock);
+      this.hoverTick(shared);
+      if (dockOpen(this.dock) !== was) followed = true;
+    }
+    if (!followed && this.wantsFollow()) this.followTick(shared);
+    this.syncClock();
+  }
+
   /** One step of the hover buttons' dead zone at the pointer; `desktop.onState` goes out when `dock` changed. */
-  private hoverTick(): void {
-    if (this.o.systemPaused?.() || (this.o.avatarHidden() && !dockOpen(this.dock))) return;
-    const h = this.o.hover(), s = this.o.sample(), placed = this.follow.placedCard('dock');
-    const p = this.o.mouse(), unit = this.unitAt(p);
+  private hoverTick(shared?: { sample(): ReturnType<DesktopOptions['sample']>; mouse(): { x: number; y: number } }): void {
+    if (this.o.systemPaused?.() || (this.o.avatarHidden() && !dockOpen(this.dock))) {
+      this.syncClock();
+      return;
+    }
+    const h = this.o.hover(), s = shared ? shared.sample() : this.o.sample(), placed = this.follow.placedCard('dock');
+    const p = shared ? shared.mouse() : this.o.mouse(), unit = this.unitAt(p);
     const within = (grow: number) => (h.within ? h.within(grow * unit) : h.hovered);
-    const blocked = !h.present || !h.hints || s.dragging || this.moving || this.follow.cmdMode === 'ring';
+    const blocked = !h.present || !h.hints || this.o.clickThroughAll() || s.dragging || this.moving || this.follow.cmdMode === 'ring';
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: within(ENTER_GROW), keep: within(KEEP_GROW), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
     if (JSON.stringify(this.dockView()) !== this.dockSent) this.pushState();
     this.heardWalks();
-    if (dockOpen(this.dock) !== was) this.kick();
+    if (dockOpen(this.dock) !== was) this.kick(shared);
+    else this.syncClock();
   }
 
   private dockView(): DockView {
@@ -663,36 +708,33 @@ export class DesktopAssembly {
     }
   }
 
-  /** One tick now, and the 30 Hz timer running while a panel shows. */
-  private kick(): void {
-    this.tick();
+  /** One tick now, and the shared 30 Hz clock running while a panel or hover needs it. */
+  private kick(shared?: { sample(): ReturnType<DesktopOptions['sample']>; mouse(): { x: number; y: number } }): void {
+    this.followTick(shared);
     this.syncPresenceDemand();
     if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns?.(() => this.mouseDown()) ?? null;
     else if (this.stopOutsideClicks) {
       this.stopOutsideClicks();
       this.stopOutsideClicks = null;
     }
-    if (!this.follow.wantsTicks || this.timer) return;
-    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.syncClock();
   }
 
   /** The panels' pointer polls first, so the follower sees this tick's freeze. */
-  private tick(): void {
-    for (const p of Object.values(this.panels)) p.tick();
+  private followTick(shared?: { sample(): ReturnType<DesktopOptions['sample']>; mouse(): { x: number; y: number } }): void {
+    const panels = Object.values(this.panels);
+    const cursor = panels.some((p) => p.isShown) ? this.o.cursorDip() : undefined;
+    for (const p of panels) p.tick(cursor);
     this.follow.bust = this.o.bust?.() ?? null;
     if (this.o.reserved) this.follow.reserve(this.o.reserved());
-    const s = this.o.sample();
+    const s = shared ? shared.sample() : this.o.sample();
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
-      // C3's scale leaves out the display's: her render is 540 × 780 points at scale 1.
+      // Her render is 540 × 780 points at scale 1.
       screens: this.o.screens(), placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale * this.unitAt(s.placement)),
       figure: this.o.figure(), visual: s.visual, head: s.head ?? null,
-    }, this.o.mouse());
+    }, shared ? shared.mouse() : this.o.mouse());
     this.reportComm();
-    if (!this.follow.wantsTicks && this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
   }
 
   /** One panel's `stack` and `desktop` ops over its own window, besides `baseOps`. */

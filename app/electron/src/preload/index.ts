@@ -6,7 +6,8 @@ import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
 import { installCapture } from './capture.ts';
 import { MAX_SCOPE_FILES, pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
-import type { Boot, Reply } from '../common/bridge.ts';
+import { boot as buildBoot, type Boot, type Reply, type Surface } from '../common/bridge.ts';
+import type { ShellPlatform } from '../common/config.ts';
 import {
   APPEARANCE_CHANNEL, BRIDGE_BOOT, LANGUAGE_CHANNEL, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
   PREVIEW_PLACE,
@@ -62,11 +63,106 @@ function installPreview(): void {
   });
 }
 
+/** Additional-argument prefix carrying a base64url JSON `Boot` or compact `BridgeBootSpec` to skip `sendSync(BRIDGE_BOOT)`. */
+export const BRIDGE_BOOT_ARG = '--ac-bridge-boot=';
+
+/** Compact boot parameters delivered via `webPreferences.additionalArguments`; the preload expands `ops` and `kinds` locally. */
+export interface BridgeBootSpec {
+  surface: Surface;
+  platform?: ShellPlatform;
+  helperOps?: readonly string[] | null;
+  avatarCapabilities?: readonly string[] | null;
+  avatarHost?: boolean;
+  language?: UiLanguage;
+}
+
+const SURFACES = new Set<string>(['main', 'stack', 'onboarding']);
+const PLATFORMS = new Set<string>(['mac', 'windows']);
+
+function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(encoded: string): string {
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+/** Encodes a `Boot` or compact `BridgeBootSpec` into a `webPreferences.additionalArguments` entry. */
+export function encodeBridgeBoot(payload: Boot | BridgeBootSpec): string {
+  return `${BRIDGE_BOOT_ARG}${toBase64Url(JSON.stringify(payload))}`;
+}
+
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** Reads and validates a boot payload from `argv`, expanding a compact `BridgeBootSpec` locally; null if absent or invalid. */
+export function readBridgeBoot(argv: readonly string[]): Boot | null {
+  let raw: string | null = null;
+  for (let i = argv.length - 1; i >= 0; i -= 1) {
+    const arg = argv[i];
+    if (typeof arg === 'string' && arg.startsWith(BRIDGE_BOOT_ARG)) {
+      raw = arg.slice(BRIDGE_BOOT_ARG.length);
+      break;
+    }
+  }
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.startsWith('{') ? raw : fromBase64Url(raw));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.surface !== 'string' || !SURFACES.has(obj.surface)) return null;
+  const surface = obj.surface as Surface;
+  if ('ops' in obj || 'kinds' in obj || 'capabilities' in obj) {
+    const kinds = obj.kinds as Record<string, unknown> | undefined;
+    const caps = obj.capabilities as Record<string, unknown> | undefined;
+    if (typeof obj.platform !== 'string' || !PLATFORMS.has(obj.platform)) return null;
+    if (!caps || typeof caps !== 'object' || Array.isArray(caps) || !Object.values(caps).every((v) => typeof v === 'boolean')) return null;
+    if (!isStringArray(obj.ops)) return null;
+    if (!kinds || typeof kinds !== 'object' || !isStringArray(kinds.watch) || !isStringArray(kinds.sync) || !isStringArray(kinds.stream)) return null;
+    if (typeof obj.language !== 'string' || !(obj.language in HTML_LANG)) return null;
+    return {
+      surface,
+      platform: obj.platform as ShellPlatform,
+      capabilities: caps as Record<string, boolean>,
+      ops: obj.ops,
+      kinds: { watch: kinds.watch, sync: kinds.sync, stream: kinds.stream },
+      language: obj.language as UiLanguage,
+    };
+  }
+  const platform = obj.platform === undefined ? 'mac' : obj.platform;
+  if (typeof platform !== 'string' || !PLATFORMS.has(platform)) return null;
+  const helperOps = obj.helperOps === undefined ? null : obj.helperOps;
+  if (helperOps !== null && !isStringArray(helperOps)) return null;
+  const avatarCapabilities = obj.avatarCapabilities === undefined ? [] : obj.avatarCapabilities;
+  if (avatarCapabilities !== null && !isStringArray(avatarCapabilities)) return null;
+  const avatarHost = obj.avatarHost === undefined ? false : obj.avatarHost;
+  if (typeof avatarHost !== 'boolean') return null;
+  const language = obj.language === undefined ? 'zh-Hans' : obj.language;
+  if (typeof language !== 'string' || !(language in HTML_LANG)) return null;
+  return buildBoot(surface, platform as ShellPlatform, helperOps, avatarCapabilities, avatarHost, language as UiLanguage);
+}
+
+/** Resolves the preload's `Boot`: skips isolated roles, prefers `additionalArguments`, and falls back to `sendSync`. */
+export function resolveBoot(argv: readonly string[], readSync: () => Boot | null): Boot | null {
+  if (argv.includes(MEDIA_ROLE) || argv.includes(PANEL_ROLE)) return null;
+  return readBridgeBoot(argv) ?? readSync();
+}
+
 const media = process.argv.includes(MEDIA_ROLE);
 if (media) installCapture();
 const panel = process.argv.includes(PANEL_ROLE);
 if (panel) installCollaboration();
-const boot = media || panel ? null : ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
+const boot = resolveBoot(process.argv, () => ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null);
 if (boot) {
   contextBridge.executeInMainWorld({
     func: installBridge,

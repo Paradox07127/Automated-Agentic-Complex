@@ -52,6 +52,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows with `extra` arguments until `done`, with config.json in a temporary support dir. */
 function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; mouse?: () => { x: number; y: number };
+  cursorDip?: () => { x: number; y: number }; clickThroughAll?: () => boolean; systemPaused?: () => boolean;
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
   recent?: DesktopOptions['recent']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect;
@@ -82,7 +83,8 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     url: (route) => `app://x/stack.html#${route}`,
     toDip: o.toDip ?? ((f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h })),
     screens: o.screens ?? (() => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }]),
-    cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false,
+    cursorDip: o.cursorDip ?? (() => ({ x: 0, y: 0 })), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: o.clickThroughAll ?? (() => false),
+    ...(o.systemPaused && { systemPaused: o.systemPaused }),
     ...(o.mouseDowns && { mouseDowns: o.mouseDowns }),
     ...(o.recent && { recent: o.recent }),
     ...(o.dockChanged && { dockChanged: o.dockChanged }),
@@ -870,4 +872,87 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   } finally {
     h.done();
   }
+});
+
+test('desktop assembly shares one 30 Hz clock across hover and panels, shares one cursorDip read per tick, and stops when hidden, paused, or hover-disabled', async () => {
+  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
+  const ticks = new Map<unknown, () => void>();
+  globalThis.setInterval = ((fn: () => void, ms?: number) => {
+    const t = realSet(fn, ms);
+    if (ms && ms < 100) ticks.set(t, fn);
+    return t;
+  }) as typeof setInterval;
+  globalThis.clearInterval = ((t: ReturnType<typeof setInterval>) => {
+    ticks.delete(t);
+    realClear(t);
+  }) as typeof clearInterval;
+  let hidden = false, paused = false, clickThrough = false, showHoverHints = true, cursorReads = 0;
+  const h = setup(['--no-attention'], {
+    hidden: () => hidden,
+    systemPaused: () => paused,
+    clickThroughAll: () => clickThrough,
+    state: () => ({ showPresence: true, showHoverHints }),
+    cursorDip: () => { cursorReads += 1; return { x: 10, y: 10 }; },
+    request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }),
+  });
+  try {
+    h.desktop.start();
+    await settle();
+    // Show two panels at once while hover is also active: still only ONE 30 Hz timer.
+    h.call('/chip', 'window.setContentSize', [{ width: 200, height: 48 }]);
+    h.call('/chip', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 48, height: 48 }]]);
+    h.desktop.notice('hello');
+    h.call('/bubble', 'window.setContentSize', [{ width: 300, height: 120 }]);
+    h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 120 }]]);
+    assert.equal(ticks.size, 1, 'hover and visible panels share one 30 Hz timer');
+
+    // One tick reads cursorDip once even though two panels are shown.
+    cursorReads = 0;
+    [...ticks.values()][0]!();
+    assert.equal(cursorReads, 1, 'one shared cursorDip read across both shown panels');
+
+    // System pause via source.setSystemPaused stops the shared clock completely; unpause restarts it.
+    paused = true;
+    h.desktop.source.setSystemPaused(true);
+    assert.equal(ticks.size, 0, 'clock stops during system pause even with panels shown');
+    paused = false;
+    h.desktop.source.setSystemPaused(false);
+    assert.equal(ticks.size, 1, 'clock resumes when system pause ends');
+
+    // Close both panels: timer stays running only while hover is active, and stops when hidden, clickThroughAll, or hoverHints off.
+    h.call('/chip', 'window.close', []);
+    h.call('/bubble', 'window.close', []);
+    assert.equal(ticks.size, 1, 'hover alone keeps one timer');
+
+    hidden = true;
+    h.desktop.pushState();
+    assert.equal(ticks.size, 0, 'avatar hidden with no open panels stops polling');
+
+    hidden = false;
+    h.desktop.pushState();
+    assert.equal(ticks.size, 1);
+
+    clickThrough = true;
+    h.desktop.pushState();
+    assert.equal(ticks.size, 0, 'clickThroughAll with no open panels stops hover polling');
+
+    clickThrough = false;
+    showHoverHints = false;
+    h.desktop.pushState();
+    assert.equal(ticks.size, 0, 'hover hints off with no open panels stops hover polling');
+
+    showHoverHints = true;
+    h.desktop.pushState();
+    assert.equal(ticks.size, 1);
+
+    h.desktop.setMoving(true);
+    assert.equal(ticks.size, 0, 'walking with no open panels stops hover polling');
+    h.desktop.setMoving(false);
+    assert.equal(ticks.size, 1);
+  } finally {
+    h.done();
+    globalThis.setInterval = realSet;
+    globalThis.clearInterval = realClear;
+  }
+  assert.equal(ticks.size, 0);
 });
