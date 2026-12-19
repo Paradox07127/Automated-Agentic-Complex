@@ -153,6 +153,7 @@ class SingleAppStageTests(unittest.TestCase):
             web = root / 'web-dist'; web.mkdir()
             for name in ['main.html', 'stack.html']:
                 (web / name).write_text('synthetic ' + name, encoding='utf-8')
+            props = root / 'built.acchar'; props.write_bytes(b'props zip')
             art = root / 'art'
             files = {'pages/overview/complete-halo.png': b'halo', 'common/contour.png': b'contour', 'brand/AppIcon.icns': b'icns'}
             for name, data in files.items():
@@ -163,7 +164,7 @@ class SingleAppStageTests(unittest.TestCase):
             args = SimpleNamespace(output=root / 'out', library=library, python=runtime,
                 harness_runtime=prepared_fixture(root / 'harness'),
                 host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, ui_art=art, fbx_tool=fbx_tool,
-                lzfse_lib=synthetic_lzfse_lib(binaries),
+                lzfse_lib=synthetic_lzfse_lib(binaries), props=props,
                 **electron_fields(self, binaries))
             with contextlib.redirect_stdout(io.StringIO()), \
                  patch.object(source_fingerprint, 'compute', return_value=({'x': 'y'}, 'sentinel')) as compute:
@@ -181,6 +182,7 @@ class SingleAppStageTests(unittest.TestCase):
             self.assertEqual(receipt['ui_art'], dict(files=3, manifest_sha256=package_app.digest(art / 'art-manifest.json')))
             contents = args.output / 'Agentic Complex.app/Contents'
             self.assertEqual((contents / 'Resources/AppIcon.icns').read_bytes(), b'icns')
+            self.assertEqual((contents / 'Resources/components/props.cardtable/payload/cardtable.acchar').read_bytes(), b'props zip')
             self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['CFBundleIconFile'], 'AppIcon')
             self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['AgenticComplexBuildFingerprint'], 'sentinel')
 

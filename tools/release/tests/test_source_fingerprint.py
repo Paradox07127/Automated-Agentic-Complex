@@ -82,6 +82,21 @@ class SourceFingerprintTests(unittest.TestCase):
                 self.assertEqual(set(source_fingerprint.compute(root)[0]) - set(files),
                                  {'@ui-art/common/tab.png', '@ui-art/brand/AppIcon.icns'})
 
+    def test_the_profile_props_file_enters_the_fingerprint_by_its_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in source_fingerprint.EXTRA_FILES:
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).touch()
+            props = root / '.local/props/cardtable.acchar'; props.parent.mkdir(parents=True); props.write_bytes(b'one')
+            profile = root / 'private/release/release.json'; profile.parent.mkdir(parents=True)
+            profile.write_text(json.dumps(dict(props='.local/props/cardtable.acchar')))
+            with patch.dict(os.environ, AAC_RELEASE_PROFILE=''):
+                first = source_fingerprint.compute(root)
+                self.assertEqual(first[0]['@props/cardtable.acchar'], source_fingerprint.digest(props))
+                props.write_bytes(b'two')
+                self.assertNotEqual(source_fingerprint.compute(root)[1], first[1])
+
 
 if __name__ == '__main__':
     unittest.main()

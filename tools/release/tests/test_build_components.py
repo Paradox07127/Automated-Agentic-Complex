@@ -510,6 +510,19 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertTrue((self.root / 'without/ui/main.html').is_file())
         self.assertFalse((self.root / 'without/ui/game-ui').exists())
 
+    def test_the_props_package_ships_as_the_props_cardtable_component_and_a_missing_file_only_leaves_it_out(self):
+        props = self.root / 'built.acchar'; props.write_bytes(b'props zip')
+        components = build_components.stage_components(self.stage, python=self.python, harness_runtime=self.prepared,
+            web_dist=self.web, ui_art=self.art, build_version='20261106.1', fbx_tool=self.fbx_tool, lzfse_lib=self.lzfse_lib,
+            props=props)
+        self.assertEqual(components[-1], dict(id='props.cardtable', version='20261106.1',
+                                              entrypoints={'package': 'cardtable.acchar'}, provides={}, requires={}))
+        self.assertEqual(self.files(self.stage / 'props.cardtable/payload'), {'cardtable.acchar': b'props zip'})
+        with patch('sys.stdout', new_callable=io.StringIO) as out:
+            self.assertIsNone(build_components.stage_props(self.root / 'none.acchar', self.root / 'without', '1'))
+        self.assertIn('no props package at ' + str(self.root / 'none.acchar'), out.getvalue())
+        self.assertFalse((self.root / 'without').exists())
+
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'
         for name, text in {'a.py': 'tracked', 'tests/t.py': 'tests', 'credentials.json': 'secret', 'brain/x.json': '{}'}.items():

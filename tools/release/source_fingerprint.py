@@ -61,8 +61,8 @@ PROFILE_KEY = '@release-profile'
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/core/build.sh', f'{RENDERER}/common/build.sh',
                *CONTENT_SOURCES, *BROWSER_HOST_FILES, *RELEASE_TOOLS]
-# The profile's directories whose every file the app ships.
-PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/'}
+# The profile's directories whose every file the app ships; props names a single file.
+PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@props/'}
 
 
 def digest(path):
@@ -86,6 +86,7 @@ def profile_inputs(root, directories=True):
     for key, prefix in PROFILE_DIRECTORIES.items():
         if not directories or document.get(key) is None: continue
         directory = Path(root) / document[key]
+        if directory.is_file(): inputs[prefix + directory.name] = digest(directory)
         for path in sorted(directory.rglob('*')):
             if path.is_file(): inputs[prefix + path.relative_to(directory).as_posix()] = digest(path)
     return inputs

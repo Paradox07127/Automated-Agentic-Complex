@@ -132,6 +132,8 @@ export interface LaunchInput {
   platform?: ShellPlatform;
   /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
   previewRendezvous?: string;
+  /** The card table's props package file (commands/table.ts propsPackage); null or absent without one. */
+  props?: string | null;
 }
 
 /** The renderer's launch arguments. */
@@ -155,6 +157,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
   if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
+  if (o.props) args.push('--agentic-complex-props', o.props);
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);
   if (o.previewRendezvous !== undefined) args.push('--agentic-complex-preview-rendezvous', o.previewRendezvous);
   return args;
@@ -236,6 +239,8 @@ export interface RendererOptions {
   platform?: ShellPlatform;
   /** `LaunchInput.previewRendezvous`, read at each launch. */
   previewRendezvous?(): string | undefined;
+  /** `LaunchInput.props`, read at each launch. */
+  props?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
   onStatus?: (state: ChildState) => void;
@@ -419,7 +424,7 @@ export class RendererSupervisor {
     const args = rendererArguments({ config: this.config, settings, state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character) ?? null, platform: this.options.platform,
-      previewRendezvous: this.options.previewRendezvous?.() });
+      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.() ?? null });
     if (this.launch(executable, [...this.options.prefix ?? [], ...args])) {
       this.setState({ kind: 'running' });
       this.watchStartup(this.generation, startupPath, character, seconds(), 'starting');

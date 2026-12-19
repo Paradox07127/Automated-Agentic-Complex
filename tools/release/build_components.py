@@ -76,6 +76,17 @@ def stage_ui(web_dist, ui_art, target, skipped_art=(), game_ui=None):
     return ui_art_receipt
 
 
+def stage_props(props, payload, version):
+    """Copy the card table's props package `props` into payload as cardtable.acchar and return its arguments for
+    write_component; None, with a line said, when that file is not there."""
+    if not Path(props).is_file():
+        print('no props package at ' + str(props) + ': the app ships without the card table props', flush=True)
+        return None
+    Path(payload).mkdir(parents=True)
+    shutil.copy2(props, Path(payload) / 'cardtable.acchar')
+    return dict(id='props.cardtable', version=version, entrypoints={'package': 'cardtable.acchar'}, provides={}, requires={})
+
+
 def stage_agentd(service):
     """Copy the files git tracks in agent/agentd (no tests or caches) into service."""
     service.mkdir(parents=True)
@@ -382,9 +393,10 @@ PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion',
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
-                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64', game_ui=None):
+                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64', game_ui=None,
+                     props=None):
     """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
-    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds."""
+    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds, props the card table's props package file."""
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
     harness_platform, stage_python, fbx_name, music_name, lzfse_name = PLATFORMS[platform]
@@ -425,6 +437,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else (), game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))
+    if props and (component := stage_props(props, stage / 'props.cardtable/payload', build_version)): components.append(component)
     return components
 
 

@@ -133,6 +133,19 @@ test('the preview rendezvous goes last, after the socket; never without one', ()
   }
 });
 
+test('the props package goes as --agentic-complex-props; never without one', () => {
+  const s = setup('');
+  try {
+    const args = (props?: string | null) => rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x',
+      socketPath: '/r/avatar.sock', captureDir: '/p', settings: {}, state: {}, props });
+    const flag = '--agentic-complex-props', with_ = args('/A p/cardtable.acchar');
+    assert.equal(with_[with_.indexOf(flag) + 1], '/A p/cardtable.acchar');
+    assert.ok(!args(null).includes(flag) && !args().includes(flag));
+  } finally {
+    s.done();
+  }
+});
+
 test('on Windows, without an .app bundle, avatar_executable is required', async () => {
   const s = setup('process.exit(0);');
   try {

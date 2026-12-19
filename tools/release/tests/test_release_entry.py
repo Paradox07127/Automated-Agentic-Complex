@@ -346,6 +346,14 @@ class CanonicalReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
             self.assertNotIn('--game-ui',self.profile_release(root,'.local/art'))
+    def test_profile_props_is_passed_to_the_packager_and_absent_without_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            command=self.profile_release(root,'.local/art',props='.local/props/cardtable.acchar')
+            self.assertEqual(command[command.index('--props')+1],str(root/'.local/props/cardtable.acchar'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            self.assertNotIn('--props',self.profile_release(root,'.local/art'))
     def test_release_python_is_resolved_not_the_checkout_venv(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)

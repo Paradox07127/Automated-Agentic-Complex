@@ -1,7 +1,7 @@
 // agentd's `/feed` `room` events relayed to a fake renderer as C3 `room` (src/main/commands/table.ts), each answered with one
 // receipt, and the cards overlay up while she sits at the table, told her seat in its page.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,9 +9,8 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, characterPackage, feedRoom, ROOM_SEAT } from '../src/main/commands/table.ts';
+import { CardTable, feedRoom, propsPackage, ROOM_SEAT } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { type EntryContent, writeLibrary } from './character-package.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -61,18 +60,14 @@ const SEAT = { head: { x: 400, y: 40, width: 60, height: 70 }, hand: { x: 300, y
 /** SEAT in the page of an overlay over the visible frame (0, 0) 1440x875 at 2 placement units per CSS px. */
 const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x: 250, y: 352.5, width: 100, height: 20 } };
 
-/** Her package's entries beside character.json; the card table is interaction/cardtable.json. */
-const TABLE = { 'interaction/cardtable.json': { schema: 'endfield-cardtable/v1' } };
-
 /** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd,
- *  her (aster's) package in a library holding `entries`. */
+ *  the props package file `propsFile` there unless `props` is false. */
 async function withTable(capabilities: string[], body: (t: {
-  a: FakeAvatar; pkgFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  a: FakeAvatar; propsFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
-}) => Promise<void>, entries: Record<string, EntryContent> = TABLE): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), library = join(dir, 'library'), log: string[] = [];
-  const catalog = writeLibrary(library, [{ id: 'aster', entries: { 'character.json': { id: 'aster' }, ...entries } }]);
-  const pkgFile = join(library, 'packages', 'aster', '1.0.0.acchar');
+}) => Promise<void>, props = true): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [];
+  const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
   let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
@@ -88,7 +83,7 @@ async function withTable(capabilities: string[], body: (t: {
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
-    package: (id) => characterPackage(catalog, id),
+    props: () => (props ? propsFile : null),
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
   await link.start();
@@ -99,7 +94,7 @@ async function withTable(capabilities: string[], body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, pkgFile, table, overlay, posted, log, calls, pushed,
+    await body({ a, propsFile, table, overlay, posted, log, calls, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setVisible: (v) => { main = { ...main, visibleFrame: v }; },
       setGame: (g) => { game = g; } });
@@ -119,13 +114,13 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
   return m;
 }
 
-test('start: C3 room open with a dir in her package ending in cardtable, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(['room_switch'], async ({ a, pkgFile, table, overlay, posted, calls, pushed, subscribe }) => {
+test('start: C3 room open with a dir in the props package ending in cardtable, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
+  await withTable(['room_switch'], async ({ a, propsFile, table, overlay, posted, calls, pushed, subscribe }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
     const { req: _req, ...line } = open;
-    assert.deepEqual(line, { v: 1, type: 'room', open: join(pkgFile, 'interaction', 'cardtable'), station: 'cards', stage: 'band' });
+    assert.deepEqual(line, { v: 1, type: 'room', open: join(propsFile, 'interaction', 'cardtable'), station: 'cards', stage: 'band' });
     assert.ok(await until(2, () => posted.length === 1));
     assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
     assert.equal(overlay.open, true);
@@ -173,16 +168,16 @@ test('a room other than the card table is refused as unknown_room; a refused ope
   });
 });
 
-test('her package without interaction/cardtable.json: no C3 room, and the receipt says the table cannot open for her', async () => {
+test('without the props package: no C3 room, and the receipt says the table cannot open', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, posted, log }) => {
     table.feed(event(OPEN));
     assert.ok(await until(2, () => posted.length === 1));
-    const reason = 'the card table cannot open: aster\'s character package has no card table (interaction/cardtable.json)';
+    const reason = 'the card table cannot open: the app has no card table props package (cardtable.acchar)';
     assert.deepEqual(posted[0], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason }]);
     assert.ok(await until(2, () => log.some((l) => l.includes(reason))), log.join('\n'));
     assert.ok(!a.types().includes('room'));
     assert.equal(overlay.open, false);
-  }, {});
+  }, false);
 });
 
 test('a display change while open covers the display again and pushes her seat in the new page', async () => {
@@ -238,4 +233,26 @@ test('hiding her or losing the renderer takes the overlay down; the next open sh
     a.close();
     assert.ok(await until(2, () => !overlay.open));
   });
+});
+
+test('the props package: the packaged app\'s props.cardtable component, else AAC_PROPS, else the checkout\'s .local/props; null without the file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'props-'));
+  try {
+    const resources = join(dir, 'Resources'), repo = join(dir, 'repo'), own = join(dir, 'own.acchar');
+    const bundled = join(resources, 'components', 'props.cardtable', 'payload', 'cardtable.acchar');
+    const local = join(repo, '.local', 'props', 'cardtable.acchar');
+    const find = (contents: string | null, env: Record<string, string> = {}) => propsPackage({ contents, resources, repo, env });
+    assert.equal(find('/C'), null);
+    assert.equal(find(null), null);
+    for (const file of [bundled, local, own]) {
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, 'zip');
+    }
+    assert.equal(find('/C', { AAC_PROPS: own }), bundled);
+    assert.equal(find(null), local);
+    assert.equal(find(null, { AAC_PROPS: own }), own);
+    assert.equal(find(null, { AAC_PROPS: join(dir, 'none.acchar') }), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

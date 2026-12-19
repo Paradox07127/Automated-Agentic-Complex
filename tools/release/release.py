@@ -191,6 +191,8 @@ def build(args,root=ROOT):
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
     # A profile's game_ui names the game UI art directory (the card table's art); without it the app ships without that art.
     game_ui=None if profile.get('game_ui') is None else root/profile['game_ui']
+    # Its props names the card table's props package file (cardtable.acchar); without it the app ships without the table.
+    props=None if profile.get('props') is None else root/profile['props']
     identity=signing_identity(root);signing=os.environ|dict(AAC_SIGN_IDENTITY=identity)
     if notary and not developer_id(identity):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
@@ -252,7 +254,7 @@ def build(args,root=ROOT):
         '--library',str(library),'--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
         '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),*(['--ui-art',str(art)] if art else []),
-        *(['--game-ui',str(game_ui)] if game_ui else []),'--build-version',build_version]
+        *(['--game-ui',str(game_ui)] if game_ui else []),*(['--props',str(props)] if props else []),'--build-version',build_version]
     # The packager signs the component payloads with sign_bundle.sh.
     subprocess.run(command,check=True,env=signing)
     if json.loads((output/'source-manifest.json').read_text(encoding='utf-8'))['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the gated source fingerprint '+fingerprint)

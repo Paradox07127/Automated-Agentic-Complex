@@ -337,6 +337,14 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(receipt['branding'], {name: BRANDING for name in ('Agentic Complex.exe', 'ac-helper.exe', 'efw.exe')})
         self.assertEqual(json.loads(json.dumps(receipt)), receipt)
 
+    def test_the_props_package_ships_as_a_component_in_the_lock(self):
+        props = self.root / 'built.acchar'; props.write_bytes(b'props zip')
+        self.stage(props=props)
+        resources = self.output / 'Agentic Complex/resources'
+        self.assertEqual((resources / 'components/props.cardtable/payload/cardtable.acchar').read_bytes(), b'props zip')
+        lock = json.loads((resources / 'composition.lock.json').read_text())
+        self.assertIn('props.cardtable', [c['id'] for c in lock['components']])
+
     def test_without_ui_art_the_pages_have_none_and_the_exe_gets_only_its_version(self):
         receipt, *_ = self.stage()
         self.assertFalse((self.output / 'Agentic Complex/resources/components/web-ui/payload/ui/art').exists())

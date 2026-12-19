@@ -64,7 +64,7 @@ import { GrantGuide } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
-import { CardTable, characterPackage } from './commands/table.ts';
+import { CardTable, propsPackage } from './commands/table.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
@@ -184,6 +184,8 @@ const CONTENTS = packagedContents(RESOURCES);
 const PACKED_CHANNEL = packedChannel(dirname(process.execPath));
 /** 更新渠道 while none is saved. */
 const PACKED_UPDATE_CHANNEL: UpdateChannel = PACKED_CHANNEL?.endsWith('-beta') ? 'beta' : 'stable';
+/** The card table's props package the renderer is launched with and the table opens; null while there is none. */
+const propsFile = () => propsPackage({ contents: CONTENTS, resources: RESOURCES, repo: resolve(import.meta.dirname, '../../..'), env: process.env });
 const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 /** The vite dev server the pages come from; never for a packaged app. */
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
@@ -486,7 +488,7 @@ const renderer = config && new RendererSupervisor({
   // The last character a switch remembered, as at the app's launch.
   character: () => activatingRendererRole ?? childCharacter(config!),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
   onStatus: (state) => {
     rendererState = state;
     syncAttentionDemand();
@@ -2191,7 +2193,7 @@ void app.whenReady().then(async () => {
     const client = agentdClient;
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
       character: () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null),
-      package: (id) => (config?.characterCatalog ? characterPackage(config.characterCatalog, id) : null),
+      props: propsFile,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });

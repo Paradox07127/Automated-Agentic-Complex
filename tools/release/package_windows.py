@@ -216,7 +216,7 @@ def check_runtime_python(python):
 
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, lzfse_lib, output, build_version, vpk, profile, product_name=None, app_version=None,
-          ui_art=None, channel='stable', game_ui=None):
+          ui_art=None, channel='stable', game_ui=None, props=None):
     """Write output/Agentic Complex/, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
     contents(), the release version and files."""
@@ -235,7 +235,8 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     try:
         components = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
-            fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, platform=PLATFORM, game_ui=game_ui)
+            fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, platform=PLATFORM, game_ui=game_ui,
+            props=props)
         host = component_stage / 'host/payload'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
@@ -310,6 +311,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + key, type=Path, required=True, help=help)
     parser.add_argument('--ui-art', type=Path, help='The UI art: art-manifest.json, the files it lists and ' + ICON_SOURCE)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
+    parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')
     parser.add_argument('--product-name')
     parser.add_argument('--app-version')

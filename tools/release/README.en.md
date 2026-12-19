@@ -22,6 +22,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
 - The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `art-manifest.json`.
 - A profile's `game_ui` names the game's UI art directory, which the app ships as its pages' `game-ui/`; it is never in the repository, and the public profile has none. A profile that names a missing directory builds an app without that art.
+- A profile's `props` names the card table's props package file `cardtable.acchar`, which the app ships as the `props.cardtable` component (entrypoint `package`, `cardtable.acchar` in its payload), the Windows portable directory too. It is never in the repository, and the public profile has none. A profile that names a missing file builds an app without that component, and the card table does not open.
 
 ## Preparing the harness runtime
 
