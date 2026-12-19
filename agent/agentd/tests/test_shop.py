@@ -111,6 +111,20 @@ class BuyTest(unittest.TestCase):
         game.shop('buy', slot=1)  # an extra relic takes no slot
         self.assertEqual(game.snapshot()['sides'][USER]['relics'][-1], 'R99')
 
+    def test_the_snapshot_counts_slots_without_the_extra_relics_and_marks_a_relic_with_no_slot_left(self):
+        game = at_shop(gold=30)
+        for relic in ('R91', 'R92', 'R99', 'R93'):
+            game._seats[USER].relics.append(relic)
+        for k, relic in enumerate(('R36', 'R37', 'R98')):
+            put(game, k, 'relic', relic)
+        snap = game.snapshot()
+        self.assertEqual(snap['sides'][USER]['relics_used'], 3)
+        self.assertEqual([s['full'] for s in snap['shop']['slots']], [False, False, False])
+        game._seats[USER].relics.append('R33')
+        snap = game.snapshot()
+        self.assertEqual(snap['sides'][USER]['relics_used'], 4)
+        self.assertEqual([s['full'] for s in snap['shop']['slots']], [True, True, False])
+
     def test_refreshes_cost_0_1_2_and_keep_the_locked_slot(self):
         game = at_shop(seed=1, gold=3)
         kept = shelf(game)[2]['id']

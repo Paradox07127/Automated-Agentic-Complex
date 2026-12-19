@@ -153,8 +153,10 @@ class Visit:
             return FIRST_RELIC_PRICE
         return self.full_price(k) - self.slots[k]["discount"]
 
-    def view(self):
-        return {"slots": [dict(slot, price=self.price(k), full_price=self.full_price(k)) for k, slot in enumerate(self.slots)],
+    def view(self, owned):
+        return {"slots": [dict(slot, price=self.price(k), full_price=self.full_price(k),
+                               full=slot["kind"] == "relic" and slot["id"] is not None and full(owned, slot["id"]))
+                          for k, slot in enumerate(self.slots)],
                 "refresh_cost": self.refreshes}
 
 

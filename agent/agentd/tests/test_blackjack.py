@@ -209,6 +209,31 @@ class RoundTest(unittest.TestCase):
         with self.assertRaises(bj.IllegalAction):
             game.time_out()
 
+    def test_a_timed_out_stand_still_shows_after_her_lone_turns_until_the_next_deal(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        self.assertFalse(game.snapshot()['sides'][USER]['timed_out'])
+        game.time_out()
+        self.assertEqual(game.choosing(), [CHARACTER])
+        game.advance()
+        snap = game.snapshot()
+        self.assertNotIn('stand', [e['type'] for e in snap['events'] if e.get('side') == USER])
+        self.assertTrue(snap['sides'][USER]['timed_out'])
+        self.assertFalse(snap['sides'][CHARACTER]['timed_out'])
+        finish_round(game)
+        next_round(game)
+        snap = game.snapshot()
+        self.assertEqual((snap['round'], snap['phase']), (2, 'play'))
+        self.assertFalse(snap['sides'][USER]['timed_out'])
+
+    def test_the_shop_shows_the_seat_s_lasting_extra_points_beside_this_round_s(self):
+        game = bj.Game(Rigged([2, 3], [2, 3]))
+        finish_round(game)
+        game.end_summary()
+        seat = game._seats[USER]
+        seat.extra, seat.round_extra = 2, 3
+        got = game.snapshot()['sides'][USER]
+        self.assertEqual((game.phase, got['extra_points'], got['base_extra']), ('shop', 5, 2))
+
     def test_the_round_ends_once_everyone_has_stood(self):
         game = bj.Game(Rigged([10, 8], [10]))
         stack(game, CHARACTER, 2, 3, 2, 10)

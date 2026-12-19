@@ -22,7 +22,7 @@ Pure logic: the caller injects a random.Random, so the same seed plays the same 
 round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
 from play import character_policy, relics
 from play.shop import (ENHANCES, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SUITS, Visit, card, change_offer, changed, full,
-                       option_view, pack_offer, shown)
+                       option_view, pack_offer, shown, slots_used)
 
 USER, CHARACTER = "user", "character"
 SEATS = (USER, CHARACTER)  # round the table: the order of the deal and of a turn's reveal from the dealer
@@ -95,7 +95,7 @@ class _Seat:
 
     def new_round(self):
         self.round_cap = self.round_extra = self.bonus = 0
-        self.stood = self.bust = False
+        self.stood = self.bust = self.timed_out = False
         self.drawn = []  # the cards drawn this round, in order
         self.lost = 0  # HP the settled round took
 
@@ -264,7 +264,7 @@ class Game:
             "max_hp": MAX_HP,
             "hp_at_stake": hp_loss(self.round),
             "sides": {name: self._side(name) for name in SEATS},
-            "shop": {**user.visit.view(), "pending": pending} if self.phase == "shop" else None,
+            "shop": {**user.visit.view(user.relics), "pending": pending} if self.phase == "shop" else None,
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,
@@ -333,6 +333,7 @@ class Game:
             kind, name, flag = self._queue.pop(0)
             if kind == "stand":
                 self._seats[name].stood = True
+                self._seats[name].timed_out = flag
                 self._emit({"type": "stand", "side": name, "timeout": flag})
             elif kind == "draw":
                 self._draw(name, forced=flag)
@@ -644,8 +645,10 @@ class Game:
             "score_cap": seat.cap,
             "base_cap": seat.base_cap,
             "extra_points": self._extra(name),
+            "base_extra": seat.extra,
             "busted": seat.bust,
             "stood": seat.stood,
+            "timed_out": seat.timed_out,
             "hp": seat.hp,
             "hp_lost": seat.lost,
             "deck_count": len(seat.deck),
@@ -658,6 +661,7 @@ class Game:
             "remaining": [shown(c) for c in sorted(seat.deck, key=_deck_order)],  # the server's order is not in the client
             "gold": seat.gold,
             "relics": list(seat.relics),
+            "relics_used": slots_used(seat.relics),
             "relic_suits": {relic: state["suit"] for relic, state in seat.state.items() if state["suit"] is not None},
             "relic_slots": RELIC_SLOTS,
             "ready": seat.visit is not None and seat.visit.ready,
@@ -668,7 +672,7 @@ class Game:
         seat = self._seats[name]
         return {"round": self.round, "side": self._side(name), "pile": [shown(c) for c in seat.deck],
                 "used": [relic for relic, state in seat.state.items() if state["used"] == self.round],
-                "hand_cap": HAND_CAP, "shop": seat.visit.view() if seat.visit is not None else None,
+                "hand_cap": HAND_CAP, "shop": seat.visit.view(seat.relics) if seat.visit is not None else None,
                 "pending": self._pending_view(seat.pending)}
 
     @staticmethod
