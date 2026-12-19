@@ -147,11 +147,10 @@ test('a start after a usable hello sends `connected` at once; stop sends `discon
   assert.equal(got.length, 0);
 });
 
-test('a hello on another adapter, or none that is the GPU process\'s alone, gives no `connected`: the page hears why', async () => {
+test('a hello on another adapter gives no `connected`: the page hears why', async () => {
   const cases: { adapters?: Adapter[]; gpu?: GpuDevice | null; luid?: string }[] = [
     { luid: '00000000:00009999' },
     { gpu: null },
-    { adapters: [ADAPTER, { ...ADAPTER, luid: '00000001:00000000' }] },
     { gpu: { ...GPU, revision: 0 } },
     { luid: 'not a luid' },
     { adapters: [WARP, { ...ADAPTER, software: true }] },
@@ -172,6 +171,15 @@ test('a hello on another adapter, or none that is the GPU process\'s alone, give
     assert.deepEqual(got.map((g) => g.message.reason), ['preview_adapter_mismatch', 'preview_adapter_mismatch'], 'again at the next start');
     assert.equal(pipe.written.length, 0);
   }
+});
+
+test('a hello on one of several adapters that show the GPU process\'s card connects', async () => {
+  const { t, pipe, listen } = transport();
+  pipe.adapterList = [ADAPTER, { ...ADAPTER, luid: '00000000:00035e59' }, { ...ADAPTER, luid: '00000000:0003335a' }, WARP];
+  t.start('s', listen);
+  pipe.lines(pipe.connect(), hello('00000000:00035e59'));
+  await settle();
+  assert.deepEqual(pipe.ops(), ['connected']);
 });
 
 test('under the session, an adapter mismatch fails the load with the page\'s reason', async () => {

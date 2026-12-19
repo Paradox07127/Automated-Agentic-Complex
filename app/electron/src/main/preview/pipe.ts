@@ -67,12 +67,12 @@ export function activeDevice(info: unknown): GpuDevice | null {
   return { vendorId, deviceId, subSysId, revision };
 }
 
-/** True when `active` is exactly one hardware adapter, the one at `luid`. */
+/** True when the hardware adapter at `luid` shows `active`'s card. Chromium names its GPU by PCI ids alone, and DXGI lists one
+ *  card once per virtual display driver on it (under one LUID each), so every LUID with those ids counts. */
 export function sameAdapter(active: GpuDevice | null, adapters: Adapter[], luid: string): boolean {
   if (active === null) return false;
-  const found = adapters.filter((a) => !a.software && a.vendorId === active.vendorId && a.deviceId === active.deviceId
+  return adapters.some((a) => !a.software && a.luid === luid && a.vendorId === active.vendorId && a.deviceId === active.deviceId
     && a.subSysId === active.subSysId && a.revision === active.revision);
-  return found.length === 1 && found[0]!.luid === luid;
 }
 
 /** One connection's bytes as lines of 1–MAX_LINE bytes; a longer one is dropped up to its newline. */
