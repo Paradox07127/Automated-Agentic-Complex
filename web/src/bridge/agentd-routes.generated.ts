@@ -1154,6 +1154,7 @@ export interface CapabilitiesResponse {
     external_access: boolean;
     motion_generation: boolean;
     motion_capture: boolean;
+    dance: boolean;
     card_game: boolean;
     screen_live: boolean;
   };
@@ -1251,6 +1252,7 @@ export interface PluginsStateResponse {
       account: unknown;
       services: { mocap: { state: string; reason: unknown } };
     };
+    dance: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
     card_game: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
     screen_live: {
       running: boolean;
