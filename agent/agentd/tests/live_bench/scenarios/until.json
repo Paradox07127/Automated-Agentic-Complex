@@ -1,0 +1,22 @@
+{
+  "description": "Every reply holds one Next and no wait; after eleven new views the twelfth reply checks Step 12 of 12.",
+  "mode": "act",
+  "request": "Click Next until it says Step 12 of 12",
+  "buttons": ["Next"],
+  "pages": 12,
+  "replies": [
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"check\", \"Step 12 of 12\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}}
+  ],
+  "expect": {"presses": 11, "verified": 11, "page": 12, "reason": "verified"}
+}

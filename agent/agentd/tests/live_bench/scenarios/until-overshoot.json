@@ -1,0 +1,11 @@
+{
+  "description": "Every reply holds one Next, also after Step 12 where the page no longer changes: that press is not verified and ends the turn.",
+  "mode": "act",
+  "request": "Click Next until it says Step 12 of 12",
+  "buttons": ["Next"],
+  "pages": 12,
+  "replies": [
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}}
+  ],
+  "expect": {"presses": 12, "verified": 11, "page": 12, "reason": "sent"}
+}

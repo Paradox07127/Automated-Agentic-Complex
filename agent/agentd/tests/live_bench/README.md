@@ -4,7 +4,7 @@ Times the live collaboration link (`agent/agentd/live/`) against a scripted mode
 WebSocket server on 127.0.0.1 that answers the Realtime events the client sends and plays a timetable of text
 deltas for every `response.create`. `run.py` opens a real `LiveSessions` on it (through `realtime.URL`, as the
 unit tests do), sends one frame and one typed request per run, and fakes the native host: every named button
-exists and every press reads back verified. All runs of one call share one connection; the first is "cold".
+exists and every press reads back verified. Each run plays the timetables from the first. All runs of one call share one connection; the first is "cold".
 
 ## Scenarios
 
@@ -14,6 +14,10 @@ exists and every press reads back verified. All runs of one call share one conne
   the per-step parse, dispatch and readback keep up with the stream (`submit_to_verified` per step).
 - `ask`: one question; the answer streams as one say line in three pieces. Measures the read-only path to the
   first token.
+- `eleven-lines`, `until`, `until-overshoot`: a wizard (`pages`) whose Next moves a "Step N of 12" line on, with a
+  new picture after each press. Eleven Next lines in one reply; one Next per reply until a check; Next sent on past
+  Step 12. `expect` holds the presses, verified steps, last page and end reason each run must show.
+- `repeat-submit`: two Submit lines in one reply; the bench approves the card; the second is refused.
 
 ## Not measured
 

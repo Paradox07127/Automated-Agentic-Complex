@@ -2,7 +2,7 @@
 import re
 
 from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
-                          same_page_after_press, window_title)
+                          same_page_after_press, same_review, window_title)
 from live.language import NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
@@ -10,10 +10,12 @@ _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[
 # Only count repetitions attached to a button instruction. Do not infer a grant from a number in a title.
 _COUNT = r"(?:[二两三四五六七八九十2-9]\s*[下次回]|\b(?:twice|three times|[2-9] times)\b)"
 _CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)", re.I)
-_CLICK = re.compile(r"(?:点(?:击)?|按(?!顺序|钮|照)(?:下)?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
+_CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下)?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
                     rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
 _JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
 _COUNTS = dict(zip("二两三四五六七八九十", [2, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
+# "Until X" leaves the number of presses to the view: the counted steps never end such a request.
+_UNTIL = re.compile(r"直到|一直|为止|まで|\buntil\b", re.I)
 
 
 def _steps(text):
@@ -118,12 +120,32 @@ class ClickSteps:
         self.requested = tuple(_steps(goal))
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
+        self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
         self.completed = 0
         self.previous = {}
         self.matched = False
 
     def missing(self):
         return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
+
+    def done(self):
+        """The user's words alone say the request is complete."""
+        return not self.open_ended and self.completed >= len(self.requested)
+
+    def _again(self, action, view, prior):
+        """Another press of a control the user did not count, once the view shows the last press took effect."""
+        label = canonical(action.title)
+        if label not in self.previous or self.requested.count(label) > 1:
+            return False
+        old, verified, advanced, before = self.previous[label]
+        # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
+        if (not verified or action.review or action.toggle or action.switch is not None or action.already
+                or action.params["action"] != "press" or not prior or not prior.get("verified")):
+            return False
+        if label in NAVIGATION:
+            return advanced
+        return action == old and before is not None and not before.get("truncated") and not view.get("truncated") \
+            and not same_review(before, view, action)
 
     def another_button_follows(self, button):
         """For presentation only. A field preceding a named sequence is not its final press."""
@@ -135,19 +157,21 @@ class ClickSteps:
     def check(self, action, view, prior):
         label = canonical(action.title)
         expected = self.requested[self.completed] if self.completed < len(self.requested) else None
-        if self.requested and label in self.requested and label != expected:
+        again = self._again(action, view, prior)
+        if self.requested and label in self.requested and label != expected and not again:
             raise Refused("duplicate" if label in self.previous else "missing_steps")
         if label in self.previous:
-            old, verified, advanced = self.previous[label]
-            # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
-            if (not verified or label != expected or action.review or action.toggle or action.switch is not None
-                    or action.params["action"] != "press" or not prior or not prior.get("verified")):
-                raise Refused("duplicate")
-            if label in NAVIGATION:
-                if not advanced:
-                    raise Refused("missing_steps")
-            elif action != old:
-                raise Refused("target_changed")
+            old, verified, advanced, _ = self.previous[label]
+            if not again:
+                # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
+                if (not verified or label != expected or action.review or action.toggle or action.switch is not None
+                        or action.params["action"] != "press" or not prior or not prior.get("verified")):
+                    raise Refused("duplicate")
+                if label in NAVIGATION:
+                    if not advanced:
+                        raise Refused("missing_steps")
+                elif action != old:
+                    raise Refused("target_changed")
             if len(named(view, action.title)) != 1 or view.get("truncated"):
                 raise Refused("ambiguous")
         if expected == label:
@@ -168,9 +192,10 @@ class ClickSteps:
             return False
         return same_page_after_press(before, after, now, pressed, action)
 
-    def applied(self, action, verified, advanced=False):
+    def applied(self, action, verified, advanced=False, before=None):
+        """before: the view the press was dispatched on; None when nothing was dispatched."""
         label = canonical(action.title)
-        self.previous[label] = (action, verified, advanced)
+        self.previous[label] = (action, verified, advanced, before)
         if self.completed < len(self.requested) and self.requested[self.completed] == label:
             self.completed += 1
 

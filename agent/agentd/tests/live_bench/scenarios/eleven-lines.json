@@ -1,0 +1,12 @@
+{
+  "description": "One reply holds eleven Next lines on a wizard whose step line advances; the reply after the new view checks Step 12 of 12.",
+  "mode": "act",
+  "request": "点击 Next 11 次",
+  "buttons": ["Next"],
+  "pages": 12,
+  "replies": [
+    {"deltas": [{"at_ms": 120, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 140, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 160, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 180, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 200, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 220, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 240, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 260, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 280, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 300, "text": "[\"click\", \"Next\"]\n"}, {"at_ms": 320, "text": "[\"click\", \"Next\"]\n"}], "done_ms": 340, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}},
+    {"deltas": [{"at_ms": 120, "text": "[\"check\", \"Step 12 of 12\"]\n"}], "done_ms": 140, "usage": {"input_tokens": 900, "output_tokens": 8, "input_token_details": {"image_tokens": 600}}}
+  ],
+  "expect": {"presses": 11, "verified": 11, "page": 12, "reason": "verified"}
+}

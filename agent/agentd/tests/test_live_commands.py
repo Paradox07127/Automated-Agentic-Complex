@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -1402,3 +1403,178 @@ class SessionRecord(unittest.TestCase):
         s.emit("click", "审核")
         self.assertIn(message("unknown_result", "zh-Hans"), s.done())
         self.assertEqual(s.dispatches, ["3"])
+
+class StepLoop(unittest.TestCase):
+    """Repeats of one control decided by what the view shows, and a turn that asks again with each new view."""
+
+    def setUp(self):
+        self.s = DesktopStream()
+        self.addCleanup(self.s.doCleanups)
+        self.s.setUp()
+        self.seq, self.resumed = 1, []
+
+        def feedback(revision, entries, resume=False):
+            self.s.provider.receipts = entries
+            if resume:
+                self.resumed.append(len(entries))
+        self.s.provider.feedback = feedback
+
+    def wizard(self, last):
+        """Next moves "Step N of last" on up to last, and a new picture follows each press."""
+        s = self.s
+        s.actions = {"3": "Next"}
+        s.state = f"Step 1 of {last}"
+
+        def advance(_):
+            s.state = f"Step {min(int(s.state.split()[1]) + 1, last)} of {last}"
+            self.seq += 1
+            s.live.frame(self.seq, "dGVzdA==", 1600, 1040, 123, BOUNDS, time.time(), .2, pid=88)
+            return {}
+        s.after = advance
+
+    def end(self):
+        self.s.provider.emit(provider.Say("", True, 1, self.s.revision))
+
+    def test_one_step_per_reply_continues_with_each_new_view_until_the_check(self):
+        s = self.s
+        self.wizard(12)
+        s.request("Click Next until it says Step 12 of 12")
+        for n in range(1, 12):
+            s.emit("click", "Next")
+            self.end()
+            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
+        s.emit("check", "Step 12 of 12")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertIn("Step 12 of 12", reply)
+        self.assertEqual(self.resumed, list(range(1, 12)))
+
+    def test_lines_of_one_reply_press_again_while_each_press_advances_the_page(self):
+        s = self.s
+        self.wizard(12)
+        s.request("点击 Next，一直点到显示 Step 12 of 12")
+        for _ in range(11):
+            s.emit("click", "Next")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [11]))
+        s.emit("check", "Step 12 of 12")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertIn("Step 12 of 12", reply)
+        # She speaks at the throttled pace, not once per step, and the bar keeps the last three steps.
+        self.assertLess(reply.count("点了「Next」"), 4)
+        hints = [d["hint"] for e, d in s.events if e == "live.notice" and d["code"] == "acting" and d.get("hint")]
+        self.assertEqual(hints[-1].count("Next"), 3)
+
+    def test_a_counted_request_keeps_its_count(self):
+        s = self.s
+        for lines, presses, said in ((3, 3, "核对好了"), (4, 3, "没有重复")):
+            with self.subTest(lines=lines):
+                s.dispatches.clear()
+                s.events.clear()
+                self.resumed.clear()
+                self.wizard(9)
+                s.request("Click Next three times")
+                for _ in range(lines):
+                    s.emit("click", "Next")
+                reply = s.done()
+                self.assertEqual(s.dispatches, ["3"] * presses)
+                self.assertIn(said, reply)
+                self.assertEqual(self.resumed, [])
+
+    def test_a_named_press_comes_again_only_after_a_verified_press_that_changed_the_view(self):
+        s = self.s
+        for case, presses in (("changed", 2), ("unchanged", 1), ("unverified", 1), ("unknown", 1)):
+            with self.subTest(case):
+                s.dispatches.clear()
+                s.events.clear()
+                s.state = "未提交"
+
+                def after(_):
+                    if case == "unknown":
+                        return {"error": {"code": "bridge_timeout"}}
+                    if case != "unchanged":
+                        s.state = f"已保存{len(s.dispatches)}次"
+                    return {"verified": case != "unverified"}
+                s.after = after
+                s.request("点击保存草稿")
+                s.emit("click", "保存草稿")
+                s.emit("click", "保存草稿")
+                reply = s.done()
+                self.assertEqual(s.dispatches, ["1"] * presses)
+                self.assertEqual("核对好了" in reply, case == "changed")
+                self.assertEqual("没有重复" in reply, case in ("unchanged", "unverified"))
+
+    def test_a_reviewed_press_is_never_repeated(self):
+        s = self.s
+        original = s.client.call
+
+        def consistent(*args, **kwargs):
+            value = original(*args, **kwargs)
+            value["tree"] = value["tree"].split("\n5 static text")[0]
+            return value
+        s.client.call = consistent
+
+        def sent(_):
+            s.state = "已发送"
+            return {"verified": True}
+        s.after = sent
+        s.request("请点击发送")
+        s.emit("click", "发送")
+        review = s.notice("review")
+        grant = dict(session_id=s.session, phase="confirm", mode="act", token=review["token"])
+        self.assertEqual(s.live.input(grant, None)[0], 200)
+        s.emit("click", "发送")
+        reply = s.done()
+        self.assertEqual(s.dispatches, ["2"])
+        self.assertIn("没有重复", reply)
+        self.assertEqual(sum(d["code"] == "review" for e, d in s.events if e == "live.notice"), 1)
+
+    def test_a_pointer_click_is_never_repeated(self):
+        s = self.s
+        original = s.client.call
+
+        def unpressable(*args, **kwargs):
+            value = original(*args, **kwargs)
+            for item in value["elements"]:
+                if item["element_id"] == "1":
+                    item["actions"] = []
+            return value
+        s.client.call = unpressable
+
+        def saved(_):
+            s.state = f"已保存{len(s.dispatches)}次"
+            return {"verified": True}
+        s.after = saved
+        s.request("点击保存草稿")
+        s.emit("click", "保存草稿")
+        s.emit("click", "保存草稿")
+        reply = s.done()
+        self.assertEqual([args["action"] for method, args in s.calls if method == "desktop_act"], ["click"])
+        self.assertIn("没有重复", reply)
+
+    def test_the_loop_ends_at_its_cap_with_its_own_message(self):
+        s = self.s
+        self.wizard(60)
+        s.request("Click Next until it says Step 60 of 60")
+        for n in range(1, 41):
+            s.emit("click", "Next")
+            self.end()
+            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
+        s.emit("click", "Next")
+        reply = s.done()
+        self.assertEqual((len(s.dispatches), len(self.resumed)), (41, 40))
+        self.assertIn(message("step_limit", "zh-Hans"), reply)
+
+    def test_a_stop_phrase_during_the_loop_ends_it(self):
+        s = self.s
+        self.wizard(12)
+        s.request("Click Next until it says Step 12 of 12")
+        s.emit("click", "Next")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
+        s.speak("等等")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        s.provider.emit(Command("click", ("Next",), 1, s.revision - 1))
+        self.assertEqual(s.dispatches, ["3"])
+        self.assertTrue(s.live.state()["on"])

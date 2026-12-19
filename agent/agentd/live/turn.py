@@ -28,6 +28,7 @@ from live.steps import ClickSteps, page_advanced
 from live.provider import Say
 
 LOG = logging.getLogger(__name__)
+CONTINUATIONS = 40  # new views one request may ask the model about
 # Speak only a local observation. The model may predict the desired outcome before the app receives any input.
 _MESSAGES = {
     "lookup_disabled": ("没有可用的查询方式。请在设置里开启电脑操作或配置网页搜索。", "Enable computer control or configure web search in Settings.", "設定でパソコン操作かウェブ検索を有効にしてください。"),
@@ -108,6 +109,9 @@ _MESSAGES = {
                        "I can't confirm whether the last step took effect, so I won't repeat it. Take a look and tell me.",
                        "前の操作が反映されたか確認できないので、繰り返しません。確認してから教えてください。"),
     "missing_steps": ("还有步骤没有完成，请核对当前内容。", "Some requested steps are still missing. Please check the current content.", "未完了の手順があります。内容を確認してください。"),
+    "step_limit": ("这次连续操作的步数到上限了，我先停下。请核对当前画面，需要的话让我继续。",
+                   "I reached the step limit for one request and stopped. Check the window and ask me to continue if needed.",
+                   "一度に続けられる手順の上限に達したので止めました。画面を確認し、必要なら続きを依頼してください。"),
     "not_saved": ("已核对编辑结果，还没有保存。", "I verified the edit. It has not been saved.", "編集を確認しました。まだ保存していません。"),
     "read_only": ("我没动手。请再说清楚要我做什么。", "I didn't act. What would you like me to do?", "操作していません。もう一度お願いします。"),
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
@@ -665,7 +669,7 @@ class Turn:
         if required and not verified:
             verified = self._read_effect(matches, .45)
         if button:
-            self.clicks.applied(action, verified, bool(navigation and verified))
+            self.clicks.applied(action, verified, bool(navigation and verified), old)
         if verified:
             self._settle(key, "verify", {"reason": "readback"})
         self._record(receipt, sent=True, actor="assistant", verified=verified,
@@ -1286,6 +1290,37 @@ class Turn:
                 return
         self._check(explicit_result(self.goal))
 
+    def _unfinished(self, lines, start, last):
+        """A reply that verified a write leaves the request open, unless it had no line, ended with a say and wrote
+        nothing, or the user's counted steps are all done. A passed check or a refusal has already ended the turn."""
+        return self.mode == "act" and self.clicks is not None and lines > 0 and not self.clicks.done() and \
+            not (last == "say" and len(self.receipts) == start) and \
+            any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
+
+    def _resume(self):
+        """Ask the model again on a picture newer than the last dispatch. True when asked; False when an open request
+        without a ["wait"] ends as before. A model cannot bill another response for a wait, a clock tick, or a repeated write."""
+        waited = self._waiting is not None
+        progress = sum(r.get("sent") is True and r.get("verified") for r in self.receipts)
+        if progress <= self._progress:
+            if waited:
+                raise Refused("unverified")
+            return False
+        self._progress = progress
+        self._continued += 1
+        if self._continued > CONTINUATIONS:
+            raise Refused("step_limit")
+        if not self.owner._new_picture(self, self._waiting if waited else self._last_action, 2):
+            if waited:
+                raise Refused("unverified")
+            return False
+        self._waiting = None
+        self._tell()
+        if self.desktop:
+            self.desktop.observe()
+        self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
+        return True
+
     def _commands(self):
         if self.context == "lookup":
             return lookup.run(self)
@@ -1322,6 +1357,7 @@ class Turn:
                 return
         if self.clicks and self.clicks.form:
             return self._fill_form()
+        lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
@@ -1329,6 +1365,7 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
+                lines, last = lines + 1, event.op
                 if self.live.single_view and event.op != "say":
                     raise Refused("read_only")
                 if event.op == "lookup":
@@ -1350,20 +1387,9 @@ class Turn:
                 continue
             if self._mouse or self._pen:
                 raise Refused("invalid")
-            if self._waiting is not None and self.result != "verified":
-                # A model cannot bill another response for a wait, a clock tick, or a repeated write.
-                progress = sum(r.get("sent") is True and r.get("verified") for r in self.receipts)
-                if progress <= self._progress:
-                    raise Refused("unverified")
-                self._progress = progress
-                self._continued += 1
-                if self._continued > 8 or not self.owner._new_picture(self, self._waiting, 2):
-                    raise Refused("unverified")
-                self._waiting = None
-                self._tell()
-                if self.desktop:
-                    self.desktop.observe()
-                self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
+            if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
+                    self._resume():
+                lines, start, last = 0, len(self.receipts), None
                 continue
             if self.practice:
                 self._practice()

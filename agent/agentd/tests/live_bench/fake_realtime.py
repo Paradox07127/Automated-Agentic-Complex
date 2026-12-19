@@ -17,6 +17,7 @@ class FakeRealtime:
         self.replies = replies
         self.received = []  # (event type, wall time) of every client event
         self.responses = 0
+        self.created = 0  # every response's id is new, also after restart
         self._lock = threading.Lock()
         self._server = serve(self._peer, "127.0.0.1", 0, compression=None)
         self._thread = threading.Thread(target=self._server.serve_forever, name="fake-realtime", daemon=True)
@@ -32,6 +33,11 @@ class FakeRealtime:
     def __exit__(self, *_):
         self._server.shutdown()
         self._thread.join(3)
+
+    def restart(self):
+        """The next response.create plays the first timetable again."""
+        with self._lock:
+            self.responses = 0
 
     def _peer(self, sock):
         sending = threading.Lock()
@@ -57,8 +63,10 @@ class FakeRealtime:
                 elif kind == "response.create":
                     with self._lock:
                         index, self.responses = self.responses, self.responses + 1
+                        self.created += 1
+                        ident = f"resp_{self.created}"
                     reply = self.replies[index % len(self.replies)]
-                    threading.Thread(target=self._play, args=(send, cancelled, f"resp_{index}", event["response"],
+                    threading.Thread(target=self._play, args=(send, cancelled, ident, event["response"],
                                                               reply, time.monotonic()), daemon=True).start()
                 elif kind == "response.cancel":
                     cancelled.add(event.get("response_id"))

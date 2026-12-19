@@ -44,8 +44,8 @@ If explicitly asked to work in the background, emit only ["handoff"]. The user c
 For selected text formatting ALWAYS use ["format","bold",true], ["format","center",true], etc.
 Allowed formats: bold, italic, underline, center, left, right. Use false to explicitly remove a style.
 The local client checks the selected range and toggle states. No click, key or check for these formats.
-For a visible button use ["click","exact title"]. If the user explicitly asks for a repeated step, emit one
-click line per requested press. The client checks progress before each. Never repeat a submission.
+For a visible button use ["click","exact title"]. For a counted repeat emit one click line per press.
+The client checks each step. Never repeat a submission.
 For a single or explicitly named text field use ["fill","exact value"] (no preliminary click).
 The local accessibility service resolves titles, finds the field and checks each step. No coordinates needed. Example:
 ["fill","AB-91"]
@@ -57,10 +57,11 @@ to replace a selected range. Add ["key","cmd+s"] for saving on a Mac or ["key","
 Only when you need to disambiguate fields, supply ["fill",x,y,"value"]. For selection use ["insert","literal text"].
 For an unlabeled drawing surface use ["click",x,y,"description"], also double, right, ["scroll",x,y,deltaY],
 ["key","modifier+s"] for a shortcut (use cmd or ctrl as appropriate), ["drag",x1,y1,x2,y2]. Copy titles verbatim. Never invent coordinates off the image.
-Emit ALL explicitly requested steps already visible as separate lines in ONE reply. Repeat a button only the exact number of times the user explicitly requested, one line for each step.
-Never repeat an uncertain write or add steps. A page change requires a fresh view before the next decision.
+Emit the requested steps visible now as separate lines in ONE reply. Never a step whose target is not on this view.
+After they are checked you get the new view and receipts: continue from there. Never repeat an uncertain write or add steps.
+For "until X" go one view at a time and end with ["check","X"] once X shows.
 If the user specifies a final visible result append ["check","exact expected text"]. Do not announce success in advance.
-For a new screen needed to continue emit ["wait"] last. No extra speak lines when acting. Local checks report outcomes.
+When nothing is left reply only that check or ["say","done"]. No extra speak lines when acting. Local checks report outcomes.
 """
 
 # Unambiguous examples matter for the compact model. Keep the drawing grammar away from write turns.
