@@ -73,7 +73,7 @@
   box-shadow: var(--lift);
   color: var(--ef-g-state-ink);
   font-weight: var(--ef-fw-semibold);
-  font-size: calc(17 * var(--u));
+  font-size: max(12px, calc(17 * var(--u)));
   text-shadow: none;
   white-space: nowrap;
 }
@@ -102,7 +102,7 @@
   border-left: calc(4 * var(--u)) solid var(--cg-yellow);
   border-radius: 0 calc(6 * var(--u)) calc(6 * var(--u)) 0;
   background: var(--plate);
-  font-size: calc(17 * var(--u));
+  font-size: max(12px, calc(17 * var(--u)));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -289,7 +289,7 @@
 
 .goldDelta {
   color: var(--cg-yellow);
-  font-size: calc(16 * var(--u));
+  font-size: max(12px, calc(16 * var(--u)));
   animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
 }
 
@@ -637,19 +637,19 @@
   min-width: calc(30 * var(--u));
   padding: calc(3 * var(--u)) calc(6 * var(--u));
   background: var(--deco_card_game_hud_39) center / 100% 100% no-repeat;
-  font: var(--ef-fw-semibold) calc(16 * var(--u)) / 1 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(12px, calc(16 * var(--u))) / 1 var(--ef-font-num);
   text-align: center;
 }
 
 .cap {
   padding: calc(3 * var(--u)) calc(12 * var(--u));
   background: var(--deco_card_game_hud_234) center / 100% 100% no-repeat;
-  font: var(--ef-fw-semibold) calc(17 * var(--u)) / 1.2 var(--ef-font-num);
+  font: var(--ef-fw-semibold) max(12px, calc(17 * var(--u))) / 1.2 var(--ef-font-num);
   letter-spacing: calc(1 * var(--u));
   white-space: nowrap;
 }
 
-/* The game's state bubble over a side's cards: white, its state's icon, a blue glow (pink for a bust). */
+/* The game's state bubble over a side's cards: white with its state's icon. */
 .bubble {
   position: absolute;
   display: inline-flex;
@@ -659,16 +659,12 @@
   padding: 0 calc(14 * var(--u)) 0 calc(6 * var(--u));
   border-radius: calc(8 * var(--u));
   background: var(--ef-hud-ink);
-  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink), 0 0 calc(14 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--cg-blue) 55%, transparent);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink);
   color: var(--ef-g-state-ink);
   font-weight: var(--ef-fw-semibold);
-  font-size: calc(17 * var(--u));
+  font-size: max(12px, calc(17 * var(--u)));
   white-space: nowrap;
   animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
-}
-
-.bubble[data-state='bust'] {
-  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink), 0 0 calc(14 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--ef-danger-vivid) 60%, transparent);
 }
 
 .bubble img {
