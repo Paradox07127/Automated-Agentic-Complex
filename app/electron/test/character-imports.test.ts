@@ -410,6 +410,26 @@ test('mmd.scan: a cancelled panel runs nothing; a failed scan deletes its folder
   }
 });
 
+test('mmd.* while 舞蹈 is off: says so, asks for no file and runs no motion_tool', async () => {
+  const f = fixture();
+  try {
+    scanTool(f);
+    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ plugins: { dance: false } }));
+    f.picks = [[join(f.dir, 'a.zip')]];
+    const off = { ok: false, reason: 'plugin_off', detail: '舞蹈已关闭：请在「功能」开启「舞蹈」' };
+    assert.deepEqual(await f.call('mmd.scan', { folder: false }), off);
+    assert.deepEqual(await f.call('mmd.scan', { drop: handDroppedDance(f.ctx, [join(f.dir, 'a.vmd')]) }), off);
+    assert.deepEqual(await f.call('mmd.list'), off);
+    assert.deepEqual(await f.call('mmd.detail', 'mmd_a'), off);
+    assert.deepEqual(await f.call('mmd.pickScanAudio', 'tok'), off);
+    assert.deepEqual(await f.call('mmd.importScan', { token: 'tok', items: [{ body: 0, title: 'a' }] }), { ...off, actions: [] });
+    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }), off);
+    assert.deepEqual([f.tools, f.asked], [[], []]);
+  } finally {
+    await f.done();
+  }
+});
+
 test('mmd.scan of a drop scans the files dropped on her without a panel, once; another or a used token runs nothing', async () => {
   const f = fixture();
   try {

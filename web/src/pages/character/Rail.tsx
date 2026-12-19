@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { RailCell } from '../../ui/game';
 import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { switchRoute } from '../../shell/switches';
 import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';
@@ -30,6 +32,7 @@ export interface RailProps {
 /** 右边一列深色入口格，压在训练场上：总览、外观、动作、声线、设定，刻度尺之后是去舞蹈页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
+  const dance = usePlugins().dance;
   const label: Record<RailItem, string> = {
     overview: t('common:nav.overview'),
     look: t('common:nav.appearance'),
@@ -50,11 +53,12 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
+      {/* 舞蹈 off: a locked cell that goes to its switch on 功能. */}
       <RailCell
         label={t('common:nav.dance')}
-        icon="radio"
+        icon={dance ? 'radio' : 'lock'}
         current={value === 'mmd'}
-        onClick={() => (value !== 'mmd' ? (onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' })) : onCurrent?.())}
+        onClick={() => (value === 'mmd' ? onCurrent?.() : !dance ? navigate(switchRoute('dance')) : onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' }))}
       />
     </nav>
   );

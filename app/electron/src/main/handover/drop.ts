@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
 import { DropBacklog, type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
 import { type DropItem, type HandedItem, mainRoute } from '../../common/stack-cards.ts';
-import { handDroppedDance, importDroppedMotion } from '../ops/character.ts';
+import { danceOn, handDroppedDance, importDroppedMotion } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
@@ -18,8 +18,8 @@ export interface DropPorts {
   desktop(): DropDesktop | null;
   /** `character.importMotion`'s reply for these files (`opsMotionImport`). */
   importMotion(files: DroppedMotion): Promise<Record<string, unknown>>;
-  /** Opens the dance page on a scan of these MMD files (`opsDance`). */
-  dance(paths: string[]): void;
+  /** Opens the dance page on a scan of these MMD files (`opsDance`); false, without opening it, while 舞蹈 is off. */
+  dance(paths: string[]): boolean;
   /** The hostlink log. */
   log(line: string): void;
 }
@@ -38,7 +38,7 @@ export class DropHandover {
   /** HostLink's `onDrop`. */
   drop(e: DropEvent): void {
     const split = splitMotion(dropEventItems(e.items));
-    if (split.dance.length > 0) this.o.dance(split.dance);
+    if (split.dance.length > 0 && !this.o.dance(split.dance)) this.o.desktop()?.notice(i18n.t('appMain:shared.danceOff'));
     if (split.source !== null) void this.importMotion({ source: split.source, bgm: split.bgm });
     if (split.rest.length > 0) this.add(split.rest, e.truncated, this.o.log);
   }
@@ -78,9 +78,14 @@ export class DropHandover {
   }
 }
 
-/** Opens the main window on the dance page, whose `mmd.scan` of the `drop` token scans these files as if picked there. */
+/** Opens the main window on the dance page, whose `mmd.scan` of the `drop` token scans these files as if picked there; while 舞蹈
+ *  is off it keeps nothing and opens nothing. */
 export function opsDance(ctx: OpsContext, openMain: (route: string) => void): DropPorts['dance'] {
-  return (paths) => openMain(mainRoute('/character', [['pane', 'mmd'], ['drop', handDroppedDance(ctx, paths)]]));
+  return (paths) => {
+    if (!danceOn(ctx)) return false;
+    openMain(mainRoute('/character', [['pane', 'mmd'], ['drop', handDroppedDance(ctx, paths)]]));
+    return true;
+  };
 }
 
 /** Imports a dropped motion file as the motion panel does. */

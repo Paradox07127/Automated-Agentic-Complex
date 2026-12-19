@@ -12,6 +12,7 @@ export const SECTION_OF: Readonly<Record<string, Exclude<SectionId, 'custom'>>> 
   computer_use: 'tasks',
   motion_generation: 'create',
   motion_capture: 'create',
+  dance: 'create',
   card_game: 'create',
   harness_bridge: 'external',
   coding_sessions: 'external',

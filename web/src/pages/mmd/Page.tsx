@@ -6,9 +6,12 @@ import { useRoster } from '../../data/roster';
 import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
+import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Menu, Pill, SearchField } from '../../ui';
-import { FootBar, GameSeg, LoadBar, type GameTab } from '../../ui/game';
+import { FootBar, GameSeg, LoadBar, PowerState, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -33,6 +36,7 @@ import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
+import { stopDesk, useDanceOffStops } from './stopDesk';
 import { Timeline } from './Timeline';
 import { useMmdImport } from './useMmdImport';
 import { useSetlist } from './useSetlist';
@@ -62,14 +66,17 @@ export interface MmdShell {
 
 /** 角色 › MMD：左边舞台（页内预览）、时间线和桌面播放条，右边「舞蹈库 · 视频动捕」两个页签。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，角色的演出列表在库下面。 */
 export function MmdPage({ shell }: { shell: MmdShell }) {
-  const { t } = useTranslation(['mmd', 'common', 'features']);
+  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
   const qc = useQueryClient();
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
   const canLoop = bridge.capabilities.actionLoop === true;
   const params = usePageParams();
   const host = useHostCharacter(canAvatar);
-  const sync = useMmdSync(canAvatar);
+  // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
+  const dance = usePlugins().dance;
+  useDanceOffStops(dance);
+  const sync = useMmdSync(canAvatar && dance);
   const rosterQ = useRoster(canAvatar);
   const noCatalog = !canAvatar || codeOf(rosterQ.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
@@ -78,10 +85,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
   const ch = inactive ? undefined : currentOf(roles, host.current);
   const current = ch?.id ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && dance && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
   const switching = host.switching || shell.sw.phase === 'running';
-  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar });
+  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar && dance });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
     // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
@@ -92,7 +99,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here.
   const dropped = params.get('drop');
   useEffect(() => {
-    if (dropped) mmdImport.scan({ drop: dropped });
+    if (dropped && dance) mmdImport.scan({ drop: dropped });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropped]);
   const importing = useImportState();
@@ -203,14 +210,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       (e: unknown) => toast(PLAY_REFUSED[codeOf(e) ?? ''] ?? i18next.t('mmd:page.playFailed'), { severity: playRefusedSeverity(codeOf(e) ?? '') }),
     );
   };
-  const stop = () =>
-    void getBridge()
-      .avatar.stopAction()
-      .then(
-        () => setLooping(null),
-        (e: unknown) =>
-          toast(i18next.t('mmd:page.stopFailed', { reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' }),
-      );
+  const stop = () => void stopDesk().then((ok) => ok && setLooping(null));
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
   const onKey = (e: MmdEntry, key: string) => {
@@ -346,7 +346,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             )}
           </div>
           <Panel tabs={TABS.map((x) => ({ ...x, label: t(x.id === 'library' ? 'page.tabLibrary' : 'page.tabMocap') }))} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
-            {lib && (
+            {lib && !dance && (
+              <section className={styles.lib} aria-label={t('page.libraryAria')}>
+                <PowerState state="off" mode="page" title={t('plugins:dance')} reason={offReason('dance')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(switchRoute('dance')) }}>
+                  {null}
+                </PowerState>
+              </section>
+            )}
+            {lib && dance && (
               <>
                 <section className={styles.lib} aria-label={t('page.libraryAria')}>
                   {noCharacter ? (

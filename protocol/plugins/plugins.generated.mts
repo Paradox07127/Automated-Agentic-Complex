@@ -442,6 +442,26 @@ export const PLUGINS = [
     }
   },
   {
+    "id": "dance",
+    "default": true,
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [],
+    "agentd": {
+      "routes": []
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
     "id": "card_game",
     "default": false,
     "permissions": [],

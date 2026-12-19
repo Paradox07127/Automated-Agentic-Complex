@@ -107,7 +107,8 @@
     "noSupportDirConfig": "未配置数据目录（配置异常）",
     "missingComponent": "缺 {{id}} 组件",
     "noLibraryDir": "没有配置角色目录",
-    "staleScan": "识别结果已失效，请重新导入"
+    "staleScan": "识别结果已失效，请重新导入",
+    "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
   },
   "camera": {
     "ended": "调整镜头已结束"

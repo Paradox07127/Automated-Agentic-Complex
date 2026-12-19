@@ -72,7 +72,7 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
 });
 
 test('enabledPlugins: the desktop pages get the ids of the plug-ins that are on, in the registry\'s order', () => {
-  assert.deepEqual(enabledPlugins(DEFAULT_PLUGINS), ['light_ai', 'voice']);
+  assert.deepEqual(enabledPlugins(DEFAULT_PLUGINS), ['light_ai', 'voice', 'dance']);
   assert.deepEqual(enabledPlugins({ ...DEFAULT_PLUGINS, personal_agent: true, screen_reading: true }),
-    ['light_ai', 'voice', 'screen_reading', 'personal_agent']);
+    ['light_ai', 'voice', 'screen_reading', 'personal_agent', 'dance']);
 });

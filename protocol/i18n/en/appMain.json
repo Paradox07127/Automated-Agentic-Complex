@@ -107,7 +107,8 @@
     "noSupportDirConfig": "No data folder set up (config error)",
     "missingComponent": "Missing component {{id}}",
     "noLibraryDir": "No Operator folder set up",
-    "staleScan": "The scan result has expired; import again"
+    "staleScan": "The scan result has expired; import again",
+    "danceOff": "Dance is off: turn on “Dance” in Features"
   },
   "camera": {
     "ended": "Adjust View has ended"

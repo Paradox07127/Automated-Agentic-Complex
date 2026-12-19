@@ -17,6 +17,7 @@ import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
+import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
   BGM_EXTENSIONS, firstMissingComponent, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, type MmdScan, mmdScanArgs, MOTION_EXTENSIONS, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
@@ -1245,6 +1246,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 }
 
 const SCAN_GONE = (): MotionFailure => ({ reason: 'scan_gone', detail: i18n.t('appMain:shared.staleScan') });
+const DANCE_OFF = (): MotionFailure => ({ reason: 'plugin_off', detail: i18n.t('appMain:shared.danceOff') });
+
+/** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs motion_tool. */
+export function danceOn(ctx: Pick<OpsContext, 'config'>): boolean {
+  const plugins = readObject(ctx.config.path).plugins;
+  return isObject(plugins) && typeof plugins.dance === 'boolean' ? plugins.dance : DEFAULT_PLUGINS.dance;
+}
 
 /** motion_tool `mmd-detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Record<string, unknown>): Record<string, unknown> {
@@ -1305,6 +1313,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
 
   return {
     'mmd.list': async () => {
+      if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       try {
         const library = libraryDir(ctx);
         const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', ['mmd-list', '--library', library]);
@@ -1319,6 +1328,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     'mmd.detail': async ([value]) => {
       const id = motionID(value);
       if (id === null) throw new BridgeFailure('bad_args', 'mmd.detail');
+      if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       try {
         const library = libraryDir(ctx);
         const character = await currentCharacter(ctx);
@@ -1338,6 +1348,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       if (o === null || keys.length !== 1 || !(typeof o.folder === 'boolean' || typeof o.drop === 'string')) {
         throw new BridgeFailure('bad_args', 'mmd.scan');
       }
+      if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       try {
         const library = ctx.library;
         if (!library) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
@@ -1381,6 +1392,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     /** Adds music picked anywhere to the pending scan's audio; `audio` is its index there. */
     'mmd.pickScanAudio': async ([token]) => {
       if (typeof token !== 'string') throw new BridgeFailure('bad_args', 'mmd.pickScanAudio');
+      if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       if (pending === null || pending.token !== token) return motionReply(SCAN_GONE(), false);
       const [path] = await picker.files({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS, multiple: false });
       if (path === undefined) return { ok: false, reason: 'cancelled' };
@@ -1397,6 +1409,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       const failed = (e: unknown) => ({ ...motionReply(motionFailure(e), false), actions: done });
       let scan: MmdScan;
       try {
+        if (!danceOn(ctx)) throw new MotionFailureError(DANCE_OFF());
         ctx.mmdSync?.sync.checkIdle();
         const token = typeof value === 'object' && value !== null ? (value as { token?: unknown }).token : undefined;
         if (pending === null || token !== pending.token) throw new MotionFailureError(SCAN_GONE());
@@ -1444,6 +1457,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         || !(m.bgmStartS === null || (typeof m.bgmStartS === 'number' && Number.isFinite(m.bgmStartS)))) {
         throw new BridgeFailure('bad_args', 'mmd.setMedia');
       }
+      if (!danceOn(ctx)) return motionReply(DANCE_OFF(), false);
       const bgmStartS = m.bgmStartS as number | null;
       try {
         return await onMmd(async (link, library, character) => {

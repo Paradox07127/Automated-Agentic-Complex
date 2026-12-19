@@ -635,6 +635,7 @@
       "motion_generation": "Kimodo motion generate GPU",
       "motion_capture": "video motion capture mocap hands face eyes",
       "card_game": "cards twenty-one blackjack game play",
+      "dance": "dance MMD VMD import music camera",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
       "screen_live": "live watch screen window mark voice OpenAI API Key Realtime collaboration",
@@ -934,6 +935,10 @@
       "desc": "Generates new motions for the Operator from a one-line description.",
       "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation. Takes effect after the background service restarts."
     },
+    "dance": {
+      "desc": "Import MMD dances and have the Operator dance to the music on the desktop.",
+      "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
+    },
     "card_game": {
       "desc": "Play a game of twenty-one with the character.",
       "tip": "Runs on this computer only: no model calls and nothing is sent out. Turning it off ends the current game. Takes effect after the background service restarts."
@@ -1087,6 +1092,7 @@
       "motion_generation": "Makes a new motion from one sentence",
       "motion_capture": "Puts a video's motion on the Operator",
       "card_game": "A round of blackjack with the Operator",
+      "dance": "Import MMD dances for the Operator",
       "screen_live": "Ask the Operator to explain, guide or act"
     },
     "needs": "Needs",
@@ -1174,6 +1180,11 @@
         "page": "Video Motion Capture",
         "ring": "Video Motion Capture",
         "palette": "Video Motion Capture"
+      },
+      "dance": {
+        "rail": "The Dance cell on the right",
+        "drop": "MMD files dropped on the Operator on the desktop",
+        "palette": "Open Dance"
       },
       "card_game": {
         "ring": "Cards under Play"

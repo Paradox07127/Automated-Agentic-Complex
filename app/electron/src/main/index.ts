@@ -100,7 +100,7 @@ import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader } from './ops/avatar.ts';
-import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from './ops/character.ts';
+import { characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -723,7 +723,8 @@ if (switcher) {
   switcher.onChange = (view) => {
     runtime.send({ kind: 'character', view });
     titleOverlay?.view(view);
-    void mmdSync?.sync.follow(view.current);
+    // A dance library is baked into the new character only while 舞蹈 is on.
+    if (!mainCtx || danceOn(mainCtx)) void mmdSync?.sync.follow(view.current);
     const voiceOn = agentdState.kind === 'running' && !view.switching && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
     hotkeys?.talk(voiceOn && pushToTalk !== null);

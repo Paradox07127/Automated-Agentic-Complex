@@ -50,7 +50,7 @@ describe('plug-in switches', () => {
   it('fill every plug-in from saved settings, a missing or odd value taking the manifest default', () => {
     expect(pluginState({})).toEqual(DEFAULT_PLUGINS);
     expect(DEFAULT_PLUGINS.light_ai).toBe(true);
-    expect(Object.entries(DEFAULT_PLUGINS).filter(([, on]) => on).map(([id]) => id)).toEqual(['light_ai', 'voice']);
+    expect(Object.entries(DEFAULT_PLUGINS).filter(([, on]) => on).map(([id]) => id)).toEqual(['light_ai', 'voice', 'dance']);
     expect(pluginState({ 'plugins.daily_brief': true, 'plugins.screen_reading': 'yes' })).toEqual({ ...DEFAULT_PLUGINS, daily_brief: true });
   });
 });
@@ -222,7 +222,7 @@ describe('settings › the plug-in bands', () => {
     await screen.findByRole('switch', { name: 'AI 对话' });
     const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
     expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
-      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '实时桌面协作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕',
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '实时桌面协作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕', '舞蹈',
     ]);
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => ['对话与语音', '角色能看到的', '角色能做的', '创作'].includes(n!))).toEqual([
       '对话与语音', '角色能看到的', '角色能做的', '创作',

@@ -11,7 +11,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
-       "card_game", "screen_live")
+       "dance", "card_game", "screen_live")
 PREREQUISITES = {"daily_brief": ("screen_awareness",), "personal_agent": ("harness_bridge",),
                  "computer_use": ("harness_bridge",), "external_access": ("harness_bridge",)}
 WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "personal-job-0",
@@ -131,7 +131,7 @@ class PluginStartupTest(unittest.TestCase):
         for flag in ("--plugin-off", "--plugin-on", None):
             with self.subTest(flag=flag):
                 state = self.snapshot(*(arg for ident in IDS for arg in (flag, ident) if flag))
-                expected = {i: flag == "--plugin-on" or flag is None and i in ("light_ai", "voice") for i in IDS}
+                expected = {i: flag == "--plugin-on" or flag is None and i in ("light_ai", "voice", "dance") for i in IDS}
                 self.assertEqual(state["caps"]["plugins"], expected)
                 workers = WORKERS if flag == "--plugin-on" else {"personal-memory-maintenance"} if flag is None else set()
                 self.assertEqual(WORKERS.intersection(state["workers"]), workers)

@@ -101,10 +101,12 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
   ];
 }
 
-/** 玩法's level: 舞蹈, then the entries of its plug-ins that are on (playEntries), then 更多功能. */
+/** 玩法's level: 舞蹈 while it is on, then the entries of its plug-ins that are on (playEntries), then 更多功能. */
 export function playItems(s: DesktopState | null, developer = false, now = Date.now()): CmdItem[] {
   return [
-    { id: 'goMmd', label: i18next.t('common:nav.dance'), icon: 'radio', desc: i18next.t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
+    ...((s?.plugins.includes('dance') ?? true)
+      ? [{ id: 'goMmd', label: i18next.t('common:nav.dance'), icon: 'radio', desc: i18next.t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } } satisfies CmdItem]
+      : []),
     ...playEntries(s, developer, now),
     moreItem(),
   ];
@@ -160,11 +162,13 @@ export function placeItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 动作's level, with no holes: 舞蹈, 播放歌单 (off while her setlist holds no dance she has) and 姿态 (off while her renderer has no poses). */
+/** 动作's level, with no holes: 舞蹈 and 播放歌单 (off while her setlist holds no dance she has) while 舞蹈 is on, and 姿态 (off while
+ *  her renderer has no poses). */
 export function actionItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[]): CmdItem[] {
+  const dance = s?.plugins.includes('dance') ?? true;
   return [
-    { id: 'dances', label: i18next.t('surfaces:ring.dances'), icon: 'play', deeper: true },
-    { id: 'playlist', label: i18next.t('surfaces:ring.playlist'), icon: 'radio', desc: i18next.t('surfaces:ring.playlistDesc'), start: 0, ...(setlistDances(setlist, actions).length === 0 && { off: i18next.t('surfaces:ring.emptySetlist') }) },
+    ...(dance ? [{ id: 'dances', label: i18next.t('surfaces:ring.dances'), icon: 'play', deeper: true } satisfies CmdItem] : []),
+    ...(dance ? [{ id: 'playlist', label: i18next.t('surfaces:ring.playlist'), icon: 'radio', desc: i18next.t('surfaces:ring.playlistDesc'), start: 0, ...(setlistDances(setlist, actions).length === 0 && { off: i18next.t('surfaces:ring.emptySetlist') }) } satisfies CmdItem] : []),
     // The shell's reason for a renderer that lists no `poses` (app/electron camera/pose.ts `FAILURES.unsupported`).
     s?.poses ? { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', deeper: true } : { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', off: i18next.t('surfaces:ring.noPoses') },
   ];

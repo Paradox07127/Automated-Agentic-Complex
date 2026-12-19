@@ -5,6 +5,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
 import { Icon } from '../../ui';
 import { Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
+import { useDanceOffStops } from '../mmd/stopDesk';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
@@ -60,6 +61,7 @@ export function FeatureBoard() {
   const { item } = useSettings();
   const shown = useRowShown();
   const on = useSavedOn();
+  useDanceOffStops(on('dance'));
   const services = useServices();
   const components = useComponents();
   // A developer plug-in shows only in 开发者模式.

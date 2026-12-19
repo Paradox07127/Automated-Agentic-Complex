@@ -21,6 +21,7 @@ export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
   coding_sessions: { page: 'tasks' },
   motion_generation: { page: 'character', pane: 'motion', view: 'generate' },
   motion_capture: { page: 'character', pane: 'mmd', view: 'mocap' },
+  dance: { page: 'character', pane: 'mmd' },
 };
 
 /** Whether 对话 runs: on light_ai or, for another kernel, harness_bridge. */

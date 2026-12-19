@@ -97,6 +97,7 @@
         "plugins.external_access": false,
         "plugins.motion_generation": false,
         "plugins.motion_capture": false,
+        "plugins.dance": true,
         "plugins.card_game": false,
         "beh.sit": false,
         "beh.lean": false,

@@ -74,7 +74,7 @@ test('drop: the rest of a drop is a 交给她 card on the desktop layer, or wait
   let desktop: ReturnType<typeof fakeDesktop> | null = null;
   const imports: unknown[] = [];
   const drops = new DropHandover({ desktop: () => desktop, importMotion: async (f) => { imports.push(f); return { ok: true, action: {} }; },
-    dance: (paths) => imports.push(paths), log: (line) => lines.push(line) });
+    dance: (paths) => imports.push(paths) > 0, log: (line) => lines.push(line) });
   drops.drop({ items: [{ kind: 'url', url: 'https://a' }], x: 1, y: 2, truncated: true });
   drops.drop({ items: [{ kind: 'text', text: 'hello' }, { kind: 'file', path: '/tmp/a.txt' }], x: 1, y: 2, truncated: false });
   assert.deepEqual(lines, ['drop queued: desktop layer not ready count=1', 'drop queued: desktop layer not ready count=2']);
@@ -101,7 +101,7 @@ test('drop: a dropped motion is imported directly and the rest still becomes a c
   const imports: unknown[] = [];
   const dances: string[][] = [];
   const drops = new DropHandover({ desktop: () => desktop, importMotion: async (f) => { imports.push(f); return replies.shift()!; },
-    dance: (paths) => dances.push(paths), log: () => {} });
+    dance: (paths) => dances.push(paths) > 0, log: () => {} });
   drops.drop({ items: [{ kind: 'file', path: '/m/walk.bvh' }, { kind: 'file', path: '/m/bgm.m4a' },
     { kind: 'text', text: 'note' }], x: 0, y: 0, truncated: false });
   await settle(20);
@@ -120,7 +120,7 @@ test('drop: dropped VMDs and their audio go to the dance page\'s scan, not to mo
   const imports: unknown[] = [];
   const dances: string[][] = [];
   const drops = new DropHandover({ desktop: () => desktop, importMotion: async (f) => { imports.push(f); return { ok: true, action: {} }; },
-    dance: (paths) => dances.push(paths), log: () => {} });
+    dance: (paths) => dances.push(paths) > 0, log: () => {} });
   drops.drop({ items: [{ kind: 'file', path: '/m/dance.vmd' }, { kind: 'file', path: '/m/a.vmd' }, { kind: 'file', path: '/m/bgm.m4a' },
     { kind: 'text', text: 'note' }], x: 0, y: 0, truncated: false });
   await settle(20);
@@ -140,6 +140,23 @@ test('opsDance opens the main window on the dance page with a token that mmd.sca
     const picker = { files: async () => [], folder: async () => null, filesOrFolder: async () => { throw new Error('no panel'); }, saveAs: async () => null };
     await mmdOps(h.ctx, picker, join(h.ctx.config.supportDir!, 'scans'))['mmd.scan']!([{ drop: match[1] }], undefined as never);
     assert.deepEqual(h.tools[0]!.slice(0, 6), ['motion_tool.py', 'mmd-scan', '--source', '/m/dance.vmd', '--extra', '/m/song.mp3']);
+  } finally {
+    h.done();
+  }
+});
+
+test('drop while 舞蹈 is off: dropped VMDs open no page and scan nothing; the desktop says where to turn it on', async () => {
+  const h = importContext({ linked: true });
+  try {
+    writeFileSync(h.ctx.config.path, JSON.stringify({ plugins: { dance: false } }));
+    const desktop = fakeDesktop();
+    const opened: string[] = [];
+    const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({ ok: true, action: {} }),
+      dance: opsDance(h.ctx, (route) => opened.push(route)), log: () => {} });
+    drops.drop({ items: [{ kind: 'file', path: '/m/dance.vmd' }, { kind: 'file', path: '/m/bgm.m4a' }], x: 0, y: 0, truncated: false });
+    await settle(20);
+    assert.deepEqual([opened, h.tools], [[], []]);
+    assert.deepEqual(desktop.calls, ['notice 舞蹈已关闭：请在「功能」开启「舞蹈」']);
   } finally {
     h.done();
   }

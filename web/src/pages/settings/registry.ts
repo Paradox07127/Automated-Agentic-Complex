@@ -115,6 +115,7 @@ const RAW: Raw[] = [
   ['plugins.card_game', 'perm', 'act', 'plugins:card_game'],
   ['plugins.motion_generation', 'perm', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'perm', 'create', 'plugins:motion_capture'],
+  ['plugins.dance', 'perm', 'create', 'plugins:dance'],
   ['perms', 'privacy', 'permissions'],
   ['screenRecording', 'privacy', 'permissions'],
   ['accessibility', 'privacy', 'permissions'],

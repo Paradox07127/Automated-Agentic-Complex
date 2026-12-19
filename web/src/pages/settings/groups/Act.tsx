@@ -71,6 +71,7 @@ export function ActGroup() {
       <SetSection title={i18next.t('settings:sections.create')}>
         <Band plugin="motion_generation">{rows('motion_generation')}</Band>
         <Band plugin="motion_capture">{rows('motion_capture')}</Band>
+        <Band plugin="dance" />
       </SetSection>
     </FeatureServices.Provider>
   );

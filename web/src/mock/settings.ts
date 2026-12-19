@@ -169,11 +169,14 @@ export async function demoNative(demo: string | null): Promise<Native> {
   return { rows: Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r])), saved, statuses: {} };
 }
 
-/** `plugins=all` or `plugins=daily_brief,personal_agent` in the page URL: those plug-ins read as on. */
+/** `plugins=all` or `plugins=daily_brief,personal_agent` in the page URL: those plug-ins read as on; `-dance` reads one as off. */
 export function demoPlugins(q: string | null): Record<string, boolean> {
   if (!q) return {};
-  const on = q === 'all' ? PLUGINS.map((p) => p.id as string) : q.split(',');
-  return Object.fromEntries(PLUGINS.filter((p) => on.includes(p.id)).map((p) => [pluginKey(p.id), true]));
+  const ids = q.split(',');
+  const on = q === 'all' ? PLUGINS.map((p) => p.id as string) : ids;
+  return Object.fromEntries(
+    PLUGINS.flatMap((p): Array<[string, boolean]> => (on.includes(p.id) ? [[pluginKey(p.id), true]] : ids.includes(`-${p.id}`) ? [[pluginKey(p.id), false]] : [])),
+  );
 }
 
 // ---- agentd ----

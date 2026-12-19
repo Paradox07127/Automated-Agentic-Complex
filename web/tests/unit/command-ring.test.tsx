@@ -61,7 +61,7 @@ const STATE: DesktopState = {
   hotkeys: {},
   pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' },
   computerUseActive: false,
-  plugins: ['light_ai', 'screen_reading'],
+  plugins: ['light_ai', 'screen_reading', 'dance'],
 };
 
 /** A slot that runs, as RingSlot hands it on; 免打扰, 展示, 动作, 位置与大小, 玩法, 舞蹈 and 姿态 open a level, 自定义时长 its card. */
@@ -143,16 +143,22 @@ describe('the action table', () => {
     expect(wheelItems({ ...STATE, playing: 'chain_x' }, now, DANCES)[0]).toMatchObject({ id: 'stop', desc: 'chain_x' });
   });
 
+  it('with 舞蹈 off the wheel offers no dance, setlist or dance page', () => {
+    expect(actionItems({ ...STATE, poses: POSES, plugins: ['light_ai'] }, ['mmd_jile'], DANCES).map((i) => i.id)).toEqual(['poses']);
+    expect(playItems({ ...STATE, plugins: ['light_ai'] }).map((i) => i.id)).toEqual(['goFeatures']);
+  });
+
   it('动作\'s level: 舞蹈, 播放歌单, 姿态; 玩法 holds 舞蹈 and the plug-ins that are on, then 更多功能', () => {
-    const ids = (plugins: DesktopState['plugins']) => actionItems({ ...STATE, poses: POSES, plugins }, ['mmd_jile'], DANCES).map((i) => i?.id ?? null);
+    // 舞蹈 is on by default: these lists name the other plug-ins.
+    const ids = (plugins: DesktopState['plugins']) => actionItems({ ...STATE, poses: POSES, plugins: [...plugins, 'dance'] }, ['mmd_jile'], DANCES).map((i) => i?.id ?? null);
     expect(ids(['light_ai'])).toEqual(['dances', 'playlist', 'poses']);
     expect(ids(['motion_generation', 'motion_capture'])).toEqual(['dances', 'playlist', 'poses']);
-    const play = (plugins: DesktopState['plugins']) => playItems({ ...STATE, plugins }).map((i) => i.id);
+    const play = (plugins: DesktopState['plugins']) => playItems({ ...STATE, plugins: [...plugins, 'dance'] }).map((i) => i.id);
     expect(play(['light_ai', 'motion_generation'])).toEqual(['goMmd', 'goGenerate', 'goFeatures']);
     expect(play(['card_game', 'motion_capture', 'motion_generation'])).toEqual(['goMmd', 'goGenerate', 'goMocap', 'playCards', 'goFeatures']);
     expect(wheelItems({ ...STATE, plugins: ['card_game'] })[7]).toMatchObject({ id: 'play', deeper: true });
     expect(wheelItems({ ...STATE, plugins: ['light_ai'] })[7]).toMatchObject({ id: 'goFeatures', to: { page: 'features' } });
-    const level = actionItems({ ...STATE, poses: POSES, plugins: ['motion_generation', 'motion_capture'] }, ['mmd_jile'], DANCES);
+    const level = actionItems({ ...STATE, poses: POSES, plugins: ['motion_generation', 'motion_capture', 'dance'] }, ['mmd_jile'], DANCES);
     expect(level.map((i) => i?.label)).toEqual(['舞蹈', '播放演出列表', '姿态']);
     expect(level[0]).toMatchObject({ id: 'dances', deeper: true });
     expect(level[1]).toMatchObject({ id: 'playlist', start: 0 });
@@ -160,8 +166,8 @@ describe('the action table', () => {
     expect(level[2]).toMatchObject({ id: 'poses', deeper: true });
     // 玩法 with none of its plug-ins on holds 舞蹈 and 更多功能; developer mode adds 协作 and 协作设置 before 更多功能.
     expect(play([])).toEqual(['goMmd', 'goFeatures']);
-    expect(playItems({ ...STATE, plugins: [] }, true).map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);
-    const on = playItems({ ...STATE, plugins: ['motion_generation', 'motion_capture', 'card_game'] });
+    expect(playItems({ ...STATE, plugins: ['dance'] }, true).map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);
+    const on = playItems({ ...STATE, plugins: ['motion_generation', 'motion_capture', 'card_game', 'dance'] });
     expect(on[1]?.to).toEqual({ page: 'character', pane: 'motion', view: 'generate' });
     expect(on[2]?.to).toEqual({ page: 'character', pane: 'mmd', view: 'mocap' });
     expect(on[3]).toMatchObject({ id: 'playCards' });
@@ -511,7 +517,7 @@ describe('wheel actions', () => {
   it('shows 协作 to everyone while the plug-in is on, and 协作设置 only in developer mode', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
-    const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
+    const state: DesktopState = { ...STATE, plugins: ['screen_live', 'dance'] };
     expect(wheelItems(state, NOW, [], false)[7]?.id).toBe('play');
     const play = playItems(state, false, NOW);
     expect(play.map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'goFeatures']);
@@ -523,7 +529,7 @@ describe('wheel actions', () => {
   it('starts collaboration in one step with no scope in developer mode and keeps the stop action after leaving it', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
-    const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
+    const state: DesktopState = { ...STATE, plugins: ['screen_live', 'dance'] };
     expect(wheelItems(state, NOW, [], true)[7]?.id).toBe('play');
     const play = playItems(state, true, NOW);
     expect(play.map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);
@@ -936,7 +942,7 @@ describe('wheel actions', () => {
     const bridge = stackBridge();
     const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
-    const s = { ...STATE, plugins: ['motion_generation', 'motion_capture'] } satisfies DesktopState;
+    const s = { ...STATE, plugins: ['motion_generation', 'motion_capture', 'dance'] } satisfies DesktopState;
     const level = actionItems(s, ['mmd_jile'], DANCES);
     expect(await runCmdAction(runs(level[1]), ctx(bridge, s))).toEqual({ kind: 'close' });
     expect(play).toHaveBeenCalledWith({ start: 0 });
