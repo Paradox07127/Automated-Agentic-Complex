@@ -298,7 +298,11 @@ def codex_removed(old):
     if span is None:
         raise ValueError(f"[mcp_servers.{NAME}] is not a table of its own")
     start, stop, following = span
-    new = old[:start] + old[stop:] if following else old[:start].rstrip("\n") + ("\n" if old[:start].strip() else "")
+    if following:
+        new = old[:start] + old[stop:]
+    else:
+        head = old[:start]
+        new = head.rstrip("\r\n") + (("\r\n" if head.endswith("\r\n") else "\n") if head.strip() else "")
     if _others(new) != _others(old) or NAME in tomllib.loads(new).get("mcp_servers", {}):
         raise ValueError(f"removing [mcp_servers.{NAME}] would change other settings")
     return new

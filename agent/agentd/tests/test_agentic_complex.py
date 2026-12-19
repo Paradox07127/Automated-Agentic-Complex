@@ -316,6 +316,10 @@ class UninstallTest(unittest.TestCase):
         path = self.settings("codex", agentic_complex.codex_text('model = "gpt-5"\n', self.launcher))
         self.assertTrue(self.uninstall("codex"))
         self.assertEqual(path.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
+        # A file with CRLF line ends, as text written on Windows has, loses the blank line before our table too.
+        path.write_bytes(agentic_complex.codex_text('model = "gpt-5"\n', self.launcher).replace("\n", "\r\n").encode())
+        self.assertTrue(self.uninstall("codex"))
+        self.assertEqual(path.read_bytes(), b'model = "gpt-5"\r\n')
 
     def test_json_clients_lose_only_our_entry(self):
         for client in ("gemini", "cursor"):
