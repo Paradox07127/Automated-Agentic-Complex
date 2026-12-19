@@ -3,7 +3,7 @@ export * from './Canvas';
 export * from './CanvasMinimap';
 export * from './CanvasZoomBar';
 export type { CanvasGroupProps } from './CanvasGroup';
-export type { CanvasNodeProps } from './CanvasNode';
+export type { CanvasNodeProps, CanvasNodeShape } from './CanvasNode';
 export {
   boundsOf,
   clampZoom,

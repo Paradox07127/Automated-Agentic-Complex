@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
@@ -11,6 +11,7 @@ import {
   groupFrame,
   hotWires,
   layout,
+  portsOf,
   related,
   resolve,
   revealView,
@@ -69,6 +70,8 @@ export interface CanvasProps {
   /** A wire dragged out of a port: its port `node:port`, the port it was dropped on (or null) and the drop point (world). */
   onConnect?: (from: string, to: string | null, at: CanvasPoint) => void;
   legend?: CanvasLegendItem[];
+  /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
+  ground?: 'dots' | 'hatch';
 }
 
 const HOME: CanvasView = { x: 0, y: 0, zoom: 1 };
@@ -136,7 +139,7 @@ function painter(world: HTMLElement, id: string, nodes: CanvasNodeSpec[], joins:
   };
 }
 
-export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view, onView, selected, onSelect, onMove, arrange, onConnect, legend }: CanvasProps) {
+export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view, onView, selected, onSelect, onMove, arrange, onConnect, legend, ground }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<SVGPathElement>(null);
@@ -239,6 +242,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
       drag.current = { kind: 'link', ...base, from: `${nodeEl.dataset.node}:${port.dataset.port}`, start: toWorld(e.clientX, e.clientY) };
       return;
     }
+    if (nodeEl?.dataset.shape === 'add') return;
     const n = nodeEl && placed.find((p) => p.id === nodeEl.dataset.node);
     if (nodeEl && n) {
       nodeEl.setPointerCapture(e.pointerId);
@@ -288,9 +292,14 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
     } else if (d.kind === 'link') {
       linkRef.current?.setAttribute('d', '');
       if (!d.moved) return;
-      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-port]');
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const hit = under?.closest<HTMLElement>('[data-port]');
       const owner = hit && root.current?.contains(hit) ? hit.closest<HTMLElement>('[data-node]') : null;
-      onConnect?.(d.from, owner && hit ? `${owner.dataset.node}:${hit.dataset.port}` : null, toWorld(e.clientX, e.clientY));
+      const gapEl = !hit && under && root.current?.contains(under) ? under.closest<HTMLElement>('[data-shape="gap"]') : null;
+      const gap = gapEl && placed.find((p) => p.id === gapEl.dataset.node);
+      const gapIn = gap && portsOf(gap).in[0];
+      const to = owner && hit ? `${owner.dataset.node}:${hit.dataset.port}` : gap ? (gapIn ? `${gap.id}:${gapIn.id}` : gap.id) : null;
+      onConnect?.(d.from, to, toWorld(e.clientX, e.clientY));
     }
   };
 
@@ -299,6 +308,10 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
     if (!n) return;
     if (justDragged.current) {
       justDragged.current = false;
+      return;
+    }
+    if (n.dataset.shape === 'add') {
+      placed.find((p) => p.id === n.dataset.node)?.onPress?.();
       return;
     }
     setSel(n.dataset.node ?? null);
@@ -372,6 +385,7 @@ export function Canvas({ label, nodes, wires = [], joins = [], groups = [], view
       onKeyDown={key}
       onFocus={focus}
     >
+      {ground && <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />}
       <div ref={worldRef} className={styles.world} data-world="" data-dim={hot.size > 0 || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>

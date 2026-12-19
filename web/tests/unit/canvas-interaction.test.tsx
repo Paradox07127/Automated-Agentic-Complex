@@ -159,4 +159,60 @@ describe('Canvas', () => {
     expect(onConnect).toHaveBeenCalledWith('b:out', 'd:in', { x: 600, y: 220 });
     expect(container.querySelectorAll('path[data-wire]').length).toBe(wires);
   });
+
+  it('takes a wire dropped anywhere on a gap as connected to its input, and selects the gap like a node', () => {
+    const onConnect = vi.fn();
+    const onSelect = vi.fn();
+    const gap: CanvasNodeSpec = { id: 's1', x: 300, y: 100, w: 108, h: 66, shape: 'gap', ports: { in: [{ id: 'i', y: 44 }], out: [{ id: 'o', y: 44 }] }, label: '缺过渡' };
+    const { el } = setup({ onConnect, onSelect, nodes: [...NODES, gap] });
+    const body = el('[data-node="s1"]') as HTMLElement;
+    expect(body.dataset.shape).toBe('gap');
+    document.elementFromPoint = () => body;
+    const from = el('[data-node="a"] [data-port="out"]') as HTMLElement;
+    fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 100, clientY: 20 });
+    fireEvent.pointerMove(from, { pointerId: 1, clientX: 200, clientY: 80 });
+    fireEvent.pointerUp(from, { pointerId: 1, clientX: 340, clientY: 130 });
+    expect(onConnect).toHaveBeenCalledWith('a:out', 's1:i', { x: 340, y: 130 });
+    fireEvent.click(body);
+    expect(onSelect).toHaveBeenLastCalledWith('s1');
+  });
+
+  it('presses an add cell instead of selecting or dragging it; it has no ports', () => {
+    const onPress = vi.fn();
+    const onSelect = vi.fn();
+    const onMove = vi.fn();
+    const add: CanvasNodeSpec = { id: 'add', x: 0, y: 300, w: 186, h: 62, shape: 'add', label: '导入插件…', onPress };
+    const { el } = setup({ onSelect, onMove, nodes: [...NODES, add] });
+    const cell = el('[data-node="add"]') as HTMLElement;
+    expect(cell.querySelector('[data-port]')).toBeNull();
+    fireEvent.pointerDown(cell, { button: 0, pointerId: 1, clientX: 10, clientY: 310 });
+    fireEvent.pointerMove(cell, { pointerId: 1, clientX: 60, clientY: 340 });
+    fireEvent.pointerUp(cell, { pointerId: 1, clientX: 60, clientY: 340 });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(cell.style.transform).toBe('translate(0px, 300px)');
+    fireEvent.click(cell);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalledWith('add');
+  });
+
+  it('draws a trigger capsule, a badge, and ports at the height they name', () => {
+    const trig: CanvasNodeSpec = { id: 't', x: 0, y: 300, w: 124, h: 50, shape: 'trigger', ports: { in: [], out: [{ id: 'o', y: 25 }] }, label: '触发', badge: '插件' };
+    const { el } = setup({ nodes: [...NODES, trig] });
+    const t = el('[data-node="t"]') as HTMLElement;
+    expect(t.dataset.shape).toBe('trigger');
+    expect((t.querySelector('[data-port="o"]') as HTMLElement).style.top).toBe('25px');
+    expect(t.querySelector('[data-badge]')?.textContent).toBe('插件');
+    // Ports without a height keep the even spacing.
+    expect((el('[data-node="a"] [data-port="out"]') as HTMLElement).style.top).toBe('50%');
+  });
+
+  it('lays the ground under the world and moves it with the view', () => {
+    const { el, rerender } = setup({ ground: 'dots', view: { x: 40, y: -20, zoom: 1.5 } });
+    const g = el('[data-ground]') as HTMLElement;
+    expect(g.dataset.ground).toBe('dots');
+    expect(g.nextElementSibling?.hasAttribute('data-world')).toBe(true);
+    expect([g.style.getPropertyValue('--gx'), g.style.getPropertyValue('--gy'), g.style.getPropertyValue('--gz')]).toEqual(['40px', '-20px', '1.5']);
+    rerender(<Canvas label="功能画布" nodes={NODES} arrange={() => ({})} view={{ x: 0, y: 0, zoom: 1 }} />);
+    expect(el('[data-ground]')).toBeNull();
+  });
 });

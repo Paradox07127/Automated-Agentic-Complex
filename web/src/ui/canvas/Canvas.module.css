@@ -15,6 +15,27 @@
   cursor: grabbing;
 }
 
+/* Ground texture: one plain box under the world whose tiles follow the view (--gx, --gy, --gz), so it pans and zooms
+   with the world without a layer of its own. */
+.ground {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .ground[data-ground='dots'] {
+  opacity: 0.19;
+  background:
+    url('/game-ui/kit/deco_04.png') var(--gx) var(--gy) / calc(256px * var(--gz)) calc(256px * var(--gz)),
+    linear-gradient(color-mix(in srgb, var(--ef-text-2) 32%, transparent) 1px, transparent 1px) var(--gx) var(--gy) / calc(140px * var(--gz)) calc(140px * var(--gz)),
+    linear-gradient(90deg, color-mix(in srgb, var(--ef-text-2) 32%, transparent) 1px, transparent 1px) var(--gx) var(--gy) / calc(140px * var(--gz)) calc(140px * var(--gz));
+}
+
+:global(html[data-kit]) .ground[data-ground='hatch'] {
+  opacity: 0.035;
+  background: url('/game-ui/kit/deco_factechtree_line_bg.png') var(--gx) var(--gy) / calc(112px * var(--gz)) calc(112px * var(--gz));
+}
+
 .world {
   position: absolute;
   left: 0;

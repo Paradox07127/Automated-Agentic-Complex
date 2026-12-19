@@ -56,6 +56,82 @@
     var(--ef-shadow-node);
 }
 
+/* Trigger: a capsule square on the left with a white bar there; its ports are square rings. */
+.node[data-shape='trigger'] {
+  border-radius: 0 var(--ef-r-cap) var(--ef-r-cap) 0;
+  background: var(--ef-canvas);
+  box-shadow:
+    inset 3px 0 0 var(--ef-text-1),
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-line-strong),
+    var(--ef-shadow-node);
+}
+
+.node[data-shape='trigger'][aria-pressed='true'] {
+  box-shadow:
+    inset 3px 0 0 var(--ef-text-1),
+    inset 0 0 0 var(--ef-lw-focus) var(--ef-text-1),
+    0 0 0 3px var(--ef-slab),
+    var(--ef-shadow-node);
+}
+
+.node[data-shape='trigger'] .port {
+  border-radius: 0;
+  border: 1.5px solid var(--ef-text-1);
+  background: var(--ef-canvas);
+  box-shadow: 0 0 0 2px var(--ef-canvas);
+  transform: none;
+}
+
+/* Add cell: a dashed outline with nothing under it; pressed, not dragged. */
+.node[data-shape='add'] {
+  background: none;
+  box-shadow: none;
+  outline: 1.5px dashed color-mix(in srgb, var(--ef-text-1) 35%, transparent);
+  outline-offset: -1.5px;
+  color: var(--ef-text-2);
+  cursor: pointer;
+}
+
+/* Gap: a red dashed box standing in for a missing piece; its ports carry a red ring. */
+.node[data-shape='gap'] {
+  justify-content: center;
+  background: color-mix(in srgb, var(--ef-danger-vivid) 9%, transparent);
+  box-shadow: none;
+  outline: 1.5px dashed var(--ef-danger-vivid);
+  outline-offset: -1.5px;
+  text-align: center;
+}
+
+/* The dashed outlines above take the outline; keyboard focus still wins. */
+.node:is([data-shape='add'], [data-shape='gap']):focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.node[data-shape='gap'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 20%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ef-danger-vivid) 25%, transparent);
+}
+
+.node[data-shape='gap'] .port {
+  box-shadow:
+    0 0 0 2px var(--ef-canvas),
+    0 0 0 3.5px var(--ef-danger-vivid);
+}
+
+.badge {
+  position: absolute;
+  left: var(--ef-sp-8);
+  top: calc(var(--ef-sp-8) * -1);
+  height: 16px;
+  padding: 0 var(--ef-sp-6);
+  border-radius: var(--ef-r-cap);
+  background: var(--ef-text-1);
+  color: var(--ef-canvas);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 16px var(--ef-font-sans);
+  white-space: nowrap;
+}
+
 /* Ports: a ring on the edge; a toned port is a filled diamond (a pose colour). */
 .port {
   position: absolute;

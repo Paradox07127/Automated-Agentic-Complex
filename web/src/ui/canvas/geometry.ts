@@ -25,6 +25,8 @@ export interface CanvasPort {
   /** Hover title. */
   label?: string;
   tone?: CanvasTone;
+  /** Centre, world px below the node's top; spaced evenly down the side when not given. */
+  y?: number;
 }
 
 /** lit: the prerequisite is met; off: grey dashes; missing: red dashes and an empty slot (a missing transition). */
@@ -64,7 +66,7 @@ export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
 /** Half the diamond's box. */
 export const JOIN_HALF = 10;
-const DEFAULT_PORTS = { in: [{ id: 'in' }], out: [{ id: 'out' }] };
+const DEFAULT_PORTS: { in: CanvasPort[]; out: CanvasPort[] } = { in: [{ id: 'in' }], out: [{ id: 'out' }] };
 
 export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
@@ -73,9 +75,9 @@ export const nodeOf = (end: string) => end.split(':')[0] ?? end;
 
 export const portsOf = (box: CanvasNodeBox) => ({ in: box.ports ? (box.ports.in ?? []) : DEFAULT_PORTS.in, out: box.ports ? (box.ports.out ?? []) : DEFAULT_PORTS.out });
 
-/** Centre of port `index` of `count` on one side, spaced evenly down the node. */
-export function portPoint(box: CanvasRect, side: 'in' | 'out', index: number, count: number): CanvasPoint {
-  return { x: side === 'in' ? box.x : box.x + box.w, y: box.y + (box.h * (index + 1)) / (count + 1) };
+/** Centre of port `index` of `count` on one side: `y` below the top, else spaced evenly down the node. */
+export function portPoint(box: CanvasRect, side: 'in' | 'out', index: number, count: number, y?: number): CanvasPoint {
+  return { x: side === 'in' ? box.x : box.x + box.w, y: box.y + (y ?? (box.h * (index + 1)) / (count + 1)) };
 }
 
 /** Horizontal cubic from a to b; the handles reach half the gap, at least 24. */
@@ -204,7 +206,7 @@ function endPoint(r: Resolved, end: string, side: 'in' | 'out'): CanvasPoint | n
   const list = portsOf(n)[side];
   const i = Math.max(0, port === undefined ? 0 : list.findIndex((p) => p.id === port));
   if (list.length === 0) return { x: side === 'in' ? n.x : n.x + n.w, y: n.y + n.h / 2 };
-  return portPoint(n, side, i, list.length);
+  return portPoint(n, side, i, list.length, list[i]?.y);
 }
 
 export interface CanvasWireSpec extends CanvasWireEnds {

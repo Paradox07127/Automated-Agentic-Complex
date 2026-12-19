@@ -36,6 +36,17 @@ describe('canvas geometry', () => {
     expect(portPoint(r, 'out', 1, 2)).toEqual({ x: 110, y: 60 });
   });
 
+  it('puts a port at its own height when it names one', () => {
+    const r = { x: 10, y: 20, w: 100, h: 60 };
+    expect(portPoint(r, 'out', 1, 2, 44)).toEqual({ x: 110, y: 64 });
+    const n = { id: 'n', x: 0, y: 0, w: 108, h: 66, ports: { in: [{ id: 's', y: 11 }, { id: 'i', y: 44 }], out: [{ id: 'o', y: 44 }] } };
+    const m = { id: 'm', x: 300, y: 10, w: 108, h: 66, ports: { in: [{ id: 's', y: 11 }, { id: 'i' }] } };
+    const g = layout([n, m], [], [{ from: 'n:o', to: 'm:s' }, { from: 'n:o', to: 'm:i' }]);
+    expect(g.wires[0]?.d).toBe('M108,44 C204,44 204,21 300,21');
+    // A port without a height keeps the even spacing.
+    expect(g.wires[1]?.d).toBe('M108,44 C204,44 204,54 300,54');
+  });
+
   it('places an any-one diamond left of the outputs, level with a single output or midway over all ends', () => {
     const [ai, krn, , task, ext, cu] = NODES;
     // ys: ai 141, krn 331, task 141, ext 331 -> midway 236.

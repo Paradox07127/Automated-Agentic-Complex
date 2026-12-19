@@ -58,16 +58,41 @@ function Feature({ name, icon, state, what }: { name: string; icon: IconName; st
   );
 }
 
-const featureNodes: CanvasNodeSpec[] = F.map(([id, name, icon, x, y, state, what]) => ({
-  id,
-  x,
-  y,
-  w: 186,
-  h: 62,
-  state,
-  label: `${name}，${WORD[state]}`,
-  children: <Feature name={name} icon={icon} state={state} what={what} />,
-}));
+const PLUGINS = new Set(['u1']);
+const featureNodes: CanvasNodeSpec[] = [
+  ...F.map(([id, name, icon, x, y, state, what]): CanvasNodeSpec => ({
+    id,
+    x,
+    y,
+    w: 186,
+    h: 62,
+    state,
+    badge: PLUGINS.has(id) ? '插件' : undefined,
+    label: `${name}，${WORD[state]}`,
+    children: <Feature name={name} icon={icon} state={state} what={what} />,
+  })),
+  {
+    id: 'add',
+    x: C,
+    y: 566,
+    w: 186,
+    h: 62,
+    shape: 'add',
+    label: '导入插件…',
+    onPress: () => undefined,
+    children: (
+      <>
+        <span style={{ ...box, background: 'none', boxShadow: 'none' }}>
+          <Icon name="plus" size={20} />
+        </span>
+        <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+          <b style={{ font: 'var(--ef-t-h3)', color: 'var(--ef-text-1)' }}>导入插件…</b>
+          <small style={{ font: 'var(--ef-fw-regular) var(--ef-fs-caption) / 15px var(--ef-font-sans)' }}>选文件夹，或把它拖到画布上</small>
+        </span>
+      </>
+    ),
+  },
+];
 const stateOf = new Map(F.map((f) => [f[0], f[5]]));
 const featureGroups: Array<[string, string, CanvasGroupProps['tone'], string[], boolean?]> = [
   ['g1', '对话与语音', 'accent', ['ai', 'voice']],
@@ -75,7 +100,7 @@ const featureGroups: Array<[string, string, CanvasGroupProps['tone'], string[], 
   ['g4', '创作与娱乐', 'orange', ['gen', 'cap', 'card']],
   ['g6', '外部接入', 'violet', ['krn', 'code', 'ext']],
   ['g3', '屏幕感知', 'green', ['read', 'live', 'aw', 'brief']],
-  ['g5', '自定义插件', undefined, ['u1'], true],
+  ['g5', '自定义插件', undefined, ['u1', 'add'], true],
 ];
 const homeOf = (nodes: CanvasNodeSpec[]) => () => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
 
@@ -88,7 +113,7 @@ const features: CanvasProps = {
     tone,
     members,
     dashed,
-    count: `${members.filter((m) => stateOf.get(m) === 'lit').length}/${members.length}`,
+    count: `${members.filter((m) => stateOf.get(m) === 'lit').length}/${members.filter((m) => stateOf.has(m)).length}`,
   })),
   joins: [
     { id: 'j1', ins: ['ai', 'krn'], outs: ['task', 'ext'], dx: -76, label: '任一' },
@@ -100,6 +125,7 @@ const features: CanvasProps = {
   ],
   selected: 'cu',
   arrange: homeOf(featureNodes),
+  ground: 'hatch',
   legend: [
     { mark: 'lit', label: '前提已开' },
     { mark: 'off', label: '前提没开' },
@@ -108,8 +134,9 @@ const features: CanvasProps = {
 };
 
 // Motion editor: triggers, clips with a signal port and pose ports, return chips, and one missing transition.
-const sig: CanvasPort = { id: 's', label: '触发', tone: 'white' };
-const pose = (id: string, tone: 'blue' | 'green'): CanvasPort => ({ id, tone, label: tone === 'blue' ? '站' : '坐' });
+// Pose ports sit level at y 44 on every clip; the signal port near the top.
+const sig: CanvasPort = { id: 's', label: '触发', tone: 'white', y: 11 };
+const pose = (id: string, tone: 'blue' | 'green', y = 44): CanvasPort => ({ id, tone, label: tone === 'blue' ? '站' : '坐', y });
 const clipPorts = (i: 'blue' | 'green', o: 'blue' | 'green', signal = true) => ({ in: [...(signal ? [sig] : []), pose('i', i)], out: [pose('o', o)] });
 
 const head = (base: boolean): CSSProperties => ({
@@ -151,8 +178,8 @@ const ret = (id: string, x: number, y: number): CanvasNodeSpec => ({
   x,
   y,
   w: 112,
-  h: 24,
-  ports: { in: [pose('i', 'blue')], out: [] },
+  h: 22,
+  ports: { in: [pose('i', 'blue', 11)], out: [] },
   label: '回到放松站姿',
   children: <span style={{ font: 'var(--ef-t-meta)', paddingLeft: 4 }}>回到放松站姿</span>,
 });
@@ -173,7 +200,8 @@ const trig = (id: string, x: number, y: number, name: string, when: string): Can
   y,
   w: 124,
   h: 50,
-  ports: { in: [], out: [{ id: 'o', label: '触发', tone: 'white' }] },
+  shape: 'trigger',
+  ports: { in: [], out: [{ id: 'o', label: '触发', y: 25 }] },
   label: `触发：${name}`,
   children: <Trigger name={name} when={when} />,
 });
@@ -190,6 +218,26 @@ const motionNodes: CanvasNodeSpec[] = [
   ret('r2', 432, 173),
   clip('n5', 152, 254, '坐下', '过渡', '1.6 秒', clipPorts('blue', 'green')),
   { ...clip('b2', 292, 252, '坐姿', '常驻', '一圈 3.0 秒', clipPorts('green', 'green', false)), h: 80, children: <Clip name="坐姿" part="常驻" len="一圈 3.0 秒" base /> },
+  {
+    id: 's1',
+    x: 432,
+    y: 254,
+    w: 108,
+    h: 66,
+    shape: 'gap',
+    ports: { in: [pose('i', 'green')], out: [pose('o', 'blue')] },
+    label: '缺过渡，坐 › 站',
+    children: (
+      <span style={{ display: 'grid', justifyItems: 'center', font: 'var(--ef-t-meta)', color: 'var(--ef-text-2)', whiteSpace: 'nowrap' }}>
+        <b style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--ef-danger-vivid)', fontWeight: 500 }}>
+          <Icon name="warn" size={12} />
+          缺过渡
+        </b>
+        拖一段起身过来
+        <span>坐 › 站</span>
+      </span>
+    ),
+  },
   clip('n6', 572, 254, '比心', '单次', '3.2 秒'),
   ret('r3', 712, 276),
   trig('t3', 432, 374, '坐着空闲时', '40–90 秒后'),
@@ -205,7 +253,8 @@ const motionWires: CanvasWire[] = [
   { from: 'n5:o', to: 'b2:i' },
   { from: 'n6:o', to: 'r3:i' },
   { from: 'n4:o', to: 'r2:i', slot: '46 cm │ 会硬切' },
-  { from: 'b2:o', to: 'n6:i', state: 'missing', slot: '缺过渡 │ 坐 › 站' },
+  { from: 'b2:o', to: 's1:i', state: 'missing' },
+  { from: 's1:o', to: 'n6:i', state: 'missing' },
   { from: 'b1:o', to: 'n1:i', state: 'lit', slot: '4 cm' },
   { from: 'n1:o', to: 'n2:i', state: 'lit', slot: '3 cm' },
   { from: 'n2:o', to: 'n3:i', state: 'lit', slot: '5 cm' },
@@ -223,6 +272,7 @@ const motion: CanvasProps = {
   selected: 'n2',
   arrange: homeOf(motionNodes),
   onConnect: () => undefined,
+  ground: 'dots',
   legend: [
     { mark: 'blue', label: '站' },
     { mark: 'green', label: '坐' },
