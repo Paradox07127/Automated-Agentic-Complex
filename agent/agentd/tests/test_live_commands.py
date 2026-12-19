@@ -1820,6 +1820,40 @@ class StepLoop(unittest.TestCase):
             time.sleep(.2)
             self.assertEqual(s.dispatches, ["3", "3"])
 
+    def cut_press(self, lands):
+        """Her first press the user's input cuts before its read-back; lands: whether it moved the step on."""
+        s = self.s
+        advance = s.after
+        s.after = lambda args: {**(advance(args) if lands or len(s.dispatches) > 1 else {}), "user_acted": len(s.dispatches) == 1}
+        s.request("Click Next until it says Step 5 of 5")
+        s.emit("click", "Next")
+        self.assertTrue(support.wait_for(
+            lambda: any(d["code"] == "yielding" for e, d in s.events if e == "live.notice")))
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: self.asked))
+        seq = self.seq
+        for _ in range(4 if lands else 5):
+            s.provider.emit(Command("click", ("Next",), seq, s.revision))
+        s.provider.emit(provider.Say("", True, seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+
+    def test_a_press_cut_before_its_read_back_counts_once_the_new_picture_shows_it_took_effect(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            self.cut_press(True)
+        self.assertEqual(self.asked[0][0][0]["verified"], True)
+        self.assertEqual((s.dispatches, s.state), (["3"] * 4, "Step 5 of 5"))
+        self.assertIn("Step 5 of 5", self.said())
+
+    def test_a_press_cut_before_its_read_back_that_the_new_picture_shows_had_no_effect_may_be_made_again(self):
+        s = self.s
+        self.wizard(5)
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            self.cut_press(False)
+        self.assertEqual(self.asked[0][0][0]["reason"], "no_effect")
+        self.assertEqual((s.dispatches, s.state), (["3"] * 5, "Step 5 of 5"))
+
     def test_input_that_goes_on_past_the_limit_hands_the_request_over(self):
         s = self.s
         self.wizard(5)

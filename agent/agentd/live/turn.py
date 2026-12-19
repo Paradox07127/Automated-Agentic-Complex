@@ -186,6 +186,7 @@ class Turn:
         self._still = 0  # monotonic time she may look again
         self._input = (-1, 0.0)  # newest frame sequence and wall time at the user's last input
         self._fresh = -1  # a line made on a picture before this sequence is from before she stepped aside
+        self._paused = None  # the write the user's input cut before its read-back, to read on the picture she resumes on
         self.monitor_ready = False
         self.transcribed = threading.Event()
         self.reviewed = threading.Event()
@@ -583,7 +584,9 @@ class Turn:
                 old = latest
         button = op == "click" and bool(action.title)
         if button:
-            self.clicks.check(action, old, self.receipts[-2] if len(self.receipts) > 1 else None)
+            # A press the fresh picture showed had no effect is not the step before this one.
+            prior = next((r for r in reversed(self.receipts[:-1]) if r.get("reason") != "no_effect"), None)
+            self.clicks.check(action, old, prior)
         if action.toggle:
             receipt["format"], receipt["on"] = action.toggle
         if action.toggle and not same_selection(self._initial, old):
@@ -664,21 +667,6 @@ class Turn:
         self._settle(key, "accept", {"action_id": after["action_id"]})
         # Preserve a native acceptance even if the target disappears during a second read.
         receipt.update(sent=True, actor="assistant", reason="dispatched")
-        if after.get("user_acted"):
-            self._record(receipt, sent=True, actor="assistant", reason="user_paused")
-            raise Refused("user_paused")
-        # A native dispatch can be acknowledged well before the effect is readable.
-        if action.rect:
-            # Consecutive requested controls can settle faster than one flight. Retain her gaze
-            # and the press strokes at each step, and send the unit for the last named button.
-            more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
-            self._show(lambda r: r.pressed(frame, action.rect, action.params, dispatch=not more))
-        if after.get("readback_pending"):
-            if after.get("verified") is True:
-                self._settle(key, "verify", {"reason": "readback_pending"})
-            self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
-            self.result = self._reported_action(command)
-            raise Refused("readback_pending")
         navigation = button and self.clicks.navigation(action)
         def matches(view):
             if navigation:
@@ -698,6 +686,23 @@ class Turn:
             return after.get("verified") is True
 
         required = copying or navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
+        if after.get("user_acted"):
+            self._record(receipt, sent=True, actor="assistant", reason="user_paused")
+            # Read once more on the picture she resumes on, when the user's input made her step aside.
+            self._paused = (receipt, key, action, old, button, navigation, required, matches, step)
+            raise Refused("user_paused")
+        # A native dispatch can be acknowledged well before the effect is readable.
+        if action.rect:
+            # Consecutive requested controls can settle faster than one flight. Retain her gaze
+            # and the press strokes at each step, and send the unit for the last named button.
+            more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
+            self._show(lambda r: r.pressed(frame, action.rect, action.params, dispatch=not more))
+        if after.get("readback_pending"):
+            if after.get("verified") is True:
+                self._settle(key, "verify", {"reason": "readback_pending"})
+            self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
+            self.result = self._reported_action(command)
+            raise Refused("readback_pending")
         verified = matches(after)
         if required and not verified:
             verified = self._read_effect(matches, .45)
@@ -1462,9 +1467,29 @@ class Turn:
             self.desktop.close()
             self.desktop = Desktop(self.owner._controller(), picture, self.current, journal=self.journal)
             self.desktop.acquire()
+            self._read_paused(self.desktop.view)
         self.live.session.cut(self.revision)
         self.live.session.feedback(self.revision, [dict(r) for r in self.receipts] +
                                    [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)
+
+    def _read_paused(self, view):
+        """Settle the write the user's input cut before its read-back, on the picture she resumes on: its own check
+        verifies it; a required effect with the controls unchanged refuses it; anything else stays unknown to the record."""
+        paused, self._paused = self._paused, None
+        if paused is None:
+            return
+        receipt, key, action, old, button, navigation, required, matches, step = paused
+        if matches(view):
+            if button:
+                self.clicks.applied(action, True, bool(navigation), old)
+            self._settle(key, "verify", {"reason": "readback"})
+            self._record(receipt, sent=True, actor="assistant", verified=True, reason="readback")
+            if step and not action.toggle:
+                self._done.append(step)
+        elif required and same_review(old, view, action):
+            self._settle(key, "lose")
+            self._settle(key, "resolve_unknown", False, {"by": "readback"})
+            self._record(receipt, sent=True, actor="assistant", verified=False, reason="no_effect")
 
     def _replies(self):
         """The model's replies, carried out in order until the request ends; Refused("user_input") once the user's own
