@@ -77,6 +77,8 @@ class GateDaemonTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='gate-daemon-test.')).resolve()
         self.addCleanup(shutil.rmtree, self.tmp)
+        # Runs first: link leaves its Pi runtime installs read-only.
+        self.addCleanup(subprocess.run, ['chmod', '-R', 'u+w', str(self.tmp)])
         self.repo = self.tmp / 'repo'
         self.ctl = self.tmp / 'ctl'
         self.ctl.mkdir()
@@ -114,6 +116,12 @@ class GateDaemonTest(unittest.TestCase):
         self.write('agent/.venv/bin/python', 'stub')
         for name in ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock'):
             self.write(name, 'pkg==1 --hash=sha256:' + '0' * 64 + '\n')
+        self.write('agent/agentd/character_agent/pi-runtime/package-lock.json', '{"pi": 1}\n')
+        # An installer that logs its arguments and leaves an installed tree: link installs the Pi runtime a lock pins.
+        self.write('agent/agentd/character_agent/harness/pi_install_runtime.py',
+                   'import os, sys\nfrom pathlib import Path\n'
+                   'with open(os.environ["GATE_STUB_CTL"] + "/pi.log", "a") as log: log.write(" ".join(sys.argv[1:]) + "\\n")\n'
+                   'Path(sys.argv[sys.argv.index("--destination") + 1], "node_modules").mkdir(parents=True)\n')
         # A uv that logs its arguments: the runner syncs a checkout's agent/.venv to its locks with it.
         uv_bin = self.tmp / 'uv-bin'
         uv_bin.mkdir()
@@ -161,9 +169,9 @@ class GateDaemonTest(unittest.TestCase):
         self.assertIsNone(call['runner_held'])
         self.assertEqual(call['first'], 'gate')
         for name in ['.local/inputs', '.local/cache/character-system',
-                     '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts',
-                     '.local/pi-runtime']:
+                     '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts']:
             self.assertEqual(os.readlink(gr / name), str(self.repo / name), name)
+        self.assertEqual(Path(os.readlink(gr / '.local/pi-runtime')).parent, self.repo / '.local/pi-runtimes')
         self.assertFalse((gr / 'agent/.venv').is_symlink())
         self.assertEqual((gr / 'agent/.venv/bin/python').read_text(), 'stub')
         self.assertEqual(self.status()['last']['result'], 'PASS')
@@ -1019,6 +1027,29 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(os.readlink(wt / name), str(self.repo / name))
             self.assertTrue((wt / name).is_dir(), name)
         self.assertNotEqual(subprocess.run(daemon + [str(self.repo)], capture_output=True).returncode, 0)
+
+    def test_link_gives_each_worktree_the_pi_runtime_its_own_lock_pins(self):
+        pi_log = self.ctl / 'pi.log'
+        old, same, new = (self.tmp / name for name in ('old-wt', 'same-wt', 'new-wt'))
+        for wt in (old, same, new):
+            self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+        self.daemon.link(old)
+        self.daemon.link(same)
+        self.assertEqual(os.readlink(old / '.local/pi-runtime'), os.readlink(same / '.local/pi-runtime'))
+        self.assertTrue((old / '.local/pi-runtime/node_modules').is_dir())
+        self.assertFalse(os.access(old / '.local/pi-runtime/node_modules', os.W_OK))
+        self.assertEqual(len(pi_log.read_text().splitlines()), 1)
+        # A branch that moves Pi to another version gets its own install; the others keep theirs.
+        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 2}\n')
+        self.daemon.link(new)
+        self.assertNotEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
+        self.assertEqual(len(pi_log.read_text().splitlines()), 2)
+        self.assertTrue((old / '.local/pi-runtime/node_modules').is_dir())
+        # Linking again after the lock went back points the worktree at the old install without a new one.
+        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 1}\n')
+        self.daemon.link(new)
+        self.assertEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
+        self.assertEqual(len(pi_log.read_text().splitlines()), 2)
 
     def test_link_keeps_a_worktree_s_own_private_copy_and_links_the_rest(self):
         wt = self.tmp / 'own-private-wt'

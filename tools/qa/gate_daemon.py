@@ -65,6 +65,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -110,7 +111,11 @@ SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local
 # Inputs a checkout takes from the main checkout; the release profile's catalog and ui_art add the directories they
 # name.
 LINKS = ['.local/inputs', '.local/cache/character-system',
-         '.local/cache/personal-agent-runtime', '.local/gate-receipts', '.local/pi-runtime', *SHARED_CACHES]
+         '.local/cache/personal-agent-runtime', '.local/gate-receipts', *SHARED_CACHES]
+# What a checkout's Pi runtime is built from; link points its .local/pi-runtime at the main checkout's install of them,
+# PI_STORE/<sha256 prefix>.
+PI_LOCKS = ['agent/agentd/character_agent/pi-runtime/package-lock.json', 'agent/agentd/character_agent/harness/pi_install_runtime.py']
+PI_STORE = '.local/pi-runtimes'  # Its installs are read-only: chmod -R u+w one before deleting it.
 # release.py in any checkout looks for receipts here; the runner's receipts must land in the main checkout's store.
 RECEIPTS = '.local/gate-receipts'
 # The hashed Python locks agentd's suites import from (tools/release/harness_runtime.py PYTHON_LOCKS, which a test
@@ -310,6 +315,27 @@ class Daemon:
             if not os.path.lexists(link):
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(self.root / name)
+        key = hashlib.sha256(b''.join((checkout / name).read_bytes() for name in PI_LOCKS)).hexdigest()[:16]
+        store = self.root / PI_STORE / key
+        if not store.is_dir():
+            store.parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=key + '.', dir=store.parent))
+            subprocess.run([sys.executable, '-I', str(checkout / PI_LOCKS[1]), '--destination', str(staging),
+                            '--npm', shutil.which('npm') or 'npm', '--platform', 'darwin-arm64'], check=True)
+            # Read-only: pi_install_runtime.py run into a worktree's .local/pi-runtime would change it for every
+            # checkout on that lock.
+            subprocess.run(['chmod', '-R', 'a-w', str(staging)], check=True)
+            try:
+                staging.rename(store)
+            except OSError:
+                # Another link installed the same lock first.
+                shutil.rmtree(staging)
+        link = checkout / '.local/pi-runtime'
+        # A checkout's own installed directory is kept; a link from before its lock changed is replaced.
+        if link.is_symlink():
+            link.unlink()
+        if not link.exists():
+            link.symlink_to(store)
 
     def run_gate(self, checkout, logs_name, *extra, profile='commit'):
         """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path)."""
