@@ -74,7 +74,7 @@ describe('a link into the chat', () => {
   it('?conv= of another character opens her tab and that topic', async () => {
     bridge();
     await mount(`&conv=${HANDOVER}`, '不急。看完告诉我一声就行。');
-    expect(tab('示例甲').getAttribute('aria-selected')).toBe('true');
+    expect(tab('佩丽卡').getAttribute('aria-selected')).toBe('true');
     expect(within(topics()).getByText('协议核心的交接').closest('[data-topic]')!.getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -144,7 +144,7 @@ describe('the topic column and the tabs', () => {
     stubMatchMedia(new Set(['(max-width: 1000px)']));
     bridge();
     const { thread } = await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
     expect(within(topics()).queryByRole('textbox', { name: '话题名' })).toBeNull();
     fireEvent.click(within(topics()).getByRole('button', { name: '新话题' }));
@@ -155,7 +155,7 @@ describe('the topic column and the tabs', () => {
     stubMatchMedia();
     bridge();
     const { thread } = await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
     fireEvent.change(within(topics()).getByRole('textbox', { name: '搜索话题' }), { target: { value: '早班' } });
     fireEvent.click(within(topics()).getAllByRole('button', { name: '新话题' })[0]!);
@@ -163,30 +163,30 @@ describe('the topic column and the tabs', () => {
     expect((within(topics()).getByRole('textbox', { name: '搜索话题' }) as HTMLInputElement).value).toBe('');
   });
 
-  it('示例甲的专属记忆 opens the memory page for that character', async () => {
+  it('佩丽卡的专属记忆 opens the memory page for that character', async () => {
     bridge();
     await mount();
-    rightClick(tab('示例甲'));
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '示例甲 的专属记忆' }));
+    rightClick(tab('佩丽卡'));
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '佩丽卡 的专属记忆' }));
     expect(window.location.hash).toMatch(/\/memory\?.*owner=voice_a/);
   });
 
   it('新话题 in the menu of the character on the desktop is off while she works, and on for the others', async () => {
     bridge();
     await mount();
-    rightClick(tab('示例乙'));
+    rightClick(tab('祀'));
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /新话题/ }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.keyDown(document, { key: 'Escape' });
-    rightClick(tab('示例甲'));
+    rightClick(tab('佩丽卡'));
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /新话题/ }).getAttribute('aria-disabled')).toBeNull();
   });
 
   it('the character on the desktop follows the avatar’s pushed state', async () => {
     const pushed = bridge();
     await mount();
-    expect(tab('示例乙').getAttribute('aria-label')).toBe('示例乙，在桌面');
+    expect(tab('祀').getAttribute('aria-label')).toBe('祀，在桌面');
     act(() => pushed.state?.({ running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false, characterId: 'voice_a', appearanceId: null }));
-    await waitFor(() => expect(tab('示例甲').getAttribute('aria-label')).toBe('示例甲，在桌面'));
+    await waitFor(() => expect(tab('佩丽卡').getAttribute('aria-label')).toBe('佩丽卡，在桌面'));
   });
 
   it('a character imported on the character page shows as a tab here', async () => {
@@ -205,7 +205,7 @@ describe('the cards cover the whole window', () => {
     document.body.append(root);
     bridge();
     const { thread } = await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
     rightClick((await within(topics()).findByText('早班的提醒')).closest<HTMLElement>('[data-topic]')!);
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /删除/ }));

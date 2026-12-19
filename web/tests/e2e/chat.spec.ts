@@ -7,7 +7,7 @@ test('ok: character tabs, her topics with their last line, management by right c
   const errors = collectErrors(page);
   await page.goto('main.html#/chat?plugins=all&still=1');
   const tabs = page.getByRole('tablist', { name: '角色' });
-  await expect(tabs.getByRole('tab', { name: '示例乙，在桌面' })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: '祀，在桌面' })).toHaveAttribute('aria-selected', 'true');
   const nav = page.getByRole('navigation', { name: '话题' });
   await expect(nav.getByRole('button', { name: /周报整理/ })).toBeVisible();
   await expect(nav.getByRole('button', { name: /HostLink 断线排查/ })).toContainText(/日志里 11:38/);
@@ -32,11 +32,11 @@ test('Q and E step through the character tabs and the thread follows her topic',
   const thread = page.getByRole('region', { name: '消息' });
   await expect(thread.getByText('按项目分组，不要按日期。')).toBeVisible();
   await page.locator('body').press('e');
-  await expect(page.getByRole('tab', { name: '示例甲' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: '佩丽卡' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('navigation', { name: '话题' }).getByText('协议核心的交接')).toBeVisible();
   await expect(thread.getByText('不急。看完告诉我一声就行。')).toBeVisible();
   await page.locator('body').press('q');
-  await expect(page.getByRole('tab', { name: /^示例乙/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /^祀/ })).toHaveAttribute('aria-selected', 'true');
   expect(errors).toEqual([]);
 });
 

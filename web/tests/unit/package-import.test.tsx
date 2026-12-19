@@ -213,8 +213,8 @@ describe('usePackageImport', () => {
 describe('the heads row and 角色管理', () => {
   const MB = 1024 ** 2;
   const ROSTER = [
-    { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [], bytes: 411 * MB },
-    { id: 'jia', name: '示例甲', en: 'JIA', active: false, voice: true, appearances: [], bytes: 276 * MB },
+    { id: 'si', name: '祀', en: 'SI', active: true, voice: true, appearances: [], bytes: 411 * MB },
+    { id: 'jia', name: '佩丽卡', en: 'JIA', active: false, voice: true, appearances: [], bytes: 276 * MB },
     { id: 'ding', name: '示例丁', en: 'DING', active: false, voice: true, appearances: [], bytes: 388 * MB },
     { id: 'ji', name: '示例己', en: 'JI', active: false, voice: true, appearances: [], damaged: true },
   ];
@@ -231,10 +231,10 @@ describe('the heads row and 角色管理', () => {
     fireEvent.click(key);
     const pop = () => within(screen.getByRole('dialog', { name: '全部角色' }));
     // Heads and names only: no size, export or uninstall.
-    expect(pop().getAllByRole('button').map((b) => b.textContent)).toEqual(['管理', '示例乙', '示例甲', '示例丁', '示例己']);
-    expect(pop().getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
+    expect(pop().getAllByRole('button').map((b) => b.textContent)).toEqual(['管理', '祀', '佩丽卡', '示例丁', '示例己']);
+    expect(pop().getByRole('button', { name: '祀' }).getAttribute('aria-current')).toBe('true');
     expect((pop().getByRole('button', { name: '示例己' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(pop().getByRole('button', { name: '示例甲' }));
+    fireEvent.click(pop().getByRole('button', { name: '佩丽卡' }));
     expect(onPick).toHaveBeenCalledWith(ROSTER[1]);
     expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
     fireEvent.click(key);
@@ -283,7 +283,7 @@ describe('the heads row and 角色管理', () => {
     render(<Manage {...props} onImport={onImport} onExport={noop} onRemove={noop} />);
     expect(screen.getByText('共占用 1.0 GB')).toBeTruthy();
     expect(manage().getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      '示例乙SI在桌面导出卸载…411 MB', '示例甲JIA导出卸载…276 MB', '示例丁DING导出卸载…388 MB', '示例己JI—角色包损坏重新导入卸载…—',
+      '祀SI在桌面导出卸载…411 MB', '佩丽卡JIA导出卸载…276 MB', '示例丁DING导出卸载…388 MB', '示例己JI—角色包损坏重新导入卸载…—',
     ]);
     expect(manage().queryByRole('button', { name: '导出 示例己' })).toBeNull();
     fireEvent.click(manage().getByRole('button', { name: '重新导入 示例己' }));
@@ -298,11 +298,11 @@ describe('the heads row and 角色管理', () => {
     const bar = () => within(screen.getByRole('toolbar', { name: '多选' }));
     expect(bar().getByRole('status').textContent).toBe('已选0/4');
     expect(bar().getByRole('button', { name: '卸载所选' }).getAttribute('aria-disabled')).toBe('true');
-    for (const name of ['示例甲', '示例丁', '示例己']) fireEvent.click(manage().getByRole('checkbox', { name }));
+    for (const name of ['佩丽卡', '示例丁', '示例己']) fireEvent.click(manage().getByRole('checkbox', { name }));
     expect(bar().getByRole('status').textContent).toBe('已选3/4│ 释放 664 MB');
     fireEvent.click(bar().getByRole('button', { name: '全选' }));
     expect(bar().getByRole('status').textContent).toBe('已选4/4│ 释放 1.0 GB');
-    fireEvent.click(manage().getByRole('checkbox', { name: '示例乙' }));
+    fireEvent.click(manage().getByRole('checkbox', { name: '祀' }));
     fireEvent.click(bar().getByRole('button', { name: '卸载所选' }));
     expect(onRemove.mock.calls[0]![0].map((c: { id: string }) => c.id)).toEqual(['jia', 'ding', 'ji']);
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
@@ -328,16 +328,16 @@ describe('the stage while a package installs', () => {
   it('stays clear: the head strip\'s import card shows the progress', async () => {
     let push: (s: ImportState) => void = noop;
     vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => ((push = cb), noop));
-    render(<Stage name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} />);
-    await act(async () => push({ running: true, kind: 'package', title: '第 2/3 个：示例乙', stage: 'validate', fraction: 0.5 }));
+    render(<Stage name="祀" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="祀" onRetry={noop} onDismiss={noop} />);
+    await act(async () => push({ running: true, kind: 'package', title: '第 2/3 个：祀', stage: 'validate', fraction: 0.5 }));
     expect(screen.queryByRole('status', { name: '正在导入角色包' })).toBeNull();
-    expect(document.body.textContent).not.toContain('第 2/3 个：示例乙');
+    expect(document.body.textContent).not.toContain('第 2/3 个：祀');
   });
 });
 
 describe('the stage while she is not running', () => {
   it('says the live preview waits, and leaves what settings do to the settings', () => {
-    render(<Stage name="示例乙" activity={null} offline backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} />);
+    render(<Stage name="祀" activity={null} offline backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="祀" onRetry={noop} onDismiss={noop} />);
     expect(document.body.textContent).toContain('角色进程未运行，实时预览已暂停');
     expect(document.body.textContent).not.toContain('参数设置已暂停');
   });
@@ -409,12 +409,12 @@ describe('the character page', () => {
     const remove = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: true });
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '多选' })));
-    for (const name of ['示例甲', '示例丙']) await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name })));
+    for (const name of ['佩丽卡', '陈千语']) await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
     const ask = within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }));
     expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
     expect(ask.getByText(/^释放 422 MB。记忆只能一起保留或一起删除。$/)).toBeTruthy();
-    expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('示例甲276 MB示例丙146 MB');
+    expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('佩丽卡276 MB陈千语146 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
     expect(keep.getAttribute('aria-checked')).toBe('true');
     await act(async () => void fireEvent.click(ask.getByRole('radio', { name: '删除' })));
@@ -434,10 +434,10 @@ describe('the character page', () => {
     const ask = screen.getByRole('alertdialog', { name: '卸载 3 个角色？' });
     expect(ask.textContent).toContain('这是全部角色，卸载后桌面上不再显示角色。');
     await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '卸载 3 个' })));
-    const sum = await screen.findByText(/^已卸载 2\/3 个角色；示例甲：/);
+    const sum = await screen.findByText(/^已卸载 2\/3 个角色；佩丽卡：/);
     expect(sum.closest('[role="alert"]')).not.toBeNull();
     expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false], ['cedar', false], ['si', false]]);
-    await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['示例甲']));
+    await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['佩丽卡']));
   });
 
   it('counts only the healthy ones in the batch\'s 同时删除, as a damaged package keeps its memories, and has none for damaged ones only', async () => {
@@ -450,7 +450,7 @@ describe('the character page', () => {
     const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
     expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态' })).toBeTruthy();
     await act(async () => void fireEvent.click(all.getByRole('button', { name: '取消' })));
-    await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name: '示例乙' })));
+    await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name: '祀' })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
     const damaged = screen.getByRole('alertdialog', { name: '卸载 2 个角色？' });
     expect(within(damaged).queryByRole('radiogroup')).toBeNull();

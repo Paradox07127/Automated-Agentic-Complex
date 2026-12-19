@@ -200,11 +200,17 @@ const FAKE_MOODS = ['happym', 'happyl', 'happysquinta', 'seriousa', 'thinkclosee
 const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ id: `data_facialmorph_emotion_${key}`, name: key }));
 
 /** The installed packages' versions, as the check below sees them. */
-const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.1.0', cedar: '1.0.0' };
+const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0' };
 /** The installed packages' sizes. */
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
+/** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
+const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
+/** A preview built with `VITE_EF_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
+const DEMO_ART = import.meta.env.VITE_EF_ART === '1';
+const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
+const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
-/** `character.importPackage`. A check: as if the folder held a new character with a long name, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
+/** `character.importPackage`. A check: as if the folder held a new character with a long name, a newer 祀, the installed 陈千语, an older 佩丽卡 and an archive without character.json;
  *  an install reports as Electron does and leaves the fake roster as it is. */
 function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
   const folder = '/Users/demo/Downloads/角色';
@@ -212,12 +218,12 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
   const candidates: PackageCandidate[] = [
     { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
       incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none },
-    { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
-      installedImports: { outfits: 2, motions: 1 } },
-    { index: 2, source: `${folder}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '示例丙',
-      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same', installedImports: none },
-    { index: 3, source: `${folder}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '示例甲',
-      incomingVersion: '1.0.3', installedVersion: '1.1.0', relation: 'older', installedImports: none },
+    { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
+      installedImports: { outfits: 2, motions: 2 } },
+    { index: 2, source: `${folder}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
+      incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 } },
+    { index: 3, source: `${folder}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
+      incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: none },
     { index: 4, source: `${folder}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
   ];
   let token: string | null = null;
@@ -268,7 +274,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...liveRoutes, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
-    characterId: 'voice_a', appearanceId: 'default',
+    // `look=<appearance id>` in the page address: she opens wearing it.
+    characterId: 'voice_a', appearanceId: hashQuery().get('look') ?? 'default',
   };
   // Kept beside `avatar`: `avatar.state()` returns AvatarState, which has no such field.
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
@@ -285,10 +292,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let character = CHARACTERS.find((c) => c.active)?.id ?? '';
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
-  const imports = fakeImports(() => character);
+  // `board=1` in the page address: the dance library, her setlist and her own motions open as the mockup draws them.
+  const board = hashQuery().get('board') === '1';
+  const imports = fakeImports(() => character, board);
   const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
   // One list for every character, as native's `motion_playlist`.
-  let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
+  let playlist: MotionPlaylist = board ? { items: ['mmd_dance_1', 'mmd_dance_2', 'mmd_dance_3'], loop: 'all', speed: 1 } : { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
   // The hidden outfit layers last set by `avatar.setLayers`.
   let hiddenLayers: string[] = [];
@@ -447,10 +456,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
     },
     character: {
-      list: async () => CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si', appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
+      list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
+        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
+        ...art(c.id, 'head'), ...art(c.id, 'portrait'),
+        appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
-      })),
+      })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : [])],
       switchTo: async (id) => {
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
         character = id;

@@ -25,6 +25,27 @@ const sampleScan = (): MmdScan => ({
   suggested: { body: 0, face: null, camera: 0, audio: 0, bgmStartS: -0.633 },
 });
 
+/** The dance library the demo opens with, as the mockup draws it: 雨后 not yet baked into her, 夏日祭 without its music. */
+const DANCES: Array<Omit<MmdEntry, 'id' | 'createdAt' | 'characters'> & { baked: boolean }> = [
+  { title: '晴天小调', durationS: 178, hasBgm: true, hasCamera: true, hasFace: true, project: '晴天小调', role: null, baked: true },
+  { title: '夜空花火', durationS: 204, hasBgm: true, hasCamera: true, hasFace: false, project: '夜空花火', role: null, baked: true },
+  { title: '回旋木马', durationS: 250, hasBgm: true, hasCamera: false, hasFace: true, project: '回旋木马', role: null, baked: true },
+  { title: '夏日祭', durationS: 115, hasBgm: false, hasCamera: true, hasFace: false, project: '夏日祭', role: null, baked: true },
+  { title: '雨后', durationS: 140, hasBgm: true, hasCamera: false, hasFace: false, project: '雨后', role: null, baked: false },
+];
+/** The inspector's figures for a seeded dance (by title); an imported one gets the generic ones. */
+const DANCE_DETAIL: Record<string, { offsetS: number; morphs: number; cuts: number; fovDeg: [number, number] }> = {
+  晴天小调: { offsetS: 0.12, morphs: 12, cuts: 34, fovDeg: [18, 45] },
+};
+const MORPHS = ['あ', 'い', 'う', 'え', 'お', 'まばたき', '笑い', 'ウィンク', 'ウィンク右', 'はぅ', 'びっくり', 'じと目'];
+/** Her own imported and generated motions the demo opens with. */
+const OWN: AvatarAction[] = [
+  { id: 'imported_cheer_wave', label: '元气招手', section: 'react', trigger: '导入 VMD · 手动播放', durationS: 2.8, media: { bgm: false, face: true, camera: true } },
+  { id: 'imported_stretch_set', label: '伸展操', section: 'idle', trigger: '导入 VMD · 手动播放', durationS: 6.4, media: { bgm: true, face: false, camera: false } },
+  { id: 'generated_wave_spin', label: '开心地挥手再转一圈', section: 'touch', trigger: '生成 · 手动播放', durationS: 2.8, media: { bgm: false, face: false, camera: false } },
+  { id: 'generated_chin_rest', label: '托腮发呆', section: 'idle', trigger: '生成 · 手动播放', durationS: 3.6, media: { bgm: false, face: false, camera: false } },
+].map((a) => ({ ...a, enabled: true, defaultEnabled: true, isNew: false, missingReason: null, playable: true }));
+
 const IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 const IMPORT_IDLE: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
 /** As native: a motion call meant for a character no longer current. */
@@ -38,10 +59,14 @@ const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   voice: ['upload', 'upload', 'upload', 'upload', 'install'],
 };
 
-export function fakeImports(character: () => string) {
+/** `board`: open with the mockup's imports and dances (`board=1` in the page address); otherwise with none. */
+export function fakeImports(character: () => string, board = false) {
   const packaged = character();
-  const imported: AvatarAction[] = [];
-  const mmd: MmdEntry[] = [];
+  const imported: AvatarAction[] = board ? OWN.map((a) => ({ ...a })) : [];
+  const mmd: MmdEntry[] = (board ? DANCES : []).map(({ baked, ...e }, i) => ({
+    ...e, id: `mmd_dance_${i + 1}`, createdAt: new Date(2026, 9, 12 + i).toISOString(),
+    characters: CHARACTERS.map((c) => ({ id: c.id, state: baked && c.id === packaged ? 'baked' : 'pending', reason: null })),
+  }));
   let sync = IDLE;
   const watchers = new Set<(s: MmdSyncState) => void>();
   const push = (s: MmdSyncState) => {
@@ -121,7 +146,7 @@ export function fakeImports(character: () => string) {
   // The one scan the shell keeps, and the ids handed out so far.
   let scans = 0;
   let pending: { token: string; scan: MmdScan } | null = null;
-  let made = 0;
+  let made = mmd.length;
   /** A dance baked for her and pending for the others; `ImportedMotion` of it. */
   const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'characters'>) => {
     const id = `mmd_dance_${++made}`;
@@ -180,13 +205,16 @@ export function fakeImports(character: () => string) {
       if (!e.characters.some((c) => c.state === 'baked')) return { ok: false, reason: 'not_baked', detail: id };
       const bins = 600;
       const at = (i: number) => ((i + 0.5) / bins) * e.durationS;
+      const seeded = DANCE_DETAIL[e.title];
+      const cuts = seeded ? Array.from({ length: seeded.cuts }, (_, k) => Math.round(((k + 1) * e.durationS * 10) / (seeded.cuts + 1)) / 10)
+        : Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8);
       return {
         ok: true,
         detail: {
           id, source: `${e.title}.vmd`,
-          face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], unmapped: ['てへぺろ'], blinkFromDance: true } : null,
-          camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8), fovDeg: [12, 40] } : null,
-          bgm: e.hasBgm ? { name: 'song.wav', offsetS: 0 } : null,
+          face: e.hasFace ? { mapped: seeded ? MORPHS.slice(0, seeded.morphs) : ['あ', 'い', 'まばたき'], unmapped: ['てへぺろ'], blinkFromDance: true } : null,
+          camera: e.hasCamera ? { cuts, fovDeg: seeded?.fovDeg ?? [12, 40] } : null,
+          bgm: e.hasBgm ? { name: 'song.wav', offsetS: seeded?.offsetS ?? 0 } : null,
           lanes: {
             bins,
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,

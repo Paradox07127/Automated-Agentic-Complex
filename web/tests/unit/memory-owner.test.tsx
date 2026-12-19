@@ -96,14 +96,14 @@ describe('memory owner › page', () => {
   it('names whose memory it is above the nameplate while the address carries an owner', async () => {
     mount('?still=1&view=about&owner=si');
     const left = await screen.findByRole('navigation', { name: '分类' });
-    const scope = await within(left).findByText('只显示示例乙的专属记忆');
+    const scope = await within(left).findByText('只显示祀的专属记忆');
     // First in the column, before the user's nameplate.
     expect(left.firstElementChild?.contains(scope)).toBe(true);
   });
 
   it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {
     const spy = vi.spyOn(getBridge().files, 'saveAgentdExport').mockResolvedValue(true);
-    for (const [at, path, label] of [['?still=1&view=about&owner=si', '/memory/export?owner=character%3Asi', '导出 示例乙 的记忆'],
+    for (const [at, path, label] of [['?still=1&view=about&owner=si', '/memory/export?owner=character%3Asi', '导出 祀 的记忆'],
       ['?still=1&view=about', '/memory/export', '导出全部记忆']] as const) {
       window.location.hash = `#/memory${at}`;
       const root = createRootRoute({ component: () => <MemoryPage /> });
@@ -145,12 +145,12 @@ describe('memory owner › page', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
-    const ask = await screen.findByRole('alertdialog', { name: '清空「示例乙」的专属记忆？' });
+    const ask = await screen.findByRole('alertdialog', { name: '清空「祀」的专属记忆？' });
     expect(ask.querySelector('b.num')?.textContent).toBe('2');
     fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
     fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
     await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=character_facts&character=si']));
-    expect(await screen.findByText('已清空 示例乙 的 2 条记忆')).toBeTruthy();
+    expect(await screen.findByText('已清空 祀 的 2 条记忆')).toBeTruthy();
     expect(screen.queryByText(/称呼和生日保留/)).toBeNull();
   });
 });

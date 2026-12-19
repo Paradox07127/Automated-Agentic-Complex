@@ -151,7 +151,7 @@ describe('MMD page', () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount();
     const band = await screen.findByRole('region', { name: '演出列表' });
-    expect(band.querySelector('h3')!.textContent).toBe('示例乙的演出列表');
+    expect(band.querySelector('h3')!.textContent).toBe('祀的演出列表');
     cleanup();
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [] });
     await mount();
@@ -179,7 +179,7 @@ describe('MMD inspector and timeline', () => {
     expect(fact('face')!.textContent).toBe('口型3 种表情已映射沿用舞蹈眨眼动作');
     expect(fact('camera')!.textContent).toBe('镜头27 次切镜视场角 12–40°');
     expect(fact('bgm')!.textContent).toBe('音频song.wav偏移 0.000 s');
-    expect(within(fact('characters')!).getAllByRole('listitem').map((c) => c.textContent)).toEqual(['示例乙已同步', '示例甲待同步', '示例丙待同步']);
+    expect(within(fact('characters')!).getAllByRole('listitem').map((c) => c.textContent)).toEqual(['祀已同步', '佩丽卡待同步', '陈千语待同步']);
     expect(fact('unmapped')!.textContent).toBe('未映射表情1 种：てへぺろ');
     expect(within(ops()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['更换音频', '重命名', '删除']);
   });
@@ -338,7 +338,7 @@ describe('MMD library', () => {
     await waitFor(() => expect(item('mmd_a')).not.toBeNull());
     const names = within(within(inspector()).getByRole('list', { name: '角色同步' })).getAllByRole('listitem');
     expect(names.map((n) => n.getAttribute('data-state'))).toEqual(['baked', 'failed', 'pending']);
-    expect(names.map((n) => n.textContent)).toEqual(['示例乙已同步', '示例甲当前角色骨骼与该 MMD 动作不兼容', '示例丙待同步']);
+    expect(names.map((n) => n.textContent)).toEqual(['祀已同步', '佩丽卡当前角色骨骼与该 MMD 动作不兼容', '陈千语待同步']);
   });
 
   it('shows the sync while it runs and reads the lists again when it ends', async () => {
@@ -356,7 +356,7 @@ describe('MMD library', () => {
     const strip = screen.getByRole('status', { name: '舞蹈库同步' });
     const bar = within(strip).getByRole('progressbar');
     expect(bar.getAttribute('aria-valuenow')).toBe('33');
-    expect(strip.textContent).toBe('正在同步舞蹈库至 示例乙准备中1/3正在载入33%');
+    expect(strip.textContent).toBe('正在同步舞蹈库至 祀准备中1/3正在载入33%');
     await act(async () => push({ running: true, character: 'si', total: 3, done: 2, failed: 0, stage: 'write', fraction: 0.7 }));
     expect(strip.textContent).toContain('写入角色包2/3');
     expect(within(strip).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('70');
@@ -585,13 +585,13 @@ describe('MMD page · whose it is', () => {
     const rt = await bridge.app.runtime();
     await mount();
     const list = await screen.findByRole('region', { name: '演出列表' });
-    expect(list.textContent).toContain('示例乙');
+    expect(list.textContent).toContain('祀');
     await waitFor(() => expect(list.querySelector('[data-playlist-row="mmd_a"]')).not.toBeNull());
     expect(list.querySelector('[data-playlist-row="mmd_b"]')).toBeNull();
     await bridge.character.switchTo('voice_a');
     who = 'voice_a';
     await act(async () => push({ ...rt, character: { ...rt.character, current: 'voice_a', shown: 'voice_a', agentd: 'voice_a' } }));
-    await waitFor(() => expect(screen.getByRole('region', { name: '演出列表' }).textContent).toContain('示例甲'));
+    await waitFor(() => expect(screen.getByRole('region', { name: '演出列表' }).textContent).toContain('佩丽卡'));
     const after = screen.getByRole('region', { name: '演出列表' });
     await waitFor(() => expect(after.querySelector('[data-playlist-row="mmd_b"]')).not.toBeNull());
     expect(after.querySelector('[data-playlist-row="mmd_a"]')).toBeNull();

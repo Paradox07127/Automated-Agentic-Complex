@@ -22,7 +22,7 @@ afterEach(() => {
 
 const SAMPLED = 1_800_000_000;
 /** The fake shell's current character. */
-const NAME = '示例乙';
+const NAME = '祀';
 
 /** A `Bash` approval fetched just now, waiting on the user. */
 function approvalCard(): StackPayload['cards'][number] {

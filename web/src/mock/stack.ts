@@ -104,7 +104,7 @@ const recovering: DesktopStackCard = {
   at: at(14, 32),
   title: '角色恢复中',
   phase: 'recovering',
-  character: '示例甲',
+  character: '佩丽卡',
   retry_at: NOW + 5 * SECOND,
 };
 const micDenied: DesktopStackCard = {

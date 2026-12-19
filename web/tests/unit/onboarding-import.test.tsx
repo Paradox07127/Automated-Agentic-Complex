@@ -38,7 +38,7 @@ describe('首次设置 · 01 角色', () => {
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const cells = within(roster).getAllByRole('radio');
-    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+|已在桌面运行/g, ''))).toEqual(['示例乙', '示例甲', '示例丙']);
+    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+|已在桌面运行/g, ''))).toEqual(['祀', '佩丽卡', '陈千语']);
     expect(cells.map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
     expect(within(roster).getByRole('button', { name: '导入角色包' })).toBeTruthy();
     expect(cells.map((c) => c.textContent?.includes('已在桌面运行'))).toEqual([true, false, false]);
@@ -51,7 +51,7 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     fireEvent.click(within(roster).getAllByRole('radio')[1] as HTMLElement);
     await waitFor(() => expect(switchTo).toHaveBeenCalledWith('voice_a'));
-    await waitFor(() => expect(within(roster).getByRole('radio', { name: /示例甲/ }).getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(within(roster).getByRole('radio', { name: /佩丽卡/ }).getAttribute('aria-checked')).toBe('true'));
   });
 
   it('导入 checks the picked packages, asks in the relation dialog and reads the roster again after the install', async () => {

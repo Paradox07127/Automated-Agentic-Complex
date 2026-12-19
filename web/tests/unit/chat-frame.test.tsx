@@ -77,12 +77,12 @@ describe('chat v2: character tabs', () => {
   it('lists the characters in the header, the one on the desktop marked, and her topics only', async () => {
     const b = bridge();
     await mount();
-    expect(within(tabs()).getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['示例乙，在桌面', '示例甲', '示例丙']);
-    expect(tab('示例乙').getAttribute('aria-selected')).toBe('true');
+    expect(within(tabs()).getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['祀，在桌面', '佩丽卡', '陈千语']);
+    expect(tab('祀').getAttribute('aria-selected')).toBe('true');
     expect(b.of('GET', '/conversations?character=si')).not.toHaveLength(0);
     expect(within(topics()).getByText('应龙特勤队见面会')).toBeTruthy();
     expect(within(topics()).queryByText('协议核心的交接')).toBeNull();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     expect(await within(topics()).findByText('协议核心的交接')).toBeTruthy();
     expect(within(topics()).queryByText('周报整理')).toBeNull();
     expect(b.of('GET', '/conversations?character=voice_a')).not.toHaveLength(0);
@@ -94,11 +94,11 @@ describe('chat v2: character tabs', () => {
     bridge();
     const thread = await mount();
     fireEvent.keyDown(document.body, { key: 'e' });
-    await waitFor(() => expect(tab('示例甲').getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(tab('佩丽卡').getAttribute('aria-selected')).toBe('true'));
     fireEvent.keyDown(await within(thread).findByRole('textbox', { name: '消息' }), { key: 'q' });
-    expect(tab('示例甲').getAttribute('aria-selected')).toBe('true');
+    expect(tab('佩丽卡').getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(document.body, { key: 'q' });
-    await waitFor(() => expect(tab('示例乙').getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(tab('祀').getAttribute('aria-selected')).toBe('true'));
   });
 
   it('a row shows its title, last line and time; the selected one is current, pinned rows first', async () => {
@@ -115,12 +115,12 @@ describe('chat v2: character tabs', () => {
   it('opening another character’s topic activates it even though she is not on the desktop', async () => {
     const b = bridge();
     await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     fireEvent.click(await within(topics()).findByText('早班的提醒'));
     await waitFor(() => expect(b.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/activate'))).toHaveLength(1));
-    fireEvent.click(tab('示例乙'));
+    fireEvent.click(tab('祀'));
     expect(await within(screen.getByRole('region', { name: '消息' })).findByText('按项目分组，不要按日期。')).toBeTruthy();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     expect(await within(screen.getByRole('region', { name: '消息' })).findByText('早。今天九点有站会，别忘了。')).toBeTruthy();
   });
 });
@@ -174,7 +174,7 @@ describe('chat v2: topic management', () => {
   it('a new topic of the selected character starts in its rename box', async () => {
     const b = bridge();
     await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(topics()).findByText('协议核心的交接');
     fireEvent.click(within(topics()).getAllByRole('button', { name: '新话题' }).at(-1)!);
     await waitFor(() => expect(b.of('POST', '/conversations').map((c) => c.body)).toEqual([{ character_id: 'voice_a' }]));
@@ -210,7 +210,7 @@ describe('chat v2: topic management', () => {
   it('删除… asks on a paper card: 先不删, 改成归档 or 删除, saying how many turns go', async () => {
     const b = bridge();
     await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     rightClick(await within(topics()).findByText('早班的提醒'));
     fireEvent.click(menuItem(/删除/));
     let card = screen.getByRole('dialog', { name: '确认删除「早班的提醒」？' });
@@ -241,9 +241,9 @@ describe('chat v2: topic management', () => {
   it('a tab’s right click offers a new topic, bringing her out and her own memories', async () => {
     bridge();
     await mount();
-    rightClick(tab('示例甲'));
-    const menu = screen.getByRole('menu', { name: '示例甲' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['新话题', '切换「示例甲」出场', '示例甲 的专属记忆']);
+    rightClick(tab('佩丽卡'));
+    const menu = screen.getByRole('menu', { name: '佩丽卡' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['新话题', '切换「佩丽卡」出场', '佩丽卡 的专属记忆']);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
   });
@@ -253,17 +253,17 @@ describe('chat v2: a character not on the desktop', () => {
   it('sending asks to bring her out, switches to her, waits for /state and then sends', async () => {
     const b = bridge();
     const thread = await mount();
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
     send(thread, '我看完了');
-    const card = await screen.findByRole('dialog', { name: '切换角色「示例甲」出场？' });
+    const card = await screen.findByRole('dialog', { name: '切换角色「佩丽卡」出场？' });
     expect(b.of('POST', `/conversations/${HANDOVER}/messages`)).toHaveLength(0);
     fireEvent.click(within(card).getByRole('button', { name: '切换并发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '我看完了' }]));
     expect(b.switched).toEqual(['voice_a']);
     const sent = b.calls.findIndex((c) => c.method === 'POST' && c.path.endsWith('/messages'));
     expect(b.calls.slice(0, sent).some((c) => c.path === '/state')).toBe(true);
-    await waitFor(() => expect(tab('示例甲').getAttribute('aria-label')).toBe('示例甲，在桌面'));
+    await waitFor(() => expect(tab('佩丽卡').getAttribute('aria-label')).toBe('佩丽卡，在桌面'));
   });
 
   it('a 409 character_not_present shows the card again', async () => {
@@ -271,7 +271,7 @@ describe('chat v2: a character not on the desktop', () => {
     const b = bridge([refused]);
     const thread = await mount();
     send(thread, '在吗');
-    const card = await screen.findByRole('dialog', { name: '切换角色「示例乙」出场？' });
+    const card = await screen.findByRole('dialog', { name: '切换角色「祀」出场？' });
     expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1);
     expect(within(card).getByRole('button', { name: '切换并发送' })).toBeTruthy();
   });

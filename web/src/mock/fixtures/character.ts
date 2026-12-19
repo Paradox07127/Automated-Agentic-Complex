@@ -6,12 +6,12 @@ import { at, HOUR, MINUTE, NOW, SECOND } from './clock';
 import { WIRE_CHARACTER_STATE } from './wire/system';
 
 export const CHARACTERS: CharacterProfile[] = [
-  { id: 'si', name: '示例乙', en: 'SI', active: true },
-  { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false },
-  { id: 'cedar', name: '示例丙', en: 'CEDAR QIANYU', active: false },
+  { id: 'si', name: '祀', en: 'JSSPSI', active: true },
+  { id: 'voice_a', name: '佩丽卡', en: 'PELICA', active: false },
+  { id: 'cedar', name: '陈千语', en: 'CHEN', active: false },
 ];
 
-/** Characters whose package has no voice profile (示例甲). */
+/** Characters whose package has no voice profile (佩丽卡). */
 export const NO_VOICE: ReadonlySet<string> = new Set(['voice_a']);
 
 /** Range rule for valence: baseline ± 0.6, may go negative (character_state.py:11,23,266-270). */
@@ -62,11 +62,14 @@ export const CHARACTER_LOOKS: Record<string, Array<{ id: string; name: string; d
   si: [
     { id: 'daily', name: '日常', desc: '默认外观 · 便装', kind: 'original' },
     { id: 'uniform', name: '制服', desc: '外勤制服 · 带武器挂件', kind: 'original' },
-    { id: 'imported_summer', name: '夏装', desc: '导入的外观', kind: 'imported' },
-    { id: 'imported_field', name: '野外装', desc: '导入的外观', kind: 'imported' },
+    { id: 'imported_summer', name: '夏装', desc: '导入的外观模组', kind: 'imported' },
+    { id: 'imported_field', name: '野外装', desc: '导入的外观模组', kind: 'imported' },
   ],
   voice_a: [{ id: 'daily', name: '日常', desc: '默认外观', kind: 'original' }],
-  cedar: [{ id: 'daily', name: '日常', desc: '默认外观', kind: 'original' }],
+  cedar: [
+    { id: 'daily', name: '日常', desc: '默认外观', kind: 'original' },
+    { id: 'imported_coat', name: '冬装', desc: '导入的外观模组', kind: 'imported' },
+  ],
 };
 
 /** Switch tables per character and appearance (GET /characters/:id/mod-settings `appearances`); only 夏装 and 野外装 have one. */
@@ -97,5 +100,5 @@ export const CHARACTER_LAYERS: Array<{ id: string; name: string }> = [
   { id: 'cape', name: '披风' },
 ];
 
-/** The prepare rejection switching to 示例丙 hits (CharacterSwitch hands the reason to the UI). */
+/** The prepare rejection switching to 陈千语 hits (CharacterSwitch hands the reason to the UI). */
 export const SWITCH_REJECT = { id: 'cedar', stage: 'avatar', reason: '加载资源失败：资源包缺少待机动作 idle_01' } as const;

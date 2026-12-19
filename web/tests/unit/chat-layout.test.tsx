@@ -58,7 +58,7 @@ const list = (messages = MESSAGES[C1] ?? []) =>
     <MessageList
       messages={messages}
       view={null}
-      roleName="示例乙"
+      roleName="祀"
       now={NOW}
       answered={{}}
       cancelled={{}}
@@ -133,7 +133,7 @@ describe('chat: read-only side answers', () => {
   it('turns 派发任务 off with its reason when her character is not on the desktop', () => {
     const queued = vi.fn();
     const side = render(
-      <MessageList messages={MESSAGES[C1] ?? []} view={null} roleName="示例乙" now={NOW} answered={{}} cancelled={{}} stopped={{}} frontTitle="整理本周提交周报" memsOf={() => ({ mems: [], learned: [] })} onOpenDrawer={() => {}} onAnswer={() => {}} onCancelQuestion={() => {}} onQueueSide={queued} queueOff="角色不在桌面上" />,
+      <MessageList messages={MESSAGES[C1] ?? []} view={null} roleName="祀" now={NOW} answered={{}} cancelled={{}} stopped={{}} frontTitle="整理本周提交周报" memsOf={() => ({ mems: [], learned: [] })} onOpenDrawer={() => {}} onAnswer={() => {}} onCancelQuestion={() => {}} onQueueSide={queued} queueOff="角色不在桌面上" />,
     ).container.querySelector<HTMLElement>('[data-kind="side"]')!;
     const btn = within(side).getByRole('button', { name: /派发任务/ });
     fireEvent.click(btn);
@@ -150,7 +150,7 @@ describe('chat: no topic yet', () => {
     const lines = ['早上好呀', '今天有点累，陪我聊聊天', '帮我想想晚饭吃什么'];
     for (const name of lines) expect(within(thread).getByRole('button', { name })).toBeTruthy();
     // The input is hers: a line picked before her tab is known would stay with the tab shown then.
-    await waitFor(() => expect(within(screen.getByRole('tablist', { name: '角色' })).getByRole('tab', { name: /^示例乙/ }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(within(screen.getByRole('tablist', { name: '角色' })).getByRole('tab', { name: /^祀/ }).getAttribute('aria-selected')).toBe('true'));
     fireEvent.click(within(thread).getByRole('button', { name: lines[1] }));
     expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe(lines[1]);
   });

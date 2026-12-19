@@ -81,7 +81,7 @@ const flag = (thread: HTMLElement, name: string) => {
   fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
 };
 const goToHer = async (thread: HTMLElement) => {
-  fireEvent.click(tab('示例甲'));
+  fireEvent.click(tab('佩丽卡'));
   await within(thread).findByText('不急。看完告诉我一声就行。');
 };
 
@@ -144,7 +144,7 @@ describe('what a late answer may touch', () => {
     await goToHer(thread);
     await act(async () => release());
     expect(within(thread).queryByText(/发送失败/)).toBeNull();
-    fireEvent.click(tab('示例乙'));
+    fireEvent.click(tab('祀'));
     await within(thread).findByText(/发送失败/);
     fireEvent.click(within(thread).getByRole('button', { name: '重新发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(2));
@@ -164,7 +164,7 @@ describe('what a late answer may touch', () => {
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
     await within(thread).findByText('我看完了', { selector: 'span' });
-    fireEvent.click(tab('示例乙'));
+    fireEvent.click(tab('祀'));
     await within(thread).findByText('统计表好了吗？', { selector: 'span' });
     expect(within(thread).getByRole('button', { name: '重新发送' })).toBeTruthy();
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
@@ -295,9 +295,9 @@ describe('text and files put into the input from the page', () => {
     fireEvent.click(await within(thread).findByRole('button', { name: '帮我想想晚饭吃什么' }));
     expect(box(thread).value).toBe('帮我想想晚饭吃什么');
     type(thread, '');
-    fireEvent.click(tab('示例甲'));
+    fireEvent.click(tab('佩丽卡'));
     await within(thread).findByRole('textbox', { name: '消息' });
-    fireEvent.click(tab('示例乙'));
+    fireEvent.click(tab('祀'));
     await within(thread).findByRole('textbox', { name: '消息' });
     expect(box(thread).value).toBe('');
   });

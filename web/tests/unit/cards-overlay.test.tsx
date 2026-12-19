@@ -123,8 +123,8 @@ describe('CardsRoot', () => {
     expect(px('--tl') + px('--mid')).toBeCloseTo(SEAT.hand.x + SEAT.hand.width / 2);
     expect(px('--tl') + px('--her-x')).toBeCloseTo(SEAT.head.x + SEAT.head.width);
     expect(px('--tt') + px('--her-y')).toBeCloseTo(SEAT.head.y + SEAT.head.height / 2);
-    const her = screen.getByRole('group', { name: '示例乙，20 点' });
-    expect(her.textContent).toContain('示例乙');
+    const her = screen.getByRole('group', { name: '祀，20 点' });
+    expect(her.textContent).toContain('祀');
     expect(her.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('萝卜点 8/10');
     expect(pointsOf(container, 'character')).toBe('20');
     expect(her.textContent).toContain('点数上限 21');
@@ -134,10 +134,10 @@ describe('CardsRoot', () => {
   it('keeps her plates on the table by the middle until native places her', async () => {
     const { container } = mount(game({ character: { points: 20 } }), undefined, null);
     await settle();
-    const plate = screen.getByRole('group', { name: '示例乙，20 点' });
+    const plate = screen.getByRole('group', { name: '祀，20 点' });
     expect(plate.closest('section')?.getAttribute('aria-label')).toBe('牌桌');
     expect(plate.closest('section')?.style.getPropertyValue('--tl')).toBe('');
-    expect(plate.textContent).toContain('示例乙');
+    expect(plate.textContent).toContain('祀');
     expect(pointsOf(container, 'character')).toBe('20');
   });
 
@@ -263,7 +263,7 @@ describe('CardsRoot', () => {
   it('names her from the character list, as no desktop state reaches this overlay', async () => {
     mount(game(), undefined, null);
     await settle();
-    expect(screen.getByRole('group', { name: '示例乙，13 点' }).textContent).toContain('示例乙');
+    expect(screen.getByRole('group', { name: '祀，13 点' }).textContent).toContain('祀');
     expect(screen.queryByText('角色')).toBeNull();
   });
 
@@ -550,7 +550,7 @@ describe('CardsRoot panels as the game\'s', () => {
   it('hangs her head in the game\'s frame on her name plate', async () => {
     mount(game(), undefined, SEAT, null, HER);
     await settle();
-    const plate = screen.getByRole('button', { name: '示例乙的玩家信息' });
+    const plate = screen.getByRole('button', { name: '祀的玩家信息' });
     expect([...plate.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([HER.head, HUD('icon_user_avatar_frame_endfield_1')]);
   });
 

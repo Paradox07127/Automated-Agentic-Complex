@@ -80,9 +80,9 @@ describe('character · 角色与动作', () => {
     cleanup();
     await mount('&demo=ok&pane=manage');
     const list = await screen.findByRole('region', { name: '角色管理' });
-    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['示例乙SI1.2.105外观 4 套在桌面导出卸载…411 MB', '示例甲VOICE_A1.1.0外观 1 套导出卸载…276 MB', '示例丙CEDAR QIANYU1.0.0外观 1 套导出卸载…146 MB']);
+    expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['祀JSSPSI1.2.105外观 4 套在桌面导出卸载…411 MB', '佩丽卡PELICA1.0.3外观 1 套导出卸载…276 MB', '陈千语CHEN1.1.0外观 2 套导出卸载…146 MB']);
     expect(within(list).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
-    expect(within(list).getByTitle('示例乙 │ 当前').tagName).toBe('BUTTON');
+    expect(within(list).getByTitle('祀 │ 当前').tagName).toBe('BUTTON');
     expect(within(list).getAllByRole('img', { name: '当前' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
     cleanup();
@@ -92,9 +92,9 @@ describe('character · 角色与动作', () => {
     // The selected motion is its row alone: the stage has no 当前动作 band repeating it.
     await waitFor(() => expect(grid.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
     expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
-    expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
+    expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '祀' }).getAttribute('aria-current')).toBe('true');
     // A row: its name, where it comes from, its section and length; when it plays is 开关's.
-    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toBe('点头附和自带对话1.2s');
+    expect(grid.querySelector('[data-motion="nod"]')?.textContent).toBe('点头附和自带对话1.6s');
     expect(grid.textContent).not.toContain('批准之后');
     expect(stage().textContent).not.toContain('批准之后');
     expect(['说话', '反应', '待机', '移动与姿态', '互动'].every((s) => grid.textContent?.includes(s))).toBe(true);
@@ -165,7 +165,7 @@ describe('角色 page layout', () => {
   it('puts the name block with what she is doing on 总览 only, apart from the selected motion on 动作', async () => {
     await mount();
     await waitFor(() => expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('当前状态坐姿待机'));
-    expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('示例乙');
+    expect(stage().querySelector('[data-nameplate]')?.textContent).toContain('祀');
     cleanup();
     await mount('&pane=motion');
     await waitFor(() => expect(document.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
@@ -181,7 +181,7 @@ describe('角色 page layout', () => {
     const ui = render(
       <HeaderSlotContext.Provider value={slot}>
         <Operator
-          roster={[{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] }]}
+          roster={[{ id: 'si', name: '祀', en: 'SI', active: true, voice: true, appearances: [] }]}
           current="si"
           sw={{ state: { phase: 'idle' }, request: () => {}, retry: () => {}, dismiss: () => {} }}
           offline={false}
@@ -213,18 +213,18 @@ describe('character · real data', () => {
   it('draws the whole room around her 3D stage when her package has one, and leaves only her shadow to it', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const list = vi.spyOn(bridge.character, 'list');
-    list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [], stage: true }]);
+    list.mockResolvedValue([{ id: 'si', name: '祀', en: 'SI', active: true, voice: false, appearances: [], stage: true }]);
     window.agenticComplex = bridge;
     await mount();
-    await screen.findByText('示例乙');
+    await screen.findByText('祀');
     const room = () => document.querySelector('[data-training-room]')!;
     expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
     expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
     expect(room().querySelector('[data-room-shadow]')).toBeNull();
     cleanup();
-    list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [] }]);
+    list.mockResolvedValue([{ id: 'si', name: '祀', en: 'SI', active: true, voice: false, appearances: [] }]);
     await mount();
-    await screen.findByText('示例乙');
+    await screen.findByText('祀');
     expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
     expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
     expect(room().querySelector('[data-room-shadow]')).not.toBeNull();
@@ -250,7 +250,7 @@ describe('character · availability and refetches', () => {
     window.agenticComplex = bridge;
     const push = pushes(bridge);
     await mount();
-    await screen.findByText('示例乙');
+    await screen.findByText('祀');
     expect(screen.queryByText('角色未运行')).toBeNull();
     await push({ state: 'backoff', backoff: 8 });
     expect((await screen.findByText('角色进程未运行')).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
@@ -317,7 +317,7 @@ describe('character · availability and refetches', () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(pushToast).mockClear();
     await mount();
-    await screen.findByText('示例乙');
+    await screen.findByText('祀');
     await push({ state: 'stopped' });
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
     // The shell's own sentence for the refusal.
@@ -336,7 +336,7 @@ describe('character · availability and refetches', () => {
     // agentd still reports si's state while the host is on voice_a.
     await bridge.character.switchTo('voice_a');
     await mount();
-    await screen.findAllByText('示例甲');
+    await screen.findAllByText('佩丽卡');
     expect(document.querySelector('[data-stage]')?.textContent).not.toContain('坐着');
   });
 });
@@ -344,9 +344,9 @@ describe('character · availability and refetches', () => {
 describe('head strip, rename, operator and switch confirm edge cases', () => {
   const noop = () => {};
   const ROSTER = [
-    { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
-    { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
-    { id: 'cedar', name: '示例丙', en: 'CEDAR', active: false, voice: true, appearances: [] },
+    { id: 'si', name: '祀', en: 'SI', active: true, voice: true, appearances: [] },
+    { id: 'voice_a', name: '佩丽卡', en: 'PELICA', active: false, voice: true, appearances: [] },
+    { id: 'cedar', name: '陈千语', en: 'CEDAR', active: false, voice: true, appearances: [] },
   ];
 
   afterEach(() => {
@@ -380,7 +380,7 @@ describe('head strip, rename, operator and switch confirm edge cases', () => {
 
     it('says 角色未运行 on a head it cannot switch to while she is not running', () => {
       strip({ offline: true });
-      expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '示例甲' }).getAttribute('title')).toBe('角色未运行');
+      expect(within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '佩丽卡' }).getAttribute('title')).toBe('角色未运行');
     });
   });
 
@@ -434,7 +434,7 @@ describe('head strip, rename, operator and switch confirm edge cases', () => {
       await act(async () => reads[1]!([]));
       await act(async () => reads[0]!([]));
       expect(ask).toHaveBeenCalledTimes(1);
-      expect(ask.mock.calls[0]?.[0].title).toBe('切换至 示例丙？');
+      expect(ask.mock.calls[0]?.[0].title).toBe('切换至 陈千语？');
     });
   });
 });
@@ -488,7 +488,7 @@ describe('switches, layers and motions around the page', () => {
   }
 
   const si = (layers?: CharacterEntry['layers']): CharacterEntry => ({
-    id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [], ...(layers ? { layers } : {}),
+    id: 'si', name: '祀', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [], ...(layers ? { layers } : {}),
   });
 
   const props: OperatorProps = {
@@ -529,10 +529,10 @@ describe('switches, layers and motions around the page', () => {
       const tasks = deferred<ReadonlyArray<{ title: string }>>();
       const ask = vi.fn();
       vi.spyOn(bridge.character, 'switchTo').mockImplementation(() => new Promise(noop));
-      const b = { id: 'voice_a', name: '示例甲' } as CharacterProfile;
-      const c = { id: 'third', name: '示例丙' } as CharacterProfile;
+      const b = { id: 'voice_a', name: '佩丽卡' } as CharacterProfile;
+      const c = { id: 'third', name: '陈千语' } as CharacterProfile;
       const { result } = renderHook(() => useSwitch({ initial: { phase: 'failed', target: c, stage: null, reason: '' }, runningTasks: () => tasks.p, ask, onDone: noop }));
-      act(() => result.current.request(b, 'si', '示例乙'));
+      act(() => result.current.request(b, 'si', '祀'));
       act(() => void result.current.retry());
       expect(result.current.state.phase).toBe('running');
       await act(async () => tasks.ok([]));
@@ -691,7 +691,7 @@ describe('switching characters on the page', () => {
   let who = 'si';
 
   const NOD = MOTIONS.find((a) => a.id === 'nod')!;
-  const B_ONLY: AvatarAction = { id: 'b_only', label: '只有示例甲', enabled: true, section: 'talk', durationS: 1, playable: true };
+  const B_ONLY: AvatarAction = { id: 'b_only', label: '只有佩丽卡', enabled: true, section: 'talk', durationS: 1, playable: true };
   const IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
   beforeEach(() => {
@@ -701,7 +701,7 @@ describe('switching characters on the page', () => {
     // The host has her actions by the time it pushes the switch, before the page hears of it.
     bridge.app.onRuntime((s) => void (who = s.character.current ?? who));
     const actions = bridge.avatar.actions.bind(bridge.avatar);
-    // 示例甲 has nod too, and one action 示例乙 lacks.
+    // 佩丽卡 has nod too, and one action 祀 lacks.
     vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => (who === 'voice_a' ? [{ ...NOD }, { ...B_ONLY }] : actions()));
   });
   afterEach(() => {
@@ -745,11 +745,11 @@ describe('switching characters on the page', () => {
   }
 
   describe('a switch on the character page', () => {
-    it('reads her actions again: 示例甲 does not keep 示例乙’s table', async () => {
+    it('reads her actions again: 佩丽卡 does not keep 祀’s table', async () => {
       await mount('&pane=motion');
       await waitFor(() => expect(row('nod')).not.toBeNull());
       expect(row('b_only')).toBeNull();
-      await switchTo('示例甲');
+      await switchTo('佩丽卡');
       await waitFor(() => expect(row('b_only')).not.toBeNull());
       expect(row('think')).toBeNull();
     });
@@ -759,7 +759,7 @@ describe('switching characters on the page', () => {
       await waitFor(() => expect(row('nod')).not.toBeNull());
       await turnOff('nod');
       expect(within(switchRow('nod')!).queryByLabelText('未保存')).not.toBeNull();
-      await switchTo('示例甲');
+      await switchTo('佩丽卡');
       await waitFor(() => expect(switchRow('b_only')).not.toBeNull());
       expect(within(switchRow('nod')!).queryByLabelText('未保存')).toBeNull();
       expect(screen.queryByText(/已修改/)).toBeNull();
@@ -784,8 +784,8 @@ describe('switching characters on the page', () => {
   describe('隐藏界面', () => {
     const props: OperatorProps = {
       roster: [
-        { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
-        { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
+        { id: 'si', name: '祀', en: 'SI', active: true, voice: true, appearances: [] },
+        { id: 'voice_a', name: '佩丽卡', en: 'PELICA', active: false, voice: true, appearances: [] },
       ],
       current: 'si',
       sw: { state: { phase: 'idle' }, request: () => {}, retry: () => {}, dismiss: () => {} },

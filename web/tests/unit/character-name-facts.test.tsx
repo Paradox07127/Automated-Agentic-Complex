@@ -39,15 +39,15 @@ const chipTexts = () => within(screen.getByRole('list', { name: '角色档案' }
 
 describe('the name block facts', () => {
   it('shows the profile items as chips, without 英文名, a missing value or a 代号 equal to the name', () => {
-    const { rerender } = render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: PROFILE }} />);
+    const { rerender } = render(<NameBlock name="祀" activity={null} offline={false} facts={{ profile: PROFILE }} />);
     expect(chipTexts()).toEqual(['代号代号乙', '性别女', '身份认证示例公司', '生日■■']);
-    const same = { ...PROFILE, fields: PROFILE.fields.map((f) => (f.label === '代号' ? { ...f, value: '示例乙' } : f)) };
-    rerender(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: same }} />);
+    const same = { ...PROFILE, fields: PROFILE.fields.map((f) => (f.label === '代号' ? { ...f, value: '祀' } : f)) };
+    rerender(<NameBlock name="祀" activity={null} offline={false} facts={{ profile: same }} />);
     expect(chipTexts()).toEqual(['性别女', '身份认证示例公司', '生日■■']);
   });
 
   it('keeps each profile value on one line with its whole text as its title, and the voice in 这个角色包', () => {
-    render(<NameBlock name="示例乙" activity={null} offline={false} voice={{ voiceId: 'v_si', language: 'zh' }} facts={{ look: '夏装', profile: PROFILE }} />);
+    render(<NameBlock name="祀" activity={null} offline={false} voice={{ voiceId: 'v_si', language: 'zh' }} facts={{ look: '夏装', profile: PROFILE }} />);
     const v = within(screen.getByRole('list', { name: '角色档案' })).getByText('示例公司');
     expect(v.title).toBe('示例公司');
     const pack = screen.getByRole('region', { name: '这个角色包' });
@@ -57,14 +57,14 @@ describe('the name block facts', () => {
 
   it('names the whole voice id and its language in the voice title, so a cut id can be read in full', () => {
     const id = `v_si_${'x'.repeat(60)}`;
-    render(<NameBlock name="示例乙" activity={null} offline={false} voice={{ voiceId: id, language: 'zh' }} />);
+    render(<NameBlock name="祀" activity={null} offline={false} voice={{ voiceId: id, language: 'zh' }} />);
     const voice = within(screen.getByRole('region', { name: '这个角色包' })).getByText(id).parentElement!;
     expect(voice.title).toContain(id);
     expect(voice.title).toContain('ZH');
   });
 
   it('lists 外观, 版本 and 占用', () => {
-    render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ look: '夏装', version: '1.2.0', bytes: 1.5 * 1024 ** 3 }} />);
+    render(<NameBlock name="祀" activity={null} offline={false} facts={{ look: '夏装', version: '1.2.0', bytes: 1.5 * 1024 ** 3 }} />);
     const lines = [...document.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
     expect(lines).toEqual([
       ['外观', '夏装'],
@@ -74,7 +74,7 @@ describe('the name block facts', () => {
   });
 
   it('keeps the full file under 人事档案 folded until its fold is clicked', () => {
-    render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: PROFILE }} />);
+    render(<NameBlock name="祀" activity={null} offline={false} facts={{ profile: PROFILE }} />);
     expect(screen.getByRole('region', { name: '人事档案' }).contains(screen.getByRole('list', { name: '角色档案' }))).toBe(true);
     const head = screen.getByRole('button', { name: '档案全文' });
     expect(head.getAttribute('aria-expanded')).toBe('false');
@@ -88,7 +88,7 @@ describe('the name block facts', () => {
   });
 
   it('draws none of it without a profile, and no 人事档案 without records', () => {
-    render(<NameBlock name="示例乙" activity={null} offline={false} facts={{ profile: { fields: [], records: [] } }} />);
+    render(<NameBlock name="祀" activity={null} offline={false} facts={{ profile: { fields: [], records: [] } }} />);
     expect(screen.queryByRole('list', { name: '角色档案' })).toBeNull();
     expect(screen.queryByRole('region', { name: '人事档案' })).toBeNull();
     expect(document.querySelector('dl')).toBeNull();
@@ -97,7 +97,7 @@ describe('the name block facts', () => {
 
 describe('the overview', () => {
   const props: OperatorProps = {
-    roster: [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, version: '1.0.0', bytes: 300 * 1024 ** 2,
+    roster: [{ id: 'si', name: '祀', en: 'SI', active: true, voice: true, version: '1.0.0', bytes: 300 * 1024 ** 2,
       appearances: [{ id: 'default', name: '默认外观', desc: '' }] }],
     current: 'si',
     sw: { state: { phase: 'idle' }, request: () => {}, retry: () => {}, dismiss: () => {} },
@@ -130,7 +130,7 @@ describe('the overview', () => {
   it('reads her profile once and shows it with her outfit, version and size', async () => {
     const req = vi.spyOn(bridge.agentd, 'request');
     const done = inShell(props);
-    await waitFor(() => expect(chipTexts()).toEqual(['性别女', '身份认证示例工业公司 · 外勤人员', '生日■■', '种族示例族']));
+    await waitFor(() => expect(chipTexts()).toEqual(['性别女', '身份认证宏山科学院', '生日9月15日', '种族未公开']));
     expect(screen.getByText('默认外观')).toBeTruthy();
     expect(screen.getByText('300 MB')).toBeTruthy();
     expect(calls(req)).toHaveLength(1);
@@ -159,7 +159,7 @@ describe('the overview', () => {
     await waitFor(() => expect(calls(req)).toHaveLength(1));
     down = false;
     await act(async () => void client.invalidateQueries({ queryKey: ['character'] }));
-    await waitFor(() => expect(chipTexts()).toContain('种族示例族'));
+    await waitFor(() => expect(chipTexts()).toContain('种族未公开'));
     done();
   });
 });

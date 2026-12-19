@@ -138,7 +138,7 @@ describe('chat reads', () => {
     expect(await within(thread).findByText('■ 已取消')).toBeTruthy();
     expect(within(thread).getAllByText(/│ 语音/).length).toBe(1);
     const reply = within(thread).getByText(/改好了：Companion/).closest<HTMLElement>('[data-kind="ai"]')!;
-    expect(within(reply).getByText('示例甲')).toBeTruthy();
+    expect(within(reply).getByText('佩丽卡')).toBeTruthy();
   });
 
   it('loads older turns with ?before= and hides the button when agentd says there are none', async () => {

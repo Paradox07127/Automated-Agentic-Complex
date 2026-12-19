@@ -8,14 +8,21 @@ const VOICES: Record<string, { voice_id: string; language: string; source: 'pack
 
 /** Her package's six editable persona fields (binding.py `defaults`), the same synthetic text for every character. */
 const DEFAULTS = {
-  user_title: '管理员',
-  identity: '示例工业公司的外勤人员，负责野外勘测。',
-  personality: '温和、认真，对没见过的东西很好奇。',
-  relationship: '把你当作可靠的同事，有事先和你商量。',
+  user_title: '你',
+  identity: '宏山科学院的研究员，现在借调来做你的助手。',
+  personality: '温和、认真，对没见过的东西很好奇',
+  relationship: '把你当作新来的同事，客气但有点拘谨。',
   tone_rules: ['日常闲聊一到两句。', '不写括号里的动作旁白。'],
-  catchphrases: [{ phrase: '嗯！', when: '同意、下决心的时候。' }],
+  catchphrases: [
+    { phrase: '……嗯，我在。', when: '被点击时' },
+    { phrase: '交给我吧。', when: '接下任务时' },
+    { phrase: '这么晚还没睡？', when: '深夜' },
+  ],
 };
-const OVERRIDES: Record<string, Record<string, unknown>> = {};
+/** `si` opens with two fields the user changed (称呼你, 和你), as the mockup draws her 设定. */
+const OVERRIDES: Record<string, Record<string, unknown>> = {
+  si: { user_title: '管理员', relationship: '把你当作可靠的同事，有事先和你商量。' },
+};
 const persona = (id: string) => {
   const overrides = OVERRIDES[id] ?? {};
   return { overrides, defaults: DEFAULTS, source: Object.keys(overrides).length ? 'user' : 'package' };

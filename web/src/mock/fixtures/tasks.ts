@@ -15,8 +15,8 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
     steps: [
       { text: '读取提交记录', status: 'completed', since: at(14, 14, 20), detail: 'git log，142 条' },
       { text: '按目录归到项目', status: 'completed', since: at(14, 16), detail: '4 个项目' },
-      { text: '写入第一版（按日期）', status: 'completed', since: at(14, 19), detail: '已退回' },
-      { text: '按项目重写为 v2', status: 'completed', since: at(14, 22, 20), detail: '2026-W44 周报.md' },
+      { text: '写入第一版', status: 'completed', since: at(14, 19), detail: '已退回' },
+      { text: '按项目重写为第二版', status: 'completed', since: at(14, 22, 20), detail: '2026-W44 周报.md' },
       { text: '生成提交统计表', status: 'in_progress', since: at(14, 26, 20) },
     ],
     steps_done: 4,

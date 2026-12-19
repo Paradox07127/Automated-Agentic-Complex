@@ -134,7 +134,7 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     bridge(s);
     const thread = await mount();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     await sendSwapped(thread, '在吗');
     await waitFor(() => expect(s.said).toHaveLength(1));
     expect(s.rows('voice_a').map((c) => c.id)).toEqual(['made-1']);
@@ -145,7 +145,7 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     const b = bridge(s);
     const thread = await mount();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     const release = s.hold('list');
     await sendSwapped(thread, '在吗');
     await waitFor(() => expect(s.said).toHaveLength(1));
@@ -163,14 +163,14 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     bridge(s);
     const thread = await mount();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     type(thread, '给甲的');
-    await open(thread, '示例丙');
+    await open(thread, '陈千语');
     expect(box(thread).value).toBe('');
     type(thread, '给丙的');
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     expect(box(thread).value).toBe('给甲的');
-    await open(thread, '示例丙');
+    await open(thread, '陈千语');
     expect(box(thread).value).toBe('给丙的');
   });
 
@@ -178,7 +178,7 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     bridge(s);
     const thread = await mount();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     const listed = s.hold('list');
     const answered = s.hold('say');
     await sendSwapped(thread, '在吗');
@@ -195,15 +195,15 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     bridge(s);
     const thread = await mount();
-    // The fake desktop refuses to bring 示例丙 out.
-    await open(thread, '示例丙');
+    // The fake desktop refuses to bring 陈千语 out.
+    await open(thread, '陈千语');
     await sendSwapped(thread, '你好');
     expect(await within(thread).findByText('你好')).toBeTruthy();
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     expect(within(thread).queryByRole('button', { name: /重新发送/ })).toBeNull();
     expect(within(thread).getByRole('button', { name: '发送' }).getAttribute('aria-busy')).toBeNull();
-    await open(thread, '示例丙');
+    await open(thread, '陈千语');
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
     expect(s.rows('cedar')).toEqual([]);
   });
@@ -212,14 +212,14 @@ describe('the first line of a character with no topic', () => {
     const s = agentd();
     const b = bridge(s);
     const thread = await mount();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     const kept = fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } });
     expect(kept).toBe(false);
     expect(await within(thread).findByText('名单.xlsx')).toBeTruthy();
     expect(b.adopted).toHaveBeenCalledTimes(1);
-    await open(thread, '示例丙');
+    await open(thread, '陈千语');
     expect(within(thread).queryByText('名单.xlsx')).toBeNull();
-    await open(thread, '示例甲');
+    await open(thread, '佩丽卡');
     expect(within(thread).getByText('名单.xlsx')).toBeTruthy();
   });
 });

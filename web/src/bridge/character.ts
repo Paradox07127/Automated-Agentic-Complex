@@ -10,6 +10,8 @@ export interface CharacterAppearance {
   kind?: 'original' | 'imported';
   /** Imported only: its import report's warning codes. */
   warnings?: string[];
+  /** `agentic-complex-ui://app/characters/<id>/looks/<appearance id>.png`: a half-length thumbnail of her in it; absent when there is none. */
+  thumb?: string;
 }
 
 export interface CharacterEntry {
@@ -35,6 +37,10 @@ export interface CharacterEntry {
   layers?: CharacterLayer[];
   /** Bytes of every file in her package: what uninstalling her frees. */
   bytes?: number;
+  /** When her package was installed, in epoch milliseconds. */
+  installedAt?: number;
+  /** The user's imports in her package: outfit mods, and motions with dances counted among them. */
+  imports?: { outfits: number; motions: number };
 }
 
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at, why (a code of protocol/errors/errors.json) and

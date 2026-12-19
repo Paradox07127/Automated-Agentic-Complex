@@ -610,13 +610,13 @@ describe('home after a character switch', () => {
     const client = mount();
     rereadOnCharacterSwitch(client, (cb) => b.app.onRuntime(cb));
     const push = (s: RuntimeSnapshot) => act(() => pushes.forEach((cb) => cb(s)));
-    await screen.findByRole('button', { name: '角色：示例乙' });
+    await screen.findByRole('button', { name: '角色：祀' });
     const before = await b.app.runtime();
     push({ ...before, character: { ...before.character, switching: true } });
     try {
       expect((await b.character.switchTo('voice_a')).ok).toBe(true);
       push(await b.app.runtime());
-      expect(await screen.findByRole('button', { name: '角色：示例甲' })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: '角色：佩丽卡' })).toBeTruthy();
     } finally {
       await b.character.switchTo('si');
     }

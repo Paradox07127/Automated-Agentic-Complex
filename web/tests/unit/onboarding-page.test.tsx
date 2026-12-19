@@ -156,7 +156,7 @@ describe('onboarding page', () => {
     expect(modelTests).toBe(0);
     await toStep(4);
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
-    expect(guide().textContent).toContain('示例乙 已就绪');
+    expect(guide().textContent).toContain('祀 已就绪');
     expect(guide().textContent).toContain('已配置');
     expect(guide().textContent?.split('已在桌面运行')).toHaveLength(2);
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '完成' })]);

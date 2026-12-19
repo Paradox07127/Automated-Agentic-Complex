@@ -175,7 +175,7 @@ export const MEETUP_TURNS: WireTurn[] = [
 
 export const MEETUP_CONV: WireConversation = { id: MEETUP, character_id: CHARACTER, title: '应龙特勤队见面会', pinned: false, archived: false, revision: 1, created_at: atS(13, 58), updated_at: atS(14, 2, 4), turn_count: 4, active: false, preview: '' };
 
-/** 示例甲 (`voice_a`), not on the desktop: her topics and their turns. */
+/** 佩丽卡 (`voice_a`), not on the desktop: her topics and their turns. */
 export const OTHER = 'voice_a';
 export const HANDOVER = 'da1e2f3a4b5c6d7e8f9a0b1c2d3e4f51';
 const SHIFT = 'da2e3f4a5b6c7d8e9f0a1b2c3d4e5f62';

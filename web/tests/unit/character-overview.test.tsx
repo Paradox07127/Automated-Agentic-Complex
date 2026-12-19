@@ -61,18 +61,18 @@ describe('角色页 · 总览', () => {
     expect(stage).not.toBeNull();
     expect(stage.closest('[data-character-preview]')).not.toBeNull();
     expect(within(stage).queryAllByRole('button').filter((b) => !b.closest('[aria-label="视角方块"]'))).toEqual([]);
-    expect(document.querySelector('[data-stage]')?.textContent).toContain('示例乙');
+    expect(document.querySelector('[data-stage]')?.textContent).toContain('祀');
   });
 
   it('asks to switch at once when a head in the strip is clicked', async () => {
     const to = vi.spyOn(bridge.character, 'switchTo');
     await mount();
     const heads = screen.getByRole('group', { name: '角色头像' });
-    expect(within(heads).getByRole('button', { name: '示例乙' }).getAttribute('aria-current')).toBe('true');
-    await click(within(heads).getByRole('button', { name: '示例甲' }));
+    expect(within(heads).getByRole('button', { name: '祀' }).getAttribute('aria-current')).toBe('true');
+    await click(within(heads).getByRole('button', { name: '佩丽卡' }));
     // useSwitch asks first; confirming calls the shell.
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('示例甲');
+    expect(dialog.textContent).toContain('佩丽卡');
     expect(to).not.toHaveBeenCalled();
   });
 
@@ -82,10 +82,10 @@ describe('角色页 · 总览', () => {
     await click(screen.getByRole('button', { name: '全部角色' }));
     await click(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '管理' }));
     const list = within(await screen.findByRole('region', { name: '角色管理' }));
-    const uninstall = list.getByRole('button', { name: '卸载 示例甲' });
+    const uninstall = list.getByRole('button', { name: '卸载 佩丽卡' });
     uninstall.focus();
     await click(uninstall);
-    const confirm = screen.getByRole('alertdialog', { name: '卸载 示例甲？' });
+    const confirm = screen.getByRole('alertdialog', { name: '卸载 佩丽卡？' });
     expect(confirm.querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
     expect(confirm.contains(document.activeElement)).toBe(true);
     if (dismiss === 'Escape') {
@@ -93,7 +93,7 @@ describe('角色页 · 总览', () => {
     } else {
       await click(within(confirm).getByRole('button', { name: dismiss }));
     }
-    expect(screen.queryByRole('dialog', { name: '卸载 示例甲？' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '卸载 佩丽卡？' })).toBeNull();
     expect(document.activeElement).toBe(uninstall);
     expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([]);
   });
@@ -131,11 +131,11 @@ describe('角色页 · 总览', () => {
   it('reads the roster again when an uninstall finds the catalog changed, locks uninstall until it is read, then says so and asks anew', async () => {
     const { roster, list, reads, manage, settle, removals } = await changedOnUninstall();
     const before = toasts(CHANGED);
-    await click(manage.getByRole('button', { name: '卸载 示例甲' }));
-    await click(within(screen.getByRole('alertdialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    await click(manage.getByRole('button', { name: '卸载 佩丽卡' }));
+    await click(within(screen.getByRole('alertdialog', { name: '卸载 佩丽卡？' })).getByRole('button', { name: '卸载' }));
     await waitFor(() => expect(list.mock.calls.length).toBe(reads + 1));
     expect(toasts(CHANGED)).toBe(before);
-    expect(locked(manage.getByRole('button', { name: '卸载 示例丙' }))).toBe(true);
+    expect(locked(manage.getByRole('button', { name: '卸载 陈千语' }))).toBe(true);
     await act(async () => settle().ok(roster.map((c) => (c.id === 'voice_a' ? { ...c, name: '示例丁' } : c))));
     await waitFor(() => expect(toasts(CHANGED)).toBe(before + 1));
     const fresh = manage.getByRole('button', { name: '卸载 示例丁' });
@@ -149,12 +149,12 @@ describe('角色页 · 总览', () => {
   it('shows the roster read failure, not the reread notice, when the read after catalog_changed fails', async () => {
     const { manage, settle, removals } = await changedOnUninstall();
     const before = toasts(CHANGED);
-    await click(manage.getByRole('button', { name: '卸载 示例甲' }));
-    await click(within(screen.getByRole('alertdialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    await click(manage.getByRole('button', { name: '卸载 佩丽卡' }));
+    await click(within(screen.getByRole('alertdialog', { name: '卸载 佩丽卡？' })).getByRole('button', { name: '卸载' }));
     await act(async () => settle().fail({ code: 'failed', detail: 'catalog gone' }));
     expect(await screen.findByText('读取角色列表失败：角色目录不可用，以下为上次缓存的数据')).toBeTruthy();
     expect(toasts(CHANGED)).toBeLessThanOrEqual(before);
-    expect(locked(manage.getByRole('button', { name: '卸载 示例丙' }))).toBe(false);
+    expect(locked(manage.getByRole('button', { name: '卸载 陈千语' }))).toBe(false);
     expect(removals()).toEqual([['voice_a', false]]);
   });
 
@@ -163,7 +163,7 @@ describe('角色页 · 总览', () => {
       const { roster, list, reads, manage, settle, removals } = await changedOnUninstall();
       const before = toasts(/^已卸载 0\/2 个角色/);
       await click(manage.getByRole('button', { name: '多选' }));
-      for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
+      for (const name of ['佩丽卡', '陈千语']) await click(manage.getByRole('checkbox', { name }));
       await click(manage.getByRole('button', { name: '卸载所选' }));
       await click(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
       await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
@@ -171,7 +171,7 @@ describe('角色页 · 总览', () => {
       expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
       await act(async () => (read === 'ok' ? settle().ok(roster) : settle().fail({ code: 'failed', detail: 'catalog gone' })));
       const reason = read === 'ok' ? CHANGED : '角色目录有变化，未能重新读取。';
-      expect(await screen.findByText(`已卸载 0/2 个角色；示例甲：${reason}；示例丙：${reason}`)).toBeTruthy();
+      expect(await screen.findByText(`已卸载 0/2 个角色；佩丽卡：${reason}；陈千语：${reason}`)).toBeTruthy();
       expect(removals()).toEqual([['voice_a', false], ['cedar', false]]);
       cleanup();
       vi.restoreAllMocks();
@@ -182,7 +182,7 @@ describe('角色页 · 总览', () => {
     const { roster, list, reads, manage, settle } = await changedOnUninstall();
     const before = toasts(/^已卸载 0\/2 个角色/);
     await click(manage.getByRole('button', { name: '多选' }));
-    for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
+    for (const name of ['佩丽卡', '陈千语']) await click(manage.getByRole('checkbox', { name }));
     await click(manage.getByRole('button', { name: '卸载所选' }));
     await click(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
@@ -193,7 +193,7 @@ describe('角色页 · 总览', () => {
     await act(async () => {});
     expect(toasts(/^已卸载 0\/2 个角色/)).toBe(before);
     expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
-    const sum = `已卸载 0/2 个角色；示例甲：${CHANGED}；示例丙：${CHANGED}`;
+    const sum = `已卸载 0/2 个角色；佩丽卡：${CHANGED}；陈千语：${CHANGED}`;
     const told = toasts(sum);
     await act(async () => settle().ok(roster.map((c) => (c.id === 'voice_a' ? { ...c, name: '示例丁' } : c))));
     await waitFor(() => expect(toasts(sum)).toBe(told + 1));
@@ -232,8 +232,8 @@ describe('角色页 · 总览', () => {
     const check = vi.spyOn(bridge.character, 'importPackage');
     await mount();
     const heads = screen.getByRole('group', { name: '角色头像' });
-    expect(within(heads).getByRole('button', { name: '示例乙' }).querySelector('[data-mark="in-use"]')).not.toBeNull();
-    expect(within(heads).getByRole('button', { name: '示例甲' }).querySelector('[data-mark="in-use"]')).toBeNull();
+    expect(within(heads).getByRole('button', { name: '祀' }).querySelector('[data-mark="in-use"]')).not.toBeNull();
+    expect(within(heads).getByRole('button', { name: '佩丽卡' }).querySelector('[data-mark="in-use"]')).toBeNull();
     await click(within(heads).getByRole('button', { name: '导入角色包…' }));
     expect(check).toHaveBeenCalledWith({ step: 'check', folder: false });
   });
@@ -242,9 +242,9 @@ describe('角色页 · 总览', () => {
     const out = vi.spyOn(bridge.character, 'exportPackage');
     await mount();
     const heads = screen.getByRole('group', { name: '角色头像' });
-    await act(async () => void fireEvent.contextMenu(within(heads).getByRole('button', { name: '示例甲' }), { clientX: 400, clientY: 20 }));
-    const menu = await screen.findByRole('menu', { name: '示例甲' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['切换到 示例甲', '导出', '卸载…']);
+    await act(async () => void fireEvent.contextMenu(within(heads).getByRole('button', { name: '佩丽卡' }), { clientX: 400, clientY: 20 }));
+    const menu = await screen.findByRole('menu', { name: '佩丽卡' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['切换到 佩丽卡', '导出', '卸载…']);
     await click(within(menu).getByRole('menuitem', { name: '导出' }));
     expect(out).toHaveBeenCalledWith('voice_a');
   });
@@ -255,7 +255,7 @@ describe('角色页 · 总览', () => {
     await click(screen.getByRole('button', { name: '隐藏界面' }));
     expect(op.hasAttribute('data-bare')).toBe(true);
     const keys = document.querySelector('[data-char-keys]') as HTMLElement;
-    expect(keys.textContent).toContain('示例乙');
+    expect(keys.textContent).toContain('祀');
     await click(within(keys).getByRole('button', { name: '显示界面' }));
     expect(op.hasAttribute('data-bare')).toBe(false);
     await click(screen.getByRole('button', { name: '隐藏界面' }));
