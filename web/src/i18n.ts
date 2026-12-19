@@ -23,6 +23,7 @@ function tables(lng: string): Promise<Record<string, ResourceKey>> {
   if (!load) {
     load = LOCALES[`./locales/${lng}.ts`]!().then((files) => Object.fromEntries(Object.entries(files).map(([path, table]) => [/([^/]+)\.json$/.exec(path)![1]!, table])));
     loads.set(lng, load);
+    load.catch(() => loads.delete(lng));
   }
   return load;
 }
@@ -83,12 +84,25 @@ export const tKey = i18next.t as unknown as (key: string, options?: Record<strin
 if (typeof document !== 'undefined') {
   const root = document.documentElement;
   root.lang = HTML_LANG[language()];
+  // The language asked for last: a switch commits only once its tables loaded and nothing newer was asked for.
+  let wanted = language();
   i18next.on('languageChanged', (lng) => {
-    if (isUiLanguage(lng)) root.lang = HTML_LANG[lng];
+    if (!isUiLanguage(lng)) return;
+    wanted = lng;
+    root.lang = HTML_LANG[lng];
   });
   new MutationObserver(() => {
     const lng = UI_LANGUAGES.find((l) => HTML_LANG[l] === root.lang);
-    if (lng && lng !== language()) void i18next.changeLanguage(lng);
+    if (!lng || lng === wanted) return;
+    wanted = lng;
+    void tables(lng).then(
+      () => {
+        if (wanted === lng) void i18next.changeLanguage(lng);
+      },
+      () => {
+        if (wanted === lng) wanted = language();
+      },
+    );
   }).observe(root, { attributes: true, attributeFilter: ['lang'] });
 }
 
