@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Lands a worktree's branch on main: rebases it on main, runs its dev gate and fast-forwards main to the gated commit.
+"""Lands worktree branches on main in batches: each run queues a request, and the run that gets the land lock stacks
+every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-Each round runs `git rebase main` in the worktree, then the worktree's own `tools/qa/gate.py --profile dev --checkout
-<worktree> --changed main`, its output streamed and kept in <main checkout>/.local/gate-logs/land-<branch>-<time>.log.
-On GATE PASS it takes the one-slot `land` lock of tools/platform/fifo_lock.py and, holding it, fast-forwards the main
-checkout to the gated commit if main is still its ancestor, else rebases and gates again ahead of the waiting gate runs
-(the result cache reruns only what the new base changed). It queues like gate.py: run it in the background.
-Exit codes: 0 landed, 1 gate red, 2 rebase conflict (left for the session to resolve), 3 main moved in each of N
-rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree changed during the
-gate, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
+A run rebases the worktree on main, writes a request to <main checkout>/.local/land-queue/ and waits for the one-slot
+`land` lock of tools/platform/fifo_lock.py. Holding it, a run whose request has a result prints it and exits; any other
+run leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
+<main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
+cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
+<main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
+A red stack is searched by prefixes: the longest green prefix lands, the request after it is the one that turns the gate
+red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
+the run) is run once more before it counts. A request that does not cherry-pick onto the requests before it waits for
+the next batch. A landed request whose worktree still holds the requested commit moves to its landed copy.
+Exit codes: 0 landed, 1 gate red, 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
+each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
+its request, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
 """
 import argparse
 import json
@@ -24,6 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
 import fifo_lock  # noqa: E402
 import gate_guard  # noqa: E402
 
+# Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
+BATCH = 8
+
 
 def git(where, *args):
     return subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True)
@@ -35,24 +44,191 @@ def rev(where, name):
 
 def gate(worktree, log, first):
     """Runs the worktree's dev gate, with first ahead of the waiting gate runs; returns (passed, red suite ids,
-    receipt path)."""
-    lines = []
-    env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first else None
-    with open(log, 'a') as f:
-        run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
-                                '--checkout', str(worktree), '--changed', 'main'],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-        for line in run.stdout:
-            f.write(line)
-            f.flush()
-            print(line, end='', flush=True)
-            lines.append(line.rstrip('\n'))
-        code = run.wait()
-    receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
-    red = []
-    if receipt and Path(receipt).is_file():
-        red = [s['id'] for s in json.loads(Path(receipt).read_text()).get('suites', []) if s.get('status') == 'FAIL']
-    return code == 0 and lines[-1:] == ['GATE PASS'], red, receipt
+    receipt path). A FAIL without a red suite runs once more."""
+    for attempt in range(2):
+        lines = []
+        env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first or attempt else None
+        with open(log, 'a') as f:
+            run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
+                                    '--checkout', str(worktree), '--changed', 'main'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+            for line in run.stdout:
+                f.write(line)
+                f.flush()
+                print(line, end='', flush=True)
+                lines.append(line.rstrip('\n'))
+            code = run.wait()
+        receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
+        red = []
+        if receipt and Path(receipt).is_file():
+            red = [s['id'] for s in json.loads(Path(receipt).read_text()).get('suites', []) if s.get('status') == 'FAIL']
+        passed = code == 0 and lines[-1:] == ['GATE PASS']
+        if passed or red:
+            break
+    return passed, red, receipt
+
+
+class Batch:
+    """The leader's view of the queue: requests in, a result file for each request out."""
+
+    def __init__(self, main_checkout, log, tries):
+        self.main, self.log, self.tries = main_checkout, log, tries
+        self.queue = main_checkout / '.local/land-queue'
+        self.stack = main_checkout / '.claude/worktrees/land-batch'
+        self.runs = 0
+
+    def pending(self):
+        requests = []
+        for path in sorted(self.queue.glob('*.json')):
+            if path.with_suffix('.result').exists():
+                continue
+            request = dict(json.loads(path.read_text()), path=path)
+            if fifo_lock.alive(request['pid']):
+                requests.append(request)
+            else:
+                path.unlink(missing_ok=True)
+        return requests[:BATCH]
+
+    def settle(self, request, code, out='', err=''):
+        """Writes the request's result, read by the run that queued it (or by this one)."""
+        path = request['path'].with_suffix('.result')
+        path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, out=out, err=err)))
+        path.with_suffix('.tmp').replace(path)
+
+    def prepare(self):
+        if not self.stack.exists():
+            git(self.main, 'worktree', 'prune')
+            made = git(self.main, 'worktree', 'add', '-B', 'land-batch', str(self.stack), 'main')
+            if made.returncode:
+                raise SystemExit(f'LAND: git worktree add {self.stack} failed:\n{made.stderr}')
+            subprocess.run([sys.executable, '-I', str(self.main / 'tools/qa/gate_daemon.py'), 'link', str(self.stack)],
+                           check=True)
+        # A leader that died mid-stack leaves its cherry-pick.
+        git(self.stack, 'cherry-pick', '--abort')
+
+    def stacked(self, batch, main_sha):
+        """Stacks batch on main_sha; returns the requests on the stack, each with its range on it (base, tip)."""
+        git(self.stack, 'reset', '-q', '--hard', main_sha)
+        placed = []
+        for request in batch:
+            sha, worktree = request['sha'], Path(request['worktree'])
+            if rev(worktree, 'HEAD') != sha:
+                self.settle(request, 4, err=f'LAND REFUSED: {worktree} moved since its request for {sha[:12]}; nothing '
+                                            f'merged. Run land.py again for its new commit\n')
+                continue
+            head = rev(self.stack, 'HEAD')
+            if git(self.stack, 'merge-base', '--is-ancestor', head, sha).returncode == 0:
+                git(self.stack, 'merge', '-q', '--ff-only', sha)
+            else:
+                commits = git(self.stack, 'rev-list', '--reverse', f'{head}..{sha}').stdout.split()
+                picked = git(self.stack, 'cherry-pick', '--empty=drop', *commits) if commits else None
+                if picked and picked.returncode:
+                    files = git(self.stack, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+                    git(self.stack, 'cherry-pick', '--abort')
+                    git(self.stack, 'reset', '-q', '--hard', head)
+                    if placed:
+                        print(f'LAND {request["branch"]} does not apply after the requests before it '
+                              f'({", ".join(files) or picked.stderr.strip()}); it waits for the next batch', flush=True)
+                        continue
+                    self.settle(request, 2, err=f'LAND CONFLICT: {request["branch"]} does not apply on main '
+                                f'{main_sha[:12]}:\n' + ''.join(f'conflict: {name}\n' for name in files) +
+                                (picked.stderr if not files else '') +
+                                f'run `git -C {worktree} rebase main`, resolve, then run land.py again\n')
+                    continue
+            placed.append(dict(request, range=(head, rev(self.stack, 'HEAD'))))
+        return placed
+
+    def merged(self, tip, old):
+        """Fast-forwards main from old to tip; returns None, 'moved' when main is no longer old, or a refusal."""
+        if rev(self.main, 'main') != old:
+            return 'moved'
+        if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
+            return f'LAND REFUSED: {self.main} has no main checked out; nothing merged'
+        # The Bash hook does not see this merge: the same dev PASS receipt rule is checked here.
+        blocked = gate_guard.unpassed_merge(f'git merge --ff-only {tip}', str(self.main))
+        if blocked is not None:
+            return f'LAND REFUSED: {blocked}'
+        merge = git(self.main, 'merge', '--ff-only', tip)
+        if merge.returncode:
+            if rev(self.main, 'main') != old:
+                return 'moved'
+            return (f'LAND REFUSED: `git -C {self.main} merge --ff-only {tip}` failed with main unmoved:\n'
+                    + merge.stdout + merge.stderr)
+        return None
+
+    def landed(self, requests, old, tip):
+        for request in requests:
+            base, mine = request['range']
+            wait = (f'next (run_in_background: true): python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{mine[:12]}'
+                    if base != mine else f'{request["branch"]} had no commits over main')
+            self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
+
+    def gated(self, sha):
+        git(self.stack, 'reset', '-q', '--hard', sha)
+        with open(self.log, 'a') as f:
+            f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
+        result = gate(self.stack, self.log, self.runs > 0)
+        self.runs += 1
+        return result
+
+    def red(self, request, red, receipt, on):
+        self.settle(request, 1, err=f'LAND RED: {", ".join(red) or "see the log"} with {request["branch"]} on main '
+                                    f'{on[:12]}; log {self.log}; receipt {receipt}\n')
+
+    def lead(self):
+        batch, moves = self.pending(), 0
+        self.prepare()
+        while batch:
+            old = rev(self.main, 'main')
+            placed = self.stacked(batch, old)
+            if not placed:
+                return
+            print(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(r["branch"] for r in placed)}; '
+                  f'log {self.log}', flush=True)
+            tip = placed[-1]['range'][1]
+            passed, red, receipt = self.gated(tip)
+            if passed:
+                refused = self.merged(tip, old)
+                if refused is None:
+                    print(f'LANDED {old[:12]}..{tip[:12]}', flush=True)
+                    self.landed(placed, old, tip)
+                    return
+                if refused != 'moved':
+                    for request in placed:
+                        self.settle(request, 4, err=refused + '\n')
+                    return
+                moves += 1
+                if moves == self.tries:
+                    for request in placed:
+                        self.settle(request, 3, err=f'LAND GAVE UP: main moved during each of {self.tries} gate runs; '
+                                                    'run land.py again\n')
+                    return
+                print(f'LAND main moved to {rev(self.main, "main")[:12]} since the gate; stacking again', flush=True)
+                continue
+            # Prefix i is main plus placed[:i]: prefix lo passed (prefix 0 is main), prefix hi is red.
+            lo, hi, last = 0, len(placed), (red, receipt)
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                passed, red, receipt = self.gated(placed[mid - 1]['range'][1])
+                if passed:
+                    lo = mid
+                else:
+                    hi, last = mid, (red, receipt)
+            culprit = placed[hi - 1]
+            print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0]) or "see the log"})', flush=True)
+            self.red(culprit, *last, culprit['range'][0])
+            batch = placed[hi:]
+            if lo:
+                tip = placed[lo - 1]['range'][1]
+                refused = self.merged(tip, old)
+                if refused is None:
+                    print(f'LANDED {old[:12]}..{tip[:12]}', flush=True)
+                    self.landed(placed[:lo], old, tip)
+                elif refused == 'moved':
+                    batch = placed[:lo] + batch
+                else:
+                    for request in placed[:lo]:
+                        self.settle(request, 4, err=refused + '\n')
 
 
 def main(argv=None):
@@ -74,76 +250,48 @@ def main(argv=None):
         print(f'LAND REFUSED: uncommitted changes to tracked files in {worktree}; commit them first:\n{dirty}',
               end='', file=sys.stderr)
         return 4
+    rebase = git(worktree, 'rebase', 'main')
+    if rebase.returncode:
+        files = git(worktree, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+        print(f'LAND CONFLICT: `git rebase main` stopped in {worktree}', file=sys.stderr)
+        print(rebase.stdout + rebase.stderr, end='', file=sys.stderr)
+        for name in files:
+            print(f'conflict: {name}', file=sys.stderr)
+        print(f'resolve them, `git -C {worktree} add <files>` and `git -C {worktree} rebase --continue`, then run '
+              f'land.py again; or give up with `git -C {worktree} rebase --abort`', file=sys.stderr)
+        return 2
     branch = git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.strip().replace('/', '-')
     log = main_checkout / '.local/gate-logs' / f'land-{branch}-{time.strftime("%Y%m%d-%H%M%S")}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
-    def gated(round_, first):
-        """Rebases on main and runs the dev gate; returns (exit code or None, gated sha, main it was gated on)."""
-        rebase = git(worktree, 'rebase', 'main')
-        if rebase.returncode:
-            files = git(worktree, 'diff', '--name-only', '--diff-filter=U').stdout.split()
-            print(f'LAND CONFLICT: `git rebase main` stopped in {worktree}', file=sys.stderr)
-            print(rebase.stdout + rebase.stderr, end='', file=sys.stderr)
-            for name in files:
-                print(f'conflict: {name}', file=sys.stderr)
-            print(f'resolve them, `git -C {worktree} add <files>` and `git -C {worktree} rebase --continue`, then run '
-                  f'land.py again; or give up with `git -C {worktree} rebase --abort`', file=sys.stderr)
-            return 2, None, None
-        sha, old = rev(worktree, 'HEAD'), rev(worktree, 'main')
-        print(f'LAND round {round_}/{args.tries}: gating {sha[:12]} on main {old[:12]}; log {log}', flush=True)
-        with open(log, 'a') as f:
-            f.write(f'== round {round_}: {sha} on main {old}\n')
-        passed, red, receipt = gate(worktree, log, first)
-        if not passed:
-            print(f'LAND RED: {", ".join(red) or "see the log"}; log {log}; receipt {receipt}', file=sys.stderr)
-            return 1, None, None
-        # The gate reads the working tree when its slot comes up, so a PASS can include edits that are not in sha.
-        dirty = git(worktree, 'status', '--porcelain', '--untracked-files=no').stdout
-        if dirty or rev(worktree, 'HEAD') != sha:
-            print(f'LAND REFUSED: {worktree} changed during the gate (uncommitted tracked edits or a new commit), so '
-                  f'its PASS may not match {sha[:12]}; nothing merged. Commit the edits and run land.py again:\n{dirty}',
-                  end='', file=sys.stderr)
-            return 4, None, None
-        return None, sha, old
+    batch = Batch(main_checkout, log, args.tries)
+    batch.queue.mkdir(parents=True, exist_ok=True)
+    sha = rev(worktree, 'HEAD')
+    request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
+    # Written aside and renamed: a leader reads every *.json in the queue.
+    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid())))
+    request.with_suffix('.req').replace(request)
+    print(f'LAND queued {sha[:12]} of {branch}', flush=True)
+    result = request.with_suffix('.result')
+    try:
+        with fifo_lock.held('land', f'land {branch}', main_checkout / '.local/cache',
+                            lambda text: print(text, flush=True)):
+            # A request the leader could not stack after the ones before it is still pending.
+            while not result.exists():
+                batch.lead()
+        done = json.loads(result.read_text())
+    finally:
+        request.unlink(missing_ok=True)
+        result.unlink(missing_ok=True)
+    print(done['out'], end='')
+    print(done['err'], end='', file=sys.stderr)
+    landed = next((line[len('landed as '):] for line in done['out'].splitlines() if line.startswith('landed as ')), None)
+    if landed and landed != sha and rev(worktree, 'HEAD') == sha:
+        moved = git(worktree, 'reset', '-q', '--keep', landed)
+        if moved.returncode:
+            print(f'LAND note: {worktree} stays on {sha[:12]}; its landed copy is {landed[:12]}: {moved.stderr.strip()}',
+                  file=sys.stderr)
+    return done['code']
 
-    round_ = 1
-    code, sha, old = gated(round_, False)
-    if code is not None:
-        return code
-    # Without this lock every landing restarts the gates of the others in flight, which then queue behind all waiting
-    # gate runs again: with many sessions landing at once none gets through.
-    with fifo_lock.held('land', f'land {branch}', main_checkout / '.local/cache', lambda text: print(text, flush=True)):
-        while True:
-            if git(worktree, 'merge-base', '--is-ancestor', 'main', sha).returncode:
-                if round_ == args.tries:
-                    print(f'LAND GAVE UP: main moved during each of {args.tries} gate runs; run land.py again',
-                          file=sys.stderr)
-                    return 3
-                round_ += 1
-                print(f'LAND main moved to {rev(worktree, "main")[:12]} since the gate; rebasing again', flush=True)
-                code, sha, old = gated(round_, True)
-                if code is not None:
-                    return code
-                continue
-            if git(main_checkout, 'branch', '--show-current').stdout.strip() != 'main':
-                print(f'LAND REFUSED: {main_checkout} has no main checked out; nothing merged', file=sys.stderr)
-                return 4
-            # The Bash hook does not see this merge: the same dev PASS receipt rule is checked here.
-            blocked = gate_guard.unpassed_merge(f'git merge --ff-only {sha}', str(main_checkout))
-            if blocked is not None:
-                print(f'LAND REFUSED: {blocked}', file=sys.stderr)
-                return 4
-            merge = git(main_checkout, 'merge', '--ff-only', sha)
-            if merge.returncode:
-                if rev(main_checkout, 'main') != old:
-                    continue
-                print(f'LAND REFUSED: `git -C {main_checkout} merge --ff-only {sha}` failed with main unmoved:',
-                      file=sys.stderr)
-                print(merge.stdout + merge.stderr, end='', file=sys.stderr)
-                return 4
-            print(f'LANDED {old[:12]}..{sha[:12]}')
-            print(f'next (run_in_background: true): python3 -I tools/qa/gate_daemon.py wait {old[:12]}..{sha[:12]}')
-            return 0
 
 if __name__ == '__main__':
     sys.exit(main())

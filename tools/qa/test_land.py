@@ -1,4 +1,4 @@
-"""land.py on a temporary repository and worktree whose tools/qa/gate.py is a stub driven by $LAND_STUB_CTL."""
+"""land.py on a temporary repository and worktrees whose tools/qa/gate.py is a stub driven by $LAND_STUB_CTL."""
 import json
 import os
 from pathlib import Path
@@ -15,9 +15,9 @@ LAND = QA / 'land.py'
 sys.path.insert(0, str(QA))
 import main_moved  # noqa: E402
 
-# Red on the suites named in $LAND_STUB_CTL/red. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
-# main in the main checkout and counts it down. While $LAND_STUB_CTL/edit exists, each run edits a tracked file in the
-# checkout after reading HEAD, and commits it when the file says `commit`. Writes the checkout's dev receipt as gate.py
+# Red on the suites named in $LAND_STUB_CTL/red, and on web-unit when the checkout has the file named in
+# $LAND_STUB_CTL/red-file. While $LAND_STUB_CTL/move holds a number above 0, each run commits to
+# main in the main checkout and counts it down. Writes the checkout's dev receipt as gate.py
 # does, elsewhere while $LAND_STUB_CTL/no-receipt exists.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
@@ -34,11 +34,9 @@ if moves:
     (ctl / 'move').write_text(str(moves - 1))
     main = Path(git(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')).parent
     git(main, 'commit', '-q', '--allow-empty', '-m', f'moved {moves}')
-if (ctl / 'edit').exists():
-    (checkout / 'shared.txt').write_text('edited during the gate\\n')
-    if (ctl / 'edit').read_text() == 'commit':
-        git(checkout, 'commit', '-q', '-am', 'edit during the gate')
 red = (ctl / 'red').read_text().split() if (ctl / 'red').exists() else []
+if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
+    red.append('web-unit')
 n = sum(1 for _ in open(ctl / 'calls.jsonl'))
 receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').exists() else 'dev')
 receipts.mkdir(parents=True, exist_ok=True)
@@ -65,11 +63,13 @@ class LandTest(unittest.TestCase):
         self.write(self.main, '.gitignore', '.local/\n')
         self.write(self.main, 'tools/qa/gate.py', STUB)
         self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text())
+        self.write(self.main, 'tools/qa/gate_daemon.py', 'import sys\n')
         self.write(self.main, 'shared.txt', 'base\n')
         self.base = self.commit(self.main, 'base')
         self.git(self.main, 'worktree', 'add', '-q', '-b', 'work', str(self.wt), 'main')
         self.write(self.wt, 'feature.txt', 'feature\n')
         self.work = self.commit(self.wt, 'feature')
+        self.lb = self.main / '.claude/worktrees/land-batch'
 
     def git(self, where, *args):
         return subprocess.run(['git', '-C', str(where), *args], check=True, capture_output=True, text=True).stdout.strip()
@@ -92,6 +92,42 @@ class LandTest(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', str(LAND), '--checkout', str(checkout or self.wt), *args],
                               capture_output=True, text=True, env=self.env(**env))
 
+    def worktree(self, name, files):
+        """A second worktree on main with one commit that writes files ({name: text})."""
+        where = self.tmp / name
+        self.git(self.main, 'worktree', 'add', '-q', '-b', name, str(where), 'main')
+        for path, text in files.items():
+            self.write(where, path, text)
+        return where, self.commit(where, name)
+
+    def hold_land_lock(self):
+        """Holds the land lock from another process; returns the function that releases it."""
+        locks = self.main / '.local/cache'
+        holder = subprocess.Popen([sys.executable, '-I', str(QA.parent / 'platform/fifo_lock.py'), 'run', 'land', 'other',
+                                   sys.executable, '-c', 'import time; time.sleep(60)'],
+                                  env=dict(os.environ, AAC_LOCK_DIR=str(locks)), start_new_session=True)
+        # A zombie still counts as a live ticket holder: kill its group and reap it.
+        release = lambda: holder.poll() is None and (os.killpg(holder.pid, signal.SIGKILL), holder.wait())
+        self.addCleanup(release)
+        while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
+            time.sleep(0.05)
+        return release
+
+    def queued(self, checkout):
+        """A land.py run on checkout, started and read until it waits for the land lock."""
+        land = subprocess.Popen([sys.executable, '-I', str(LAND), '--checkout', str(checkout)], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, env=self.env())
+        self.addCleanup(lambda: land.poll() is None and land.kill())
+        lines = []
+        while not lines or 'lock land:' not in lines[-1]:
+            lines.append(land.stdout.readline())
+            self.assertTrue(lines[-1], ''.join(lines))
+        return land
+
+    def finish(self, *lands):
+        """(exit code, output) of each land.py run."""
+        return [(land.returncode, out) for land in lands for out, _ in [land.communicate(timeout=60)]]
+
     def calls(self):
         path = self.ctl / 'calls.jsonl'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
@@ -102,7 +138,7 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
         [call] = self.calls()
         self.assertEqual(call['head'], self.work)
-        self.assertEqual(call['argv'], ['--profile', 'dev', '--checkout', str(self.wt), '--changed', 'main'])
+        self.assertEqual(call['argv'], ['--profile', 'dev', '--checkout', str(self.lb), '--changed', 'main'])
         self.assertIn('STUB-SUITE: 3 tests, 0 failed', result.stdout)
         self.assertIn(f'LANDED {self.base[:12]}..{self.work[:12]}', result.stdout)
         self.assertIn(f'python3 -I tools/qa/gate_daemon.py wait {self.base[:12]}..{self.work[:12]}', result.stdout)
@@ -123,26 +159,79 @@ class LandTest(unittest.TestCase):
         self.assertIn(f'LANDED {moved[:12]}..{second["head"][:12]}', result.stdout)
 
     def test_no_merge_while_another_landing_holds_the_land_lock(self):
-        locks = self.main / '.local/cache'
-        holder = subprocess.Popen([sys.executable, '-I', str(QA.parent / 'platform/fifo_lock.py'), 'run', 'land', 'other',
-                                   sys.executable, '-c', 'import time; time.sleep(60)'],
-                                  env=dict(os.environ, AAC_LOCK_DIR=str(locks)), start_new_session=True)
-        # A zombie still counts as a live ticket holder: kill its group and reap it.
-        release = lambda: (os.killpg(holder.pid, signal.SIGKILL), holder.wait())
-        self.addCleanup(lambda: holder.poll() is None and release())
-        while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
-            time.sleep(0.05)
-        land = subprocess.Popen([sys.executable, '-I', str(LAND), '--checkout', str(self.wt)], stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, env=self.env())
-        lines = []
-        while not lines or 'lock land:' not in lines[-1]:
-            lines.append(land.stdout.readline())
-            self.assertTrue(lines[-1], ''.join(lines))
+        release = self.hold_land_lock()
+        land = self.queued(self.wt)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
         release()
-        out, _ = land.communicate(timeout=30)
-        self.assertEqual(land.returncode, 0, out)
+        [(code, out)] = self.finish(land)
+        self.assertEqual(code, 0, out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+
+    def test_queued_requests_are_gated_once_as_one_stack_and_land_together(self):
+        wt2, work2 = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        results = self.finish(*lands)
+        self.assertEqual([code for code, _ in results], [0, 0], results)
+        [call] = self.calls()
+        main = self.git(self.main, 'rev-parse', 'main')
+        self.assertEqual(call['head'], main)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main~1'), self.work)
+        self.assertEqual(self.git(self.main, 'show', 'main:feature2.txt'), 'feature 2')
+        # The second request's commit was stacked anew; its worktree moves to the landed copy.
+        self.assertEqual(self.git(wt2, 'rev-parse', 'HEAD'), main)
+        self.assertIn(f'wait {self.work[:12]}..{main[:12]}', results[1][1])
+
+    def test_a_red_stack_lands_the_green_requests_before_the_one_that_turns_it_red(self):
+        (self.ctl / 'red-file').write_text('bad.txt')
+        wt2, _ = self.worktree('work2', {'bad.txt': 'red\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        (code1, out1), (code2, out2) = self.finish(*lands)
+        self.assertEqual((code1, code2), (0, 1), out1 + out2)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        self.assertEqual([c['head'] for c in self.calls()][1:], [self.work])
+        self.assertIn('web-unit', out2)
+
+    def test_a_red_first_request_is_found_and_the_rest_land_without_it(self):
+        (self.ctl / 'red-file').write_text('bad.txt')
+        self.write(self.wt, 'bad.txt', 'red\n')
+        self.commit(self.wt, 'red')
+        wt2, work2 = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        (code1, out1), (code2, out2) = self.finish(*lands)
+        self.assertEqual((code1, code2), (1, 0), out1 + out2)
+        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work2)
+        self.assertIn('web-unit', out1)
+
+    def test_a_request_that_conflicts_with_an_earlier_one_in_the_stack_gets_exit_2_after_it_lands(self):
+        self.write(self.wt, 'shared.txt', 'work side\n')
+        work = self.commit(self.wt, 'work edit')
+        wt2, _ = self.worktree('work2', {'shared.txt': 'work2 side\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        (code1, out1), (code2, out2) = self.finish(*lands)
+        self.assertEqual((code1, code2), (0, 2), out1 + out2)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work)
+        self.assertIn('shared.txt', out2)
+
+    def test_a_request_whose_worktree_moved_while_it_waited_is_refused(self):
+        release = self.hold_land_lock()
+        land = self.queued(self.wt)
+        self.write(self.wt, 'feature.txt', 'newer\n')
+        self.commit(self.wt, 'newer')
+        release()
+        [(code, out)] = self.finish(land)
+        self.assertEqual(code, 4, out)
+        self.assertIn('LAND REFUSED', out)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        self.assertEqual(self.calls(), [])
 
     def test_main_moving_in_every_round_gives_up_with_exit_3(self):
         (self.ctl / 'move').write_text('5')
@@ -183,19 +272,6 @@ class LandTest(unittest.TestCase):
                 self.assertIn('LAND REFUSED', result.stderr)
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
-
-    def assert_edit_during_the_gate_is_refused(self, mode):
-        (self.ctl / 'edit').write_text(mode)
-        result = self.land()
-        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
-        self.assertIn('changed during the gate', result.stderr)
-        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
-
-    def test_a_pass_with_tracked_edits_left_in_the_checkout_is_not_merged(self):
-        self.assert_edit_during_the_gate_is_refused('dirty')
-
-    def test_a_pass_after_which_the_checkout_committed_again_is_not_merged(self):
-        self.assert_edit_during_the_gate_is_refused('commit')
 
     def test_a_pass_without_a_dev_receipt_for_the_commit_is_not_merged(self):
         # gate_guard's Bash hook does not see land.py's merge, so land.py applies its receipt rule itself.
