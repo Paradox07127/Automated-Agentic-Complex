@@ -102,7 +102,9 @@ class FakeEnsurer:
 
 
 class FakeRetarget:
-    quality = {"removed_travel_m": 0.02, "toe_min_cm": 1.3, "hips_excursion_m": 0.05}
+    quality = {"removed_travel_m": 0.02, "toe_min_cm": 1.3, "hips_excursion_m": 0.05,
+               "skin_offset_ratio": 0.4, "skin_step_deg": 12.0, "skin_node": "Bip001 Ponytail1"}
+    SKIN = {"skin_offset_ratio": 0.4, "skin_step_deg": 12.0, "skin_node": "Bip001 Ponytail1"}
 
     def __init__(self, package, cache_dir):
         self.package, self.cache_dir, self.doc = package, cache_dir, None
@@ -327,14 +329,16 @@ class PerformerTest(MotionCase):
     def test_a_motion_that_travels_publishes_nothing_and_logs_quality(self):
         self.assertEqual(self.quality_case(removed_travel_m=0.8),
                          [("motion.fallback", "trace-1", {"reason": "quality", "checks": ["travel"],
-                                                          "removed_travel_m": 0.8, "toe_min_cm": 1.3, "total_ms": 800})])
+                                                          "removed_travel_m": 0.8, "toe_min_cm": 1.3,
+                                                          **FakeRetarget.SKIN, "total_ms": 800})])
         self.assertEqual(self.behaviors(), [])
         self.assertEqual(len(self.server.motion.store._motions), 0)
 
     def test_a_motion_whose_toes_sink_below_the_ground_publishes_nothing(self):
         self.assertEqual(self.quality_case(toe_min_cm=-7.0),
                          [("motion.fallback", "trace-1", {"reason": "quality", "checks": ["floor"],
-                                                          "removed_travel_m": 0.02, "toe_min_cm": -7.0, "total_ms": 800})])
+                                                          "removed_travel_m": 0.02, "toe_min_cm": -7.0,
+                                                          **FakeRetarget.SKIN, "total_ms": 800})])
         self.assertEqual(self.behaviors(), [])
 
     def test_both_checks_are_listed_and_a_clean_motion_publishes(self):
@@ -342,6 +346,26 @@ class PerformerTest(MotionCase):
         self.traced.clear()
         self.assertEqual(self.quality_case(removed_travel_m=0.02, toe_min_cm=1.3)[0][:2], ("motion.published", "trace-1"))
         self.assertEqual(len(self.behaviors()), 1)
+
+    def test_a_published_motion_traces_its_skin_figures(self):
+        attrs = self.quality_case()[0][2]
+        self.assertEqual((attrs["skin_offset_ratio"], attrs["skin_step_deg"]), (0.4, 12.0))
+
+    def test_a_motion_whose_secondary_bones_fly_off_is_tried_again_then_falls_back(self):
+        traced = self.quality_case(skin_offset_ratio=3.5, skin_node="Bip001 Hair2")
+        self.assertEqual(traced, [("motion.fallback", "trace-1", {
+            "reason": "quality", "checks": ["skin"], "removed_travel_m": 0.02, "toe_min_cm": 1.3,
+            "skin_offset_ratio": 3.5, "skin_step_deg": 12.0, "skin_node": "Bip001 Hair2", "total_ms": 800})])
+        self.assertEqual(len(self.client.calls), 2)
+        self.assertEqual(self.behaviors(), [])
+        self.assertEqual(len(self.server.motion.store._motions), 0)
+
+    def test_a_motion_with_a_one_frame_flip_publishes_nothing(self):
+        self.assertEqual(self.quality_case(skin_step_deg=170.0)[0][2]["checks"], ["skin"])
+        self.assertEqual(self.behaviors(), [])
+        self.traced.clear()
+        self.assertEqual(self.quality_case(skin_step_deg=60.0, skin_offset_ratio=1.0)[0][:2],
+                         ("motion.published", "trace-1"))
 
 
 class MatchTest(MotionCase):

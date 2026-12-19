@@ -331,6 +331,47 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.traced[0][0], "motion.published")
         self.assertNotIn("retried", self.traced[0][2])
 
+    def quality_case(self, body, **quality):
+        """body's request answered from a retarget whose quality is FakeRetarget's with quality over it."""
+        performer = self.performer()
+        performer._retarget = type("Retarget", (GeometryRetarget,), {"quality": {**base.FakeRetarget.quality, **quality}})
+        self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
+        self.assertTrue(wait_for(lambda: self.motions() and self.traced))
+        [event] = self.motions()
+        self.assertEqual(c1.check_message(event), [])
+        return event, self.traced[0]
+
+    def test_a_walk_whose_toes_sink_or_whose_secondary_bones_fly_off_is_failed(self):
+        for quality, checks in (({"toe_min_cm": -7.0}, ["floor"]), ({"skin_offset_ratio": 2.0}, ["skin"]),
+                                ({"skin_step_deg": 120.0, "skin_node": "Bip001 Skirt3"}, ["skin"])):
+            self.traced.clear()
+            self.server.registry.intents.clear()
+            event, (trace, _, attrs) = self.quality_case(request(), **quality)
+            self.assertEqual((event["ok"], event["reason"]), (False, "failed"), quality)
+            self.assertEqual((trace, attrs["reason"], attrs["checks"]), ("motion.fallback", "quality", checks), quality)
+            skin = {**base.FakeRetarget.SKIN, **{k: v for k, v in quality.items() if k.startswith("skin_")}}
+            self.assertEqual({k: attrs[k] for k in skin}, skin)
+            self.assertEqual(len(self.client.calls), 1)
+            self.assertEqual(len(self.server.motion.store._motions), 0)
+
+    def test_a_lean_with_a_collapsed_pelvis_is_failed_and_its_travel_is_not_checked(self):
+        body = request("lean", {"hand": "right", "grip": [0.45, 1.25, 0.15]}, behavior_id="b-lean-1")
+        event, (_, _, attrs) = self.quality_case(body, pelvis_min_m=0.2)
+        self.assertEqual((event["ok"], attrs["checks"]), (False, ["pelvis"]))
+        self.traced.clear()
+        self.server.registry.intents.clear()
+        event, (trace, _, _) = self.quality_case(body, removed_travel_m=0.8)
+        self.assertEqual((event["ok"], trace), (True, "motion.published"))
+
+    def test_a_sit_is_failed_only_for_its_secondary_bones(self):
+        body = request("sit_exit", {"seat": [-0.043, 0.637, -0.465]}, behavior_id="b-sit-1")
+        event, (trace, _, _) = self.quality_case(body, toe_min_cm=-7.0, pelvis_min_m=0.2, removed_travel_m=0.8)
+        self.assertEqual((event["ok"], trace), (True, "motion.published"))
+        self.traced.clear()
+        self.server.registry.intents.clear()
+        event, (trace, _, attrs) = self.quality_case(body, skin_offset_ratio=1.5)
+        self.assertEqual((event["ok"], trace, attrs["checks"]), (False, "motion.fallback", ["skin"]))
+
     def heading_case(self, headings, delay=0.4):
         """A 3 m walk request whose generated npz heads as headings say, one per generate."""
         performer = self.performer()

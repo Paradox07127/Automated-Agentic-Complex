@@ -39,6 +39,8 @@ RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate: a 3 m wa
 MAX_TRAVEL_M = 0.25  # a perform whose hips end farther than this from where they began was a walk: not published
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
 MIN_PELVIS_M = 0.45  # a standing perform whose target pelvis drops below this is collapsed/fallen: not published
+# deg per frame: 1800°/s at 30 fps, faster than any bone turns in the game's own clips; a motion past it twitches
+MAX_SKIN_STEP_DEG = 60.0
 _LOW_POSE_RE = re.compile(r"\b(?:sit(?:s|ting)?|kneel(?:s|ing)?|crouch(?:es|ing)?|squat(?:s|ting)?|lie(?:s)?|lying|floor|ground|crawl(?:s|ing)?)\b", re.IGNORECASE)
 PRIORITY = 1
 HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5 s for them before it plays
@@ -285,7 +287,7 @@ class Performer:
         meta, keys, _ = retarget.clip(npz, motion_id, model=model)
         length = meta.get("length")
         if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
-                or _failed_checks(meta["curve_provenance"]["quality"], prompt):
+                or _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform"):
             raise ServiceError("quality")
         if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
                              source=source, length_s=length, checks=[]):
@@ -658,13 +660,20 @@ class Performer:
             retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
             constraints = self._stand_constraints(url, retarget, seconds)
-            npz = self._foreground_generate(lambda: TRY_BUDGET, lambda timeout: self.client.generate(
-                url, token, prompt, seconds, timeout=timeout, **constraints))
-            stage = "retarget"
-            motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, _ = retarget.clip(npz, motion_id, model=model)
-            length = meta.get("length")
-            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+            for seed in (None, secrets.randbelow(2**31 - 1)):
+                stage = "generate"
+                npz = self._foreground_generate(lambda: TRY_BUDGET, lambda timeout: self.client.generate(
+                    url, token, prompt, seconds, seed=seed, timeout=timeout, **constraints))
+                stage = "retarget"
+                motion_id = "gm-" + secrets.token_hex(8)
+                meta, keys, _ = retarget.clip(npz, motion_id, model=model)
+                length = meta.get("length")
+                if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                    raise ServiceError("retarget_failed")
+                checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
+                if "skin" not in checks:
+                    break
+            else:  # a stretched or twitching motion is not shown even by hand
                 raise ServiceError("retarget_failed")
         except ServiceError:
             raise
@@ -672,9 +681,9 @@ class Performer:
             raise ServiceError(f"{stage}_failed") from error
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
-        # kept even when it fails the checks: the user may play it by hand, chat and her ambient motions never do
+        # kept even when it fails the other checks: the user may play it by hand, chat and her ambient motions never do
         self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="try",
-                      length_s=length, checks=_failed_checks(meta["curve_provenance"]["quality"], prompt))
+                      length_s=length, checks=checks)
         return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
@@ -711,14 +720,15 @@ class Performer:
                 if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
                     raise ServiceError("retarget_failed")
                 quality = meta["curve_provenance"]["quality"]
-                checks = _failed_checks(quality, prompt)
+                checks = _failed_checks(quality, prompt, "perform")
                 if not checks:
                     break
                 if attempt == 0 and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
                     attempt += 1
                     continue
                 attrs = {"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
-                         "toe_min_cm": quality["toe_min_cm"], "total_ms": ms_between(began, self.clock())}
+                         "toe_min_cm": quality["toe_min_cm"], **_skin_attrs(quality),
+                         "total_ms": ms_between(began, self.clock())}
                 if "target_toe_min_cm" in quality:
                     attrs["target_toe_min_cm"] = quality["target_toe_min_cm"]
                 if "pelvis_min_m" in quality:
@@ -756,6 +766,7 @@ class Performer:
                 LOG.warning("motion library write failed: %r", error)
         pub_attrs = {"motion_id": motion_id, "behavior_id": spec["behavior_id"],
                      "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
+                     "skin_offset_ratio": quality["skin_offset_ratio"], "skin_step_deg": quality["skin_step_deg"],
                      "total_ms": ms_between(began, self.clock())}
         if attempt > 0:
             pub_attrs["retried"] = True
@@ -803,6 +814,11 @@ class Performer:
             length = meta.get("length")
             if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
                 raise ServiceError("retarget_failed")
+            quality = meta["curve_provenance"]["quality"]
+            checks = _failed_checks(quality, prompt, body["kind"])
+            if checks:  # no second try: the host's budget has no room for one
+                checked = {**checked, "checks": checks, **_skin_attrs(quality)}
+                raise ServiceError("quality")
             meta_bytes, tracks_bytes = json.dumps(meta).encode(), json.dumps(tracks).encode()
             self.store.put(motion_id, meta_bytes, keys, tracks_bytes)
             self._answer(body, {"ok": True, "motion": {"id": motion_id, "package": retarget.rig_package, "length_s": length}})
@@ -1035,15 +1051,26 @@ def _number(value):
     return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
 
 
-def _failed_checks(quality, prompt):
-    """The quality checks a perform's retarget fails: travel, floor, pelvis; [] to publish it."""
-    toe_min = quality["toe_min_cm"]
-    if "target_toe_min_cm" in quality:
-        toe_min = min(toe_min, quality["target_toe_min_cm"])
-    failures = [("travel", quality["removed_travel_m"] > MAX_TRAVEL_M), ("floor", toe_min < MIN_TOE_CM)]
-    if "pelvis_min_m" in quality:
-        failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
+def _failed_checks(quality, prompt, kind="perform"):
+    """The quality checks a retarget of kind fails; [] to publish it. Every kind checks skin (secondary bones past the
+    character's own envelope, or a bone turning faster than MAX_SKIN_STEP_DEG a frame); a perform also travel, floor
+    and pelvis; walk, turn and lean floor and pelvis, their travel being meant; window_loop and the sits skin only."""
+    failures = [("skin", quality["skin_offset_ratio"] > 1 or quality["skin_step_deg"] > MAX_SKIN_STEP_DEG)]
+    if kind in ("perform", "walk", "turn", "lean"):
+        toe_min = quality["toe_min_cm"]
+        if "target_toe_min_cm" in quality:
+            toe_min = min(toe_min, quality["target_toe_min_cm"])
+        if kind == "perform":
+            failures.append(("travel", quality["removed_travel_m"] > MAX_TRAVEL_M))
+        failures.append(("floor", toe_min < MIN_TOE_CM))
+        if "pelvis_min_m" in quality:
+            failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
     return [name for name, failed in failures if failed]
+
+
+def _skin_attrs(quality):
+    """A failed motion's trace attrs naming how far its worst bone went."""
+    return {key: quality[key] for key in ("skin_offset_ratio", "skin_step_deg", "skin_node")}
 
 
 def _perform_spec(behavior_id, motion, generation, trace_id, source="agent"):

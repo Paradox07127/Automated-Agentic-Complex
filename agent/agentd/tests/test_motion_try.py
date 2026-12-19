@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion.performer import PROMPT_MAX, ServiceError  # noqa: E402
 import test_motion_performer as base  # noqa: E402
+from test_motion_library import PACKAGE  # noqa: E402
 
 
 class TryRouteTest(base.MotionCase):
@@ -75,6 +76,47 @@ class TryRouteTest(base.MotionCase):
             self.server.motion._retarget, self.server.motion._retargets = Unplayable, {}
             self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (502, {"error": "retarget_failed"}),
                              length)
+
+    def quality_case(self, *qualities):
+        """A try whose retarget answers qualities in turn, each over FakeRetarget's; (status, reply, seeds sent)."""
+        self.performer()
+        seeds, qualities = [], list(qualities)
+        generate = self.client.generate
+
+        def seeded(url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
+            seeds.append(seed)
+            return generate(url, token, prompt, seconds, timeout=timeout)
+        self.client.generate = seeded
+
+        class Graded(base.FakeRetarget):
+            def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
+                self.quality = {**base.FakeRetarget.quality, **qualities.pop(0)}
+                return super().clip(npz_bytes, motion_id, kind, geometry, model=model)
+        self.server.motion._retarget = Graded
+        status, reply = self.request("POST", "/motions/try", {"prompt": "jump"})
+        return status, reply, seeds
+
+    def test_a_try_whose_secondary_bones_fly_off_twice_is_502_and_not_kept(self):
+        status, reply, seeds = self.quality_case({"skin_offset_ratio": 4.0}, {"skin_step_deg": 95.0})
+        self.assertEqual((status, reply), (502, {"error": "retarget_failed"}))
+        self.assertEqual(len(seeds), 2)
+        self.assertIsNone(seeds[0])
+        self.assertIsNotNone(seeds[1])
+        self.assertEqual(self.server.motion.tried.rows(PACKAGE), [])
+        self.assertEqual(len(self.server.motion.store._motions), 0)
+
+    def test_a_try_whose_secondary_bones_fly_off_once_keeps_the_second(self):
+        status, reply, seeds = self.quality_case({"skin_offset_ratio": 4.0}, {})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(seeds), 2)
+        [row] = self.server.motion.tried.rows(PACKAGE)
+        self.assertEqual((row["id"], row["checks"]), (reply["motion"]["id"], []))
+
+    def test_a_try_whose_toes_sink_is_kept_with_its_failed_check(self):
+        status, reply, seeds = self.quality_case({"toe_min_cm": -7.0})
+        self.assertEqual((status, len(seeds)), (200, 1))
+        [row] = self.server.motion.tried.rows(PACKAGE)
+        self.assertEqual((row["id"], row["checks"]), (reply["motion"]["id"], ["floor"]))
 
     def test_the_generated_backend_switch_is_not_needed_to_try(self):
         self.performer()
