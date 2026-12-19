@@ -219,8 +219,8 @@
     "goneMore_other": "ほか <num>{{count}}</num> 件は現在の一覧にありません",
     "clearOneTitle": "「{{who}}」専用の記憶を消去しますか？",
     "clearAllTitle": "すべての記憶を消去しますか？",
-    "clearOneBody_other": "{{who}}だけに属する記憶 <b>{{count}}</b> 件を削除します（共有の記憶とほかのオペレーターの記憶は残ります）。削除後は元に戻せません。確認のため「{{word}}」と入力してください。",
-    "clearAllBody_other": "記憶 <b>{{count}}</b> 件を削除します（呼び名と誕生日は残ります）。削除後はどのオペレーターもこれらの記憶を保持せず、元に戻せません。確認のため「{{word}}」と入力してください。",
+    "clearOneBody_other": "{{who}}だけに属する記憶 <b>{{count}}</b> 件を削除します（共有の記憶とほかのオペレーターの記憶は残ります）。確認のため「{{word}}」と入力してください。",
+    "clearAllBody_other": "記憶 <b>{{count}}</b> 件を削除します（呼び名と誕生日は残ります）。どのオペレーターもこれらの記憶を保持しなくなります。確認のため「{{word}}」と入力してください。",
     "clearWord": "削除",
     "clearField": "削除の確認入力",
     "clearNeedWord": "先に「{{word}}」と入力してください",
@@ -229,7 +229,8 @@
     "content": "内容",
     "addPlaceholder": "覚えてほしい内容を入力（例：金曜の午後は会議を入れない）",
     "kind": "カテゴリ",
-    "addNote": "出典は「ユーザーの発言」として記録され、以降の会話にすぐ反映されます。"
+    "addNote": "出典は「ユーザーの発言」として記録され、以降の会話にすぐ反映されます。",
+    "clearItem_other": "{{cat}} <num>{{count}}</num> 件"
   },
   "projects": {
     "status": {
@@ -330,12 +331,11 @@
       "no": "記憶しない"
     },
     "cardLabel": "未対応の記憶：{{text}}",
-    "picked": "[選択済み]  {{result}}",
     "editLabel": "修正内容",
-    "saveKeep": "保存して記憶",
-    "actions": "確認操作",
+    "actions": "未対応の操作",
     "keep": "確定して記憶",
     "fix": "修正して記憶",
-    "deny": "記憶しない"
+    "deny": "記憶しない",
+    "fixNeedsEdit": "先に右側で内容を修正してください"
   }
 }

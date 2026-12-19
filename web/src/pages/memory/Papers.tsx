@@ -2,17 +2,17 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Fact, FactKind } from '../../domain';
-import { Btn, Field, OverlayPortal, pickTracks, TextArea, useGameClip, useOverlayFocus } from '../../ui';
+import { Btn, Dialog, Field, OverlayPortal, pickTracks, TextArea, useGameClip, useOverlayFocus } from '../../ui';
 import { GameSeg } from '../../ui/game';
-import { ADD_CATS, catName, factText } from './model';
+import { ADD_CATS, catName, catOf, CATS, factText } from './model';
 import { DetailHead } from './parts';
 import styles from './Papers.module.css';
 
-/** popupIn: the scrim fades in, the card comes up, its warning bar flickers, the buttons slide in last. */
-const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
+/** popupIn: the scrim fades in, then the card comes up. */
+const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band']);
 
-/** Blurred scrim with one centred card; Esc, a click outside or 取消 closes it, focus goes back where it was. */
-function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: string; alert?: boolean; onClose: () => void; children: ReactNode; pop?: boolean }) {
+/** Blurred scrim with one centred dark card; Esc, a click outside or 取消 closes it, focus goes back where it was. */
+function Overlay({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const trap = useOverlayFocus(panel, onClose);
@@ -27,17 +27,7 @@ function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: st
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div
-          ref={panel}
-          role={alert ? 'alertdialog' : 'dialog'}
-          aria-modal="true"
-          aria-labelledby={labelledBy}
-          tabIndex={-1}
-          className={pop ? styles.pop : styles.paper}
-          data-g="band"
-          data-theme={pop ? 'dark' : 'light'}
-          onKeyDown={trap}
-        >
+        <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1} className={styles.pop} data-g="band" data-theme="dark" onKeyDown={trap}>
           {children}
         </div>
       </div>
@@ -45,34 +35,34 @@ function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: st
   );
 }
 
-/** Full-width white danger strip: the red warning bar on top with the title, the quoted fact and what deleting it does;
+/** 删除: the alarm strip says it can't be undone, then the fact itself and what deleting it does;
  * `gone`: the other memories that go with it, null for one this view did not read. */
 export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; gone: Array<Fact | null>; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
-  const id = useId();
   return (
-    <Overlay labelledBy={id} alert onClose={onCancel}>
-      <h4 id={id} data-g="warning">
-        <span className={styles.wi} aria-hidden="true">
-          !
-        </span>
-        {t('papers.deleteTitle')}
-      </h4>
-      <q>{factText(fact)}</q>
-      <ul>
-        <li>{t('papers.deleteNoCite')}</li>
-        <li>{t('papers.deleteFinal')}</li>
-      </ul>
-      {gone.length > 0 && <Gone gone={gone} />}
-      <div className={styles.btns} data-g="btns">
-        <Btn variant="secondary" onClick={onCancel}>
-          {t('common:actions.cancel')}
-        </Btn>
-        <Btn variant="danger" tail="del" onClick={onConfirm}>
-          {t('common:actions.delete')}
-        </Btn>
+    <Dialog
+      open
+      danger
+      title={t('papers.deleteTitle')}
+      alarm={t('papers.deleteFinal')}
+      onClose={onCancel}
+      footer={
+        <>
+          <Btn variant="secondary" onClick={onCancel}>
+            {t('common:actions.cancel')}
+          </Btn>
+          <Btn variant="danger" tail="del" onClick={onConfirm}>
+            {t('common:actions.delete')}
+          </Btn>
+        </>
+      }
+    >
+      <div className={styles.paper}>
+        <q>{factText(fact)}</q>
+        <p>{t('papers.deleteNoCite')}</p>
+        {gone.length > 0 && <Gone gone={gone} />}
       </div>
-    </Overlay>
+    </Dialog>
   );
 }
 
@@ -97,38 +87,53 @@ function Gone({ gone }: { gone: Array<Fact | null> }) {
   );
 }
 
-/** 清空记忆: the same danger card, armed by typing 删除. `who`: the character whose own facts alone are cleared; null clears every character's. */
-export function ClearCard({ who, count, onCancel, onConfirm }: { who: string | null; count: number; onCancel: () => void; onConfirm: () => void }) {
+/** 清空记忆: the same alarm, how many go and from which categories, armed by typing 删除.
+ * `who`: the character whose own facts alone are cleared, null clears every character's; `facts`: the ones it deletes. */
+export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | null; facts: Fact[]; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
-  const id = useId();
   const [word, setWord] = useState('');
   const confirmWord = t('papers.clearWord');
   const armed = word.trim() === confirmWord;
+  const count = facts.length;
+  const cats = CATS.map((c) => ({ id: c.id, n: facts.filter((f) => catOf(f) === c.id).length })).filter((c) => c.n > 0);
   return (
-    <Overlay labelledBy={id} alert onClose={onCancel}>
-      <h4 id={id} data-g="warning">
-        <span className={styles.wi} aria-hidden="true">
-          !
-        </span>
-        {who ? t('papers.clearOneTitle', { who }) : t('papers.clearAllTitle')}
-      </h4>
-      <p>
-        {who ? (
-          <Trans t={t} i18nKey="papers.clearOneBody" count={count} values={{ who, word: confirmWord }} components={{ b: <b className="num" /> }} />
-        ) : (
-          <Trans t={t} i18nKey="papers.clearAllBody" count={count} values={{ word: confirmWord }} components={{ b: <b className="num" /> }} />
+    <Dialog
+      open
+      danger
+      title={who ? t('papers.clearOneTitle', { who }) : t('papers.clearAllTitle')}
+      alarm={t('papers.deleteFinal')}
+      onClose={onCancel}
+      footer={
+        <>
+          <Btn variant="secondary" onClick={onCancel}>
+            {t('common:actions.cancel')}
+          </Btn>
+          <Btn variant="danger" disabled={!armed} disabledReason={t('papers.clearNeedWord', { word: confirmWord })} onClick={onConfirm}>
+            {t('papers.clear')}
+          </Btn>
+        </>
+      }
+    >
+      <div className={styles.paper}>
+        <p>
+          {who ? (
+            <Trans t={t} i18nKey="papers.clearOneBody" count={count} values={{ who, word: confirmWord }} components={{ b: <b className="num" /> }} />
+          ) : (
+            <Trans t={t} i18nKey="papers.clearAllBody" count={count} values={{ word: confirmWord }} components={{ b: <b className="num" /> }} />
+          )}
+        </p>
+        {cats.length > 0 && (
+          <ul>
+            {cats.map((c) => (
+              <li key={c.id}>
+                <Trans t={t} i18nKey="papers.clearItem" count={c.n} values={{ cat: catName(c.id) }} components={{ num: <span className="num" /> }} />
+              </li>
+            ))}
+          </ul>
         )}
-      </p>
-      <Field label={t('papers.clearField')} value={word} placeholder={confirmWord} onChange={setWord} />
-      <div className={styles.btns} data-g="btns">
-        <Btn variant="secondary" onClick={onCancel}>
-          {t('common:actions.cancel')}
-        </Btn>
-        <Btn variant="danger" disabled={!armed} disabledReason={t('papers.clearNeedWord', { word: confirmWord })} onClick={onConfirm}>
-          {t('papers.clear')}
-        </Btn>
+        <Field label={t('papers.clearField')} value={word} placeholder={confirmWord} onChange={setWord} />
       </div>
-    </Overlay>
+    </Dialog>
   );
 }
 
@@ -145,7 +150,7 @@ export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (te
     void onSave(text.trim(), kind).then(() => setBusy(false));
   };
   return (
-    <Overlay labelledBy={id} pop onClose={onCancel}>
+    <Overlay labelledBy={id} onClose={onCancel}>
       <DetailHead title={<span id={id}>{t('papers.addTitle')}</span>} micro="New / Memory" />
       <div className={styles.pb}>
         <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t('papers.addPlaceholder')} onChange={setText} />

@@ -9,12 +9,12 @@ import { secToMs } from '../../domain/units';
 import { useDevMode } from '../../shell/devMode';
 import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, ErrBar, InfoTip, SearchField, SecHead, Skel, TextArea } from '../../ui';
-import { Frame, Line, Lines, Note, Spacer } from './Detail';
+import { Btn, Empty, ErrBar, InfoTip, KV, SearchField, SecHead, Skel, TextArea } from '../../ui';
+import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { ymd } from './model';
-import { Block, DetailCol, DetailHead, Kv, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
+import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
 
 export type WorkTask = MemoryTasksResponse['tasks'][number];
@@ -186,36 +186,39 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
     );
   return (
     <Frame id={t.id} head={<DetailHead title={t.title} micro={dev ? `Task / ${t.status}` : statusLabel(tr, t.status as Status)} {...(onClose ? { onClose } : {})} />} foot={foot}>
-      <div className={detail.kv}>
-        <Kv k={tr('projects.goal')}>
-          {goal != null && rev !== t.revision && (
-            <Note>
-              {tr('detail.updatedElsewhere', { text: t.goal })} <Lnk onClick={edit}>{tr('projects.loadLatest')}</Lnk>
-            </Note>
-          )}
-          {goal != null ? (
-            <TextArea
-              label={tr('projects.goal')}
-              value={goal}
-              maxLength={500}
-              rows={2}
-              autoFocus
-              onChange={setGoal}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setGoal(null);
-                }
-              }}
-            />
-          ) : (
-            t.goal
-          )}
-        </Kv>
-        <Kv k={tr('projects.progress')}>{t.progress}</Kv>
-        <Kv k={tr('projects.nextStep')}>{t.next_step ?? '—'}</Kv>
-        <Kv k={tr('projects.project')}>{t.project ?? '—'}</Kv>
-      </div>
+      <Block title={tr('projects.goal')}>
+        {goal != null && rev !== t.revision && (
+          <Note>
+            {tr('detail.updatedElsewhere', { text: t.goal })} <Lnk onClick={edit}>{tr('projects.loadLatest')}</Lnk>
+          </Note>
+        )}
+        {goal != null ? (
+          <TextArea
+            label={tr('projects.goal')}
+            value={goal}
+            maxLength={500}
+            rows={2}
+            autoFocus
+            onChange={setGoal}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setGoal(null);
+              }
+            }}
+          />
+        ) : (
+          <Text>{t.goal}</Text>
+        )}
+      </Block>
+      <KV
+        look="row"
+        items={[
+          { key: tr('projects.progress'), value: t.progress },
+          { key: tr('projects.nextStep'), value: t.next_step ?? '—' },
+          { key: tr('projects.project'), value: t.project ?? '—' },
+        ]}
+      />
       <Block
         title={tr('projects.sessionsTitle')}
         note={q.data && <Trans t={tr} i18nKey="projects.sessionCount" count={q.data.sessions.length} components={{ num: <span className="num" /> }} />}

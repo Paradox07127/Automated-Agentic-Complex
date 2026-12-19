@@ -225,10 +225,10 @@
     "goneMore_other": "<num>{{count}}</num> more aren’t in the current list",
     "clearOneTitle": "Clear {{who}}’s own memories?",
     "clearAllTitle": "Clear all memories?",
-    "clearOneBody_one": "This deletes <b>{{count}}</b> memory that belongs only to {{who}} (shared memories and other Operators’ memories are kept), and it can’t be undone. Type “{{word}}” to confirm.",
-    "clearOneBody_other": "This deletes <b>{{count}}</b> memories that belong only to {{who}} (shared memories and other Operators’ memories are kept), and it can’t be undone. Type “{{word}}” to confirm.",
-    "clearAllBody_one": "This deletes <b>{{count}}</b> memory (name and birthday are kept). No Operator will keep it, and it can’t be undone. Type “{{word}}” to confirm.",
-    "clearAllBody_other": "This deletes <b>{{count}}</b> memories (name and birthday are kept). No Operator will keep them, and it can’t be undone. Type “{{word}}” to confirm.",
+    "clearOneBody_one": "This deletes <b>{{count}}</b> memory that belongs only to {{who}} (shared memories and other Operators’ memories are kept). Type “{{word}}” to confirm.",
+    "clearOneBody_other": "This deletes <b>{{count}}</b> memories that belong only to {{who}} (shared memories and other Operators’ memories are kept). Type “{{word}}” to confirm.",
+    "clearAllBody_one": "This deletes <b>{{count}}</b> memory (name and birthday are kept). No Operator will keep it. Type “{{word}}” to confirm.",
+    "clearAllBody_other": "This deletes <b>{{count}}</b> memories (name and birthday are kept). No Operator will keep them. Type “{{word}}” to confirm.",
     "clearWord": "DELETE",
     "clearField": "Confirmation word",
     "clearNeedWord": "Type “{{word}}” first",
@@ -237,7 +237,9 @@
     "content": "Content",
     "addPlaceholder": "What to remember, e.g. No meetings on Friday afternoons",
     "kind": "Category",
-    "addNote": "The source is recorded as “Stated by User”, and later chats use it right away."
+    "addNote": "The source is recorded as “Stated by User”, and later chats use it right away.",
+    "clearItem_one": "{{cat}}: <num>{{count}}</num>",
+    "clearItem_other": "{{cat}}: <num>{{count}}</num>"
   },
   "projects": {
     "status": {
@@ -339,12 +341,11 @@
       "no": "Not kept"
     },
     "cardLabel": "Pending memory: {{text}}",
-    "picked": "[Chosen]  {{result}}",
     "editLabel": "Edited content",
-    "saveKeep": "Save & Remember",
-    "actions": "Confirm actions",
+    "actions": "Pending actions",
     "keep": "Confirm & Remember",
-    "fix": "Edit First",
-    "deny": "Don’t Keep"
+    "fix": "Remember Edited",
+    "deny": "Don’t Keep",
+    "fixNeedsEdit": "Edit the text on the right first"
   }
 }

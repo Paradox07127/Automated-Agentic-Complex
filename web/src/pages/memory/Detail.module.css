@@ -28,11 +28,6 @@
   gap: 6px;
 }
 
-.kv {
-  display: grid;
-  gap: 6px;
-}
-
 .text {
   margin: 0;
   font-size: 14px;

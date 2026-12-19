@@ -5,14 +5,14 @@ import { getBridge } from '../../bridge';
 import i18next, { intlLocale } from '../../i18n';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
-import { Btn, Empty, ErrBar, InfoTip, Pill, SearchField, Skel, Spinner } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { useGo } from './api';
 import { Frame, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { LeftCol } from './Index';
-import { Block, DetailCol, DetailHead, Glyph, Kv, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
+import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { isAccessChange } from '../../data/accessReset';
 
@@ -279,13 +279,21 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
   );
   return (
     <Frame id={item.id} head={<DetailHead title={original ? title(item) : t('review.evidenceTitle')} micro={`${item.origin === 'work_event' ? 'Event' : 'Raw'} / ${clock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
-      <div ref={top} tabIndex={-1} className={detail.kv}>
-        <Kv k={t('review.time')}>
-          <span className="num">
-            {day(at)} │ {clock(at)}
-          </span>
-        </Kv>
-        <Kv k={t('review.type')}>{original ? kindOf(item) : source.image ? t('review.rawImage') : source.part === 'tree' ? t('review.rawTree') : t('review.rawText')}</Kv>
+      <div ref={top} tabIndex={-1}>
+        <KV
+          look="row"
+          items={[
+            {
+              key: t('review.time'),
+              value: (
+                <span className="num">
+                  {day(at)} │ {clock(at)}
+                </span>
+              ),
+            },
+            { key: t('review.type'), value: original ? kindOf(item) : source.image ? t('review.rawImage') : source.part === 'tree' ? t('review.rawTree') : t('review.rawText') },
+          ]}
+        />
       </div>
       {(source.image ? image.isPending : read.isPending) && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
       {error && <ErrBar message={errorText(error)} onRetry={() => void (source.image ? image.refetch() : read.refetch())} />}

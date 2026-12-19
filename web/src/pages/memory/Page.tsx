@@ -313,7 +313,7 @@ export function MemoryPage() {
       ) : (
         archive
       )}
-      {clearing && <ClearCard who={who} count={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday').length ?? 0} onCancel={() => setClearing(false)} onConfirm={onClear} />}
+      {clearing && <ClearCard who={who} facts={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? []} onCancel={() => setClearing(false)} onConfirm={onClear} />}
     </div>
   );
 }

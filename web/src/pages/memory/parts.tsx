@@ -4,7 +4,7 @@ import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
 import { Barcode, Diamond, MicroLabel } from '../../ui/game';
 import { useMaxWidth } from '../pipeline/narrow';
-import { SRC } from './model';
+import { SRC, type Cat } from './model';
 import cells from './Cells.module.css';
 import styles from './parts.module.css';
 import side from './Side.module.css';
@@ -22,8 +22,12 @@ const PATHS = {
   folder: 'M2 4h8l2 2.5h10V20H2z',
   search: 'M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-2 2-5.4-5.4A8 8 0 1 1 10 2zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
   close: 'M5.1 3L12 9.9 18.9 3 21 5.1 14.1 12 21 18.9 18.9 21 12 14.1 5.1 21 3 18.9 9.9 12 3 5.1z',
+  you: 'M12 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM2.5 21.5c0-4.6 4.2-7.5 9.5-7.5s9.5 2.9 9.5 7.5z',
 } as const;
 export type GlyphName = keyof typeof PATHS;
+
+/** Each category's glyph: the index cells and the 待确认 rows show the same one. */
+export const CAT_ICON: Record<Cat, GlyphName> = { about: 'you', pref: 'pref', deal: 'deal', exp: 'flag', other: 'dots' };
 
 export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) => (
   <svg className={styles.glyph} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -104,13 +108,6 @@ export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro:
     </div>
   );
 }
-
-export const Kv = ({ k, children }: { k: string; children: ReactNode }) => (
-  <div className={side.kvr}>
-    <span>{k}</span>
-    <span className={side.v}>{children}</span>
-  </div>
-);
 
 /** Detail block under a group title; the note sits at the title's right end. */
 export const Block = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (

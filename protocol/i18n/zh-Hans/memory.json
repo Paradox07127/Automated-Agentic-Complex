@@ -219,8 +219,8 @@
     "goneMore_other": "另有 <num>{{count}}</num> 条不在当前列表中",
     "clearOneTitle": "清空「{{who}}」的专属记忆？",
     "clearAllTitle": "清空全部记忆？",
-    "clearOneBody_other": "将删除仅属于 {{who}} 的 <b>{{count}}</b> 条记忆（共享记忆与其他角色的记忆保留），删除后无法恢复。请输入「{{word}}」确认。",
-    "clearAllBody_other": "将删除 <b>{{count}}</b> 条记忆（称呼与生日保留），删除后所有角色均不再保留这些记忆且无法恢复。请输入「{{word}}」确认。",
+    "clearOneBody_other": "将删除仅属于 {{who}} 的 <b>{{count}}</b> 条记忆（共享记忆与其他角色的记忆保留）。请输入「{{word}}」确认。",
+    "clearAllBody_other": "将删除 <b>{{count}}</b> 条记忆（称呼与生日保留），所有角色均不再保留这些记忆。请输入「{{word}}」确认。",
     "clearWord": "删除",
     "clearField": "输入删除确认",
     "clearNeedWord": "请先输入「{{word}}」",
@@ -229,7 +229,8 @@
     "content": "内容",
     "addPlaceholder": "输入需记住的内容，例如：周五下午不安排会议",
     "kind": "分类",
-    "addNote": "来源将记为「用户陈述」，后续对话将直接生效。"
+    "addNote": "来源将记为「用户陈述」，后续对话将直接生效。",
+    "clearItem_other": "{{cat}} <num>{{count}}</num> 条"
   },
   "projects": {
     "status": {
@@ -330,12 +331,11 @@
       "no": "不用记"
     },
     "cardLabel": "待处理记忆：{{text}}",
-    "picked": "[已选]  {{result}}",
     "editLabel": "修改内容",
-    "saveKeep": "保存并记住",
-    "actions": "确认操作",
+    "actions": "待处理操作",
     "keep": "确认并记住",
     "fix": "修改后记住",
-    "deny": "不用记"
+    "deny": "不用记",
+    "fixNeedsEdit": "先在右侧修改内容"
   }
 }

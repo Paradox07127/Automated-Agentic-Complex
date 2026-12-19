@@ -320,7 +320,7 @@
   },
   "src/pages/memory/Detail.module.css": {
     "fontPx": 9,
-    "space": 17
+    "space": 16
   },
   "src/pages/memory/Index.module.css": {
     "fontPx": 5,
@@ -334,12 +334,12 @@
     "space": 1
   },
   "src/pages/memory/Papers.module.css": {
-    "fontPx": 5,
+    "fontPx": 4,
     "space": 11
   },
   "src/pages/memory/Side.module.css": {
-    "fontPx": 6,
-    "space": 16
+    "fontPx": 4,
+    "space": 13
   },
   "src/pages/memory/ViewTabs.module.css": {
     "radius": 2
@@ -348,9 +348,7 @@
     "btn": 1
   },
   "src/pages/memory/Votes.module.css": {
-    "fontPx": 2,
-    "space": 9,
-    "radius": 1
+    "space": 3
   },
   "src/pages/memory/parts.module.css": {
     "fontPx": 1,

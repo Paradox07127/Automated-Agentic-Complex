@@ -3,11 +3,11 @@ import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Fact } from '../../domain';
 import { DAY } from '../../domain/units';
-import { Btn, Fold, Menu, Pill, TextArea, useGameClip } from '../../ui';
+import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
-import { Block, DetailHead, Kv, Lnk, PANEL, Quote, SrcMark } from './parts';
+import { Block, DetailHead, Lnk, PANEL, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
 
@@ -231,27 +231,39 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
             {isDormant(f) && <Pill>{t('tag.dormant')}</Pill>}
           </div>
         )}
-        <div className={styles.kv}>
-          <Kv k={t('detail.source')}>
-            <SrcMark src={f.source} />
-            {SRC[f.source].full}
-            <small>{howText(f)}</small>
-          </Kv>
-          <Kv k={t('detail.recordedAt')}>
-            <span className="num">
-              {ymd(f.recorded_at)} {formatClock(f.recorded_at)}
-            </span>
-          </Kv>
-          <Kv k={t('detail.usage')}>
-            {recent != null || (f.uses.length > 0 && !isDormant(f)) ? (
-              <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(recent ?? '0', 10)} values={{ n: recent ?? 0 }} components={{ num: <span className="num" /> }} />
-            ) : isDormant(f) ? (
-              t('detail.dormantNote')
-            ) : (
-              t('detail.neverUsed')
-            )}
-          </Kv>
-        </div>
+        <KV
+          look="row"
+          items={[
+            {
+              key: t('detail.source'),
+              value: (
+                <>
+                  <SrcMark src={f.source} /> {SRC[f.source].full}
+                </>
+              ),
+            },
+            {
+              key: t('detail.recordedAt'),
+              value: (
+                <span className="num">
+                  {ymd(f.recorded_at)} {formatClock(f.recorded_at)}
+                </span>
+              ),
+            },
+            {
+              key: t('detail.usage'),
+              value:
+                recent != null || (f.uses.length > 0 && !isDormant(f)) ? (
+                  <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(recent ?? '0', 10)} values={{ n: recent ?? 0 }} components={{ num: <span className="num" /> }} />
+                ) : isDormant(f) ? (
+                  t('detail.dormantNote')
+                ) : (
+                  t('detail.neverUsed')
+                ),
+            },
+          ]}
+        />
+        <Note>{howText(f)}</Note>
         <Block title={t('detail.evidence')}>
           <Source fact={f} now={now} onJump={onJump} />
         </Block>

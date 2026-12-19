@@ -11,14 +11,13 @@ import { Keys } from './Keys';
 import { LeftCol, Plate } from './Index';
 import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, plateOf, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
-import { DetailCol, Glyph, List, Lnk, Panel, Row, Sep, SrcMark, useNarrow, type GlyphName } from './parts';
+import { CAT_ICON, DetailCol, Glyph, List, Lnk, Panel, Row, Sep, SrcMark, useNarrow, type GlyphName } from './parts';
 import { errorText } from './errors';
 import { readCascade } from './useFacts';
 import { Votes } from './Votes';
 import styles from './Cols.module.css';
 
 type Pick = 'pending' | 'all' | Cat;
-const ICON: Record<Exclude<Cat, 'about'>, GlyphName> = { pref: 'pref', deal: 'deal', exp: 'flag', other: 'dots' };
 
 export interface ArchiveProps {
   /** Every row of GET /memory, candidates included; undefined while it loads. */
@@ -50,7 +49,7 @@ export interface ArchiveProps {
   actions: ReactNode;
 }
 
-/** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的投票卡。 */
+/** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的收件箱。 */
 export function Archive({ facts, error, onRetry, now, still, fresh, initial, write, onJump, onChat, tabbed = false, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
@@ -226,7 +225,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   const cells: Array<{ id: Pick; label: string; icon: GlyphName }> = [
     ...(asks.length > 0 ? [{ id: 'pending' as const, label: t('common:status.pending'), icon: 'vote' as const }] : []),
     { id: 'all', label: t('archive.all'), icon: 'grid' },
-    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id), icon: ICON[c.id as Exclude<Cat, 'about'>] })),
+    ...CATS.filter((c) => c.id !== 'about').map((c) => ({ id: c.id, label: catName(c.id), icon: CAT_ICON[c.id] })),
   ];
   const wide = cat === 'pending' || !listing;
   const legend: Array<[string[], string]> =
@@ -251,7 +250,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
         ))}
       </LeftCol>
       {cat === 'pending' ? (
-        <Votes asks={asks} now={now} still={still} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} />
+        <Votes asks={asks} now={now} still={still} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} legend={legend} manage={actions} />
       ) : (
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>
@@ -310,7 +309,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
           }}
         />
       )}
-      <BottomBarSlot lead={<Keys keys={legend} />} actions={actions} />
+      {cat !== 'pending' && <BottomBarSlot lead={<Keys keys={legend} />} actions={actions} />}
     </div>
   );
 }

@@ -57,7 +57,7 @@ describe('记忆页', () => {
     mount();
     expect((await tab('档案')).getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['档案', '项目', '回顾', '管线']);
-    expect((await screen.findAllByRole('region', { name: /^待处理记忆：/ }, { timeout: 3000 })).length).toBeGreaterThan(0);
+    expect(await screen.findByRole('complementary', { name: /^待处理记忆：/ }, { timeout: 3000 })).toBeTruthy();
   });
 
   it('with the default plug-ins 项目 and 回顾 carry a padlock for their icon and still open; with every plug-in on no tab does', async () => {
@@ -272,16 +272,15 @@ describe('记忆页', () => {
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论，再给理由');
   });
 
-  it('a rewrite agentd refuses comes back in the vote card editor', async () => {
+  it('a rewrite agentd refuses stays in the inbox detail editor', async () => {
     const bridge = getBridge();
     const read = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
       method === 'PATCH' ? { status: 400, body: { error: 'invalid_text' } } : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
     mount('&view=about');
-    const c1 = await screen.findByRole('region', { name: '待处理记忆：周报按项目分组，不按日期' }, { timeout: 3000 });
-    fireEvent.click(within(c1).getByRole('button', { name: '修改后记住' }));
+    const c1 = await screen.findByRole('complementary', { name: '待处理记忆：周报按项目分组，不按日期' }, { timeout: 3000 });
     fireEvent.change(within(c1).getByRole('textbox', { name: '修改内容' }), { target: { value: '周报按项目分组' } });
-    fireEvent.click(within(c1).getByRole('button', { name: /保存并记住/ }));
+    fireEvent.click(within(screen.getByRole('group', { name: '待处理操作' })).getByRole('button', { name: '修改后记住' }));
     await screen.findByText(/^未能修改：/);
     const editor = await within(c1).findByRole<HTMLTextAreaElement>('textbox', { name: '修改内容' });
     expect(editor.value).toBe('周报按项目分组');
@@ -291,8 +290,9 @@ describe('记忆页', () => {
     const bridge = getBridge();
     const spy = vi.spyOn(bridge.agentd, 'request');
     mount('&view=about');
-    const c2 = await screen.findByRole('region', { name: '待处理记忆：写代码时减少主动发言' }, { timeout: 3000 });
-    fireEvent.click(within(c2).getByRole('button', { name: '不用记' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^写代码时减少主动发言/ }, { timeout: 3000 }));
+    await screen.findByRole('complementary', { name: '待处理记忆：写代码时减少主动发言' });
+    fireEvent.click(within(screen.getByRole('group', { name: '待处理操作' })).getByRole('button', { name: '不用记' }));
     const undo = await screen.findByRole('button', { name: '撤销' });
     fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
     await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && String(p).endsWith('/reject'))).toHaveLength(1));

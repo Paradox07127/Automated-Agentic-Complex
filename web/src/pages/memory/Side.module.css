@@ -47,44 +47,6 @@
   opacity: 0.6;
 }
 
-.kvr {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  font-size: 13px;
-  line-height: 22px;
-}
-
-.kvr > span:first-child {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  color: var(--ef-text-2);
-}
-
-.kvr > span:first-child::before {
-  content: '';
-  flex: none;
-  width: 4px;
-  height: 4px;
-  background: var(--ef-text-2);
-}
-
-.v {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.v small {
-  font-size: 12px;
-  color: var(--ef-text-2);
-}
-
 .blk {
   display: grid;
   gap: 8px;

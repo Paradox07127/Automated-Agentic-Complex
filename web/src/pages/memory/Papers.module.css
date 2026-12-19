@@ -1,4 +1,4 @@
-/* 删除 / 清空照游戏设置的确认条：通栏白底，上沿红色警示条写着要做的事，正文和按钮居中；新增用游戏深色弹层，白细框描边。 */
+/* 新增用游戏深色弹层，白细框描边；删除和清空用共用 Dialog，这里只排它白带里的正文。 */
 .scrim {
   position: fixed;
   inset: 0;
@@ -9,59 +9,17 @@
   backdrop-filter: blur(3px);
 }
 
+/* Inside the shared Dialog's white band: the quoted fact, the notes and what goes. */
 .paper {
-  position: relative;
   display: grid;
-  justify-items: center;
   gap: var(--ef-sp-12);
-  width: 100%;
-  max-height: calc(100% - 32px);
-  overflow: auto;
-  padding: 0 0 var(--ef-sp-24);
-  color: var(--ef-paper-text);
-  outline: none;
-  background: var(--ef-paper);
-  box-shadow: var(--ef-shadow-popup);
-  box-sizing: border-box;
-}
-
-.paper > :not(h4) {
-  width: min(560px, calc(100% - 48px));
-  box-sizing: border-box;
-}
-
-/* The red warning strip across the top edge, the title in it. */
-.paper h4 {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  justify-content: center;
-  justify-self: stretch;
-  min-height: 36px;
-  margin: 0 0 var(--ef-sp-12);
-  padding: var(--ef-sp-6) var(--ef-sp-24);
-  font-size: var(--ef-fs-title-2);
-  line-height: 22px;
-  color: var(--ef-on-danger-vivid);
-  background: var(--ef-danger-vivid);
-}
-
-.wi {
-  display: grid;
-  place-items: end center;
-  width: 18px;
-  height: 16px;
-  font: 700 11px / 15px var(--ef-font-num);
-  color: var(--ef-danger-vivid);
-  background: var(--ef-on-danger-vivid);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 .paper p {
   margin: 0;
   font-size: 13px;
   line-height: 21px;
-  color: var(--ef-paper-text-2);
+  color: var(--ef-text-2);
 }
 
 .paper ul {
@@ -71,7 +29,8 @@
   padding: 0 0 0 18px;
   font-size: 13px;
   line-height: 21px;
-  color: var(--ef-paper-text);
+  color: var(--ef-text-1);
+  overflow-wrap: anywhere;
 }
 
 .paper q {
@@ -79,17 +38,10 @@
   padding: 9px 12px;
   border-left: 3px solid var(--ef-text-1);
   font-size: 14px;
-  color: var(--ef-paper-text);
+  color: var(--ef-text-1);
   quotes: none;
-  background: color-mix(in srgb, var(--ef-paper-text) 5%, transparent);
+  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
   overflow-wrap: anywhere;
-}
-
-.btns {
-  display: flex;
-  gap: var(--ef-sp-12);
-  justify-content: center;
-  margin-top: var(--ef-sp-8);
 }
 
 .pop {

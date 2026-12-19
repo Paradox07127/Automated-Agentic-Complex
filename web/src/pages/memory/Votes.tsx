@@ -1,51 +1,65 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { Fact } from '../../domain';
+import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, Fold, InfoTip, pageKeysOff, SecHead, TextArea } from '../../ui';
-import { Diamond } from '../../ui/game';
+import { Btn, IconBtn, InfoTip, KV, pageKeysOff, SecHead, TextArea } from '../../ui';
+import { DarkRow, FootBar } from '../../ui/game';
 import { useEvidence, type Evidence } from './data';
-import { catLabel, SRC } from './model';
-import { Lnk } from './parts';
+import { Frame } from './Detail';
+import { Keys } from './Keys';
+import { catLabel, catOf, CATS, SRC, stamp } from './model';
+import { Block, CAT_ICON, DetailHead, Glyph, Lnk, Quote, SrcMark, useNarrow } from './parts';
 import styles from './Votes.module.css';
 
 type How = 'keep' | 'fix' | 'no';
-/** A decided card stays on screen with its result: `wait` while the write (or the undo window) runs, then `leave`. */
+/** A decided row stays in the list with its result: `wait` while the write (or the undo window) runs, then `leave`. */
 interface Held {
   fact: Fact;
   how: How;
   phase: 'wait' | 'leave';
 }
 
-/** The result bar shows this long before the card slides out (sns_voteresult_in, then the leave). */
+/** The result shows this long before the row slides out. */
 const SHOW_MS = 900;
 const LEAVE_MS = 260;
-/** 不是这样 writes a tombstone and drops the text (memory.py reject); the toast's 撤销 holds it back this long. */
+/** 不用记 writes a tombstone and drops the text (memory.py reject); the toast's 撤销 holds it back this long. */
 export const UNDO_MS = 4000;
 
 export interface VotesProps {
   asks: Fact[];
   now: number;
   still: boolean;
-  /** Ids that arrived while the page was open: an orange diamond on their plate. */
+  /** Ids that arrived while the page was open: their row's lead gets the orange diamond edge. */
   fresh?: ReadonlySet<string>;
   /** Each resolves true when agentd took it. */
   onConfirm: (f: Fact) => Promise<boolean>;
   onFix: (f: Fact, text: string) => Promise<boolean>;
   onDeny: (f: Fact) => Promise<boolean>;
   onJump: (k: 'chat' | 'obs') => void;
+  /** The foot bar's key legend. */
+  legend: Array<[string[], string]>;
+  /** The page's 管理 menu, at the foot bar's right end. */
+  manage: ReactNode;
 }
 
-/** 待确认：和「全部」同一种深灰行板，出处收在板内折叠里，「确认并记住 / 修改后记住 / 不用记」，键 1 2 3 处理第一条；选完板上是 [已选] 和结果条，然后滑出。 */
-export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJump }: VotesProps) {
+/**
+ * 待确认 as an inbox: a row per candidate (category glyph, the sentence, where and when it came from, its own 确认并记住),
+ * the selected row's detail beside it with the sentence to edit, and one foot bar: 不用记 and 修改后记住 act on the selected row,
+ * 全部确认 on every untouched row. Keys 1 2 3 confirm, edit and drop the selected row.
+ */
+export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJump, legend, manage }: VotesProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
   const [editing, setEditing] = useState<Record<string, string>>({});
-  // First-seen order, so a confirmed card keeps its place after the reread drops it from `asks`.
+  const [sel, setSel] = useState<string | null>(null);
+  // First-seen order, so a confirmed row keeps its place after the reread drops it from `asks`.
   const order = useRef(new Map<string, number>());
   for (const a of asks) if (!order.current.has(a.id)) order.current.set(a.id, order.current.size);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const denies = useRef(new Map<string, () => void>());
+  const detail = useRef<HTMLElement>(null);
+  const narrow = useNarrow();
 
   const put = (id: string, h: Held | null) =>
     setHeld((m) => {
@@ -64,6 +78,7 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
       put(f.id, { fact: f, how, phase: 'leave' });
       later(f.id, LEAVE_MS, () => put(f.id, null));
     });
+  const draft = (id: string, text: string | null) => setEditing(({ [id]: _, ...rest }) => (text == null ? rest : { ...rest, [id]: text }));
 
   const decide = (f: Fact, how: How, text?: string) => {
     if (held.has(f.id)) return;
@@ -90,15 +105,15 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
       return;
     }
     put(f.id, { fact: f, how, phase: 'wait' });
-    // A rewrite that agentd refused comes back in the editor.
+    // A rewrite that agentd refused stays in the editor.
     void (how === 'fix' && text != null ? onFix(f, text) : onConfirm(f)).then((ok) => {
       if (!ok) return put(f.id, null);
-      setEditing(({ [f.id]: _, ...rest }) => rest);
+      draft(f.id, null);
       leave(f, how);
     });
   };
 
-  // Leaving the page within the undo window still sends the 不是这样 the user chose.
+  // Leaving the page within the undo window still sends the 不用记 the user chose.
   useEffect(() => {
     const ts = timers.current;
     const ds = denies.current;
@@ -108,166 +123,196 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
     };
   }, []);
 
-  const cards = [...asks, ...[...held.values()].map((h) => h.fact).filter((f) => !asks.some((a) => a.id === f.id))].sort(
+  const rows = [...asks, ...[...held.values()].map((h) => h.fact).filter((f) => !asks.some((a) => a.id === f.id))].sort(
     (a, b) => (order.current.get(a.id) ?? 0) - (order.current.get(b.id) ?? 0),
   );
-  const open = cards.filter((f) => !held.has(f.id) && editing[f.id] == null);
+  const live = rows.filter((f) => !held.has(f.id));
+  const cur = live.find((f) => f.id === sel) ?? live[0] ?? null;
+  const text = cur ? (editing[cur.id] ?? cur.text) : '';
+  const changed = cur != null && text.trim() !== '' && text.trim() !== cur.text;
+  // 全部确认 leaves a row whose sentence is being rewritten.
+  const untouched = live.filter((f) => editing[f.id] == null);
 
-  // 1 / 2 / 3 decide the first open card.
-  const first = useRef<Fact | null>(null);
-  first.current = open[0] ?? null;
-  const act = useRef(decide);
-  act.current = decide;
+  // 1 / 2 / 3 confirm, edit and drop the selected row.
+  const keys = useRef({ cur, decide });
+  keys.current = { cur, decide };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !/^[123]$/.test(e.key) || pageKeysOff(e)) return;
-      const f = first.current;
+      const { cur: f, decide: act } = keys.current;
       if (!f) return;
       e.preventDefault();
-      if (e.key === '2') setEditing((x) => ({ ...x, [f.id]: f.text }));
-      else act.current(f, e.key === '1' ? 'keep' : 'no');
+      if (e.key === '2') detail.current?.querySelector('textarea')?.focus();
+      else act(f, e.key === '1' ? 'keep' : 'no');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   return (
-    <section className={styles.votes} aria-label={t('common:status.pending')}>
-      <SecHead
-        title={t('common:status.pending')}
-        right={
-          <>
-            <InfoTip>{t('votes.tip')}</InfoTip>
-            <Btn
-              size="sm"
-              disabled={open.length === 0}
-              disabledReason={t('votes.noneOpen')}
-              onClick={() => {
-                for (const f of open) decide(f, 'keep');
-              }}
-            >
-              {t('votes.confirmAll')}
-            </Btn>
-          </>
-        }
-      />
-      <div className={styles.grid}>
-        {cards.map((f, i) => (
-          <Card
-            key={f.id}
-            fact={f}
-            i={i}
-            now={now}
-            fresh={fresh?.has(f.id) ?? false}
-            held={held.get(f.id) ?? null}
-            draft={editing[f.id] ?? null}
-            onDraft={(t) => setEditing((x) => (t == null ? (({ [f.id]: _, ...rest }) => rest)(x) : { ...x, [f.id]: t }))}
-            onDecide={(how, text) => decide(f, how, text)}
-            onJump={onJump}
+    <>
+      <section className={styles.inbox} aria-label={t('common:status.pending')}>
+        <div className={styles.list}>
+          <SecHead title={t('common:status.pending')} right={<InfoTip>{t('votes.tip')}</InfoTip>} />
+          <div className={styles.rows}>
+            {rows.map((f, i) => (
+              <Ask
+                key={f.id}
+                fact={f}
+                i={i}
+                now={now}
+                fresh={fresh?.has(f.id) ?? false}
+                held={held.get(f.id) ?? null}
+                selected={cur?.id === f.id}
+                compact={narrow}
+                onSelect={() => setSel(f.id)}
+                onKeep={() => decide(f, 'keep')}
+              />
+            ))}
+          </div>
+        </div>
+        {cur && (
+          <aside ref={detail} className={styles.det} aria-label={t('votes.cardLabel', { text: cur.text })}>
+            <AskDetail key={cur.id} fact={cur} now={now} text={text} onText={(v) => draft(cur.id, v === cur.text ? null : v)} onJump={onJump} />
+          </aside>
+        )}
+      </section>
+      <BottomBarSlot>
+        <div className={styles.foot}>
+          <FootBar
+            label={t('votes.actions')}
+            hint={<Keys keys={legend} />}
+            actions={
+              <>
+                <Btn variant="secondary" disabled={!cur} disabledReason={t('votes.noneOpen')} onClick={() => cur && decide(cur, 'no')}>
+                  {t('votes.deny')}
+                </Btn>
+                <Btn variant="secondary" disabled={!changed} disabledReason={t('votes.fixNeedsEdit')} onClick={() => cur && changed && decide(cur, 'fix', text.trim())}>
+                  {t('votes.fix')}
+                </Btn>
+                <Btn
+                  variant="primary"
+                  disabled={untouched.length === 0}
+                  disabledReason={t('votes.noneOpen')}
+                  onClick={() => {
+                    for (const f of untouched) decide(f, 'keep');
+                  }}
+                >
+                  {t('votes.confirmAll')}
+                </Btn>
+                {manage}
+              </>
+            }
           />
-        ))}
-      </div>
-    </section>
+        </div>
+      </BottomBarSlot>
+    </>
   );
 }
 
-interface CardProps {
+interface AskProps {
   fact: Fact;
   i: number;
   now: number;
   fresh: boolean;
   held: Held | null;
-  draft: string | null;
-  onDraft: (t: string | null) => void;
-  onDecide: (how: How, text?: string) => void;
-  onJump: (k: 'chat' | 'obs') => void;
+  selected: boolean;
+  /** Below 1200 px the row takes the narrow lead. */
+  compact: boolean;
+  onSelect: () => void;
+  onKeep: () => void;
 }
 
-function Card({ fact: f, i, now, fresh, held, draft, onDraft, onDecide, onJump }: CardProps) {
+/** An inbox row: the category glyph, the sentence, its category, source and time; a decided row says how and slides out. */
+function Ask({ fact: f, i, now, fresh, held, selected, compact, onSelect, onKeep }: AskProps) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev } = useEvidence(f, now);
   return (
-    <section className={styles.vote} data-theme="dark" data-depth="" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={t('votes.cardLabel', { text: f.text })}>
-      <div className={styles.vt}>
-        <span className={styles.cat}>{catLabel(f)}</span>
-        <span>{SRC[f.source].full}</span>
-        {ev && <span className="num">{ev.when}</span>}
-      </div>
-      {fresh && (
-        <span className={styles.new} role="img" aria-label={t('tag.new')}>
-          <Diamond />
-        </span>
-      )}
-      <h3>{f.text}</h3>
-      <Source ev={ev} onJump={onJump} />
-      {held ? (
-        <div className={styles.vres} data-no={held.how === 'no' || undefined} role="status">
-          <span>{t('votes.picked', { result: t(`votes.result.${held.how}`) })}</span>
-          <div className={styles.bar}>
-            <i />
-          </div>
-        </div>
-      ) : draft != null ? (
-        <>
-          <TextArea
-            label={t('votes.editLabel')}
-            value={draft}
-            maxLength={500}
-            rows={2}
-            autoFocus
-            onChange={onDraft}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                onDraft(null);
-              }
-            }}
-          />
-          <div className={styles.row2}>
-            <Btn variant="secondary" onClick={() => onDraft(null)}>
-              {t('common:actions.cancel')}
-            </Btn>
-            <Btn disabled={!draft.trim()} disabledReason={t('contentEmpty')} onClick={() => onDecide('fix', draft.trim())}>
-              {t('votes.saveKeep')}
-            </Btn>
-          </div>
-        </>
-      ) : (
-        <div className={styles.opts} role="group" aria-label={t('votes.actions')} data-primary-each>
-          <Btn variant="primary" onClick={() => onDecide('keep')}>
-            {t('votes.keep')}
-          </Btn>
-          <Btn variant="secondary" onClick={() => onDraft(f.text)}>
-            {t('votes.fix')}
-          </Btn>
-          <Btn variant="text" onClick={() => onDecide('no')}>
-            {t('votes.deny')}
-          </Btn>
-        </div>
-      )}
-    </section>
+    <div className={styles.ask} data-ask={f.id} data-leaving={held?.phase === 'leave' || undefined} title={f.text} style={{ '--i': i } as CSSProperties}>
+      <DarkRow
+        lead={<Glyph name={CAT_ICON[catOf(f)]} />}
+        mark={fresh ? 'new' : 'hollow'}
+        title={f.text}
+        sub={
+          held ? (
+            t(`votes.result.${held.how}`)
+          ) : (
+            <>
+              {catLabel(f)} │ {SRC[f.source].full}
+              {ev && (
+                <>
+                  {' │ '}
+                  <span className="num">{ev.when}</span>
+                </>
+              )}
+            </>
+          )
+        }
+        selected={selected}
+        compact={compact}
+        {...(held ? { state: 'busy' as const } : { end: <IconBtn icon="check" size="sm" label={t('votes.keep')} onClick={onKeep} /> })}
+        onPress={onSelect}
+      />
+    </div>
   );
 }
 
-/** 出处, folded inside the card: closed, the kind and the time; open, the line she read or what she saw, and the jump to it. */
+/** The selected row's detail: the sentence to edit, where it came from and when, and the line she read or what she saw. wikiItemIn plays as it mounts. */
+function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: number; text: string; onText: (v: string) => void; onJump: (k: 'chat' | 'obs') => void }) {
+  const { t } = useTranslation(['memory', 'common']);
+  const { ev } = useEvidence(f, now);
+  const cat = CATS.find((c) => c.id === catOf(f));
+  return (
+    <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={cat?.en ?? ''} />}>
+      <TextArea
+        label={t('votes.editLabel')}
+        value={text}
+        maxLength={500}
+        rows={3}
+        onChange={onText}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && text !== f.text) {
+            e.preventDefault();
+            onText(f.text);
+          }
+        }}
+      />
+      <KV
+        look="row"
+        items={[
+          {
+            key: t('detail.source'),
+            value: (
+              <>
+                <SrcMark src={f.source} /> {SRC[f.source].full}
+              </>
+            ),
+          },
+          { key: t('detail.recordedAt'), value: <span className="num">{ev?.when ?? stamp(f.recorded_at, now)}</span> },
+        ]}
+      />
+      <Block title={t('detail.evidence')}>
+        <Source ev={ev} onJump={onJump} />
+      </Block>
+    </Frame>
+  );
+}
+
+/** 出处: the line she read or what she saw, with its time and the jump to it; nothing read means it came from outside the chat. */
 function Source({ ev, onJump }: { ev: Evidence | null; onJump: (k: 'chat' | 'obs') => void }) {
   const { t } = useTranslation('memory');
-  if (!ev)
-    return (
-      <Fold label={t('detail.evidence')} rows={1}>
-        <span className={styles.src}>{t('source.external')}</span>
-      </Fold>
-    );
+  if (!ev) return <Quote>{t('source.external')}</Quote>;
   const chat = ev.k === 'chat';
   return (
-    <Fold label={t('detail.evidence')}>
-      <span className={styles.src}>
-        {chat ? (ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')) : t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
-      </span>
-      <span className={styles.srcm}>
-        {chat ? <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} /> : <span className="num">{ev.when}</span>}
-        <Lnk onClick={() => onJump(ev.k)}>{chat ? t('source.viewChat') : t('source.viewBrief')}</Lnk>
-      </span>
-    </Fold>
+    <Quote
+      meta={
+        <>
+          {chat ? <Trans t={t} i18nKey="source.chatMeta" values={{ when: ev.when }} components={{ num: <span className="num" /> }} /> : <span className="num">{ev.when}</span>}
+          <Lnk onClick={() => onJump(ev.k)}>{chat ? t('source.viewChat') : t('source.viewBrief')}</Lnk>
+        </>
+      }
+    >
+      {chat ? (ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')) : t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
+    </Quote>
   );
 }

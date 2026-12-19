@@ -1,160 +1,88 @@
-/* 待确认：和「全部」同一种深灰行板（百科信息行），一列排下来；出处收在板内折叠里，回复选项是共用胶囊键。
-   行板是 data-theme="dark"，板内的 token 取深色值。 */
-.votes {
+/* 待确认 as the game mailbox: the rows on the left, the selected row's detail on the right; the keys are in the foot bar. */
+.inbox {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.15fr);
+  gap: var(--ef-sp-16);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ef-sp-16) var(--ef-page-pad) var(--ef-sp-12) 10px;
+}
+
+.list {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 16px var(--ef-page-pad) 12px 10px;
 }
 
-.grid {
+.rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ef-sp-12);
+  gap: var(--ef-sp-8);
   align-content: start;
-  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-12) 0;
+  padding: 0 var(--ef-sp-4) var(--ef-sp-12) 0;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
 }
 
-/* The wiki's dark info plate: r2, a 1 px inner rim, the offset plate behind it to the bottom right. */
-.vote {
-  position: relative;
-  display: grid;
-  align-content: start;
-  gap: var(--ef-sp-8);
-  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
-  border-radius: 2px;
-  color: var(--ef-text-1);
-  background: var(--ef-g-wiki-sel);
-  box-shadow: inset 0 0 0 1px var(--ef-rowplate-ic), var(--ef-shadow-card);
-  animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
+.ask {
+  min-width: 0;
+  animation: row-in var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 
-/* New: the orange diamond rides the top right corner. */
-.new {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  display: inline-flex;
+.ask[data-leaving] {
+  animation: row-out 0.26s var(--ef-ease-g-exit) forwards;
 }
 
-.vote[data-leaving] {
-  animation: v-leave 0.26s var(--ef-ease-g-exit) forwards;
-}
-
-@keyframes pop-up {
+@keyframes row-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(8px);
   }
 }
 
-@keyframes v-leave {
+@keyframes row-out {
   to {
     opacity: 0;
-    transform: translateX(24px) scale(0.98);
+    transform: translateX(24px);
   }
 }
 
-/* The small line on top: the category in a solid block, then how she came by it and when. */
-.vt {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  font-size: var(--ef-fs-caption);
-  color: var(--ef-text-2);
-}
-
-.cat {
-  padding: 0 var(--ef-sp-6);
-  font-weight: var(--ef-fw-semibold);
-  line-height: 18px;
-  color: var(--ef-text-1);
-  background: color-mix(in srgb, var(--ef-text-1) 16%, transparent);
-}
-
-.vote h3 {
-  margin: 0;
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 24px var(--ef-font-sans);
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-
-/* 出处's body: the line she read, then its time and the jump. */
-.src {
-  font-size: 13px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-
-.srcm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  font-size: var(--ef-fs-caption);
-  color: var(--ef-text-2);
-}
-
-/* The three answers on one line; a narrow card wraps them. */
-.opts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-/* Vote result: 「[已选] 选项」 over a 6 px bar, filled in the game blue. */
-.vres {
+.det {
   display: grid;
-  gap: 5px;
-  font-size: 14px;
-  font-weight: 500;
+  min-width: 0;
+  min-height: 0;
 }
 
-.bar {
-  position: relative;
-  height: 6px;
-  overflow: hidden;
-  background: var(--ef-line);
+/* The foot bar takes the shell's whole bottom bar. */
+.foot {
+  flex: 1;
+  min-width: 0;
 }
 
-.bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 100%;
-  background: var(--ef-g-prts-blue);
-  animation: fill 0.5s var(--ef-ease-g-enter) 0.1s backwards;
-}
-
-.vres[data-no] .bar i {
-  background: var(--ef-line-strong);
-}
-
-@keyframes fill {
-  from {
-    width: 0;
+@media (prefers-reduced-motion: reduce) {
+  .ask,
+  .ask[data-leaving] {
+    animation: none;
   }
 }
 
-.row2 {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
+:global(.still) .ask {
+  animation: none;
+}
+
+@media (max-width: 1199px) {
+  .inbox {
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 1fr);
+    gap: var(--ef-sp-12);
+  }
 }
 
 @media (max-height: 620px) {
-  .votes {
+  .inbox {
     padding-top: 10px;
-  }
-
-  .grid {
-    gap: var(--ef-sp-8);
   }
 }
