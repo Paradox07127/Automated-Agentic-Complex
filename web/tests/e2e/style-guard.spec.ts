@@ -20,6 +20,16 @@ const PANEL_DEMOS = [
 // The catalog and the panel demos are split over PARTS tests so the workers run them side by side.
 const PARTS = 8;
 
+// The game's art never ships in the repo: game-ui/ answers with an empty description and a 1 x 1 transparent picture.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+test.beforeEach(async ({ page }) => {
+  await page.route('**/game-ui/**', (route) =>
+    route.request().url().endsWith('.json')
+      ? route.fulfill({ contentType: 'application/json', body: '{}' })
+      : route.fulfill({ contentType: 'image/png', body: PIXEL }),
+  );
+});
+
 for (let part = 0; part < PARTS; part++) {
   test(`style guard: every catalog component (${part + 1}/${PARTS})`, async ({
     page,
