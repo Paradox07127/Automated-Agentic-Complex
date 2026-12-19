@@ -228,5 +228,35 @@ class PowerTests(unittest.TestCase):
             self.assertIs(platform.on_ac_power(clock=lambda: now[0]), True)
 
 
+class ApplicationsTests(unittest.TestCase):
+    def test_a_packaged_windows_app_keeps_its_app_id_case_so_the_default_blacklist_hides_it(self):
+        from infra.platform import launch
+        from observation.blacklist import Blacklist
+        aumid = "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"
+        out = subprocess.CompletedProcess([], 0, stdout=('[{"Name":"WhatsApp","AppID":"%s"}]' % aumid).encode())
+        with unittest.mock.patch.object(launch.sys, "platform", "win32"), \
+                unittest.mock.patch.dict(os.environ, {"SystemRoot": "C:\\Windows"}), \
+                unittest.mock.patch.object(launch.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                unittest.mock.patch.object(launch.subprocess, "run", return_value=out):
+            apps = list(launch.applications())
+        self.assertEqual(apps, [("WhatsApp", aumid, aumid)])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(Blacklist(Path(tmp) / "blacklist.json").hides({"app": "Chat", "bundle_id": apps[0][2]}))
+
+    def test_a_mac_bundle_with_a_broken_info_plist_is_skipped(self):
+        from infra.platform import launch
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for name, body in (("Broken", b"<?xml version=\"1.0\"?><plist><dict><key>CFBundle"),
+                               ("Good", b"<?xml version=\"1.0\"?><plist><dict><key>CFBundleIdentifier</key>"
+                                        b"<string>com.example.good</string></dict></plist>")):
+                (home / "Applications" / (name + ".app") / "Contents").mkdir(parents=True)
+                (home / "Applications" / (name + ".app") / "Contents/Info.plist").write_bytes(body)
+            with unittest.mock.patch.object(launch.sys, "platform", "darwin"), \
+                    unittest.mock.patch.object(launch.Path, "home", return_value=home):
+                apps = [a for a in launch.applications() if a[1].startswith(str(home))]
+        self.assertEqual(apps, [("Good", str(home / "Applications/Good.app"), "com.example.good")])
+
+
 if __name__ == "__main__":
     unittest.main()

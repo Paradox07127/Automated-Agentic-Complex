@@ -386,7 +386,6 @@ def open_store(path):
         db.close()
         raise NewerStoreError(path, version)
     db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA synchronous=NORMAL")
     db.execute("PRAGMA busy_timeout=5000")
     db.execute("PRAGMA journal_size_limit=4194304")
     db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so a checkpoint leaves no copy of them

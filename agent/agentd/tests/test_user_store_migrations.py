@@ -45,6 +45,12 @@ class UserStoreMigrationsTest(unittest.TestCase):
         open_store(self.path).close()
         self.assertEqual(user_version(self.path), store.USER_VERSION)
 
+    def test_the_user_store_syncs_every_commit_and_a_derived_store_does_not(self):
+        with closing(open_store(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)
+        with closing(store.open_derived(Path(self.tmp.name) / "derived.sqlite", 1)) as db:
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 1)
+
     def test_a_store_from_before_versions_moves_up_with_its_rows(self):
         # What a build before user_version left: version 1's tables, user_version 0.
         with closing(sqlite3.connect(self.path)) as db, db:

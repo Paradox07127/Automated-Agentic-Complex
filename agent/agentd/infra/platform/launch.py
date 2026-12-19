@@ -5,6 +5,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+from xml.parsers.expat import ExpatError
 
 
 def applications():
@@ -19,7 +20,7 @@ def applications():
         apps = json.loads(result.stdout.decode("utf-8-sig"))
         for item in apps if isinstance(apps, list) else [apps]:
             if item and item.get("Name") and item.get("AppID"):
-                yield item["Name"], item["AppID"], item["AppID"].lower()
+                yield item["Name"], item["AppID"], item["AppID"]
     elif sys.platform == "darwin":
         # Launch Services receives only an installed bundle path. Include system utilities and user installs.
         for root in (Path("/System/Applications"), Path("/Applications"), Path.home() / "Applications"):
@@ -35,7 +36,7 @@ def applications():
                         for key in ("CFBundleDisplayName", "CFBundleName"):
                             if isinstance(info.get(key), str):
                                 yield info[key], str(app), bundle
-                    except (OSError, ValueError, plistlib.InvalidFileException):
+                    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
                         continue
 
 
