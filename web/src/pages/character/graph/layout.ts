@@ -134,7 +134,7 @@ export function triggerName(p: Pool, groupTitle: (id: string) => string): string
   const name =
     (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : undefined) ??
     (base === p.group ? groupTitle(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base}` : base);
-  return p.key.includes('@') ? `${name} · ${stanceWord(p.posture)}` : name;
+  return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
 }
 
 /** When a trigger draws: an idle tier's first draw and later draws, an event pool's posture; null when the pack names neither. */
