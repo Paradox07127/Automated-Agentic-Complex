@@ -77,6 +77,18 @@ describe('the action-switch save', () => {
     expect(result.current.value(nod)).toBe(true);
   });
 
+  it('stops a looping preview on the desktop when the page under it goes, and leaves a single play to end', async () => {
+    const stop = vi.spyOn(bridge.avatar, 'stopAction');
+    const looping = hook();
+    await act(async () => looping.result.current.preview(nod, 1, true));
+    looping.unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+    const once = hook();
+    await act(async () => once.result.current.preview(nod, 1));
+    once.unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it('turns 撤销 and 保存 off while the host switches characters', () => {
     const props: CommitProps = {
       offline: false, lock: '切换中 │ 输入暂停', changes: [{ label: '点头附和', on: false }], saving: false, onUndo: vi.fn(), onSave: vi.fn(), speed: '1',

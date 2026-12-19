@@ -1217,7 +1217,8 @@ export interface Resources {
         "title": "放弃未保存的动作开关？",
         "note_other": "{{count}} 项动作开关还没保存，去舞蹈页会丢掉这些改动。",
         "confirm": "放弃并前往",
-        "toChain_other": "{{count}} 项动作开关还没保存，打开动作编排会丢掉这些改动。"
+        "toChain_other": "{{count}} 项动作开关还没保存，打开动作编排会丢掉这些改动。",
+        "toFeatures_other": "{{count}} 项动作开关还没保存，去功能页会丢掉这些改动。"
       },
       "tab": {
         "outfits": "服装",

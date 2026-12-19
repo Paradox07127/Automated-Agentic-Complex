@@ -1,6 +1,8 @@
 // The shared heads strip: the current head, a switch in progress, the states that block a switch, Q / E, the in-use mark, the add slot.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CharacterEntry } from '../../src/bridge';
+import { HeadStrip as CharacterHeadStrip, type HeadStripProps as CharacterHeadStripProps } from '../../src/pages/character/HeadStrip';
 import { HeadStrip, type HeadStripProps } from '../../src/ui/game';
 import { isDisabled } from './dom';
 
@@ -104,5 +106,41 @@ describe('HeadStrip', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
     fireEvent.contextMenu(head('乙'), { clientX: 10, clientY: 20 });
     expect(onMenu).toHaveBeenCalledWith('b', { x: 10, y: 20 });
+  });
+});
+
+describe('the character page header', () => {
+  const ROSTER: CharacterEntry[] = [
+    { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
+    { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
+  ];
+  const page = (p: Partial<CharacterHeadStripProps> = {}) =>
+    render(<CharacterHeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={() => {}} onImport={() => {}} onExport={() => {}} onRemove={() => {}} {...p} />);
+  const item = (name: string) => screen.getByRole('menuitem', { name: new RegExp(`^${name}`) });
+
+  it('holds the add key while a switch runs, saying why', () => {
+    const onImport = vi.fn();
+    page({ pending: 'voice_a', onImport });
+    const add = screen.getByRole('button', { name: '导入角色包…' });
+    expect(isDisabled(add)).toBe(true);
+    expect(add.title).toBe('正在切换');
+    fireEvent.click(add);
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
+  it('holds export and remove while the roster is read again, saying why', () => {
+    page({ rereading: true });
+    fireEvent.contextMenu(head('示例甲'), { clientX: 10, clientY: 20 });
+    for (const name of ['导出', '卸载']) {
+      expect(isDisabled(item(name))).toBe(true);
+      expect(item(name).title).toBe('正在重新读取…');
+    }
+    expect(isDisabled(screen.getByRole('button', { name: '导入角色包…' }))).toBe(true);
+  });
+
+  it('says why export and remove are held while a pack imports', () => {
+    page({ importing: true });
+    fireEvent.contextMenu(head('示例甲'), { clientX: 10, clientY: 20 });
+    expect(item('卸载').title).toBe('导入中');
   });
 });

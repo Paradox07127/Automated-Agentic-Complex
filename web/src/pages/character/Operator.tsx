@@ -4,7 +4,7 @@ import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } f
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { navigate } from '../../shell/nav';
+import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
@@ -254,12 +254,12 @@ export function Operator(p: OperatorProps) {
   const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
   const play = m.play;
   const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
-  const toMmd = () => {
-    const leave = () => navigate({ page: 'character', pane: 'mmd' });
+  const toMmd = (to: NavTarget) => {
+    const leave = () => navigate(to);
     if (changes.length === 0 || !p.ask) return leave();
     p.ask({
       title: t('operator.leave.title'),
-      note: t('operator.leave.note', { count: changes.length }),
+      note: t(to.page === 'features' ? 'operator.leave.toFeatures' : 'operator.leave.note', { count: changes.length }),
       danger: true,
       confirmLabel: t('operator.leave.confirm'),
       onConfirm: leave,
@@ -470,6 +470,7 @@ export function Operator(p: OperatorProps) {
     pending: p.sw.state.phase === 'running' ? p.sw.state.target.id : switching ? '' : null,
     offline: p.offline,
     importing,
+    rereading: p.rereading === true,
     onPick: p.sw.request,
   };
 
@@ -482,7 +483,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} rereading={p.rereading === true} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage

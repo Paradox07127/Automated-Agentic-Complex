@@ -16,6 +16,8 @@ export interface HeadStripProps {
   pending: string | null;
   offline: boolean;
   importing: boolean;
+  /** The roster is being read again: no import, export or remove. */
+  rereading?: boolean;
   onPick: (c: CharacterProfile) => void;
   /** The heads, for charListIn. */
   listRef?: RefObject<HTMLDivElement | null>;
@@ -57,13 +59,13 @@ export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const of = menu ? p.roster.find((c) => c.id === menu.id) : undefined;
-  const busy = p.pending != null || p.importing;
+  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
   const items = (c: CharacterEntry): MenuItem[] => {
     const h = headState(c, p, t);
     return [
       ...(h.on ? [] : [{ kind: 'item' as const, label: t('heads.switchTo', { name: c.name }), disabled: h.disabled, reason: h.title, onSelect: () => p.onPick(c) }]),
-      ...(p.onExport && !c.damaged ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy, onSelect: () => p.onExport?.(c) }] : []),
-      ...(p.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: busy, onSelect: () => p.onRemove?.([c]) }] : []),
+      ...(p.onExport && !c.damaged ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
+      ...(p.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onRemove?.([c]) }] : []),
     ];
   };
   return (
@@ -81,7 +83,7 @@ export function HeadStrip(p: HeadStripProps) {
         }}
         heads={p.roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, damaged: c.damaged === true, title: headState(c, p, t).title }))}
         {...(p.onExport || p.onRemove ? { onMenu: (id: string, at: { x: number; y: number }) => setMenu({ id, at }) } : {})}
-        {...(p.onImport ? { add: { label: t('manage.import'), onClick: p.onImport } } : {})}
+        {...(p.onImport ? { add: { label: t('manage.import'), onClick: p.onImport, disabled: busy != null, reason: busy ?? undefined } } : {})}
       />
       <ContextMenu label={of?.name ?? ''} items={of ? items(of) : []} at={of ? (menu?.at ?? null) : null} onClose={() => setMenu(null)} />
     </>

@@ -523,7 +523,9 @@
       "note_other": "{{count}} motion switches haven’t been saved; going to the Dance page discards these changes.",
       "confirm": "Discard and Go",
       "toChain_one": "{{count}} motion switch hasn’t been saved; opening the motion editor discards this change.",
-      "toChain_other": "{{count}} motion switches haven’t been saved; opening the motion editor discards these changes."
+      "toChain_other": "{{count}} motion switches haven’t been saved; opening the motion editor discards these changes.",
+      "toFeatures_other": "{{count}} motion switches haven’t been saved; going to the Features page discards these changes.",
+      "toFeatures_one": "{{count}} motion switch hasn’t been saved; going to the Features page discards this change."
     },
     "tab": {
       "outfits": "Outfits",

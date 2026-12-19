@@ -75,14 +75,20 @@ describe('舞蹈 off', () => {
   beforeEach(danceOff);
 
   it('the rail\'s 舞蹈 cell goes to its switch on 功能, not to the dance page', async () => {
-    const onMmd = vi.fn();
-    const router = mount(() => <Rail value="overview" onGo={() => {}} onMmd={onMmd} />);
+    const router = mount(() => <Rail value="overview" onGo={() => {}} />);
     const cell = await screen.findByRole('button', { name: '舞蹈' });
     expect(cell.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「舞蹈」');
     await act(async () => void fireEvent.click(cell));
-    expect(onMmd).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/features');
     expect(router.state.location.search).toMatchObject({ item: pluginKey('dance') });
+  });
+
+  it('the rail\'s 舞蹈 cell hands its way to 功能, not the dance page, to the page that asks before leaving', async () => {
+    const onMmd = vi.fn();
+    const router = mount(() => <Rail value="overview" onGo={() => {}} onMmd={onMmd} />);
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '舞蹈' })));
+    expect(onMmd).toHaveBeenCalledWith(expect.objectContaining({ page: 'features', item: pluginKey('dance') }));
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('the dance page says 舞蹈 is off with where to turn it on, and asks the shell nothing of dances, a dropped file\'s scan neither', async () => {

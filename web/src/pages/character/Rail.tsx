@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { RailCell } from '../../ui/game';
-import { navigate } from '../../shell/nav';
+import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import styles from './Rail.module.css';
@@ -23,8 +23,8 @@ export interface RailProps {
   /** Motion switches wait to be saved: 动作 carries the orange diamond. */
   unsaved?: boolean;
   onGo: (item: RailItem) => void;
-  /** The 舞蹈 cell, which leaves this page; absent, it goes at once. */
-  onMmd?: () => void;
+  /** The 舞蹈 cell, which leaves this page for `to` (the dance page, or its switch on 功能 while 舞蹈 is off); absent, it goes at once. */
+  onMmd?: (to: NavTarget) => void;
   /** The lit cell pressed again: opens or closes the panel where it is a drawer. */
   onCurrent?: () => void;
 }
@@ -33,6 +33,7 @@ export interface RailProps {
 export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
   const dance = usePlugins().dance;
+  const mmd: NavTarget = dance ? { page: 'character', pane: 'mmd' } : switchRoute('dance');
   const label: Record<RailItem, string> = {
     overview: t('common:nav.overview'),
     look: t('common:nav.appearance'),
@@ -59,7 +60,7 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
         icon="radio"
         dormant={dance ? undefined : offReason('dance')}
         current={value === 'mmd'}
-        onClick={() => (value === 'mmd' ? onCurrent?.() : !dance ? navigate(switchRoute('dance')) : onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' }))}
+        onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd ? onMmd(mmd) : navigate(mmd))}
       />
     </nav>
   );

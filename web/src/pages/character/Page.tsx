@@ -179,7 +179,10 @@ export function CharacterPage() {
   const motionRun = importing.running && importing.kind === 'motion';
   const wasMotionRun = useRef(motionRun);
   useEffect(() => {
-    if (wasMotionRun.current && !motionRun) packRebuilt();
+    if (wasMotionRun.current && !motionRun) {
+      packRebuilt();
+      library.refetch();
+    }
     wasMotionRun.current = motionRun;
   });
   // importMotion resolves once the restarted avatar is back, so its list has the new action.

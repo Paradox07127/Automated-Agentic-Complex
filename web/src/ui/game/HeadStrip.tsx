@@ -42,8 +42,8 @@ export interface HeadStripProps {
   onPick: (id: string) => void;
   /** 右键某个头像 */
   onMenu?: (id: string, at: { x: number; y: number }) => void;
-  /** 末尾的添加位 */
-  add?: { label: string; onClick: () => void };
+  /** 末尾的添加位；disabled 时悬停提示是 reason */
+  add?: { label: string; onClick: () => void; disabled?: boolean; reason?: string | undefined };
   /** 整排的元素，给在它上面播的动效 */
   listRef?: RefObject<HTMLDivElement | null>;
 }
@@ -241,7 +241,14 @@ export function HeadStrip(p: HeadStripProps) {
         );
       })}
       {p.add && (
-        <button type="button" className={styles.add} aria-label={p.add.label} title={p.add.label} onClick={p.add.onClick}>
+        <button
+          type="button"
+          className={styles.add}
+          aria-label={p.add.label}
+          title={(p.add.disabled && p.add.reason) || p.add.label}
+          disabled={p.add.disabled}
+          onClick={p.add.onClick}
+        >
           <Icon name="plus" size={16} />
         </button>
       )}

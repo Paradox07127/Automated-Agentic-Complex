@@ -32,6 +32,8 @@ import { useVoiceBinding } from '../../src/pages/character/NameBlock';
 import { CharGroup, SizeRow } from '../../src/pages/settings/groups/Character';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { setDevMode } from '../../src/shell/devMode';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { pluginsReset } from './plugins';
 import { useOutfitImport, type OutfitImport } from '../../src/pages/character/useOutfitImport';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -634,6 +636,51 @@ describe('switches, layers and motions around the page', () => {
       expect(actions.mock.calls.length).toBe(reads);
       await push({ running: false, kind: null, title: null, stage: null, fraction: 0 });
       await waitFor(() => expect(actions.mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('reads her imported motions again when a motion import from the desktop ends', async () => {
+      const pushes: Array<(s: ImportState) => void> = [];
+      vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => (pushes.push(cb), noop));
+      const imported = vi.spyOn(bridge.character, 'listImportedMotions');
+      await mount('&pane=motion');
+      await waitFor(() => expect(imported).toHaveBeenCalled());
+      const reads = imported.mock.calls.length;
+      const push = (s: ImportState) => act(async () => pushes.forEach((p) => p(s)));
+      await push({ running: true, kind: 'motion', title: 'wave', stage: 'write', fraction: 0.5 });
+      await push({ running: false, kind: null, title: null, stage: null, fraction: 0 });
+      await waitFor(() => expect(imported.mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('asks before the 舞蹈 cell, with 舞蹈 off, drops unsaved motion switches on its way to 功能', async () => {
+      setPlugins({ [pluginKey('dance')]: false });
+      try {
+        const router = await mount('&pane=motion');
+        await waitFor(() => expect(row('nod')).not.toBeNull());
+        await turn(await switchOf('nod'), false);
+        await click(rail('舞蹈'));
+        const ask = screen.getByRole('dialog', { name: '放弃未保存的动作开关？' });
+        expect(router.state.location.search).toMatchObject({ pane: 'motion' });
+        await click(within(ask).getByRole('button', { name: '放弃并前往' }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/features'));
+      } finally {
+        pluginsReset();
+      }
+    });
+
+    it('shows a saved switch as saved after 动作编排, which took the whole page, is left', async () => {
+      const on: Record<string, boolean> = {};
+      const actions = bridge.avatar.actions.bind(bridge.avatar);
+      vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => (await actions()).map((a) => ({ ...a, enabled: on[a.id] ?? a.enabled })));
+      vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(async (_c, switches) => (Object.assign(on, switches), { switches, adjusted: [] }));
+      const router = await mount('&pane=motion');
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      await turn(await switchOf('nod'), false);
+      await click(screen.getByRole('button', { name: '保存' }));
+      await waitFor(() => expect(on).toEqual({ nod: false }));
+      await act(async () => void router.navigate({ to: '/', search: (s: Record<string, unknown>) => ({ ...s, pane: 'chain' }) }));
+      await act(async () => void router.navigate({ to: '/', search: (s: Record<string, unknown>) => ({ ...s, pane: 'motion' }) }));
+      await waitFor(() => expect(row('nod')).not.toBeNull());
+      await waitFor(async () => expect((await switchOf('nod')).getAttribute('aria-checked')).toBe('false'));
     });
   });
 });

@@ -1,4 +1,5 @@
-import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -120,6 +121,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   // Timed here until the shell reports it; `useClock` draws its progress where it shows.
   const clock = play && !reported && !o.playing && dur != null ? { t0: play.t0, ms: dur } : null;
 
+  const qc = useContext(QueryClientContext);
+
   useEffect(() => {
     if (!play || play.loop || play.reported || o.playing) return;
     const t = window.setTimeout(() => setPlay(null), dur == null ? UNTIMED_MS : Math.max(0, play.t0 + dur - Date.now()));
@@ -155,6 +158,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
           setSavedOver(o.actions);
           settle();
+          // `saved` goes with this hook: the page under 动作编排 mounts it again over her actions read anew.
+          void qc?.invalidateQueries({ queryKey: ['character', 'motions'] });
           const back = r.adjusted.map((a) =>
             i18next.t('character:save.backItem', {
               label: o.actions.find((m) => m.id === a.id)?.label ?? a.id,
@@ -209,6 +214,11 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
             reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
           }), { severity: 'danger' }),
       );
+
+  // A loop has no end of its own: leaving the page ends it, so the desktop does not loop on unseen.
+  const stopLoop = useRef<(() => void) | null>(null);
+  stopLoop.current = play?.loop ? stop : null;
+  useEffect(() => () => stopLoop.current?.(), []);
 
   return {
     value,
