@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -38,11 +39,22 @@ class DevDeployTests(unittest.TestCase):
         (self.art / 'common').mkdir(parents=True); (self.art / 'common/contour.png').write_bytes(b'contour')
         (self.art / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=[
             dict(key='common/contour', file='common/contour.png', sha256=package_app.digest(self.art / 'common/contour.png'))])), encoding='utf-8')
+        self.game_ui = self.root / 'game-ui'
+        (self.game_ui / 'kit').mkdir(parents=True); (self.game_ui / 'kit/mask.png').write_bytes(b'mask')
         self.base = self.root / 'dev-runtime'
         fake_meshoptimizer_license(self, self.root)
 
     def deploy(self, part, second):
-        return dev_deploy.deploy(part, base=self.base, web_dist=self.web, ui_art=self.art, now=at(second))
+        return dev_deploy.deploy(part, base=self.base, web_dist=self.web, ui_art=self.art, game_ui=self.game_ui, now=at(second))
+
+    def test_web_stage_copies_the_profiles_game_ui_art(self):
+        profile = self.root / 'release.json'
+        profile.write_text(json.dumps(dict(ui_art=str(self.art), game_ui=str(self.game_ui))), encoding='utf-8')
+        target = self.root / 'stage'; target.mkdir()
+        with patch.object(dev_deploy, 'default_profile', return_value=profile), \
+                patch.object(dev_deploy, 'build_web', side_effect=lambda root, ui: shutil.copytree(self.web, ui)):
+            dev_deploy.stage_web(target, None, None)
+        self.assertEqual((target / 'ui/game-ui/kit/mask.png').read_bytes(), b'mask')
 
     def test_deployment_equals_the_staged_app_file_for_file(self):
         binaries = self.root / 'binaries'; binaries.mkdir()
@@ -55,7 +67,7 @@ class DevDeployTests(unittest.TestCase):
             python=python, **electron_fields(self, binaries),
             harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='1', web_dist=self.web, ui_art=self.art, fbx_tool=fbx_tool,
-            lzfse_lib=lzfse_lib)
+            lzfse_lib=lzfse_lib, game_ui=self.game_ui)
         with contextlib.redirect_stdout(io.StringIO()), patch.object(package_app, 'sign_payload', create=True):
             package_app.stage(args)
         resources = args.output / 'Agentic Complex.app/Contents/Resources'

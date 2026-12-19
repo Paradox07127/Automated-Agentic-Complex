@@ -58,15 +58,17 @@ def prune(base, keep=KEEP):
         if old.resolve() != current: shutil.rmtree(old)
 
 
-def stage_web(target, web_dist, ui_art):
+def stage_web(target, web_dist, ui_art, game_ui=None):
     if web_dist is not None:
-        receipt = build_components.stage_ui(web_dist, ui_art, target)
+        receipt = build_components.stage_ui(web_dist, ui_art, target, game_ui=game_ui)
     else:
-        art = json.loads(default_profile(ROOT).read_text(encoding='utf-8')).get('ui_art')
+        profile = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))
+        art = profile.get('ui_art')
         art = ROOT / art if art else None
         if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
+        game_ui = ROOT / profile['game_ui'] if profile.get('game_ui') else None
         with tempfile.TemporaryDirectory() as tmp:
-            receipt = build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target)
+            receipt = build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target, game_ui=game_ui)
     return component_manifest.tree_sha256(target / 'ui'), receipt
 
 
@@ -75,7 +77,7 @@ def stage_agentd(runtime):
     build_components.stage_agentd(runtime / 'agentd')
 
 
-def deploy(part, base=BASE, web_dist=None, ui_art=None, now=None):
+def deploy(part, base=BASE, web_dist=None, ui_art=None, game_ui=None, now=None):
     """Writes one deployment of `part` (web, agentd or all) and switches current to it; returns its receipt."""
     state = source_state(ROOT)
     dirty = not state['shipping_sources_clean']
@@ -95,7 +97,7 @@ def deploy(part, base=BASE, web_dist=None, ui_art=None, now=None):
                 for directory in directories:
                     subprocess.run(['cp', '-c', '-R', str(previous / directory), str(staging / directory)], check=True)
             elif half == 'web':
-                stage_web(staging, web_dist, ui_art)
+                stage_web(staging, web_dist, ui_art, game_ui)
             else:
                 stage_agentd(staging / 'runtime')
         receipt = dict(schema=SCHEMA, commit=state['head'], dirty=dirty, part=part, created=now.isoformat(),
