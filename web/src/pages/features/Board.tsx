@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
 import { Icon } from '../../ui';
-import { Canvas, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasWire } from '../../ui/canvas';
+import { Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
@@ -28,6 +28,9 @@ export function useSavedOn(): (id: string) => boolean {
     };
   }, [model.vals, running]);
 }
+
+/** Height kept clear at the bottom of the first view, over the fit's own margin, for the legend. */
+const LEGEND_ROW = 40;
 
 function NodeBody({ id, state }: { id: string; state: FeatureGraph['nodes'][number]['state'] }) {
   const { t } = useTranslation('settings');
@@ -118,6 +121,16 @@ export function FeatureBoard() {
     [lang],
   );
   const arrange = useMemo(() => () => home, [home]);
+  // The first view: every frame with its title, above the legend along the bottom (the canvas's own fit would run under it).
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<CanvasView>();
+  const fitted = useRef(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (fitted.current || !el || el.clientWidth === 0) return;
+    fitted.current = true;
+    setView(fitView([...layout(nodes, joins, wires, groups).frames.values()], { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }));
+  });
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
 
@@ -132,14 +145,17 @@ export function FeatureBoard() {
         }
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
-        <div className={styles.canvas}>
+        <div ref={box} className={styles.canvas}>
           <Canvas
             label={t('common:nav.features')}
+            view={view}
+            onView={setView}
             nodes={nodes}
             wires={wires}
             joins={joins}
             groups={groups}
             selected={picks}
+            focusWires
             onSelect={(id) => pick(id === CUSTOM_EMPTY ? null : id)}
             onMove={(m) => setMoved((was) => (m === home ? {} : { ...was, ...m }))}
             arrange={arrange}

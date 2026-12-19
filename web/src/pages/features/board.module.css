@@ -12,11 +12,6 @@
   min-height: 0;
 }
 
-/* The shared canvas asks for 600 px; here it takes the page's height, down to the smallest window. */
-.canvas > [data-stub='Canvas'] {
-  min-height: 0;
-}
-
 .head {
   display: flex;
   align-items: center;

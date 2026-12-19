@@ -14,7 +14,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
-import { PowerState } from '../../ui/game';
+import { PageMark, PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
@@ -349,6 +349,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     <SettingsCtx.Provider value={ctx}>
       <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
         <div className={styles.frost} aria-hidden="true" />
+        {!features && <PageMark />}
         {!features && (
           <PageHeaderSlot
             tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}

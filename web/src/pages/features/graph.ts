@@ -49,7 +49,8 @@ export interface FeatureGraph {
 }
 
 export const NODE = { w: 232, h: 76 };
-const COL = NODE.w + 140;
+// Three columns and their frames fit the smallest window's canvas (480 wide beside the details) at the least zoom.
+const COL = NODE.w + 100;
 const ROW = NODE.h + 12;
 /** Under a frame's 14 below and above the next frame's 34 title, 16 between frames. */
 const SECTION_GAP = 14 + 16 + 34;
@@ -98,10 +99,10 @@ export function featureGraph(items: readonly FeatureItem[], on: (id: string) => 
       if (inner.length < s.alts.length && inner.every((a) => ins.includes(a))) ins = [...ins.filter((a) => !inner.includes(a)), j.id];
     }
     // Not `:`, which the canvas reads as a port.
-    joins.push({ id: `any+${key}`, ins, outs: s.outs, dx: -40 });
+    joins.push({ id: `any+${key}`, ins, outs: s.outs, dx: -30 });
   }
   // A join feeding another sits further left, so the two diamonds do not overlap.
-  for (const j of joins) if (joins.some((k) => k.ins.includes(j.id))) j.dx = -84;
+  for (const j of joins) if (joins.some((k) => k.ins.includes(j.id))) j.dx = -62;
   return {
     nodes: SECTIONS.flatMap((s) => by.get(s.id)!.map((it) => ({ id: it.id, section: s.id, state: state.get(it.id)! }))),
     wires,

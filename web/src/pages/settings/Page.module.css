@@ -64,6 +64,12 @@
   pointer-events: none;
 }
 
+/* The watermark over the frost, under the rows, a step in from the page's corner as on the game's settings. */
+.page > [data-stub='PageMark'] {
+  z-index: -1;
+  left: var(--ef-sp-12);
+}
+
 /* The frost has no scan lines. */
 .page:has(> .frost)::before {
   content: none;
@@ -113,12 +119,6 @@
   --w: var(--cw);
   width: var(--cw);
   max-width: 100%;
-}
-
-/* With the description in the foot line, a row's 34 px segments or switch fit the game's 40 px row at its 42 px pitch. */
-.page [data-stub='SRow'][data-foot]:not([data-tall]) {
-  padding-top: 3px;
-  padding-bottom: 3px;
 }
 
 /* The one-line descriptions under row titles, a step brighter than the secondary text so 12 px reads at 4.5:1 or better. */

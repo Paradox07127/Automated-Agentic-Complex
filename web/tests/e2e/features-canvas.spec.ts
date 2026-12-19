@@ -11,3 +11,31 @@ test('自定义插件 with nothing in it shows one sentence that takes no focus'
   });
   expect(focused).toBe(false);
 });
+
+for (const [w, h] of [[900, 600], [1280, 800]] as const) {
+  test(`${w}×${h}: the first view holds every section with its title`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('main.html#/features?plugins=all&still=1');
+    const canvas = page.locator('[data-stub="Canvas"]');
+    await expect(page.locator('[data-world] [data-group]').first()).toBeVisible();
+    const box = (await canvas.boundingBox())!;
+    const frames = await page.locator('[data-world] [data-group]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-group'), e.getBoundingClientRect().toJSON()] as const));
+    expect(frames.length).toBe(6);
+    for (const [id, r] of frames) {
+      expect.soft(r.left, `${id} left`).toBeGreaterThanOrEqual(box.x);
+      expect.soft(r.top, `${id} top`).toBeGreaterThanOrEqual(box.y);
+      expect.soft(r.right, `${id} right`).toBeLessThanOrEqual(box.x + box.width);
+      expect.soft(r.bottom, `${id} bottom`).toBeLessThanOrEqual(box.y + box.height);
+    }
+  });
+}
+
+test('a picked node keeps its own wires bright and dims the rest', async ({ page }) => {
+  await page.goto('main.html#/features?plugins=all&still=1');
+  await page.locator('[data-node="screen_awareness"]').click();
+  const hot = page.locator('[data-world] path[data-wire][data-hot]');
+  await expect(hot).not.toHaveCount(0);
+  const cold = page.locator('[data-world] path[data-wire]:not([data-hot], [data-hit])').first();
+  const opacity = (e: Element) => Number(getComputedStyle(e).opacity);
+  expect(await cold.evaluate(opacity)).toBeLessThan(await hot.first().evaluate(opacity));
+});
