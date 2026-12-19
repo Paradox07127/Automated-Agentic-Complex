@@ -206,6 +206,11 @@
   white-space: nowrap;
 }
 
+/* Nothing pointed at: no rule either, or it stands alone as a yellow tick. */
+.foot:empty {
+  border-left-color: transparent;
+}
+
 .foot b {
   margin-right: var(--ef-sp-8);
   font-weight: var(--ef-fw-medium);
