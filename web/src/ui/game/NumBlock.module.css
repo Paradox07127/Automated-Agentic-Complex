@@ -15,6 +15,24 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
+button.block {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.block:hover {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ef-g-frost) 90%, var(--nb-ink)), color-mix(in srgb, var(--ef-g-frost) 55%, var(--ef-g-state-ink)));
+}
+
+button.block:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
 .block::before {
   content: '';
   position: absolute;

@@ -126,16 +126,12 @@
   transform: rotate(45deg);
 }
 
-/* In use: the running lamp on the circle's upper right edge, its word left to the head's name. */
+/* In use: the formation mark on the circle's upper right edge, its word left to the head's name. */
 .mark {
   position: absolute;
   top: 0;
   right: 0;
   display: flex;
-}
-
-.mark :global([data-stub='StatusLamp']) > :last-child {
-  display: none;
 }
 
 /* Target of a switch in progress: a thin ring turning round the head. */
@@ -173,27 +169,11 @@
   outline-offset: var(--ef-sp-2);
 }
 
-/* With the game's sprites: the formation mark (icon_charformationmark) in ink on a blue square, and the add glyph
-   (icon_btn_common_add) tinted the text colour. */
+/* With the game's sprites: the formation mark's square stands out past the circle's corner, and the add glyph
+   (icon_btn_common_add) is tinted the text colour. */
 :global(html[data-kit]) .mark {
   top: calc(-1 * var(--ef-sp-2));
   right: calc(-1 * var(--ef-sp-2));
-  width: 18px;
-  height: 18px;
-  background: var(--ef-mission-accent);
-}
-
-:global(html[data-kit]) .mark > * {
-  display: none;
-}
-
-:global(html[data-kit]) .mark::after {
-  content: '';
-  position: absolute;
-  inset: var(--ef-sp-2);
-  background: var(--ef-on-mission-accent);
-  -webkit-mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
-  mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
 }
 
 :global(html[data-kit]) .add > * {

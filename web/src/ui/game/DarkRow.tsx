@@ -15,10 +15,16 @@ export interface DarkRowProps {
   title: ReactNode;
   /** 名字下的一行 */
   sub?: ReactNode;
+  /** 副行里跟在 sub 后面的标签（Pill 等），不随 sub 省略 */
+  tags?: ReactNode;
   /** 左格，默认 play */
   mark?: DarkRowMark;
   /** 左格里放这个代替 mark 的图形（序号、CHG 菱形）；mark 仍定左格的底色 */
   lead?: ReactNode;
+  /** 不画左格（表情格） */
+  noLead?: boolean;
+  /** 右上角的 NEW 标 */
+  badge?: 'new';
   /** busy：应用中，一道黄光扫过、左格下一小段进度；fail：没改成，左缘红 */
   state?: 'busy' | 'fail';
   /** 紧凑款：左格 34、矮一号 */
@@ -80,19 +86,34 @@ function Breath() {
   return <i ref={ref} className={styles.frame} data-g="root" />;
 }
 
-export function DarkRow({ title, sub, mark = 'play', lead, state, compact, subFirst, selected = false, end, onPress }: DarkRowProps) {
+export function DarkRow({ title, sub, tags, mark = 'play', lead, noLead, badge, state, compact, subFirst, selected = false, end, onPress }: DarkRowProps) {
   const { t } = useTranslation(['game', 'common']);
-  const say = mark in SAY ? t(SAY[mark as keyof typeof SAY]) : '';
+  const say = !noLead && mark in SAY ? t(SAY[mark as keyof typeof SAY]) : '';
+  const subLine =
+    tags != null ? (
+      <span className={styles.subLine} data-sub="">
+        {sub != null && <span className={styles.sub}>{sub}</span>}
+        <span className={styles.tags}>{tags}</span>
+      </span>
+    ) : (
+      sub != null && (
+        <span className={styles.sub} data-sub="">
+          {sub}
+        </span>
+      )
+    );
   const inner = (
     <>
-      <span className={styles.lead} aria-hidden="true">
-        {selected && <Breath />}
-        {lead ?? <Glyph mark={mark} />}
-      </span>
+      {!noLead && (
+        <span className={styles.lead} aria-hidden="true" data-lead="">
+          {selected && <Breath />}
+          {lead ?? <Glyph mark={mark} />}
+        </span>
+      )}
       <span className={styles.body}>
-        {subFirst && sub != null && <span className={styles.sub}>{sub}</span>}
+        {subFirst && subLine}
         <span className={styles.title}>{title}</span>
-        {!subFirst && sub != null && <span className={styles.sub}>{sub}</span>}
+        {!subFirst && subLine}
         {say && <span className={styles.vh}>{t('darkRow.markSuffix', { word: say })}</span>}
       </span>
     </>
@@ -105,6 +126,7 @@ export function DarkRow({ title, sub, mark = 'play', lead, state, compact, subFi
       data-selected={selected || undefined}
       data-state={state}
       data-compact={compact || undefined}
+      data-no-lead={noLead || undefined}
       data-depth=""
     >
       {onPress ? (
@@ -115,6 +137,11 @@ export function DarkRow({ title, sub, mark = 'play', lead, state, compact, subFi
         <div className={styles.hit}>{inner}</div>
       )}
       {end != null && <div className={styles.end}>{end}</div>}
+      {badge === 'new' && (
+        <span className={styles.badge} data-badge="new" aria-hidden="true">
+          NEW
+        </span>
+      )}
     </div>
   );
 }

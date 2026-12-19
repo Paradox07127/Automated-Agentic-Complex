@@ -1,3 +1,4 @@
+import { Pill } from '../Pill';
 import { Switch } from '../Switch';
 import { GameSeg } from './GameSeg';
 import { Stepper } from './Stepper';
@@ -33,5 +34,22 @@ export const DarkRowDemos: Array<{ name: string; props: DarkRowProps }> = [
   { name: 'custom-lead', props: { title: '外套', lead: '01', state: 'busy', end: <GameSeg label="外套" value="on" options={SHOWN} /> } },
   { name: 'compact', props: { title: '开口说话', sub: '说话时', compact: true, onPress: () => undefined } },
   { name: 'new', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, onPress: () => undefined, end: '还有 2 项' } },
-  { name: 'sub-first', props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, subFirst: true, onPress: () => undefined } },
+  { name: 'badge-new', props: { title: '喜欢喝冰美式，不加糖', sub: '昨天 21:40 记下', mark: 'hollow', badge: 'new', onPress: () => undefined } },
+  { name: 'no-lead', props: { title: '开心', sub: 'smile_01', noLead: true, onPress: () => undefined } },
+  { name: 'no-lead-selected', props: { title: '开心', sub: 'smile_01', noLead: true, selected: true, onPress: () => undefined } },
+  {
+    name: 'tags',
+    props: {
+      title: '极乐净土',
+      sub: '3:42，导入于 2026-11-02 的一段很长很长的说明文字',
+      tags: (
+        <>
+          <Pill tone="info">MOD</Pill>
+          <Pill>副歌</Pill>
+        </>
+      ),
+      onPress: () => undefined,
+    },
+  },
+  { name: 'sub-first',props: { title: '要不要把构建脚本里的测试重跑一遍？', sub: '批准', mark: 'new', compact: true, subFirst: true, onPress: () => undefined } },
 ];

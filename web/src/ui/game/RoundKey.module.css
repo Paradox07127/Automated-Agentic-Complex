@@ -55,9 +55,10 @@
   outline-offset: 2px;
 }
 
-/* Back: the glyph is the face itself, in the face colour. */
+/* Back: the glyph is the face itself, a disc with the arrow cut out to the key's ground. The face takes the ring's ink, so
+   it stands off the ground in either theme (light on dark, dark on light). */
 .key[data-kind='back'] {
-  color: var(--ef-g-btn-face);
+  color: color-mix(in srgb, var(--ef-g-watch-ink) 90%, var(--ef-g-watch-map));
   transition:
     scale var(--ef-dur-g-btn) var(--ef-ease-g-fade),
     color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
@@ -68,7 +69,7 @@
 }
 
 .key[data-kind='back']:hover {
-  color: var(--ef-g-btn-hover);
+  color: var(--ef-g-watch-ink);
 }
 
 /* With the game's sprites: btn_common_return_shadeless (a white disc, the arrow cut out) tinted the face colour. */

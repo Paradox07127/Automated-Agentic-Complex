@@ -207,6 +207,58 @@ button.hit:focus-visible {
   color: var(--dr-miss);
 }
 
+/* The sub line with tags: the text gives way, the tags stay whole. */
+.subLine {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+}
+
+.subLine > .sub {
+  min-width: 0;
+}
+
+.tags {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-4);
+}
+
+/* NEW at the top right: the game's new_bg tag (its point to the left) in yellow, dark letters. */
+.badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 32px;
+  height: 16px;
+  padding-left: var(--ef-sp-4);
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font: 800 9px / 16px var(--ef-font-num);
+  letter-spacing: 0.04em;
+  text-align: center;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .badge {
+  clip-path: none;
+  background: none;
+}
+
+:global(html[data-kit]) .badge::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: var(--ef-accent);
+  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
+}
+
 .end {
   display: flex;
   flex: none;

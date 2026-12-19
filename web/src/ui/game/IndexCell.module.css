@@ -4,10 +4,15 @@
 
   all: unset;
   position: relative;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
   gap: 10px;
   align-items: center;
+  width: 100%;
   height: 46px;
   padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
   overflow: hidden;
@@ -94,7 +99,7 @@
   box-shadow: inset 0 1px 0 var(--ef-plate-rim), 0 0 0 1px var(--ef-rowplate-ic);
 }
 
-:global(html[data-kit]) .cell[aria-pressed='true'] {
+:global(html[data-kit]) .cell[aria-pressed='true']:not([data-thumb]) {
   background: url('/game-ui/kit/bg_wiki_equip_btn_select.png') left center / 100% 100% no-repeat, var(--ef-g-wiki-sel);
 }
 
@@ -147,9 +152,131 @@
   color: var(--ef-g-reddot);
 }
 
+.tag {
+  display: flex;
+  align-items: center;
+}
+
+/* Source bar along the bottom edge: the user's own yellow, an imported one blue. */
+.src {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.cell[data-source='imported'] .src {
+  background: var(--ef-mission-accent);
+}
+
+/* Wardrobe cell (.cr-fit): the thumbnail on top, the source bar under it, the name and its tag below. */
+.cell[data-thumb] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
+  height: auto;
+  padding: 0;
+}
+
+.cell[data-thumb]::before,
+.cell[data-thumb]::after {
+  content: none;
+}
+
+.th {
+  display: grid;
+  place-items: center;
+  height: 128px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--ef-surface-3), var(--ef-surface-2));
+}
+
+.th > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cell[data-thumb] .src {
+  position: static;
+}
+
+.foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  height: 38px;
+  padding: 0 var(--ef-sp-8) 0 10px;
+}
+
+/* Picked: a yellow frame round the cell and its picture, a yellow corner with the game's tick (icon_common_select). */
+.cell[data-thumb][aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--ef-surface-3), var(--ef-surface-2));
+}
+
+/* The frame lies over the picture, which would cover an inset shadow on the cell. */
+.cell[data-thumb][aria-pressed='true']::after {
+  content: '';
+  inset: 0;
+  z-index: 1;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+  pointer-events: none;
+}
+
+.cell[data-thumb][aria-pressed='true'] .ct {
+  transform: none;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(225deg, var(--ef-accent) 50%, transparent 50%);
+  color: var(--ef-on-accent);
+}
+
+.tick > svg {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+}
+
+:global(html[data-kit]) .tick > svg {
+  display: none;
+}
+
+:global(html[data-kit]) .tick::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 14px;
+  height: 11px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
+}
+
 @media (max-height: 620px) {
   .cell {
     height: 38px;
+  }
+
+  .cell[data-thumb] {
+    height: auto;
   }
 
   .cell::before {

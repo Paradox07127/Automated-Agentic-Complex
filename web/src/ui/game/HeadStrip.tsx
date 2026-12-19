@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CharacterArt } from '../CharacterArt';
 import { Icon } from '../Icon';
 import { pageKeysOff } from '../overlay';
-import { StatusLamp } from './StatusLamp';
+import { FormationMark } from './FormationMark';
 import styles from './HeadStrip.module.css';
 
 /** 头像条里的一位 */
@@ -229,7 +229,7 @@ export function HeadStrip(p: HeadStripProps) {
             {pending === h.id && <span className={styles.spin} aria-hidden="true" />}
             {h.inUse && (
               <span className={styles.mark} data-mark="in-use" aria-hidden="true">
-                <StatusLamp state="running" />
+                <FormationMark />
               </span>
             )}
             {h.damaged && (

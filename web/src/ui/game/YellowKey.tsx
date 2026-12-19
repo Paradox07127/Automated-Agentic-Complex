@@ -1,5 +1,6 @@
 import type { Ref } from 'react';
 import { Icon, type IconName } from '../Icon';
+import { Kbd } from '../Kbd';
 import { MicroLabel } from './Marks';
 import styles from './YellowKey.module.css';
 
@@ -19,13 +20,20 @@ export interface YellowKeyProps {
   disabled?: boolean;
   /** 禁用原因（悬停提示） */
   disabledReason?: string;
+  /** 键位提示（如 ⌘↵），用键帽画在字后面，不进读屏名 */
+  shortcut?: string;
   /** 打开时就落焦点（菜单栏弹窗的「打开主窗口」） */
   autoFocus?: boolean;
   ref?: Ref<HTMLButtonElement>;
   onClick?: () => void;
 }
 
-export function YellowKey({ label, icon = 'play', micro, vertical, busy, disabled, disabledReason, autoFocus, ref, onClick }: YellowKeyProps) {
+export function YellowKey({ label, icon = 'play', micro, vertical, busy, disabled, disabledReason, shortcut, autoFocus, ref, onClick }: YellowKeyProps) {
+  const cap = shortcut && (
+    <span className={styles.cap} aria-hidden="true">
+      <Kbd>{shortcut}</Kbd>
+    </span>
+  );
   const own = {
     ref,
     type: 'button' as const,
@@ -48,6 +56,7 @@ export function YellowKey({ label, icon = 'play', micro, vertical, busy, disable
             {micro && <MicroLabel>{micro}</MicroLabel>}
           </span>
           <span className={styles.lbl}>{label}</span>
+          {cap}
         </span>
       </button>
     );
@@ -61,6 +70,7 @@ export function YellowKey({ label, icon = 'play', micro, vertical, busy, disable
           {micro && <MicroLabel>{micro}</MicroLabel>}
           <span>{label}</span>
         </span>
+        {cap}
       </span>
     </button>
   );

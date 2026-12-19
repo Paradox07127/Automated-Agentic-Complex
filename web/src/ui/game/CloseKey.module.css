@@ -92,3 +92,37 @@
 :global(html[data-kit]) .close[data-icon='close']:not([data-danger]):active {
   scale: 1;
 }
+
+/* With the game's sprites the danger key is the game's quit key: quit_icon_bg's twill in #FF4145 at 72% on a dark disc,
+   quit_icon in the HUD ink; hovered the twill goes full red. */
+:global(html[data-kit]) .close[data-danger] {
+  border: 0;
+  background: var(--ef-hud-toast);
+  color: var(--ef-hud-ink);
+}
+
+:global(html[data-kit]) .close[data-danger]::before {
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--ef-danger-vivid) 72%, transparent);
+  -webkit-mask: url('/game-ui/kit/quit_icon_bg.png') center / cover no-repeat;
+  mask: url('/game-ui/kit/quit_icon_bg.png') center / cover no-repeat;
+}
+
+:global(html[data-kit]) .close[data-danger]:hover::before {
+  background: var(--ef-danger-vivid);
+}
+
+:global(html[data-kit]) .close[data-danger] > * {
+  display: none;
+}
+
+:global(html[data-kit]) .close[data-danger]::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 58%;
+  height: 58%;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/quit_icon.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/quit_icon.png') center / contain no-repeat;
+}

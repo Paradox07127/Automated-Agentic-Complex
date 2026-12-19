@@ -25,11 +25,13 @@ export interface GameSegProps {
   /** 整组禁用（锁定） */
   disabled?: boolean;
   onChange?: (value: string) => void;
+  /** data-* 属性写到根元素上（顶栏的 Q/E 认 data-page-tabs） */
+  [data: `data-${string}`]: string | boolean | undefined;
 }
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function GameSeg({ options, value, defaultValue, size = 'normal', label, variant = 'plain', caption, micro, disabled, onChange }: GameSegProps) {
+export function GameSeg({ options, value, defaultValue, size = 'normal', label, variant = 'plain', caption, micro, disabled, onChange, ...data }: GameSegProps) {
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
@@ -58,9 +60,11 @@ export function GameSeg({ options, value, defaultValue, size = 'normal', label, 
 
   const place = { '--n': options.length, '--i': Math.max(0, sel) } as CSSProperties;
   const look = size === 'row' ? 'setting' : variant;
+  // The shell's Q / E steps page tabs by data-tab and data-on.
+  const pageTabs = 'data-page-tabs' in data;
   const skin = (base?: string, part?: string) => (look === 'setting' ? `${base} ${part}` : base);
   return (
-    <div className={styles.seg} data-stub="GameSeg" data-variant={look} data-size={size} aria-disabled={disabled || undefined}>
+    <div {...data} className={styles.seg} data-stub="GameSeg" data-variant={look} data-size={size} aria-disabled={disabled || undefined}>
       {caption && (
         <span className={styles.cap} aria-hidden="true">
           {caption}
@@ -83,6 +87,8 @@ export function GameSeg({ options, value, defaultValue, size = 'normal', label, 
             tabIndex={i === tabStop ? 0 : -1}
             title={o.title}
             data-default={(defaultValue != null && o.value === defaultValue) || undefined}
+            data-tab={pageTabs ? '' : undefined}
+            data-on={(pageTabs && i === sel) || undefined}
             data-g={options.length === 2 ? (i === 0 ? 'leftText' : 'rightText') : undefined}
             onClick={() => pick(options.length === 2 && i === sel ? 1 - i : i)}
           >

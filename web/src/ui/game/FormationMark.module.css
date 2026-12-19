@@ -1,0 +1,29 @@
+/* The in-use mark: the running lamp without its word; with the game's sprites the formation mark (icon_charformationmark)
+   in ink on a blue square. */
+.mark {
+  position: relative;
+  display: flex;
+}
+
+.mark :global([data-stub='StatusLamp']) > :last-child {
+  display: none;
+}
+
+:global(html[data-kit]) .mark {
+  width: 18px;
+  height: 18px;
+  background: var(--ef-mission-accent);
+}
+
+:global(html[data-kit]) .mark > * {
+  display: none;
+}
+
+:global(html[data-kit]) .mark::after {
+  content: '';
+  position: absolute;
+  inset: var(--ef-sp-2);
+  background: var(--ef-on-mission-accent);
+  -webkit-mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
+}

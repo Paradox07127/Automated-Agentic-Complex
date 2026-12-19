@@ -1,8 +1,11 @@
-/* Page foot bar (character .cr-foot): a 40 px dark band, the hint taking the free width, the buttons at the right. */
+/* Page foot bar (character .cr-foot): a 40 px dark band, the hint taking the free width, the buttons at the right. It fills
+   the width it is given, in a flex row too; when the buttons leave the hint too little room they wrap to a second line. */
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-8);
+  width: 100%;
   min-width: 0;
   min-height: var(--ef-h-xl);
   padding: var(--ef-sp-4) var(--ef-sp-8) var(--ef-sp-4) var(--ef-sp-12);
@@ -11,8 +14,8 @@
 }
 
 .hint {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min(12em, 100%);
   overflow: hidden;
   color: color-mix(in srgb, currentColor 82%, transparent);
   font: var(--ef-t-table);
@@ -28,6 +31,10 @@
 .actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--ef-sp-8);
+  max-width: 100%;
+  margin-left: auto;
 }

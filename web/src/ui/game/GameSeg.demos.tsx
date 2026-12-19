@@ -82,4 +82,16 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
     },
   },
   { name: 'setting-short', props: { label: '主动开口', variant: 'setting', size: 'compact', value: 'on', options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
+  {
+    name: 'page-tabs',
+    props: {
+      label: '范围',
+      value: 'mine',
+      'data-page-tabs': '',
+      options: [
+        { value: 'mine', label: '我的' },
+        { value: 'all', label: '全部' },
+      ],
+    },
+  },
 ];

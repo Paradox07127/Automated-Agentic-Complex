@@ -152,6 +152,23 @@
   opacity: 0.75;
 }
 
+/* The shortcut's key cap, after the label; on the vertical key at the lower right, level with the label. */
+.cap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+}
+
+.tall .cap {
+  position: absolute;
+  right: 11px;
+  bottom: calc(var(--yk-th) * 0.12);
+}
+
+.key:disabled .cap {
+  opacity: 0.55;
+}
+
 /* Busy (保存中): a hatch runs over the face. */
 .key[aria-busy='true'] {
   cursor: progress;

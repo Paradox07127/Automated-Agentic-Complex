@@ -15,11 +15,13 @@ export interface NumBlockProps {
   warn?: boolean;
   /** 右上角角标 */
   badge?: ReactNode;
+  /** 给了整块就是按钮 */
+  onClick?: () => void;
 }
 
-export function NumBlock({ label, value, unit, note, warn, badge }: NumBlockProps) {
-  return (
-    <div className={styles.block} data-stub="NumBlock" data-warn={warn || undefined} data-depth="">
+export function NumBlock({ label, value, unit, note, warn, badge, onClick }: NumBlockProps) {
+  const inner = (
+    <>
       <span className={styles.label}>{label}</span>
       <b className={`${styles.value} num`}>
         {value}
@@ -31,6 +33,14 @@ export function NumBlock({ label, value, unit, note, warn, badge }: NumBlockProp
         </span>
       )}
       {badge != null && <span className={styles.badge}>{badge}</span>}
-    </div>
+    </>
+  );
+  const own = { className: styles.block, 'data-stub': 'NumBlock', 'data-warn': warn || undefined, 'data-depth': '' };
+  return onClick ? (
+    <button type="button" {...own} onClick={onClick}>
+      {inner}
+    </button>
+  ) : (
+    <div {...own}>{inner}</div>
   );
 }
