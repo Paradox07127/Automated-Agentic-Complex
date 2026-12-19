@@ -76,6 +76,7 @@ export function GeneralGroup() {
         <SetRow
           id="winBg"
           title={labelOf('winBg')}
+          subtitle={t('general.winBg.subtitle')}
           desc={noGlass ?? t('general.winBg.desc')}
           info={winBgInfoText()}
           disabled={noGlass != null}
@@ -94,6 +95,7 @@ export function GeneralGroup() {
         <SetRow
           id="reduceMotion"
           title={labelOf('reduceMotion')}
+          subtitle={t('general.reduceMotion.subtitle')}
           desc={t('general.reduceMotion.desc')}
           info={reduceMotionInfoText()}
           control={c.seg('reduceMotion')}
@@ -106,6 +108,7 @@ export function GeneralGroup() {
         <SetRow
           id="replyLang"
           title={labelOf('replyLang')}
+          subtitle={t('general.replyLang.subtitle')}
           desc={t('general.replyLang.desc')}
           info={t('general.replyLang.info')}
           control={c.select('replyLang', REPLY_LANGUAGE)}
@@ -113,7 +116,7 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title={t('general.desktop')}>
-        <SetRow id="capHide" title={labelOf('capHide')} desc={capHideDesc} control={c.toggle('capHide', labelOf('capHide'))} />
+        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={capHideDesc} control={c.toggle('capHide', labelOf('capHide'))} />
         <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} control={c.toggle('switchTitle')} />
       </SetSection>
 

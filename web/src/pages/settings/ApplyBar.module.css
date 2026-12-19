@@ -1,9 +1,20 @@
-/* The settings line inside the shell's 44 px bottom bar: the state at the left, the actions at the right. */
+/* The page's foot bar under the list: the description line takes the free width, the state and the actions sit at the right. */
+.foot {
+  min-width: 0;
+}
+
 .bar {
   display: flex;
-  flex: 1;
+  align-items: center;
+  gap: var(--ef-sp-8);
   min-width: 0;
-  height: 100%;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .tip {

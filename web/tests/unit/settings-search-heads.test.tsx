@@ -44,10 +44,12 @@ describe('SearchField', () => {
   });
 
   it('is the settings search, apart from the group tabs', () => {
-    // The top bar's own white capsule with its ⌘F cap, not the shared SearchField.
+    // The shared SearchField's input capsule, with its ⌘F cap.
     const { container } = render(<SetSearch q="" onQ={noop} onEnter={noop} />);
-    expect(container.querySelector('label')?.contains(screen.getByRole('textbox', { name: '搜索设置' }))).toBe(true);
-    expect(container.querySelector('kbd')?.textContent).toBe('⌘F');
+    const field = container.querySelector('[data-stub="SearchField"]');
+    expect(field?.getAttribute('data-look')).toBe('capsule');
+    expect(field?.contains(screen.getByRole('textbox', { name: '搜索设置' }))).toBe(true);
+    expect(field?.querySelector('kbd')?.textContent).toBe('⌘F');
     cleanup();
     render(<SetNav group="kernel" searching={false} marks={{}} drafts={[]} onGroup={noop} />);
     expect(screen.getByRole('tablist', { name: '设置分组' })).toBeTruthy();

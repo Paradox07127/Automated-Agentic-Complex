@@ -37,6 +37,10 @@ export interface SettingsCtxValue {
   nativeErr?: boolean;
   /** Row id flashing after a deep link. */
   hl: string | null;
+  /** The settings page: rows hand their description to the page's foot line. */
+  foot?: boolean;
+  /** The row the keyboard, a search hit or a link is on. */
+  sel?: string | null;
   demo: string | null;
   /** `?item=` from the URL. */
   item: string | null;

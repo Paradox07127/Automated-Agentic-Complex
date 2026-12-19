@@ -468,7 +468,7 @@
     "btn": 2
   },
   "src/pages/settings/Page.module.css": {
-    "space": 1
+    "space": 3
   },
   "src/pages/settings/SearchResults.module.css": {
     "fontPx": 5,
@@ -478,11 +478,6 @@
   },
   "src/pages/settings/SearchResults.tsx": {
     "btn": 1
-  },
-  "src/pages/settings/SetNav.module.css": {
-    "fontPx": 2,
-    "space": 5,
-    "radius": 2
   },
   "src/pages/settings/SettingsOverlays.module.css": {
     "fontPx": 5,

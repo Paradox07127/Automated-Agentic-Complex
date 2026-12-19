@@ -84,7 +84,7 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
       await mount('&item=quiet_hours', FeaturesPage);
       const when = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]') as HTMLElement;
       expect(document.querySelector('[data-row="quiet_hours"]')).toBeNull();
-      await waitFor(() => expect(when.className).toMatch(/hl/));
+      await waitFor(() => expect(when.hasAttribute('data-sel')).toBe(true));
       expect(seen).toContain(document.getElementById('set-speakWhen'));
     } finally {
       Element.prototype.scrollIntoView = prev;
@@ -98,7 +98,11 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
 });
 
 describe(' a setting with no row of its own', () => {
-  const lit = (id: string) => document.querySelector(`[data-row="${id}"]`)?.className ?? '';
+  // A settings row is selected; a card and the character's rows flash.
+  const lit = (id: string) => {
+    const el = document.querySelector(`[data-row="${id}"]`);
+    return el?.hasAttribute('data-sel') ? 'data-sel' : (el?.className ?? '');
+  };
 
   it('a link to it lands on the row that writes it', async () => {
     const seen: Element[] = [];
@@ -110,7 +114,7 @@ describe(' a setting with no row of its own', () => {
       for (const [item, group, row] of [['agent_sessions', null, 'plugins.coding_sessions'], ['grain', null, 'wintext'],
         ['beh.pat', 'behavior', 'beh.touch']] as const) {
         await (group ? mount(`&group=${group}&item=${item}`) : mount(`&item=${item}`, FeaturesPage));
-        await waitFor(() => expect(lit(row)).toMatch(/hl/));
+        await waitFor(() => expect(lit(row)).toMatch(/hl|data-sel/));
         await waitFor(() => expect(seen).toContain(document.getElementById(`set-${row}`)));
         cleanup();
       }

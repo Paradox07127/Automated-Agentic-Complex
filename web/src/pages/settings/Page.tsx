@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,7 @@ import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
+import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
@@ -56,6 +56,33 @@ const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]
 
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
 const nativeRoText = () => i18next.t('settings:page.nativeRo');
+
+/** A row the arrow keys step through: a settings row, a band, a slab, a card. */
+const ROW = '[data-row]';
+const STOPS = 'button, input, select, textarea, [href], [tabindex]';
+/** Fields and open lists keep ↑↓ for themselves. */
+const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="dialog"]';
+
+/** ↑↓ on a row's control moves to the next or previous row's first control, as the game's settings cursor; ←→ stay with the control. */
+function moveRow(e: KeyboardEvent<HTMLElement>) {
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const at = e.target as HTMLElement;
+  const row = at.closest(ROW);
+  if (!row || !e.currentTarget.contains(row) || at.closest(OWN_ARROWS)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  // Each other row's first control, the ⓘ left out.
+  const first = new Map<Element, HTMLElement>();
+  for (const el of e.currentTarget.querySelectorAll<HTMLElement>(STOPS)) {
+    const r = el.closest(ROW);
+    if (!r || r === row || first.has(r) || el.tabIndex < 0 || el.matches(':disabled') || el.closest('[inert], [hidden], [aria-hidden="true"], [data-stub="InfoTip"]')) continue;
+    first.set(r, el);
+  }
+  const stops = [...first.values()];
+  const after = (el: HTMLElement) => (at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const next = e.key === 'ArrowDown' ? stops.find(after) : stops.filter((el) => !after(el)).at(-1);
+  next?.focus();
+}
 
 /** `?state=loading` / `?state=error` stand in for the config.json read; the agentd reads stay real. */
 const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
@@ -131,6 +158,7 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
   const shownRow = useRowShown();
   const running = usePlugins();
   const [hl, setHl] = useState<string | null>(item);
+  const [sel, setSel] = useState<string | null>(item);
   const [pageReset, setPageReset] = useState<PageReset | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -148,7 +176,10 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
     return r ? runtimeView(r) : null;
   }, [qc, demo]);
 
-  useEffect(() => setHl(item), [item]);
+  useEffect(() => {
+    setHl(item);
+    if (item) setSel(item);
+  }, [item]);
   useEffect(() => {
     if (!hl) return;
     document.getElementById(`set-${hl}`)?.scrollIntoView?.({ block: 'center' });
@@ -184,6 +215,7 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
       if ((target === 'perm') !== features) return navTo(target === 'perm' ? { page: 'features', item: row } : { page: 'settings', group: target, item: row });
       setQ('');
       setHl(row);
+      setSel(row);
       go(features ? { item: row } : { group: target, item: row });
     },
     [go, group, features],
@@ -191,6 +223,7 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
   const goGroup = useCallback(
     (g: GroupId) => {
       setQ('');
+      setSel(null);
       go({ group: g });
     },
     [go],
@@ -226,6 +259,8 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
     agentdOff,
     nativeErr,
     hl,
+    foot: true,
+    sel,
     demo,
     item,
     caps: bridge.capabilities,
@@ -263,6 +298,10 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
     playClip(gameClips.settingChange, main.current);
   }, [view]);
   const Group = GROUPS[group];
+  const focusRow = (e: FocusEvent<HTMLElement>) => {
+    const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
+    if (row) setSel(row);
+  };
   const openConfig = () =>
     void bridge.app.action('open_config').then(
       () => model.notify({ message: t('page.configOpened') }),
@@ -296,31 +335,33 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
   return (
     <SettingsCtx.Provider value={ctx}>
       <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
-        <div className={styles.wall} data-theme="dark" aria-hidden="true" />
+        <div className={styles.frost} aria-hidden="true" />
         {!features && (
           <PageHeaderSlot
             tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
             right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
           />
         )}
-        <div className={styles.main} ref={main}>
-          <div className={styles.inner} data-g="content">
-            {nativeRo && (
-              <ErrBar
-                message={nativeRoText()}
-                extra={
-                  <Btn go onClick={openConfig}>
-                    {t('page.openConfig')}
-                  </Btn>
-                }
-              />
-            )}
-            <div key={view} data-group={view} data-g="list">
-              {body}
+        <SRowFootScope>
+          <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
+            <div className={styles.inner} data-g="content">
+              {nativeRo && (
+                <ErrBar
+                  message={nativeRoText()}
+                  extra={
+                    <Btn go onClick={openConfig}>
+                      {t('page.openConfig')}
+                    </Btn>
+                  }
+                />
+              )}
+              <div key={view} data-group={view} data-g="list">
+                {body}
+              </div>
             </div>
           </div>
-        </div>
-        <ApplyBar />
+          <ApplyBar />
+        </SRowFootScope>
       </div>
       <SettingsOverlays />
       <LeaveGuard />

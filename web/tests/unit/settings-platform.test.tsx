@@ -81,7 +81,7 @@ describe('settings on the Windows shell', () => {
     expect(await screen.findByRole('switch', { name: '使用系统通知' })).toBeTruthy();
     cleanup();
     await mount('&group=keys');
-    expect(await screen.findByText('和系统「切换输入法」冲突')).toBeTruthy();
+    await waitFor(() => expect(document.getElementById('set-hk_quick-desc')?.textContent).toBe('和系统「切换输入法」冲突'));
     expect(within(row('hk_quick') as HTMLElement).getByRole('button', { name: '改用 Ctrl+Alt+Space' })).toBeTruthy();
   });
 
@@ -152,7 +152,7 @@ describe('settings on the macOS shell', () => {
     await waitFor(() => expect(row('capHide')?.textContent).toContain('按 ⌃⌥H 重新显示'));
     cleanup();
     await mount('&group=keys');
-    expect(await screen.findByText('和 macOS「切换输入法」冲突')).toBeTruthy();
+    await waitFor(() => expect(document.getElementById('set-hk_quick-desc')?.textContent).toBe('和 macOS「切换输入法」冲突'));
     expect(within(row('hk_quick') as HTMLElement).getByRole('button', { name: '改用 ⌃⌥Space' })).toBeTruthy();
     cleanup();
     await mount('&q=系统权限');

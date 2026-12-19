@@ -384,6 +384,13 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   motion_capture: ['svc_mocap', 'mocapToken'],
 };
 
+/** A plug-in's own rows, its switch left out: those under its card's 细项 on 功能, then those plugins.json gives it on a 设置 tab
+ *  (hot keys, privacy, the kernel's). `groupOf` says where each one is drawn now. */
+export function featureRows(p: PluginId): string[] {
+  const elsewhere = Object.entries(ROW_PLUGIN).filter(([id, owner]) => owner === p && groupOf(id) != null).map(([id]) => id);
+  return [...new Set([...(CARD_ROWS[p] ?? []), ...elsewhere])];
+}
+
 /** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. */
 export function cardOf(id: string): PluginId | null {
   const row = rowOf(id);

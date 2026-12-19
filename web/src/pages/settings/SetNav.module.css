@@ -1,50 +1,8 @@
-/* The search capsule: white, inset, a yellow ring while focused; on the smallest window a 34 px round button that opens to 180 when focused or holding a query. */
+/* The search capsule's width in the top bar, narrower as the window narrows so the group tabs keep their room. */
 .search {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 8px;
   width: 220px;
-  height: 34px;
-  padding: 0 12px 0 14px;
-  border-radius: 999px;
-  background: var(--ef-field);
-  box-shadow: 0 0 0 1px var(--ef-btn-outline);
-  color: var(--ef-field-text);
-  cursor: text;
-}
-
-.search:focus-within {
-  box-shadow: 0 0 0 2px var(--ef-accent);
-}
-
-.search input {
-  all: unset;
-  flex: 1;
-  min-width: 0;
-  color: var(--ef-paper-text);
-  font-size: 13px;
-}
-
-.search input::placeholder {
-  color: var(--ef-paper-text-2);
-}
-
-.search input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.kbd {
-  padding: 0 4px;
-  border: 1px solid var(--ef-paper-text-2);
-  border-radius: 3px;
-  color: var(--ef-paper-text-2);
-  font: 11px/15px var(--ef-font-num);
-}
-
-/* Key hints show only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */
-:global(html:not([data-keys])) .kbd {
-  display: none;
 }
 
 @media (max-width: 1180px) {
@@ -55,33 +13,6 @@
 
 @media (max-width: 1040px) {
   .search {
-    justify-content: center;
-    width: 34px;
-    padding: 0;
-  }
-
-  .kbd {
-    display: none;
-  }
-
-  /* Folded to zero width, not display: none, so a click on the button and ⌘F can still focus it. */
-  .search input {
-    flex: 0 0 0;
-    width: 0;
-    opacity: 0;
-  }
-
-  .search:focus-within,
-  .search[data-q] {
-    justify-content: flex-start;
-    width: 180px;
-    padding: 0 12px;
-  }
-
-  .search:focus-within input,
-  .search[data-q] input {
-    flex: 1 1 auto;
-    width: auto;
-    opacity: 1;
+    width: 140px;
   }
 }

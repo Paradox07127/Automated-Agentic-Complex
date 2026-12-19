@@ -10,7 +10,9 @@ import styles from './rows.module.css';
 export interface SetRowProps {
   id: string;
   title: string;
-  /** The one line under the title; the rest goes in `info`. */
+  /** A short line kept under the title on the page, for a row whose title alone does not say what the choice does. */
+  subtitle?: ReactNode;
+  /** The one line under the title (on the page, in its foot line); the rest goes in `info`. */
   desc?: ReactNode;
   descTone?: 'attention' | 'bad' | 'ok';
   /** ⓘ beside the title. */
@@ -33,9 +35,10 @@ export interface SetRowProps {
  * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
  * control column; a config.json row off its default gets the shared modified line and 已改动 with its ↺. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
  * 开发者模式 for a developer row no link led to. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
+ * On the page (`foot`) the description goes to the page's foot line; where to turn a plug-in on stays in the row as its subtitle.
  */
 export function SetRow(p: SetRowProps) {
-  const { goRow } = useSettings();
+  const { goRow, foot } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();
   const off = useRowOff()(p.id);
@@ -44,7 +47,7 @@ export function SetRow(p: SetRowProps) {
     const why = pluginOffText(off);
     // harness_bridge's rows sit under 「AI 对话」, the switch that turns it on.
     const desc = off === 'harness_bridge' ? <Btn variant="link" onClick={() => goRow(pluginKey('light_ai'))}>{why}</Btn> : why;
-    return <Row {...p} desc={desc} descTone={undefined} disabled disabledReason={why} />;
+    return foot ? <Row {...p} subtitle={desc} desc={why} descTone={undefined} disabled disabledReason={why} /> : <Row {...p} desc={desc} descTone={undefined} disabled disabledReason={why} />;
   }
   if (!shown(p.id)) return null;
   if (!lacks(p.id)) return <Row {...p} />;
@@ -61,14 +64,15 @@ export function SetRow(p: SetRowProps) {
   );
 }
 
-function Row({ id, title, desc, descTone, info, state, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
-  const { model, ro, hl, native, attention } = useSettings();
+function Row({ id, title, subtitle, desc, descTone, info, state, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
+  const { model, ro, sel, native, attention } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const off = disabled || ro;
   return (
     <SRow
       id={id}
       title={title}
+      subtitle={subtitle}
       desc={desc}
       descTone={descTone}
       tip={info}
@@ -110,7 +114,7 @@ function Row({ id, title, desc, descTone, info, state, control, indent, tall, wr
       wrap={wrap}
       disabled={off}
       disabledReason={ro ? undefined : disabledReason}
-      className={hl === id ? styles.hl : undefined}
+      selected={sel === id}
       data-row={id}
       data-nav-target={`set-${id}`}
     >

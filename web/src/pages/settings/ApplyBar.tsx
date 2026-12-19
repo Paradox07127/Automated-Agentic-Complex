@@ -1,15 +1,14 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { BottomBar } from '../../shell/BottomBar';
-import { BottomBarSlot } from '../../shell/headerSlot';
-import { Btn, StatusTag } from '../../ui';
+import { Btn, SRowFoot, StatusTag } from '../../ui';
+import { FootBar } from '../../ui/game';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
 /**
- * The page's line in the shell's bottom bar: drafts「未应用 N 项 [撤销] [应用]」; saved changes that wait for a backend restart,
- * each name opening its row in its group; the backend gone; the group's 恢复本页默认（N）. With none of these there is no bar.
+ * The page's foot bar: the pointed or selected row's description (SRowFoot) at the left; at the right drafts「未应用 N 项 [撤销] [应用]」,
+ * saved changes that wait for a backend restart, each name opening its row in its group, the backend gone, and the group's 恢复本页默认（N）.
  */
 export function ApplyBar() {
   const { model, ro, agentdOff, goRow, pageReset } = useSettings();
@@ -18,9 +17,8 @@ export function ApplyBar() {
   const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
   const pending = Object.keys(model.pending);
   const waits = drafts > 0 || pending.length > 0;
-  if (!waits && !agentdOff && !pageReset) return null;
   const status = (
-    <>
+    <span className={styles.status} role="status">
       {pending.length > 0 && (
         <span className={styles.tip}>
           <StatusTag state="waiting" iconOnly />
@@ -46,7 +44,7 @@ export function ApplyBar() {
           <StatusTag state="broken" label={t('api.offline')} /> {t('applyBar.readOnly')}
         </span>
       )}
-    </>
+    </span>
   );
   const actions = (
     <>
@@ -78,11 +76,18 @@ export function ApplyBar() {
     </>
   );
   return (
-    <BottomBarSlot>
-      {/* The shell's bar is no landmark of its own; the region keeps this line named for screen readers. */}
-      <div role="region" className={styles.bar} aria-label={waits ? t('applyBar.regionDrafts') : t('applyBar.regionPage')}>
-        <BottomBar status={status} actions={actions} />
-      </div>
-    </BottomBarSlot>
+    // Dark in both themes, as the shell's bottom bar it stands in for.
+    <div className={styles.foot} data-theme="dark">
+      <FootBar
+        label={t('applyBar.regionPage')}
+        hint={<SRowFoot />}
+        actions={
+          <div role={waits ? 'region' : undefined} aria-label={waits ? t('applyBar.regionDrafts') : undefined} className={styles.bar}>
+            {status}
+            {actions}
+          </div>
+        }
+      />
+    </div>
   );
 }

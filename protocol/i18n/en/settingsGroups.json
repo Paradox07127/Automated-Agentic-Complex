@@ -377,7 +377,8 @@
     "capHide": {
       "windows": "Turns on the renderer’s screen capture protection (still visible on this computer, hidden in screenshots and screen sharing); restart the Operator’s renderer for changes to take effect",
       "mac": "Hides once automatically when screen recording or sharing is detected",
-      "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again"
+      "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
+      "subtitle": "The Operator and bubbles stay out of recordings and shares"
     },
     "appearance": "Appearance",
     "appTheme": {
@@ -387,7 +388,8 @@
     "winBg": {
       "desc": "Frosted shows the desktop behind the window; Opaque uses a solid color",
       "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable."
+      "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
+      "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
     },
     "glassAlpha": {
       "desc": "Higher strength covers more of the background, making text clearer",
@@ -397,7 +399,8 @@
     "reduceMotion": {
       "desc": "Turns off transitions such as page changes, expanding and button feedback",
       "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
-      "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window."
+      "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
+      "subtitle": "On stops page, expand and button animations"
     },
     "uiZoom": {
       "desc": "Scales text and controls in the main window evenly",
@@ -406,7 +409,8 @@
     "language": "Language",
     "replyLang": {
       "desc": "The Operator replies, speaks and understands your speech in this language",
-      "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language."
+      "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
+      "subtitle": "Follow the Chat: replies in the language you use"
     },
     "desktop": "Desktop",
     "switchTitleDesc": "Briefly shows the Operator’s name in the middle of the screen when you switch Operators",

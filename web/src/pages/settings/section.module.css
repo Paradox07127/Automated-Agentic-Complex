@@ -20,3 +20,8 @@
     margin-top: 0;
   }
 }
+
+/* On the settings page the sections sit close, as the game's settings groups do. */
+.sec.page:not(:first-child) {
+  margin-top: var(--ef-sp-16);
+}
