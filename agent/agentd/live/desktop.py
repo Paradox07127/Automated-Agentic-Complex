@@ -350,13 +350,15 @@ def kin(tree, a, b):
 
 
 def decides(tree, c, names=()):
-    """What every row of its outermost button-like ancestor-or-self (else its own) says, all of that joined in row order
-    with a space and with nothing, what its ancestors below the window say, and the model's labels."""
+    """What every row of each button-like ancestor-or-self (else its own) says, the rows of each such subtree joined in
+    row order with a space and with nothing, what its ancestors below the window say, and the model's labels."""
     rows = lineage(tree, c.id)
-    top = next((key for key in reversed(rows) if button_like(tree, key)), c.id)
-    inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
-    return [*inside, " ".join(s for s in inside if s), "".join(inside), *(s for key in rows[1:] for s in tree.says[key]),
-            *names]
+    tops = [key for key in rows if button_like(tree, key)] or [c.id]
+    joined = []
+    for top in tops:
+        inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
+        joined += [" ".join(s for s in inside if s), "".join(inside)]
+    return [*inside, *joined, *(s for key in rows[1:] for s in tree.says[key]), *names]
 
 
 def named(view, title):
@@ -400,7 +402,7 @@ def mentioned(view, goal, lines=False):
     never break a tie."""
     query = canonical(goal or "")
     return [c for c in controls(view) if c.role in _PRESS and c.rect and
-            any(name and name in query for name in map(canonical, [c.label.replace("\\n", " "), *(
+            any(name and name in query for name in map(canonical, [c.label, c.label.replace("\\n", " "), *(
                 re.split(r"\\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", c.label) if lines else ())]))]
 
 

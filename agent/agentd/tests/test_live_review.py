@@ -983,6 +983,15 @@ TEXT_READINGS = [
               WIN, ("1", "AXList", box(0, 0, 400, 600), ()), ("2", "AXRow", box(20, 140, 300, 36), ()),
               ("3", "AXImage", box(30, 148, 20, 20), ()), ("4", "AXStaticText", box(60, 148, 160, 20), ())), True)
       for op in ("click", "double")],
+    *[(f"a caption in two runs inside a row with another button, {goal}", click("→"), goal,
+       native("0 window Mail\n\t1 list Drafts\n\t\t2 row\n\t\t\t3 button →\n\t\t\t\t4 static text, Value: S"
+              "\n\t\t\t\t5 static text, Value: end\n\t\t\t6 button Edit", WIN,
+              ("1", "AXList", box(300, 200, 400, 300), ()), ("2", "AXRow", box(300, 270, 400, 60), ()),
+              ("3", "AXButton", box(360, 280, 80, 40), PRESS), ("4", "AXStaticText", box(372, 290, 10, 20), ()),
+              ("5", "AXStaticText", box(382, 290, 30, 20), ()), ("6", "AXButton", box(600, 280, 60, 40), PRESS)), expected)
+      for goal, expected in (("click the arrow, don't send", "read_only"), ("click the arrow", True))],
+    ("a request names a path with a backslash", click("C:\\news"), "click C:\\notes",
+     native("0 window Recent projects\n\t1 button C:\\notes\n\t2 button C:\\news", *TWO_BUTTONS), "read_only"),
     ("a request names one line of a label", click("Close"), "click Save",
      native("0 window App\n\t1 button Save\u2028draft\n\t2 button Close", *TWO_BUTTONS), True),
     # Accepted: the smallest controls tie, but they are one button and its caption, and every row of it is read.
