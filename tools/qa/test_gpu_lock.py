@@ -64,7 +64,7 @@ class FifoLock(unittest.TestCase):
         self.env.update(AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
 
     def start(self, *argv, out=None, env=None):
-        stream = open(out, 'w') if out else subprocess.DEVNULL
+        stream = open(out, 'w', encoding='utf-8') if out else subprocess.DEVNULL
         # Its own group, which also holds a command started without --yield.
         proc = subprocess.Popen([sys.executable, '-I', str(FIFO), 'run', *argv], env=env or self.env,
                                 stdout=stream, stderr=stream if out else subprocess.DEVNULL, start_new_session=True)
@@ -96,7 +96,7 @@ class FifoLock(unittest.TestCase):
 
     def order(self):
         path = self.dir / 'order'
-        return path.read_text().split() if path.exists() else []
+        return path.read_text(encoding='utf-8').split() if path.exists() else []
 
     def ticket(self, label, name='gate', **fields):
         """Writes a ticket of this live process at the end of name's queue, with room before it for a first ticket."""
@@ -244,7 +244,7 @@ class FifoLock(unittest.TestCase):
         queue = self.dir / 'gpu.queue'
         queue.mkdir()
         ticket = queue / f'{time.time_ns():020d}-{dead_pid()}'
-        ticket.write_text(json.dumps(dict(pid=0, label='gone', since='2026-11-17T07:00:00Z')))
+        ticket.write_text(json.dumps(dict(pid=0, label='gone', since='2026-11-17T07:00:00Z')), encoding='utf-8')
         done = subprocess.run(['bash', str(SCRIPT), 'probe', 'true'], env=self.env, capture_output=True, text=True,
                               timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -255,7 +255,7 @@ class FifoLock(unittest.TestCase):
         folder = self.dir / 'gate.queue'
         folder.mkdir(exist_ok=True)
         path = folder / f'{time.time_ns():020d}-{os.getppid()}'
-        path.write_text(json.dumps(dict(pid=os.getppid(), label=label, since='2026-12-07T00:00:00Z', **fields)))
+        path.write_text(json.dumps(dict(pid=os.getppid(), label=label, since='2026-12-07T00:00:00Z', **fields)), encoding='utf-8')
         return path
 
     def test_a_flock_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
@@ -289,16 +289,16 @@ class FifoLock(unittest.TestCase):
         g1 = self.start('gate', 'g1', *hold('g1'))
         until(lambda: self.order() == ['y', 'g1'])
         time.sleep(3 * fifo_lock.POLL_S)
-        self.assertNotIn('yields', err.read_text())
+        self.assertNotIn('yields', err.read_text(encoding='utf-8'))
         self.assertEqual(self.labels('gate'), [('gate mac gm', True), ('g1', True)])
         g2 = self.start('gate', 'g2', *hold('g2'))
-        until(lambda: 'lock gate: gate mac gm yields to g2' in err.read_text())
+        until(lambda: 'lock gate: gate mac gm yields to g2' in err.read_text(encoding='utf-8'))
         until(lambda: self.order() == ['y', 'g1', 'g2'])
         until(lambda: self.labels('gate') == [('g1', True), ('g2', True), ('gate mac gm', False)])
         (self.dir / 'release-g1').touch()
         self.assertEqual(yielder.wait(60), 0)
         self.assertEqual(self.order(), ['y', 'g1', 'g2', 'y'])
-        self.assertIn('lock gate: gate mac gm resumes', err.read_text())
+        self.assertIn('lock gate: gate mac gm resumes', err.read_text(encoding='utf-8'))
         (self.dir / 'release-g2').touch()
         self.assertEqual((g1.wait(60), g2.wait(60)), (0, 0))
         self.assertEqual(self.labels('gate'), [])
@@ -315,10 +315,10 @@ class FifoLock(unittest.TestCase):
         holder = self.start('gpu', 'gate:other-checkout', *self.blocker('holder'))
         until(lambda: self.order() == ['holder'])
         err = self.dir / 'waiter.err'
-        with open(err, 'w') as stream:
+        with open(err, 'w', encoding='utf-8') as stream:
             waiter = subprocess.Popen(['bash', str(SCRIPT), 'probe', 'true'], env=self.env, stderr=stream)
         self.addCleanup(lambda: (waiter.kill(), waiter.wait()))
-        until(lambda: 'lock gpu: probe waits at position 2 for gate:other-checkout since ' in err.read_text())
+        until(lambda: 'lock gpu: probe waits at position 2 for gate:other-checkout since ' in err.read_text(encoding='utf-8'))
         done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
                               timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -339,8 +339,8 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(other.wait(60), 0)
         self.assertEqual(yielder.wait(60), 0)
         self.assertEqual(self.order(), ['y', 'x', 'y'])
-        self.assertIn('lock gpu: devconsole:tree yields to gate:x', err.read_text())
-        self.assertIn('lock gpu: devconsole:tree resumes', err.read_text())
+        self.assertIn('lock gpu: devconsole:tree yields to gate:x', err.read_text(encoding='utf-8'))
+        self.assertIn('lock gpu: devconsole:tree resumes', err.read_text(encoding='utf-8'))
         self.assertEqual(self.labels(), [])
 
     def test_a_ticket_written_after_the_clock_went_back_queues_behind_the_holder(self):
@@ -365,8 +365,8 @@ class FifoLock(unittest.TestCase):
         wrapper = subprocess.Popen([sys.executable, '-I', '-c', quick, 'run', '--yield', 'gpu', 'devconsole:x', *command],
                                    env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (wrapper.kill(), wrapper.wait()))
-        until(lambda: (self.dir / 'child').is_file() and (self.dir / 'child').read_text().strip())
-        child = int((self.dir / 'child').read_text())
+        until(lambda: (self.dir / 'child').is_file() and (self.dir / 'child').read_text(encoding='utf-8').strip())
+        child = int((self.dir / 'child').read_text(encoding='utf-8'))
         self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{child}'], stderr=subprocess.DEVNULL))
         wrapper.send_signal(signal.SIGTERM)
         self.assertEqual(wrapper.wait(20), 128 + signal.SIGTERM)

@@ -76,7 +76,7 @@ class Cache(unittest.TestCase):
                                  '--logs', str(self.logs), '--profile', profile, *args],
                                 capture_output=True, text=True, env=env, timeout=300)
         ran = Path(self.tmp.name, 'ran')
-        self.ran = set(ran.read_text().split()) if ran.exists() else set()
+        self.ran = set(ran.read_text(encoding='utf-8').split()) if ran.exists() else set()
         return result
 
     def gate_after_lock(self, edit):
@@ -97,11 +97,11 @@ class Cache(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             code = stub.main(['--checkout', str(self.root), '--logs', str(self.logs), '--profile', 'p'])
         ran = Path(self.tmp.name, 'ran')
-        self.ran = set(ran.read_text().split()) if ran.exists() else set()
+        self.ran = set(ran.read_text(encoding='utf-8').split()) if ran.exists() else set()
         return code, out.getvalue()
 
     def receipt(self):
-        return json.loads((self.logs / 'gate-receipt.json').read_text())
+        return json.loads((self.logs / 'gate-receipt.json').read_text(encoding='utf-8'))
 
     def reused(self):
         return {s['id'] for s in self.receipt()['suites'] if s['cached']}
@@ -117,7 +117,7 @@ class Cache(unittest.TestCase):
                                stderr=subprocess.DEVNULL, env=dict(os.environ, AGENTD_PYTHON=sys.executable))
         self.addCleanup(lambda: (run.kill(), run.wait()))
         deadline = time.monotonic() + 60
-        while not (ran.exists() and 'h' in ran.read_text().split()):
+        while not (ran.exists() and 'h' in ran.read_text(encoding='utf-8').split()):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.05)
         run.terminate()
@@ -176,7 +176,7 @@ class Cache(unittest.TestCase):
 
     def test_a_failure_under_a_stored_key_deletes_that_pass(self):
         self.gate()
-        Path(self.tmp.name, 'fail-b').write_text('')
+        Path(self.tmp.name, 'fail-b').write_text('', encoding='utf-8')
         self.assertEqual(self.gate('--no-cache').returncode, 1)
         self.assertEqual(self.stored(), STORED - {'b'})
         Path(self.tmp.name, 'fail-b').unlink()
@@ -202,7 +202,7 @@ class Cache(unittest.TestCase):
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'electron']):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
         profile = Path(self.tmp.name, 'electron.json')
-        profile.write_text(json.dumps({'schema': 'endfield-release-config/v1'}))
+        profile.write_text(json.dumps({'schema': 'endfield-release-config/v1'}), encoding='utf-8')
         with mock.patch.dict(os.environ, AAC_RELEASE_PROFILE=str(profile)):
             electron = self.gate(profile='env')
             fingerprint = source_fingerprint.compute(self.root)[1]
@@ -263,7 +263,7 @@ class Cache(unittest.TestCase):
         subprocess.run(['git', '-C', str(self.root), 'rm', '-q', '-r', '--cached', 'private'], check=True)
         private.rename(shared)
         private.symlink_to(shared, target_is_directory=True)
-        with (self.root / '.gitignore').open('a') as ignore:
+        with (self.root / '.gitignore').open('a', encoding='utf-8') as ignore:
             ignore.write('\n/private\n')
         core = shared / 'renderer/core'
         names = [f'case{i:02d}.cpp' for i in range(21)]

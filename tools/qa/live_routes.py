@@ -112,12 +112,12 @@ def main(argv=None, routes=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, default=RUNTIME)
     args = parser.parse_args(argv)
-    runtime = json.loads(args.runtime.read_text())
+    runtime = json.loads(args.runtime.read_text(encoding='utf-8'))
     base, token = runtime['base_url'], runtime['ui_token']
     if urllib.parse.urlsplit(base).hostname not in LOOPBACK:
         parser.error(f'base_url {base} is not on loopback; the UI token goes only there')
     if routes is None:
-        routes = json.loads(ROUTES.read_text())
+        routes = json.loads(ROUTES.read_text(encoding='utf-8'))
     passed = failed = skipped = 0
     listings = {}
     for route in ui_routes(routes):

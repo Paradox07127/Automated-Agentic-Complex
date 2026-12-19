@@ -103,11 +103,11 @@ class GateDaemonTest(unittest.TestCase):
         # /private without a slash, as in the main checkout: it ignores a worktree's private symlink too.
         self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private\n')
         self.write('tools/qa/gate.py', STUB)
-        self.write('tools/qa/gate_daemon.py', DAEMON.read_text())
-        self.write('tools/platform/fifo_lock.py', FIFO.read_text())
-        self.write('tools/qa/main_moved.py', (DAEMON.parent / 'main_moved.py').read_text())
+        self.write('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8'))
+        self.write('tools/platform/fifo_lock.py', FIFO.read_text(encoding='utf-8'))
+        self.write('tools/qa/main_moved.py', (DAEMON.parent / 'main_moved.py').read_text(encoding='utf-8'))
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
-            self.write('tools/release/' + name, (RELEASE / name).read_text())
+            self.write('tools/release/' + name, (RELEASE / name).read_text(encoding='utf-8'))
         self.write('app/packaging/release.json', json.dumps(dict(
             character_catalog='characters/library/current.json', ui_art=None)))
         self.write('characters/library/current.json', '{}')
@@ -125,7 +125,7 @@ class GateDaemonTest(unittest.TestCase):
         # A uv that logs its arguments: the runner syncs a checkout's agent/.venv to its locks with it.
         uv_bin = self.tmp / 'uv-bin'
         uv_bin.mkdir()
-        (uv_bin / 'uv').write_text(f'#!/bin/sh\necho "$*" >> {self.ctl}/uv.log\n')
+        (uv_bin / 'uv').write_text(f'#!/bin/sh\necho "$*" >> {self.ctl}/uv.log\n', encoding='utf-8')
         (uv_bin / 'uv').chmod(0o755)
         path = mock.patch.dict(os.environ, PATH=f'{uv_bin}:{os.environ["PATH"]}')
         path.start()
@@ -140,7 +140,7 @@ class GateDaemonTest(unittest.TestCase):
     def write(self, name, text):
         path = self.repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding='utf-8')
 
     def commit(self, subject):
         self.git('add', '-A')
@@ -149,10 +149,10 @@ class GateDaemonTest(unittest.TestCase):
 
     def calls(self):
         path = self.ctl / 'calls.jsonl'
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
 
     def status(self):
-        return json.loads((self.repo / '.local/gate-daemon/status.json').read_text())
+        return json.loads((self.repo / '.local/gate-daemon/status.json').read_text(encoding='utf-8'))
 
     def green(self):
         return self.git('rev-parse', '--verify', '-q', 'refs/endfield/green')
@@ -173,7 +173,7 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(os.readlink(gr / name), str(self.repo / name), name)
         self.assertEqual(Path(os.readlink(gr / '.local/pi-runtime')).parent, self.repo / '.local/pi-runtimes')
         self.assertFalse((gr / 'agent/.venv').is_symlink())
-        self.assertEqual((gr / 'agent/.venv/bin/python').read_text(), 'stub')
+        self.assertEqual((gr / 'agent/.venv/bin/python').read_text(encoding='utf-8'), 'stub')
         self.assertEqual(self.status()['last']['result'], 'PASS')
         self.assertEqual(self.notes, [])
         self.daemon.tick()
@@ -209,11 +209,11 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual(checkout, gr)
             tracked, extra, cache = gr / 'characters/library/current.json', gr / 'suite.tmp', gr / '.local/build'
             if not logs.endswith('-rerun'):
-                tracked.write_text('suite edit')
+                tracked.write_text('suite edit', encoding='utf-8')
                 extra.touch()
-                cache.write_text('cached')
+                cache.write_text('cached', encoding='utf-8')
                 return False, ['one'], None
-            self.assertEqual((tracked.read_text(), extra.exists(), cache.read_text()), ('{}', False, 'cached'))
+            self.assertEqual((tracked.read_text(encoding='utf-8'), extra.exists(), cache.read_text(encoding='utf-8')), ('{}', False, 'cached'))
             return True, [], None
         with mock.patch.object(self.daemon, 'run_gate', gate):
             self.daemon.verify(self.c0)
@@ -245,7 +245,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(gate_daemon.fifo_lock.queue('runner', cache), [])
 
     def events(self, kind):
-        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text().splitlines()
+        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text(encoding='utf-8').splitlines()
         return [e for e in map(json.loads, lines) if e['event'] == kind]
 
     def test_a_red_main_reruns_once_then_names_the_logs_and_the_commits_since_green_and_reverts_nothing(self):
@@ -482,12 +482,12 @@ class GateDaemonTest(unittest.TestCase):
             store.mkdir(parents=True, exist_ok=True)
             (store / f'20261218T0000{len(calls):02d}Z-runner-win-win-ci.json').write_text(json.dumps(dict(
                 result='FAIL' if red else 'PASS',
-                suites=[dict(id=s, status='FAIL') for s in red] + [dict(id='protocol-win', status='PASS')])))
+                suites=[dict(id=s, status='FAIL') for s in red] + [dict(id='protocol-win', status='PASS')])), encoding='utf-8')
             return 1 if red else 0
         # A receipt of an earlier run is not this run's.
         (self.repo / '.local/gate-receipts/win').mkdir(parents=True, exist_ok=True)
         (self.repo / '.local/gate-receipts/win/20200101T000000Z-runner-win-win-ci.json').write_text(json.dumps(dict(
-            result='FAIL', suites=[dict(id='stale', status='FAIL')])))
+            result='FAIL', suites=[dict(id='stale', status='FAIL')])), encoding='utf-8')
         with mock.patch.object(self.daemon, 'winhost', winhost), \
                 mock.patch.object(gate, 'load_suites', return_value=self.WIN_DOC) as load:
             self.daemon.win_run(self.c0)
@@ -581,7 +581,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def serve(self, idle, poll):
         """serve of this checkout's gate_daemon.py on the test repo, with idle_seconds() idle and POLL_S poll."""
-        with open(self.tmp / 'serve.log', 'w') as out:
+        with open(self.tmp / 'serve.log', 'w', encoding='utf-8') as out:
             proc = subprocess.Popen([sys.executable, '-I', '-c', self.SERVE, str(DAEMON.parent), str(self.repo), str(idle),
                                      str(poll)], stdout=out, stderr=subprocess.STDOUT)
         self.addCleanup(lambda: (proc.kill(), proc.wait()))
@@ -591,7 +591,7 @@ class GateDaemonTest(unittest.TestCase):
         deadline = time.monotonic() + seconds
         while not condition():
             if time.monotonic() > deadline:
-                self.fail(f'not reached in {seconds} s; serve log:\n' + (self.tmp / 'serve.log').read_text())
+                self.fail(f'not reached in {seconds} s; serve log:\n' + (self.tmp / 'serve.log').read_text(encoding='utf-8'))
             time.sleep(0.05)
 
     def test_a_new_main_is_verified_while_a_mac_run_runs_and_a_reload_lets_that_run_finish(self):
@@ -600,7 +600,7 @@ class GateDaemonTest(unittest.TestCase):
         # Runs before the kill: a stub left waiting would outlive the test.
         self.addCleanup((self.ctl / 'release-mac').touch)
         self.until(lambda: (self.ctl / 'mac-started').exists())
-        self.assertEqual((self.ctl / 'mac-started').read_text(), self.c0)
+        self.assertEqual((self.ctl / 'mac-started').read_text(encoding='utf-8'), self.c0)
         self.write('tools/qa/gate_daemon.py', 'import os, sys\n'
                                               'open(os.path.join(os.environ["GATE_STUB_CTL"], "reloaded"), "w").write(sys.argv[1])\n')
         c1 = self.commit('Change the runner')
@@ -617,8 +617,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse((self.ctl / 'reloaded').exists())
         (self.ctl / 'release-mac').touch()
         self.assertEqual(serve.wait(30), 0)
-        self.assertEqual((self.ctl / 'reloaded').read_text(), 'serve')
-        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text().splitlines()
+        self.assertEqual((self.ctl / 'reloaded').read_text(encoding='utf-8'), 'serve')
+        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text(encoding='utf-8').splitlines()
         kinds = [json.loads(line)['event'] for line in lines]
         self.assertLess(kinds.index('green-mac'), kinds.index('restart'))
         self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
@@ -626,7 +626,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_a_move_of_main_wakes_serve_before_its_poll(self):
         hook = self.repo / '.git/hooks/reference-transaction'
-        hook.write_text(gate_daemon.main_moved.HOOK)
+        hook.write_text(gate_daemon.main_moved.HOOK, encoding='utf-8')
         hook.chmod(0o755)
         self.serve(None, 600)
         self.until(lambda: gate_daemon.rev(self.repo, gate_daemon.GREEN) == self.c0)
@@ -643,7 +643,7 @@ class GateDaemonTest(unittest.TestCase):
         self.commit('A gate that runs on')
         serve = self.serve(None, 600)
         self.until(lambda: (self.ctl / 'gate-pid').exists())
-        pid = int((self.ctl / 'gate-pid').read_text())
+        pid = int((self.ctl / 'gate-pid').read_text(encoding='utf-8'))
 
         def stop():
             with contextlib.suppress(ProcessLookupError):
@@ -663,7 +663,7 @@ class GateDaemonTest(unittest.TestCase):
     def test_pack_reinstalls_web_and_electron_packages_before_building(self):
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
-        (bin_dir / 'npm').write_text(f'#!/bin/bash\necho "npm $*" >> {self.ctl}/tools.log\n')
+        (bin_dir / 'npm').write_text(f'#!/bin/bash\necho "npm $*" >> {self.ctl}/tools.log\n', encoding='utf-8')
         (bin_dir / 'npm').chmod(0o755)
         self.write('app/' + 'build_app.sh', f'echo "build $*" >> {self.ctl}/tools.log\n'
                                             'mkdir -p "app/build/releases/new/Agentic Complex.app"\n'
@@ -678,7 +678,7 @@ class GateDaemonTest(unittest.TestCase):
         path.start()
         self.addCleanup(path.stop)
         self.assertEqual(gate_daemon.pack(self.daemon), 0)
-        self.assertEqual((self.ctl / 'tools.log').read_text().splitlines(),
+        self.assertEqual((self.ctl / 'tools.log').read_text(encoding='utf-8').splitlines(),
                          ['npm --prefix web ci --ignore-scripts --prefer-offline',
                           'npm --prefix app/electron ci --ignore-scripts --prefer-offline',
                           'build '])
@@ -686,12 +686,12 @@ class GateDaemonTest(unittest.TestCase):
                                         capture_output=True, text=True).stdout.strip(), c1)
         self.assertEqual(sorted(p.name for p in releases.iterdir()), ['.DS_Store', 'new'])
         self.assertEqual(gate_daemon.pack(self.daemon, beta=True), 0)
-        self.assertEqual((self.ctl / 'tools.log').read_text().splitlines()[-1], 'build --channel beta')
+        self.assertEqual((self.ctl / 'tools.log').read_text(encoding='utf-8').splitlines()[-1], 'build --channel beta')
 
     def test_pack_reports_a_failed_build_whose_output_ends_in_a_multiline_json_object(self):
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
-        (bin_dir / 'npm').write_text('#!/bin/bash\n')
+        (bin_dir / 'npm').write_text('#!/bin/bash\n', encoding='utf-8')
         (bin_dir / 'npm').chmod(0o755)
         self.write('app/' + 'build_app.sh', 'echo "{\\"release_ready\\": false}"\nprintf "{\\n  \\"result\\": \\"FAIL\\"\\n}\\n"\nexit 1\n')
         self.commit('Add failing build stub')
@@ -709,7 +709,7 @@ class GateDaemonTest(unittest.TestCase):
         self.write('app/electron/src/main.ts', 'main\n')
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
-        (bin_dir / 'npm').write_text('#!/bin/bash\n')
+        (bin_dir / 'npm').write_text('#!/bin/bash\n', encoding='utf-8')
         (bin_dir / 'npm').chmod(0o755)
         self.write('app/' + 'build_app.sh', f'echo "build $AAC_RELEASE_PROFILE" >> {self.ctl}/tools.log\n'
                                             'mkdir -p "app/build/releases/new/Agentic Complex.app"\n'
@@ -719,12 +719,12 @@ class GateDaemonTest(unittest.TestCase):
         path.start()
         self.addCleanup(path.stop)
         profile = self.tmp / 'electron.json'
-        profile.write_text(json.dumps(dict(character_catalog='characters/library/current.json', ui_art=None)))
+        profile.write_text(json.dumps(dict(character_catalog='characters/library/current.json', ui_art=None)), encoding='utf-8')
         return sha, profile
 
     def built(self):
         path = self.ctl / 'tools.log'
-        return path.read_text().splitlines() if path.exists() else []
+        return path.read_text(encoding='utf-8').splitlines() if path.exists() else []
 
     def test_pack_with_a_profile_gates_main_under_it_first_then_builds_with_it(self):
         sha, profile = self.electron_pack()
@@ -850,10 +850,10 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_ensure_keeps_a_hook_it_did_not_install(self):
         hook = self.repo / '.git/hooks/reference-transaction'
-        hook.write_text('#!/bin/sh\necho mine\n')
+        hook.write_text('#!/bin/sh\necho mine\n', encoding='utf-8')
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(gate_daemon.ensure(self.daemon), 1)
-        self.assertEqual(hook.read_text(), '#!/bin/sh\necho mine\n')
+        self.assertEqual(hook.read_text(encoding='utf-8'), '#!/bin/sh\necho mine\n')
         self.assertIn(str(hook), err.getvalue())
 
     def test_ensure_installs_the_hook_where_core_hooks_path_points_and_makes_it_executable(self):
@@ -862,7 +862,7 @@ class GateDaemonTest(unittest.TestCase):
         with mock.patch.object(self.daemon, 'checkout') as checkout, \
                 mock.patch.object(self.daemon, 'running_pid', return_value=os.getpid()):
             self.assertEqual(gate_daemon.ensure(self.daemon), 0)
-            self.assertEqual(hook.read_text(), gate_daemon.main_moved.HOOK)
+            self.assertEqual(hook.read_text(encoding='utf-8'), gate_daemon.main_moved.HOOK)
             hook.chmod(0o644)
             gate_daemon.ensure(self.daemon)
         checkout.assert_not_called()
@@ -917,7 +917,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse(landed.exists())
         with mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID='mine'):
             self.git('merge', '-q', '--ff-only', 'work')
-        with open(landed, 'a') as f:
+        with open(landed, 'a', encoding='utf-8') as f:
             f.write('{"session": "half-writ')
         [record] = gate_daemon.read_jsonl(landed)
         self.assertEqual((record['session'], record['base'], record['tip'], record['commits'], record['cwd']),
@@ -943,7 +943,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_tick_asks_for_restart_when_the_checked_out_daemon_differs(self):
         self.daemon.tick()
-        self.write('tools/qa/gate_daemon.py', DAEMON.read_text() + '\n# changed\n')
+        self.write('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8') + '\n# changed\n')
         self.commit('Change the daemon')
         self.assertTrue(self.daemon.tick())
 
@@ -971,7 +971,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_ensure_starts_the_daemon_of_main_when_a_stopped_runner_left_gr_on_an_older_commit(self):
         self.daemon.tick()
-        self.write('tools/qa/gate_daemon.py', DAEMON.read_text() + '\n# main\n')
+        self.write('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8') + '\n# main\n')
         main = self.commit('Change the daemon')
         gr = self.repo / '.claude/worktrees/gr'
         subprocess.run(['git', '-C', str(gr), 'checkout', '-q', '--detach', self.c0], check=True)
@@ -980,7 +980,7 @@ class GateDaemonTest(unittest.TestCase):
         def start(argv, **kw):
             if argv[-1] != 'serve':
                 return popen(argv, **kw)
-            started.append((argv, (gr / 'tools/qa/gate_daemon.py').read_text()))
+            started.append((argv, (gr / 'tools/qa/gate_daemon.py').read_text(encoding='utf-8')))
             return mock.Mock(pid=1)
         with mock.patch.object(gate_daemon.subprocess, 'Popen', start):
             self.assertEqual(gate_daemon.ensure(self.daemon), 0)
@@ -991,9 +991,9 @@ class GateDaemonTest(unittest.TestCase):
     def test_existing_venv_in_a_checkout_is_left_alone(self):
         gr = self.repo / '.claude/worktrees/gr'
         self.daemon.prepare(gr)
-        (gr / 'agent/.venv/bin/python').write_text('kept')
+        (gr / 'agent/.venv/bin/python').write_text('kept', encoding='utf-8')
         self.daemon.tick()
-        self.assertEqual((gr / 'agent/.venv/bin/python').read_text(), 'kept')
+        self.assertEqual((gr / 'agent/.venv/bin/python').read_text(encoding='utf-8'), 'kept')
 
     def test_the_runner_syncs_the_venv_to_the_checked_out_locks_only_when_they_change(self):
         gr = self.repo / '.claude/worktrees/gr'
@@ -1002,15 +1002,15 @@ class GateDaemonTest(unittest.TestCase):
         sync = (f'pip install --python {venv_python} --require-hashes --only-binary=:all: '
                 f'-r {gr}/agent/agentd/requirements-character-agent.lock -r {gr}/app/packaging/requirements-content.lock')
         self.daemon.tick()
-        self.assertEqual(uv_log.read_text().splitlines(), [sync])
+        self.assertEqual(uv_log.read_text(encoding='utf-8').splitlines(), [sync])
         self.write('notes.txt', 'no lock change')
         self.commit('No lock change')
         self.daemon.tick()
-        self.assertEqual(uv_log.read_text().splitlines(), [sync])
+        self.assertEqual(uv_log.read_text(encoding='utf-8').splitlines(), [sync])
         self.write('app/packaging/requirements-content.lock', 'numpy==2 --hash=sha256:' + '1' * 64 + '\n')
         c2 = self.commit('Add numpy')
         self.daemon.tick()
-        self.assertEqual(uv_log.read_text().splitlines(), [sync, sync])
+        self.assertEqual(uv_log.read_text(encoding='utf-8').splitlines(), [sync, sync])
         self.assertEqual(self.calls()[-1]['head'], c2)
 
     def test_link_gives_a_session_worktree_the_runner_inputs_and_a_venv(self):
@@ -1018,7 +1018,7 @@ class GateDaemonTest(unittest.TestCase):
         self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
         daemon = [sys.executable, '-I', str(self.repo / 'tools/qa/gate_daemon.py'), 'link']
         self.assertEqual(subprocess.run(daemon + [str(wt)], capture_output=True).returncode, 0)
-        self.assertEqual((wt / 'agent/.venv/bin/python').read_text(), 'stub')
+        self.assertEqual((wt / 'agent/.venv/bin/python').read_text(encoding='utf-8'), 'stub')
         self.assertFalse((wt / 'agent/.venv').is_symlink())
         for name in ['private', '.local/gate-receipts', '.local/output/rel-1', '.local/output/ui-art-1']:
             self.assertEqual((wt / name).resolve(), self.repo / name)
@@ -1038,28 +1038,28 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(os.readlink(old / '.local/pi-runtime'), os.readlink(same / '.local/pi-runtime'))
         self.assertTrue((old / '.local/pi-runtime/node_modules').is_dir())
         self.assertFalse(os.access(old / '.local/pi-runtime/node_modules', os.W_OK))
-        self.assertEqual(len(pi_log.read_text().splitlines()), 1)
+        self.assertEqual(len(pi_log.read_text(encoding='utf-8').splitlines()), 1)
         # A branch that moves Pi to another version gets its own install; the others keep theirs.
-        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 2}\n')
+        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 2}\n', encoding='utf-8')
         self.daemon.link(new)
         self.assertNotEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
-        self.assertEqual(len(pi_log.read_text().splitlines()), 2)
+        self.assertEqual(len(pi_log.read_text(encoding='utf-8').splitlines()), 2)
         self.assertTrue((old / '.local/pi-runtime/node_modules').is_dir())
         # Linking again after the lock went back points the worktree at the old install without a new one.
-        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 1}\n')
+        (new / 'agent/agentd/character_agent/pi-runtime/package-lock.json').write_text('{"pi": 1}\n', encoding='utf-8')
         self.daemon.link(new)
         self.assertEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
-        self.assertEqual(len(pi_log.read_text().splitlines()), 2)
+        self.assertEqual(len(pi_log.read_text(encoding='utf-8').splitlines()), 2)
 
     def test_link_keeps_a_worktree_s_own_private_copy_and_links_the_rest(self):
         wt = self.tmp / 'own-private-wt'
         self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
         shutil.copytree(self.repo / 'private', wt / 'private')
         (wt / 'private/renderer').mkdir(parents=True)
-        (wt / 'private/renderer/x.swift').write_text('edited')
+        (wt / 'private/renderer/x.swift').write_text('edited', encoding='utf-8')
         self.daemon.link(wt)
         self.assertFalse((wt / 'private').is_symlink())
-        self.assertEqual((wt / 'private/renderer/x.swift').read_text(), 'edited')
+        self.assertEqual((wt / 'private/renderer/x.swift').read_text(encoding='utf-8'), 'edited')
         self.assertTrue((wt / '.local/gate-receipts').is_symlink())
 
     def test_link_gives_the_whole_fixed_library_when_the_profile_names_it(self):
@@ -1091,7 +1091,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(second.returncode, 1)
         self.assertIn(f'already running (pid {first.pid})', second.stderr)
         self.assertEqual(len(self.events('serve')), 1)
-        with self.daemon.daemon_lock.open() as lock:
+        with self.daemon.daemon_lock.open(encoding='utf-8') as lock:
             self.assertEqual(int(lock.read()), first.pid)
             with self.assertRaises(BlockingIOError):
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -1100,7 +1100,7 @@ class GateDaemonTest(unittest.TestCase):
         first.kill()
         first.wait()
         # A stale PID in the unlocked file can belong to a live process again.
-        self.daemon.daemon_lock.write_text(f'{os.getpid()}\n')
+        self.daemon.daemon_lock.write_text(f'{os.getpid()}\n', encoding='utf-8')
         doc = json.loads(subprocess.check_output(cli + ['status', '--json']))
         self.assertEqual((doc['running'], doc['pid']), (False, None))
 

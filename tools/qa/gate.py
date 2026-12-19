@@ -237,7 +237,7 @@ def suites_files():
 
 
 def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
-    doc = json.loads(Path(path).read_text())
+    doc = json.loads(Path(path).read_text(encoding='utf-8'))
     if doc.get('schema') != SCHEMA:
         raise ValueError(f'{path}: schema is not {SCHEMA}')
     for profile in doc['profiles'].values():
@@ -248,7 +248,7 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
             profile['phases'] = [dict(phase, lanes=[[sub(item) for item in lane] for lane in phase['lanes']])
                                  for phase in doc['profiles'][profile.pop('from')]['phases']]
     if Path(private).exists():
-        extra = json.loads(Path(private).read_text())
+        extra = json.loads(Path(private).read_text(encoding='utf-8'))
         if extra.get('schema') != SCHEMA:
             raise ValueError(f'{private}: schema is not {SCHEMA}')
         for sid, suite in extra['suites'].items():
@@ -409,7 +409,7 @@ def run_command(argv, cwd, env, log, timeout):
             code = 124
         finally:
             RUNNING.discard(process.pid)
-    return code, log.read_text(errors='replace')
+    return code, log.read_text(errors='replace', encoding='utf-8')
 
 
 def stopped(signum, _frame):
@@ -468,16 +468,16 @@ def c_headers(package):
         seen.add(root)
         manifest = root / 'Package.swift'
         if manifest.is_file():
-            todo += [(root / path).resolve() for path in re.findall(r'\.package\(\s*path:\s*"([^"]+)"', manifest.read_text())]
+            todo += [(root / path).resolve() for path in re.findall(r'\.package\(\s*path:\s*"([^"]+)"', manifest.read_text(encoding='utf-8'))]
         for directory, dirs, files in os.walk(root):
             dirs[:] = [name for name in dirs if name != '.build']
             if 'module.modulemap' in files:
-                text = Path(directory, 'module.modulemap').read_text()
+                text = Path(directory, 'module.modulemap').read_text(encoding='utf-8')
                 headers |= {Path(directory, name).resolve() for name in re.findall(r'header\s+"([^"]+)"', text)}
     todo = list(headers)
     while todo:
         header = todo.pop()
-        for name in re.findall(r'#\s*include\s+"([^"]+)"', header.read_text(errors='replace')):
+        for name in re.findall(r'#\s*include\s+"([^"]+)"', header.read_text(errors='replace', encoding='utf-8')):
             included = (header.parent / name).resolve()
             if included.is_file() and included not in headers:
                 headers.add(included)
@@ -496,11 +496,11 @@ def fresh_swift_build(suite, cwd):
     for header in c_headers(cwd):
         digest.update(str(header).encode() + b'\0' + header.read_bytes())
     stamp = scratch / 'c-headers.sha256'
-    if stamp.is_file() and stamp.read_text() == digest.hexdigest():
+    if stamp.is_file() and stamp.read_text(encoding='utf-8') == digest.hexdigest():
         return
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    stamp.write_text(digest.hexdigest())
+    stamp.write_text(digest.hexdigest(), encoding='utf-8')
 
 
 def run_one(suite, ctx):
@@ -519,7 +519,7 @@ def run_one(suite, ctx):
         names = module_names(suite, ctx)
         stored = module_seconds(Path(ctx['repo']), suite['id'])
         try:
-            last = json.loads(stored.read_text())
+            last = json.loads(stored.read_text(encoding='utf-8'))
         except (FileNotFoundError, ValueError):
             last = {}
         # Longest first by the last run, a module it did not run first of all, so that no long one starts last.
@@ -529,7 +529,7 @@ def run_one(suite, ctx):
         modules = [(name, *ran[name][:2]) for name, _, _ in names]
         stored.parent.mkdir(parents=True, exist_ok=True)
         partial = stored.with_suffix(f'.{os.getpid()}.tmp')
-        partial.write_text(json.dumps({name: ran[name][2] for name, _, _ in names}, indent=1) + '\n')
+        partial.write_text(json.dumps({name: ran[name][2] for name, _, _ in names}, indent=1) + '\n', encoding='utf-8')
         os.replace(partial, stored)
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
@@ -885,7 +885,7 @@ def cache_hits(phases, keys, folder):
     def stored_at(path):
         # Another run's store_results may delete it at any moment.
         try:
-            return json.loads(path.read_text())
+            return json.loads(path.read_text(encoding='utf-8'))
         except FileNotFoundError:
             return None
     stored = {sid: entry for sid, key in keys.items() if (entry := stored_at(folder / sid / f'{key}.json')) is not None}
@@ -912,7 +912,7 @@ def store_results(results, keys, folder, origin, store):
             path.parent.mkdir(parents=True, exist_ok=True)
             # Other worktrees read the same folder; a reader sees the old file or the whole new one.
             partial = path.with_suffix(f'.{os.getpid()}.tmp')
-            partial.write_text(json.dumps(dict(dataclasses.asdict(result), **origin), indent=1) + '\n')
+            partial.write_text(json.dumps(dict(dataclasses.asdict(result), **origin), indent=1) + '\n', encoding='utf-8')
             os.replace(partial, path)
             for old in path.parent.glob('*.json'):
                 # Another run may have removed it since the glob.

@@ -48,7 +48,7 @@ def main(phase):
                                capture_output=True, text=True, check=True).stdout.strip())
     if phase == 'prepared':
         base.write_text(subprocess.run(['git', 'rev-parse', '--verify', '-q', 'refs/heads/main'], capture_output=True,
-                                       text=True).stdout.strip())
+                                       text=True).stdout.strip(), encoding='utf-8')
         return 0
     root = Path(subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True,
                                text=True, check=True).stdout.strip()).parent
@@ -56,16 +56,16 @@ def main(phase):
     for line in sys.stdin.read().splitlines():
         old, new, _ = line.split()
         if set(old) == {'0'}:
-            old = base.read_text()
+            old = base.read_text(encoding='utf-8')
         if not old or set(new) == {'0'} or old == new:
             continue
         commits = subprocess.run(['git', 'rev-list', f'{old}..{new}'], capture_output=True, text=True).stdout.split()
         state.mkdir(parents=True, exist_ok=True)
-        with open(state / 'landed.jsonl', 'a') as f:
+        with open(state / 'landed.jsonl', 'a', encoding='utf-8') as f:
             f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                                     session=os.environ.get('CLAUDE_CODE_SESSION_ID'), cwd=os.getcwd(),
                                     processes=ancestors(), base=old, tip=new, commits=commits)) + '\n')
-        (state / TRIGGER).write_text(new + '\n')
+        (state / TRIGGER).write_text(new + '\n', encoding='utf-8')
     return 0
 
 

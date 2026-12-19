@@ -19,8 +19,8 @@ class WorktreeGuard(unittest.TestCase):
         self.main = Path(self.tmp.name, 'repo')
         self.main.mkdir()
         git(self.main, 'init', '-q', '-b', 'main')
-        (self.main / '.gitignore').write_text('notes/\n')
-        (self.main / 'a.txt').write_text('a\n')
+        (self.main / '.gitignore').write_text('notes/\n', encoding='utf-8')
+        (self.main / 'a.txt').write_text('a\n', encoding='utf-8')
         git(self.main, 'add', '.')
         git(self.main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init')
         self.wt = self.main / '.claude/worktrees/w'

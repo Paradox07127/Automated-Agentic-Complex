@@ -25,7 +25,7 @@ RUNNER_FILES = ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/rele
 
 def write(path, text, mode=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
     if mode: path.chmod(mode)
 
 
@@ -77,7 +77,7 @@ def tree(root):
     for relative in source_fingerprint.EXTRA_FILES:
         write(root / relative, 'stub\n')
     for relative in RUNNER_FILES:
-        write(root / relative, (REPO / relative).read_text())
+        write(root / relative, (REPO / relative).read_text(encoding='utf-8'))
     write(root / 'tools/qa/suites.json', json.dumps(SUITES, indent=1))
     write(root / 'agent/agentd/tests/test_a.py', unit_module(2))
     write(root / 'agent/agentd/tests/test_b.py', unit_module(1))
@@ -103,7 +103,7 @@ class StubTree(unittest.TestCase):
                                '--logs', str(self.logs), *args], capture_output=True, text=True, env=env, timeout=300)
 
     def receipt(self):
-        return json.loads((self.logs / 'gate-receipt.json').read_text())
+        return json.loads((self.logs / 'gate-receipt.json').read_text(encoding='utf-8'))
 
     def test_a_run_prints_its_suite_lines_and_a_receipt_of_the_tree(self):
         result = self.gate('--profile', 'p')
@@ -129,12 +129,12 @@ class StubTree(unittest.TestCase):
         fingerprint = receipt['source']['fingerprint']
         self.assertEqual(gate_receipt.require(self.root, fingerprint)[0], path)
         for name in inputs:
-            (self.root / name).write_text('changed')
+            (self.root / name).write_text('changed', encoding='utf-8')
             with self.subTest(source=name):
                 self.assertNotEqual(source_fingerprint.compute(self.root)[1], fingerprint)
             with self.subTest(runner=name), self.assertRaisesRegex(ValueError, 'runner'):
                 gate_receipt.require(self.root, fingerprint)
-            (self.root / name).write_text('original')
+            (self.root / name).write_text('original', encoding='utf-8')
 
     def test_only_also_runs_the_suites_its_suites_require_and_writes_a_partial_receipt_that_validate_rejects(self):
         result = self.gate('--profile', 'requires', '--only', 'consumer')
@@ -226,7 +226,7 @@ class StubTree(unittest.TestCase):
                                      '--logs', str(self.logs), '--profile', 'swift'], capture_output=True, text=True,
                                     env=env, timeout=300)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(Path(self.root, 'builds').read_text().split(), ['fresh', 'reused', 'fresh'])
+        self.assertEqual(Path(self.root, 'builds').read_text(encoding='utf-8').split(), ['fresh', 'reused', 'fresh'])
 
     def test_changed_with_no_merge_base_is_an_error_not_a_pass(self):
         def git(*args):
@@ -251,10 +251,10 @@ class StubTree(unittest.TestCase):
                                stderr=subprocess.DEVNULL, env=env)
         self.addCleanup(lambda: (run.kill(), run.wait()))
         deadline = time.monotonic() + 60
-        while not (pid_file.is_file() and pid_file.read_text().strip()):
+        while not (pid_file.is_file() and pid_file.read_text(encoding='utf-8').strip()):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.05)
-        suite = int(pid_file.read_text())
+        suite = int(pid_file.read_text(encoding='utf-8'))
         self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{suite}'], stderr=subprocess.DEVNULL))
         run.send_signal(signal.SIGHUP)
         code = run.wait(30)
@@ -275,10 +275,10 @@ class StubTree(unittest.TestCase):
                                stderr=subprocess.DEVNULL, env=env)
         self.addCleanup(lambda: (run.kill(), run.wait()))
         deadline = time.monotonic() + 60
-        while not (pid_file.is_file() and pid_file.read_text().strip()):
+        while not (pid_file.is_file() and pid_file.read_text(encoding='utf-8').strip()):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.05)
-        suite = int(pid_file.read_text())
+        suite = int(pid_file.read_text(encoding='utf-8'))
         self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{suite}'], stderr=subprocess.DEVNULL))
         run.send_signal(signal.SIGTERM)
         code = run.wait(30)
@@ -354,7 +354,7 @@ class CheckoutLock(unittest.TestCase):
             time.sleep(0.05)
 
     def count(self):
-        return len(self.runs.read_text().splitlines()) if self.runs.exists() else 0
+        return len(self.runs.read_text(encoding='utf-8').splitlines()) if self.runs.exists() else 0
 
     def test_a_run_still_holding_when_a_test_ends_is_stopped_with_its_suite(self):
         self.start()
@@ -381,7 +381,7 @@ class CheckoutLock(unittest.TestCase):
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
             self.assertNotIn('GATE QUEUE', out)
         self.assertEqual(self.count(), 3)
-        timing = json.loads((logs / 'gate-receipt.json').read_text())['timing']
+        timing = json.loads((logs / 'gate-receipt.json').read_text(encoding='utf-8'))['timing']
         self.assertGreaterEqual(timing['queue_s'], round(held, 1))
         self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
 
@@ -416,7 +416,7 @@ class CheckoutLock(unittest.TestCase):
         for run in runs:
             out = run.communicate(timeout=120)[0]
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        self.assertEqual((self.root / 'marks').read_text().split(), ['start', 'end', 'start', 'end'])
+        self.assertEqual((self.root / 'marks').read_text(encoding='utf-8').split(), ['start', 'end', 'start', 'end'])
 
 
 class Select(unittest.TestCase):
@@ -493,9 +493,9 @@ class LoadSuites(unittest.TestCase):
     def load(self, suites, profiles, private=None):
         with tempfile.TemporaryDirectory() as tmp:
             path, extra = Path(tmp, 'suites.json'), Path(tmp, 'private-suites.json')
-            path.write_text(json.dumps({'schema': gate.SCHEMA, 'suites': suites, 'profiles': profiles}))
+            path.write_text(json.dumps({'schema': gate.SCHEMA, 'suites': suites, 'profiles': profiles}), encoding='utf-8')
             if private is not None:
-                extra.write_text(json.dumps(dict(private, schema=gate.SCHEMA)))
+                extra.write_text(json.dumps(dict(private, schema=gate.SCHEMA)), encoding='utf-8')
             return gate.load_suites(path, private=extra)
 
     def test_window_suite_outside_a_gpu_block_is_refused(self):
@@ -743,7 +743,7 @@ class Schedule(unittest.TestCase):
                                'exit $code', **extra), id=sid)
 
     def marks(self):
-        return (self.root / 'marks').read_text().splitlines()
+        return (self.root / 'marks').read_text(encoding='utf-8').splitlines()
 
     def test_a_suite_starts_while_an_unrelated_suite_of_an_earlier_phase_still_runs(self):
         slow = self.suite('slow', 'for i in $(seq 100); do [ -f free-done ] && exit 0; sleep 0.05; done; exit 1')
@@ -784,7 +784,7 @@ class Schedule(unittest.TestCase):
                   [[('suite', self.suite('c', count))], [('suite', self.suite('d', count))]]]
         _, _, _, passed, _ = gate.run_profile(phases, self.ctx)
         self.assertTrue(passed)
-        self.assertEqual(max(int(n) for n in (self.root / 'peaks').read_text().split()), 2)
+        self.assertEqual(max(int(n) for n in (self.root / 'peaks').read_text(encoding='utf-8').split()), 2)
 
     def test_an_earlier_suite_that_builds_where_a_later_one_reads_or_holds_its_lock_still_runs_first(self):
         builder = self.suite('builder', 'sleep 0.3', cwd='core')
@@ -833,7 +833,7 @@ class ModuleOrder(unittest.TestCase):
                     write(root / f'mods/test_{new}.py', '0')
                 order.unlink(missing_ok=True)
                 gate.run_suite(suite, ctx)
-                runs.append(order.read_text().split())
+                runs.append(order.read_text(encoding='utf-8').split())
         self.assertEqual(runs, [['test_a.py', 'test_b.py', 'test_c.py'], ['test_d.py', 'test_b.py', 'test_c.py', 'test_a.py']])
 
 

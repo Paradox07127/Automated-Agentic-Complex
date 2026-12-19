@@ -28,6 +28,7 @@ from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
 from .motion_graph import FILE as GRAPH,pack_graph,text
 
 MAX_MUSIC_BYTES = 256 * 1024**2
+MAX_ELST_ENTRIES = 4096
 
 
 def _read_checked_vmd_raw(path):
@@ -67,6 +68,8 @@ def checked_vmd(path):
     for key in vmd.bones:
         need(key.frame >= 0 and all(math.isfinite(x) for x in (*key.pos, *key.rot))
              and sum(x*x for x in key.rot) > 1e-12, 'invalid_vmd_transform')
+    for key in vmd.morphs:
+        need(key.frame >= 0 and math.isfinite(key.weight), 'invalid_vmd_morph')
     return vmd
 
 
@@ -230,8 +233,11 @@ def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, 
 def extended_float(raw):
     """The value of an 80-bit big-endian IEEE 754 extended float, AIFF's sample rate."""
     exponent, mantissa = struct.unpack('>HQ', raw)
-    need(not exponent >> 15, 'bgm_unsupported_format: AIFF sample rate')
-    return math.ldexp(mantissa, exponent - 16383 - 63)
+    need(not exponent >> 15 and exponent != 0x7FFF, 'bgm_unsupported_format: AIFF sample rate')
+    try: value = math.ldexp(mantissa, exponent - 16383 - 63)
+    except OverflowError as error: raise ValueError('bgm_unsupported_format: AIFF sample rate') from error
+    need(math.isfinite(value), 'bgm_unsupported_format: AIFF sample rate')
+    return value
 
 
 def aiff_to_wav(source, target):
@@ -289,8 +295,14 @@ def mp3_trim(f):
 def boxes(f, start, end):
     """(type, payload start, payload end) of each MP4 box in f from start to end."""
     while start + 8 <= end:
-        f.seek(start); size, kind = struct.unpack('>I4s', f.read(8)); head = 8
-        if size == 1: size, head = struct.unpack('>Q', f.read(8))[0], 16
+        f.seek(start); raw = f.read(8)
+        if len(raw) < 8: return
+        size, kind = struct.unpack('>I4s', raw); head = 8
+        if size == 1:
+            if start + 16 > end: return
+            ext = f.read(8)
+            if len(ext) < 8: return
+            size, head = struct.unpack('>Q', ext)[0], 16
         elif size == 0: size = end - start
         if size < head: return
         yield kind, start + head, min(start + size, end)
@@ -305,26 +317,43 @@ def mp4_trim(f, size):
         for kind in kinds:
             box = box and next(((a, b) for k, a, b in boxes(f, *box) if k == kind), None)
         return box
-    def read(box, at, length): f.seek(box[0] + at); return f.read(length)
-    def timescale(box): return struct.unpack('>I', read(box, 20 if read(box, 0, 1) == b'\1' else 12, 4))[0]
+    def read(box, at, length):
+        if not box or at < 0 or length < 0 or box[0] + at + length > box[1]: return b''
+        f.seek(box[0] + at); return f.read(length)
+    def timescale(box):
+        if not box: return 0
+        raw = read(box, 20 if read(box, 0, 1) == b'\1' else 12, 4)
+        return struct.unpack('>I', raw)[0] if len(raw) == 4 else 0
     moov = child((0, size), b'moov')
     if not moov: return None
     for kind, a, b in boxes(f, *moov):
         if kind == b'trak' and (hdlr := child((a, b), b'mdia', b'hdlr')) and read(hdlr, 8, 4) == b'soun': track = (a, b); break
     else: return None
     ilst = child(moov, b'udta', b'meta')
-    ilst = ilst and child((ilst[0] + 4, ilst[1]), b'ilst')
+    ilst = ilst and ilst[1] - ilst[0] >= 4 and child((ilst[0] + 4, ilst[1]), b'ilst')
     for kind, a, b in boxes(f, *ilst) if ilst else ():
         name, data = child((a, b), b'name'), child((a, b), b'data')
         if kind == b'----' and name and data and read(name, 4, 8) == b'iTunSMPB':
+            if data[1] - data[0] < 8: continue
             fields = read(data, 8, data[1] - data[0] - 8).split()
-            if len(fields) >= 4: return int(fields[1], 16), int(fields[3], 16) or None
+            if len(fields) >= 4:
+                try: return int(fields[1], 16), int(fields[3], 16) or None
+                except ValueError: continue
     if elst := child(track, b'edts', b'elst'):
-        wide, count = read(elst, 0, 1) == b'\1', struct.unpack('>I', read(elst, 4, 4))[0]
-        for at in range(8, 8 + count*(20 if wide else 12), 20 if wide else 12):
-            duration, media = struct.unpack('>Qq' if wide else '>Ii', read(elst, at, 16 if wide else 8))
-            if media >= 0:
-                return media, round(duration * timescale(child(track, b'mdia', b'mdhd')) / timescale(child(moov, b'mvhd'))) or None
+        head = read(elst, 4, 4)
+        if len(head) == 4:
+            wide, count = read(elst, 0, 1) == b'\1', struct.unpack('>I', head)[0]
+            step = 20 if wide else 12
+            limit = min(count, MAX_ELST_ENTRIES, max(0, (elst[1] - elst[0] - 8) // step))
+            for at in range(8, 8 + limit * step, step):
+                raw = read(elst, at, 16 if wide else 8)
+                if len(raw) < (16 if wide else 8): break
+                duration, media = struct.unpack('>Qq' if wide else '>Ii', raw)
+                if media >= 0:
+                    mdhd_ts = timescale(child(track, b'mdia', b'mdhd'))
+                    mvhd_ts = timescale(child(moov, b'mvhd'))
+                    if mdhd_ts <= 0 or mvhd_ts <= 0: return None
+                    return media, round(duration * mdhd_ts / mvhd_ts) or None
     stsd = child(track, b'mdia', b'minf', b'stbl', b'stsd')
     return (2112, None) if stsd and read(stsd, 12, 4) == b'mp4a' else None
 

@@ -56,7 +56,7 @@ http.server.HTTPServer(('127.0.0.1', a.port), H).serve_forever()
 
 def write(path, text, mode=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
     if mode: path.chmod(mode)
 
 
@@ -69,8 +69,8 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         CFBundleExecutable='AgenticComplex', LSUIElement=True, AgenticComplexBuildFingerprint=fingerprint)))
     write(resources / 'distribution.json', json.dumps(dict(schema='endfield-distribution/v3', id='local.agenticcomplex.smoke-stub',
         layout='portable', buildVersion='20261126.1',
-        defaultCharacter=json.loads((library / 'current.json').read_text()).get('default_character'), port=48813)))
-    write(resources / 'stub-current.json', (library / 'current.json').read_text())
+        defaultCharacter=json.loads((library / 'current.json').read_text(encoding='utf-8')).get('default_character'), port=48813)))
+    write(resources / 'stub-current.json', (library / 'current.json').read_text(encoding='utf-8'))
     components = resources / 'components'
     service = components / 'agentd/payload'
     write(service / 'agentd/server.py', SERVER if sockets else 'import time\nwhile True: time.sleep(1)\n')
@@ -79,13 +79,13 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     for name in ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
                  'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
                  'infra/__init__.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/posix.py', 'infra/platform/windows.py'):
-        write(service / 'agentd' / name, (ROOT / 'agent/agentd' / name).read_text())
+        write(service / 'agentd' / name, (ROOT / 'agent/agentd' / name).read_text(encoding='utf-8'))
     # Synthetic numpy and importer; content_import_error only proves they resolve from the bundle's import roots.
     write(service / 'agentd/numpy.py', '')
     write(service / 'content/__init__.py', '')
     write(service / 'content/import_vmd.py', 'import numpy, character_library_stub, content_root_stub\n')
     write(service / 'content/content_root_stub.py', '')
-    write(service / 'content/container.py', (ROOT / 'characters/packaging/container.py').read_text())
+    write(service / 'content/container.py', (ROOT / 'characters/packaging/container.py').read_text(encoding='utf-8'))
     write(service / 'agentd/character_library_stub.py', '')
     write(service / 'tools/fbx-motion', '#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n', 0o755)
     write(components / 'runtime.python/payload/bin/agentic-complex-python', f'#!/bin/sh\nexec "{sys.executable}" -I -B "$@"\n', 0o755)
@@ -101,7 +101,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         'web-ui': {'index': 'ui/main.html'}, 'runtime.python': {'python': 'bin/python'},
         'agentd': {'launcher': 'agentd_launcher.py'},
         'harness.pi': {'node': 'node/bin/node'}}
-    catalog = json.loads((library / 'current.json').read_text())
+    catalog = json.loads((library / 'current.json').read_text(encoding='utf-8'))
     if catalog['characters']:
         row = catalog['characters'][0]
         (components / 'characters.fixture/payload').mkdir(parents=True)
@@ -151,7 +151,7 @@ class ArtifactSmokeTests(unittest.TestCase):
     def stub_processes(self, support):
         lines = []
         for path in Path(support).rglob('stub-processes'):
-            for line in path.read_text().splitlines():
+            for line in path.read_text(encoding='utf-8').splitlines():
                 pid = int(line.split()[0])
                 try:
                     if str(support) not in line: continue
@@ -170,7 +170,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         run = subprocess.run([sys.executable, '-I', '-B', str(Path(artifact_smoke.__file__)), '--app', str(app), '--fingerprint', F,
             '--port', str(free_port()), '--output', str(output)], capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        result = json.loads(output.read_text())
+        result = json.loads(output.read_text(encoding='utf-8'))
         self.assertEqual((result['result'], result['layout'], result['leftover']), ('PASS', 'portable', []), result)
         self.assertFalse(Path(result['support_dir']).exists())
 
@@ -235,7 +235,7 @@ class ArtifactSmokeTests(unittest.TestCase):
                 mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
             code = artifact_smoke.main(['--app', str(app), '--fingerprint', F, '--output', str(output)])
         self.assertNotEqual(code, 0)
-        self.assertIn('timed out', json.loads(output.read_text())['error'])
+        self.assertIn('timed out', json.loads(output.read_text(encoding='utf-8'))['error'])
 
     def test_a_default_character_missing_from_the_library_fails_with_a_result(self):
         app = stub_app(self.root)
@@ -260,7 +260,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         resources = app / 'Contents/Resources'
         payloads = {}
         for id in ('agentd', 'runtime.python', 'harness.pi', 'characters.fixture'):
-            manifest = json.loads((resources / 'components' / id / 'component.json').read_text())
+            manifest = json.loads((resources / 'components' / id / 'component.json').read_text(encoding='utf-8'))
             payloads[id] = resources / 'components' / id / 'payload'
             self.assertEqual(component_manifest.tree_sha256(payloads[id]), manifest['tree_sha256'])
         self.assertEqual((config['agentd_dir'], config['python'], config['agentd_launcher'], config['avatar_executable']),
@@ -270,10 +270,10 @@ class ArtifactSmokeTests(unittest.TestCase):
         catalog_path = Path(config['character_catalog'])
         self.assertTrue(catalog_path.is_relative_to(support))
         self.assertEqual(catalog_path.name, 'current.json')
-        composed, release = (json.loads(path.read_text()) for path in (catalog_path, LIBRARY / 'current.json'))
+        composed, release = (json.loads(path.read_text(encoding='utf-8')) for path in (catalog_path, LIBRARY / 'current.json'))
         self.assertEqual({k: composed[k] for k in ('schema', 'characters', 'default_character')},
                          {k: release[k] for k in ('schema', 'characters', 'default_character')})
-        for row in json.loads(catalog_path.read_text())['characters']:
+        for row in json.loads(catalog_path.read_text(encoding='utf-8'))['characters']:
             self.assertEqual((catalog_path.parent / row['package']).read_bytes(),
                              (payloads['characters.fixture'] / 'fixture-1.0.0.acchar').read_bytes())
         self.assertFalse((resources / 'characters').exists())

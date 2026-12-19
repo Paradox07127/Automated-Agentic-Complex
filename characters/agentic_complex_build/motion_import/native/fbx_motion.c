@@ -19,8 +19,14 @@
 #include <sys/stat.h>
 
 #define MAX_BYTES (256.0 * 1024 * 1024)
+#define MAX_MEMORY ((size_t)512 * 1024 * 1024)
 #define MAX_SAMPLES 4000000.0 /* frames x nodes, as the glTF importer */
 #define END_TOLERANCE 1e-3 /* frames, as take.END_TOLERANCE */
+
+static double json_number(double value)
+{
+	return isfinite(value) ? value : 0.0;
+}
 
 static void json_string(FILE *out, const char *text, size_t length)
 {
@@ -65,6 +71,8 @@ static ufbx_scene *load(const char *path)
 
 	if (stat(path, &info) != 0) fail("bad_source", "cannot read the file");
 	if ((double)info.st_size > MAX_BYTES) fail("bad_source", "file_size");
+	opts.temp_allocator.memory_limit = MAX_MEMORY;
+	opts.result_allocator.memory_limit = MAX_MEMORY;
 	opts.ignore_geometry = true;
 	opts.ignore_embedded = true;
 	scene = ufbx_load_file(path, &opts, &error);
@@ -104,15 +112,20 @@ static int probe(const char *path)
 	const ufbx_scene_settings *s = &scene->settings;
 	size_t i;
 
+	for (i = 0; i < scene->anim_stacks.count; i++) {
+		const ufbx_anim_stack *stack = scene->anim_stacks.data[i];
+		if (!isfinite(stack->time_begin) || !isfinite(stack->time_end))
+			fail("bad_source", "non-finite take time");
+	}
 	printf("{\"version\":%u,\"axes\":{\"right\":\"%s\",\"up\":\"%s\",\"front\":\"%s\"},\"right_handed\":%s,"
 	       "\"unit_meters\":%.17g,\"frames_per_second\":%.17g,\"takes\":[",
 	       scene->metadata.version, axis_name(s->axes.right), axis_name(s->axes.up), axis_name(s->axes.front),
-	       right_handed(s->axes) ? "true" : "false", (double)s->unit_meters, s->frames_per_second);
+	       right_handed(s->axes) ? "true" : "false", json_number((double)s->unit_meters), json_number(s->frames_per_second));
 	for (i = 0; i < scene->anim_stacks.count; i++) {
 		const ufbx_anim_stack *stack = scene->anim_stacks.data[i];
 		printf("%s{\"index\":%zu,\"name\":", i ? "," : "", i);
 		json_string(stdout, stack->name.data, stack->name.length);
-		printf(",\"time_begin\":%.17g,\"time_end\":%.17g}", stack->time_begin, stack->time_end);
+		printf(",\"time_begin\":%.17g,\"time_end\":%.17g}", json_number(stack->time_begin), json_number(stack->time_end));
 	}
 	puts("]}");
 	ufbx_free_scene(scene);
@@ -142,8 +155,18 @@ static int sample(const char *path, long take, double fps, const char *out_path)
 	if (scene->anim_stacks.count == 0) fail("no_animation", "the file has no animation stack");
 	if (take < 0 || (size_t)take >= scene->anim_stacks.count) fail("take", "no such animation stack");
 	stack = scene->anim_stacks.data[take];
-	if (!(stack->time_end >= stack->time_begin)) fail("bad_source", "the animation stack ends before it starts");
-	frames = (size_t)ceil((stack->time_end - stack->time_begin) * fps - END_TOLERANCE) + 1;
+	if (!isfinite(stack->time_begin) || !isfinite(stack->time_end))
+		fail("bad_source", "the animation stack has non-finite times");
+	if (!(stack->time_end >= stack->time_begin))
+		fail("bad_source", "the animation stack ends before it starts");
+	{
+		double span = (stack->time_end - stack->time_begin) * fps - END_TOLERANCE;
+		double raw_frames;
+		if (!isfinite(span) || span > MAX_SAMPLES) fail("too_long", "too many frames");
+		raw_frames = span > 0.0 ? ceil(span) + 1.0 : 1.0;
+		if (!isfinite(raw_frames) || raw_frames > MAX_SAMPLES) fail("too_long", "too many frames");
+		frames = (size_t)raw_frames;
+	}
 	for (i = 0; i < count; i++) {
 		ufbx_node *node = scene->nodes.data[i];
 		index[i] = -1;
@@ -151,7 +174,8 @@ static int sample(const char *path, long take, double fps, const char *out_path)
 		index[i] = (long)kept;
 		nodes[kept++] = node;
 	}
-	if ((double)frames * (double)kept > MAX_SAMPLES) fail("too_long", "too many frames x nodes");
+	if (frames > (size_t)MAX_SAMPLES || (double)frames * (double)(kept ? kept : 1) > MAX_SAMPLES)
+		fail("too_long", "too many frames x nodes");
 
 	out = fopen(out_path, "wb");
 	if (!out) cannot_write(out_path);
@@ -166,14 +190,19 @@ static int sample(const char *path, long take, double fps, const char *out_path)
 	fprintf(out, "],\"frames\":%zu}\n", frames);
 	for (k = 0; k < kept; k++)
 		if (!write_matrix(out, &nodes[k]->node_to_world)) cannot_write(out_path);
-	for (i = 0; i < frames; i++) {
-		ufbx_error error;
-		ufbx_scene *state = ufbx_evaluate_scene(scene, stack->anim,
-			i + 1 == frames ? stack->time_end : stack->time_begin + (double)i / fps, NULL, &error);
-		if (!state) fail("bad_source", error.description.data);
-		for (k = 0; k < kept; k++)
-			if (!write_matrix(out, &state->nodes.data[nodes[k]->typed_id]->node_to_world)) cannot_write(out_path);
-		ufbx_free_scene(state);
+	if (kept > 0) {
+		ufbx_evaluate_opts eval_opts = { 0 };
+		eval_opts.temp_allocator.memory_limit = MAX_MEMORY;
+		eval_opts.result_allocator.memory_limit = MAX_MEMORY;
+		for (i = 0; i < frames; i++) {
+			ufbx_error error;
+			ufbx_scene *state = ufbx_evaluate_scene(scene, stack->anim,
+				i + 1 == frames ? stack->time_end : stack->time_begin + (double)i / fps, &eval_opts, &error);
+			if (!state) fail("bad_source", error.description.data);
+			for (k = 0; k < kept; k++)
+				if (!write_matrix(out, &state->nodes.data[nodes[k]->typed_id]->node_to_world)) cannot_write(out_path);
+			ufbx_free_scene(state);
+		}
 	}
 	if (fclose(out) != 0) cannot_write(out_path);
 	free(index);
@@ -204,6 +233,6 @@ int main(int argc, char **argv)
 		else usage();
 		if (*end) usage();
 	}
-	if (i != argc || !out || !(fps > 0)) usage();
+	if (i != argc || !out || !isfinite(fps) || !(fps > 0)) usage();
 	return sample(argv[2], take, fps, out);
 }

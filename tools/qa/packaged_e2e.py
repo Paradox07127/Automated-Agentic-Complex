@@ -210,11 +210,11 @@ def cdp_targets(port):
 
 def components(app):
     resources = app / 'Contents/Resources'
-    lock = json.loads((resources / 'composition.lock.json').read_text())
+    lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
     out = {}
     for ref in [lock['host'], *lock['components']]:
         directory = resources / 'components' / ref['id']
-        out[ref['id']] = (directory / 'payload', json.loads((directory / 'component.json').read_text()).get('entrypoints', {}))
+        out[ref['id']] = (directory / 'payload', json.loads((directory / 'component.json').read_text(encoding='utf-8')).get('entrypoints', {}))
     return out
 
 
@@ -227,7 +227,7 @@ def main_checkout():
 def build_library(source_library, python, agentd, library):
     """A new library at library holding the package files of pelica, chen and arcane from source_library (read only), pelica the
     default, composed with the app's own library code."""
-    rows = {row['id']: row['package'] for row in json.loads((source_library / 'current.json').read_text())['characters']}
+    rows = {row['id']: row['package'] for row in json.loads((source_library / 'current.json').read_text(encoding='utf-8'))['characters']}
     packages = []
     for cid in CHARACTERS:
         if cid not in rows: raise Failure('%s is not in %s' % (cid, source_library / 'current.json'))
@@ -241,10 +241,10 @@ def build_library(source_library, python, agentd, library):
 def kernel_settings(state):
     """The installed app's kernel, model and effort (read only), as haiku at effort low, into the run's state dir."""
     source = INSTALLED_STATE / 'character-runtime.json'
-    settings = json.loads(source.read_text())
+    settings = json.loads(source.read_text(encoding='utf-8'))
     settings.update(model='haiku', effort='low')
     state.mkdir(parents=True, exist_ok=True)
-    (state / 'character-runtime.json').write_text(json.dumps(settings) + '\n')
+    (state / 'character-runtime.json').write_text(json.dumps(settings) + '\n', encoding='utf-8')
     return {k: settings.get(k) for k in ('backend', 'runtime_source', 'auth_source', 'model', 'effort', 'max_budget_usd')}
 
 
@@ -311,7 +311,7 @@ class Run:
 
     def log_lines(self, name='companion.log'):
         path = self.support / 'logs' / name
-        return path.read_text(errors='replace').splitlines() if path.is_file() else []
+        return path.read_text(errors='replace', encoding='utf-8').splitlines() if path.is_file() else []
 
     def wait_log(self, pattern, seconds, after=0.0):
         """(epoch, match) of the first companion.log line matching `pattern` at or after epoch `after`, within seconds."""
@@ -374,7 +374,7 @@ class Run:
         self.settings, python, agentd = build_config(self.app, self.support, args.port, catalog)
         build_library(args.library, python, agentd, catalog.parent)
         self.config = self.support / 'config.json'
-        self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n')
+        self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
     def launch(self):
         executable = self.app / 'Contents/MacOS' / plistlib.loads((self.app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
@@ -737,7 +737,7 @@ class Run:
         errors = []
         for name in ('error.jsonl', 'agentd-error.jsonl'):
             path = self.support / 'logs' / name
-            if path.is_file(): errors += [dict(file=name, record=line) for line in path.read_text(errors='replace').splitlines() if line.strip()]
+            if path.is_file(): errors += [dict(file=name, record=line) for line in path.read_text(errors='replace', encoding='utf-8').splitlines() if line.strip()]
         self.result['renderer'] = dict(exits=exits, statuses=statuses, avatar_log_trouble=trouble[:50], error_records=errors[:50])
         self.step('renderer.no_exit', not exits and not trouble, None if not exits and not trouble else
                   ' | '.join((exits + trouble)[:5]))
@@ -798,8 +798,8 @@ class Run:
                 self.usage()
                 self.keep_logs()
             self.result['ok'] = self.result['error'] is None and all(s['ok'] for s in self.result['steps'])
-            (self.out / 'result.json').write_text(json.dumps(self.result, indent=2, ensure_ascii=False) + '\n')
-            (self.out / 'README.md').write_text(readme(self.result))
+            (self.out / 'result.json').write_text(json.dumps(self.result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+            (self.out / 'README.md').write_text(readme(self.result), encoding='utf-8')
             if getattr(self, 'work', None) is not None and not self.args.keep:
                 shutil.rmtree(self.work, ignore_errors=True)
         return 0 if self.result['ok'] else 1

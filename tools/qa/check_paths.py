@@ -73,7 +73,7 @@ def code_lines(path, text):
 def components():
     """Rule A: a token owned by another component needs an allow entry. Rule B: a file name hard-coded in two
     components must be owned or ignored. Allow rows must be protocol IDs, and each allowed file must still hit."""
-    spec = json.loads((ROOT / CROSS).read_text())
+    spec = json.loads((ROOT / CROSS).read_text(encoding='utf-8'))
     rows = {'T1', 'ids', 'ui-bridge', 'character-library'}
     rows.update(match[1] for d in (ROOT / 'protocol').iterdir()
                 if d.is_dir() and (match := re.fullmatch(r'(C\d+)-.+', d.name)))
@@ -93,7 +93,7 @@ def components():
     used, fails, names = set(), [], defaultdict(list)
     for f in sorted(f for f in cand if not NOT_SHIPPED.search(f)):
         cs, token_re = comps(f), token_res[f.endswith('.sh')]
-        for i, line in code_lines(f, (ROOT / f).read_text(errors='replace')):
+        for i, line in code_lines(f, (ROOT / f).read_text(errors='replace', encoding='utf-8')):
             for m in token_re.finditer(line):
                 t = m.group(0)
                 if owner[t] in cs:
@@ -148,7 +148,7 @@ def main():
         for f in git('ls-files', '*.md').splitlines():
             if '/vendor/' in f or '/references/' in f or not (ROOT / f).is_file():
                 continue
-            for target in LINK.findall((ROOT / f).read_text(errors='replace')):
+            for target in LINK.findall((ROOT / f).read_text(errors='replace', encoding='utf-8')):
                 if '://' in target or target.startswith(('mailto:', '/')):
                     continue
                 if not (ROOT / f).parent.joinpath(target).exists():

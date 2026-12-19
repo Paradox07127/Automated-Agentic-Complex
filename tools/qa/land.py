@@ -50,7 +50,7 @@ def gate(worktree, log, first, only=None):
     for attempt in range(2):
         lines = []
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first or attempt else None
-        with open(log, 'a') as f:
+        with open(log, 'a', encoding='utf-8') as f:
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
                                     '--checkout', str(worktree),
                                     *(['--only', ','.join(only)] if only else ['--changed', 'main'])],
@@ -64,7 +64,7 @@ def gate(worktree, log, first, only=None):
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
         red = []
         if receipt and Path(receipt).is_file():
-            red = [s['id'] for s in json.loads(Path(receipt).read_text()).get('suites', []) if s.get('status') == 'FAIL']
+            red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
         passed = code == 0 and lines[-1:] == ['GATE PASS']
         if passed or red:
             break
@@ -85,7 +85,7 @@ class Batch:
         for path in sorted(self.queue.glob('*.json')):
             if path.with_suffix('.result').exists():
                 continue
-            request = dict(json.loads(path.read_text()), path=path)
+            request = dict(json.loads(path.read_text(encoding='utf-8')), path=path)
             if fifo_lock.alive(request['pid']):
                 requests.append(request)
             else:
@@ -95,7 +95,7 @@ class Batch:
     def settle(self, request, code, out='', err=''):
         """Writes the request's result, read by the run that queued it (or by this one)."""
         path = request['path'].with_suffix('.result')
-        path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, out=out, err=err)))
+        path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, out=out, err=err)), encoding='utf-8')
         path.with_suffix('.tmp').replace(path)
 
     def prepare(self):
@@ -168,7 +168,7 @@ class Batch:
 
     def gated(self, sha, only=None):
         git(self.stack, 'reset', '-q', '--hard', sha)
-        with open(self.log, 'a') as f:
+        with open(self.log, 'a', encoding='utf-8') as f:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
         result = gate(self.stack, self.log, self.runs > 0, only)
         self.runs += 1
@@ -290,7 +290,7 @@ def main(argv=None):
     sha = rev(worktree, 'HEAD')
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
     # Written aside and renamed: a leader reads every *.json in the queue.
-    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid())))
+    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid())), encoding='utf-8')
     request.with_suffix('.req').replace(request)
     print(f'LAND queued {sha[:12]} of {branch}', flush=True)
     result = request.with_suffix('.result')
@@ -300,7 +300,7 @@ def main(argv=None):
             # A request the leader could not stack after the ones before it is still pending.
             while not result.exists():
                 batch.lead()
-        done = json.loads(result.read_text())
+        done = json.loads(result.read_text(encoding='utf-8'))
     finally:
         request.unlink(missing_ok=True)
         result.unlink(missing_ok=True)

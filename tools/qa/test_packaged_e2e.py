@@ -72,7 +72,7 @@ class PackagedE2ETest(unittest.TestCase):
                 mock.patch.object(tempfile, 'tempdir', str(temp)):
             code = run.run()
         self.assertEqual(code, 1)
-        result = json.loads((self.root / 'out/result.json').read_text())
+        result = json.loads((self.root / 'out/result.json').read_text(encoding='utf-8'))
         self.assertEqual(result['error'], 'pelica is not in current.json')
         self.assertEqual(list(temp.glob('ace2e-*')), [])
 

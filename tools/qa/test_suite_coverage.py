@@ -58,7 +58,7 @@ class SuiteCoverageTest(unittest.TestCase):
                 continue
             suite = suites[sid]
             for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):
-                for ref in literal.findall((REPO / name).read_text()):
+                for ref in literal.findall((REPO / name).read_text(encoding='utf-8')):
                     for base in (REPO / name).parent, REPO / suite['cwd']:
                         target = (base / ref).resolve()
                         if target.is_relative_to(REPO) and str(target.relative_to(REPO)) in tracked:

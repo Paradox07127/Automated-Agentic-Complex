@@ -149,7 +149,7 @@ class LandedTest(unittest.TestCase):
 
     def record(self, session, age_s=0):
         at = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - age_s))
-        with open(self.landed, 'a') as f:
+        with open(self.landed, 'a', encoding='utf-8') as f:
             f.write(json.dumps(dict(at=at, session=session, base='a' * 40, tip='b' * 40, commits=['b' * 40])) + '\n')
 
     def hook(self, command):
@@ -171,7 +171,7 @@ class LandedTest(unittest.TestCase):
         for command in ('git status', 'git merge-base --is-ancestor x main && git branch -d x'):
             with self.subTest(command=command):
                 self.assertEqual(self.hook(command).stdout, '')
-        self.landed.write_text('')
+        self.landed.write_text('', encoding='utf-8')
         self.record('s1', age_s=120)
         self.record('s2')
         self.assertEqual(self.hook('git merge --ff-only work').stdout, '')
@@ -195,7 +195,7 @@ class MergeNeedsPassTest(unittest.TestCase):
         self.receipts.mkdir(parents=True)
 
     def receipt(self, name, head, result):
-        (self.receipts / f'{name}.json').write_text(json.dumps(dict(profile='dev', head=head, result=result)))
+        (self.receipts / f'{name}.json').write_text(json.dumps(dict(profile='dev', head=head, result=result)), encoding='utf-8')
 
     def hook(self, command):
         return subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True, input=json.dumps(dict(
@@ -223,7 +223,7 @@ class MergeNeedsPassTest(unittest.TestCase):
         self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
 
     def test_a_receipt_being_written_or_removed_is_skipped(self):
-        (self.receipts / 'x.json').write_text('')
+        (self.receipts / 'x.json').write_text('', encoding='utf-8')
         result = self.hook('git merge --ff-only work')
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('GATE PASS', result.stderr)

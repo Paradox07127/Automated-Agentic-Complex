@@ -93,7 +93,7 @@ def unpassed_merge(command, cwd):
                 if path.name == 'gate-receipt.json':
                     continue
                 try:
-                    receipt = json.loads(path.read_text())
+                    receipt = json.loads(path.read_text(encoding='utf-8'))
                 except (OSError, ValueError):
                     continue
                 if receipt.get('head') == tip and receipt.get('result') == 'PASS':
@@ -117,7 +117,7 @@ def landed(hook):
     path = Path(common.stdout.strip()).parent / '.local/gate-daemon/landed.jsonl'
     if common.returncode or not path.is_file():
         return 0
-    mine = [json.loads(line) for line in path.read_text().split('\n')[:-1] if f'"{hook.get("session_id")}"' in line]
+    mine = [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if f'"{hook.get("session_id")}"' in line]
     if not mine or time.time() - calendar.timegm(time.strptime(mine[-1]['at'], '%Y-%m-%dT%H:%M:%SZ')) > LANDED_S:
         return 0
     base, tip, count = mine[-1]['base'], mine[-1]['tip'], len(mine[-1]['commits'])

@@ -177,7 +177,7 @@ def win_gpu_busy(root):
 
 def read_jsonl(path):
     """The complete lines of an append-only JSON-lines file; a line still being written is left out."""
-    return [json.loads(line) for line in path.read_text().split('\n')[:-1] if line] if path.is_file() else []
+    return [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if line] if path.is_file() else []
 
 
 def notify(title, text):
@@ -218,7 +218,7 @@ class Daemon:
 
     def running_pid(self):
         try:
-            with self.daemon_lock.open() as lock:
+            with self.daemon_lock.open(encoding='utf-8') as lock:
                 pid = int(lock.read())
                 if not fifo_lock.alive(pid):
                     return None
@@ -233,18 +233,18 @@ class Daemon:
 
     def load(self):
         path = self.state / 'status.json'
-        return json.loads(path.read_text()) if path.is_file() else {}
+        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
 
     def update(self, **fields):
         with self.mutex:
             self.state.mkdir(parents=True, exist_ok=True)
             # Other processes (pack, release, a test) update status.json too.
-            with open(self.state / 'status.lock', 'a') as lock:
+            with open(self.state / 'status.lock', 'a', encoding='utf-8') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 status = self.load()
                 status.update(fields)
                 tmp = self.state / f'.status.{os.getpid()}.tmp'
-                tmp.write_text(json.dumps(status, indent=1) + '\n')
+                tmp.write_text(json.dumps(status, indent=1) + '\n', encoding='utf-8')
                 os.replace(tmp, self.state / 'status.json')
                 return status
 
@@ -252,7 +252,7 @@ class Daemon:
         with self.mutex:
             self.state.mkdir(parents=True, exist_ok=True)
             line = json.dumps(dict(at=utc(), event=kind, **fields))
-            with open(self.state / 'events.jsonl', 'a') as f:
+            with open(self.state / 'events.jsonl', 'a', encoding='utf-8') as f:
                 f.write(line + '\n')
             print(line, flush=True)
 
@@ -290,11 +290,11 @@ class Daemon:
         locks = [checkout / name for name in VENV_LOCKS]
         key = hashlib.sha256(b''.join(path.read_bytes() for path in locks)).hexdigest()
         stamp = checkout / 'agent/.venv' / VENV_STAMP
-        if stamp.is_file() and stamp.read_text() == key:
+        if stamp.is_file() and stamp.read_text(encoding='utf-8') == key:
             return
         subprocess.run(['uv', 'pip', 'install', '--python', str(checkout / 'agent/.venv/bin/python'), '--require-hashes',
                         '--only-binary=:all:', *[arg for path in locks for arg in ('-r', str(path))]], check=True)
-        stamp.write_text(key)
+        stamp.write_text(key, encoding='utf-8')
 
     def link(self, checkout):
         """Links the git-ignored inputs the gates and packaging read from the main checkout into checkout."""
@@ -305,7 +305,7 @@ class Daemon:
         if (self.root / 'private').is_dir() and not os.path.lexists(private):
             private.symlink_to(self.root / 'private')
         # Read after the link: the local profile is private/release/release.json.
-        profile = json.loads(default_profile(checkout).read_text())
+        profile = json.loads(default_profile(checkout).read_text(encoding='utf-8'))
         for path in [profile['character_catalog'], profile.get('ui_art')]:
             # A build output's whole .local/output/<name>, else its top directory (.local/library).
             if path: names.append(str(Path(*Path(path).parts[:3 if Path(path).parts[1] == 'output' else 2])))
@@ -366,7 +366,7 @@ class Daemon:
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
         red = []
         if receipt and Path(receipt).is_file():
-            red = [s['id'] for s in json.loads(Path(receipt).read_text()).get('suites', []) if s.get('status') == 'FAIL']
+            red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
         prune(self.logs, set(self.busy))
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
@@ -384,7 +384,7 @@ class Daemon:
     def red(self, kind, sha, red, receipt, since):
         """Records and announces sha red on red: the suites' log paths and the commits since `since`."""
         # A suite of modules logs to a directory.
-        suites = json.loads(Path(receipt).read_text())['suites'] if receipt else []
+        suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt else []
         logs = {s['id']: str(Path(receipt).parent / s['log']) for s in suites if s['id'] in red}
         commits = self.suspects(since, sha)
         count = int(git(self.root, 'rev-list', '--count', f'{since}..{sha}' if since else sha))
@@ -470,7 +470,7 @@ class Daemon:
             if not passed:
                 self.red('red-mac', sha, red, receipt, base)
             # Without private/suites.json the mac profile has no suite: it verified nothing a later run may diff from.
-            elif (done := json.loads(Path(receipt).read_text()))['suites'] or done['skipped_suites']:
+            elif (done := json.loads(Path(receipt).read_text(encoding='utf-8')))['suites'] or done['skipped_suites']:
                 git(self.root, 'update-ref', GREEN_MAC, sha)
                 self.event('green-mac', sha=sha, receipt=receipt)
             self.update(mac_verified=sha, last_mac=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
@@ -646,7 +646,7 @@ def win_serve(daemon, reloading):
 def serve(daemon):
     daemon.locks.mkdir(parents=True, exist_ok=True)
     inherited = os.environ.pop('_GATE_DAEMON_LOCK_FD', None)
-    with open(int(inherited) if inherited is not None else daemon.daemon_lock, 'a+') as lock:
+    with open(int(inherited) if inherited is not None else daemon.daemon_lock, 'a+', encoding='utf-8') as lock:
         if inherited is not None:
             os.set_inheritable(lock.fileno(), False)
         try:
@@ -719,14 +719,14 @@ def stop_orphans(gr):
 def ensure(daemon):
     # --git-path follows core.hooksPath.
     hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/reference-transaction'))
-    if hook.is_file() and main_moved.HOOK.splitlines()[1] not in hook.read_text():
+    if hook.is_file() and main_moved.HOOK.splitlines()[1] not in hook.read_text(encoding='utf-8'):
         print(f'gate-daemon: {hook} is not the one ensure installs; move it away, then run ensure again', file=sys.stderr)
         return 1
-    if not hook.is_file() or hook.read_text() != main_moved.HOOK or not os.access(hook, os.X_OK):
+    if not hook.is_file() or hook.read_text(encoding='utf-8') != main_moved.HOOK or not os.access(hook, os.X_OK):
         hook.parent.mkdir(parents=True, exist_ok=True)
         # git may run the hook at any moment: it sees the old file or the whole new one.
         tmp = hook.parent / f'.reference-transaction.{os.getpid()}.tmp'
-        tmp.write_text(main_moved.HOOK)
+        tmp.write_text(main_moved.HOOK, encoding='utf-8')
         tmp.chmod(0o755)
         os.replace(tmp, hook)
     pid = daemon.running_pid()
@@ -739,7 +739,7 @@ def ensure(daemon):
         daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
     script = daemon.gr / 'tools/qa/gate_daemon.py'
     daemon.state.mkdir(parents=True, exist_ok=True)
-    with open(daemon.state / 'daemon.log', 'a') as log:
+    with open(daemon.state / 'daemon.log', 'a', encoding='utf-8') as log:
         child = subprocess.Popen([sys.executable, '-I', str(script), 'serve'], cwd=daemon.gr, stdin=subprocess.DEVNULL,
                                  stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     print(f'gate-daemon: started, pid {child.pid}, log {daemon.state / "daemon.log"}')
@@ -909,7 +909,7 @@ def pack(daemon, profile=None, local=False, beta=False):
                 if old.is_dir() and old.name != kept:
                     shutil.rmtree(old)
     daemon.state.mkdir(parents=True, exist_ok=True)
-    (daemon.state / 'pack.log').write_text(built.stdout)
+    (daemon.state / 'pack.log').write_text(built.stdout, encoding='utf-8')
     if receipts:
         print(receipts[-1])
         print(f'app: {json.loads(receipts[-1]).get("app")}')

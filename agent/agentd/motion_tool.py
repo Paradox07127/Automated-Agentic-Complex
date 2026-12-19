@@ -205,8 +205,9 @@ def finite(seconds):
 def vmd_info(path):
     """zip_import.classify's reading of a VMD; ValueError when it does not parse."""
     io = importlib.import_module(importer() + ".mmd.io")
-    try: motion = io.read_vmd(path)
-    except struct.error as error: raise ValueError(error) from error
+    import_vmd = importlib.import_module(importer() + ".import_vmd")
+    try: motion = import_vmd._read_checked_vmd_raw(path)
+    except (struct.error, IndexError, ValueError) as error: raise ValueError(error) from error
     frames = io.last_frame(motion) if motion.bones or motion.morphs else max((key[0] for key in motion.cameras), default=0)
     return dict(bones=len(motion.bones), cameras=len(motion.cameras), morphs=len({key.name for key in motion.morphs}),
                 model=motion.model, frames=frames)

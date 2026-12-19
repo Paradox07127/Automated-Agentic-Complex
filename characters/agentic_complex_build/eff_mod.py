@@ -13,7 +13,9 @@ import struct
 import sys
 
 from .efmi_geometry import MAX_INDICES, MAX_VERTICES
-from .efmi_mod import MAX_FILE_BYTES, calculate, checked_path
+from .efmi_mod import MAX_FILE_BYTES, MAX_TOTAL_BYTES, calculate, checked_path
+
+MAX_STREAMS = 32
 
 MAGIC = b'EFF_AUTHOR_FILE3'
 # Magic, u32 version, u32 kind, u64 meta length, u64 payload length, sha256 of the meta.
@@ -128,9 +130,18 @@ def load_eff(root):
     """The sections of `root`/mod.ini with their references to each other resolved and their file paths checked."""
     root = Path(root).resolve()
 
+    seen_files = set()
+    total_bytes = 0
+
     def file(name):
+        nonlocal total_bytes
         path = checked_path(root, name.strip().replace('\\', '/'))
         if not path.is_file():raise ValueError('unsupported_mod:eff_file:'+name.strip())
+        if path not in seen_files:
+            seen_files.add(path)
+            size = path.stat().st_size
+            total_bytes += size
+            if size > MAX_FILE_BYTES or total_bytes > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
         return path
 
     def key(s, name):
@@ -356,9 +367,12 @@ def vertex_channels(vertex_data):
     """Unity channel number -> Channel, de-interleaved from m_DataSize: streams in order, each `vertex_count * stride` bytes and
     padded to 16 bytes, a stream's stride the bytes of its channels."""
     count, data = vertex_data['m_VertexCount'], vertex_data['m_DataSize']
+    if count < 0:raise Malformed('vertex_count')
     used = {i: c for i, c in enumerate(vertex_data['m_Channels']) if c['dimension'] & 0xF}
     for c in used.values():
         if c['format'] not in VERTEX_FORMATS:raise Malformed(f'vertex_format:{c["format"]}')
+        if not 0 <= c['stream'] < MAX_STREAMS:raise Malformed(f'vertex_stream:{c["stream"]}')
+        if c['offset'] < 0:raise Malformed('vertex_channel')
     width = {i: VERTEX_FORMATS[c['format']]*(c['dimension'] & 0xF) for i, c in used.items()}
     strides = [0]*(1+max((c['stream'] for c in used.values()), default=-1))
     for i, c in used.items():strides[c['stream']] += width[i]
@@ -370,7 +384,7 @@ def vertex_channels(vertex_data):
     out = {}
     for i, c in used.items():
         stride = strides[c['stream']]
-        if c['offset']+width[i] > stride:raise Malformed('vertex_channel')
+        if c['offset'] < 0 or c['offset']+width[i] > stride:raise Malformed('vertex_channel')
         first, packed = starts[c['stream']]+c['offset'], bytearray(count*width[i])
         # One strided slice per byte of the channel's vertex.
         for k in range(width[i]):packed[k::width[i]] = data[first+k:first+k+count*stride:stride]
@@ -379,13 +393,15 @@ def vertex_channels(vertex_data):
 
 
 def submesh_indices(mesh, vertex_count):
+    if vertex_count < 0:raise Malformed('vertex_count')
     if mesh['m_IndexFormat'] not in (0, 1):raise Malformed(f'index_format:{mesh["m_IndexFormat"]}')
     code, buffer = 'HI'[mesh['m_IndexFormat']], mesh['m_IndexBuffer']
     width = struct.calcsize('<'+code)
     out = []
     for s in mesh['m_SubMeshes']:
         if s['topology'] != 0:raise Malformed(f'topology:{s["topology"]}')
-        if s['firstByte']+s['indexCount']*width > len(buffer):raise Malformed('index_range')
+        if s['firstByte'] < 0 or s['indexCount'] < 0 or s['firstByte']+s['indexCount']*width > len(buffer):
+            raise Malformed('index_range')
         indices = array(code, buffer[s['firstByte']:s['firstByte']+s['indexCount']*width])
         if sys.byteorder == 'big':indices.byteswap()
         if indices and not 0 <= min(indices)+s['baseVertex'] <= max(indices)+s['baseVertex'] < vertex_count:raise Malformed('index_range')
@@ -403,6 +419,8 @@ def read_mesh(path):
         if r.pos != r.end:raise Malformed('object_size')
         vertex_data = mesh['m_VertexData']
         if mesh['m_StreamData']['size']:raise Malformed('stream_data')
+        if vertex_data['m_VertexCount'] < 0:raise Malformed('vertex_count')
+        if any(s['indexCount'] < 0 for s in mesh['m_SubMeshes']):raise Malformed('index_range')
         if vertex_data['m_VertexCount'] > MAX_VERTICES or sum(s['indexCount'] for s in mesh['m_SubMeshes']) > MAX_INDICES:
             raise ValueError('geometry_too_large:'+path.name)
         channels = vertex_channels(vertex_data)

@@ -37,21 +37,34 @@ def _glb(data):
     return document, bin
 
 
-def _buffer(base, buffer, index, bin):
+def _reject_constant(token):
+    raise ValueError('non-finite JSON constant: ' + token)
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _buffer(base, buffer, index, bin, remaining):
     uri = buffer.get('uri')
     if uri is None:
         if index != 0 or bin is None: raise bad_source('buffer')
         return bin
+    if not isinstance(uri, str): raise bad_source('buffer')
     if uri.startswith('data:'):
         header, _, payload = uri.partition(',')
         if not header.endswith(';base64'): raise bad_source('data_uri')
-        try: return base64.b64decode(payload, validate=True)
+        if (len(payload) - 4) * 3 // 4 > remaining: raise bad_source('file_size')
+        try: decoded = base64.b64decode(payload, validate=True)
         except ValueError: raise bad_source('data_uri') from None
+        if len(decoded) > remaining: raise bad_source('file_size')
+        return decoded
     name = unquote(uri)
     if urlsplit(uri).scheme or Path(name).is_absolute(): raise bad_source('external_uri')
     path = (base / name).resolve()
     if not path.is_relative_to(base.resolve()): raise bad_source('external_uri')
-    if path.stat().st_size > MAX_BYTES: raise bad_source('file_size')
+    size = path.stat().st_size
+    if size > MAX_BYTES or size > remaining: raise bad_source('file_size')
     return path.read_bytes()
 
 
@@ -60,15 +73,23 @@ def read(path):
     if path.stat().st_size > MAX_BYTES: raise bad_source('file_size')
     data = path.read_bytes()
     text, bin = _glb(data) if data[:4] == b'glTF' else (data, None)
-    try: doc = json.loads(text)
+    try: doc = json.loads(text, parse_constant=_reject_constant)
     except ValueError: raise bad_source('json') from None
     if not isinstance(doc, dict): raise bad_source('json')
     buffers = []
+    total_bytes = 0
     for index, buffer in enumerate(doc.get('buffers', [])):
-        content = _buffer(path.parent, buffer, index, bin)
+        if not isinstance(buffer, dict): raise bad_source('buffer')
+        byte_length = buffer.get('byteLength')
+        if not _is_int(byte_length) or byte_length < 0: raise bad_source('buffer')
+        if total_bytes + byte_length > MAX_BYTES: raise bad_source('file_size')
+        content = _buffer(path.parent, buffer, index, bin, MAX_BYTES - total_bytes)
         # A GLB BIN chunk may carry up to 3 bytes of padding past byteLength.
-        if len(content) < buffer['byteLength']: raise bad_source('buffer')
-        buffers.append(bytes(content[:buffer['byteLength']]))
+        if len(content) < byte_length: raise bad_source('buffer')
+        used = byte_length if buffer.get('uri') is None else max(byte_length, len(content))
+        total_bytes += used
+        if total_bytes > MAX_BYTES: raise bad_source('file_size')
+        buffers.append(bytes(content[:byte_length]))
     return {'json': doc, 'buffers': buffers, 'base': path.parent}
 
 
@@ -90,28 +111,48 @@ def packed(path, folder):
 
 def accessor(doc, buffers, i):
     """(count,) for SCALAR, else (count, width), as float64; normalized integers per the glTF 2.0 formulas."""
-    a = doc['accessors'][i]
+    accessors = doc.get('accessors', [])
+    if not _is_int(i) or not 0 <= i < len(accessors): raise bad_source('accessor')
+    a = accessors[i]
+    if not isinstance(a, dict): raise bad_source('accessor')
     if 'sparse' in a: raise bad_source('sparse_accessor')
-    if a['componentType'] not in COMPONENTS or a['type'] not in WIDTHS: raise bad_source('accessor')
-    dtype, scale = COMPONENTS[a['componentType']]; width = WIDTHS[a['type']]; count = a['count']
+    if a.get('componentType') not in COMPONENTS or a.get('type') not in WIDTHS: raise bad_source('accessor')
+    dtype, scale = COMPONENTS[a['componentType']]; width = WIDTHS[a['type']]; count = a.get('count')
+    if not _is_int(count) or count < 0: raise bad_source('accessor')
     if (scale is not None) != bool(a.get('normalized', False)): raise bad_source('accessor')
-    if 'bufferView' not in a: values = np.zeros((count, width))
+    item = np.dtype(dtype).itemsize
+    if 'bufferView' not in a:
+        if count * width * item > MAX_BYTES or count * width * 8 > MAX_BYTES: raise bad_source('accessor')
+        values = np.zeros((count, width))
     else:
-        view = doc['bufferViews'][a['bufferView']]; data = buffers[view['buffer']]
-        start = view.get('byteOffset', 0); length = view['byteLength']; offset = a.get('byteOffset', 0)
-        item = np.dtype(dtype).itemsize; stride = view.get('byteStride', item * width)
+        views = doc.get('bufferViews', [])
+        bv_index = a['bufferView']
+        if not _is_int(bv_index) or not 0 <= bv_index < len(views): raise bad_source('accessor')
+        view = views[bv_index]
+        buf_index = view.get('buffer')
+        if not _is_int(buf_index) or not 0 <= buf_index < len(buffers): raise bad_source('accessor')
+        data = buffers[buf_index]
+        start = view.get('byteOffset', 0); length = view.get('byteLength'); offset = a.get('byteOffset', 0)
+        stride = view.get('byteStride', item * width)
+        if any(not _is_int(x) or x < 0 for x in (start, length, offset, stride)): raise bad_source('accessor')
+        if stride < item * width: raise bad_source('accessor')
         if start + length > len(data) or (count and offset + stride * (count - 1) + item * width > length):
             raise bad_source('accessor')
+        if count * width * 8 > MAX_BYTES: raise bad_source('accessor')
         values = np.ndarray((count, width), dtype, memoryview(data)[start:start + length], offset,
                             (stride, item)).astype(float)
         if scale is not None: values = np.maximum(values / scale, -1.0)
+    if not np.all(np.isfinite(values)): raise bad_source('accessor')
     return values[:, 0] if width == 1 else values
 
 
 def _span(doc, animation):
     """(start, end) seconds over the animation's sampler inputs, from the min/max glTF requires on them."""
     inputs = [doc['accessors'][s['input']] for s in animation['samplers']]
-    return min((a['min'][0] for a in inputs), default=0.0), max((a['max'][0] for a in inputs), default=0.0)
+    start = min((a['min'][0] for a in inputs), default=0.0)
+    end = max((a['max'][0] for a in inputs), default=0.0)
+    if not (np.isfinite(start) and np.isfinite(end)) or end < start: raise bad_source('sampler')
+    return start, end
 
 
 def animations(doc):
@@ -124,7 +165,10 @@ def animations(doc):
 
 def _quat_matrix(q):
     """(..., 4) quaternions (x, y, z, w), not necessarily unit, to (..., 3, 3)."""
-    q = q / np.linalg.norm(q, axis=-1, keepdims=True); x, y, z, w = np.moveaxis(q, -1, 0)
+    if not np.all(np.isfinite(q)): raise bad_source('rotation')
+    norm = np.linalg.norm(q, axis=-1, keepdims=True)
+    if np.any(norm <= 1e-12): raise bad_source('rotation')
+    q = q / norm; x, y, z, w = np.moveaxis(q, -1, 0)
     return np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
                      2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
                      2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1).reshape(q.shape[:-1] + (3, 3))
@@ -134,9 +178,13 @@ def _matrix_quat(R):
     trace = np.trace(R)
     if trace > 0:
         s = 2 * np.sqrt(trace + 1)
+        if not np.isfinite(s) or s <= 1e-12: raise bad_source('node_transform')
         return np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1], s * s / 4]) / s
     i = int(np.argmax(np.diag(R))); j, k = (i + 1) % 3, (i + 2) % 3
-    s = 2 * np.sqrt(1 + R[i, i] - R[j, j] - R[k, k]); q = np.zeros(4)
+    rad = 1 + R[i, i] - R[j, j] - R[k, k]
+    if not np.isfinite(rad) or rad <= 0: raise bad_source('node_transform')
+    s = 2 * np.sqrt(rad); q = np.zeros(4)
+    if s <= 1e-12: raise bad_source('node_transform')
     q[i] = s / 4; q[j] = (R[j, i] + R[i, j]) / s; q[k] = (R[k, i] + R[i, k]) / s; q[3] = (R[k, j] - R[j, k]) / s
     return q
 
@@ -144,22 +192,39 @@ def _matrix_quat(R):
 def _rest(node):
     """The node's default (translation, rotation, scale); a matrix is split with a mirror put on the X scale."""
     if 'matrix' in node:
-        M = np.asarray(node['matrix'], float).reshape(4, 4).T  # column-major in the file
-        scale = np.linalg.norm(M[:3, :3], axis=0); R = M[:3, :3] / scale
+        M = np.asarray(node['matrix'], float)
+        if M.size != 16 or not np.all(np.isfinite(M)): raise bad_source('node_transform')
+        M = M.reshape(4, 4).T  # column-major in the file
+        scale = np.linalg.norm(M[:3, :3], axis=0)
+        if np.any(scale <= 1e-12): raise bad_source('node_transform')
+        R = M[:3, :3] / scale
         if np.linalg.det(R) < 0: scale[0] = -scale[0]; R[:, 0] = -R[:, 0]
         return M[:3, 3], _matrix_quat(R), scale
-    return (np.asarray(node.get('translation', (0, 0, 0)), float), np.asarray(node.get('rotation', (0, 0, 0, 1)), float),
-            np.asarray(node.get('scale', (1, 1, 1)), float))
+    t = np.asarray(node.get('translation', (0, 0, 0)), float)
+    r = np.asarray(node.get('rotation', (0, 0, 0, 1)), float)
+    s = np.asarray(node.get('scale', (1, 1, 1)), float)
+    if (t.shape != (3,) or r.shape != (4,) or s.shape != (3,)
+            or not (np.all(np.isfinite(t)) and np.all(np.isfinite(r)) and np.all(np.isfinite(s)))
+            or np.linalg.norm(r) <= 1e-12):
+        raise bad_source('node_transform')
+    return t, r, s
 
 
 def _slerp(a, b, s):
     """The glTF 2.0 spherical linear interpolation, taking the shorter arc."""
+    if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))): raise bad_source('rotation')
+    na = np.linalg.norm(a, axis=-1, keepdims=True)
+    nb = np.linalg.norm(b, axis=-1, keepdims=True)
+    if np.any(na <= 1e-12) or np.any(nb <= 1e-12): raise bad_source('rotation')
+    a, b = a / na, b / nb
     d = np.sum(a * b, -1, keepdims=True); b = np.where(d < 0, -b, b); d = np.abs(d)
     angle = np.arccos(np.clip(d, -1, 1)); sin = np.sin(angle); near = sin < 1e-9
     safe = np.where(near, 1, sin)
     wa = np.where(near, 1 - s, np.sin((1 - s) * angle) / safe); wb = np.where(near, s, np.sin(s * angle) / safe)
     out = wa * a + wb * b
-    return out / np.linalg.norm(out, axis=-1, keepdims=True)
+    norm = np.linalg.norm(out, axis=-1, keepdims=True)
+    if np.any(norm <= 1e-12): raise bad_source('rotation')
+    return out / norm
 
 
 def _interpolate(keys, values, times, mode, rotation):
@@ -167,7 +232,12 @@ def _interpolate(keys, values, times, mode, rotation):
     count = len(keys)
     if mode == 'STEP' or count == 1:
         index = np.clip(np.searchsorted(keys, times, side='right') - 1, 0, count - 1)
-        return (values[:, 1] if mode == 'CUBICSPLINE' else values)[index]
+        out = (values[:, 1] if mode == 'CUBICSPLINE' else values)[index]
+        if rotation:
+            norm = np.linalg.norm(out, axis=-1, keepdims=True)
+            if np.any(norm <= 1e-12): raise bad_source('rotation')
+            return out / norm
+        return out
     k = np.clip(np.searchsorted(keys, times, side='right') - 1, 0, count - 2)
     step = keys[k + 1] - keys[k]; s = np.clip((times - keys[k]) / step, 0, 1)[:, None]
     if mode == 'LINEAR':
@@ -176,7 +246,11 @@ def _interpolate(keys, values, times, mode, rotation):
     s2, s3 = s * s, s * s * s; step = step[:, None]
     out = ((2 * s3 - 3 * s2 + 1) * values[k, 1] + step * (s3 - 2 * s2 + s) * values[k, 2]
            + (3 * s2 - 2 * s3) * values[k + 1, 1] + step * (s3 - s2) * values[k + 1, 0])
-    return out / np.linalg.norm(out, axis=-1, keepdims=True) if rotation else out
+    if rotation:
+        norm = np.linalg.norm(out, axis=-1, keepdims=True)
+        if np.any(norm <= 1e-12): raise bad_source('rotation')
+        return out / norm
+    return out
 
 
 def sample(doc, buffers, anim_index, fps=FPS):
@@ -191,11 +265,14 @@ def sample(doc, buffers, anim_index, fps=FPS):
     for channel in animation['channels']:
         target = channel['target']; node = target.get('node'); path = target.get('path')
         if node is None or path not in PATHS: continue
+        if not _is_int(node) or not 0 <= node < len(nodes): raise bad_source('sampler')
         sampler = animation['samplers'][channel['sampler']]; mode = sampler.get('interpolation', 'LINEAR')
         if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise bad_source('sampler')
         keys = accessor(doc, buffers, sampler['input']); values = accessor(doc, buffers, sampler['output'])
         parts = 3 if mode == 'CUBICSPLINE' else 1
-        if keys.ndim != 1 or not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
+        if (keys.ndim != 1 or not len(keys) or not np.all(np.isfinite(keys))
+                or np.any(np.diff(keys) <= 0) or not np.all(np.isfinite(values))
+                or values.size % (len(keys) * parts)):
             raise bad_source('sampler')
         width = values.size // (len(keys) * parts)
         if path != 'weights' and width != (4 if path == 'rotation' else 3): raise bad_source('sampler')
@@ -211,7 +288,8 @@ def parents(doc):
     nodes = doc.get('nodes', []); parent = [-1] * len(nodes)
     for p, node in enumerate(nodes):
         for child in node.get('children', []):
-            if child == p or parent[child] != -1: raise bad_source('hierarchy')
+            if not _is_int(child) or not 0 <= child < len(nodes) or child == p or parent[child] != -1:
+                raise bad_source('hierarchy')
             parent[child] = p
     if len(_order(nodes, parent)) != len(nodes): raise bad_source('hierarchy')
     return parent

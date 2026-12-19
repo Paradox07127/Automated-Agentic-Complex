@@ -16,7 +16,7 @@ class Guard(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
         subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
-        (self.root / '.gitattributes').write_text('* text=auto eol=lf\n')
+        (self.root / '.gitattributes').write_text('* text=auto eol=lf\n', encoding='utf-8')
 
     def add(self, rel, text='x\n'):
         # Index-only, so names that collide or are illegal on this filesystem still work.
@@ -31,7 +31,7 @@ class Guard(unittest.TestCase):
     def source(self, relative, text):
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding='utf-8')
 
     def test_clean(self):
         self.add('a/b.txt')
@@ -49,7 +49,7 @@ class Guard(unittest.TestCase):
             self.assertIn(reason, found[name])
 
     def test_attributes_need_an_eol_rule(self):
-        (self.root / '.gitattributes').write_text('*.png binary\n')
+        (self.root / '.gitattributes').write_text('*.png binary\n', encoding='utf-8')
         self.assertEqual(self.reasons(), ['.gitattributes: no eol rule'])
         (self.root / '.gitattributes').unlink()
         self.assertEqual(self.reasons(), ['.gitattributes: missing'])
@@ -71,10 +71,10 @@ class Guard(unittest.TestCase):
         directory.mkdir(parents=True)
         self.add('app/electron/src/common/a.ts', 'export const value = 1;')
         self.add('app/electron/src/common/deleted.ts', "import 'electron';")
-        (directory / 'a.ts').write_text("import 'node:path';")
-        (directory / 'new.ts').write_text("import 'electron';")
-        (directory / '.gitignore').write_text('ignored.ts\n')
-        (directory / 'ignored.ts').write_text("import 'electron';")
+        (directory / 'a.ts').write_text("import 'node:path';", encoding='utf-8')
+        (directory / 'new.ts').write_text("import 'electron';", encoding='utf-8')
+        (directory / '.gitignore').write_text('ignored.ts\n', encoding='utf-8')
+        (directory / 'ignored.ts').write_text("import 'electron';", encoding='utf-8')
         self.assertEqual(self.reasons(), [
             "app/electron/src/common/a.ts: src/common imports 'node:path'",
             "app/electron/src/common/new.ts: src/common imports 'electron'",
@@ -115,6 +115,36 @@ class Guard(unittest.TestCase):
             'agent/agentd/new_module.py: 1 operating-system tests',
         ])
         self.assertIn('limit 0; use agent/agentd/infra/platform/', self.reasons()[1])
+
+    def test_qa_python_files_require_explicit_encoding(self):
+        self.source('tools/qa/good.py', (
+            "import io, tarfile, wave\n"
+            "from pathlib import Path\n"
+            "open('a.txt', 'r', encoding='utf-8')\n"
+            "open('a.bin', 'rb')\n"
+            "io.open('a.txt', 'w', encoding='utf-8')\n"
+            "Path('a.txt').open('a', encoding='utf-8')\n"
+            "Path('a.bin').open('wb')\n"
+            "Path('a.txt').read_text(encoding='utf-8')\n"
+            "Path('a.txt').write_text('hi', encoding='utf-8')\n"
+            "wave.open('a.wav', 'rb')\n"
+            "tarfile.open('a.tar')\n"
+        ))
+        self.source('tools/qa/bad.py', (
+            "from pathlib import Path\n"
+            "open('a.txt')\n"
+            "open('a.txt', 'w')\n"
+            "Path('a.txt').open('a')\n"
+            "Path('a.txt').read_text()\n"
+            "Path('a.txt').write_text('hi')\n"
+        ))
+        self.assertEqual(self.reasons(), [
+            'tools/qa/bad.py: line 2: open() without encoding=',
+            'tools/qa/bad.py: line 3: open() without encoding=',
+            'tools/qa/bad.py: line 4: .open() without encoding=',
+            'tools/qa/bad.py: line 5: .read_text() without encoding=',
+            'tools/qa/bad.py: line 6: .write_text() without encoding=',
+        ])
 
     def test_cli_exit_code(self):
         self.add('aux.txt')

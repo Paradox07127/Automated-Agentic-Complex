@@ -83,7 +83,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.runtime = Path(directory.name) / 'ui-runtime.json'
         self.runtime.write_text(json.dumps({'base_url': f'http://127.0.0.1:{self.server.server_address[1]}',
-                                            'ui_token': TOKEN}))
+                                            'ui_token': TOKEN}), encoding='utf-8')
 
     def proxied(self):
         """Points http_proxy at a recording server for the rest of the test."""
@@ -139,7 +139,7 @@ class LiveRoutesTest(unittest.TestCase):
 
     def test_a_base_url_off_loopback_is_refused_before_any_request(self):
         self.proxied()
-        self.runtime.write_text(json.dumps({'base_url': 'http://10.255.255.1:48800', 'ui_token': TOKEN}))
+        self.runtime.write_text(json.dumps({'base_url': 'http://10.255.255.1:48800', 'ui_token': TOKEN}), encoding='utf-8')
         with self.assertRaises(SystemExit) as raised:
             self.run_script()
         self.assertEqual(raised.exception.code, 2)

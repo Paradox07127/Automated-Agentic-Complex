@@ -28,7 +28,7 @@ class Components(unittest.TestCase):
     def write(self, rel, text):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding='utf-8')
 
     def run_check(self, flag='--components'):
         self.write('protocol/cross-paths.json', json.dumps(self.spec))
@@ -120,7 +120,7 @@ class Components(unittest.TestCase):
 
 class Roots(unittest.TestCase):
     def test_agentd_content_roots_match_the_release_build(self):
-        spec = json.loads((REPO / 'protocol/cross-paths.json').read_text())
+        spec = json.loads((REPO / 'protocol/cross-paths.json').read_text(encoding='utf-8'))
         content = {p for p in spec['roots']['agentd'] if p.startswith('characters/')}
         self.assertEqual(content, {*source_fingerprint.CONTENT_SOURCES, *source_fingerprint.CONTENT_PACKAGES})
 

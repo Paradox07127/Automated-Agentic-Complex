@@ -14,6 +14,7 @@ this inside the packaged runtime with zero ML framework dependencies.
 import io
 import json
 from pathlib import Path
+import zipfile
 
 import numpy as np
 
@@ -31,6 +32,24 @@ from .mmd.rig_math import DIGITS, basis, bone, swing, unit
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
 TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
+MAX_NPZ_MEMBERS = 64
+MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
+
+
+def _check_npz_bytes(npz_bytes):
+    """Reject ZIP bombs before numpy decompresses any .npy entry."""
+    need(len(npz_bytes) <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
+    try:
+        with zipfile.ZipFile(io.BytesIO(npz_bytes), 'r') as zf:
+            infos = zf.infolist()
+            need(len(infos) <= MAX_NPZ_MEMBERS, 'invalid_mocap_npz_members')
+            total = 0
+            for info in infos:
+                need(info.file_size >= 0, 'invalid_mocap_npz_size')
+                total += info.file_size
+                need(total <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
+    except zipfile.BadZipFile as error:
+        raise ValueError('invalid_mocap_npz') from error
 
 SOMA77_FINGERS = {
     'L': {
@@ -735,6 +754,7 @@ class MocapRetarget:
 
     def retarget_npz(self, npz_bytes, motion_id, *, anime_style=True, include_hands=True):
         """Retarget an endfield-mocap-sequence/v1 NPZ payload to (meta_dict, keys_bytes, face_doc_or_None, quality_dict)."""
+        _check_npz_bytes(npz_bytes)
         with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
             need('fps' in data and 'format' in data and 'joints3d' in data, 'invalid_mocap_npz')
             fps = int(np.asarray(data['fps']).item())

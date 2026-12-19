@@ -28,7 +28,7 @@ class MainMovedTest(unittest.TestCase):
         shutil.copyfile(SCRIPT, self.repo / 'tools/qa/main_moved.py')
         self.c1 = self.commit('one')
         hook = self.repo / '.git/hooks/reference-transaction'
-        hook.write_text(main_moved.HOOK)
+        hook.write_text(main_moved.HOOK, encoding='utf-8')
         hook.chmod(0o755)
         self.landed = self.repo / '.local/gate-daemon/landed.jsonl'
 
@@ -40,7 +40,7 @@ class MainMovedTest(unittest.TestCase):
         return self.git('rev-parse', 'HEAD')
 
     def records(self):
-        return [json.loads(line) for line in self.landed.read_text().splitlines()] if self.landed.exists() else []
+        return [json.loads(line) for line in self.landed.read_text(encoding='utf-8').splitlines()] if self.landed.exists() else []
 
     def test_an_unconditional_update_ref_records_the_tip_main_had(self):
         self.git('checkout', '-q', '-b', 'work')
@@ -48,7 +48,7 @@ class MainMovedTest(unittest.TestCase):
         self.git('update-ref', 'refs/heads/main', c2)
         [record] = self.records()
         self.assertEqual((record['base'], record['tip'], record['commits']), (self.c1, c2, [c2]))
-        self.assertEqual((self.landed.parent / main_moved.TRIGGER).read_text(), c2 + '\n')
+        self.assertEqual((self.landed.parent / main_moved.TRIGGER).read_text(encoding='utf-8'), c2 + '\n')
 
     def test_an_update_that_leaves_main_where_it_was_is_no_move(self):
         c2 = self.commit('two')

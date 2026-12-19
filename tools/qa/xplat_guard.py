@@ -1,8 +1,10 @@
-"""Fails on tracked paths that break a Windows checkout, on a missing .gitattributes eol rule, and on the Electron
+"""Fails on tracked paths that break a Windows checkout, on a missing .gitattributes eol rule, on the Electron
 shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/index.ts
-reads process.platform (in comments too), and only src/main/platform/ names a platform ('darwin', 'win32', 'linux'); and on agentd source files outside infra/platform/ that test the operating system more often than
-AGENTD_PLATFORM_LIMITS allows. The layer and agentd rules read working-tree files, including non-ignored untracked
-sources."""
+reads process.platform (in comments too), and only src/main/platform/ names a platform ('darwin', 'win32', 'linux'); on
+agentd source files outside infra/platform/ that test the operating system more often than AGENTD_PLATFORM_LIMITS
+allows; and on Python files under tools/qa/ that open, read or write text files without an explicit encoding=. The
+layer, agentd and QA encoding rules read working-tree files, including non-ignored untracked sources."""
+import ast
 import re
 import subprocess
 import sys
@@ -27,6 +29,8 @@ OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/codex_hook_forward.py': 2,
 }
+QA_DIR = 'tools/qa/'
+NON_TEXT_OPENERS = {'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile'}
 
 
 def ls_files(root, *args):
@@ -66,6 +70,57 @@ def agentd_platform_violations(root):
     return found
 
 
+def _is_binary_mode(call, mode_pos):
+    mode = call.args[mode_pos] if len(call.args) > mode_pos else None
+    for kw in call.keywords:
+        if kw.arg == 'mode':
+            mode = kw.value
+    return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and 'b' in mode.value
+
+
+def _has_encoding(call, encoding_pos):
+    return len(call.args) > encoding_pos or any(kw.arg == 'encoding' for kw in call.keywords)
+
+
+def qa_encoding_violations(root):
+    found = []
+    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', QA_DIR))):
+        source = root / path
+        if not path.endswith('.py') or not source.is_file():
+            continue
+        text = source.read_text(encoding='utf-8', errors='replace')
+        try:
+            tree = ast.parse(text, filename=path)
+        except SyntaxError as error:
+            found.append((path, f'syntax error on line {error.lineno or 1}'))
+            continue
+        hits = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            if (isinstance(fn, ast.Name) and fn.id == 'open') or (
+                isinstance(fn, ast.Attribute) and fn.attr == 'open'
+                and isinstance(fn.value, ast.Name) and fn.value.id == 'io'
+            ):
+                if not _is_binary_mode(node, 1) and not _has_encoding(node, 3):
+                    hits.append((node.lineno, 'open'))
+            elif isinstance(fn, ast.Attribute) and fn.attr == 'open':
+                if isinstance(fn.value, ast.Name) and fn.value.id in NON_TEXT_OPENERS:
+                    continue
+                if not _is_binary_mode(node, 0) and not _has_encoding(node, 2):
+                    hits.append((node.lineno, '.open'))
+            elif isinstance(fn, ast.Attribute) and fn.attr == 'read_text':
+                if not _has_encoding(node, 0):
+                    hits.append((node.lineno, '.read_text'))
+            elif isinstance(fn, ast.Attribute) and fn.attr == 'write_text':
+                if not _has_encoding(node, 1):
+                    hits.append((node.lineno, '.write_text'))
+        for lineno, label in sorted(hits):
+            found.append((path, f'line {lineno}: {label}() without encoding='))
+    return found
+
+
 def violations(root):
     root = Path(root)
     found = []
@@ -87,6 +142,7 @@ def violations(root):
                 found.append((path, 'differs only by case from ' + ', '.join(p for p in group if p != path)))
     found += layer_violations(root)
     found += agentd_platform_violations(root)
+    found += qa_encoding_violations(root)
     attrs = root / '.gitattributes'
     if not attrs.is_file():
         found.append(('.gitattributes', 'missing'))

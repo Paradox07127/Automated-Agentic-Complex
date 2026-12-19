@@ -65,7 +65,7 @@ class LandTest(unittest.TestCase):
         self.git(self.main, 'config', 'commit.gpgsign', 'false')
         self.write(self.main, '.gitignore', '.local/\n')
         self.write(self.main, 'tools/qa/gate.py', STUB)
-        self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text())
+        self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text(encoding='utf-8'))
         self.write(self.main, 'tools/qa/gate_daemon.py', 'import sys\n')
         self.write(self.main, 'shared.txt', 'base\n')
         self.base = self.commit(self.main, 'base')
@@ -80,7 +80,7 @@ class LandTest(unittest.TestCase):
     def write(self, where, name, text):
         path = where / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding='utf-8')
 
     def commit(self, where, subject):
         self.git(where, 'add', '-A')
@@ -133,7 +133,7 @@ class LandTest(unittest.TestCase):
 
     def calls(self):
         path = self.ctl / 'calls.jsonl'
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
 
     def test_a_green_gate_on_unmoved_main_lands_on_the_first_try(self):
         result = self.land()
@@ -146,10 +146,10 @@ class LandTest(unittest.TestCase):
         self.assertIn(f'LANDED {self.base[:12]}..{self.work[:12]}', result.stdout)
         self.assertIn(f'python3 -I tools/qa/gate_daemon.py wait {self.base[:12]}..{self.work[:12]}', result.stdout)
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
-        self.assertIn('GATE PASS', log.read_text())
+        self.assertIn('GATE PASS', log.read_text(encoding='utf-8'))
 
     def test_main_moving_during_the_gate_rebases_and_lands_in_the_second_round(self):
-        (self.ctl / 'move').write_text('1')
+        (self.ctl / 'move').write_text('1', encoding='utf-8')
         result = self.land()
         self.assertEqual(result.returncode, 0, result.stderr)
         first, second = self.calls()
@@ -187,7 +187,7 @@ class LandTest(unittest.TestCase):
         self.assertIn(f'wait {self.work[:12]}..{main[:12]}', results[1][1])
 
     def test_a_red_stack_lands_the_green_requests_before_the_one_that_turns_it_red(self):
-        (self.ctl / 'red-file').write_text('bad.txt')
+        (self.ctl / 'red-file').write_text('bad.txt', encoding='utf-8')
         wt2, _ = self.worktree('work2', {'bad.txt': 'red\n'})
         release = self.hold_land_lock()
         lands = self.queued(self.wt), self.queued(wt2)
@@ -201,7 +201,7 @@ class LandTest(unittest.TestCase):
         self.assertIn('web-unit', out2)
 
     def test_a_red_that_its_suites_do_not_repeat_blames_no_request(self):
-        (self.ctl / 'red-once').write_text('web-unit')
+        (self.ctl / 'red-once').write_text('web-unit', encoding='utf-8')
         wt2, _ = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
         release = self.hold_land_lock()
         lands = self.queued(self.wt), self.queued(wt2)
@@ -212,7 +212,7 @@ class LandTest(unittest.TestCase):
         self.assertEqual(len(self.calls()), 3)
 
     def test_a_red_first_request_is_found_and_the_rest_land_without_it(self):
-        (self.ctl / 'red-file').write_text('bad.txt')
+        (self.ctl / 'red-file').write_text('bad.txt', encoding='utf-8')
         self.write(self.wt, 'bad.txt', 'red\n')
         self.commit(self.wt, 'red')
         wt2, work2 = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
@@ -250,19 +250,19 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_main_moving_in_every_round_gives_up_with_exit_3(self):
-        (self.ctl / 'move').write_text('5')
+        (self.ctl / 'move').write_text('5', encoding='utf-8')
         result = self.land('--tries', '2')
         self.assertEqual(result.returncode, 3)
         self.assertEqual(len(self.calls()), 2)
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', 'main'), 'moved 4')
 
     def test_a_red_gate_exits_1_with_the_log_and_the_red_suites(self):
-        (self.ctl / 'red-file').write_text('feature.txt')
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
         result = self.land()
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
-        self.assertIn('GATE FAIL', log.read_text())
+        self.assertIn('GATE FAIL', log.read_text(encoding='utf-8'))
         self.assertIn(f'log {log}', result.stderr)
         self.assertIn('LAND RED: web-unit', result.stderr)
         # The first request is red only once main alone passes the same suites.
@@ -270,7 +270,7 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.calls()[-1]['head'], self.base)
 
     def test_a_suite_red_on_main_itself_blames_no_request(self):
-        (self.ctl / 'red').write_text('repo-scan')
+        (self.ctl / 'red').write_text('repo-scan', encoding='utf-8')
         wt2, _ = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
         release = self.hold_land_lock()
         lands = self.queued(self.wt), self.queued(wt2)
@@ -315,11 +315,11 @@ class LandTest(unittest.TestCase):
     def test_the_move_of_main_is_recorded_with_the_session_that_ran_land(self):
         hook = Path(self.git(self.main, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks')) / 'reference-transaction'
         hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text(main_moved.HOOK)
+        hook.write_text(main_moved.HOOK, encoding='utf-8')
         hook.chmod(0o755)
         result = self.land(CLAUDE_CODE_SESSION_ID='session-land')
         self.assertEqual(result.returncode, 0, result.stderr)
-        records = [json.loads(line) for line in (self.main / '.local/gate-daemon/landed.jsonl').read_text().splitlines()]
+        records = [json.loads(line) for line in (self.main / '.local/gate-daemon/landed.jsonl').read_text(encoding='utf-8').splitlines()]
         self.assertEqual([(r['session'], r['base'], r['tip']) for r in records], [('session-land', self.base, self.work)])
 
 

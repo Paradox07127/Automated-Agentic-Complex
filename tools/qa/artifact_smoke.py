@@ -86,14 +86,14 @@ def build_config(app, support, port=PORT):
     PackagedDistribution.prepare, and all user state under support."""
     contents = app / 'Contents'
     resources = contents / 'Resources'
-    manifest = json.loads((resources / 'distribution.json').read_text())
+    manifest = json.loads((resources / 'distribution.json').read_text(encoding='utf-8'))
     if manifest['schema'] != 'endfield-distribution/v3':
         raise SmokeFailure('distribution.json must use endfield-distribution/v3')
     if manifest['layout'] != 'portable':
         raise SmokeFailure('distribution.json layout must be portable')
-    lock = json.loads((resources / 'composition.lock.json').read_text())
+    lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
     directories = {ref['id']: resources / 'components' / ref['id'] for ref in [lock['host'], *lock['components']]}
-    components = {id: json.loads((directory / 'component.json').read_text()) for id, directory in directories.items()}
+    components = {id: json.loads((directory / 'component.json').read_text(encoding='utf-8')) for id, directory in directories.items()}
     payloads = {id: directory / 'payload' for id, directory in directories.items()}
     python = payloads['runtime.python'] / components['runtime.python']['entrypoints']['python']
     agentd = payloads['agentd'] / 'agentd'
@@ -134,10 +134,10 @@ def wait_log(log, pattern, seconds, proc=None):
     """The first match of pattern in log within seconds; None on timeout or once proc has exited."""
     deadline = time.monotonic() + seconds
     while True:
-        match = re.search(pattern, log.read_text(errors='replace')) if log.is_file() else None
+        match = re.search(pattern, log.read_text(errors='replace', encoding='utf-8')) if log.is_file() else None
         if match or time.monotonic() >= deadline: return match
         if proc is not None and proc.poll() is not None:
-            return re.search(pattern, log.read_text(errors='replace')) if log.is_file() else None
+            return re.search(pattern, log.read_text(errors='replace', encoding='utf-8')) if log.is_file() else None
         time.sleep(0.2)
 
 
@@ -174,7 +174,7 @@ def default_has_renderer(catalog, character):
     """Whether the package of character in the composed library has a render component; a composed library has no overlay."""
     if character is None: return False
     catalog = Path(catalog)
-    row = next(row for row in json.loads(catalog.read_text())['characters'] if row['id'] == character)
+    row = next(row for row in json.loads(catalog.read_text(encoding='utf-8'))['characters'] if row['id'] == character)
     with zipfile.ZipFile(catalog.parent / row['package']) as package:
         return 'render' in json.loads(package.read('character.json'))['components']
 
@@ -212,7 +212,7 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         if error: raise SmokeFailure('codesign --verify --strict --deep: ' + error)
         found = plist_fingerprint(app)
         if found != fingerprint: raise SmokeFailure('Info.plist AgenticComplexBuildFingerprint %s is not %s' % (found, fingerprint))
-        manifest = json.loads((app / 'Contents/Resources/distribution.json').read_text())
+        manifest = json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8'))
         result['layout'] = manifest['layout']
         support = Path(os.path.realpath(tempfile.mkdtemp(prefix='endfield-smoke-')))
         result['support_dir'] = str(support)
@@ -221,7 +221,7 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         error = content_import_error(settings) or fbx_tool_error(settings)
         if error: raise SmokeFailure(error)
         config = support / 'config.json'
-        config.write_text(json.dumps(settings, indent=2) + '\n')
+        config.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
         log = support / 'logs/companion.log'
         proc, pid = None, None
         try:
@@ -233,7 +233,7 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
             if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
             if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
             hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if has_renderer else None
-            errors = [line for line in log.read_text(errors='replace').splitlines() if 'ERROR config' in line or 'dev_resources' in line]
+            errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line or 'dev_resources' in line]
             if errors: raise SmokeFailure('companion.log: ' + errors[0])
             if has_renderer and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
             if not health_ok(settings['agentd_port']): raise SmokeFailure('GET /health on port %d is not status ok' % settings['agentd_port'])
@@ -264,7 +264,7 @@ def main(argv=None):
     try: result = smoke(args.app, args.fingerprint, port=args.port)
     except ValueError as e: parser.error(str(e))
     text = json.dumps(result, indent=2) + '\n'
-    if args.output: args.output.write_text(text)
+    if args.output: args.output.write_text(text, encoding='utf-8')
     print(text, end='')
     return 0 if result['result'] == 'PASS' else 1
 
