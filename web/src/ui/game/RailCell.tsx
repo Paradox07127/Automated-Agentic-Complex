@@ -15,10 +15,12 @@ export interface RailCellProps {
   current?: boolean;
   /** 有待处理的事（未保存的改动）：右上角一个橙色菱形，读屏读「有改动」 */
   mark?: boolean;
+  /** 功能关着：值为原因（悬停和读屏都给）；画锁、格子暗一级，仍可点（去开启） */
+  dormant?: string | undefined;
   onClick?: () => void;
 }
 
-export function RailCell({ label, icon, current = false, mark = false, onClick }: RailCellProps) {
+export function RailCell({ label, icon, current = false, mark = false, dormant, onClick }: RailCellProps) {
   const { t } = useTranslation('game');
   const ref = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -31,13 +33,13 @@ export function RailCell({ label, icon, current = false, mark = false, onClick }
   }, [current]);
 
   return (
-    <button ref={ref} type="button" className={styles.cell} data-stub="RailCell" aria-current={current ? 'page' : undefined} aria-describedby={mark ? `${id}-mark` : undefined} onClick={onClick}>
+    <button ref={ref} type="button" className={styles.cell} data-stub="RailCell" aria-current={current ? 'page' : undefined} aria-describedby={mark ? `${id}-mark` : undefined} aria-description={dormant} title={dormant} data-dormant={dormant ? '' : undefined} onClick={onClick}>
       <span className={styles.plate} aria-hidden="true" />
       <span className={styles.light} aria-hidden="true" />
       <span className={styles.sel} data-g="plate" aria-hidden="true" />
       <span className={styles.band} data-g={current ? 'deco' : undefined} aria-hidden="true" />
       <span className={styles.ic} data-g={current ? 'icon' : undefined}>
-        <Icon name={icon} size={20} />
+        <Icon name={dormant ? 'lock' : icon} size={20} />
       </span>
       <span className={styles.label} data-label="">{label}</span>
       {mark && (

@@ -180,6 +180,13 @@
   white-space: nowrap;
 }
 
+/* Its feature is off: the plate a step darker, the icon and name in a dimmer ink. */
+.cell[data-dormant] {
+  --rc-plate: color-mix(in srgb, color-mix(in srgb, var(--ef-g-label) 70%, var(--rc-black)) 84%, transparent);
+
+  color: color-mix(in srgb, var(--rc-white) 60%, var(--ef-g-label));
+}
+
 .cell[aria-current] {
   color: var(--rc-ink-on);
   cursor: default;

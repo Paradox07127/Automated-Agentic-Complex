@@ -78,6 +78,7 @@ describe('舞蹈 off', () => {
     const onMmd = vi.fn();
     const router = mount(() => <Rail value="overview" onGo={() => {}} onMmd={onMmd} />);
     const cell = await screen.findByRole('button', { name: '舞蹈' });
+    expect(cell.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「舞蹈」');
     await act(async () => void fireEvent.click(cell));
     expect(onMmd).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/features');

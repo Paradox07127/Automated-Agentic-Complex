@@ -3,7 +3,7 @@ import type { IconName } from '../../ui';
 import { RailCell } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { switchRoute } from '../../shell/switches';
+import { offReason, switchRoute } from '../../shell/switches';
 import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';
@@ -53,10 +53,11 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
         />
       ))}
       <i className={styles.ruler} aria-hidden="true" />
-      {/* 舞蹈 off: a locked cell that goes to its switch on 功能. */}
+      {/* 舞蹈 off: a dormant cell that goes to its switch on 功能. */}
       <RailCell
         label={t('common:nav.dance')}
-        icon={dance ? 'radio' : 'lock'}
+        icon="radio"
+        dormant={dance ? undefined : offReason('dance')}
         current={value === 'mmd'}
         onClick={() => (value === 'mmd' ? onCurrent?.() : !dance ? navigate(switchRoute('dance')) : onMmd ? onMmd() : navigate({ page: 'character', pane: 'mmd' }))}
       />

@@ -217,6 +217,17 @@ describe('keys, capsule, rail cell, action bar, marks, room', () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
+  it('RailCell: a dormant cell draws a padlock, carries its reason and still takes the click', () => {
+    const go = vi.fn();
+    render(<RailCell label="舞蹈" icon="radio" dormant="舞蹈已关闭" onClick={go} />);
+    const cell = screen.getByRole('button', { name: '舞蹈' });
+    expect(cell.getAttribute('aria-description')).toBe('舞蹈已关闭');
+    expect(cell.getAttribute('title')).toBe('舞蹈已关闭');
+    expect([...cell.querySelectorAll('svg[data-icon]')].map((s) => s.getAttribute('data-icon'))).toEqual(['lock']);
+    fireEvent.click(cell);
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
   it('ActionBar is a named group with both slots; progress is clamped to 0–1', () => {
     const { container } = render(<ActionBar label="播放" progress={1.7} left={<button type="button">左</button>} right={<button type="button">右</button>} />);
     const bar = screen.getByRole('group', { name: '播放' });
