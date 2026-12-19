@@ -3,13 +3,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import shutil
 import sys
 import tarfile
 import tempfile
 import threading
 import unittest
 from unittest import mock
+import urllib.error
 import urllib.request
+import urllib.response
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -102,6 +106,22 @@ class NoRequests:
         raise AssertionError(f"the import requested {request.full_url}")
 
 
+class Hosts:
+    """An opener answering any host with blobs[last path segment]; records (method, host) of each request.
+    silent: hosts whose requests time out."""
+
+    def __init__(self, blobs):
+        self.blobs, self.requests, self.silent = blobs, [], set()
+
+    def open(self, request, timeout=None):
+        url = urlsplit(request.full_url)
+        self.requests.append((request.get_method(), url.hostname))
+        if url.hostname in self.silent:
+            raise urllib.error.URLError(TimeoutError("timed out"))
+        data = b"" if request.get_method() == "HEAD" else self.blobs[url.path.rsplit("/", 1)[-1]]
+        return urllib.response.addinfourl(io.BytesIO(data), {}, request.full_url, 200)
+
+
 class BaseModelTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -166,6 +186,23 @@ class BaseModelTest(unittest.TestCase):
         total = sum(len(d) for d in self.blobs.values())
         self.assertEqual(progress[-1], (total, total))
         self.assertEqual([r for _, r in self.server.requests], [None, None])
+
+    def test_hugging_face_files_come_from_the_host_the_setting_names(self):
+        manifest = load_manifest({"version": "v1", "files": [
+            {"name": name, "url": f"{host}/repo/resolve/abc/{name}", "bytes": len(self.blobs[name]),
+             "sha256": hashlib.sha256(self.blobs[name]).hexdigest()}
+            for name, host in (("model.bin", "https://huggingface.co"), ("config.json", "https://github.com"))]})
+        for setting, silent, hosts in (("hf_mirror", set(), ["hf-mirror.com", "github.com"]),
+                                       ("huggingface", set(), ["huggingface.co", "github.com"]),
+                                       (None, {"huggingface.co"}, ["hf-mirror.com", "github.com"])):
+            with self.subTest(setting=setting):
+                shutil.rmtree(self.support, ignore_errors=True)
+                opener = Hosts(self.blobs)
+                opener.silent = silent
+                model = self.model(manifest, opener=opener, hf_source=lambda: setting)
+                model.start()
+                self.assertEqual(self.finish(model).name, "ready")
+                self.assertEqual([host for method, host in opener.requests if method == "GET"], hosts)
 
     def test_cut_connection_resumes_from_the_partial(self):
         self.server.cut["model.bin"] = 30000

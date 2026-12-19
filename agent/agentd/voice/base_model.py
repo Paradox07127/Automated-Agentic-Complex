@@ -151,11 +151,14 @@ def _plain_member(member):
 
 class BaseModel:
     """The base model's files under root. opener: a urllib opener (the default one takes proxies from the
-    environment); on_progress(done, total): bytes on disk and bytes of all files, called from the download thread."""
+    environment); on_progress(done, total): bytes on disk and bytes of all files, called from the download thread.
+    hf_source(): the voice_model_source setting, which picks the host of the files on Hugging Face; None keeps the
+    manifest's urls."""
 
-    def __init__(self, root, manifest, opener=None, on_progress=None, free_space=None):
+    def __init__(self, root, manifest, opener=None, on_progress=None, free_space=None, hf_source=None):
         self.root = Path(root)
         self.manifest = manifest
+        self._hf_source = hf_source
         self._opener = opener or urllib.request.build_opener()
         self._on_progress = on_progress
         self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
@@ -229,12 +232,18 @@ class BaseModel:
         if not transfer.enough_space(self._free_space, self.root, short):
             return State("failed", reason="disk_space")
         lost = 0
+        host = None
         for f in missing:
             if f in fetch:
                 _make_parents(self.root, f.name)
                 partial = self._partial(f)
                 if found is None:
-                    if not transfer.fetch(self._opener, f.url, partial, f.bytes, self._stop,
+                    url = f.url
+                    hub = transfer.HF_HOSTS["huggingface"] + "/"
+                    if self._hf_source is not None and url.startswith(hub):
+                        host = host or transfer.pick_hf_host(self._opener, self._hf_source(), url.removeprefix(hub))
+                        url = f"{transfer.HF_HOSTS[host]}/{url.removeprefix(hub)}"
+                    if not transfer.fetch(self._opener, url, partial, f.bytes, self._stop,
                                           functools.partial(self._progress, f), backoff_s=BACKOFF_S, chunk=CHUNK):
                         return State("failed", reason=f"download:{f.name}")
                     self._set(State("verifying"))

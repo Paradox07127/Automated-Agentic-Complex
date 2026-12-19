@@ -663,7 +663,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice, package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
         self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
-        with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest: base), \
+        with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest, hf_source: base), \
                 mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
             provider = make_provider(args, bindings, "aster", 7, None, muted=muted, local_idle=local_idle)
         provider.base_poll = 0.01
@@ -704,7 +704,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
 
-        def base(root, manifest):
+        def base(root, manifest, hf_source):
             made = FakeBase()
             made.root = root
             return made

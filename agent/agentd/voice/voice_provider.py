@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from infra import paths
 from infra.platform import plain_path
+from observation.privacy import saved_value
 from voice.base_model import BaseModel, load_manifest, root_for
 from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
@@ -578,10 +579,10 @@ def unsupported(bindings, character):
     return None
 
 
-def _base(root, manifest):
+def _base(root, manifest, hf_source):
     with _BASES_LOCK:
         if (root, manifest) not in _BASES:
-            _BASES[root, manifest] = BaseModel(root, manifest)
+            _BASES[root, manifest] = BaseModel(root, manifest, hf_source=hf_source)
         return _BASES[root, manifest]
 
 
@@ -591,7 +592,8 @@ def _gsv_configured(args):
 
 def _gsv_base(args):
     manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
-    return _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
+    return _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest,
+                 lambda: saved_value(args.privacy_config, "voice_model_source"))
 
 
 def without_character(args):

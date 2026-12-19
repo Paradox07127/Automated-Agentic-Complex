@@ -2,7 +2,6 @@
 Hugging Face or its mirror hf-mirror.com and checked once by sha256, and .gguf files the user imports. Each one is
 <support dir>/voice-models/breeze/<id>/model.gguf; models.json beside them names each one and the current one."""
 from dataclasses import dataclass, replace
-import http.client
 import json
 import os
 from pathlib import Path
@@ -10,7 +9,6 @@ import re
 import secrets
 import shutil
 import threading
-import urllib.error
 import urllib.request
 
 from fsutil import atomic_write_json
@@ -20,8 +18,6 @@ from voice import transfer
 CATALOG = Path(__file__).with_name("breeze_models.json")
 INDEX = "models.json"
 MODEL_FILE = "model.gguf"
-HOSTS = {"huggingface": "https://huggingface.co", "hf_mirror": "https://hf-mirror.com"}
-HEAD_TIMEOUT_S = 5  # auto takes the mirror when Hugging Face does not answer a HEAD within it
 GIB = 1 << 30
 _ID = re.compile(r"[a-z0-9_-]{1,64}")
 
@@ -183,10 +179,10 @@ class BreezeModels:
             return "disk_space"
         repo, commit = self.catalog["repo"], self.catalog["commit"]
         path = f"{repo}/resolve/{commit}/{entry['file']}"
-        source = self._pick(path)
+        source = transfer.pick_hf_host(self._opener, self._source(), path)
         self._update(source=source)
         # True only once the partial holds exactly the catalog's byte count.
-        if not transfer.fetch(self._opener, f"{HOSTS[source]}/{path}", partial, entry["bytes"], self._stop,
+        if not transfer.fetch(self._opener, f"{transfer.HF_HOSTS[source]}/{path}", partial, entry["bytes"], self._stop,
                               lambda done: self._update(done=done), backoff_s=transfer.BACKOFF_S, chunk=transfer.CHUNK):
             return "download"
         self._update(state="verifying")
@@ -229,22 +225,6 @@ class BreezeModels:
                 out.write(block)
                 done += len(block)
                 self._update(done=done)
-
-    def _pick(self, path):
-        """The source the setting names; for auto, Hugging Face when it answers a HEAD of path in time, else the
-        mirror."""
-        choice = self._source()
-        if choice in HOSTS:
-            return choice
-        try:
-            with self._opener.open(urllib.request.Request(f"{HOSTS['huggingface']}/{path}", method="HEAD"),
-                                   timeout=HEAD_TIMEOUT_S):
-                pass
-        except urllib.error.HTTPError as e:
-            e.close()  # an answer all the same
-        except (OSError, http.client.HTTPException):
-            return "hf_mirror"
-        return "huggingface"
 
     def _install(self, entry):
         """Records entry's model, made current when none is."""
