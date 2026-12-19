@@ -81,6 +81,10 @@ def unpassed_merge(command, cwd):
     for match in FF_MERGE.finditer(command):
         where = match[1].split()[-1] if match[1] else cwd
         git = lambda *a: subprocess.run(['git', '-C', where, *a], capture_output=True, text=True)
+        top = git('rev-parse', '--show-toplevel').stdout.strip()
+        # Only a repository with this gate has dev receipts to ask for.
+        if not top or not Path(top, 'tools/qa/suites.json').is_file():
+            continue
         tip = git('rev-parse', '--verify', '-q', f'{match[2]}^{{commit}}').stdout.strip()
         if git('branch', '--show-current').stdout.strip() != 'main' or not tip:
             continue

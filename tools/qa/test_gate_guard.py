@@ -193,6 +193,8 @@ class MergeNeedsPassTest(unittest.TestCase):
         self.git = git
         self.receipts = self.repo / '.local/gate-receipts/dev'
         self.receipts.mkdir(parents=True)
+        (self.repo / 'tools/qa').mkdir(parents=True)
+        (self.repo / 'tools/qa/suites.json').write_text('{}', encoding='utf-8')
 
     def receipt(self, name, head, result):
         (self.receipts / f'{name}.json').write_text(json.dumps(dict(profile='dev', head=head, result=result)), encoding='utf-8')
@@ -221,6 +223,11 @@ class MergeNeedsPassTest(unittest.TestCase):
         (self.receipts / 'b.json').unlink()
         self.git('checkout', '-q', '-b', 'side')
         self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
+
+    def test_a_repository_without_the_gate_merges_without_a_receipt(self):
+        (self.repo / 'tools/qa/suites.json').unlink()
+        result = self.hook(f'git -C {self.repo} merge --ff-only work')
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_receipt_being_written_or_removed_is_skipped(self):
         (self.receipts / 'x.json').write_text('', encoding='utf-8')
