@@ -30,6 +30,7 @@
 - 面板直角、1px `line-subtle` 描边、不嵌套。阴影只给浮层（对话框、菜单、提示、下拉、桌面浮层），页内一律用描边。
 - `#FFF100`（`--ef-accent`）只做主按钮、页签选中和焦点环；每个视图最多 1 个黄色主按钮。按钮是胶囊形，其余面板直角。
 - 贴图：装饰贴图只写在 `:global(html[data-art])` 下，引用 `url('/art/common/<key>.png')`。`src/ui/CharacterArt.tsx` 在 app 带美术目录时给 `<html>` 加 `data-art`；没有美术的构建（包括公开版）显示 CSS 替身。要着色的单色贴图用 `mask` 加颜色令牌。
+- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。`src/ui/kit/sprites.ts` 只在 app 里读 `kit.json`，读到对象就给 `<html>` 加 `data-kit`。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`（`check:boundary` 查），页面只经 ui 部件用贴图；没有贴图时部件用自己的 CSS 画法。
 
 ## 文字用量
 
@@ -63,7 +64,7 @@ src/
   bridge/   protocol.ts（桥接口和能力位，全部类型从这里导出） fake/（假桥） index.ts（getBridge） agentd.ts（agentd 请求）
   mock/     各页的 mock 端点，每页一个文件 <id>.ts；types.ts 是类型
   shell/    布局、命令栏、路由、⌘K 面板、useDemo、页面注册表
-  pages/    <id>/route.ts + Page.tsx：home overview chat tasks memory character mmd diag settings onboarding（observe、pipeline、trace 三个目录没有 route.ts，是被「每日简报」「记忆」「诊断」引用的模块，不是页面）
+  pages/    <id>/route.ts + Page.tsx：home overview chat tasks memory character features diag settings onboarding（mmd、observe、pipeline、trace 四个目录没有 route.ts，是被「角色」「功能」「总览」「记忆」「诊断」引用的模块，不是页面）
   surfaces/ stack/（浮层卡片栈） desktop/（各桌面面板的根组件：bubble、hud、ring、cmd、console、chip 等）
   data/     跨页共享的 agentd 查询
   ui/       基础组件

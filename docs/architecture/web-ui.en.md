@@ -30,6 +30,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
 - `#FFF100` (`--ef-accent`) is only for primary buttons, the selected tab and the focus ring; each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
 - Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. `src/ui/CharacterArt.tsx` adds `data-art` to `<html>` when the app carries an art directory; a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. `src/ui/kit/sprites.ts` reads `kit.json` only inside the app and, when it reads as an object, sets `data-kit` on `<html>`. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/` (`check:boundary` checks this); pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
 
 ## Copy
 
@@ -63,7 +64,7 @@ src/
   bridge/   protocol.ts (bridge interface and capability bits; every type is exported here) fake/ (fake bridge) index.ts (getBridge) agentd.ts (agentd requests)
   mock/     mock endpoints per page, one file <id>.ts each; types.ts holds the types
   shell/    layout, command bar, router, ⌘K palette, useDemo, page registry
-  pages/    <id>/route.ts + Page.tsx: home overview chat tasks memory character mmd diag settings onboarding (the observe, pipeline and trace directories have no route.ts: they are modules used by Briefing, Memory and Diagnostics, not pages)
+  pages/    <id>/route.ts + Page.tsx: home overview chat tasks memory character features diag settings onboarding (the mmd, observe, pipeline and trace directories have no route.ts: they are modules used by Character, Features, Overview, Memory and Diagnostics, not pages)
   surfaces/ stack/ (panel card stack) desktop/ (root components of the desktop panels: bubble, hud, ring, cmd, console, chip and others)
   data/     agentd queries shared across pages
   ui/       base components
