@@ -57,6 +57,9 @@ DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(p
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
+PLUGIN_INSTALL_PATH = re.compile(r"^/plugins/install/([0-9a-f]{32})$")
+PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
+PLUGIN_ACTION_PATH = re.compile(r"^/plugins/([^/]{1,96})/actions/([^/]{1,64})$")
 
 # server attribute names of the tokens a route accepts
 NONE = ()
@@ -250,6 +253,20 @@ REGISTRY = (
     Route("GET", "/plugins/state", UI, "read", ("main", "onboarding"),
           owner=SERVER, action="_plugins_state", summary="Each plug-in's switch and whether it can be used now",
           response="plugins-state.json"),
+    Route("GET", "/plugins", UI, "read", ("main", "onboarding"),
+          owner=SERVER, action="_plugins_get", summary="Built-in and user plug-ins in one table with each one's state",
+          response="plugins-table.json"),
+    Route("POST", "/plugins/install", UI, "write", ("main",),
+          owner=SERVER, action="_plugins_install", summary="Unpack and check a user plug-in package for the user to confirm",
+          response="plugins-install.json"),
+    Route("POST", PLUGIN_INSTALL_PATH, UI, "write", ("main",), templates=("/plugins/install/:token",),
+          owner=SERVER, action="_plugins_install_decision", summary="Install or drop a checked user plug-in package"),
+    Route("PUT", PLUGIN_PATH, UI, "write", ("main",), templates=("/plugins/:plugin_id",),
+          owner=SERVER, action="_plugin_put", summary="Switch a user plug-in or change its settings"),
+    Route("DELETE", PLUGIN_PATH, UI, "write", ("main",), templates=("/plugins/:plugin_id",),
+          owner=SERVER, action="_plugin_delete", summary="Remove a user plug-in and its settings"),
+    Route("POST", PLUGIN_ACTION_PATH, UI, "write", ("main",), templates=("/plugins/:plugin_id/actions/:action_id",),
+          owner=SERVER, action="_plugin_action", summary="Run a user plug-in action as one line of hers, without tools or memory"),
     Route("GET", "/day/segments", UI, "read", ("main",),
           owner=SERVER, action="_day_get", summary="Per-project work segments of one day",
           response="day-segments.json"),

@@ -45,7 +45,9 @@ from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from test_plugin_routes import request
+from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
+from plugins.store import UserPlugins  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from api.handler import Handler  # noqa: E402
@@ -125,6 +127,7 @@ class C6FixtureTest(unittest.TestCase):
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
         "observation-state.json": ("tasks", "observed_facts"),
+        "plugins-table.json": ("plugins",),
         "schedules.json": ("schedules",),
         "state.json": ("sessions",),
         "task-understanding.json": ("hypotheses",),
@@ -215,6 +218,10 @@ class C6FixtureTest(unittest.TestCase):
         self.params["task_id"] = "task-hostlink"
         self.seed_day(state, lock)
         self.seed_observation()
+        package(state / "plugins" / PLUGIN_EXAMPLE["id"])
+        (state / "plugins" / "bob.broken").mkdir()
+        server.user_plugins = UserPlugins(state / "plugins", lambda: {"ready": True, "error": None})
+        server.user_plugins.scan()
         server.trace = TraceStore(self.db, producer_epoch=server.registry.epoch)
         server.trace.emit("input.received", "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e", turn_id="tr1", turn_generation=1, attrs={"source": "text"}, texts={"text": "你好"})
 

@@ -10,12 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "protocol/plugins/plugins.json"
 # Every field each plug-in has; a dict holds the fields of an object, a list is of strings.
 # `permissions`: grants the plug-in cannot work without; `asks_permissions`: grants one of its actions asks for when first used.
-SCHEMA = {"id": str, "default": bool, "permissions": list, "asks_permissions": list, "required_services": list,
-          "requires": list, "cost": str, "outbound": list,
+SCHEMA = {"id": str, "default": bool, "icon": str, "section": str, "permissions": list, "asks_permissions": list,
+          "required_services": list, "requires": list, "cost": str, "outbound": list,
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
 # What only one plug-in may own; routes, shell subsystems and pages may be shared, on while any of their owners is.
 OWNED = ("web.settings", "required_services")
 COSTS = ("none", "model", "model_high", "own_account", "local", "service")
+# The 功能 page's sections; user plug-ins go into a "custom" one no built-in takes.
+SECTIONS = ("chat", "tasks", "create", "external", "screen")
 OUTBOUND = ("collaboration", "kernel", "wintext", "web", "typing", "shot", "agent_sessions", "tts", "motion", "mocap")
 
 
@@ -71,6 +73,8 @@ def problems(entries):
                 out.append(f"{name}: requires: {item} names {name} itself")
         if entry["cost"] not in COSTS:
             out.append(f"{name}: cost: {entry['cost']} is not one of {', '.join(COSTS)}")
+        if entry["section"] not in SECTIONS:
+            out.append(f"{name}: section: {entry['section']} is not one of {', '.join(SECTIONS)}")
         out += [f"{name}: outbound: {kind} is not one of {', '.join(OUTBOUND)}"
                 for kind in entry["outbound"] if kind not in OUTBOUND]
     return out

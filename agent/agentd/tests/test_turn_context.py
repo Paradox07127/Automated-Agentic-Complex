@@ -349,6 +349,13 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('好')
         self.assertNotIn('Sent from', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
+        offered, factory = [], self.c.session_factory_override
+        self.c.session_factory_override = lambda definitions: offered.append(definitions) or factory(definitions)
+        self.prepare('翻译截图', remember=False, surface='plugin:alice.translate.go', plugin='alice.translate.go')
+        self.assertEqual(offered[-1], [])
+        self.assertIn("\nSent from: the user's plug-in action alice.translate.go\n", self.sessions[-1].calls[-1]['prompt'])
+
     def test_quote_is_data_in_this_turn_only_and_passes_egress(self):
         self.prepare('这段什么意思', quote={'text': '周报发给 alice@example.com，电话 13812345678', 'app': '备忘录'})
         prompt = self.sessions[-1].calls[-1]['prompt']

@@ -45,6 +45,8 @@ from character.judge import Judge
 from sessions.day_summary import DEFAULT_ROOT
 from personal.memory import Memory
 from personal.worklog import WorkLog, work_row_allowed
+from models import plugin_state
+from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
 from infra.urls import api_url_problem, is_loopback
@@ -591,6 +593,8 @@ def main(secret_store=None):
                           interaction_preset=interaction.name, repository=repository, character=args.character)
     # The socket is bound: /health answers from here while the rest starts; daemon, so a fatal init error still exits.
     server.state_dir = state_dir
+    server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))
+    server.user_plugins.scan()
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     step("open.server")

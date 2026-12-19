@@ -1,0 +1,291 @@
+{
+  "plugins": [
+    {
+      "id": "light_ai",
+      "icon": "g-chat",
+      "section": "chat",
+      "default": true,
+      "requires": [],
+      "permissions": [],
+      "outbound": [
+        "kernel"
+      ],
+      "cost": "model",
+      "kind": "builtin",
+      "on": true,
+      "running": true,
+      "state": "usable",
+      "requires_unmet": [],
+      "account": {
+        "ready": true,
+        "error": null
+      },
+      "services": {}
+    },
+    {
+      "id": "voice",
+      "icon": "voice",
+      "section": "chat",
+      "default": true,
+      "requires": [],
+      "permissions": [
+        "microphone"
+      ],
+      "outbound": [
+        "tts"
+      ],
+      "cost": "local",
+      "kind": "builtin",
+      "on": true,
+      "running": true,
+      "state": "usable",
+      "requires_unmet": [],
+      "account": null,
+      "services": {
+        "tts": {
+          "state": "ready",
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "daily_brief",
+      "icon": "history",
+      "section": "screen",
+      "default": true,
+      "requires": [
+        "screen_awareness"
+      ],
+      "permissions": [],
+      "outbound": [
+        "kernel"
+      ],
+      "cost": "model",
+      "kind": "builtin",
+      "on": true,
+      "running": true,
+      "state": "missing_prerequisite",
+      "requires_unmet": [
+        "screen_awareness"
+      ],
+      "account": {
+        "ready": true,
+        "error": null
+      },
+      "services": {}
+    },
+    {
+      "id": "computer_use",
+      "icon": "hand",
+      "section": "tasks",
+      "default": true,
+      "requires": [
+        "light_ai|harness_bridge|screen_live"
+      ],
+      "permissions": [
+        "accessibility"
+      ],
+      "outbound": [
+        "shot"
+      ],
+      "cost": "model",
+      "kind": "builtin",
+      "on": false,
+      "running": false,
+      "state": "off",
+      "requires_unmet": [],
+      "account": {
+        "ready": true,
+        "error": null,
+        "source": "kernel"
+      },
+      "services": {}
+    },
+    {
+      "id": "alice.screenshot-translate",
+      "kind": "user",
+      "icon": "data:image/svg+xml;base64,PHN2Zy8+",
+      "section": "custom",
+      "default": true,
+      "requires": [
+        "light_ai|harness_bridge",
+        "screen_reading"
+      ],
+      "permissions": [
+        "screenRecording"
+      ],
+      "outbound": [
+        "kernel",
+        "shot"
+      ],
+      "cost": "model",
+      "on": true,
+      "name": {
+        "zh-Hans": "截图翻译",
+        "en": "Screenshot translate"
+      },
+      "description": {
+        "zh-Hans": "把屏上的字翻成你选的语言",
+        "en": "Translates the text on screen"
+      },
+      "author": "alice",
+      "version": "1.0.0",
+      "source": "file",
+      "settings": [
+        {
+          "key": "target",
+          "kind": "select",
+          "title": {
+            "zh-Hans": "翻成"
+          },
+          "description": {
+            "zh-Hans": "她念出来的语言"
+          },
+          "options": [
+            {
+              "value": "zh-Hans",
+              "label": {
+                "zh-Hans": "简体中文"
+              }
+            },
+            {
+              "value": "en",
+              "label": "English"
+            }
+          ],
+          "default": "zh-Hans",
+          "value": "en"
+        },
+        {
+          "key": "aloud",
+          "kind": "switch",
+          "title": {
+            "zh-Hans": "念出来"
+          },
+          "description": null,
+          "default": true,
+          "value": false
+        },
+        {
+          "key": "length",
+          "kind": "slider",
+          "title": {
+            "zh-Hans": "长度"
+          },
+          "description": null,
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "default": 2,
+          "value": 3
+        },
+        {
+          "key": "note",
+          "kind": "text",
+          "title": {
+            "zh-Hans": "补充"
+          },
+          "description": null,
+          "default": "",
+          "value": "简短"
+        }
+      ],
+      "actions": [
+        {
+          "id": "translate",
+          "title": {
+            "zh-Hans": "翻译截图"
+          },
+          "inputs": [
+            "screenshot",
+            "selection",
+            "typed"
+          ]
+        }
+      ],
+      "state": "missing_prerequisite",
+      "reason": null,
+      "requires_unmet": [
+        "screen_reading"
+      ]
+    },
+    {
+      "id": "bob.broken",
+      "kind": "user",
+      "icon": null,
+      "section": "custom",
+      "default": true,
+      "requires": [],
+      "permissions": [],
+      "outbound": [],
+      "cost": "model",
+      "on": true,
+      "name": "bob.broken",
+      "description": null,
+      "author": null,
+      "version": null,
+      "source": "file",
+      "settings": [],
+      "actions": [],
+      "state": "broken",
+      "reason": "invalid_manifest: plugin.json",
+      "requires_unmet": []
+    }
+  ],
+  "usage": {
+    "calls": 1,
+    "input_tokens": 100,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 20,
+    "output_tokens": 10,
+    "cost_usd": 0,
+    "unpriced": 1,
+    "incomplete": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "local": 0,
+    "usage_missing": 0,
+    "pricing_unverified": 0,
+    "estimated_usd": 0.00051,
+    "by_call": {
+      "mouth": {
+        "calls": 1,
+        "input_tokens": 100,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 20,
+        "output_tokens": 10,
+        "cost_usd": 0,
+        "unpriced": 1,
+        "incomplete": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "local": 0,
+        "usage_missing": 0,
+        "pricing_unverified": 0,
+        "estimated_usd": 0.00051
+      }
+    },
+    "by_channel": {
+      "anthropic_api": {
+        "calls": 1,
+        "input_tokens": 100,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 20,
+        "output_tokens": 10,
+        "cost_usd": 0,
+        "unpriced": 1,
+        "incomplete": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "local": 0,
+        "usage_missing": 0,
+        "pricing_unverified": 0,
+        "estimated_usd": 0.00051
+      }
+    },
+    "over_daily_cap": false,
+    "daily_budget_usd": 1.5,
+    "daily_token_cap": 200000
+  },
+  "at": "2026-10-23T15:20:01.123+08:00"
+}

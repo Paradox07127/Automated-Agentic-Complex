@@ -2,6 +2,8 @@
   {
     "id": "light_ai",
     "default": true,
+    "icon": "g-chat",
+    "section": "chat",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -35,6 +37,8 @@
   {
     "id": "voice",
     "default": true,
+    "icon": "voice",
+    "section": "chat",
     "permissions": [
       "microphone"
     ],
@@ -77,6 +81,8 @@
   {
     "id": "screen_awareness",
     "default": false,
+    "icon": "look",
+    "section": "screen",
     "permissions": [
       "accessibility",
       "screenRecording",
@@ -134,6 +140,8 @@
   {
     "id": "screen_reading",
     "default": false,
+    "icon": "search",
+    "section": "screen",
     "permissions": [
       "screenRecording"
     ],
@@ -170,6 +178,8 @@
   {
     "id": "daily_brief",
     "default": false,
+    "icon": "history",
+    "section": "screen",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -210,6 +220,8 @@
   {
     "id": "coding_sessions",
     "default": false,
+    "icon": "file",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [
       "automation"
@@ -249,6 +261,8 @@
   {
     "id": "personal_agent",
     "default": false,
+    "icon": "g-task",
+    "section": "tasks",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -293,6 +307,8 @@
   {
     "id": "harness_bridge",
     "default": false,
+    "icon": "kernel",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [
       "automation"
@@ -326,6 +342,8 @@
   {
     "id": "computer_use",
     "default": false,
+    "icon": "hand",
+    "section": "tasks",
     "permissions": [
       "accessibility",
       "screenRecording"
@@ -355,6 +373,8 @@
   {
     "id": "external_access",
     "default": false,
+    "icon": "hub",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -384,6 +404,8 @@
   {
     "id": "motion_generation",
     "default": false,
+    "icon": "star",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [
@@ -415,6 +437,8 @@
   {
     "id": "motion_capture",
     "default": false,
+    "icon": "play",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [
@@ -443,6 +467,8 @@
   {
     "id": "dance",
     "default": true,
+    "icon": "radio",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -463,6 +489,8 @@
   {
     "id": "card_game",
     "default": false,
+    "icon": "grid",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -487,6 +515,8 @@
   {
     "id": "screen_live",
     "default": false,
+    "icon": "eye",
+    "section": "screen",
     "permissions": [
       "screenRecording"
     ],

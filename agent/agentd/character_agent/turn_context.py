@@ -251,7 +251,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nYour work waits for the user to approve: ' + '; '.join(
                 f'"{card["title"]}" ({card["waited_s"]} s)' for card in waiting)
     if trace.get('surface'):
-        context += '\nSent from: ' + SURFACE_NAMES[trace['surface']]
+        context += '\nSent from: ' + (f"the user's plug-in action {trace['plugin']}" if trace.get('plugin')
+                                      else SURFACE_NAMES[trace['surface']])
     if source == 'voice':
         directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
     if trace.get('quote'):

@@ -75,6 +75,12 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
   { method: 'GET', path: '/plugins/state', templates: ['/plugins/state'], class: 'read', surfaces: ['main', 'onboarding'], response: 'plugins-state.json' },
+  { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'onboarding'], response: 'plugins-table.json' },
+  { method: 'POST', path: '/plugins/install', templates: ['/plugins/install'], class: 'write', surfaces: ['main'], response: 'plugins-install.json' },
+  { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'] },
+  { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
+  { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main'] },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
@@ -1316,6 +1322,261 @@ export interface PluginsStateResponse {
   at: string;
 }
 
+/** protocol/C6-agentd-api/fixtures/plugins-table.json */
+export interface PluginsTableResponse {
+  plugins: Array<{
+    id: string;
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: unknown[];
+    permissions: unknown[];
+    outbound: string[];
+    cost: string;
+    kind: 'builtin';
+    on: boolean;
+    running: boolean;
+    state: string;
+    requires_unmet: unknown[];
+    account: { ready: boolean; error: unknown } | null;
+    services: Record<string, unknown>;
+  } | {
+    id: string;
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: unknown[];
+    permissions: string[];
+    outbound: string[];
+    cost: string;
+    kind: 'builtin';
+    on: boolean;
+    running: boolean;
+    state: string;
+    requires_unmet: unknown[];
+    account: unknown;
+    services: Record<string, { state: string; reason: unknown }>;
+  } | {
+    id: string;
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: string[];
+    permissions: unknown[];
+    outbound: string[];
+    cost: string;
+    kind: 'builtin';
+    on: boolean;
+    running: boolean;
+    state: string;
+    requires_unmet: string[];
+    account: { ready: boolean; error: unknown } | null;
+    services: Record<string, unknown>;
+  } | {
+    id: string;
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: string[];
+    permissions: string[];
+    outbound: string[];
+    cost: string;
+    kind: 'builtin';
+    on: boolean;
+    running: boolean;
+    state: string;
+    requires_unmet: unknown[];
+    account: { ready: boolean; error: unknown; source: string } | null;
+    services: Record<string, unknown>;
+  } | {
+    id: string;
+    kind: 'user';
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: string[];
+    permissions: string[];
+    outbound: string[];
+    cost: string;
+    on: boolean;
+    name: Record<string, string>;
+    description: Record<string, string> | null;
+    author: string | null;
+    version: string | null;
+    source: string;
+    settings: Array<{
+      key: string;
+      kind: 'select';
+      title: Record<string, string>;
+      description: Record<string, string> | null;
+      options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
+      default: string;
+      value: string;
+    } | {
+      key: string;
+      kind: 'switch';
+      title: Record<string, string>;
+      description: unknown;
+      default: boolean;
+      value: boolean;
+    } | {
+      key: string;
+      kind: 'slider';
+      title: Record<string, string>;
+      description: unknown;
+      min: number;
+      max: number;
+      step: number;
+      default: number;
+      value: number;
+    } | {
+      key: string;
+      kind: 'text';
+      title: Record<string, string>;
+      description: unknown;
+      default: string;
+      value: string;
+    }>;
+    actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
+    state: string;
+    reason: unknown;
+    requires_unmet: string[];
+  } | {
+    id: string;
+    kind: 'user';
+    icon: unknown;
+    section: string;
+    default: boolean;
+    requires: unknown[];
+    permissions: unknown[];
+    outbound: unknown[];
+    cost: string;
+    on: boolean;
+    name: string;
+    description: unknown;
+    author: unknown;
+    version: unknown;
+    source: string;
+    settings: unknown[];
+    actions: unknown[];
+    state: string;
+    reason: string | null;
+    requires_unmet: unknown[];
+  }>;
+  usage: {
+    calls: number;
+    input_tokens: number;
+    cache_creation_input_tokens: number;
+    cache_read_input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    unpriced: number;
+    incomplete: number;
+    failed: number;
+    cancelled: number;
+    local: number;
+    usage_missing: number;
+    pricing_unverified: number;
+    estimated_usd: number;
+    by_call: Record<string, {
+      calls: number;
+      input_tokens: number;
+      cache_creation_input_tokens: number;
+      cache_read_input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+      unpriced: number;
+      incomplete: number;
+      failed: number;
+      cancelled: number;
+      local: number;
+      usage_missing: number;
+      pricing_unverified: number;
+      estimated_usd: number;
+    }>;
+    by_channel: Record<string, {
+      calls: number;
+      input_tokens: number;
+      cache_creation_input_tokens: number;
+      cache_read_input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+      unpriced: number;
+      incomplete: number;
+      failed: number;
+      cancelled: number;
+      local: number;
+      usage_missing: number;
+      pricing_unverified: number;
+      estimated_usd: number;
+    }>;
+    over_daily_cap: boolean;
+    daily_budget_usd: number | null;
+    daily_token_cap: number | null;
+  };
+  at: string;
+}
+
+/** protocol/C6-agentd-api/fixtures/plugins-install.json */
+export interface PluginsInstallResponse {
+  token: string;
+  preview: {
+    id: string;
+    kind: string;
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: string[];
+    permissions: string[];
+    outbound: string[];
+    cost: string;
+    on: boolean;
+    name: Record<string, string>;
+    description: Record<string, string> | null;
+    author: string | null;
+    version: string | null;
+    source: string;
+    settings: Array<{
+      key: string;
+      kind: 'select';
+      title: Record<string, string>;
+      description: Record<string, string> | null;
+      options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
+      default: string;
+      value: string;
+    } | {
+      key: string;
+      kind: 'switch';
+      title: Record<string, string>;
+      description: unknown;
+      default: boolean;
+      value: boolean;
+    } | {
+      key: string;
+      kind: 'slider';
+      title: Record<string, string>;
+      description: unknown;
+      min: number;
+      max: number;
+      step: number;
+      default: number;
+      value: number;
+    } | {
+      key: string;
+      kind: 'text';
+      title: Record<string, string>;
+      description: unknown;
+      default: string;
+      value: string;
+    }>;
+    actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
+    state: string;
+    reason: unknown;
+    requires_unmet: unknown[];
+    replaces: { version: string | null; added: { requires: string[]; outbound: string[]; permissions: string[] } } | null;
+  };
+}
+
 /** protocol/C6-agentd-api/fixtures/day-segments.json */
 export interface DaySegmentsResponse {
   date: string;
@@ -2145,6 +2406,8 @@ export interface AgentdResponses {
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins/state': PluginsStateResponse;
+  'GET /plugins': PluginsTableResponse;
+  'POST /plugins/install': PluginsInstallResponse;
   'GET /day/segments': DaySegmentsResponse;
   'GET /episodes': EpisodesResponse;
   'GET /commitments': CommitmentsResponse;

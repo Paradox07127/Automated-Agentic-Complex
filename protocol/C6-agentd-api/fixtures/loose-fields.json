@@ -26,6 +26,11 @@
     "capabilities.json": ["items.*.reason", "voice_slow"],
     "plugins-state.json": ["plugins.*.account", "plugins.*.account.error", "plugins.*.services.*.reason",
                            "usage.daily_budget_usd", "usage.daily_token_cap"],
+    "plugins-table.json": ["plugins[].account", "plugins[].account.error", "plugins[].services.*.reason", "plugins[].icon",
+                     "plugins[].reason", "plugins[].description", "plugins[].author", "plugins[].version",
+                     "plugins[].settings[].description", "usage.daily_budget_usd", "usage.daily_token_cap"],
+    "plugins-install.json": ["preview.icon", "preview.reason", "preview.description", "preview.author", "preview.version",
+                             "preview.settings[].description", "preview.replaces", "preview.replaces.version"],
     "conversations-turns.json": ["turns[].turn_id", "turns[].persona_revision", "turns[].ended_at", "turns[].raw_reply", "before"],
     "agent-jobs.json": ["jobs[].goal_id", "jobs[].previous_run_id", "jobs[].result", "jobs[].conversation_id",
                         "jobs[].source_turn_id"],
@@ -120,6 +125,12 @@
   },
   "free_keys": {
     "plugins-state.json": ["usage.by_call", "usage.by_channel"],
+    "plugins-table.json": ["plugins[].services", "plugins[].name", "plugins[].description", "plugins[].settings[].title",
+                     "plugins[].settings[].description", "plugins[].settings[].options[].label", "plugins[].actions[].title",
+                     "usage.by_call", "usage.by_channel"],
+    "plugins-install.json": ["preview.name", "preview.description", "preview.settings[].title",
+                             "preview.settings[].description", "preview.settings[].options[].label",
+                             "preview.actions[].title"],
     "user-now.json": ["events[].data"],
     "trace-events.json": ["events[].attrs"],
     "task-understanding.json": ["task_corrections"],
@@ -133,6 +144,8 @@
     "motion-groups.json": ["pools"]
   },
   "literal": {
-    "schedules.json": ["schedules[].trigger.kind", "schedules[].trigger.target"]
+    "schedules.json": ["schedules[].trigger.kind", "schedules[].trigger.target"],
+    "plugins-table.json": ["plugins[].kind", "plugins[].settings[].kind"],
+    "plugins-install.json": ["preview.settings[].kind"]
   }
 }

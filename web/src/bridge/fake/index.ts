@@ -34,6 +34,7 @@ import { CAPABILITIES } from '../../mock/diag';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
 import { pluginsStateBody } from '../../mock/pluginsState';
+import { installBody, pluginsBody } from '../../mock/plugins';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
@@ -271,7 +272,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: false, receiving: false, ended: null } }) },
   ];
   const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) };
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...liveRoutes, ...(opts.routes ?? [])], () => character);
+  const pluginRoutes: MockRoute[] = [
+    { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) },
+    { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: installBody() }) },
+  ];
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.

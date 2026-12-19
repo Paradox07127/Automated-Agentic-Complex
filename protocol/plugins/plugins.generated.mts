@@ -3,6 +3,8 @@ export const PLUGINS = [
   {
     "id": "light_ai",
     "default": true,
+    "icon": "g-chat",
+    "section": "chat",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -36,6 +38,8 @@ export const PLUGINS = [
   {
     "id": "voice",
     "default": true,
+    "icon": "voice",
+    "section": "chat",
     "permissions": [
       "microphone"
     ],
@@ -78,6 +82,8 @@ export const PLUGINS = [
   {
     "id": "screen_awareness",
     "default": false,
+    "icon": "look",
+    "section": "screen",
     "permissions": [
       "accessibility",
       "screenRecording",
@@ -135,6 +141,8 @@ export const PLUGINS = [
   {
     "id": "screen_reading",
     "default": false,
+    "icon": "search",
+    "section": "screen",
     "permissions": [
       "screenRecording"
     ],
@@ -171,6 +179,8 @@ export const PLUGINS = [
   {
     "id": "daily_brief",
     "default": false,
+    "icon": "history",
+    "section": "screen",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -211,6 +221,8 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
+    "icon": "file",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [
       "automation"
@@ -250,6 +262,8 @@ export const PLUGINS = [
   {
     "id": "personal_agent",
     "default": false,
+    "icon": "g-task",
+    "section": "tasks",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -294,6 +308,8 @@ export const PLUGINS = [
   {
     "id": "harness_bridge",
     "default": false,
+    "icon": "kernel",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [
       "automation"
@@ -327,6 +343,8 @@ export const PLUGINS = [
   {
     "id": "computer_use",
     "default": false,
+    "icon": "hand",
+    "section": "tasks",
     "permissions": [
       "accessibility",
       "screenRecording"
@@ -356,6 +374,8 @@ export const PLUGINS = [
   {
     "id": "external_access",
     "default": false,
+    "icon": "hub",
+    "section": "external",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -385,6 +405,8 @@ export const PLUGINS = [
   {
     "id": "motion_generation",
     "default": false,
+    "icon": "star",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [
@@ -416,6 +438,8 @@ export const PLUGINS = [
   {
     "id": "motion_capture",
     "default": false,
+    "icon": "play",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [
@@ -444,6 +468,8 @@ export const PLUGINS = [
   {
     "id": "dance",
     "default": true,
+    "icon": "radio",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -464,6 +490,8 @@ export const PLUGINS = [
   {
     "id": "card_game",
     "default": false,
+    "icon": "grid",
+    "section": "create",
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -488,6 +516,8 @@ export const PLUGINS = [
   {
     "id": "screen_live",
     "default": false,
+    "icon": "eye",
+    "section": "screen",
     "permissions": [
       "screenRecording"
     ],

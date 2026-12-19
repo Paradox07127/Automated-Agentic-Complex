@@ -16,7 +16,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 | 包 | 内容 |
 |---|---|
-| `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin：`hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
+| `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin：`hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
 | `daemon/` | `main.py`（参数、启动顺序、服务循环）；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin：`announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`lifecycle`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
@@ -25,6 +25,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
+| `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`）；外壳经 `POST /trace/events` 送来的事件一批最多 200 条（`trace_store.BATCH_MAX`），超过时整批回 413 `{"error": "too_many"}`，一条也不存 |
@@ -135,6 +136,20 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 条目的平台是本机平台且没有撤下时才能安装。
 - 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查）把压缩包下到 `<存放处>/.staging/<id>-<version>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录，再改名到位、写进 `installed.json`，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`archive`、`manifest:<字段>`、`tree`、`io`。删除时先从 `installed.json` 去掉 id，再删目录。启动时删掉 `.staging/` 和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
 - `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, files, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目 + {installable, installed_version}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/remove` `{id}` 回 200 或 404 `not_installed`。都返回 `GET` 的内容。
+
+## 用户插件
+
+内置插件在 `protocol/plugins/plugins.json`；每个条目还有 `icon` 和 `section`（`chat`、`tasks`、`create`、`external`、`screen`）。用户可以加自己的声明式插件：它们不跑代码，只声明设置项和动作。
+
+- 插件包是一个文件夹，或把这个文件夹打包的 `.acplugin`（或 `.zip`）文件，里面有 `plugin.json` 和可选的图标；解开后最多 64 个文件、16 MiB。`plugin.json` 有 `id`（`作者.名字`，符合 `^[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}$`；中间的点让它不会和任何内置 id 相同）、`name`、可选的 `description`、`author`、`version`（只显示，从不比较）、`icon`（包内的 `.png` 或 `.svg`，最大 256 KiB）、`requires`（内置 id，`a|b` 表示任一）、`settings` 和 `actions`。文本字段是字符串，或语言代码到字符串的对象。不认识的字段忽略；没有兼容字段，也不查哈希或签名。
+- `settings[]`：`key`（`^[a-z0-9_]{1,32}$`，不重复）、`kind`、`title`、可选 `description`、`default`。`switch` 取布尔；`select` 有 `options` `[{value, label}]`，默认值是其中之一；`slider` 有 `min`、`max`、`step`，默认值在范围内；`text` 取最多 200 字的字符串。
+- `actions[]`（1 到 16 个）：`id`（`^[a-z0-9-]{1,32}$`，不重复）、`title`、`inputs`（取自 `screenshot`、`selection`、`typed`）、`prompt`（每种语言最多 4000 字）。prompt 里的 `{key}` 换成那个设置项的当前值。
+- 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai|harness_bridge`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
+- 插件包在 `<state-dir>/plugins/<id>/`；`<state-dir>/plugins/state.json` 存 `{id: {on, settings, installed_at}}`，宽容读取（缺的或不对的值取默认）。导入时先解开到 `plugins/.staging/<token>/` 检查，启动时清空它。每个包在安装和启动扫描时检查；启动时没通过的列为 `broken` 并带 `reason`，只停用它自己。开关开着、`requires` 每项都有一个在运行时，插件才运行。
+- `GET /plugins` 返回 `{"plugins": [条目...], "usage", "at"}`：先是按 `plugins.json` 顺序的内置插件（`kind: "builtin"`、`icon`、`section`、`on`，以及 `GET /plugins/state` 的字段），再是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`source: "file"`、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`requires_unmet`）。
+- `POST /plugins/install` `{path}`（绝对路径）暂存一个包：200 `{token, preview}`，preview 是它的条目加 `replaces`（null，或对已装的 id 是 `{version, added: {requires, outbound, permissions}}`，即新版本比旧版本多要的）；400 带 `invalid_manifest: <字段>` 或 `invalid_package: <原因>`；404 `not_found`。`POST /plugins/install/<token>` `{confirm}` 安装并打开它，保留旧版本的设置（`{"plugin": 条目}`），或丢弃（`{"cancelled": true}`）；404 `unknown_token`。
+- `PUT /plugins/<id>` `{on?, settings?}` 改一个用户插件（值不合设置项或没有这个 key 时 400 `invalid_setting: <key>`）；`DELETE /plugins/<id>` 删掉它和它的状态。对内置 id 两者都回 404 `unknown_plugin`：内置插件仍用 `config.json` 的开关。
+- `POST /plugins/<id>/actions/<action>` `{typed?, quote?: {text, app}}` 把动作当作她的一句 `/say` 用回复语言来跑，输入的文字接在 prompt 后面；回复同 `/say`，或 409 `plugin_off`（或 `plugin_broken`），或声明的输入没给时 400 `input_missing`。这一句不给她任何工具（它的工具模式 `plugin` 不在任何工具族的模式里），也不写记忆。
 
 ## 会话与焦点
 

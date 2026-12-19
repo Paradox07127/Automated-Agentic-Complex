@@ -74,6 +74,15 @@ def run_trace(server, run_id):
     return trace if trace and trace['turn_id'] == run_id and server._traced(trace) else None
 
 
+def turn_mode(trace, source, main_session, native):
+    """The tool mode (tool_gateway.registry.MODES) of one line. 'plugin', a user plug-in action's, is in no family's
+    modes, so that line is offered no tool."""
+    if trace.get('plugin'):
+        return 'plugin'
+    return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') \
+        else 'actions' if native else 'read_only'
+
+
 def harness_danger(request):
     """(dangerous, rule) of a harness permission request: the command it runs, or the paths it edits, deletes or moves.
     Claude Code sends no kind; its title names the tool before the colon."""
@@ -2030,6 +2039,7 @@ class CharacterAgentController:
         card = called(localized(card, self.reply_language.current(setting)),
                       None if server.memory is None else server.memory.title())
         main_session = not side
+        # A plug-in action's line comes with remember False: no native tools, orchestration, questions, memory or web.
         native = main_session and source in ("text", "voice") and trace.get("remember", True)
         # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
         live_offer = None
@@ -2039,8 +2049,7 @@ class CharacterAgentController:
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
-        mode = 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') \
-            else 'actions' if native else 'read_only'
+        mode = turn_mode(trace, source, main_session, native)
         offered = {d['name'] for d in self.tools.registry.offer(mode, [*runtime.native_tools, *runtime.task_tool_definitions(),
             *(orchestration.tool_definitions() if orchestration else []),
             *(question.tool_definitions() if question else [])]).definitions}

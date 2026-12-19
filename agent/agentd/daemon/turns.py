@@ -52,7 +52,7 @@ class TurnsMixin:
 
     def say(self, text, source="text", remember=True, look=False, cwd=None, verify_cmd=None, voice_timing=None,
             scope_id=None, expected_outputs=None, resume_run_id=None, surface=None, quote=None, reply_to=None,
-            look_window=None, conversation_id=None, ready_chat=None, read_url=None):
+            look_window=None, conversation_id=None, ready_chat=None, read_url=None, plugin=None):
         """Run one /say: a deterministic command, or a new streamed line. Returns (status, body).
         remember False: a 「记住…」 in this turn writes no fact, and no dispatch card opens.
         look True: a line that is no command runs as 「看一下」. cwd: a dispatch's directory, before the focus's.
@@ -61,7 +61,8 @@ class TurnsMixin:
         voice_timing: {"pressed_ms", "released_ms", "final_ms"} in Unix ms of a voice turn, or None.
         surface: the entry the text was typed in. quote: {"text", "app"} of a selection, for this turn's context only.
         reply_to: {"kind": "line"|"thought", "id"} of what of hers the text answers.
-        read_url: the page of 读网页, whose site this turn's web_fetch reads without asking (WebTurn consented)."""
+        read_url: the page of 读网页, whose site this turn's web_fetch reads without asking (WebTurn consented).
+        plugin: "<id>.<action>" of the user plug-in action this line runs, which offers her no tool."""
         if self.closing:
             return 503, {"error": "shutting_down"}
         if not remember and (expected_outputs is not None or resume_run_id is not None):
@@ -138,6 +139,8 @@ class TurnsMixin:
                     trace['resume_run_id'] = resume_run_id
                 if surface:
                     trace['surface'] = surface
+                if plugin:
+                    trace['plugin'] = plugin
                 if quote:
                     trace['quote'] = quote
                 if reply_to:

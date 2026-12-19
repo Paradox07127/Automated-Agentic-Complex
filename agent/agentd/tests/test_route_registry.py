@@ -45,6 +45,9 @@ SAMPLES = {  # one value per template parameter that every pattern using that na
     "character_id": "aster",
     "model_id": "q8_0",
     "version": "v0",
+    "token": HEX32,
+    "plugin_id": "alice.translate",
+    "action_id": "translate",
 }
 
 
