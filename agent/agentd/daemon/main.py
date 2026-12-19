@@ -9,6 +9,7 @@ import secrets
 import signal
 import sys
 import threading
+import time
 
 from fsutil import atomic_write_json
 from api.handler import C6_CONTRACT
@@ -433,6 +434,15 @@ def thought_work(server, allowed, cwds):
 
 
 def main(secret_store=None):
+    started = last = time.perf_counter()
+    steps = []
+
+    def step(name):
+        nonlocal last
+        now = time.perf_counter()
+        steps.append((name, now - last))
+        last = now
+
     os.umask(0o077)
     class TimestampedStderr:
         def __init__(self, stream):
@@ -471,6 +481,7 @@ def main(secret_store=None):
     needs_runtime = light or awareness or any(plugins.on(i) for i in (
         "screen_reading", "screen_live", "daily_brief", "personal_agent", "harness_bridge"))
     interaction = preset(args.interaction_preset)
+    step("open.args")
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
     make_private_tree(state_dir)
@@ -478,6 +489,7 @@ def main(secret_store=None):
     from voice.credential import TtsCredential
     if secret_store is None:
         secret_store = system_store(state_dir)
+    step("open.secret_store")
     hook_path = paths.hook_token(state_dir)
     if not hook_path.exists():
         write_secret(hook_path, secrets.token_urlsafe(24) + "\n")
@@ -494,7 +506,9 @@ def main(secret_store=None):
         print(f"error: {error.code}: {error}", file=sys.stderr, flush=True)
         raise SystemExit(2)
     store_lock = store_db._idle_lock
+    step("open.store")
     memory = Memory(store_db, lock=store_lock)
+    step("open.memory")
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
     models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url,
@@ -510,11 +524,13 @@ def main(secret_store=None):
     if models is not None:
         moved["llm"] = (service_endpoint(args, "llm"), lambda: models.clear_key("compatible"))
     clear_moved_credentials(state_dir, moved)
+    step("open.model_settings")
     from brain.egress import EgressPolicy
     # One policy for every model call, so the diagnostics see one set of mask counts.
     egress = EgressPolicy(redact=args.redact)
     from models.usage import UsageMeter
     usage = UsageMeter(store_db, lock=store_lock)
+    step("open.usage")
     def motion_phrases(cid):
         """The phrases of cid's game gestures for the [motion:] rule; none for the development sources."""
         from motion import catalog
@@ -529,11 +545,13 @@ def main(secret_store=None):
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
+    step("open.mouth")
     # The shell passes <support>/tts-token, so its logs folder is beside it (C9, C10).
     logs = Path(args.tts_token_file).parent / "logs" if args.tts_token_file else state_dir / "logs"
     errors = ErrorLog(appender(logs / ERROR_FILE))
     attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
         if awareness else None
+    step("open.attention")
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
                           broker=ApprovalBroker(args.hook_timeout, args.margin),
                           gate=Gate(enabled=args.proactive, interaction_preset=interaction.name, state_scale=lambda: server.state_view.comment_scale(), db=store_db, db_lock=store_lock),
@@ -544,6 +562,7 @@ def main(secret_store=None):
     server.state_dir = state_dir
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
+    step("open.server")
     server.startup_stage, server.degraded = "init", []
     # A previous run's files would hand clients its tokens until publishing writes this run's.
     runtime_files = (paths.ui_runtime(state_dir), paths.events_runtime(state_dir), paths.integration_runtime(state_dir))
@@ -551,6 +570,7 @@ def main(secret_store=None):
         stale.unlink(missing_ok=True)
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
+    step(server.startup_stage)
     server.startup_stage = "storage"
     if awareness:
         server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)
@@ -566,6 +586,7 @@ def main(secret_store=None):
     server.ui_language = args.ui_language
     if chat or plugins.on("personal_agent"):
         server.history = History(store_db, lock=store_lock, character_id=server.character, catalog=repository)
+    step("storage.history")
     if light:
         server.proactive_log = ProactiveLog(store_db, lock=store_lock)
         server.proactive_log.prune()
@@ -583,9 +604,12 @@ def main(secret_store=None):
                          language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
     server.gate.focus = server.focus.running()
     server.user_now.set_overrides(focus_timer=server.gate.focus)
+    step("storage.focus")
     server.load_receipts(store_db, lock=store_lock)
+    step("storage.load_receipts")
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
+    step("storage.trace")
     if attention is not None:
         attention.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)
@@ -611,21 +635,25 @@ def main(secret_store=None):
                                 service_url=args.mocap_url,
                                 ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script)) \
         if plugins.on("motion_capture") else None
+    step("storage.motion")
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
     server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     start_optional(server, "components", server.component_store.clean)
+    step("storage.component_store")
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if mouth is not None:
         from character.binding import motion_service_available
         mouth.refresh_system(effective(server), service_available=motion_service_available(server))
+    step("storage.mouth")
     if generation:
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
     if args.character is not None:  # without a character server.state stays None and records nothing
         server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
         server.state.retention = server.history_retention
         server.state.use(args.character)
+    step("storage.state")
     server.spatial.director.state = server.state_view
     server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
     server.spatial.avatar_visible = lambda: server.avatar["visible"]
@@ -649,27 +677,35 @@ def main(secret_store=None):
     elif plugins.on("computer_use") and not plugins.on("screen_live"):
         # A fresh profile needs the shell's privacy rules even when it has no observation stores.
         Blacklist(paths.blacklist(state_dir), errors)
+    step("storage.capture")
     startup_privacy(server)
+    step(server.startup_stage)
     server.startup_stage = "character_agent"
     if needs_runtime:
         server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites,
                                                           secrets=secret_store)
+        step("character_agent.controller")
         usage.limits = server.character_agent.settings.snapshot  # the daily caps and the unpriced rate
         from character_agent.services.runtime_notice import RuntimeNotice
         server.runtime_notice = RuntimeNotice(server.character_agent.runtime_snapshot, server.feed.publish)
         # A ChatGPT sign-in ends in the browser, on the sign-in's own listener rather than an agentd write.
         server.models.auth.on_change = server.runtime_notice.poke
+        step("character_agent.runtime_notice")
     else:
         conversation_deletion.recover(store_db, store_lock, paths.runs_db(state_dir))
+        step("character_agent.conversation_deletion")
     if plugins.on("harness_bridge"):
         server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
+    step("character_agent.discovery")
     if awareness:
         server.activity_decisions = ActivityDecisions(server.character_agent.semantic)
         from observation.facing_decisions import FacingDecisions
         server.facing_decisions = FacingDecisions()
+    step("character_agent.activity_decisions")
     if args.share_screenshots and server.capture is not None:
         from character_agent.services.semantic import SemanticVision
         server.capture.vision=SemanticVision(server.character_agent.semantic)
+    step(server.startup_stage)
     server.startup_stage = "observation"
     if awareness:
         server.capture.on_image=server.character_agent.observations.ingest_image
@@ -677,6 +713,7 @@ def main(secret_store=None):
         server.capture.budget.per_hour=120
         server.capture.budget.per_day=1500
         start_optional(server, "observations", server.character_agent.observations.start)
+    step(server.startup_stage)
     server.startup_stage = "sessions"
     # Her desktop tools read with either plug-in on; desktop_act and desktop_verify come with computer_use (integration).
     if (plugins.on("screen_reading") or plugins.on("computer_use")) and args.computer_control_socket:
@@ -684,6 +721,7 @@ def main(secret_store=None):
     if args.computer_control_socket:  # reading and pointing need screen_reading only, which each turn checks
         server.guide.client = ComputerControlClient(ComputerControlConfig(endpoint_path(args.computer_control_socket)),
                                                     GUIDE_SESSION)
+    step("sessions.computer_control")
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
@@ -692,19 +730,25 @@ def main(secret_store=None):
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change
         server.sessions.tasks = server.dispatcher.tasks = server.tasks
+    step("sessions.session_manager")
     voice_on = plugins.on("voice")
     if voice_on and args.tts_url:
+        step(server.startup_stage)
         server.startup_stage = "speech"
 
+    # The voice steps below run in speech when it was set, else still in sessions.
     server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
                                                      or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
                               for service in SERVICES.values()}
+    step(f"{server.startup_stage}.tts_credentials")
     # Read by GET /capabilities even with the plug-in off, so a slow machine can say so before voice is turned on.
     server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
         if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base" else None
+    step(f"{server.startup_stage}.voice_speed")
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
                                         lambda: saved_value(args.privacy_config, "voice_model_source"),
                                         on_current=lambda path: follow_breeze_model(server, path))
+    step(f"{server.startup_stage}.breeze_models")
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:
@@ -715,17 +759,20 @@ def main(secret_store=None):
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
     elif voice_on:
         server.voice = without_character(args)
+    step(f"{server.startup_stage}.voice_provider")
     server.startup_stage = "recovery"
     if server.tasks is not None:
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
     commitments = Commitments(store_db, lock=store_lock)
     # server.commitments stays None on a failure, which the reminder routes and ticks answer as unavailable
     start_optional(server, "recover_commitments", lambda: server.recover_commitments(commitments))
+    step(server.startup_stage)
     server.startup_stage = "memory"
     if light:
         start_optional(server, "memory_pipeline", server.character_agent.memory_pipeline.start)
     if plugins.on("daily_brief"):
         start_optional(server, "worklog", server.character_agent.worklog.start)
+    step(server.startup_stage)
     server.startup_stage = "behavior"
     if plugins.on("coding_sessions"):
         server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser()}  # tools/install_hooks.py default
@@ -829,6 +876,7 @@ def main(secret_store=None):
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
     if server.character_agent is not None:
         warm_chat(server.character_agent)
+    step(server.startup_stage)
     server.startup_stage = "publishing"
     # Written once every route answers: tools wait for these files before their first request.
     runtime = paths.ui_runtime(state_dir)
@@ -843,7 +891,10 @@ def main(secret_store=None):
                                  "integration_token": integration_token}, indent=2))
     else:
         paths.integration_runtime(state_dir).unlink(missing_ok=True)
+    step(server.startup_stage)
     server.startup_stage = "ready"
+    LOG.info("STARTUP total=%d %s", round((last - started) * 1000),
+             " ".join(f"{name}={round(seconds * 1000)}" for name, seconds in steps))
     print(f"agentd listening on 127.0.0.1:{server.server_port}; hook token: {hook_path.resolve()}; "
           f"ui runtime: {runtime.resolve()}; character: {args.character}; "
           f"mouth: {'on' if mouth else f'off ({mouth_off})'}",
