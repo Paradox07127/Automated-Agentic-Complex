@@ -16,11 +16,9 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from character_library import PackageError
 from infra.platform import interrupt_socket, plain_path
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
 from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED
-from voice.providers.gsv_cpp import reference_id
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
 from voice.tuning import BREEZE_INSTRUCTIONS, EMOTION_STRENGTH
@@ -32,27 +30,6 @@ SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
 CHUNK = 1 << 14
 CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
 CONFLICT_POLL = 0.1  # seconds between those
-
-
-def package_reference(repository, tuning):
-    """The reference resolver of package clips: reference(character, package, language) is (path, text) of the clip of
-    package's voice model in language whose id is character's Breeze reference_id, else its first; None for package
-    None or unavailable, without a voice model in language, or in a library that keeps no unpacked entries."""
-    def reference(character, package, language):
-        if package is None or not repository.available(package):
-            return None
-        found = repository.package(package)
-        model = (found.components.get("voice") or {}).get("model")
-        entry = model["languages"].get(language) if model is not None else None
-        if entry is None:
-            return None
-        chosen = tuning.breeze(character)["reference_id"]
-        clip = next((r for r in entry["references"] if reference_id(r) == chosen), entry["references"][0])
-        try:
-            return found.unpacked_path(clip), clip["text"]
-        except PackageError:  # not_unpacked
-            return None
-    return reference
 
 
 def speech_fields(tuning, request):

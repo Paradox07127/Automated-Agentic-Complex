@@ -37,7 +37,7 @@ from voice import voice_provider  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.voice_provider import EngineVoice, NoVoice  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
-from voice.providers.breeze_cpp import BreezeCppEngine, package_reference  # noqa: E402
+from voice.providers.breeze_cpp import BreezeCppEngine  # noqa: E402
 from voice.providers.breeze_cpp_proc import (FAILED, READY, STOPPED, BreezeCppProcesses, BreezeCppStatus,  # noqa: E402
                                              list_devices)
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE  # noqa: E402
@@ -272,20 +272,6 @@ class ReferenceTest(Case):
         self.assertEqual((len(server.voices), server.speeches), (1, []))
         self.speak(engine)
         self.assertEqual(len(server.voices), 1)
-
-    def test_package_reference_takes_the_characters_clip_else_the_first(self):
-        library = Library(self.dir / "library")
-        library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
-        reference = package_reference(Repository(library.root / "current.json"), self.tuning)
-        path, text = reference("voiced", "voiced", "zh")
-        self.assertEqual((path.name, text), ("reference-1.wav", "这是一段测试用的参考文本。"))
-        self.assertTrue(path.is_file())
-        self.put("voiced", reference_id="reference-2")
-        self.assertEqual(reference("voiced", "voiced", "zh")[0].name, "reference-2.wav")
-        self.put("voiced", reference_id="gone")
-        self.assertEqual(reference("voiced", "voiced", "zh")[0].name, "reference-1.wav")
-        self.assertIsNone(reference("voiced", "voiced", "en"))
-        self.assertIsNone(reference("voiced", None, "zh"))
 
 
 class StyleTest(Case):

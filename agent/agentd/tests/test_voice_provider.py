@@ -782,12 +782,12 @@ class MakeLocalProviderTest(unittest.TestCase):
         support.until(self, lambda: voice.processes.starts == 2)
 
     def test_idle_timeout_stops_local_processes_only_when_no_stream_is_active(self):
-        voice = self.provider(FakeBase("ready"), local_idle=0.05)
+        voice = self.provider(FakeBase("ready"), local_idle=0.5)
         self.addCleanup(voice.close)
         self.assertEqual(voice.processes.starts, 1)
         engine = voice.relay().engine
         engine._stream_entered()
-        time.sleep(0.12)
+        time.sleep(1.0)
         self.assertEqual(voice.processes.stops, 0, "active stream blocks idle stop")
         engine._stream_exited()
         support.until(self, lambda: voice.processes.stops == 1)
