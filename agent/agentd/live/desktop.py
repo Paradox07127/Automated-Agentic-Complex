@@ -59,6 +59,7 @@ _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
 # The placeholders Electron's redactText writes, such as [邮箱已遮蔽]: the text under one may have been cut.
 _REDACTED = re.compile(r"\[[^\[\]\n]{0,8}已遮蔽\]")
 _PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
+_ROWS = {"AXRow", "AXCell", "AXOutlineRow"}
 _CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}
 # Every role a row can start with: those Windows maps its control types to, and the macOS system and WebKit roles.
 _ROLES = _CLICKED | {
@@ -331,7 +332,8 @@ def cut(text):
 
 
 def button_like(tree, key):
-    return "AXPress" in tree.entries.get(key, {}).get("actions", []) or tree.roles[key] in _PRESSED
+    """A row or cell takes a click or a drop as a whole, with or without a press action."""
+    return "AXPress" in tree.entries.get(key, {}).get("actions", []) or tree.roles[key] in _PRESSED | _ROWS
 
 
 def lineage(tree, key):
@@ -393,11 +395,13 @@ def peak_target(view, frame, goal, bars):
     return (peak["x"] + peak["width"] / 2, peak["y"] + peak["height"] / 2), guard
 
 
-def mentioned(view, goal):
-    """A local name from the request, a whole label or one of its lines, may correct a loose explanation, never break a tie."""
+def mentioned(view, goal, lines=False):
+    """A local name from the request, a whole label (or with lines, one of its lines), may correct a loose explanation,
+    never break a tie."""
     query = canonical(goal or "")
     return [c for c in controls(view) if c.role in _PRESS and c.rect and
-            any(name and name in query for name in map(canonical, [c.label, *c.label.splitlines()]))]
+            any(name and name in query for name in map(canonical, [c.label.replace("\\n", " "), *(
+                re.split(r"\\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", c.label) if lines else ())]))]
 
 
 def visible(view, expected):
@@ -761,6 +765,7 @@ def resolve(command, frame, view, goal):
             direct = mentioned(view, goal)
             if direct and button not in direct:
                 raise Refused("read_only")
+            loose = mentioned(view, goal, lines=True)
             desired = None
             if button.role in _TOGGLES:
                 state = toggled(button)
@@ -768,7 +773,8 @@ def resolve(command, frame, view, goal):
                     raise Refused("ambiguous")
                 desired = not state if re.search(r"切换|\btoggle\b", goal, re.I) else not wants_off(goal)
             satisfied = desired is not None and toggled(button) == desired
-            review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable)
+            review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
+                bool(loose) and button not in loose
             if op == "click" and button.pressable:
                 return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review,
                               switch=desired)
