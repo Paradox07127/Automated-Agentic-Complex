@@ -149,7 +149,8 @@ class LiveRetarget:
         need(kind in KINDS, 'unknown_motion_kind')
         need(kind not in SEATED or self.seat_offset is not None, 'no_seat_anchors')
         xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
-        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=(kind == 'perform'))
+        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=(kind == 'perform'),
+                                                  ground=kind not in SEATED)
         style_ik = []
         if kind in SEATED:
             Q = style_retarget.knee_swivel(self.rig, Q, T, style_retarget.SIT_KNEE)
