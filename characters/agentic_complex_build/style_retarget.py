@@ -571,7 +571,7 @@ def _respread_twists(Q_before, Q, rig, twist):
     """Turn each twist node by its share of the change of its segment's roll between Q_before and Q, in place."""
     for u, E, nodes, shares in twist:
         roll = lambda q: twist_angle(rotation.compose(q[:, E], rotation.inv(rig.q0[E])), u)
-        change = np.angle(np.exp(1j*(roll(Q)-roll(Q_before))))
+        change = np.unwrap(np.angle(np.exp(1j*(roll(Q)-roll(Q_before)))))
         prev = 0.0
         for (j, axis), share in zip(nodes, shares):
             Q[:, j] = rotation.compose(rotation.from_rotvec(axis*((share-prev)*change)[:, None]), Q[:, j]); prev = share

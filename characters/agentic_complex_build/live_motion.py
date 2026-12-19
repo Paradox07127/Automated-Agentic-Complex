@@ -124,7 +124,7 @@ class LiveRetarget:
                                           hints=e-(s+h)/2, frames=frames)
         # spread_twists again on this arm: its twist nodes take the change of their segment's roll.
         for (_, _, nodes, shares), old, new in zip(twists, before, roll()):
-            q = Q[frames]; spread_roll(nodes, shares, new-old, q); Q[frames] = q
+            q = Q[frames]; spread_roll(nodes, shares, np.unwrap(np.angle(np.exp(1j*(new-old)))), q); Q[frames] = q
         return Q, float(overshoot)
 
     def stand_keyframe(self, t_sec):

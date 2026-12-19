@@ -83,9 +83,11 @@ def spread_roll(nodes,shares,tau,q):
         q[...,j,:]=rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau[...,None]),q[...,j,:]);prev=share
 def spread_twists(rig,twist,q):
     """q (...,N,4) in place: the twist nodes of each twists(rig) entry take their shares of the segment child's roll
-    relative to rest."""
+    relative to rest; over frames (q's first axis) the roll is unwrapped, so a roll past 180 degrees does not flip the nodes."""
     for u,E,nodes,shares in twist:
-        spread_roll(nodes,shares,twist_angle(rotation.compose(q[...,E,:],rotation.inv(rig.q0[E])),u),q)
+        tau=twist_angle(rotation.compose(q[...,E,:],rotation.inv(rig.q0[E])),u)
+        if tau.ndim and len(tau)>1:tau=np.unwrap(tau,axis=0)
+        spread_roll(nodes,shares,tau,q)
 class Rig:
     """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid, hips and twists, which a subclass sets."""
     def chain(self,j):
