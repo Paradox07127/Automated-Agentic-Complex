@@ -10,17 +10,19 @@ interface KVItem {
   mono?: boolean;
 }
 
-/** 键值列表：键 12/text-2，值 13/text-1，值可以用等宽字；缺数据显示「—」。 */
+/** 键值列表：键 12/text-2，值 13/text-1，值可以用等宽字；缺数据显示「—」。row 款每条一行 34 高的深色条，键在左，值在右侧胶囊里。 */
 export interface KVProps {
   /** 各行，按顺序显示 */
   items: KVItem[];
+  /** list：紧排的列表（默认）；row：每条一行深色条，值在胶囊里 */
+  look?: 'list' | 'row';
 }
 
-export function KV({ items }: KVProps) {
+export function KV({ items, look = 'list' }: KVProps) {
   return (
-    <dl className={styles.kv} data-stub="KV">
+    <dl className={styles.kv} data-stub="KV" data-look={look}>
       {items.map((it) => (
-        <div key={it.key} className={styles.row}>
+        <div key={it.key} className={styles.row} data-depth={look === 'row' ? '' : undefined}>
           <dt className={styles.key}>{it.key}</dt>
           {it.value == null ? (
             <dd className={styles.value}>

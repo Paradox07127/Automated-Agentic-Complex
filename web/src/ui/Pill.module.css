@@ -1,23 +1,23 @@
-/* State label, square: idle is chip, live is a solid ink frame, done is an ink block,
-   needs-a-look is a yellow block, accent a yellow frame, warn an orange block with a leading ▲,
-   failed adds a leading ! flag, inferred is a dashed frame. */
+/* Capsule tag (.g-tagy), shared by Pill and StatusTag: 17 px high (lg 24), one of five hues by data-hue; orange leads
+   with ▲ and red with ! so the hue is never the only sign. Outline looks: accent is a yellow frame, dashed is inferred. */
 .pill {
-  --pill-bg: var(--ef-chip);
+  --pill-bg: var(--ef-tag-grey);
   --pill-fg: var(--ef-text-1);
   --pill-line: transparent;
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--ef-sp-4);
-  height: 20px;
+  height: 17px;
   padding: 0 var(--ef-sp-8);
   border: var(--ef-lw-hair) solid var(--pill-line);
+  border-radius: var(--ef-r-cap);
   background: var(--pill-bg);
   color: var(--pill-fg);
   font-family: var(--ef-font-ui);
   font-size: var(--ef-fs-caption);
   font-stretch: var(--ef-wide);
-  font-weight: var(--ef-fw-medium);
+  font-weight: var(--ef-fw-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
@@ -29,58 +29,40 @@
   font-size: var(--ef-fs-body);
 }
 
-.pill[data-tone='mission'],
-.pill[data-tone='info'] {
-  --pill-bg: transparent;
-  --pill-line: var(--ef-text-1);
-}
-
-.pill[data-tone='success'] {
-  --pill-bg: var(--ef-text-1);
-  --pill-fg: var(--ef-canvas);
-  --pill-line: var(--ef-text-1);
-}
-
-.pill[data-tone='attention'],
-.pill[data-tone='danger'] {
+.pill[data-hue='yellow'] {
   --pill-bg: var(--ef-accent);
   --pill-fg: var(--ef-on-accent);
-  --pill-line: var(--ef-accent);
-  font-weight: var(--ef-fw-semibold);
 }
 
-.pill[data-tone='accent'] {
-  --pill-bg: transparent;
-  --pill-fg: var(--ef-accent-text);
-  --pill-line: var(--ef-accent-text);
+.pill[data-hue='blue'] {
+  --pill-bg: var(--ef-mission-accent);
+  --pill-fg: var(--ef-on-mission-accent);
 }
 
-.pill[data-tone='warn'] {
+.pill[data-hue='red'] {
+  --pill-bg: var(--ef-danger-vivid);
+  --pill-fg: var(--ef-on-danger-vivid);
+}
+
+.pill[data-hue='orange'] {
   --pill-bg: var(--ef-badge-dot);
   --pill-fg: var(--ef-on-accent);
-  --pill-line: var(--ef-badge-dot);
-  font-weight: var(--ef-fw-semibold);
 }
 
-.pill[data-tone='warn']::before {
+.pill:not([data-icon-only])[data-hue='orange']::before {
   content: '▲';
   font-size: 9px;
 }
 
-.pill[data-tone='danger'] {
-  padding-left: 0;
+.pill:not([data-icon-only])[data-hue='red']::before {
+  content: '!';
+  font-weight: 800;
 }
 
-.pill[data-tone='danger']::before {
-  content: '!';
-  align-self: stretch;
-  display: inline-flex;
-  align-items: center;
-  margin: -1px 0 -1px -1px;
-  padding: 0 5px;
-  background: var(--ef-text-1);
-  color: var(--ef-canvas);
-  font-weight: 800;
+.pill[data-line] {
+  --pill-bg: transparent;
+  --pill-fg: var(--ef-accent-text);
+  --pill-line: var(--ef-accent-text);
 }
 
 .pill[data-dashed] {

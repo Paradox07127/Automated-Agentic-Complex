@@ -83,6 +83,10 @@
   box-shadow: inset 0 1px 0 var(--ef-plate-rim), 0 0 0 1px var(--ef-rowplate-ic);
 }
 
+:global(html[data-kit]) .cell[aria-pressed='true'] {
+  background: url('/game-ui/kit/bg_wiki_equip_btn_select.png') left center / 100% 100% no-repeat, var(--ef-g-wiki-sel);
+}
+
 .cell[aria-pressed='true'] .ic {
   color: var(--ef-accent);
   transform: translateX(4px);

@@ -1,4 +1,6 @@
-/* Record row = a task row: dark plate with rounded right corners and a hairline edge, the category strip down the left edge at rest; selection is the light band with a category twill, grown in from the right. */
+/* Record row = a task row (.g-mcell): a 52 px dark plate, square at the left and round at the right, with a hairline edge, the
+   category strip down the left edge at rest; selection is the light band with a category twill, grown in from the right,
+   and a lit strip in the category colour spilling past the left edge. */
 .row {
   --row-cat: var(--ef-trace);
   position: relative;
@@ -7,11 +9,11 @@
   align-items: stretch;
   width: 100%;
   min-width: 0;
-  min-height: 56px;
+  min-height: 52px;
   padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-8) var(--ef-sp-16);
   border: var(--ef-lw-hair) solid var(--ef-mission-row-line);
   border-left: 0;
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 var(--ef-r-cap) var(--ef-r-cap) 0;
   background: var(--ef-mission-row);
   color: var(--ef-text-1);
   text-align: left;
@@ -24,6 +26,18 @@
 
 .row[data-category='ext'] {
   --row-cat: var(--ef-line-strong);
+}
+
+.row[data-category='yours'] {
+  --row-cat: var(--ef-accent);
+}
+
+.row[data-category='doing'] {
+  --row-cat: var(--ef-mission-accent);
+}
+
+.row[data-category='timed'] {
+  --row-cat: var(--ef-g-mission-green);
 }
 
 .row[data-attention] {
@@ -109,6 +123,44 @@
   visibility: visible;
   opacity: 0.5;
   animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
+}
+
+/* Lit strip (bg_mission_select_*): a glow around a 4 px bar, 11 px past the top, bottom and left edges. */
+.lit {
+  position: absolute;
+  top: -11px;
+  bottom: -11px;
+  left: -11px;
+  width: 26px;
+  background:
+    linear-gradient(var(--row-cat), var(--row-cat)) center / 4px calc(100% - 22px) no-repeat,
+    radial-gradient(closest-side, color-mix(in srgb, var(--row-cat) 55%, transparent), transparent);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .lit {
+  background: var(--row-cat);
+  -webkit-mask: url('/game-ui/kit/bg_mission_select_blue.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/bg_mission_select_blue.png') center / 100% 100% no-repeat;
+}
+
+.row[aria-pressed='true'] .lit {
+  visibility: visible;
+  animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
+}
+
+/* Track mark ◎ (icon_mission_blue): two rings, faint at rest, yellow on the selected row. */
+.trk {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  background: radial-gradient(circle, currentColor 0 4px, transparent 4.5px 7px, currentColor 7.5px 10px, transparent 10.5px);
+  color: color-mix(in srgb, var(--ef-text-1) 40%, transparent);
+}
+
+.row[aria-pressed='true'] .trk {
+  color: var(--ef-accent);
 }
 
 .inner {
@@ -218,7 +270,8 @@
   }
 
   .row[aria-pressed='true']::before,
-  .row[aria-pressed='true']::after {
+  .row[aria-pressed='true']::after,
+  .row[aria-pressed='true'] .lit {
     animation: none;
   }
 }
@@ -231,6 +284,8 @@
 :global([data-reduce-motion]) .row[aria-pressed='true']::before,
 :global([data-reduce-motion]) .row[aria-pressed='true']::after,
 :global(.still) .row[aria-pressed='true']::before,
-:global(.still) .row[aria-pressed='true']::after {
+:global(.still) .row[aria-pressed='true']::after,
+:global([data-reduce-motion]) .row[aria-pressed='true'] .lit,
+:global(.still) .row[aria-pressed='true'] .lit {
   animation: none;
 }

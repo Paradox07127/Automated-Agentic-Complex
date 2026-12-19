@@ -1,8 +1,9 @@
-import { stateVisual, type VisualStateKey } from '../domain';
+import { stateVisual, type VisualStateKey, type VisualTone } from '../domain';
 import { StatusLamp } from './game/StatusLamp';
+import pill from './Pill.module.css';
 import styles from './StatusTag.module.css';
 
-/** 状态标签：框型（实线框、墨块、黄块）+ 文字，统一从 domain 的 stateVisual 取。 */
+/** 状态标签：Pill 的胶囊画法，颜色按状态（等你黄、进行中蓝、警示橙、失败红、其余灰）+ 文字，统一从 domain 的 stateVisual 取。 */
 export interface StatusTagProps {
   /** 状态值 */
   state: VisualStateKey;
@@ -12,6 +13,16 @@ export interface StatusTagProps {
   iconOnly?: boolean;
 }
 
+const HUE: Record<VisualTone, string> = {
+  waiting: 'yellow',
+  running: 'blue',
+  warning: 'orange',
+  failed: 'red',
+  ok: 'grey',
+  idle: 'grey',
+  cancelled: 'grey',
+};
+
 export function StatusTag({ state, label, iconOnly }: StatusTagProps) {
   const v = stateVisual(state);
   const text = label ?? v.label;
@@ -19,9 +30,10 @@ export function StatusTag({ state, label, iconOnly }: StatusTagProps) {
   const shown = text.replace(/^[◆▲■✓□●▶]\s*/u, '');
   return (
     <span
-      className={styles.tag}
+      className={`${pill.pill} ${styles.tag}`}
       data-stub="StatusTag"
       data-tone={v.tone}
+      data-hue={HUE[v.tone]}
       data-shape={v.shape}
       data-token={v.token}
       data-icon-only={iconOnly || undefined}

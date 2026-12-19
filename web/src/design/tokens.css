@@ -47,6 +47,7 @@
   --ef-chip: #2E2E2E;
   --ef-tag-bg: #3A3A3A;
   --ef-tag-fg: #EDEDED;
+  --ef-tag-grey: rgba(255,255,255,.22);
   --ef-hatch: repeating-linear-gradient(-45deg,transparent 0 5px,rgba(237,237,237,.22) 5px 6.5px);
   --ef-contour: rgba(237,237,237,.09);
   --ef-tri-a: #FF00F0;
@@ -336,6 +337,7 @@
   --ef-chip: #E4E4E0;
   --ef-tag-bg: #161616;
   --ef-tag-fg: #FFFFFF;
+  --ef-tag-grey: rgba(22,22,22,.12);
   --ef-hatch: repeating-linear-gradient(-45deg,transparent 0 5px,rgba(22,22,22,.22) 5px 6.5px);
   --ef-contour: rgba(22,22,22,.09);
   --ef-tri-a: #FF00F0;
@@ -676,10 +678,12 @@
   --ef-r-opt: 0;
   --ef-r-list: 0;
   --ef-r-card: 6px;
+  --ef-r-cap: 999px;
   --ef-r-bubble: 14px;
   --ef-lw-hair: 1px;
   --ef-lw-focus: 2px;
   --ef-lw-category: 4px;
+  --ef-shadow-g-drop: 0 3px 6px -2px rgba(0,0,0,.4);
   --ef-z-raised: 10;
   --ef-z-sticky: 100;
   --ef-z-dropdown: 1000;

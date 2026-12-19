@@ -13,4 +13,16 @@ export const KVDemos: Array<{ name: string; props: KVProps }> = [
       ],
     },
   },
+  {
+    name: 'row',
+    props: {
+      look: 'row',
+      items: [
+        { key: '称呼你', value: '管理员' },
+        { key: '角色生日', value: '10 月 29 日' },
+        { key: '常用目录', value: '~/Documents/周报/2026', mono: true },
+        { key: '口头禅', value: null },
+      ],
+    },
+  },
 ];

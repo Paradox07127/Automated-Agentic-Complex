@@ -4,7 +4,7 @@ import { MicroLabel } from './game/Marks';
 import { InfoTip } from './InfoTip';
 import styles from './SecHead.module.css';
 
-/** 分组标题：黄竖条、标题、[n] 计数，有语义时一个方形状态点，其后一条通栏细线，右端操作和微型英文。要折叠时用 Fold 的 head 变体。 */
+/** 分组标题：黄竖条、标题、[n] 计数，有语义时一个方形状态点，其后一条通栏细线，右端操作、微型英文和一段刻线收尾。要折叠时用 Fold 的 head 变体。 */
 export interface SecHeadProps {
   /** 标题 */
   title: string;
@@ -18,6 +18,8 @@ export interface SecHeadProps {
   info?: string;
   /** 开发者项：标题旁一个 DEV 标 */
   dev?: boolean;
+  /** 字色：white 白字（默认），yellow 黄字（设置页分组），ink 纸面上的墨色 */
+  hue?: 'yellow' | 'white' | 'ink';
   /** 状态点的语义色，默认 none（不画点） */
   tone?: 'waiting' | 'running' | 'failed' | 'ok' | 'none';
   /** 右侧操作 */
@@ -43,7 +45,7 @@ interface SecHeadFold {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function SecHead({ title, lead, no, count, info, dev, tone = 'none', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
+export function SecHead({ title, lead, no, count, info, dev, hue = 'white', tone = 'none', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
   const pre = (
     <>
       <i className={styles.bar} aria-hidden="true" />
@@ -66,7 +68,7 @@ export function SecHead({ title, lead, no, count, info, dev, tone = 'none', righ
   const tip = info != null && <InfoTip>{info}</InfoTip>;
   const devMark = dev && <DevMark />;
   return (
-    <div className={styles.head} data-stub="SecHead" data-tone={tone} data-variant={variant} data-fold={fold ? '' : undefined} data-rule={rule ? undefined : 'off'}>
+    <div className={styles.head} data-stub="SecHead" data-hue={hue} data-tone={tone} data-variant={variant} data-fold={fold ? '' : undefined} data-rule={rule ? undefined : 'off'}>
       {fold ? (
         <h3 className={styles.title}>
           <button type="button" className={styles.toggle} aria-expanded={fold.open} aria-controls={fold.open ? fold.bodyId : undefined} onClick={fold.onToggle} onKeyDown={fold.onKeyDown}>
@@ -96,6 +98,7 @@ export function SecHead({ title, lead, no, count, info, dev, tone = 'none', righ
       )}
       <span className={styles.right}>{right}</span>
       {micro && <MicroLabel>{micro}</MicroLabel>}
+      {rule && <i className={styles.end} aria-hidden="true" />}
     </div>
   );
 }

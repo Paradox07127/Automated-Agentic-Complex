@@ -32,8 +32,8 @@ export interface FoldProps {
   right?: ReactNode;
   /** head：分组标题（SecHead 的样子）当折叠头 */
   variant?: 'row' | 'head';
-  /** head 变体：编号、状态点、右端微型英文 */
-  head?: Pick<SecHeadProps, 'no' | 'tone' | 'micro'>;
+  /** head 变体：编号、字色、状态点、右端微型英文 */
+  head?: Pick<SecHeadProps, 'no' | 'hue' | 'tone' | 'micro'>;
   /** 展开后的内容 */
   children: ReactNode;
 }

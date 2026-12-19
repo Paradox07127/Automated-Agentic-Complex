@@ -109,13 +109,63 @@
   white-space: nowrap;
 }
 
-.d {
+.d,
+.st {
   overflow: hidden;
   color: var(--ef-text-2);
   font-size: 12px;
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Selected (deco settings cell .sel): a yellow 1 px frame in place of the rim. */
+.row[data-sel] {
+  box-shadow: inset 0 0 0 1px var(--ef-accent), inset 0 1px 0 var(--ef-plate-top);
+}
+
+/* Inside SRowFootScope the description lives at the page foot: the row keeps the game's 40 px at a 42 px pitch. */
+.row[data-foot] {
+  min-height: var(--ef-h-xl);
+  margin-bottom: var(--ef-sp-2);
+  padding-top: var(--ef-sp-4);
+  padding-bottom: var(--ef-sp-4);
+}
+
+.scope {
+  display: contents;
+}
+
+/* The foot line (settings .s-desc): a yellow left rule, the row's title, then its description on one line. */
+.foot {
+  flex: 1;
+  min-width: 0;
+  min-height: 18px;
+  margin: 0;
+  padding-left: var(--ef-sp-8);
+  overflow: hidden;
+  border-left: 2px solid var(--ef-accent);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot b {
+  margin-right: var(--ef-sp-8);
+  font-weight: var(--ef-fw-medium);
+}
+
+.foot span {
+  color: color-mix(in srgb, currentColor 82%, transparent);
+}
+
+/* The foot sits on a dark bar in both themes, so the tones are the theme-fixed vivid ones. */
+.foot[data-tone='attention'] span {
+  color: var(--ef-accent);
+}
+
+.foot[data-tone='bad'] span {
+  color: var(--ef-danger-vivid);
 }
 
 .d[data-tone='attention'] {

@@ -37,3 +37,55 @@
   font: var(--ef-t-mono);
   padding-top: var(--ef-sp-4);
 }
+
+/* Row look (.g-kv): a dark 34 px bar per item, a short dotted tick under the key, the value in a capsule at the right.
+   The bar is dark in both themes, so its ink is theme-fixed white. */
+.kv[data-look='row'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-6);
+}
+
+.kv[data-look='row'] .row {
+  --kv-ink: var(--ef-g-btn-hover);
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-height: 34px;
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  background: var(--ef-g-wiki-sel);
+  color: var(--kv-ink);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.kv[data-look='row'] .key {
+  position: relative;
+  flex: none;
+  max-width: 45%;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  color: color-mix(in srgb, var(--kv-ink) 85%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-row) var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv[data-look='row'] .key::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 24px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
+  opacity: 0.5;
+}
+
+.kv[data-look='row'] .value {
+  margin-left: auto;
+  padding: var(--ef-sp-2) var(--ef-sp-12);
+  border-radius: var(--ef-r-cap);
+  background: color-mix(in srgb, var(--kv-ink) 25%, transparent);
+  color: var(--kv-ink);
+  text-align: right;
+}

@@ -1,14 +1,17 @@
-import type { ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react';
 import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
 
-/** 设置行（设置页、首次设置、角色 › 设定共用）：底板随主题；标题、ⓘ、标记，一行说明，右列控件；能被设置搜索按 id 定位。其余 `data-*` 原样放到行上。 */
+/** 设置行（设置页、首次设置、角色 › 设定共用）：底板随主题；标题、ⓘ、标记，一行说明，右列控件；能被设置搜索按 id 定位。其余 `data-*` 原样放到行上。
+ *  在 SRowFootScope 里时说明不占行，指向、聚焦或选中这一行时由同一范围里的 SRowFoot 显示。 */
 export interface SRowProps {
   /** 设置 id，作为锚点和搜索目标 */
   id: string;
   /** 标题 */
   title: string;
+  /** 常显的一行副标题，在 SRowFootScope 里也留在行里 */
+  subtitle?: ReactNode;
   /** 说明，只显示 1 行，超出省略 */
   desc?: ReactNode;
   /** 说明的语义色 */
@@ -29,6 +32,8 @@ export interface SRowProps {
   tall?: boolean | undefined;
   /** 控件可折成第二行 */
   wrap?: boolean | undefined;
+  /** 选中（键盘或页面当前指着的行）：黄框 */
+  selected?: boolean | undefined;
   /** 禁用 */
   disabled?: boolean | undefined;
   /** 禁用原因，悬停整行时显示 */
@@ -39,8 +44,78 @@ export interface SRowProps {
   [data: `data-${string}`]: string | boolean | undefined;
 }
 
-export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, disabled, disabledReason, className, children, ...data }: SRowProps) {
+/** What a row hands to the foot line. */
+interface FootNote {
+  id: string;
+  title: string;
+  desc: ReactNode;
+  tone: SRowProps['descTone'];
+}
+
+type From = 'point' | 'select';
+type Report = (from: From, id: string, note: FootNote | null) => void;
+
+const ReportCtx = createContext<Report | null>(null);
+const NoteCtx = createContext<FootNote | null>(null);
+
+/** 设置行说明的范围：里面的 SRow 不在行里画说明，指向、聚焦或选中时交给同一范围里的 SRowFoot。 */
+export interface SRowFootScopeProps {
+  /** 设置行和放 SRowFoot 的底部条 */
+  children: ReactNode;
+}
+
+export function SRowFootScope({ children }: SRowFootScopeProps) {
+  const [notes, setNotes] = useState<Record<From, FootNote | null>>({ point: null, select: null });
+  const report = useCallback<Report>(
+    (from, id, note) =>
+      setNotes((was) => {
+        if (note == null && was[from]?.id !== id) return was;
+        return { ...was, [from]: note };
+      }),
+    [],
+  );
+  return (
+    <ReportCtx.Provider value={report}>
+      <NoteCtx.Provider value={notes.point ?? notes.select}>
+        <div className={styles.scope} data-stub="SRowFootScope">
+          {children}
+        </div>
+      </NoteCtx.Provider>
+    </ReportCtx.Provider>
+  );
+}
+
+/** 页面底部的说明行：显示正被指向、聚焦或选中的设置行的标题和说明；没有时留空。读屏从行本身读说明，这里跳过。 */
+export function SRowFoot() {
+  const note = useContext(NoteCtx);
+  return (
+    <p className={styles.foot} data-stub="SRowFoot" data-tone={note?.tone} aria-hidden="true" title={note && typeof note.desc === 'string' ? note.desc : undefined}>
+      {note && (
+        <>
+          <b>{note.title}</b>
+          <span>{note.desc}</span>
+        </>
+      )}
+    </p>
+  );
+}
+
+export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
+  const report = useContext(ReportCtx);
   const descId = `set-${id}-desc`;
+  const note = useMemo(() => (desc != null ? { id, title, desc, tone: descTone } : null), [id, title, desc, descTone]);
+
+  useEffect(() => {
+    if (!report || !selected || !note) return;
+    report('select', note.id, note);
+    return () => report('select', note.id, null);
+  }, [report, selected, note]);
+  useEffect(() => () => report?.('point', id, null), [report, id]);
+
+  const point = report && note ? () => report('point', id, note) : undefined;
+  const leave = report ? () => report('point', id, null) : undefined;
+  const blur = leave && ((e: FocusEvent<HTMLDivElement>) => !e.currentTarget.contains(e.relatedTarget) && leave());
+
   return (
     <div
       id={`set-${id}`}
@@ -56,6 +131,12 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
       {...data}
       data-sub={indent || undefined}
       data-tall={tall || undefined}
+      data-sel={selected || undefined}
+      data-foot={report ? '' : undefined}
+      onMouseEnter={point}
+      onMouseLeave={leave}
+      onFocus={point}
+      onBlur={blur}
     >
       <div className={styles.lab}>
         <div className={styles.tt}>
@@ -64,8 +145,9 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
           {effect !== 'now' && <EffectTag target={effect} pending={pending} />}
           {marks}
         </div>
+        {subtitle != null && <div className={styles.st}>{subtitle}</div>}
         {desc != null && (
-          <div id={descId} className={styles.d} data-tone={descTone} title={typeof desc === 'string' ? desc : undefined}>
+          <div id={descId} className={report ? styles.vh : styles.d} data-tone={descTone} title={!report && typeof desc === 'string' ? desc : undefined}>
             {desc}
           </div>
         )}

@@ -1,14 +1,14 @@
 import { useId, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import styles from './Row.module.css';
 
-/** 列表行 = 任务行：暗底板右侧圆角，左 4 px 类别条常显（none 只在指向时出现），外部会话用虚线框；选中加浅色带与类别色斜纹，带子从右向左展开。 */
+/** 列表行 = 任务行：暗底板右端半圆，左 4 px 类别条常显（none 只在指向时出现），外部会话用虚线框；选中加浅色带与类别色斜纹，带子从右向左展开，左缘一道类别色光条外溢。右端可放追踪标 ◎。 */
 export interface RowProps {
   /** 标题 */
   title: ReactNode;
   /** 副行 */
   sub?: ReactNode;
-  /** 左类别条：角色任务 / 智能体会话 / 外部会话（虚线框） */
-  category?: 'mission' | 'neutral' | 'ext' | 'none';
+  /** 左类别条：角色任务 / 智能体会话 / 外部会话（虚线框）；按状态：yours 黄（等你处理）、doing 蓝（她在做）、timed 绿（定时） */
+  category?: 'mission' | 'neutral' | 'ext' | 'none' | 'yours' | 'doing' | 'timed';
   /** 「需要你」：类别条换成等你橙 */
   attention?: boolean;
   /** 高 56 / 40，默认 task */
@@ -27,11 +27,13 @@ export interface RowProps {
   onClick?: (e: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => void;
   /** 悬停提示（禁用时让给禁用原因） */
   tip?: string;
+  /** 追踪中：右端画 ◎，值是它的读屏词 */
+  track?: string;
   /** `data-*` 透传到行根元素（定位、跳转落点） */
   [data: `data-${string}`]: string | number | boolean | undefined;
 }
 
-export function Row({ title, sub, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, ...data }: RowProps) {
+export function Row({ title, sub, category = 'none', attention, height = 'task', badge, right, selected, disabled, disabledReason, onClick, tip, track, ...data }: RowProps) {
   const reasonId = useId();
   const activate = (e: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (!disabled) onClick?.(e);
@@ -60,6 +62,7 @@ export function Row({ title, sub, category = 'none', attention, height = 'task',
       onClick={activate}
       onKeyDown={onKeyDown}
     >
+      <i className={styles.lit} aria-hidden="true" />
       <div className={styles.inner}>
         <div className={styles.main}>
           <span className={styles.title}>{title}</span>
@@ -76,6 +79,7 @@ export function Row({ title, sub, category = 'none', attention, height = 'task',
             {right && <span className={styles.right}>{right}</span>}
           </div>
         )}
+        {track && <span className={styles.trk} role="img" aria-label={track} />}
       </div>
     </div>
   );

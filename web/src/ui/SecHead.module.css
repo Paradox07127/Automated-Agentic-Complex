@@ -1,19 +1,44 @@
-/* Group title (ListTitleNode): a 4×14 yellow bar, the title, [n], a hairline running to the right end, then the
-   head's actions and its micro English. */
+/* Group title (ListTitleNode, settings .g-sec): a 4×15 yellow bar, the title at 13 px bold, [n], a hairline running to the
+   right end, then the head's actions, its micro English and the end ticks (deco_mission_end). */
 .head {
+  --sec-ink: var(--ef-text-1);
+  --sec-rule: var(--ef-line);
   display: flex;
   align-items: center;
   gap: var(--ef-sp-12);
-  min-height: 28px;
+  min-height: 33px;
   padding: 0 0 var(--ef-sp-4);
   color: var(--ef-text-2);
+}
+
+.head[data-hue='yellow'] {
+  --sec-ink: var(--ef-set-title);
+  --sec-rule: var(--ef-set-rule);
+}
+
+.head[data-hue='ink'] {
+  --sec-ink: var(--ef-paper-text);
+  --sec-rule: color-mix(in srgb, var(--ef-paper-text) 30%, transparent);
+  color: var(--ef-paper-text-2);
 }
 
 .bar {
   flex: none;
   width: 4px;
-  height: 14px;
+  height: 15px;
   background: var(--ef-accent);
+}
+
+.head[data-hue='yellow'] .bar {
+  background: var(--ef-set-title-bar);
+}
+
+/* End ticks: a 42×4 strip of short bars after everything else. */
+.end {
+  flex: none;
+  width: 42px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--sec-rule) 0 2px, transparent 2px 5px);
 }
 
 /* State mark: a square in the state's shape, no hue. */
@@ -43,8 +68,8 @@
 }
 
 .title {
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / var(--ef-lh-title-1) var(--ef-font-sans);
+  color: var(--sec-ink);
+  font: 700 var(--ef-fs-body) / var(--ef-lh-title-1) var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -70,7 +95,7 @@
   flex: 1;
   min-width: var(--ef-sp-24);
   height: var(--ef-lw-hair);
-  background: var(--ef-line);
+  background: var(--sec-rule);
 }
 
 .head[data-rule='off'] .right::before {

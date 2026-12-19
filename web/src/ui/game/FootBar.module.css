@@ -1,0 +1,33 @@
+/* Page foot bar (character .cr-foot): a 40 px dark band, the hint taking the free width, the buttons at the right. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: var(--ef-h-xl);
+  padding: var(--ef-sp-4) var(--ef-sp-8) var(--ef-sp-4) var(--ef-sp-12);
+  background: var(--ef-hud-toast);
+  color: var(--ef-hud-ink);
+}
+
+.hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, currentColor 82%, transparent);
+  font: var(--ef-t-table);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The settings foot line keeps its own colours inside the hint. */
+.hint > [data-stub='SRowFoot'] {
+  color: var(--ef-hud-ink);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}

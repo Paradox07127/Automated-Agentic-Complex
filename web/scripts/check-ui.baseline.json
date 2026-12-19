@@ -788,8 +788,7 @@
     "btn": 1
   },
   "src/ui/Pill.module.css": {
-    "fontPx": 1,
-    "space": 4
+    "fontPx": 1
   },
   "src/ui/Plate.module.css": {
     "space": 1
@@ -801,8 +800,7 @@
     "btn": 1
   },
   "src/ui/Row.module.css": {
-    "color": 2,
-    "radius": 2
+    "color": 2
   },
   "src/ui/Row.tsx": {
     "btn": 1
@@ -841,9 +839,6 @@
   },
   "src/ui/Spinner.module.css": {
     "color": 2
-  },
-  "src/ui/StatusTag.module.css": {
-    "space": 4
   },
   "src/ui/Switch.module.css": {
     "radius": 2

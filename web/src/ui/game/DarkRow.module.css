@@ -1,4 +1,4 @@
-/* ▶ dark row (charinfoprofile voice row): a darker lead cell, white text, controls on the right. */
+/* ▶ dark row (charinfoprofile voice row, .g-lrow): a darker lead cell, white text, controls on the right; its shadow falls straight down. */
 .row {
   /* The plate is dark in both themes. Its children read --dr-ink for text; white and black are theme-fixed stand-ins (no such token yet). */
   --dr-ink: var(--ef-g-btn-hover);
@@ -24,7 +24,8 @@
   backdrop-filter: blur(6px);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--dr-ink) 7%, transparent),
-    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent);
+    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent),
+    var(--ef-shadow-g-drop);
   transition: background-color var(--ef-dur-g-btn) linear;
 }
 
@@ -40,11 +41,11 @@
   --dr-row: var(--dr-row-sel);
 
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--dr-ink) 7%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ef-accent) 35%, transparent);
+    inset 0 0 0 1px var(--ef-accent),
+    var(--ef-shadow-g-drop);
 }
 
-/* Selected: a 4 px yellow left edge over the lead. */
+/* Selected (.g-lrow.on): a yellow frame, a 4 px yellow left edge over the lead. */
 .row[data-selected]::before {
   content: '';
   position: absolute;
@@ -120,7 +121,8 @@ button.hit:focus-visible {
 .row[data-state='fail'] {
   box-shadow:
     inset 4px 0 0 var(--ef-danger),
-    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent);
+    inset 0 -2px 0 color-mix(in srgb, var(--dr-black) 14%, transparent),
+    var(--ef-shadow-g-drop);
 }
 
 /* Busy: a yellow sweep over the body and a short bar under the lead. */

@@ -1,0 +1,55 @@
+/* Dark panel head (overview .y-hd on the archive panel, character .cr-doc .dh): a 32 px bar, a 3 px yellow bar before the
+   title, the count on a dark block, the right slot pushed to the end. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+  min-height: var(--ef-h-md);
+  padding: 0 var(--ef-sp-12);
+  background: var(--ef-surface-2);
+  color: var(--ef-text-1);
+}
+
+.title {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding-left: var(--ef-sp-12);
+  overflow: hidden;
+  font: var(--ef-fw-semibold) var(--ef-fs-text) / var(--ef-lh-row) var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+/* Count block (.g-cnt): white figures on the tag block. */
+.count {
+  flex: none;
+  min-width: 26px;
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-tag-bg);
+  color: var(--ef-tag-fg);
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.right {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}

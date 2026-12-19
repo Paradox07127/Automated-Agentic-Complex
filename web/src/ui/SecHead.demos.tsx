@@ -11,4 +11,6 @@ export const SecHeadDemos: Array<{ name: string; props: SecHeadProps }> = [
   { name: 'plain', props: { title: '其他', right: '按时间排序' } },
   { name: 'diag', props: { variant: 'diag', title: '进程', tone: 'ok', right: '4 个 │ 0 个不正常' } },
   { name: 'diag-failed', props: { variant: 'diag', title: '进程', tone: 'failed', right: '4 个 │ 1 个不正常' } },
+  { name: 'yellow', props: { hue: 'yellow', title: '画质与性能' } },
+  { name: 'ink', props: { hue: 'ink', title: '偏好', count: 6 } },
 ];
