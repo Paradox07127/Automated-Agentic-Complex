@@ -539,7 +539,9 @@
       "sites": "Websites",
       "noRead": "Websites are recorded once “Window Text and Page Text” is on.",
       "off": "Screen Awareness is off, so no apps or websites are recorded.",
-      "since": "App records are kept 7 days: this covers only the 7 days from {{date}}."
+      "since_one": "App records are kept 7 days: this covers only the {{count}} day from {{date}}.",
+      "since_other": "App records are kept 7 days: this covers only the {{count}} days from {{date}}.",
+      "expired": "App records are kept 7 days; none are left for these days."
     },
     "hour": {
       "title": "By Hour",

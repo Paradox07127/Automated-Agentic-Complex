@@ -6256,7 +6256,8 @@ export interface Resources {
         "sites": "网站",
         "noRead": "开启「窗口文字与网页正文」后才记录网站。",
         "off": "屏幕感知关着，没有记录用过的应用和网站。",
-        "since": "应用记录只保留 7 天：这里只有 {{date}} 起的 7 天。"
+        "since_other": "应用记录只保留 7 天：这里只有 {{date}} 起的 {{count}} 天。",
+        "expired": "应用记录只保留 7 天，这几天的已经不在了。"
       },
       "hour": {
         "title": "每小时",

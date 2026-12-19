@@ -230,6 +230,72 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(screen.getByRole('region', { name: '30 天合计' }).textContent).toMatch(/只有 \d+\.\d\d 起的 7 天/);
   });
 
+  /** Lets each /brief/range answer be changed before the page sees it; `retention` is agentd's history_retention. */
+  const answer = (edit: (r: BriefRange) => void, retention?: string) => {
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = await real(method, path, body);
+      if (path.startsWith('/brief/range')) edit(r.body as BriefRange);
+      if (retention && path.startsWith('/character/runtime')) (r.body as { history_retention: string }).history_retention = retention;
+      return r as never;
+    });
+  };
+
+  it('names the real span of the app ranking for a range ending before today, and says the records are gone past it', async () => {
+    pluginsOn();
+    const today = dayKey(clock());
+    answer((r) => {
+      r.apps_from = r.to < shift(today, -6) ? null : shift(today, -6);
+      if (!r.apps_from) r.apps = [];
+    });
+    mount(`&range=30&date=${shift(today, -2)}`);
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    fireEvent.click(screen.getByRole('radio', { name: '应用' }));
+    expect(screen.getByRole('region', { name: '30 天合计' }).textContent).toMatch(/只有 \d+\.\d\d 起的 5 天/);
+    cleanup();
+    mount(`&range=30&date=${shift(today, -10)}`);
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    fireEvent.click(screen.getByRole('radio', { name: '应用' }));
+    const side = screen.getByRole('region', { name: '30 天合计' }).textContent;
+    expect(side).toContain('应用记录只保留 7 天');
+    expect(side).not.toContain('没有前台应用的记录');
+  });
+
+  it('shows no daily average while no day of the range was recorded', async () => {
+    pluginsOn();
+    answer((r) => {
+      for (const d of r.days) {
+        d.recorded = false;
+        d.total = { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 };
+      }
+    });
+    mount('&range=7');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    const active = block('在电脑前 │ 日均');
+    expect(active.getAttribute('aria-label')).toBe('在电脑前 │ 日均 没有记录');
+    expect(active.textContent).not.toContain(hm(0));
+    for (const label of ['角色开口', '办完的事', '异常']) expect(block(label).textContent).not.toContain('日均 0');
+  });
+
+  it('does not open a recorded day past the history retention', async () => {
+    pluginsOn();
+    const today = dayKey(clock());
+    const old = shift(today, -10);
+    answer((r) => {
+      for (const d of r.days) if (d.date === old) d.recorded = true;
+    }, '7d');
+    const router = mount('&range=30');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    await settle();
+    const cell = document.querySelector<HTMLButtonElement>(`[data-cal-day="${old}"]`)!;
+    expect(cell.disabled).toBe(true);
+    expect(cell.getAttribute('title')).toBe('最多可回溯 6 天');
+    fireEvent.click(cell);
+    await settle();
+    expect(String((router.state.location.search as Record<string, unknown>).range).replaceAll('"', '')).toBe('30');
+    expect(document.querySelector<HTMLButtonElement>(`[data-cal-day="${shift(today, -6)}"]`)!.disabled).toBe(false);
+  });
+
   it('a range starting past 90 days back starts at the 90th day', () => {
     expect(rangeOf('30', '2026-08-01', '2026-10-29')).toEqual({ from: '2026-07-31', to: '2026-08-01' });
   });

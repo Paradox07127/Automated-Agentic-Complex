@@ -11,6 +11,10 @@ export interface RangeViewProps {
   range: BriefRange;
   view: '7' | '30';
   today: string;
+  /** The first day the 日 view opens: the history retention. */
+  min: string;
+  /** Why a day before `min` does not open. */
+  minReason: string;
   side: SideTab;
   onSide: (t: SideTab) => void;
   go: Go;
@@ -34,7 +38,8 @@ function peak(range: BriefRange, m: Metric): string | null {
 
 function kpis(range: BriefRange): Kpi[] {
   // Averages are per recorded day, the same days the calendar's mean counts.
-  const n = Math.max(1, range.days.filter((d) => d.recorded).length);
+  const n = range.days.filter((d) => d.recorded).length;
+  const daily = (v: number) => (n ? t('kpi.daily', { value: +(v / n).toFixed(1) }) : t('kpi.none'));
   const all = (m: keyof BriefRange['days'][number]['total']) => sum(range.days.map((d) => d.total[m]));
   const sw = range.switches;
   const active = all('active_min');
@@ -43,26 +48,27 @@ function kpis(range: BriefRange): Kpi[] {
     {
       id: 'active',
       label: t('kpi.activeAvg'),
-      value: sw.scr ? hm(active / n) : '—',
-      said: sw.scr ? hm(active / n) : t('kpi.none'),
+      value: sw.scr && n ? hm(active / n) : '—',
+      said: sw.scr && n ? hm(active / n) : t('kpi.none'),
       note: sw.scr ? (peak(range, 'active_min') ?? t('kpi.noAvg')) : t('kpi.scrOff'),
     },
-    { id: 'said', label: t('kpi.said'), value: said, said: String(said), note: [t('kpi.daily', { value: +(said / n).toFixed(1) }), peak(range, 'said')].filter(Boolean).join(' │ ') },
+    { id: 'said', label: t('kpi.said'), value: said, said: String(said), note: [daily(said), peak(range, 'said')].filter(Boolean).join(' │ ') },
   ];
   if (sw.agent || sw.code) {
     const done = all('done');
-    list.push({ id: 'done', label: t('kpi.done'), value: done, said: String(done), note: t('kpi.daily', { value: +(done / n).toFixed(1) }) });
+    list.push({ id: 'done', label: t('kpi.done'), value: done, said: String(done), note: daily(done) });
   }
   const err = all('err');
-  list.push({ id: 'err', label: t('kpi.err'), value: err, said: String(err), note: t('kpi.daily', { value: +(err / n).toFixed(1) }) });
+  list.push({ id: 'err', label: t('kpi.err'), value: err, said: String(err), note: daily(err) });
   return list;
 }
 
-export function RangeView({ range, view, today, side, onSide, go, onDay }: RangeViewProps) {
+export function RangeView({ range, view, today, min, minReason, side, onSide, go, onDay }: RangeViewProps) {
   const sw = range.switches;
   const self = sum(range.days.map((d) => d.total.self));
   const replied = sum(range.days.map((d) => d.total.replied));
-  const partial = range.apps_from && range.apps_from > range.from ? t('apps.since', { date: md(range.apps_from) }) : undefined;
+  const appsFrom = range.apps_from;
+  const partial = appsFrom && appsFrom > range.from ? t('apps.since', { date: md(appsFrom), count: range.days.filter((d) => d.date >= appsFrom).length }) : undefined;
   const title = t('cal.title', { from: md(range.from), to: md(range.to) });
   const kept = range.days.filter((d) => d.recorded);
   const best = kept.reduce<BriefRange['days'][number] | null>((b, d) => (d.total.said > (b?.total.said ?? 0) ? d : b), null);
@@ -85,7 +91,7 @@ export function RangeView({ range, view, today, side, onSide, go, onDay }: Range
           </span>
         }
       >
-        <DayCalendar days={range.days} today={today} label={title} onPick={onDay} />
+        <DayCalendar days={range.days} today={today} min={min} minReason={minReason} label={title} onPick={onDay} />
       </Panel>
       <Side
         title={t(`side.range${view}`)}
@@ -99,7 +105,15 @@ export function RangeView({ range, view, today, side, onSide, go, onDay }: Range
           </>
         }
         clips={<ClipRows clips={range.clips} />}
-        apps={sw.scr ? <AppRows apps={range.apps} note={partial} /> : <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />}
+        apps={
+          !sw.scr ? (
+            <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />
+          ) : appsFrom ? (
+            <AppRows apps={range.apps} note={partial} />
+          ) : (
+            <p className={s.sub}>{t('apps.expired')}</p>
+          )
+        }
       />
     </div>
   );

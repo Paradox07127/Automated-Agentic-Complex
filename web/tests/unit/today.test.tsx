@@ -66,6 +66,13 @@ describe('今天', () => {
     mount(`&focus=item-${A1}`);
     await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)?.hasAttribute('data-nav-hl')).toBe(true), { timeout: 3000 });
   });
+
+  it('lists an unresolved approval among the day’s events with 外部智能体接入 the only work plug-in on, as Home links to it', async () => {
+    pluginsReset();
+    pluginsOn('daily_brief', 'screen_awareness', 'external_access');
+    mount();
+    await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)).not.toBeNull(), { timeout: 3000 });
+  });
 });
 
 describe('a consent change', () => {

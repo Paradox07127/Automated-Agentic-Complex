@@ -110,8 +110,9 @@ export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartPr
 }
 
 /** One cell a day of a range, shaded by how often she and you talked; a cell opens its day. 7 days stand in one row of
- *  big cells, more in a calendar a week a row, Monday first. A day agentd kept no record of is hatched and opens nothing. */
-export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDay[]; today: string; label: string; onPick: (date: string) => void }) {
+ *  big cells, more in a calendar a week a row, Monday first. A day agentd kept no record of is hatched and opens nothing;
+ *  a day before `min` opens nothing either and says `minReason`. */
+export function DayCalendar({ days, today, min, minReason, label, onPick }: { days: BriefRangeDay[]; today: string; min: string; minReason: string; label: string; onPick: (date: string) => void }) {
   const { t } = useTranslation('overview');
   const said = days.filter((d) => d.recorded && d.total.said > 0).map((d) => d.total.said);
   const lo = Math.min(...said);
@@ -131,6 +132,7 @@ export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDa
         {days.map((d, i) => {
           const none = !d.recorded;
           const tip = none ? t('stats.cal.none') : t('stats.cal.tip', { count: d.total.said, self: d.total.self, reply: d.total.replied });
+          const gone = !none && d.date < min;
           const wd = new Date(`${d.date}T12:00:00`).getDay();
           return (
             <button
@@ -141,10 +143,10 @@ export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDa
               data-l={none ? undefined : heatLevel(d.total.said, lo, hi)}
               data-none={none || undefined}
               data-cur={d.date === today || undefined}
-              title={tip}
-              aria-label={`${md(d.date)} ${tip}`}
+              title={gone ? minReason : tip}
+              aria-label={`${md(d.date)} ${tip}${gone ? ` │ ${minReason}` : ''}`}
               style={week ? undefined : { gridColumnStart: ((lead + i) % 7) + 1 }}
-              disabled={none}
+              disabled={none || gone}
               onClick={() => onPick(d.date)}
             >
               <span className={`${s.calDate} num`}>

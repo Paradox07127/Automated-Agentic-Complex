@@ -79,7 +79,7 @@ export function OverviewPage() {
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
-  const put = (next: { range?: View; date?: string }) =>
+  const put = (next: { range?: View; date?: string; sum?: undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
   const reads = state !== 'loading';
 
@@ -98,7 +98,7 @@ export function OverviewPage() {
   const work = plugins.personal_agent || plugins.coding_sessions;
   const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(noonOf(date)), enabled: reads && view === 'd' && !isToday && chatRuns(plugins) });
   const convs = (isToday ? brief?.convs : convQ.data) ?? [];
-  const waiting = isToday && work ? snap.pending.filter((p) => !p.resolved) : [];
+  const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
   const now = useNow(snap.now, still, waiting.length > 0 ? 1000 : 60_000);
   const day0 = new Date(`${date}T00:00:00`).getTime();
@@ -108,9 +108,10 @@ export function OverviewPage() {
   const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
   const reminders = q.data ? snap.reminders.filter((r) => inDay(r.due_at)) : [];
 
+  const fake = !window.agenticComplex && demo ? `&demo=${encodeURIComponent(demo)}` : '';
   const sumQ = useQuery({
     queryKey: ['today', demo, 'l1', date],
-    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
+    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}${fake}`)).sessions,
     enabled: reads && !!params.sum,
   });
   const [sum, setSum] = useState<string | null>(null);
@@ -139,7 +140,7 @@ export function OverviewPage() {
       </Region>
     ) : (
       <Region q={rangeQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
-        {(r) => <RangeView range={r} view={view} today={today} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
+        {(r) => <RangeView range={r} view={view} today={today} min={shift(today, -back)} minReason={t('page.backLimit', { count: back })} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
       </Region>
     );
   const reread = () =>
@@ -196,7 +197,15 @@ export function OverviewPage() {
         )}
       </PageIssues>
       {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
-      {sumRow && <SummarySheet row={sumRow} onClose={() => setSum(null)} />}
+      {sumRow && (
+        <SummarySheet
+          row={sumRow}
+          onClose={() => {
+            setSum(null);
+            put({ sum: undefined });
+          }}
+        />
+      )}
       {errs && <ErrorSheet errors={dayQ.data?.errors} isToday={isToday} go={go} onClose={() => setErrs(false)} />}
     </div>
   );
