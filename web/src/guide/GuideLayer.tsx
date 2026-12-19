@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
 import { GUIDE_DEMO } from '../shell/demo';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
-import { GuideRun, type GuideEnd } from './GuideRun';
+import type { GuideEnd } from './GuideRun';
 import { narrator, type Narrator } from './narrate';
 import { navigate } from '../shell/nav';
 import { pageTour, TOURS, type GuideTour } from './tours';
+
+/** The tour's card and frame, whose code loads when a tour first opens. */
+export const loadGuideRun = () => import('./GuideRun');
+const GuideRun = lazy(() => loadGuideRun().then((m) => ({ default: m.GuideRun })));
 
 /** Window event the top bar's 「?」 sends: the open page's tour again. */
 export const REPLAY_GUIDE = 'endfield:guide-replay';
@@ -177,5 +181,9 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   }, [tour, run, start]);
 
   if (!run || !onTourPage(run.tour, page)) return null;
-  return <GuideRun key={run.tour.id} tour={run.tour} saved={run.saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />;
+  return (
+    <Suspense fallback={null}>
+      <GuideRun key={run.tour.id} tour={run.tour} saved={run.saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />
+    </Suspense>
+  );
 }

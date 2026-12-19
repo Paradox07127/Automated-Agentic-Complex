@@ -1,7 +1,11 @@
 // The page's display language and its text (protocol/i18n). It starts in the URL's `lang` (screenshots, tests), else the shell's
 // (bridge `language`), else zh-Hans; the shell's later changes arrive as `<html lang>`, which the preload sets.
-import i18next from 'i18next';
+// Only the display language's tables load: this module waits for them, and a change of language loads the new tables before
+// it switches.
+import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
+// domain/errorText reads zh-Hans `common:nav.logs` in every display language.
+import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
 
 export const UI_LANGUAGES = ['zh-Hans', 'en', 'ja'] as const;
 export type UiLanguage = (typeof UI_LANGUAGES)[number];
@@ -10,12 +14,29 @@ export type UiLanguage = (typeof UI_LANGUAGES)[number];
 export const HTML_LANG: Readonly<Record<UiLanguage, string>> = { 'zh-Hans': 'zh-CN', en: 'en', ja: 'ja' };
 const INTL_LOCALE: Readonly<Record<UiLanguage, string>> = { 'zh-Hans': 'zh-CN', en: 'en-US', ja: 'ja-JP' };
 
-const tables = import.meta.glob<Record<string, unknown>>('../../protocol/i18n/*/*.json', { eager: true, import: 'default' });
-const resources: Record<string, Record<string, Record<string, unknown>>> = {};
-for (const [path, table] of Object.entries(tables)) {
-  const [, lng, ns] = /\/i18n\/([^/]+)\/([^/]+)\.json$/.exec(path)!;
-  (resources[lng!] ??= {})[ns!] = table;
+const LOCALES = import.meta.glob<Record<string, ResourceKey>>('./locales/*.ts', { import: 'default' });
+const loads = new Map<string, Promise<Record<string, ResourceKey>>>();
+
+/** One language's tables by namespace. */
+function tables(lng: string): Promise<Record<string, ResourceKey>> {
+  let load = loads.get(lng);
+  if (!load) {
+    load = LOCALES[`./locales/${lng}.ts`]!().then((files) => Object.fromEntries(Object.entries(files).map(([path, table]) => [/([^/]+)\.json$/.exec(path)![1]!, table])));
+    loads.set(lng, load);
+  }
+  return load;
 }
+
+const backend: BackendModule = {
+  type: 'backend',
+  init() {},
+  read(lng, ns, done) {
+    tables(lng).then(
+      (t) => done(null, t[ns]),
+      (e: Error) => done(e, false),
+    );
+  },
+};
 
 export const isUiLanguage = (v: unknown): v is UiLanguage => UI_LANGUAGES.includes(v as UiLanguage);
 
@@ -38,12 +59,15 @@ function startLanguage(): UiLanguage {
   return isUiLanguage(shell) ? shell : 'zh-Hans';
 }
 
-void i18next.use(initReactI18next).init({
-  resources,
-  lng: startLanguage(),
+const start = startLanguage();
+const first = await tables(start);
+await i18next.use(backend).use(initReactI18next).init({
+  resources: { 'zh-Hans': { common: zhCommon }, [start]: first },
+  partialBundledLanguages: true,
+  lng: start,
   fallbackLng: false,
   supportedLngs: [...UI_LANGUAGES],
-  ns: Object.keys(resources['zh-Hans']!),
+  ns: Object.keys(first),
   defaultNS: 'common',
   initAsync: false,
   interpolation: { escapeValue: false },

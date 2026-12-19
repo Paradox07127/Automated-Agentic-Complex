@@ -6,7 +6,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import i18n, { tKey } from '../../src/i18n';
+import i18n, { language, tKey } from '../../src/i18n';
 import { HomePage } from '../../src/pages/home/Page';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { OverviewGate } from '../../src/pages/overview/Gate';
@@ -55,11 +55,13 @@ describe('key screens follow the display language without a reload', () => {
     it(name, async () => {
       await mount(Page, search, surface);
       for (const [lng, html] of [['zh-Hans', 'zh-CN'], ['en', 'en'], ['ja', 'ja']] as const) {
-        const word = tKey(key, { lng });
         await act(async () => {
           document.documentElement.lang = html;
           await new Promise((r) => setTimeout(r, 0));
         });
+        // A language other than the start one loads before the page switches to it.
+        await waitFor(() => expect(language()).toBe(lng));
+        const word = tKey(key, { lng });
         await waitFor(() => expect(shows(word), `${name} ${lng}: ${word}`).toBe(true), { timeout: 3000 });
       }
       expect(shows(tKey(key, { lng: 'zh-Hans' })), `${name}: no zh-Hans word left`).toBe(false);

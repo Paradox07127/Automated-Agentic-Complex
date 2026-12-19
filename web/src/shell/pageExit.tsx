@@ -65,7 +65,8 @@ function copy(id: string, box: HTMLElement): Copy | null {
   ghost.inert = true;
   // The scroll box is not positioned, so the copy is placed in its offsetParent and does not scroll with the next page;
   // it stays inside the box in the tree so the pages' @container page queries still match.
-  ghost.style.cssText = `position:absolute;top:${box.offsetTop}px;left:${box.offsetLeft}px;width:${box.clientWidth}px;height:${box.clientHeight}px;overflow:hidden;pointer-events:none;z-index:calc(var(--ef-z-sticky) + 1)`;
+  // Contained and on its own layer: the next page's layout and paint in the same frames leave it alone.
+  ghost.style.cssText = `position:absolute;top:${box.offsetTop}px;left:${box.offsetLeft}px;width:${box.clientWidth}px;height:${box.clientHeight}px;overflow:hidden;contain:strict;will-change:transform;pointer-events:none;z-index:calc(var(--ef-z-sticky) + 1)`;
   // Stands in for the scroll box: page heights in % resolve against it, and its old offset stays in view.
   const page = document.createElement('div');
   page.style.cssText = `display:flow-root;height:100%;translate:0 ${-box.scrollTop}px`;
@@ -92,5 +93,10 @@ function leave({ id, box, ghost }: Copy) {
     const a = playOnce(ghost, [{ opacity: 1 }, { opacity: 0 }], { duration: FADE.duration, easing: ease ?? 'linear' });
     if (a) runs.push(a);
   }
+  // The clip starts in the frame that first draws the next page, every track at once; left pending, each track would start
+  // only when the compositor has its layer ready, some frames later and apart.
+  requestAnimationFrame((now) => {
+    for (const a of runs) a.startTime = now;
+  });
   void runsEnd(runs).then(() => ghost.remove());
 }

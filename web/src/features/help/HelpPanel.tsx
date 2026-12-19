@@ -14,12 +14,8 @@ import { Btn, Empty, Icon, Row, SecHead, Sheet, StatusTag, Tabs } from '../../ui
 import { FixCard } from '../fix';
 import { groupEntries, MANUAL_GROUPS, manualEntry, pageEntries, type ManualEntry } from './manual';
 import { ManualBody } from './ManualBody';
+import { OPEN_HELP } from './open';
 import styles from './HelpPanel.module.css';
-
-/** Window event that opens the help panel on 本页. */
-export const OPEN_HELP = 'endfield:help-open';
-
-export const openHelp = (): void => void window.dispatchEvent(new Event(OPEN_HELP));
 
 export type HelpTab = 'page' | 'manual' | 'trouble';
 
@@ -168,10 +164,10 @@ function TroubleTab({ open, close }: { open: (id: string) => void; close: () => 
 }
 
 /** The main window's help: 本页 (the page's tour and entries), 手册 (docs/manual) and 排障 (recent errors with their fixes), with
- *  重新运行首次设置 under each. */
-export function HelpPanel({ page }: { page: string | undefined }) {
+ *  重新运行首次设置 under each. `startOpen`: it mounts on the OPEN_HELP that first asked for it. */
+export function HelpPanel({ page, startOpen = false }: { page: string | undefined; startOpen?: boolean }) {
   const { t } = useTranslation(['features', 'settings']);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [tab, setTab] = useState<HelpTab>('page');
   const [entryId, setEntryId] = useState<string | null>(null);
   useEffect(() => {

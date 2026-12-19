@@ -14,7 +14,8 @@ afterEach(async () => {
 });
 
 describe('failure words', () => {
-  it('has every code of protocol/errors/errors.json in all three languages, zh-Hans as the table writes it', () => {
+  it('has every code of protocol/errors/errors.json in all three languages, zh-Hans as the table writes it', async () => {
+    await i18n.loadLanguages([...UI_LANGUAGES]);
     for (const lng of UI_LANGUAGES) {
       for (const e of TABLE) {
         for (const part of ['reason', 'next'] as const) {

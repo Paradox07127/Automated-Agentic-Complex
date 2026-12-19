@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorRecordRow } from '../../src/bridge/logs';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { HelpPanel, manualEntry, openHelp, recentErrors } from '../../src/features/help';
+import { openHelp } from '../../src/features/help';
+import { HelpPanel, recentErrors } from '../../src/features/help/HelpPanel';
+import { manualEntry } from '../../src/features/help/manual';
 import { REPLAY_GUIDE, START_GUIDE } from '../../src/guide/GuideLayer';
 import { navRoute } from '../../src/shell/nav';
 

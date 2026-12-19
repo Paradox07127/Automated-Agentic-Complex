@@ -109,10 +109,11 @@ function missingLabel(path: string): string {
 
 const optionId = (i: number) => `ef-cmd-opt-${i}`;
 
-/** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. */
-export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
+/** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. `typed`: what was typed
+ *  after ⌘K while this code loaded. */
+export function CmdPalette({ routes, onClose, typed = '' }: { routes: PageRoute[]; onClose: () => void; typed?: string }) {
   const { t } = useTranslation(['shell', 'common']);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(typed);
   const [index, setIndex] = useState(0);
   const [stopping, setStopping] = useState<Task | null>(null);
   const data = usePaletteIndex();

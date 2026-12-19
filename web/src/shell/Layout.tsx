@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
-import { CmdPalette } from './CmdPalette';
 import { CommandBar } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
@@ -11,9 +10,10 @@ import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
-import { HelpPanel } from '../features/help';
-import { GuideLayer } from '../guide/GuideLayer';
+import { OPEN_HELP } from '../features/help';
+import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
 import { getPlugins, setRunningPlugins } from './plugins';
+import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { switchRoute } from './switches';
 import { ToastHost } from './toast';
@@ -23,6 +23,30 @@ import styles from './Layout.module.css';
 /** Window event a page dispatches to open the ⌘K palette. */
 export const OPEN_PALETTE = 'endfield:open-palette';
 
+// The palette and the help panel load on their first use, or earlier when 主页 is idle.
+const loadPalette = () => import('./CmdPalette');
+const loadHelp = () => import('../features/help/HelpPanel');
+const CmdPalette = lazy(() => loadPalette().then((m) => ({ default: m.CmdPalette })));
+const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
+
+/** Set once 主页 has started loading the rest of the code ahead. */
+let prefetched = false;
+
+/** While the palette's code loads after ⌘K, takes the characters typed, so they reach its field and not the page. */
+function PaletteKeys({ onType }: { onType: (key: string) => void }) {
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onType(e.key);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onType]);
+  return null;
+}
+
 export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
@@ -30,7 +54,11 @@ export function Layout() {
   const route = findRoute(pathname);
   const guide = route?.id === 'onboarding';
   const { theme, still, demo } = useDemo();
+  const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
+  const [typed, setTyped] = useState('');
+  const type = useCallback((key: string) => setTyped((s) => s + key), []);
+  const [help, setHelp] = useState(false);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
@@ -114,6 +142,37 @@ export function Layout() {
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
   useEffect(() => {
+    if (!palette) setTyped('');
+  }, [palette]);
+
+  // The help panel listens itself once it is mounted.
+  useEffect(() => {
+    if (help) return;
+    const onHelp = () => setHelp(true);
+    window.addEventListener(OPEN_HELP, onHelp);
+    return () => window.removeEventListener(OPEN_HELP, onHelp);
+  }, [help]);
+
+  // On 主页, once it has loaded: the panels' code and each open page's chunk while idle, and a page's chunk under the pointer.
+  const home = route?.id === 'home';
+  useEffect(() => {
+    if (!home || !loaded || prefetched) return;
+    prefetched = true;
+    void prefetchIdle([loadPalette, loadHelp, loadGuideRun, ...pageLoads(shown.current, 'home', getPlugins)]);
+  }, [home, loaded]);
+  useEffect(() => {
+    const box = content.current;
+    if (!home || !box) return;
+    const onOver = (e: PointerEvent) => {
+      const label = (e.target as Element).closest('button')?.getAttribute('aria-label');
+      const r = label ? shown.current.find((x) => pageTitle(x) === label) : undefined;
+      if (r && prefetchable(r, getPlugins())) void prefetchPage(r);
+    };
+    box.addEventListener('pointerover', onOver);
+    return () => box.removeEventListener('pointerover', onOver);
+  }, [home]);
+
+  useEffect(() => {
     if (guide) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
@@ -169,11 +228,19 @@ export function Layout() {
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
           </main>
-          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
+          {palette && (
+            <Suspense fallback={<PaletteKeys onType={type} />}>
+              <CmdPalette routes={routes} typed={typed} onClose={() => setPalette(false)} />
+            </Suspense>
+          )}
         </div>
       </div>
       <GuideLayer page={route?.id} still={still} demo={demo} />
-      <HelpPanel page={route?.id} />
+      {help && (
+        <Suspense fallback={null}>
+          <HelpPanel page={route?.id} startOpen />
+        </Suspense>
+      )}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
     </HeaderSlotContext.Provider>
