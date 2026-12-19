@@ -7,21 +7,8 @@
   --ef-fs-eyebrow: var(--ef-fs-body);
   --ef-t-meta: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-sans);
   --ef-text-3: var(--ef-text-2);
-  /* Band over --ef-hud-band; the desktop alpha keeps the dialog text at 4.5:1 on a white desktop. */
-  --band-a: 70%;
   --bubble-t1: var(--ef-text-1);
   --bubble-t2: var(--ef-track-text);
-  --band: color-mix(in srgb, var(--ef-hud-band) var(--band-a), transparent);
-  --band-fade: linear-gradient(
-    90deg,
-    var(--band),
-    color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.91), transparent) 16%,
-    color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.71), transparent) 33%,
-    color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.44), transparent) 51%,
-    color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.22), transparent) 67%,
-    color-mix(in srgb, var(--ef-hud-band) calc(var(--band-a) * 0.09), transparent) 84%,
-    transparent
-  );
   /* DesktopLayout's fallback insets for the bubble (BubbleRoot's PAD_*): the top holds the ✕ that overhangs the card's corner, the sides and bottom the tail. */
   --pad-x: 16px;
   --pad-bottom: 16px;
@@ -55,18 +42,9 @@
   --pad-bottom: var(--pad-x);
 }
 
-/* Light: the band turns white under dark text. */
+/* Light: the faint ink turns the light theme's. */
 :global(html[data-theme='light']) .root {
-  --band-a: 88%;
   --bubble-t2: var(--ef-text-2);
-}
-
-/* Reduced transparency and increased contrast: the band turns solid and loses its fade. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .root {
-    --band: var(--ef-hud-solid);
-    --band-fade: none;
-  }
 }
 
 .root:empty {

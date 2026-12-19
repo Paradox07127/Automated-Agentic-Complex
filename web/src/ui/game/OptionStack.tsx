@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../Icon';
 import styles from './OptionStack.module.css';
 
 /** A row's leave and the stagger between rows, as OptionStack.module.css plays them. */
-const OUT_MS = 90;
+const OUT_MS = 167;
 const STAGGER_MS = 40;
 
 /** 选项列的一行。 */
@@ -18,7 +18,7 @@ export interface OptionStackItem {
   live?: boolean;
 }
 
-/** 交互选项列（游戏 F 交互选项）：竖排的行，每行一块深色底板，朝她的一端是半圆、图标在半圆里，另一端渐隐；悬停加白描边，按下变暗、整行下沉。side=left 时镜像。紧凑款是只留图标的圆键，名字进悬停提示。 */
+/** 交互选项列（游戏对话选项）：竖排的行，每行一块深色底板，朝她的一端是半圆、图标在半圆里，另一端渐隐；有游戏贴图时是对话选项原件（描边条加 80% 深底），指到的一行整条变白、字变深，左边一枚黄三角来回轻推；没有贴图时悬停加白描边、按下变暗下沉。收起时各行向外滑 30 px 淡出。side=left 时镜像。紧凑款是只留图标的圆键，名字进悬停提示。 */
 export interface OptionStackProps {
   items: readonly OptionStackItem[];
   /** 列在她哪一侧：right（默认）半圆在左、往右渐隐，left 镜像 */

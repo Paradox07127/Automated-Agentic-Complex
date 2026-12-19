@@ -1,21 +1,35 @@
-/* The game's dialogue subtitle, with no card: the grey line before, her name between two rules, then her line centred on
-   BubbleRoot's band, which fades out toward both ends. Text keeps the HUD's shadow; the time line runs under the band. */
+/* The game's dialogue subtitle (dialogsubtitlepanel), with no card: the grey line before, then her name and her line on
+   one left edge over a feathered dark shade, the rule with its two dots (Line, Dot1, Dot2) down their left. The root sets
+   data-theme="dark": white words with the HUD's shadow on any desktop. The time line runs under the words. */
 .sub {
+  --sub-shade: color-mix(in srgb, var(--ef-hud-band) 56%, transparent);
+  --sub-in: 30px;
+  --sub-feather: var(--ef-sp-32);
+
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: var(--ef-sp-4);
   box-sizing: border-box;
   width: 480px;
-  color: var(--bubble-t1);
-  text-align: center;
+  color: var(--ef-hud-bubble-text);
+  text-align: start;
   text-shadow: var(--ef-hud-text-shadow);
+  --bubble-t1: var(--ef-hud-bubble-text);
+  --bubble-t2: var(--ef-hud-bubble-text-2);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sub {
+    --sub-shade: var(--ef-hud-solid);
+    --sub-feather: 0px;
+  }
 }
 
 .prev {
-  max-width: 80%;
   margin: 0;
+  padding: 0 var(--ef-sp-32) 0 var(--sub-in);
   overflow: hidden;
   color: var(--ef-ink-s1);
   font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-sans);
@@ -23,23 +37,54 @@
   white-space: nowrap;
 }
 
-:global(html[data-theme='light']) .prev {
-  color: var(--ef-ink-s2);
-}
-
 .name {
-  align-self: center;
+  margin: 0;
+  color: var(--ef-accent);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
 }
 
+/* The shade: a dark plate faded out over its outer 24 px on all four sides, no edge to see. */
 .band {
   position: relative;
-  align-self: stretch;
-  padding: var(--ef-sp-8) 12% var(--ef-sp-12);
-  background: linear-gradient(90deg, transparent, var(--band) 18%, var(--band) 82%, transparent);
+  isolation: isolate;
+  padding: var(--ef-sp-8) var(--ef-sp-32) var(--ef-sp-12) var(--sub-in);
+}
+
+.band::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--sub-shade);
+  -webkit-mask:
+    linear-gradient(90deg, transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent),
+    linear-gradient(transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent);
+  -webkit-mask-composite: source-in;
+  mask:
+    linear-gradient(90deg, transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent),
+    linear-gradient(transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+/* The rule down the words' left, a dot at each end. */
+.band::after {
+  content: '';
+  position: absolute;
+  top: var(--ef-sp-12);
+  bottom: var(--ef-sp-12);
+  left: calc(var(--sub-in) - var(--ef-sp-16));
+  width: 3px;
+  background:
+    radial-gradient(circle, currentcolor 1.2px, transparent 1.6px) top / 3px 3px no-repeat,
+    radial-gradient(circle, currentcolor 1.2px, transparent 1.6px) bottom / 3px 3px no-repeat,
+    linear-gradient(color-mix(in srgb, currentcolor 45%, transparent), color-mix(in srgb, currentcolor 45%, transparent)) center / 1px 100% no-repeat;
+  pointer-events: none;
 }
 
 .band :global([data-kind]) {
-  align-items: center;
+  align-items: flex-start;
+  text-align: start;
 }
 
 /* ✕ at the band's right end, and the hover row under it: they show on hover or keyboard focus. */
@@ -55,10 +100,9 @@
   position: absolute;
   z-index: 2;
   top: 100%;
-  left: 50%;
+  left: var(--sub-in);
   padding-top: var(--ef-sp-8);
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
 .acts,
@@ -85,12 +129,12 @@
   }
 }
 
-/* Along the band's foot, from the middle out. */
+/* Along the words' foot, under them. */
 .timer {
   position: absolute;
-  right: 20%;
-  bottom: 0;
-  left: 20%;
+  right: var(--ef-sp-32);
+  bottom: var(--ef-sp-4);
+  left: var(--sub-in);
   height: 2px;
   background: currentcolor;
   opacity: 0.3;
@@ -106,12 +150,11 @@
 .wave {
   position: absolute;
   bottom: 0;
-  left: 50%;
+  left: var(--sub-in);
   display: flex;
   gap: var(--ef-sp-2);
   align-items: center;
   height: 10px;
-  transform: translateX(-50%);
 }
 
 .wave > i {

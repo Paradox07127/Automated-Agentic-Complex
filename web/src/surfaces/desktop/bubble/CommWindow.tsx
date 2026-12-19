@@ -75,6 +75,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       aria-label={name}
       data-comm=""
       data-region=""
+      data-theme="dark"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
@@ -87,11 +88,11 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
         <div ref={msgs.ref} className={talk.log} data-comm-log="" data-fade={msgs.faded ? '' : undefined} aria-live="polite" onScroll={msgs.onScroll}>
           {log.map((e, i) =>
             e.kind === 'you' ? (
-              <TalkLine key={`you:${e.id}`} who="you" first={firstOf(who, i)} head={head}>
+              <TalkLine key={`you:${e.id}`} who="you" first={firstOf(who, i)} head={head} name={name}>
                 {e.text}
               </TalkLine>
             ) : (
-              <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} of={e.of} live>
+              <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
                 <Her bar={e.bar} go={go} />
               </TalkLine>
             ),

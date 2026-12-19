@@ -1,20 +1,18 @@
 /* The game's SNS comm float, drawn here: a dark title bar with a cyan status block and a striped end cap, the panel hung
    straight under it with three short colour bars on its top rim at the right, dark at about 84 % with a 1 px light rim
-   and no blur. Her lines sit in
-   dark bubbles on the left, the user's in light ones on the right; a head starts each run by one speaker. The 通讯窗
-   (CommWindow) is the same frame with its input row in place of the foot. Width 420, at most --card-max tall. */
+   and no blur. Dark in both themes (the root sets data-theme="dark"), as the game's, so it reads over a light or a dark
+   desktop. The window's four corners share one radius and its shadow falls straight down. Her lines sit in the shared
+   chat bubble on the left, the user's on the right; her head starts each run of hers. The 通讯窗 (CommWindow) is the same
+   frame with its input row in place of the foot. Width 420, at most --card-max tall. */
 .frame {
   --tf-cyan: #19cffe;
   --tf-magenta: #d813d5;
-  --tf-her: #464445;
-  --tf-her-text: #f3f3f1;
-  --tf-you: #f0eeef;
-  --tf-you-text: #262626;
   --tf-panel: rgb(24 27 26 / calc(var(--bubble-a, 0.9) * 0.93));
   --tf-rim: var(--ef-hud-ink-rule);
   --tf-ink: var(--ef-hud-bubble-text);
   --tf-ink-2: var(--ef-hud-bubble-text-2);
   --tf-rule: var(--ef-track-text);
+  --tf-r: calc(2 * var(--ef-r-card));
   --bubble-t1: var(--tf-ink);
   --bubble-t2: var(--tf-ink-2);
 
@@ -24,17 +22,10 @@
   box-sizing: border-box;
   width: 420px;
   max-height: var(--card-max, 420px);
+  border-radius: var(--tf-r);
+  box-shadow: var(--ef-shadow-node);
   color: var(--tf-ink);
   font: var(--ef-fw-regular) var(--ef-fs-text) / var(--ef-lh-text) var(--ef-font-sans);
-}
-
-/* Light: the panel turns paper white; the title bar and her bubbles keep the game's dark. */
-:global(html[data-theme='light']) .frame {
-  --tf-panel: rgb(242 241 239 / calc(var(--bubble-a, 0.9) * 0.97));
-  --tf-you: var(--ef-surface-inverse);
-  --tf-rule: var(--ef-paper-text);
-  --tf-ink: var(--ef-paper-text);
-  --tf-ink-2: var(--ef-paper-text-2);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -51,13 +42,9 @@
   align-items: stretch;
   gap: var(--ef-sp-8);
   height: 40px;
-  border-radius: var(--ef-r-card) var(--ef-r-card) 0 0;
+  border-radius: var(--tf-r) var(--tf-r) 0 0;
   background: linear-gradient(180deg, #5a5a5a 0 2px, #363636 2px, #2f2f2f);
   color: var(--ef-hud-bubble-text);
-}
-
-:global(html[data-theme='light']) .head {
-  color: var(--ef-surface-inverse);
 }
 
 .head > :global([data-stub='IconBtn']),
@@ -134,7 +121,7 @@
   flex: none;
   width: 26px;
   margin: var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-4) calc(-1 * var(--ef-sp-8));
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--ef-r-card) 4px 0;
   background: #d9d9d7;
 }
 
@@ -178,9 +165,7 @@
   min-height: 0;
   padding: var(--ef-sp-16) var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-16);
   border: 1px solid var(--tf-rim);
-  border-radius: 3px;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  border-radius: 0 0 var(--tf-r) var(--tf-r);
   background: var(--tf-panel);
 }
 
@@ -198,7 +183,7 @@
   flex-direction: column;
   gap: var(--ef-sp-8);
   min-height: 0;
-  padding-right: var(--ef-sp-4);
+  padding: var(--ef-sp-2) var(--ef-sp-4) var(--ef-sp-2) var(--ef-sp-2);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -211,113 +196,25 @@
 }
 
 .row {
-  display: flex;
   flex: none;
-  gap: var(--ef-sp-8);
-  align-items: flex-start;
 }
 
-.row[data-who='you'] {
-  flex-direction: row-reverse;
-}
-
-/* The head: 34 px, a white ring in a dark outer ring; hers is her picture or her outline. */
-.av,
-.gap {
-  flex: none;
-  width: 34px;
-}
-
-.av {
-  position: relative;
-  height: 34px;
-  box-sizing: border-box;
-  overflow: hidden;
-  border: 2px solid var(--ef-surface-inverse);
-  border-radius: 50%;
-  outline: 2px solid rgb(0 0 0 / 45%);
-  background: #3a4741;
-}
-
-.av > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 0;
-}
-
-.av:not(:has(img))::before,
-.av:not(:has(img))::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  border-radius: 50%;
-  transform: translateX(-50%);
-}
-
-.av:not(:has(img))::before {
-  top: 4px;
-  width: 14px;
-  height: 14px;
-  background: #9ec7ae;
-}
-
-.av:not(:has(img))::after {
-  top: 19px;
-  width: 24px;
-  height: 20px;
-  border-radius: 50% 50% 0 0;
-  background: #d9e6dd;
-}
-
-.av[data-who='you'] {
-  background: var(--ef-ink-s3);
-}
-
-.av[data-who='you']::before {
-  background: var(--ef-ink-s1);
-}
-
-.av[data-who='you']::after {
-  background: var(--ef-ink-s2);
-}
-
-/* Her bubble: #464445, radius 10; the user's #F0EEEF on the right; a thought dashed, with 想 before it. Either keeps the
-   other side's head column free, so the widest of hers and of the user's end on the same lines. */
-.bub {
-  position: relative;
+/* The words in the shared bubble take its ink; a thought has 想 before it. */
+.say {
   min-width: 0;
-  max-width: calc(100% - 2 * (34px + var(--ef-sp-8)));
-  padding: var(--ef-sp-6) var(--ef-sp-12);
-  border-radius: 10px;
-  background: var(--tf-her);
-  color: var(--tf-her-text);
   overflow-wrap: break-word;
-  --bubble-t1: var(--tf-her-text);
-  --bubble-t2: var(--tf-her-text);
+  --bubble-t1: currentcolor;
+  --bubble-t2: currentcolor;
 }
 
-.row[data-who='you'] .bub {
-  background: var(--tf-you);
-  color: var(--tf-you-text);
+.row[data-who='you'] .say {
   white-space: pre-wrap;
 }
 
-:global(html[data-theme='light']) .row[data-who='you'] .bub {
-  box-shadow: inset 0 0 0 1px var(--tf-rim);
-}
-
-.bub[data-of='thought'] {
+.say[data-of='thought'] {
   display: flex;
   gap: var(--ef-sp-8);
   align-items: baseline;
-  border: 1px dashed var(--ef-hud-ink-line);
-  background: transparent;
-  color: var(--tf-ink);
-  --bubble-t1: var(--tf-ink);
-  --bubble-t2: var(--tf-ink);
 }
 
 .tag {
@@ -329,11 +226,11 @@
 }
 
 /* Her line now: the bubble's own rows on her bubble's ground, without their band ink. */
-.row[data-live] .bub :global([data-kind]) {
+.row[data-live] .say :global([data-kind]) {
   font: inherit;
 }
 
-.row[data-live] .bub[data-of='thought'] > :last-child {
+.row[data-live] .say[data-of='thought'] > :last-child {
   flex: 1;
   min-width: 0;
 }

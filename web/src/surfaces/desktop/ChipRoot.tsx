@@ -260,7 +260,7 @@ export function ChipRoot() {
     >
       {shown && (
         // As tall as its marks: the drag region takes no clicks below them.
-        <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="">
+        <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="" data-theme="dark">
           {mood && (
             <div className={styles.slot}>
               <span className={styles.face} data-region="" {...hover('mood')}>

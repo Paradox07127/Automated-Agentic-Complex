@@ -80,14 +80,14 @@ describe('system events show in the notice strip', () => {
     expect(strip()?.hasAttribute('data-region')).toBe(true);
   });
 
-  it('a reminder\'s head says 提醒 and how long ago it came, with no bell and no clock time', async () => {
+  it('a reminder\'s line under the strip says 提醒 and how long ago it came, with no clock time', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW + 4 * 60_000);
     const b = mountBubble();
     await b.cards([REMINDER]);
-    const head = strip()!.querySelector('p')!;
-    expect(head.textContent).toBe('提醒5 分前');
-    expect(head.querySelector('svg')).toBeNull();
+    const foot = [...strip()!.querySelectorAll('p')].at(-1)!;
+    expect(foot.textContent).toBe('提醒5 分前');
+    expect(foot.querySelector('svg')).toBeNull();
   });
 
   it('the strips keep their actions: 打开, 查看详情', async () => {

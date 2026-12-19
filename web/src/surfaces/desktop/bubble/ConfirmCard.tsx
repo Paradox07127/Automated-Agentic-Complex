@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { CardAction } from '../../../domain';
-import { approvalView, TimeLeft, useApprove, type ApprovalStackItem } from '../../../features/approval';
+import { approvalView, dangerRuleText, TimeLeft, useApprove, type ApprovalStackItem } from '../../../features/approval';
 import { Btn } from '../../../ui/Btn';
 import { CloseKey } from '../../../ui/game';
-import { Paper } from '../../../ui/Paper';
 import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
 
@@ -20,9 +19,10 @@ export interface ConfirmCardProps {
 }
 
 /**
- * 要你批准 on the decision paper: the striped top edge, the tag with the time left, the title, where it came from, the
- * command, then 详情 │ 拒绝 │ 批准 as on every approval surface. It does not go by itself; the close key at
- * the top right folds it into the status mark's 待批准 n.
+ * 要你批准 in the game's yellow-headed window (commonpopupbg), small: 待批准 and the time left on the yellow band, then the
+ * title, where it came from, the command and 详情; a dangerous call has the red alarm strip over the band with the rule it
+ * hit. 拒绝 and 批准 ride the window's bottom edge, as on every approval surface. It does not go by itself; the close key on
+ * the top right corner folds it into the status mark's 待批准 n.
  */
 export function ConfirmCard({ card, more, tail = null, act, onDetails, note = null }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -43,31 +43,32 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       role="alertdialog"
       aria-label={t('confirm.label', { title: v.title })}
     >
-      <Paper priority={v.dangerous ? 0 : 1}>
-      <span className={styles.drag} data-drag="" aria-hidden="true" />
-      <span className={styles.close}>
-        <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
-      </span>
-      <p className={styles.tag}>
-        <span aria-hidden="true">◆</span> {t('common:status.awaitingApproval')}{more > 0 && ` │ ${t('confirm.more', { count: more })}`}
-        {secondsLeft != null && (
-          <span className={styles.time}>
-            <TimeLeft secondsLeft={secondsLeft} />
-          </span>
-        )}
-      </p>
-      <div className={styles.scroll}>
-        <h4 className={styles.title}>{v.title}</h4>
-        {v.origin && <p className={styles.who}>{v.origin}</p>}
-        {shown && <q className={styles.cmd}>{shown}</q>}
-      </div>
-      {note && <p className={styles.err} role="alert">{note}</p>}
-      <div className={styles.row}>
+      <div className={styles.win} data-depth="">
+        <span className={styles.close}>
+          <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
+        </span>
+        {v.dangerous && <p className={styles.alarm}>{dangerRuleText(v.dangerRule ?? '')}</p>}
+        <p className={styles.head} data-drag="">
+          {t('common:status.awaitingApproval')}{more > 0 && ` │ ${t('confirm.more', { count: more })}`}
+          {secondsLeft != null && (
+            <span className={styles.time}>
+              <TimeLeft secondsLeft={secondsLeft} />
+            </span>
+          )}
+        </p>
+        <div className={styles.scroll}>
+          <h4 className={styles.title}>{v.title}</h4>
+          {v.origin && <p className={styles.who}>{v.origin}</p>}
+          {shown && <q className={styles.cmd}>{shown}</q>}
+        </div>
+        {note && <p className={styles.err} role="alert">{note}</p>}
         <span className={styles.link}>
           <Btn variant="text" size="sm" onClick={onDetails}>
             {t('common:actions.details')}
           </Btn>
         </span>
+      </div>
+      <div className={styles.row}>
         {deny && (
           <Btn variant="secondary" size="sm" onClick={() => act(deny)}>
             {t('common:actions.deny')}
@@ -80,7 +81,6 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
           </Btn>
         )}
       </div>
-      </Paper>
       {tail && (
         <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
           <path d="M0 0h12L2 10z" />

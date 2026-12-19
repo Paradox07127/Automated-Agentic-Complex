@@ -90,7 +90,10 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
-    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
+    {
+      id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' },
+      ...(!s?.plugins.some((p) => p === 'light_ai' || p === 'harness_bridge') && { off: offReason('light_ai') }),
+    },
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }

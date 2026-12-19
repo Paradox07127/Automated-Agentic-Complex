@@ -86,9 +86,10 @@ describe('快速输入 controls', () => {
 });
 
 describe('快速输入 theme', () => {
-  it('the box takes the page theme; the error rows stay a dark tips card', async () => {
+  it('in the 通讯窗 the box takes the window\'s game dark in both themes; alone it takes the page theme, the error rows a dark tips card', async () => {
     const dialog = await mount({});
-    expect(dialog.closest('[data-theme]:not(html)')).toBeNull();
+    expect(dialog.closest('[data-theme]:not(html)')?.getAttribute('data-theme')).toBe('dark');
+    expect(dialog.closest('[data-theme]:not(html)')?.hasAttribute('data-comm')).toBe(true);
     cleanup();
     render(
       <QuickInputBox role="示例甲" text="" onText={() => {}} attach={false} noMemory={false} onAttach={() => {}} onNoMemory={() => {}}

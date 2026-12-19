@@ -1,44 +1,39 @@
-/* The game's band toast: a solid band in the kind's colour across the top with hazard ticks under its ends, over a square
-   HUD panel with faint contour lines, no tail and no shadow; 320 wide, the band 13/18, the text 14/21 over three lines at
-   most. */
+/* The game's pickup toast: a 44 px tile in the kind's colour with its icon at the left, the text beside it on a dark plate
+   rounded at the left and fading toward the right (kept at 45 % there, so the words read over a white window), and the
+   kind's word and time on an underline below the plate; no shadow. 320 wide, the text 14/21 over three lines at most.
+   The root sets data-theme="dark". */
 .strip {
   --c: var(--ef-text-2);
   --c-on: var(--ef-on-accent);
+  --plate: var(--ef-hud-band);
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-4);
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: var(--ef-sp-12);
+  align-items: center;
   box-sizing: border-box;
   width: 320px;
   max-height: var(--card-max, none);
-  padding: 0 var(--ef-sp-12) var(--ef-sp-12);
+  padding: var(--ef-sp-6) var(--ef-sp-24) var(--ef-sp-6) var(--ef-sp-6);
+  border-radius: var(--ef-r-card) 0 0 var(--ef-r-card);
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--ef-hud-band) 96%, transparent),
-    color-mix(in srgb, var(--ef-hud-band) 90%, transparent) 70%,
-    color-mix(in srgb, var(--ef-hud-band) 80%, transparent)
+    color-mix(in srgb, var(--plate) 82%, transparent),
+    color-mix(in srgb, var(--plate) 66%, transparent) 60%,
+    color-mix(in srgb, var(--plate) 45%, transparent)
   );
-  color: var(--bubble-t1);
+  color: var(--ef-hud-bubble-text);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 21px var(--ef-font-sans);
-  isolation: isolate;
+  text-shadow: var(--ef-hud-text-shadow);
+  --bubble-t1: var(--ef-hud-bubble-text);
+  --bubble-t2: var(--ef-hud-bubble-text-2);
   /* toastIn and toastOut (NoticeStrip.tsx) scale it from and to its left edge. */
   transform-origin: left center;
 }
 
-/* Contour lines over the panel, under the band. */
-.strip::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--bubble-t1);
-  opacity: 0.06;
-  z-index: -1;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='currentColor' stroke-width='.6'%3E%3Cpath d='M-5 18c14-6 22 4 36 0s20-14 34-10 22 12 40 6'/%3E%3Cpath d='M-5 30c16-6 24 6 38 1s22-16 36-11 20 13 36 8'/%3E%3Cpath d='M-5 44c14-4 26 7 40 2s18-15 32-11 24 12 38 7'/%3E%3Cpath d='M-5 60c18-5 26 6 40 1s22-13 36-9 20 10 34 6'/%3E%3Cpath d='M-5 76c16-4 24 5 38 1s22-12 36-8 22 9 36 5'/%3E%3Cpath d='M-5 90c14-3 26 4 40 0s20-10 34-7 22 8 36 4'/%3E%3Cpath d='M52 34c6-6 16-6 20 0s-4 12-12 11-12-5-8-11z'/%3E%3Cpath d='M56 36c4-3 10-3 12 1s-3 7-8 6-7-3-4-7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  pointer-events: none;
-}
-
 .strip[data-tone='remind'] {
   --c: var(--ef-mission-accent);
+  --c-on: var(--ef-g-btn-hover);
 }
 
 .strip[data-tone='done'] {
@@ -54,56 +49,57 @@
   --c: var(--ef-g-reddot);
 }
 
-:global(html[data-theme='light']) .strip[data-tone='remind'] {
-  --c-on: var(--ef-g-btn-hover);
-}
-
-:global(html[data-theme='light']) .strip[data-tone='error'] {
-  --c: var(--ef-danger-text);
-}
-
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .strip {
     background: var(--ef-hud-solid);
   }
 }
 
-/* The band: the kind's word on its colour, edge to edge. */
-.head {
-  position: relative;
-  display: flex;
-  flex: none;
-  gap: var(--ef-sp-6);
-  align-items: center;
-  margin: 0 calc(-1 * var(--ef-sp-12)) var(--ef-sp-6);
-  padding: var(--ef-sp-4) var(--ef-sp-12);
+.tile {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ef-r-card) 0 0 var(--ef-r-card);
   background: var(--c);
   color: var(--c-on);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 18px var(--ef-font-sans);
 }
 
-/* Hazard ticks under both ends of the band. */
-.head::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  right: var(--ef-sp-12);
-  left: var(--ef-sp-12);
-  height: 3px;
-  background:
-    repeating-linear-gradient(-60deg, var(--c) 0 1.5px, transparent 1.5px 4px) left / 48px 100% no-repeat,
-    repeating-linear-gradient(-60deg, var(--c) 0 1.5px, transparent 1.5px 4px) right / 48px 100% no-repeat;
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-2);
+  min-width: 0;
+  min-height: 0;
 }
 
-.head > b {
-  font-weight: 700;
+/* The word and time under the text, on a rule that runs past them. */
+.foot {
+  grid-column: 2;
+  justify-self: start;
+  display: flex;
+  gap: var(--ef-sp-6);
+  margin: 0;
+  padding: 0 var(--ef-sp-48) 1px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ef-hud-bubble-text) 50%, transparent);
+  color: color-mix(in srgb, var(--ef-hud-bubble-text) 85%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.foot > b {
+  font-weight: var(--ef-fw-semibold);
 }
 
 .time {
-  margin-left: auto;
-  padding-left: var(--ef-sp-12);
-  color: var(--c-on);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-num);
+  font-family: var(--ef-font-num);
+}
+
+.time::before {
+  content: '·';
+  margin-right: var(--ef-sp-6);
 }
 
 /* Three lines, then it scrolls: words and paths break only where they may, never cut with an ellipsis. */
@@ -112,6 +108,7 @@
   max-height: 63px;
   margin: 0;
   overflow-y: auto;
+  font-weight: var(--ef-fw-semibold);
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;

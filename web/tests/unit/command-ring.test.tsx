@@ -233,6 +233,12 @@ describe('the action table', () => {
     expect(viewItems({ ...STATE, capture: true }).at(-1)?.off).toBeUndefined();
     expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
   });
+
+  it('打开对话 greys with where to turn it on while neither AI 对话 nor the other kernels\' bridge runs', () => {
+    expect(wheelItems({ ...STATE, plugins: ['screen_reading'] })[5]).toMatchObject({ id: 'goChat', off: '已关闭：请在「功能」开启「AI 对话」' });
+    expect(wheelItems({ ...STATE, plugins: ['harness_bridge'] })[5]?.off).toBeUndefined();
+    expect(wheelItems(STATE)[5]?.off).toBeUndefined();
+  });
   it('送礼物 is greyed with why when her package has no gift action, or has it missing', () => {
     expect(giftOff([{ id: 'receive_gift', label: '收礼', enabled: true }])).toBeNull();
     expect(giftOff([{ id: 'wave', label: '挥手', enabled: true }])).toBe('当前角色尚未导入原作赠礼动作');

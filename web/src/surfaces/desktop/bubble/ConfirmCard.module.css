@@ -1,22 +1,18 @@
-/* The decision paper (ui/Paper, its tape red for a dangerous call) at the bubble's width, with a hard shadow. The root sets
-   data-theme="light", so the tokens inside read as on white in both themes. */
+/* The game's yellow-headed window (commonpopupbg) at the bubble's width: a light grey body under a yellow band, four
+   corners of one radius, the shadow straight down; the keys ride its bottom edge, half out, inside the card's own box. The
+   root sets data-theme="light", so the tokens inside read as on the light body in both themes. */
 .card {
+  --cc-r: calc(2 * var(--ef-r-card));
+  /* Half a small key: how far the keys hang below the window. */
+  --cc-ride: 14px;
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 300px;
   max-height: var(--card-max, none);
-  box-shadow: var(--ef-shadow-card);
   font: var(--ef-fw-regular) 13px / 20px var(--ef-font-sans);
   animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
-}
-
-/* No taller than the panel's card: the title, origin and command scroll, the tag and the decision row stay. */
-.card > [data-stub='Paper'] {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 @keyframes cc-in {
@@ -26,57 +22,85 @@
   }
 }
 
-.drag {
-  position: absolute;
-  top: 4px;
-  right: 40px;
-  left: 0;
-  height: 10px;
+/* No taller than the panel's card: the title, origin and command scroll, the band, 详情 and the keys stay. */
+.win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: calc(var(--cc-ride) + var(--ef-sp-8));
+  border-radius: var(--cc-r);
+  background: var(--ef-pop-body);
+  box-shadow: var(--ef-shadow-popup);
+  color: var(--ef-text-1);
 }
 
-.tag {
+/* A dangerous call: the red alarm strip over the band, the rule it hit in one line. */
+.alarm {
+  flex: none;
+  margin: 0;
+  padding: var(--ef-sp-4) var(--ef-sp-32) var(--ef-sp-4) var(--ef-sp-16);
+  overflow: hidden;
+  border-radius: var(--cc-r) var(--cc-r) 0 0;
+  background: var(--ef-danger-vivid);
+  color: var(--ef-on-danger-vivid);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The yellow band: 待批准, how many more wait, and the time left at its right end; it moves the panel. */
+.head {
   display: flex;
+  flex: none;
   gap: var(--ef-sp-6);
   align-items: center;
+  min-height: var(--ef-h-lg);
   margin: 0;
-  padding-right: var(--ef-sp-24);
-  color: var(--ef-warn-text);
-  font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
+  padding: 0 var(--ef-sp-32) 0 var(--ef-sp-16);
+  border-radius: var(--cc-r) var(--cc-r) 0 0;
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 20px var(--ef-font-sans);
+}
+
+.alarm + .head {
+  border-radius: 0;
 }
 
 .time {
   margin-left: auto;
-  color: var(--ef-paper-text-2);
   font: var(--ef-fw-medium) 13px / 18px var(--ef-font-num);
 }
 
-/* The close key inside the top right corner, as on the other overlays. */
+/* The close key on the window's top right corner, half out, as on the other overlays. */
 .close {
   position: absolute;
-  top: var(--ef-sp-8);
-  right: var(--ef-sp-8);
+  top: 0;
+  right: 0;
   z-index: 1;
+  translate: 40% -40%;
 }
 
-.tag,
 .err,
-.row {
+.link {
   flex: none;
 }
 
 .scroll {
   min-height: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-16) 0;
   overflow-y: auto;
 }
 
 .title {
-  margin: 4px 0 2px;
+  margin: 0 0 2px;
   font: var(--ef-fw-semibold) 15px / 22px var(--ef-font-sans);
 }
 
 .who {
   margin: 0;
-  color: var(--ef-paper-text-2);
+  color: var(--ef-text-2);
   font-size: 13px;
   line-height: 18px;
 }
@@ -95,35 +119,37 @@
   -webkit-box-orient: vertical;
 }
 
-/* The card is always on white (data-theme="light"). */
+/* The body is always light (data-theme="light"). */
 .err {
-  margin: 8px 0 0;
+  margin: 8px var(--ef-sp-16) 0;
   color: var(--ef-danger-text);
   font-size: 13px;
   line-height: 18px;
 }
 
-.row {
-  display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  margin-top: var(--ef-sp-12);
-}
-
-/* 详情's words start on the card's text edge: the text button's own side padding hangs out to the left. */
+/* 详情's words start on the body's text edge: the text button's own side padding hangs out to the left. */
 .link {
   display: flex;
-  margin-right: auto;
-  margin-left: calc(-1 * var(--ef-sp-12));
+  margin: var(--ef-sp-4) 0 0 calc(var(--ef-sp-16) - var(--ef-sp-12));
+}
+
+/* 拒绝 and 批准 centred on the window's bottom edge. */
+.row {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-12);
+  justify-content: center;
+  margin-top: calc(-1 * var(--cc-ride));
 }
 
 .tail {
   position: absolute;
-  bottom: -9px;
+  bottom: calc(var(--cc-ride) - 9px);
   width: 12px;
   height: 10px;
   overflow: visible;
-  fill: var(--ef-raised);
+  fill: var(--ef-pop-body);
 }
 
 .card[data-tail='right'] .tail {

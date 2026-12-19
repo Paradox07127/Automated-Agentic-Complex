@@ -10,11 +10,11 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
 export interface NoticeStripProps {
   tone: NoticeTone;
-  /** Before the word; a reminder has none, its blue band and word say it. */
+  /** On the tile; a reminder's is the bell. */
   icon?: IconName | undefined;
-  /** The kind's word in the head row. */
+  /** The kind's word, under the plate. */
   word: string;
-  /** At the head row's right end: how long ago a reminder came, 刚刚 for a result. */
+  /** After the word: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
   /** The body text, three lines at most. */
   text?: string;
@@ -29,23 +29,28 @@ export interface NoticeStripProps {
 }
 
 /**
- * A system event beside her (the game's band toast): the kind's word on a band of its colour across the top, the text on a
- * square HUD panel, one action and a 2 px time line. It opens sideways from the left as the game's toast does (toastIn:
- * the strip widens, then the text and the word flicker on).
+ * A system event beside her (the game's pickup toast, commonitemtoastpanel): the kind's icon on a tile of its colour at the
+ * left, the text and its one action beside it on a dark plate that fades toward the right, and under it the kind's word
+ * and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
+ * opens sideways from the left as the game's toast does (toastIn: the strip widens, then the text and the word flicker on).
  */
 export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.toastIn, ref, { autoplay: true });
   return (
-    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
-      <p className={styles.head}>
-        {icon && <Icon name={icon} size={16} />}
+    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
+      <span className={styles.tile} aria-hidden="true">
+        <Icon name={icon ?? 'bell'} size={24} />
+      </span>
+      <div className={styles.body}>
+        {text && <p className={styles.text} data-g="text">{text}</p>}
+        {children}
+        {one && <div className={styles.one}>{one}</div>}
+      </div>
+      <p className={styles.foot}>
         <b data-g="label">{word}</b>
         {time && <span className={styles.time}>{time}</span>}
       </p>
-      {text && <p className={styles.text} data-g="text">{text}</p>}
-      {children}
-      {one && <div className={styles.one}>{one}</div>}
       {timer && (
         <span
           key={timer.key}

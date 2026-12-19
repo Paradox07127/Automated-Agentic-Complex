@@ -3,7 +3,6 @@ import type { NavTarget } from '../../../shell/nav';
 import { Speech } from '../bubble/Speech';
 import type { CollapseTimer } from '../bubble/useCollapse';
 import type { Bar } from './commReducer';
-import bubble from '../bubble/Bubble.module.css';
 import styles from './Subtitle.module.css';
 
 export interface SubtitleProps {
@@ -26,9 +25,11 @@ export interface SubtitleProps {
 }
 
 /**
- * 字幕: while she is hidden or full screen covers her, the game's dialogue subtitle under the menu bar, with no card: her
- * name between two rules, her line centred on a band that fades out at both ends, and her line before it in grey above.
- * The hover row, ✕ and the time line under the band are the bubble's. It stays where native puts it.
+ * 字幕: while she is hidden or full screen covers her, the game's dialogue subtitle (dialogsubtitlepanel) under the menu
+ * bar, with no card: white words over a feathered dark shade that fades out on every side, a thin rule with a dot at each
+ * end down their left, her name small and yellow over her line, and her line before it in grey above. Dark in both themes,
+ * so it reads on a light or a dark desktop. The hover row, ✕ and the time line under the words are the bubble's. It stays
+ * where native puts it.
  */
 export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer, speaking, hovered }: SubtitleProps) {
   const [focused, setFocused] = useState(false);
@@ -38,13 +39,14 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
       className={styles.sub}
       data-subtitle-band=""
       data-region=""
+      data-theme="dark"
       data-open={open ? '' : undefined}
       onFocus={() => setFocused(true)}
       onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget))}
     >
       {prev && <p className={styles.prev}>{prev}</p>}
-      {name && <p className={`${bubble.name} ${styles.name}`}>{name}</p>}
       <div className={styles.band}>
+        {name && <p className={styles.name}>{name}</p>}
         {[bar, side].map(
           (b) =>
             b && (

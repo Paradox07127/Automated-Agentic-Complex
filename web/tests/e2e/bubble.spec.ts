@@ -9,7 +9,7 @@ async function open(page: Page, params: Record<string, string>) {
   await page.goto(`stack.html#/bubble?${new URLSearchParams({ ...params, still: '1' }).toString()}`);
 }
 
-test('通讯窗: the input follows the panel theme, and nothing in it runs out sideways or past the panel', async ({ page }) => {
+test('通讯窗: the game dark window and its white capsule are the same in both themes, and nothing in it runs out sideways or past the panel', async ({ page }) => {
   const colors: string[] = [];
   for (const theme of ['dark', 'light']) {
     await open(page, { mode: 'input', theme });
@@ -32,7 +32,7 @@ test('通讯窗: the input follows the panel theme, and nothing in it runs out s
       expect(box.y + box.height, theme).toBeLessThanOrEqual(panel.y + panel.height);
     }
   }
-  expect(colors[0]).not.toBe(colors[1]);
+  expect(colors[0]).toBe(colors[1]);
 });
 
 test('demo=stack: her three lines of one batch all show in the talk float, the newest last', async ({ page }) => {

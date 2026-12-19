@@ -6,7 +6,7 @@ import { formatClock } from '../../../domain';
 import { messageBlocks } from '../../../features/message';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { IconBtn } from '../../../ui/IconBtn';
-import { WhiteCapsule } from '../../../ui/game';
+import { Bubble, WhiteCapsule } from '../../../ui/game';
 import type { SayReplyTo } from '../../../bridge/desktop';
 import { StopAct, type ActsProps, type Vote } from './Acts';
 import { rowId, type TalkRow } from './useTalkLog';
@@ -85,29 +85,21 @@ export function TalkHead({ name, speaking, tools, g }: { name: string; speaking:
   );
 }
 
-/** A round head: hers from `head` or her outline, the user's an outline; a white ring in a dark one. */
-function Avatar({ who, head }: { who: 'her' | 'you'; head: string | null }) {
-  return (
-    <span className={styles.av} data-who={who} aria-hidden="true" data-g="cellBadge">
-      {who === 'her' && head && <img src={head} alt="" />}
-    </span>
-  );
-}
-
-/** One row: a head on the first of a run by the same speaker, her bubble on the left, the user's on the right. It comes in
- *  as the game's chat cell does (snsCellIn). */
-export function TalkLine({ who, first, head, of, live, children }: { who: 'her' | 'you'; first: boolean; head: string | null; of?: SayReplyTo['kind']; live?: boolean; children: ReactNode }) {
+/** One row in the shared chat bubble: her head on the first of a run of hers, her bubble on the left, the user's on the
+ *  right without a head, a thought dashed. It comes in as the game's chat cell does (snsCellIn). */
+export function TalkLine({ who, first, head, name, of, live, children }: { who: 'her' | 'you'; first: boolean; head: string | null; name: string; of?: SayReplyTo['kind']; live?: boolean; children: ReactNode }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsCellIn, ref, { autoplay: true });
   return (
     <div ref={ref} className={styles.row} data-who={who} data-talk-row="" data-live={live ? '' : undefined} data-g="cell">
-      {first ? <Avatar who={who} head={head} /> : <span className={styles.gap} aria-hidden="true" />}
-      <div className={styles.bub} data-of={of} data-g="cellBody">
-        {who === 'you' && <span className={bubble.sr}>{t('bubble.you')}</span>}
-        {of === 'thought' && <span className={styles.tag} aria-hidden="true">{t('bubble.think')}</span>}
-        {children}
-      </div>
+      <Bubble kind={who === 'you' ? 'me' : of === 'thought' ? 'think' : 'her'} head={who === 'you' ? false : (head ?? undefined)} name={name} first={first}>
+        <div className={styles.say} data-of={of} data-g="cellBody">
+          {who === 'you' && <span className={bubble.sr}>{t('bubble.you')}</span>}
+          {of === 'thought' && <span className={styles.tag} aria-hidden="true">{t('bubble.think')}</span>}
+          {children}
+        </div>
+      </Bubble>
     </div>
   );
 }
@@ -157,7 +149,7 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
   const now = rows.find((r) => rowId(r) === current);
   const wide = now?.kind === 'her' && isLong(now.bar.text);
   return (
-    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="" data-wide={wide || undefined}>
+    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="" data-wide={wide || undefined} data-theme="dark" data-depth="">
       <TalkHead name={name} speaking={speaking} g="title" />
       <div className={styles.panel} data-talk-panel="" data-g="tabs">
         <div className={styles.x}>{close}</div>
@@ -165,10 +157,10 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
           {rows.map((r, i) => {
             const id = rowId(r);
             const first = firstOf(who, i);
-            if (r.kind === 'you') return <TalkLine key={id} who="you" first={first} head={head}>{r.text}</TalkLine>;
-            if (id === current) return <TalkLine key={id} who="her" first={first} head={head} of={r.of} live>{live}</TalkLine>;
+            if (r.kind === 'you') return <TalkLine key={id} who="you" first={first} head={head} name={name}>{r.text}</TalkLine>;
+            if (id === current) return <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of} live>{live}</TalkLine>;
             return (
-              <TalkLine key={id} who="her" first={first} head={head} of={r.of}>
+              <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of}>
                 <button type="button" className={styles.past} data-past="" aria-label={t('bubble.expandPast', { text: r.bar.text })} onClick={() => onOpen(r)}>
                   {messageBlocks(r.bar.text, false, false)}
                 </button>

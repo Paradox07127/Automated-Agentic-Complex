@@ -31,7 +31,7 @@ export interface GameWheelCenter {
   desc: string;
 }
 
-/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的阴影上一块暗盘、外环带缺口、扇区细框、刻度菱点；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），名字变强调色，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了，盘和中心留着，外圈的格转出、新的一圈转入），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
+/** 游戏通用能力轮盘（generalabilitypanel_pc 按 0.5 缩）：从中心往外渐淡的暗晕（浅色桌面上外圈的白字也读得清）上一块暗盘、外环带缺口、扇区细框、刻度菱点，有游戏贴图时两道环换成快捷轮盘的环贴图；打开时各格从中心依次弹出；指着的格亮扇形光、高亮弧和黄箭头，这一格的扇形变成带描边的磨砂按钮、盖住图标和名字（按钮 hover 的 83 ms 淡入），这一格放大、名字下长出黄线、编号变黄，图标在外圈带右下影子和小号编号，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了，盘和中心留着，外圈的格转出、新的一圈转入），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
 export interface GameWheelProps {
   items: readonly (GameWheelItem | null)[];
   /** 中心空闲时：AGENTIC COMPLEX / 她的名字 / 待命 */
@@ -55,8 +55,9 @@ export interface GameWheelProps {
 
 /** Radii from generalabilitypanel_pc at half size. */
 const R = { shade: 215, line: 99, bg: 117, frame: 96.5, arrow: 108, icon: 133, cancel: 30, cancelRing: 60, wedgeIn: 90, wedgeOut: 208, key: 178 } as const;
-/** Shade alpha by radius share: 0.6 under the disc (117/215 = .54), half that at the names (~.75), gone at the edge. */
-const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.6], [0.5, 0.58], [0.6, 0.52], [0.7, 0.4], [0.8, 0.24], [0.9, 0.09], [1, 0]];
+/** Shade alpha by radius share: 0.7 under the disc (117/215 = .54), still about half at the names (~.75) so white names
+ *  read over a light desktop, gone at the edge. */
+const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.72], [0.5, 0.7], [0.6, 0.64], [0.7, 0.54], [0.8, 0.36], [0.9, 0.14], [1, 0]];
 /** Half the pointed slot's key in radians: 0.36 of the slot's 0.39 leaves a thin gap to the next slot. */
 const KEY_HALF = 0.36;
 /** How far the wheel reaches from its centre (icons and their names), plus the edge kept clear. */
@@ -355,6 +356,8 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
             {sel === 'cancel' && <circle r={R.cancelRing} className={styles.cancelRing} />}
           </g>
         </svg>
+        <i className={styles.ringOut} aria-hidden="true" />
+        <i className={styles.ringIn} aria-hidden="true" />
         {leaving && (
           <div key={`out ${leaving.level ?? ''}`} className={styles.slots} data-turn="out" aria-hidden="true">
             {leaving.items.slice(0, SLOTS).map((it, i) => (it ? <WheelSlot key={i} item={it} index={i} sel={false} gone /> : null))}
@@ -410,7 +413,12 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
       data-sel={sel || undefined}
       data-off={it.off ? '' : undefined}
       data-on={it.on || undefined}
-      style={{ left: HALF + R.icon * Math.cos(ang(i)), top: HALF + R.icon * Math.sin(ang(i)) - 16 }}
+      style={{
+        left: HALF + R.icon * Math.cos(ang(i)),
+        top: HALF + R.icon * Math.sin(ang(i)) - 16,
+        '--from': `${(-R.icon * Math.cos(ang(i))).toFixed(1)}px ${(-R.icon * Math.sin(ang(i))).toFixed(1)}px`,
+        '--k': i,
+      } as CSSProperties}
     >
       <span className={styles.icon} aria-hidden="true">
         <Icon name={it.icon} size={32} />
