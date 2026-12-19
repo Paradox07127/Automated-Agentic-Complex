@@ -6,6 +6,9 @@ import type { MockRoute } from '../../mock/types';
 /** `demo=voice-down`: the TTS service does not answer, so the voice pane is blocked. */
 const VOICE_DEMO: Readonly<Record<string, string>> = { 'voice-down': 'unreachable' };
 
+/** `demo=voice-breeze-en` and `voice-breeze-ja`: her voice in English or Japanese. */
+const DEMO_LANGUAGE: Readonly<Record<string, string>> = { 'voice-breeze-en': 'en', 'voice-breeze-ja': 'ja' };
+
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 
 const REFERENCES = [
@@ -69,7 +72,7 @@ export function voiceRoutes(demo: () => string | null): MockRoute[] {
         const why = reason(id);
         const profiles = demo()?.startsWith('voice-builtin') ? PACKAGE_PROFILES : PROFILES;
         const body: WireCharacterVoice = {
-          ...(saved.get(id) ?? initial()), language: why === 'no_voice' ? null : 'zh', service: { profiles: why ? [] : profiles, reason: why }, openai_voices: OPENAI_VOICES,
+          ...(saved.get(id) ?? initial()), language: why === 'no_voice' ? null : DEMO_LANGUAGE[demo() ?? ''] ?? 'zh', service: { profiles: why ? [] : profiles, reason: why }, openai_voices: OPENAI_VOICES,
         };
         return { status: 200, body };
       },

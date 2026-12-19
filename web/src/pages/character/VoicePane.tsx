@@ -16,6 +16,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
+import { BreezeVoice } from './BreezeVoice';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
 import { failure } from './api';
@@ -584,6 +585,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const unsupported =
     provider === 'gsv_api' ? (savedApi.gpt_weights && savedApi.sovits_weights && savedApi.ref_audio_path ? null : 'unsupported:no_api_voice')
     : provider === 'openai_speech' ? (savedOpenai.voice ? null : 'unsupported:no_openai_voice')
+    : provider === 'breeze_cpp' ? (voice.language === 'zh' || voice.language === 'en' ? null : 'unsupported:language_unsupported')
     : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_model' : 'unsupported:no_voice')
     : null;
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
@@ -626,7 +628,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               t('voice.desc.interface'),
               <span className={styles.ref}>
                 <span className={styles.pack}>{name}</span>
-                <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
+                <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
                 <Btn go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>
@@ -634,7 +636,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             )}
             {provider === 'breeze_cpp' && (
               <div className={styles.engine} data-voice-engine="breeze_cpp">
-                {/* Mount point: <BreezeVoice characterId={character} language={voice.language ?? ''} /> */}
+                <BreezeVoice characterId={character} language={voice.language ?? ''} />
               </div>
             )}
             {provider === 'gsv_cpp' && (

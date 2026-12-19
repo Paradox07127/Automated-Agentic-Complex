@@ -155,6 +155,7 @@ const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, sho
 const DEMO_VOICE: Readonly<Record<string, string>> = {
   'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
   'voice-breeze': 'breeze_cpp', 'voice-breeze-none': 'breeze_cpp', 'voice-breeze-job': 'breeze_cpp', 'voice-breeze-failed': 'breeze_cpp',
+  'voice-breeze-mine': 'breeze_cpp', 'voice-breeze-en': 'breeze_cpp', 'voice-breeze-ja': 'breeze_cpp',
   'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote',
 };
 

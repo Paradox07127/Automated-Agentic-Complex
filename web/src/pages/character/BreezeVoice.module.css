@@ -1,0 +1,40 @@
+/* 声线 › 参数 under Breeze: the clip groups and parameter plates stacked; a row's controls side by side. */
+.breeze {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+}
+
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* A row whose title is long (a clip's words) or whose controls are few: the controls keep only their own width. */
+.fit.fit[data-stub='SRow'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* A short title kept whole; the control takes the rest of the row and its slider or field shrinks to it. */
+.lead.lead[data-stub='SRow'] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.lead .ctl,
+.lead .input {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
