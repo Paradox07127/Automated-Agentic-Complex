@@ -20,9 +20,9 @@ export function failedOf(r: { failure?: { code: string | null; public_message: s
 }
 
 /** Why a stored reply failed, read from agentd's error log record of its turn (the newest one); null when the log
- *  has none or its code has no sentence. */
+ *  has none or its code has no sentence. Speech failures are skipped: her speech of a failed reply can fail after it. */
 export function storedFailure(records: readonly ErrorRecordRow[], turnId: string): { reason: string; code: string; detail: string | null } | null {
-  const r = records.reduce<ErrorRecordRow | null>((found, x) => (x.turn_id === turnId && (!found || x.at > found.at) ? x : found), null);
+  const r = records.reduce<ErrorRecordRow | null>((found, x) => (x.turn_id === turnId && x.code !== 'speech_failed' && (!found || x.at > found.at) ? x : found), null);
   const reason = r && codeText(r.code);
   return r && reason ? { reason, code: r.code, detail: r.detail } : null;
 }
