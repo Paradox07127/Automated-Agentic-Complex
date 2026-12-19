@@ -16,6 +16,7 @@ interface Ports {
   avatarWindow(): number | null;
   /** Each display's CGDirectDisplayID and its bounds in capture coordinates. */
   screens(): { id: number; bounds: Rect }[];
+  log(line: string): void;
 }
 
 type Frame = VideoPicture & { excluded: number[] };
@@ -64,7 +65,10 @@ export class HelperDisplays implements MediaReader {
   event(name: string, data: Record<string, unknown>) {
     const w = this.wanted, id = data.display_id;
     if (!w || typeof id !== 'number' || !w.displays.includes(id)) return;
-    if (name === 'desktop.ended') return this.fail();
+    if (name === 'desktop.ended') {
+      this.p.log(`LIVE desktop ended display=${id}`);
+      return this.fail();
+    }
     const { avc, width, height, captured_at: at, change_ratio: change, excluded } = data;
     if (name !== 'desktop.video' || typeof avc !== 'string' || typeof width !== 'number' || typeof height !== 'number'
         || typeof at !== 'number' || typeof change !== 'number' || !Array.isArray(excluded)
@@ -87,11 +91,16 @@ export class HelperDisplays implements MediaReader {
     const r = await this.p.helper.request('desktop.start', { displays, ...(exclude !== null && { exclude: [exclude] }), max_fps: fps });
     if (this.wanted !== wanted) return;
     if (!r.ok) {
+      this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);
       this.end();
       throw new Error(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
     }
+    this.p.log(`LIVE desktop displays=${displays} excluded=${JSON.stringify(r.result.excluded)}`);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('capture_failed')), FIRST_FRAME_MS); });
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => {
+      this.p.log(`LIVE desktop no first picture displays=${displays}`);
+      reject(new Error('capture_failed'));
+    }, FIRST_FRAME_MS); });
     try { await Promise.race([Promise.all(firsts), late]); } finally { clearTimeout(timer); }
   }
 
@@ -108,7 +117,8 @@ export class HelperDisplays implements MediaReader {
         this.firsts.get(id)?.();
         this.firsts.delete(id);
       }
-    } catch {
+    } catch (error) {
+      this.p.log(`LIVE desktop picture failed display=${id} error=${error instanceof Error ? error.message : 'unknown'}`);
       this.fail();
     } finally { this.busy.delete(id); }
   }

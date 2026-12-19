@@ -1002,6 +1002,7 @@ const media = new ScreenReader(PRELOAD);
 const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
   page: media, helper, avatarWindow: () => (renderer?.pid && hostLink?.avatarWindowNumber) || null,
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
+  log: line => appendLog(supportDir, 'companion', line),
 }) : null;
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);

@@ -23,6 +23,7 @@ function fixture() {
     } },
     avatarWindow: () => h.avatar,
     screens: () => [main, side],
+    log: () => {},
   });
   const video = (display: number, excluded: number[]) => displays.event('desktop.video',
     { seq: 1, display_id: display, width: 16, height: 10, captured_at: 1797325200, change_ratio: 1, excluded, avc: 'AAAA' });
