@@ -5,13 +5,14 @@ import math
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import keys_v2,secondary_fit,stance
-from agentic_complex_build.import_generated import SomaToRig
+from agentic_complex_build.import_generated import SomaToRig,hinge
 from agentic_complex_build.live_motion import LiveRetarget, window_seated_fraction
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -254,9 +255,48 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertLess(rotation_angles(Q[keep],clean[keep]).max(),.1)
         self.assertEqual(info['despiked_frames'],5)
     def testASmoothLargeMotionIsNotDespiked(self):
-        convert=SomaToRig(self.rig,self.sk);forearm=self.rig.ids['Bip001_R_Forearm']
-        Q,_,info=convert.bake(*self.bent_forearm(lambda f:20*f))
-        np.testing.assert_allclose(steps(Q[:,forearm]),20,atol=1e-6);self.assertEqual(info['despiked_frames'],0)
+        # The right hand rolls 20 degrees a frame about the forearm.
+        xyz,rot,contacts=self.still(30);si=self.si;hand=self.rig.ids['Bip001_R_Hand']
+        axis=self.neutral[si['RightHand']]-self.neutral[si['RightForeArm']];axis/=np.linalg.norm(axis)
+        for name in ['RightHand','RightHandThumbEnd','RightHandMiddleEnd']:rot[:,si[name]]=[rotvec_matrix(axis*math.radians(20*f))for f in range(30)]
+        Q,_,info=SomaToRig(self.rig,self.sk).bake(xyz,rot,contacts)
+        np.testing.assert_allclose(steps(Q[:,hand]),20,atol=1e-6);self.assertEqual(info['despiked_frames'],0)
+    def hinge_axis(self,upper,lower,back):
+        """The rest hinge of SOMA joints upper -> lower on the rig: at right angles to the upper bone and to the toes' forward
+        (+z here); a positive turn about it swings the lower bone forward, or back with back."""
+        u=self.neutral[self.si[lower]]-self.neutral[self.si[upper]];h=np.cross([0,0,1.],u) if back else np.cross(u,[0,0,1.])
+        return h/np.linalg.norm(h)
+    def testElbowsAndKneesTurnOnlyAboutTheirHingeAndKeepTheirEnds(self):
+        frames=30;xyz,rot,contacts=self.still(frames);si=self.si;ids=self.rig.ids;convert=SomaToRig(self.rig,self.sk)
+        limbs=[('RightArm','RightForeArm',['RightHand','RightHandThumbEnd','RightHandMiddleEnd'],'Bip001_R_UpperArm','Bip001_R_Forearm','Bip001_R_Hand',False),
+               ('LeftLeg','LeftShin',['LeftFoot','LeftToeBase'],'Bip001_L_Thigh','Bip001_L_Calf','Bip001_L_Foot',True)]
+        # The bend runs from 10 degrees backward through straight to 80 degrees, with a 12 degree tilt off the hinge plane
+        # and a 20 degree roll about the lower bone.
+        bend=np.radians(np.linspace(-10,80,frames))
+        for upper,lower,ends,*_,back in limbs:
+            h=self.hinge_axis(upper,lower,back);w=self.neutral[si[ends[0]]]-self.neutral[si[lower]];w/=np.linalg.norm(w)
+            rot[:,si[upper]]=rotvec_matrix([0,.3,.1])
+            for f in range(frames):
+                R=rot[f,si[upper]]@rotvec_matrix(h*bend[f])@rotvec_matrix(np.cross(h,w)*math.radians(12))@rotvec_matrix(w*math.radians(20))
+                rot[f,si[lower]]=R
+                for end in ends:rot[f,si[end]]=R@rotvec_matrix([.2,.1,0])
+        before=convert.ret.frames(xyz,rot,xyz[0,si['Hips']])[2]
+        Q,T,_=convert.bake(xyz,rot,contacts);after=self.rig.fk(Q,T)
+        for upper,lower,_,a,b,c,back in limbs:
+            a,b,c=ids[a],ids[b],ids[c];h=self.rig.restR[b].T@self.hinge_axis(upper,lower,back)
+            turn=rotation.as_rotvec(rotation.compose(rotation.inv(self.rig.q0[b]),Q[:,b]))
+            np.testing.assert_allclose(turn-np.outer(turn@h,h),0,atol=1e-6)
+            self.assertLess(np.linalg.norm(after[:,c,:3,3]-before[:,c,:3,3],axis=-1).max(),1e-3)
+            np.testing.assert_allclose(self.rig.rotations(after[:,c]),self.rig.rotations(before[:,c]),atol=1e-6)
+            for j in (a,b):self.assertLess(steps(Q[:,j]).max(),10)
+    def testAHingeWithinFiveDegreesOfALocalAxisIsThatAxis(self):
+        # An arm hanging down -y with its forearm bent 30 degrees toward forward +z: the geometric hinge is -x.
+        rest=np.repeat(np.eye(4)[None],3,0);rest[:,:3,3]=[[0,1,0],[0,.5,0],[0,.5-.5*math.cos(math.radians(30)),.5*math.sin(math.radians(30))]]
+        for degrees,want in [(3,[-1,0,0]),(10,rotvec_matrix([0,math.radians(-10),0])@[-1,0,0])]:
+            restR=np.repeat(np.eye(3)[None],3,0);restR[1]=rotvec_matrix([0,math.radians(degrees),0])
+            axis,bend,(c0,c1)=hinge(SimpleNamespace(rest=rest,restR=restR),(0,1,2),np.array([0,0,1.]),False)
+            np.testing.assert_allclose(axis,want,atol=1e-12)
+            self.assertAlmostEqual(c0+c1*math.cos(bend),math.cos(math.radians(30)),places=12)
     def testContactIntervalLocksTheSlidingAnkle(self):
         frames=16;xyz,rot,contacts=self.still(frames);si=self.si
         xyz+=np.arange(frames)[:,None,None]*np.array([0,0,.01])
@@ -341,7 +381,8 @@ class GeneratedImportTests(unittest.TestCase):
         ret.rig_doc,ret.rig,ret.rig_package,ret.sk=self.doc,self.rig,'pkg@1.0.0',self.sk
         ret.convert=SomaToRig(self.rig,self.sk);ret.secondary={'groups':[],'envelope':{},'fingers':{'default':{}}};ret.secondary_sha256=ret.skeleton_sha256='0'*64
         ret.stand_pose=ret.seat_offset=None
-        xyz,rot,contacts=self.still(16);rot[:,self.si['LeftForeArm']]=[rotvec_matrix([0,0,.05*f])for f in range(16)]
+        xyz,rot,contacts=self.still(16);h=self.hinge_axis('LeftArm','LeftForeArm',False)
+        for name in ('LeftForeArm','LeftHand','LeftHandThumbEnd','LeftHandMiddleEnd'):rot[:,self.si[name]]=[rotvec_matrix(h*.05*f)for f in range(16)]
         meta,_,_=ret.clip(self.npz('wave',xyz,rot,contacts).read_bytes(),'gm-0000000000000001',model='ARDY-test')
         self.assertEqual(meta['curve_provenance']['model'],'ARDY-test')
         quality=meta['curve_provenance']['quality']

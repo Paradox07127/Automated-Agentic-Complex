@@ -8,7 +8,7 @@ from character_library import read_json, need
 from . import style_retarget
 from .mmd import rotation
 from .mmd.retarget import SIDES
-from .mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
+from .mmd.rig_math import Retarget, bone, spread_twists, swing, swings, twists, unit, units
 
 KIND = 'generated-soma-retargeted-linear-samples'
 DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
@@ -17,6 +17,12 @@ BLEND_FRAMES = 3  # frames before and after a lock blended with the free traject
 FPS = 30
 SPIKE_DEG, SPIKE_RATIO = 30.0, 3.0  # a flip step: over 30 deg/frame and 3x the median of the steps within 5 frames
 SPIKE_GAP = 6  # flip steps this many frames apart or closer are one cluster
+# A hinged elbow or knee swivels back to its source place by a share rising from 0 to 1 over these bends (degrees), where
+# its swivel is defined, and falling from 1 to 0 over these swivels (degrees), where the source bends it backward.
+HINGE_BEND_DEG = (20.0, 60.0)
+HINGE_BACK_DEG = (120.0, 160.0)
+# A lower node's local axis this close to the geometric hinge (degrees) is the hinge: game rigs turn the joint about it.
+HINGE_SNAP_DEG = 5.0
 
 
 def read_skeleton(path):
@@ -84,6 +90,39 @@ def lock_ankles(rig, Q, T, worlds, legs, intervals):
     return overshoot
 
 
+def hinge(rig, chain, forward, back):
+    """(axis, rest bend, (c0, c1)) of the middle joint of chain (upper, lower, end nodes): the axis in the lower node's rest
+    frame about which a positive turn swings the lower bone toward forward (back: away from it), at right angles to the rest
+    upper bone and to forward or the local axis within HINGE_SNAP_DEG of that; the signed angle between the rest bones about
+    it, seen along it; the cos of the angle between the bones after a turn by x is c0 + c1 cos(rest bend + x)."""
+    a, b, c = chain; u = unit(rig.rest[b, :3, 3]-rig.rest[a, :3, 3]); w = unit(rig.rest[c, :3, 3]-rig.rest[b, :3, 3])
+    local = rig.restR[b].T@unit(np.cross(forward, u) if back else np.cross(u, forward)); k = int(np.argmax(abs(local)))
+    if abs(local[k]) >= np.cos(np.radians(HINGE_SNAP_DEG)): local = np.sign(local[k])*np.eye(3)[k]
+    h = rig.restR[b]@local; uh, wh = u@h, w@h
+    return local, float(np.arctan2(np.cross(u, w)@h, u@w-uh*wh)), (uh*wh, float(np.sqrt((1-uh*uh)*(1-wh*wh))))
+
+
+def hinge_limbs(rig, Q, T, hinges):
+    """Q (F,N,4) in place, per hinges entry (chain, hinge(...)): the lower node turns from rest only about its axis, forward,
+    by the angle that keeps the joint's bend; the upper node turns about the limb's start so the end node keeps its world
+    position, swivelling the joint toward its place before by the HINGE_BEND_DEG and HINGE_BACK_DEG shares; the end node
+    keeps its world rotation."""
+    for (a, b, c), (axis, rest_bend, (c0, c1)) in hinges:
+        w = rig.fk(Q, T, [c]); S, E, W = (w[:, j, :3, 3] for j in (a, b, c)); upper, end = rig.rotations(w[:, [a, c]]).swapaxes(0, 1)
+        l1, l2 = np.linalg.norm(E-S, axis=-1), np.linalg.norm(W-E, axis=-1)
+        cos_bend = np.clip((np.sum((W-S)**2, -1)-l1*l1-l2*l2)/(2*l1*l2), -1, 1)
+        angle = np.arccos(np.clip((cos_bend-c0)/c1, -1, 1))-rest_bend
+        Q[:, b] = rotation.compose(np.broadcast_to(rig.q0[b], Q[:, b].shape), rotation.from_rotvec(axis*angle[:, None]))
+        turn = swings(rig.fk(Q, T, [c])[:, c, :3, 3]-S, W-S); v = units(W-S)
+        now, was = (p-np.sum(p*v, -1, keepdims=True)*v for p in (np.einsum('fij,fj->fi', turn, E-S), E-S))
+        swivel = np.arctan2(np.sum(np.cross(now, was)*v, -1), np.sum(now*was, -1))
+        share = (style_retarget.smoothstep((np.degrees(np.arccos(cos_bend))-HINGE_BEND_DEG[0])/(HINGE_BEND_DEG[1]-HINGE_BEND_DEG[0]))
+                 *style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0])))
+        turn = rotation.as_matrix(rotation.from_rotvec(v*(share*swivel)[:, None]))@turn
+        par = rig.parent[a]; Q[:, a] = rotation.from_matrix(np.linalg.inv(w[:, par, :3, :3])@turn@upper)
+        par = rig.parent[c]; Q[:, c] = rotation.from_matrix(np.linalg.inv(rig.fk(Q, T, [par])[:, par, :3, :3])@end)
+
+
 def ankle_speeds(positions, intervals):
     """Horizontal ankle speeds (cm/s) between consecutive frames inside the intervals."""
     steps = [positions[f]-positions[f-1] for first, last in intervals for f in range(first+1, last+1)]
@@ -135,6 +174,10 @@ class SomaToRig:
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
+        # Elbows bend the forearm forward and knees the shin back, the forward of the rest toes.
+        forward = sum(r.rest[to, :3, 3]-r.rest[fo, :3, 3] for _, _, fo, to in self.leg.values()); forward[1] = 0
+        self.hinges = [(chain, hinge(r, chain, forward, back)) for side in 'LR' for chain, back in
+                       ((tuple(ids[bone(side, x)] for x in ['UpperArm', 'LowerArm', 'Hand']), False), (self.leg[side][:3], True))]
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
         self.calibration, self.reference_clip = 'bone-direction', None
@@ -159,6 +202,7 @@ class SomaToRig:
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
+        hinge_limbs(r, Q, T, self.hinges)
         spread_twists(r, self.twist, Q)
         feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
         locked = dict(L=ankles[:, 0], R=ankles[:, 1])
