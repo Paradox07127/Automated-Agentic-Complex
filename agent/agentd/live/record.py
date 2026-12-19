@@ -38,12 +38,12 @@ class Step:
     together with the task it is planned under:
     - kind: the native action, with a press and a click on the same control counted as one;
     - window: (pid, window id), so the same label in another window is another write;
-    - element: the canonical control title, else the native element id, else the window-local point.
-      The title comes first because a regenerated reply resolves the same control again by its name,
-      and turn.py already treats the canonical title as a button's identity;
+    - element: the window-local point of a click or drag at coordinates, whose title is only the model's
+      word for it; else the canonical control title, else the native element id. The title comes first
+      for a native element action because a regenerated reply resolves the same control again by its name;
     - role: the control role, when the caller knows it;
-    - payload: the text for a fill or an insertion, the key chord for a key press; a different text
-      into the same field is a different write;
+    - payload: the text for a fill or an insertion, the key chord for a key press, the end point of a drag;
+      a different text into the same field is a different write;
     - occurrence: 1 unless the user asked for the same operation again ("press Next twice" is 1 and 2).
     The response id and line number are not part of it: a regenerated reply proposing the same
     operation must be recognised as the same step. target and authorization are kept, not compared."""
@@ -60,16 +60,18 @@ class Step:
     def of(cls, action, window, *, role="", occurrence=1, authorization=None):
         params = action.params
         kind = params["action"]
-        if action.title:
+        if "x" in params and not params.get("element_id"):
+            element = f"{round(params['x'])},{round(params['y'])}"
+        elif action.title:
             element = canonical(action.title)
         elif params.get("element_id"):
             element = str(params["element_id"])
-        elif "x" in params:
-            element = f"{round(params['x'])},{round(params['y'])}"
         else:
             element = ""
         if kind == "key":
             payload = "+".join((*params.get("modifiers", ()), params["key"]))
+        elif kind == "drag":
+            payload = f"{round(params['to_x'])},{round(params['to_y'])}"
         else:
             payload = params.get("text", "")
         return cls(kind, tuple(window), element, role, payload, occurrence,

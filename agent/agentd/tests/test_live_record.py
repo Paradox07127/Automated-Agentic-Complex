@@ -119,11 +119,19 @@ class RegeneratedReplies(unittest.TestCase):
                 self.assertIsNone(record.begin(again))
                 self.assertEqual(state(record, again), "dispatching")
 
-    def test_a_press_and_a_pixel_click_on_the_same_named_button_are_one_write(self):
-        record = ExecutionRecord()
-        record.begin(record.plan("task", press()))
-        pixel = Step.of(Action({"action": "click", "x": 40.2, "y": 60.0}, None, "next"), WINDOW, role="AXButton")
-        self.assertEqual(record.begin(record.plan("task", pixel)), "dispatching")
+    def test_a_pixel_click_is_the_same_write_at_the_same_point_whatever_the_model_called_it(self):
+        def click(title, x=40.2, y=60.0):
+            return Step.of(Action({"action": "click", "x": x, "y": y}, None, title), WINDOW)
+        self.assertEqual(click("circle").identity, click("dot", 39.8, 60.4).identity)
+        self.assertNotEqual(click("circle").identity, click("circle", 80, 60).identity)
+        self.assertEqual(press().element, "next")
+        self.assertEqual(press().identity, press(element="button-10").identity)
+
+    def test_a_drag_from_the_same_start_to_another_place_is_another_write(self):
+        def drag(to_x):
+            return Step.of(Action({"action": "drag", "x": 10, "y": 20, "to_x": to_x, "to_y": 300}, None, ""), WINDOW)
+        self.assertNotEqual(drag(100).identity, drag(400).identity)
+        self.assertEqual(drag(100).identity, drag(100.3).identity)
 
     def test_a_deliberate_repeat_is_a_different_step(self):
         record = ExecutionRecord()

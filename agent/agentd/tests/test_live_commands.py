@@ -209,6 +209,39 @@ class DesktopStream(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(e == "live.notice" and d["code"] == "ready" for e,d in self.events)))
         return "".join(d["text_delta"] for e,d in self.events if e == "line")
 
+    def form(self, value=""):
+        """A Name field holding value, and the Review and Public buttons. A dispatched fill writes its text unless
+        after() says the input was "lost"; with self.moved the window gains a Draft button."""
+        self.field, self.moved = value, False
+        def read(method, args, **kw):
+            self.calls.append((method, args))
+            result = {}
+            if method == "desktop_act":
+                result = dict(action_id="local", verified=False, **self.after(args))
+                if not result.get("error"):
+                    self.dispatches.append(args.get("element_id") or args["action"])
+                    if "text" in args and not result.pop("lost", False):
+                        self.field = args["text"]
+            elements = [control("1", "AXTextField", 10), control("2", "AXButton", 60), control("3", "AXButton", 110)]
+            rows = [f"1 text field Name, Value: {self.field}", "2 button Review", "3 button Public"]
+            if self.moved:
+                elements.append(control("4", "AXButton", 160))
+                rows.append("4 button Draft")
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), elements=elements,
+                        tree="\n".join(rows), user_inputs=0, **result)
+        self.client.call = read
+
+    def results(self):
+        """The result each turn started from now on ends with, in order."""
+        seen, run = [], turns.Turn._run
+        def record(turn):
+            run(turn)
+            seen.append(turn.result)
+        mock = patch.object(turns.Turn, "_run", record)
+        mock.start()
+        self.addCleanup(mock.stop)
+        return seen
+
     def test_user_style_controls_the_same_model_note_in_both_sessions(self):
         for appearance in ("game", "page"):
             if appearance == "page":
@@ -1202,6 +1235,126 @@ class DesktopStream(unittest.TestCase):
         self.assertFalse(self.dispatches)
         self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
+    def test_a_requested_save_waits_for_every_requested_step(self):
+        self.form()
+        results = self.results()
+        self.request('Fill Name with "Bob", click Review, click Public, then save')
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1"], ["missing_steps"]))
+
+    def test_a_requested_save_follows_an_edit_that_was_already_in_place(self):
+        self.form("Bob")
+        self.request('Fill Name with "Bob" and save')
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertEqual(self.dispatches, ["key"])
+
+    def test_a_requested_edit_the_model_left_out_is_a_missing_step(self):
+        self.form()
+        results = self.results()
+        self.request('Click Review, then fill Name with "Bob"')
+        self.emit("click", "Review")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["2"], ["missing_steps"]))
+
+    def test_a_field_already_set_is_not_done_while_the_named_result_is_not_shown(self):
+        self.form("Bob")
+        results = self.results()
+        self.request("在 Name 填入「Bob」，显示「已保存」")
+        self.emit("fill", "Bob")
+        self.emit("check", "已保存")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), ([], ["unverified"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_write_cut_by_the_user_and_shown_on_the_resumed_picture_counts_as_done(self):
+        self.form()
+        results = self.results()
+        self.after = lambda args: {"user_acted": True} if args["action"] == "set_value" else {}
+        self.request('Fill Name with "Bob" and save')
+        self.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: getattr(self.provider, "receipts", [{}])[-1].get("skipped") == "user_input"))
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1", "key"], ["save_sent"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_write_cut_by_the_user_and_absent_from_a_changed_picture_ends_the_request(self):
+        self.form()
+        results = self.results()
+        def cut(args):
+            self.moved = True
+            return {"user_acted": True, "lost": True}
+        self.after = cut
+        self.request('Fill Name with "Bob", then click Public')
+        self.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: results or
+                                         getattr(self.provider, "receipts", [{}])[-1].get("skipped") == "user_input"))
+        self.after = lambda _: {}
+        self.emit("click", "Public")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1"], ["sent"]))
+        self.assertEqual(self.live.measurements()["receipts"][0]["reason"], "unverified")
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_fill_the_host_refused_before_dispatch_goes_once_after_the_user_input(self):
+        self.form()
+        results = self.results()
+        self.after = lambda _: {"error": {"code": "user_paused", "dispatched": False}}
+        self.request('Fill Name with "Bob"')
+        self.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: getattr(self.provider, "receipts", [{}])[-1].get("skipped") == "user_input"))
+        self.after = lambda _: {}
+        self.emit("fill", "Bob")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual(self.dispatches, ["1"])
+        self.assertNotEqual(results, ["duplicate"])
+
+    def test_each_scroll_of_a_request_is_sent(self):
+        self.request("Scroll down two pages")
+        self.emit("scroll", 250, 500, 50)
+        self.emit("scroll", 250, 500, 50)
+        self.done()
+        self.assertEqual(len([m for m, _ in self.calls if m == "desktop_act"]), 2)
+
+    def test_a_masked_placeholder_is_never_typed(self):
+        self.form()
+        results = self.results()
+        self.request('Fill Name with "[已遮蔽:密钥]"')
+        self.emit("fill", "[已遮蔽:密钥]")
+        self.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), ([], ["blocked"]))
+
+    def test_a_reply_that_stops_after_a_write_says_the_write_went_out(self):
+        self.form()
+        results = self.results()
+        get = turns.queue.Queue.get
+        def short(queue, block=True, timeout=None):
+            return get(queue, block, .3 if timeout == 40 else timeout)
+        with patch.object(turns.queue.Queue, "get", short):
+            self.request('Fill Name with "Bob"')
+            self.emit("fill", "Bob")
+            self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1"], ["sent"]))
+
+    def test_a_site_or_tool_line_in_an_act_reply_is_invalid(self):
+        for line in (("site", "example.com"), ("tool", "search")):
+            with self.subTest(line=line):
+                results = self.results()
+                with self.assertNoLogs(turns.LOG, "ERROR"):
+                    self.request("点击审核")
+                    self.emit(*line)
+                    self.done()
+                    self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((self.dispatches, results), ([], ["invalid"]))
+
 
 class SessionRecord(unittest.TestCase):
     """The session's record of desktop writes across the replies of one request and across requests."""
@@ -1581,6 +1734,19 @@ class StepLoop(unittest.TestCase):
         reply = s.done()
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
+
+    def test_a_reply_that_only_speaks_does_not_end_an_until_whose_text_never_showed(self):
+        s = self.s
+        self.wizard(4)
+        results = s.results()
+        s.request("Click Next until it says Step 4 of 4")
+        s.emit("click", "Next")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
+        s.emit("say", "done")
+        s.done()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, s.state, results), (["3"], "Step 2 of 4", ["missing_steps"]))
 
     def test_a_check_of_a_page_on_the_way_does_not_end_a_task_of_many_steps(self):
         s = self.s

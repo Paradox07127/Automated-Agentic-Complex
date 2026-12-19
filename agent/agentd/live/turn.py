@@ -507,6 +507,9 @@ class Turn:
         preflight = old if self._prepared_for is command else None
         self._prepared_for = None
         check_intent(command, self.goal, self.granted)
+        # A masked secret from the goal is a placeholder, never the user's literal.
+        if op in ("fill", "insert") and "[已遮蔽:" in str(command.args[-1] if command.args else ""):
+            raise Refused("blocked")
         if not self.current():
             raise Refused("interrupted")
         if self.voice and not self.sent:
@@ -514,7 +517,8 @@ class Turn:
                 raise Refused("voice_target")
             if edit_anchor(self._initial) != self._anchor:
                 raise Refused("target_changed")
-        if self.result == "verified" or len(self.receipts) > MAX_LINES:
+        final_save = save_key(command) and self.effects and self.effects.save and not self.effects.saved
+        if self.result == "verified" and not final_save or len(self.receipts) > MAX_LINES:
             raise Refused("invalid")
         if self.clicks is None:
             self.clicks = ClickSteps(self.goal)
@@ -604,7 +608,9 @@ class Turn:
             return
         # A replay or a late duplicate is never another grant, even if a receipt was lost.
         identity = (op, canonical(action.title) if action.title else command.args)
-        if not button and identity in self.sent:
+        # A scroll writes nothing: the same scroll again moves the view on.
+        scroll = action.params["action"] == "scroll"
+        if not button and not scroll and identity in self.sent:
             raise Refused("duplicate")
         self._tell()
         reviewed = action.review
@@ -623,7 +629,8 @@ class Turn:
         if first and self.bar_guard and (not self._can_read() or not self._same_picture(self.frame, self.bar_guard)):
             raise Refused("chart_uncertain")
         key = self._steps[id(receipt)] = self._begin(action)
-        self.sent.add(identity)
+        if not scroll:
+            self.sent.add(identity)
         step = self._named(action, old)
         if first and not reviewed and step:
             self._narrate("announce", announcement(step, self.owner._language()), len(self.receipts))
@@ -637,6 +644,9 @@ class Turn:
             after = self._send(action, key)
         except Refused as exc:
             if exc.code != "pointer_moved":
+                # Nothing was typed: the same write may go once it is asked for again.
+                if exc.dispatched is False:
+                    self.sent.discard(identity)
                 raise
             # Only this explicit host refusal proves that no native call began. A timeout, a drag,
             # a post-dispatch pause or a lost reply must never reach this branch.
@@ -655,7 +665,12 @@ class Turn:
             self._before_dispatch = old = latest
             key = self._steps[id(receipt)] = self._begin(action)
             self._record(receipt, sent=None, reason="pending")
-            after = self._send(action, key)
+            try:
+                after = self._send(action, key)
+            except Refused as exc:
+                if exc.dispatched is False:
+                    self.sent.discard(identity)
+                raise
         if self.cancelled.is_set():
             # The helper answered after the cancel: its answer may only confirm this write.
             if key and after.get("action_id") and after.get("verified") is True:
@@ -690,7 +705,7 @@ class Turn:
         if after.get("user_acted"):
             self._record(receipt, sent=True, actor="assistant", reason="user_paused")
             # Read once more on the picture she resumes on, when the user's input made her step aside.
-            self._paused = (receipt, key, action, old, button, navigation, required, matches, step)
+            self._paused = (receipt, key, action, old, button, navigation, required, matches, step, command, identity)
             raise Refused("user_paused")
         # A native dispatch can be acknowledged well before the effect is readable.
         if action.rect:
@@ -831,6 +846,10 @@ class Turn:
         if self.clicks and self.clicks.missing():
             raise Refused("missing_steps")
         if self.result == "already":
+            if expected is not None:
+                if not visible(self.desktop.view, expected):
+                    raise Refused("unverified")
+                self.expected = expected
             return
         if not self.desktop or not self.receipts or self.receipts[-1]["sent"] is not True:
             raise Refused("read_only")
@@ -866,7 +885,7 @@ class Turn:
         if op == "skipped" and self.mode != "act":
             self._missed_mark = True
             return
-        if op in ("settings", "table", "uncertain") or self.context == "editor" and op not in ("say", "check", "wait"):
+        if op in ("settings", "table", "uncertain", "site", "tool") or self.context == "editor" and op not in ("say", "check", "wait"):
             raise Refused("invalid")
         if op == "invalid" or self._pen and op not in ("stroke", "lift", "release") or \
                 self._mouse and op not in ("move", "up", "release"):
@@ -1479,18 +1498,29 @@ class Turn:
         paused, self._paused = self._paused, None
         if paused is None:
             return
-        receipt, key, action, old, button, navigation, required, matches, step = paused
+        receipt, key, action, old, button, navigation, required, matches, step, command, identity = paused
         if matches(view):
             if button:
                 self.clicks.applied(action, True, bool(navigation), old)
             self._settle(key, "verify", {"reason": "readback"})
             self._record(receipt, sent=True, actor="assistant", verified=True, reason="readback")
+            if self.effects:
+                self.effects.applied(command, receipt)
+            self.result = self._reported_action(command)
+            if self.corrected:
+                self.result = "corrected"
+            if copies_title(self.goal):
+                self.result = "draft"
             if step and not action.toggle:
                 self._done.append(step)
         elif required and same_review(old, view, action):
             self._settle(key, "lose")
             self._settle(key, "resolve_unknown", False, {"by": "readback"})
             self._record(receipt, sent=True, actor="assistant", verified=False, reason="no_effect")
+            self.sent.discard(identity)
+        elif required:
+            self._record(receipt, verified=False, reason="unverified")
+            raise Refused("unverified")
 
     def _replies(self):
         """The model's replies, carried out in order until the request ends; Refused("user_input") once the user's own
@@ -1558,22 +1588,25 @@ class Turn:
             if self.practice:
                 self._practice()
                 return
+            if self.clicks and self.clicks.missing():
+                raise Refused("missing_steps")
             if self.effects and (self.receipts or self.effects.pending):
-                if self.effects.missing() and (self.effects.styles or self.effects.save):
+                if self.effects.missing():
                     raise Refused("missing_steps")
                 last = self.effects.final_save(self.first_seq, self.revision)
                 if last:
-                    if self.result != "sent" or not self.desktop or not self.frame or not all(
+                    if self.result not in ("sent", "already", "verified") or not self.desktop or not self.frame or not all(
                             r.get("verified") for r in self.receipts):
                         raise Refused("not_saved")
                     self.journal.step("required", op="save")
                     self._action(last, self.frame)
                     self.effects.applied(last, self.receipts[-1])
-            if self.clicks and self.clicks.missing():
-                raise Refused("missing_steps")
             expected = explicit_result(self.goal)
             if self.result == "sent" and expected:
                 self._check(expected)
+            # Here _reached() never saw the text the user's "until" names.
+            if self.clicks and self.clicks.until and self.result != "verified":
+                raise Refused("missing_steps")
             if self.result == "sent" and self.receipts and all(r["verified"] for r in self.receipts):
                 self.result = "verified"
             return
@@ -1584,7 +1617,7 @@ class Turn:
         try:
             self._commands()
         except queue.Empty:
-            self.result = "unverified" if self.receipts else "unavailable"
+            self.result = "sent" if self.sent else "response_timeout"
         except Refused as exc:
             if self.receipts and self.receipts[-1].get("sent") is not True:
                 refused = exc.dispatched is False or exc.code in ("pointer_moved", "composition_active", "desktop_busy",
