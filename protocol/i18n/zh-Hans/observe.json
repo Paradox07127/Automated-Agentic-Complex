@@ -14,9 +14,9 @@
       "ocr": "识别文字"
     },
     "reason": {
-      "blacklisted": "按名单不读取",
+      "blacklisted": "已列入排除名单，不予读取",
       "incognito": "无痕窗口，始终排除",
-      "budget": "截图额度已满",
+      "budget": "已达今日截图配额上限",
       "paused": "观察暂停中",
       "other": "未完成"
     },
@@ -36,7 +36,7 @@
   },
   "briefErrors": {
     "brief_busy": "已有简报正在生成，请稍后再试",
-    "brief_disabled": "简报未开启，或观察功能已关闭/暂停",
+    "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
     "brief_period_incomplete": "当前统计周期尚未结束",
     "brief_period_expired": "该时段的观察记录已清理",
     "brief_not_found": "该简报已不存在",
@@ -81,7 +81,7 @@
     "started": "已开始生成前一日的日报，完成后将在此显示",
     "generateFailed": "生成失败：{{reason}}",
     "generate": "立即生成",
-    "empty": "尚无简报。开启观察后，每日 {{hour}} 起将基于前一日的观察记录自动生成",
+    "empty": "尚无观察日报。开启「屏幕感知」后，每日 {{hour}} 起将自动基于前一日记录生成，也可点击「立即生成」手动创建",
     "otherState": "其他状态"
   },
   "health": {
@@ -112,12 +112,12 @@
     "retryStopped": "自动重试已停止",
     "retryRequested": "已请求重新生成，用量上限仍然生效",
     "retryFailed": "重试失败：{{reason}}",
-    "retry": "重试这一期"
+    "retry": "重新生成本期"
   },
   "episode": {
-    "none": "点选时间线上的活动片段，查看摘要、使用的应用和生成的记忆",
+    "none": "请选择时间线上的活动片段，以查看摘要、关联应用及生成的记忆",
     "plate": "选中片段",
-    "ongoing": "现在",
+    "ongoing": "进行中",
     "minutes_other": "{{count}} 分",
     "memories": "生成的记忆",
     "viewMemory": "在记忆页查看",
@@ -166,11 +166,11 @@
   },
   "actions": {
     "failed": {
-      "exclude": "没有排除：{{reason}}",
-      "undo": "没有撤销：{{reason}}",
-      "correct": "没有更正：{{reason}}",
-      "reject": "没有否认：{{reason}}",
-      "clear": "没有清除：{{reason}}"
+      "exclude": "未能排除：{{reason}}",
+      "undo": "未能撤销：{{reason}}",
+      "correct": "未能更正：{{reason}}",
+      "reject": "未能记录：{{reason}}",
+      "clear": "未能清除：{{reason}}"
     },
     "added": "已加入排除名单：{{rule}}",
     "undone": "已撤销",
@@ -186,8 +186,8 @@
     "excludeNote": "此后 {{app}} 位于前台时，不截图、不读取窗口文字。已有记录保留，可在排除名单中移除。",
     "excludeConfirm": "排除此应用",
     "correctionUndone": "已撤销更正",
-    "corrected": "已更正：{{label}} │ 一小时内按此理解",
+    "corrected": "已更正为「{{label}}」 │ 未来 1 小时将按此理解",
     "rejected": "已记录：当前任务不是「{{task}}」",
-    "itemsCleared": "已清除本轮的上下文"
+    "itemsCleared": "已清除本轮上下文"
   }
 }

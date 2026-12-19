@@ -426,7 +426,7 @@ describe('chat writes', () => {
     await within(thread).findByText(/超时阈值是 1.5 s/);
     const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
     menu('HostLink 断线排查', /重命名/);
-    const box = within(topics()).getByRole('textbox', { name: '话题名' });
+    const box = within(topics()).getByRole('textbox', { name: '话题名称' });
     fireEvent.change(box, { target: { value: 'HostLink 心跳' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     await within(topics()).findByText('HostLink 心跳');

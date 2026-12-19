@@ -274,7 +274,7 @@ function Ask({ fact: f, i, now, fresh, held, selected, compact, edited, onSelect
 /** The selected row's detail: the sentence to edit, where it came from and when, and the line she read or what she saw. wikiItemIn plays as it mounts. */
 function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: number; text: string; onText: (v: string) => void; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
-  const { ev, pending } = useEvidence(f, now);
+  const { ev, pending, error } = useEvidence(f, now);
   const cat = CATS.find((c) => c.id === catOf(f));
   return (
     <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={cat?.en ?? ''} />}>
@@ -306,16 +306,17 @@ function AskDetail({ fact: f, now, text, onText, onJump }: { fact: Fact; now: nu
         ]}
       />
       <Block title={t('detail.evidence')}>
-        <Source ev={ev} pending={pending} onJump={onJump} />
+        <Source ev={ev} pending={pending} error={error} onJump={onJump} />
       </Block>
     </Frame>
   );
 }
 
 /** 出处: the line she read or what she saw, with its time and the jump to it; nothing read means it came from outside the chat. */
-function Source({ ev, pending, onJump }: { ev: Evidence | null; pending: boolean; onJump: (ev: Evidence) => void }) {
+function Source({ ev, pending, error, onJump }: { ev: Evidence | null; pending: boolean; error: boolean; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
   if (pending) return <Quote>{t('common:status.loading')}</Quote>;
+  if (error) return <Quote>{t('source.loadFailed')}</Quote>;
   if (!ev) return <Quote>{t('source.external')}</Quote>;
   const chat = ev.k === 'chat';
   return (

@@ -839,7 +839,7 @@ describe('tasks: a coding session made from the editor', () => {
     pluginsOn('personal_agent');
     const { bridge } = install((m, p) => (m === 'POST' && p === '/sessions' ? { status: 409, body: { error: 'plugin_off', plugin: 'coding_sessions' }, error: { code: 'plugin_off' } } : null));
     await send(bridge);
-    expect(await screen.findByText('派发失败：「智能体会话」还没开启。在「功能」开启后即可创建。')).toBeTruthy();
+    expect(await screen.findByText('派发失败：「智能体会话」尚未开启。请在「功能」中开启后再创建。')).toBeTruthy();
   });
 });
 

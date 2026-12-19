@@ -5,7 +5,7 @@ import { useDemo } from '../../shell/demo';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Region, Sheet } from '../../ui';
+import { ErrBar, Region, Sheet } from '../../ui';
 import { memoriesOf, pageNow, parseEp } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
@@ -15,52 +15,58 @@ import type { WireSessionSummary } from './today';
 import { useEpisodeSheet } from './useEpisodeSheet';
 import s from './DayTimeline.module.css';
 
-export function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () => void }) {
+export function SummarySheet({ row, error, onRetry, onClose }: { row: WireSessionSummary | null; error?: string | null; onRetry?: () => void; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
-    <Sheet open title={row.title} width={480} onClose={onClose}>
-      <div className={s.sheet}>
-        <p className={`${s.cap} num`}>
-          {formatClock(secToMs(row.start))}–{formatClock(secToMs(row.end))}
-          {row.project ? ` │ ${row.project}` : ''}
-        </p>
-        {row.goal && (
+    <Sheet open title={row?.title ?? t('timeline.origin.l1')} width={480} onClose={onClose}>
+      {error ? (
+        <ErrBar message={error} onRetry={onRetry} />
+      ) : !row ? (
+        <p className={s.cap}>{t('timeline.summaryGone')}</p>
+      ) : (
+        <div className={s.sheet}>
+          <p className={`${s.cap} num`}>
+            {formatClock(secToMs(row.start))}–{formatClock(secToMs(row.end))}
+            {row.project ? ` │ ${row.project}` : ''}
+          </p>
+          {row.goal && (
+            <div>
+              <div className={s.eb}>{t('timeline.goal')}</div>
+              <p data-selectable="">{row.goal}</p>
+            </div>
+          )}
           <div>
-            <div className={s.eb}>{t('timeline.goal')}</div>
-            <p data-selectable="">{row.goal}</p>
+            <div className={s.eb}>{t('timeline.did')}</div>
+            {row.did.length ? (
+              <ul className={s.items}>
+                {row.did.map((d, i) => (
+                  <li key={i} data-selectable="">
+                    {d.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={s.cap}>{t('timeline.noRecord')}</p>
+            )}
           </div>
-        )}
-        <div>
-          <div className={s.eb}>{t('timeline.did')}</div>
-          {row.did.length ? (
-            <ul className={s.items}>
-              {row.did.map((d, i) => (
-                <li key={i} data-selectable="">
-                  {d.text}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={s.cap}>{t('timeline.noRecord')}</p>
+          <div>
+            <div className={s.eb}>{t('timeline.outcome')}</div>
+            <p data-selectable="">{row.outcome || t('timeline.noOutcome')}</p>
+          </div>
+          {row.next_steps.length > 0 && (
+            <div>
+              <div className={s.eb}>{t('timeline.nextSteps')}</div>
+              <ul className={s.items}>
+                {row.next_steps.map((x, i) => (
+                  <li key={i} data-selectable="">
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
-        <div>
-          <div className={s.eb}>{t('timeline.outcome')}</div>
-          <p data-selectable="">{row.outcome || t('timeline.noOutcome')}</p>
-        </div>
-        {row.next_steps.length > 0 && (
-          <div>
-            <div className={s.eb}>{t('timeline.nextSteps')}</div>
-            <ul className={s.items}>
-              {row.next_steps.map((x, i) => (
-                <li key={i} data-selectable="">
-                  {x}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+      )}
     </Sheet>
   );
 }

@@ -109,7 +109,7 @@ describe('每日简报 off', () => {
     mount(OverviewGate);
     const board = await screen.findByRole('status', { name: '每日简报' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('每日简报还没开启。开启后，每天汇总');
+    expect(board.textContent).toContain('每日简报尚未开启。请在「功能」中开启，开启后将每日汇总');
     expect(board.textContent).not.toContain('已在设置中关闭');
     expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
@@ -151,7 +151,7 @@ describe('任务 off', () => {
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('「派发任务与定时任务」和「智能体会话」都还没开启。在「功能」中开启其中一项，');
+    expect(board.textContent).toContain('「派发任务与定时任务」与「智能体会话」均尚未开启。请在「功能」中开启任意一项，');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
@@ -164,7 +164,7 @@ describe('任务 off', () => {
     mount(TasksPage);
     const strip = await screen.findByRole('status', { name: '智能体会话' }, { timeout: 3000 });
     expect(strip.textContent).toContain('已关闭');
-    expect(strip.textContent).toContain('智能体会话还没开启。在「功能 › 智能体会话」中开启后，这里显示');
+    expect(strip.textContent).toContain('智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示');
     fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
@@ -177,7 +177,7 @@ describe('对话 off', () => {
     setPlugins({ 'plugins.light_ai': false });
     mount(ChatGate);
     const board = await screen.findByRole('status', { name: 'AI 对话' });
-    expect(board.textContent).toContain('AI 对话还没开启。在「功能」中开启后，');
+    expect(board.textContent).toContain('AI 对话尚未开启。请在「功能」中开启，');
     expect(slotsEmpty()).toBe(true);
   });
 });

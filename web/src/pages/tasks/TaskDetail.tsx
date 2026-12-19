@@ -56,6 +56,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
   const codeLive = task.source === 'code' && task.status === 'running' && !stopped;
   const lines = useSessionLines(codeLive && session?.own ? session.id : null, desk.retry);
   const [msg, setMsg] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
   const steps = task.steps.length > 0 ? task.steps : (extras?.plan?.steps ?? []);
   const failure = task.failure ?? extras?.failure ?? null;
   const ended = ['done', 'failed', 'stopped'].includes(eff);
@@ -206,9 +207,15 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
             <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
             <div className={styles.send}>
               <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />
-              <Btn size="sm" variant="ghost" disabled={!msg.trim()} disabledReason={t('detail.sendEmpty')} onClick={async () => {
+              <Btn size="sm" variant="ghost" loading={sendingMsg} disabled={!msg.trim() || sendingMsg} disabledReason={t('detail.sendEmpty')} onClick={async () => {
+                if (sendingMsg) return;
                 const sent = msg;
-                if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));
+                setSendingMsg(true);
+                try {
+                  if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));
+                } finally {
+                  setSendingMsg(false);
+                }
               }}>
                 {t('detail.send')}
               </Btn>

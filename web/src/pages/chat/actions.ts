@@ -198,6 +198,7 @@ export function createChatActions(d: ChatDeps) {
       attempt(c.pinned ? i18next.t('chat:actions.unpinFailed') : i18next.t('chat:actions.pinFailed'), async () => {
         await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { pinned: !c.pinned }));
         d.reload.list();
+        d.push(i18next.t(c.pinned ? 'chat:actions.unpinned' : 'chat:actions.pinned', { title: c.title }));
       }),
 
     rename: (c: Conversation, title: string) =>
@@ -223,6 +224,7 @@ export function createChatActions(d: ChatDeps) {
           void attempt(i18next.t('chat:actions.undoFailed'), async () => {
             await put(`/conversations/${seg(c.id)}`, conversationPatch(fromConversation(row, clock()), { archived: false }));
             d.reload.list();
+            d.push(i18next.t('chat:actions.restored', { title: c.title }));
           });
         d.push(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),

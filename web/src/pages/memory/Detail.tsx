@@ -43,8 +43,10 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
 
 /** 出处: the chat line it was read from, or the episode she saw; nothing at all means the user added it here. */
 export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
-  const { t } = useTranslation('memory');
-  const { ev } = useEvidence(fact, now);
+  const { t } = useTranslation(['memory', 'common']);
+  const { ev, pending, error } = useEvidence(fact, now);
+  if (pending) return <Quote>{t('common:status.loading')}</Quote>;
+  if (error) return <Quote>{t('source.loadFailed')}</Quote>;
   if (!ev) return <Quote>{t('source.manual')}</Quote>;
   if (ev.k === 'chat')
     return (
@@ -291,7 +293,23 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
                     <Line
                       key={v.version}
                       at={v.by ? `${stamp(v.at * 1000, now)} │ ${byText(v.by)}` : stamp(v.at * 1000, now)}
-                      end={v.version === f.version ? <Note>{t('detail.current')}</Note> : v.text !== f.text && <Lnk onClick={() => void onSave(v.text, f)}>{t('detail.restore')}</Lnk>}
+                      end={
+                        v.version === f.version ? (
+                          <Note>{t('detail.current')}</Note>
+                        ) : (
+                          v.text !== f.text && (
+                            <Lnk
+                              onClick={() => {
+                                if (saving) return;
+                                setSaving(true);
+                                void onSave(v.text, f).finally(() => setSaving(false));
+                              }}
+                            >
+                              {t('detail.restore')}
+                            </Lnk>
+                          )
+                        )
+                      }
                     >
                       {v.text}
                     </Line>

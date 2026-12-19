@@ -13,18 +13,18 @@
     "dispatchFailed": "派发失败：{{reason}}",
     "newSchedule": "新建定时任务",
     "empty": {
-      "run": "在对话里告诉{{who}}要做什么，要花时间办的事会列在这里",
-      "sched": "在对话里跟{{who}}说「每周五下午整理周报」这样的话，定时任务的提议会出现在这里",
-      "done": "尚无历史任务记录"
+      "run": "在对话中向{{who}}交代需要处理的事项，或点击下方「派发任务」，耗时较长的后台任务将列于此处",
+      "sched": "在对话中向{{who}}提出周期性需求（如「每周五下午整理周报」），或点击下方「新建定时任务」，定时计划将列于此处",
+      "done": "尚无历史任务记录。已完成的任务与会话将归档于此"
     },
     "emptyChatOff": {
-      "run": "先在「功能」开启「{{name}}」，再在对话里告诉{{who}}要做什么",
-      "sched": "先在「功能」开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
+      "run": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}交代任务，或点击下方「派发任务」直接创建",
+      "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
     },
-    "emptyCode": "Claude Code 与 Codex 会话开始后会列在这里",
+    "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
     "openChat": "打开对话",
-    "codeOff": "智能体会话还没开启。在「功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
-    "agentOff": "派发任务与定时任务还没开启。在「功能」中开启后，角色会接收新任务并运行定时任务。",
+    "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
+    "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后角色即可接收派发任务并自动执行定时任务。",
     "readFailed": {
       "sched": "未能读取定时任务",
       "list": "未能读取任务列表"
@@ -56,7 +56,7 @@
     }
   },
   "gate": {
-    "reason": "「{{agent}}」和「{{code}}」都还没开启。在「功能」中开启其中一项，这里就会列出任务或会话。"
+    "reason": "「{{agent}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看与管理任务或会话。"
   },
   "actions": {
     "nativeOff": {
@@ -90,9 +90,11 @@
     "incomplete": "操作未完成",
     "incompleteWith": "操作未完成：{{message}}",
     "offline": "后台服务未运行",
-    "nothingToStop": "这项任务没有可停止的运行",
-    "cannotNote": "这项任务不能补充要求",
+    "nothingToStop": "该任务当前无运行中的进程可停止",
+    "cannotNote": "该任务当前状态不支持补充说明",
     "copyCode": "复制错误码",
+    "copiedCode": "已复制错误码：{{code}}",
+    "copyCodeFailed": "未能复制错误码",
     "clientFailed": "客户端未完成该操作",
     "stoppedOne": "已停止「{{title}}」 │ {{time}}",
     "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
@@ -195,7 +197,7 @@
     "reviewSource": "角色任务 │ {{title}}"
   },
   "data": {
-    "noFirstPage": "还没有第一页"
+    "noFirstPage": "任务列表尚未完成首次加载"
   },
   "create": {
     "noPicker": "当前客户端环境不支持原生目录选择",
@@ -204,7 +206,7 @@
     "noTitle": "请填写任务标题",
     "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
     "noArtifact": "请先填写预期产物路径",
-    "off": "「{{feature}}」还没开启。在「功能」开启后即可创建。"
+    "off": "「{{feature}}」尚未开启。请在「功能」中开启后再创建。"
   },
   "draft": {
     "noTitle": "请填写标题",
@@ -294,7 +296,7 @@
       "sessionIn": "下一次：{{tool}} 在 {{project}} 的会话结束时",
       "at": "下一次：{{when}} │ 还有 {{left}}"
     },
-    "badTime": "时间写成 18:30 这样，至少选一天"
+    "badTime": "请按 HH:MM 格式填写时间（如 18:30）并至少选择一天"
   },
   "schedule": {
     "toggle": "启用「{{title}}」",
@@ -380,7 +382,7 @@
     "linesLoading": "正在读取会话输出",
     "linesLoadingText": "正在读取会话输出…",
     "noOutput": "尚无输出",
-    "sendLabel": "给智能体会话发消息",
+    "sendLabel": "向智能体会话发送消息",
     "sendPlaceholder": "向该会话发送补充指令…",
     "sendEmpty": "请先输入发送内容",
     "send": "发送",
@@ -408,7 +410,7 @@
     },
     "reveal": "{{where}}显示",
     "copyPath": "复制路径",
-    "revertTo": "撤回到 v{{version}}",
+    "revertTo": "恢复至 v{{version}}",
     "title": "产物",
     "tip": {
       "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
@@ -419,12 +421,12 @@
     "chain": "版本链",
     "revert": {
       "title": "确认将「{{name}}」恢复至 v{{version}}？",
-      "cancel": "算了",
-      "confirm": "撤回",
-      "body": "把上一版写回去，成为 v{{next}}；v{{version}} 留在版本里。"
+      "cancel": "取消",
+      "confirm": "恢复版本",
+      "body": "将上一版本内容重新写入为 v{{next}}；原 v{{version}} 仍保留在版本历史中。"
     },
     "opened": "已打开",
-    "noFiles": "这一版没有文件"
+    "noFiles": "该版本不包含产物文件"
   },
   "session": {
     "busy": "会话正在执行当前轮次，请先停止后再归档或删除",

@@ -21,10 +21,10 @@
     "stillOffline": "The background service still isn’t running; keeping the data read last time",
     "restarting": "Restarting the background service…",
     "restartFailed": "Couldn’t restart the background service; try restarting the app",
-    "runningOff": "Neither is on yet. Once on, running tasks and sessions show here.",
+    "runningOff": "Neither feature is on yet. Turn them on in Features to see tasks and sessions in progress here.",
     "turnOn": "Turn On {{name}}",
-    "gateOff": "Daily Report isn’t on yet. Once on, it sums up what {{name}} did each day.",
-    "gateOffNoName": "Daily Report isn’t on yet. Once on, it sums up what the Operator did each day."
+    "gateOff": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of {{name}}’s activity and tasks.",
+    "gateOffNoName": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of the Operator’s activity and tasks."
   },
   "pause": {
     "observe": "Observing Paused",
@@ -350,8 +350,8 @@
     "schedules": "Scheduled Tasks",
     "schedulesOn": "Scheduled │ <num>{{n}}</num> on",
     "what": "work in progress",
-    "noSessions": "No agent sessions right now",
-    "nothing": "Nothing in progress right now",
+    "noSessions": "No active agent sessions right now",
+    "nothing": "No tasks or sessions in progress right now",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "restAria": "Other work in progress"
@@ -464,7 +464,8 @@
     "showAll_one": "Show All {{count}}",
     "showAll_other": "Show All {{count}}",
     "episode": "Activity Episode",
-    "episodeGone": "This activity episode no longer exists"
+    "episodeGone": "This activity episode no longer exists",
+    "summaryGone": "This session summary no longer exists or couldn’t be loaded"
   },
   "stats": {
     "range": {
@@ -484,13 +485,13 @@
     "turnOn": "Turn On {{name}}",
     "kpi": {
       "open": "{{name}} {{value}}, {{to}}",
-      "onDesk": "On Your Desktop",
+      "onDesk": "On Desktop",
       "none": "No record",
-      "atComputer": "You at the computer {{time}}",
-      "scrOff": "Screen Awareness is off; nothing recorded",
-      "said": "Character Spoke",
-      "saidNote": "Started {{self}} │ replied {{reply}}",
-      "done": "Things Done",
+      "atComputer": "Active time {{time}}",
+      "scrOff": "Screen Awareness is off; active time isn’t recorded",
+      "said": "Operator Lines",
+      "saidNote": "Proactive {{self}} │ Replies {{reply}}",
+      "done": "Completed Tasks",
       "toDone": "View completed tasks",
       "err": "Errors",
       "errNone": "No errors",
@@ -500,16 +501,16 @@
       "cost": "Model Cost",
       "toCost": "Go to usage in Diagnostics",
       "vsYesterday": "vs. yesterday",
-      "vsPrevDay": "vs. the day before",
+      "vsPrevDay": "vs. previous day",
       "avg7": "7-day avg. {{value}}",
-      "noAvg": "Nothing to compare with yet",
-      "activeAvg": "At the Computer │ Daily Avg.",
-      "peak": "Most {{date}} │ {{value}}",
+      "noAvg": "No historical data to compare",
+      "activeAvg": "Daily Active Avg.",
+      "peak": "Peak {{date}} │ {{value}}",
       "daily": "Daily avg. {{value}}"
     },
     "side": {
       "label": "Right column",
-      "her": "Character",
+      "her": "Operator",
       "clips": "Motions",
       "apps": "Apps",
       "day": "This Day",
@@ -517,14 +518,14 @@
       "range30": "30-Day Total"
     },
     "her": {
-      "noStates": "No record yet of the character standing, sitting or walking.",
-      "self": "Spoke First",
-      "reply": "Replied",
+      "noStates": "No desktop stance records for the Operator yet.",
+      "self": "Proactive Lines",
+      "reply": "Replies",
       "voice": "Voice {{time}}",
       "touch": "Touches",
-      "giveWay": "Made Way",
-      "giveWayNote": "When the front window covered the character",
-      "band": "Character stance by hour",
+      "giveWay": "Auto-Dodged",
+      "giveWayNote": "When a foreground window covered the Operator",
+      "band": "Operator stance by hour",
       "state": "Stance"
     },
     "state": {
@@ -540,9 +541,9 @@
     "apps": {
       "none": "No foreground apps recorded.",
       "sites": "Websites",
-      "noRead": "Websites are recorded once “Window Text and Page Text” is on.",
-      "noSites": "Websites are recorded once “Allow Reading Web Page Text” is on.",
-      "off": "Screen Awareness is off, so no apps or websites are recorded.",
+      "noRead": "Turn on “Window Text and Page Text” in Settings › Privacy to record visited websites.",
+      "noSites": "Turn on “Allow Reading Web Page Text” in Settings › Privacy to record visited websites.",
+      "off": "Screen Awareness is off, so apps and websites aren’t recorded.",
       "since_one": "App records are kept 7 days: this covers only the {{count}} day from {{date}}.",
       "since_other": "App records are kept 7 days: this covers only the {{count}} days from {{date}}.",
       "expired": "App records are kept 7 days; none are left for these days."
@@ -612,10 +613,10 @@
     },
     "cal": {
       "title": "Talk Calendar │ {{from}} – {{to}}",
-      "tip": "Talk {{count}}× │ character started {{self}} │ replies {{reply}}",
+      "tip": "Talk {{count}}× │ Operator started {{self}} │ Replies {{reply}}",
       "none": "No record",
       "mean": "Daily avg. {{value}}",
-      "peak": "Most: {{date}} {{value}}",
+      "peak": "Peak: {{date}} ({{value}})",
       "less": "Less",
       "more": "More",
       "day": "Date",
@@ -639,7 +640,7 @@
       },
       "rem": "Reminder",
       "talk": "Chat",
-      "her": "Character",
+      "her": "Operator",
       "you": "You"
     },
     "note": {
@@ -651,13 +652,13 @@
         "review": "Waiting for review"
       },
       "reminded": "Reminded",
-      "ahead": "Not yet",
+      "ahead": "Not due yet",
       "turns_one": "{{count}} turn",
       "turns_other": "{{count}} turns",
       "line": {
-        "self": "Spoke first, you replied",
-        "reply": "Replied to you",
-        "miss": "Spoke first, no reply"
+        "self": "Proactive │ Replied",
+        "reply": "Replied",
+        "miss": "Proactive │ No reply"
       },
       "until": "Until {{time}}"
     },

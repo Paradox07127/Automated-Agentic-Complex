@@ -36,7 +36,7 @@
   },
   "briefErrors": {
     "brief_busy": "A report is already being written; try again later",
-    "brief_disabled": "Reports are off, or observation is off or paused",
+    "brief_disabled": "Reports are off, or Screen Awareness is off or paused. Check the switches in Features.",
     "brief_period_incomplete": "The current period hasn’t ended yet",
     "brief_period_expired": "The observation records for this period were cleared",
     "brief_not_found": "This report no longer exists",
@@ -82,7 +82,7 @@
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",
-    "empty": "No reports yet. With observation on, one is written each day from {{hour}} based on the day before",
+    "empty": "No reports yet. With Screen Awareness on, one is generated daily from {{hour}} based on the previous day, or click “Write Now”.",
     "otherState": "Other status"
   },
   "health": {
@@ -170,11 +170,11 @@
   },
   "actions": {
     "failed": {
-      "exclude": "Didn’t exclude: {{reason}}",
-      "undo": "Didn’t undo: {{reason}}",
-      "correct": "Didn’t correct: {{reason}}",
-      "reject": "Didn’t reject: {{reason}}",
-      "clear": "Didn’t clear: {{reason}}"
+      "exclude": "Couldn’t exclude: {{reason}}",
+      "undo": "Couldn’t undo: {{reason}}",
+      "correct": "Couldn’t correct: {{reason}}",
+      "reject": "Couldn’t record rejection: {{reason}}",
+      "clear": "Couldn’t clear: {{reason}}"
     },
     "added": "Added to the exclusion list: {{rule}}",
     "undone": "Undone",

@@ -274,7 +274,7 @@ describe('简报生成状态', () => {
     const bars = screen.getAllByRole('alert');
     expect(bars).toHaveLength(1);
     expect(bars[0]!.textContent).toContain('周报 2026-10-29 │ 生成失败 │ 已尝试 2 次 │ 生成超时');
-    expect(within(bars[0]!).getByRole('button', { name: '重试这一期' })).toBeTruthy();
+    expect(within(bars[0]!).getByRole('button', { name: '重新生成本期' })).toBeTruthy();
   });
 
   it('renders nothing while every production succeeded', () => {

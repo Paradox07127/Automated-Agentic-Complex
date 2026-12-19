@@ -7,7 +7,7 @@
     "thisChat": "This chat"
   },
   "gate": {
-    "off": "AI Chat isn’t on yet. Once on in Features, the Operator replies to messages and records chats."
+    "off": "AI Chat isn’t on yet. Turn it on in Features so the Operator can reply to messages and save chat history."
   },
   "charTabs": {
     "label": "Operators",
@@ -18,7 +18,7 @@
     "speaking": "Speaking"
   },
   "readBanner": {
-    "disconnected": "The background service isn’t running: chats and tasks show the last data read",
+    "disconnected": "The background service isn’t running: chats and tasks show the last cached data",
     "openDiag": "Open Diagnostics →",
     "readFailed": "Couldn’t load the chat history",
     "errorCode": "Error code",
@@ -33,14 +33,14 @@
     "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Features › Read My Screen"
   },
   "composer": {
-    "noAttach": "{{reason}} to attach files",
+    "noAttach": "{{reason}}; files can’t be attached",
     "noMemFiles": "Files can’t be attached while “Off the Record” is on",
     "archived": "Archived chat",
     "restore": "Restore Chat",
     "tooLong": "Messages can be at most {{max}} characters. Please shorten it and send again.",
     "attachFailed": "Couldn’t attach the file: {{reason}}",
-    "maxFilesShort": "at most {{max}}",
-    "maxFiles": "You can attach up to {{max}} files",
+    "maxFilesShort": "up to {{max}} files allowed",
+    "maxFiles": "Up to {{max}} files can be attached",
     "imageTooBig": "the image is larger than 5 MiB",
     "notAttached_one": "{{count}} file couldn’t be attached",
     "notAttached_other": "{{count}} files couldn’t be attached",
@@ -50,7 +50,7 @@
     "attachLook": "Include Read My Screen",
     "noMem": "Off the Record",
     "noMemWithFiles": "“Off the Record” can’t be turned on with files attached",
-    "noMemMic": "Voice input is off while “Off the Record” is on",
+    "noMemMic": "Voice input isn’t available while “Off the Record” is on",
     "removeFile": "Remove {{name}}",
     "removeLook": "Remove Read My Screen",
     "cancelNoMem": "Turn Off “Off the Record”",
@@ -75,8 +75,8 @@
   },
   "send": {
     "attachFailed": "Couldn’t attach the files: {{reason}}",
-    "scopeGone": "The work folder is no longer available, so it wasn’t included",
-    "readOnly": "Read-only this time; not saved to the history"
+    "scopeGone": "The work folder is no longer available and wasn’t included in this message",
+    "readOnly": "This reply is read-only and won’t be saved to chat history or memory"
   },
   "command": {
     "remindAt": "Reminder set: “{{text}}” at {{time}}",
@@ -122,7 +122,7 @@
     "search": "Search topics",
     "whose": "{{name}}’s topics",
     "archived": "Archived {{n}}",
-    "noMatch": "No “{{query}}” in {{name}}’s topics",
+    "noMatch": "No topics with {{name}} match “{{query}}”",
     "manage": "Manage “{{title}}”"
   },
   "manage": {
@@ -194,7 +194,7 @@
   },
   "image": {
     "name": "Image",
-    "failed": "The image didn’t load",
+    "failed": "Failed to load image",
     "enlarge": "Enlarge image: {{name}}"
   },
   "side": {
@@ -221,7 +221,7 @@
     "options": "Options",
     "validUntil": "Valid until {{time}}",
     "submit": "Submit Decision",
-    "pick": "Choose Allow or Deny",
+    "pick": "Select Allow or Deny first",
     "cancel": "Cancel Request"
   },
   "taskCard": {
@@ -261,7 +261,8 @@
   "roster": {
     "failed": "Couldn’t load the Operator list: the background service isn’t responding",
     "import": "Import on the Operator Page",
-    "empty": "No Operators Yet"
+    "empty": "No Operators Yet",
+    "emptyDesc": "Import an Operator on the Operator page to start chatting."
   },
   "actions": {
     "failed": "{{what}}: {{reason}}",
@@ -275,7 +276,9 @@
     "queued": "Task assigned: {{title}}",
     "newFailed": "Couldn’t start a new chat",
     "pinFailed": "Couldn’t pin",
+    "pinned": "Pinned “{{title}}”",
     "unpinFailed": "Couldn’t unpin",
+    "unpinned": "Unpinned “{{title}}”",
     "renameFailed": "Couldn’t rename",
     "renamed": "Renamed to “{{title}}”",
     "restoreFailed": "Couldn’t restore the chat",
@@ -304,7 +307,10 @@
     "revealFailed": "Couldn’t show it in the file manager",
     "revealed": "Shown in Finder: {{name}}",
     "copyPathFailed": "Couldn’t copy the path",
-    "copiedPath": "Copied path: {{path}}"
+    "copiedPath": "Copied path: {{path}}",
+    "copiedMessage": "Message copied",
+    "copyMessageFailed": "Couldn’t copy the message",
+    "voiceFailed": "Couldn’t start voice input"
   },
   "reasons": {
     "busy": "The Operator is working; try again when it’s done",

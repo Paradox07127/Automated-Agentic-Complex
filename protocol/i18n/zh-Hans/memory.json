@@ -1,7 +1,7 @@
 {
   "contentEmpty": "内容不能为空",
   "page": {
-    "thisOperator": "这个角色",
+    "thisOperator": "该角色",
     "pipelineLink": "整理记录 ›",
     "manage": "管理",
     "exportOne": "导出 {{who}} 的记忆",
@@ -10,7 +10,7 @@
     "exportUnsupported": "当前窗口不支持保存文件",
     "exportFile": "记忆.json",
     "clearMenu": "清空记忆…",
-    "pendingMark": "有待处理",
+    "pendingMark": "存在待确认项",
     "pipelineTab": "管线",
     "viewTabs": "记忆视图",
     "record": "记录",
@@ -21,10 +21,10 @@
     "neverRun": "尚未整理",
     "storeBusy": "记忆库正在被另一个进程写入",
     "off": {
-      "projects": "{{names}}还没开启。在「功能」中把{{all}}都开启后，这里整理出你的工作项目。",
-      "recording": "记录已暂停，不再整理新的工作项目。打开本页右上角的「记录」开关后恢复。",
-      "screen_awareness": "屏幕感知还没开启。在「功能 › 屏幕感知」中开启后，读取屏幕内容并整理成工作片段。",
-      "light_ai": "AI 对话还没开启。在「功能」中开启后，记录并整理个人记忆。"
+      "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
+      "recording": "记忆记录已暂停，当前不再整理新的工作项目。请开启本页右上角的「记录」开关以恢复。",
+      "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
+      "light_ai": "AI 对话尚未开启。请在「功能」中开启，开启后即可记录并整理个人记忆。"
     },
     "unlinkedTitle": "后台服务",
     "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
@@ -78,7 +78,7 @@
     }
   },
   "by": {
-    "user": "你",
+    "user": "用户",
     "pipeline": "后台整理",
     "integration": "外部工具"
   },
@@ -98,7 +98,7 @@
   "fact": {
     "name": "称呼：{{text}}",
     "birthday": "生日：{{text}}",
-    "confirmedHow": "推断后由你确认"
+    "confirmedHow": "经系统推断，并由您确认保留"
   },
   "day": {
     "today": "今天",
@@ -139,37 +139,37 @@
   "tag": {
     "locked": "已锁定",
     "quiet": "不再提及",
-    "dormantRow": "30 天没用到",
+    "dormantRow": "30 天未使用",
     "dormant": "30 天未使用",
     "new": "新"
   },
   "keys": {
-    "vote": "确认 / 修改 / 不用记",
+    "vote": "确认 / 修改 / 不记录",
     "select": "选择",
-    "tabs": "切页签",
+    "tabs": "切换页签",
     "home": "返回主页"
   },
   "archive": {
-    "scope": "只显示{{who}}的专属记忆",
-    "deleteFailed": "没有删除：{{reason}}",
-    "uses_other": "近 14 天用到 <num>{{n}}</num> 次",
+    "scope": "当前仅显示 {{who}} 的专属记忆",
+    "deleteFailed": "未能删除：{{reason}}",
+    "uses_other": "近 14 天引用 <num>{{n}}</num> 次",
     "readFailed": "未能读取记忆：{{reason}}",
     "emptyTitle": "尚未记录您的相关信息",
     "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
     "goChat": "前往对话",
     "noMatch": "无匹配的记忆条目",
     "clearFilter": "清除条件",
-    "listLabel": "记住的事",
+    "listLabel": "已确认记忆",
     "all": "全部",
     "categories": "分类",
     "search": "搜索记忆",
     "searchPlaceholder": "搜索记忆条目",
     "sort": "排序",
     "add": "新增",
-    "detailLabel": "这条记忆"
+    "detailLabel": "记忆详情"
   },
   "detail": {
-    "axisLabel_other": "近 14 天用到 {{count}} 次",
+    "axisLabel_other": "近 14 天引用 {{count}} 次",
     "editKeys": "Enter 保存 │ Esc 取消",
     "edit": "修改",
     "more": "更多",
@@ -189,8 +189,8 @@
       "injected": "回复时参考",
       "mentioned": "在回复中被提及"
     },
-    "dormantNote": "已连续 30 天没用到，将不再主动提及（被问及时仍可检索）",
-    "neverUsed": "还没用到过",
+    "dormantNote": "已连续 30 天未被引用，将不再主动提及（被问及时仍可检索）",
+    "neverUsed": "尚未被引用",
     "versions": "版本历史",
     "versionCount_other": "<num>{{count}}</num> 版",
     "current": "当前",
@@ -198,6 +198,7 @@
   },
   "source": {
     "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",
+    "loadFailed": "未能读取出处信息",
     "chatMeta": "对话 │ <num>{{when}}</num>",
     "viewChat": "查看对话原文 ›",
     "expired": "原文仅保留 48 小时，该片段已过期清理",
@@ -239,11 +240,11 @@
       "uncertain": "不确定"
     },
     "readFailed": "未能读取项目：{{reason}}",
-    "none": "尚无项目记录，后台服务整理会话后将列于此处",
+    "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
     "noMatch": "无匹配的项目",
     "sessions": "会话 <num>{{n}}</num>",
     "search": "搜索项目",
-    "detailLabel": "这个项目",
+    "detailLabel": "项目详情",
     "goalUpdated": "已更新目标，后续将继续沿此推进",
     "goalEmpty": "目标不能为空",
     "editGoal": "修改目标",
@@ -281,14 +282,16 @@
       "waiting": "等待",
       "interrupted": "中断",
       "resumed": "继续",
-      "result_observed": "看到结果"
+      "result_observed": "已见结果"
     },
     "untitled": "活动记录",
     "observed": "观察",
     "readFailed": "未能读取记录：{{reason}}",
     "noMatch": "未找到匹配的屏幕活动",
     "noEvents": "尚未整理出工作片段",
+    "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",
     "noRaw": "当前无可读的屏幕观察记录",
+    "noRawDesc": "请检查「设置 › 隐私」中的读取权限与排除名单，确认允许记录前台窗口内容。",
     "openSettings": "打开隐私设置",
     "expiryTip": "原始观察过期后仅保留整理后的工作片段",
     "more": "加载更早记录",
@@ -296,7 +299,7 @@
     "search": "搜索活动",
     "searchPlaceholder": "搜索屏幕观察内容（按 Enter 提交）",
     "refresh": "刷新",
-    "detailLabel": "这段记录",
+    "detailLabel": "活动记录详情",
     "sourceGone": "该来源已过期、已被排除或无读取权限",
     "imageGone": "该截图已过期或无读取权限",
     "back": "返回片段",
@@ -312,9 +315,9 @@
     "readingText": "正在读取出处…",
     "imageAlt": "该片段引用的原始截图",
     "evidence": "原始证据",
-    "noEvidence": "没有可打开的证据。",
+    "noEvidence": "无关联的原始证据可供查看。",
     "viewEvidence": "查看证据 {{n}} ›",
-    "noQuote": "没有摘录",
+    "noQuote": "无文字摘录",
     "raw": "原文",
     "continue": "继续读取"
   },
@@ -323,21 +326,21 @@
     "undoLate": "操作已提交，无法撤销",
     "undone": "已撤销，条目已恢复至待处理列表",
     "tip": "系统推测与观察到的待定记忆会暂存于此，确认前不用于对话引用。点击「确认并记住」，或在 3 个不同日期均稳定观察到后将自动转入正式记忆。",
-    "noneOpen": "当前无待处理条目",
+    "noneOpen": "当前无待确认记忆",
     "confirmAll": "全部确认",
     "result": {
       "keep": "已确认记住",
       "fix": "修改并记住",
-      "no": "不用记"
+      "no": "不记录"
     },
-    "cardLabel": "待处理记忆：{{text}}",
+    "cardLabel": "待确认记忆：{{text}}",
     "editLabel": "修改内容",
-    "actions": "待处理操作",
+    "actions": "待确认操作",
     "keep": "确认并记住",
     "fix": "修改后记住",
-    "deny": "不用记",
-    "fixNeedsEdit": "先在右侧修改内容",
-    "keepEdited": "已修改，请用「修改后记住」保存",
-    "off": "记忆已关闭或后台服务未运行，暂不能处理"
+    "deny": "不记录",
+    "fixNeedsEdit": "请先在右侧编辑内容后再保存",
+    "keepEdited": "内容已修改，请点击「修改后记住」保存",
+    "off": "记忆功能已关闭或后台服务未运行，当前无法操作"
   }
 }

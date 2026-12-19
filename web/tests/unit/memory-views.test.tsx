@@ -57,7 +57,7 @@ describe('记忆页', () => {
     mount();
     expect((await tab('档案')).getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['档案', '项目', '回顾', '管线']);
-    expect(await screen.findByRole('complementary', { name: /^待处理记忆：/ }, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole('complementary', { name: /^待确认记忆：/ }, { timeout: 3000 })).toBeTruthy();
   });
 
   it('with the default plug-ins 项目 and 回顾 carry a padlock for their icon and still open; with every plug-in on no tab does', async () => {
@@ -72,7 +72,7 @@ describe('记忆页', () => {
     fireEvent.click(await tab('回顾'));
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
     expect((await tab('回顾')).querySelector('[data-icon="lock"]')).toBeTruthy();
-    expect((await screen.findByRole('status', { name: '屏幕感知' })).textContent).toContain('屏幕感知还没开启。在「功能 › 屏幕感知」中开启后，');
+    expect((await screen.findByRole('status', { name: '屏幕感知' })).textContent).toContain('屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，');
     cleanup();
     pluginsOn();
     mount();
@@ -85,7 +85,7 @@ describe('记忆页', () => {
     mount('&view=activity');
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(await screen.findByRole('button', { name: /核对渲染测试结果/ }));
-    const detail = await screen.findByRole('complementary', { name: '这段记录' });
+    const detail = await screen.findByRole('complementary', { name: '活动记录详情' });
     fireEvent.click(await within(detail).findByRole('button', { name: /^查看证据 1/ }));
     expect(await within(detail).findByText('本地重跑通过')).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: '返回片段' }));
@@ -98,7 +98,7 @@ describe('记忆页', () => {
   it('a project opens its goal, progress and sessions; a session opens its summary on the briefing timeline of its day', async () => {
     mount('&view=projects');
     await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
-    const detail = await screen.findByRole('complementary', { name: '这个项目' });
+    const detail = await screen.findByRole('complementary', { name: '项目详情' });
     expect(within(detail).getByText('修复 HostLink 断线重连')).toBeTruthy();
     expect(detail.textContent).toContain('断线后自动恢复会话');
     expect(detail.textContent).toContain('已定位心跳超时');
@@ -117,7 +117,7 @@ describe('记忆页', () => {
     const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
       method === 'PATCH' ? { status: 200, body: {} } : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
     mount('&view=projects');
-    const detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    const detail = await screen.findByRole('complementary', { name: '项目详情' }, { timeout: 3000 });
     fireEvent.click(within(detail).getByRole('button', { name: /^修改目标/ }));
     fireEvent.change(within(detail).getByRole('textbox', { name: '目标' }), { target: { value: '断线 3 秒内恢复会话' } });
     fireEvent.click(within(detail).getByRole('button', { name: /^保存/ }));
@@ -141,7 +141,7 @@ describe('记忆页', () => {
     expect(screen.queryByRole('navigation', { name: '状态' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^搁置/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /整理周报模板/ }));
-    expect(within(await screen.findByRole('complementary', { name: '这个项目' })).getByText('整理周报模板')).toBeTruthy();
+    expect(within(await screen.findByRole('complementary', { name: '项目详情' })).getByText('整理周报模板')).toBeTruthy();
   });
 
   it('a search on 项目 filters the projects', async () => {
@@ -178,7 +178,7 @@ describe('记忆页', () => {
       return b.expected_revision === latest.revision ? { status: 200, body: { ...latest, goal: b.goal, revision: latest.revision + 1 } } : { status: 409, body: { error: 'revision_conflict', task: latest }, error: { code: 'revision_conflict' } };
     }) as typeof bridge.agentd.request);
     const qc = mount('&view=projects');
-    const detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    const detail = await screen.findByRole('complementary', { name: '项目详情' }, { timeout: 3000 });
     await within(detail).findByText(/验证断线恢复/);
     fireEvent.click(within(detail).getByRole('button', { name: /^修改目标/ }));
     latest = { ...task, goal: '断线后 10 秒内恢复', revision: task.revision + 1 };
@@ -201,25 +201,25 @@ describe('记忆页', () => {
     const id = v31Id('p1');
     setDevMode(false);
     mount(`&view=about&sel=${id}`);
-    let detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    let detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
     expect(detail.textContent).not.toContain(id.slice(0, 6));
     cleanup();
     setDevMode(true);
     mount(`&view=about&sel=${id}`);
-    detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
     expect(detail.textContent).toContain(id.slice(0, 6));
   });
 
   it('a project detail names its status as the groups do; the raw status only in 开发者模式', async () => {
     setDevMode(false);
     mount('&view=projects');
-    let detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    let detail = await screen.findByRole('complementary', { name: '项目详情' }, { timeout: 3000 });
     await within(detail).findByText('进行中');
     expect(detail.textContent).not.toMatch(/Task \/ active/);
     cleanup();
     setDevMode(true);
     mount('&view=projects');
-    detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });
+    detail = await screen.findByRole('complementary', { name: '项目详情' }, { timeout: 3000 });
     await within(detail).findByText('Task / active');
   });
 
@@ -237,7 +237,7 @@ describe('记忆页', () => {
     const spy = vi.spyOn(bridge.agentd, 'request');
     const id = v31Id('p2');
     const qc = mount(`&view=about&sel=${id}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
     fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
     await read('PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 11 点后不主动提醒' });
     await act(() => qc.invalidateQueries({ queryKey: ['memory', 'facts'] }));
@@ -259,7 +259,7 @@ describe('记忆页', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
       method === 'PATCH' ? new Promise<{ status: number; body: unknown }>((r) => (reply = r)) : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
     mount(`&view=about&sel=${v31Id('p1')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' }, { timeout: 3000 });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
     fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
     const box = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
     fireEvent.change(box, { target: { value: '回答先给结论' } });
@@ -278,9 +278,9 @@ describe('记忆页', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
       method === 'PATCH' ? { status: 400, body: { error: 'invalid_text' } } : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
     mount('&view=about');
-    const c1 = await screen.findByRole('complementary', { name: '待处理记忆：周报按项目分组，不按日期' }, { timeout: 3000 });
+    const c1 = await screen.findByRole('complementary', { name: '待确认记忆：周报按项目分组，不按日期' }, { timeout: 3000 });
     fireEvent.change(within(c1).getByRole('textbox', { name: '修改内容' }), { target: { value: '周报按项目分组' } });
-    fireEvent.click(within(screen.getByRole('group', { name: '待处理操作' })).getByRole('button', { name: '修改后记住' }));
+    fireEvent.click(within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name: '修改后记住' }));
     await screen.findByText(/^未能修改：/);
     const editor = await within(c1).findByRole<HTMLTextAreaElement>('textbox', { name: '修改内容' });
     expect(editor.value).toBe('周报按项目分组');
@@ -291,8 +291,8 @@ describe('记忆页', () => {
     const spy = vi.spyOn(bridge.agentd, 'request');
     mount('&view=about');
     fireEvent.click(await screen.findByRole('button', { name: /^写代码时减少主动发言/ }, { timeout: 3000 }));
-    await screen.findByRole('complementary', { name: '待处理记忆：写代码时减少主动发言' });
-    fireEvent.click(within(screen.getByRole('group', { name: '待处理操作' })).getByRole('button', { name: '不用记' }));
+    await screen.findByRole('complementary', { name: '待确认记忆：写代码时减少主动发言' });
+    fireEvent.click(within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name: '不记录' }));
     const undo = await screen.findByRole('button', { name: '撤销' });
     fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
     await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && String(p).endsWith('/reject'))).toHaveLength(1));

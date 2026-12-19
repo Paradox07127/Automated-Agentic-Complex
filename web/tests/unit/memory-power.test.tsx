@@ -49,7 +49,7 @@ describe('记忆页未通电', () => {
     fireEvent.click(await tab('项目'));
     const status = await screen.findByRole('status', { name: '智能体会话' }, T);
     expect(within(status).getByText('已关闭')).toBeTruthy();
-    expect(within(status).getByText(/智能体会话还没开启。在「功能」中/)).toBeTruthy();
+    expect(within(status).getByText(/智能体会话尚未开启。请在「功能」中/)).toBeTruthy();
     fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');

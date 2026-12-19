@@ -12,7 +12,7 @@
     "today": "今日",
     "refreshFailed": "刷新失败",
     "lostUnauthorized": "后台服务拒绝访问",
-    "lostNoResponse": "后台服务没有响应",
+    "lostNoResponse": "后台服务未响应",
     "offlineTitle": "后台服务",
     "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
     "reread": "重新读取",
@@ -20,10 +20,10 @@
     "stillOffline": "后台服务仍未连接，保留上次读取的数据",
     "restarting": "正在重启后台服务…",
     "restartFailed": "未能重启后台服务，请尝试重启应用",
-    "runningOff": "这两项都没开启，开启后在这里显示进行中的任务和会话。",
+    "runningOff": "相关功能均尚未开启。请在「功能」中开启，开启后此处将显示进行中的任务与会话。",
     "turnOn": "开启{{name}}",
-    "gateOff": "每日简报还没开启。开启后，每天汇总{{name}}做了什么。",
-    "gateOffNoName": "每日简报还没开启。开启后，每天汇总角色做了什么。"
+    "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
+    "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总角色的互动与任务动态。"
   },
   "pause": {
     "observe": "观察暂停",
@@ -129,9 +129,9 @@
     "m": "{{m}} 分",
     "summaryToday": "今日摘要",
     "summaryDay": "当日摘要",
-    "localToday": "今日数据汇总，非角色生成日报",
-    "localDay": "当日数据汇总，非角色生成日报",
-    "noLine": "当日尚无日报",
+    "localToday": "以下为今日实时数据统计，非角色撰写的观察日报",
+    "localDay": "以下为当日数据统计，非角色撰写的观察日报",
+    "noLine": "当日尚无观察日报",
     "readouts": "读数",
     "readoutAria": "{{name}} {{amount}}，{{to}}",
     "untitledTask": "未命名任务",
@@ -159,8 +159,8 @@
     "herEmptyDay": "当日未见发言",
     "kind": {
       "self": "主动",
-      "reply": "回你",
-      "miss": "没回"
+      "reply": "回复",
+      "miss": "未回复"
     }
   },
   "obs": {
@@ -324,8 +324,8 @@
     "schedules": "定时任务",
     "schedulesOn": "定时任务 │ <num>{{n}}</num> 项启用",
     "what": "进行中的工作",
-    "noSessions": "当前没有智能体会话",
-    "nothing": "现在没有进行中的事",
+    "noSessions": "当前无运行中的智能体会话",
+    "nothing": "当前无进行中的任务或会话",
     "more_other": "另有 {{count}} 项",
     "restAria": "其余进行中任务"
   },
@@ -335,10 +335,10 @@
       "question": "提问",
       "review": "复核"
     },
-    "empty": "当前没有待处理事项",
+    "empty": "当前无待处理事项",
     "rowAria": "{{title}}，{{kind}}",
     "danger": "危险",
-    "toTasks": "去任务页处理"
+    "toTasks": "前往任务页处理"
   },
   "act": {
     "approved": "已批准",
@@ -390,17 +390,17 @@
   },
   "role": {
     "doing": {
-      "idle": "待着",
-      "observe": "看着窗口",
-      "short_walk": "走动",
-      "sit": "坐着",
-      "sitting": "坐着",
-      "hold_window_edge": "扶着窗边",
-      "climb_window_top": "待在窗顶",
-      "relax": "放松",
-      "think": "想事情",
-      "wait": "等着",
-      "sleep": "睡觉"
+      "idle": "待机",
+      "observe": "观察窗口",
+      "short_walk": "漫步",
+      "sit": "静坐",
+      "sitting": "静坐",
+      "hold_window_edge": "倚靠窗边",
+      "climb_window_top": "停驻窗顶",
+      "relax": "休憩",
+      "think": "思考中",
+      "wait": "等待中",
+      "sleep": "休眠"
     },
     "source": {
       "window_text": "窗口文字",
@@ -409,7 +409,7 @@
     }
   },
   "timeline": {
-    "unlisted": "未登记的会话，找不到它的终端",
+    "unlisted": "该会话未登记，无法定位对应终端",
     "source": {
       "role": "角色任务",
       "own": "派发的会话",
@@ -434,7 +434,8 @@
     "empty": "当日无活动记录",
     "showAll_other": "展开全部 {{count}} 条",
     "episode": "活动片段",
-    "episodeGone": "该活动片段已不存在"
+    "episodeGone": "该活动片段已不存在",
+    "summaryGone": "该会话摘要已不存在或未能读取"
   },
   "stats": {
     "range": {
@@ -452,27 +453,27 @@
     "turnOn": "开启{{name}}",
     "kpi": {
       "open": "{{name}} {{value}}，{{to}}",
-      "onDesk": "角色在桌面上",
-      "none": "没有记录",
-      "atComputer": "你在电脑前 {{time}}",
-      "scrOff": "屏幕感知关着，没有记录",
-      "said": "角色开口",
-      "saidNote": "主动 {{self}} │ 回你 {{reply}}",
-      "done": "办完的事",
+      "onDesk": "桌面陪伴时长",
+      "none": "无记录",
+      "atComputer": "前台使用 {{time}}",
+      "scrOff": "屏幕感知已关闭，未记录使用时长",
+      "said": "角色发言",
+      "saidNote": "主动 {{self}} │ 回复 {{reply}}",
+      "done": "已完成任务",
       "toDone": "查看已完成的任务",
       "err": "异常",
-      "errNone": "没有异常",
+      "errNone": "无异常记录",
       "toErr": "查看异常列表",
-      "mem": "新记住",
+      "mem": "新增记忆",
       "toMem": "前往记忆",
-      "cost": "模型花费",
+      "cost": "模型用量费用",
       "toCost": "前往诊断用量页",
-      "vsYesterday": "比昨天",
-      "vsPrevDay": "比前一天",
-      "avg7": "7 日均 {{value}}",
-      "noAvg": "还没有可比的记录",
-      "activeAvg": "在电脑前 │ 日均",
-      "peak": "最多 {{date}} │ {{value}}",
+      "vsYesterday": "较昨日",
+      "vsPrevDay": "较前一日",
+      "avg7": "近 7 日均值 {{value}}",
+      "noAvg": "尚无历史对比数据",
+      "activeAvg": "日均使用时长",
+      "peak": "峰值 {{date}} │ {{value}}",
       "daily": "日均 {{value}}"
     },
     "side": {
@@ -481,44 +482,44 @@
       "clips": "动作",
       "apps": "应用",
       "day": "这一天",
-      "range7": "7 天合计",
-      "range30": "30 天合计"
+      "range7": "近 7 日合计",
+      "range30": "近 30 日合计"
     },
     "her": {
-      "noStates": "还没有角色站、坐、走的记录。",
-      "self": "主动开口",
-      "reply": "回你",
-      "voice": "出声 {{time}}",
-      "touch": "触碰角色",
-      "giveWay": "让路",
-      "giveWayNote": "前台窗口挡住角色时",
-      "band": "角色每小时的姿态",
+      "noStates": "尚无角色桌面姿态记录。",
+      "self": "主动发言",
+      "reply": "对话回复",
+      "voice": "语音输出 {{time}}",
+      "touch": "互动触碰",
+      "giveWay": "自动避让",
+      "giveWayNote": "前台窗口遮挡角色时自动避让",
+      "band": "角色每小时姿态分布",
       "state": "姿态"
     },
     "state": {
-      "sit": "坐着",
-      "sit_window": "坐在窗口上",
-      "stand": "站着",
-      "walk": "走动"
+      "sit": "静坐",
+      "sit_window": "停驻窗顶",
+      "stand": "站立",
+      "walk": "漫步"
     },
     "clips": {
-      "none": "这段时间没有动作片段的记录。",
+      "none": "该时段无动作播放记录。",
       "unknown": "未知动作"
     },
     "apps": {
-      "none": "没有前台应用的记录。",
+      "none": "无前台应用使用记录。",
       "sites": "网站",
-      "noRead": "开启「窗口文字与网页正文」后才记录网站。",
-      "noSites": "开启「允许读取网页正文」后才记录网站。",
-      "off": "屏幕感知关着，没有记录用过的应用和网站。",
-      "since_other": "应用记录只保留 7 天：这里只有 {{date}} 起的 {{count}} 天。",
-      "expired": "应用记录只保留 7 天，这几天的已经不在了。"
+      "noRead": "请在「设置 › 隐私」中开启「窗口文字与网页正文」，开启后将记录访问网站。",
+      "noSites": "请在「设置 › 隐私」中开启「允许读取网页正文」，开启后将记录访问网站。",
+      "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
+      "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
+      "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"
     },
     "hour": {
       "title": "每小时",
       "table": "每小时在电脑前（分钟）",
-      "avg": "虚线：前 7 天同小时平均",
-      "off": "屏幕感知关着，没有记录你在电脑前的时段。",
+      "avg": "虚线：前 7 日同时段均值",
+      "off": "屏幕感知关着，未记录前台使用时段。",
       "hour": "时",
       "minutes": "分钟"
     },
@@ -530,7 +531,7 @@
       }
     },
     "masked": {
-      "total": "遮盖 {{count}} 处",
+      "total": "发送前脱敏 {{count}} 处",
       "kind": {
         "key": "密钥",
         "email": "邮箱",
@@ -543,11 +544,11 @@
     },
     "events": {
       "title": "这一天发生的事",
-      "note": "按时间，直接取记录",
+      "note": "按时间排序 │ 原始记录汇总",
       "open": "{{who}}：{{title}}，{{note}}",
-      "emptyToday": "今天还没有记录。",
-      "emptyDay": "这一天没有记录。",
-      "unavailable": "读不到任务和请求，这里可能缺了一部分。"
+      "emptyToday": "今日尚无事件记录。",
+      "emptyDay": "当日无事件记录。",
+      "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。"
     },
     "weekday": {
       "0": "日",
@@ -579,10 +580,10 @@
     },
     "cal": {
       "title": "对话日历 │ {{from}} – {{to}}",
-      "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回你 {{reply}}",
-      "none": "没有记录",
+      "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回复 {{reply}}",
+      "none": "无记录",
       "mean": "日均 {{value}} 次",
-      "peak": "最多：{{date}} {{value}} 次",
+      "peak": "峰值：{{date}}（{{value}} 次）",
       "less": "少",
       "more": "多",
       "day": "日期",
@@ -607,7 +608,7 @@
       "rem": "提醒",
       "talk": "对话",
       "her": "角色",
-      "you": "你"
+      "you": "用户"
     },
     "note": {
       "roleTask": "角色任务",
@@ -618,14 +619,14 @@
         "review": "待复核"
       },
       "reminded": "已提醒",
-      "ahead": "还没到",
+      "ahead": "未到时间",
       "turns_other": "{{count}} 轮",
       "line": {
-        "self": "主动开口，你回了",
-        "reply": "回你",
-        "miss": "主动开口，你没回"
+        "self": "主动发言 │ 已回复",
+        "reply": "回复消息",
+        "miss": "主动发言 │ 未回复"
       },
-      "until": "到 {{time}}"
+      "until": "至 {{time}}"
     },
     "quiet": {
       "pause": "暂停观察 {{time}}",

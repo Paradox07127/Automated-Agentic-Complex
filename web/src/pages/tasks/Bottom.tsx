@@ -105,7 +105,7 @@ export function BottomBar(p: BottomBarProps) {
       </>
     ) : w.codeReview ? (
       <>
-        <Btn variant="secondary" onClick={() => void desk.actions!.review(task, 'reject')}>
+        <Btn variant="secondary" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void desk.actions!.review(task, 'reject')}>
           {t('common:actions.reject')}
         </Btn>
         {accept(t('papers.code.accept'), () => void desk.actions!.review(task, 'accept'))}

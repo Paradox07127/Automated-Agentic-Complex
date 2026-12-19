@@ -82,19 +82,19 @@ describe('每日简报 · 日', () => {
     expect(bars).toHaveLength(24);
     const total = bars.reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThan(0);
-    expect(block('角色在桌面上').textContent).toContain(`你在电脑前 ${hm(total)}`);
+    expect(block('桌面陪伴时长').textContent).toContain(`前台使用 ${hm(total)}`);
   });
 
   it('with 屏幕感知 off draws no hour bars and no apps, and says why', async () => {
     pluginsOn('daily_brief', 'personal_agent', 'coding_sessions', 'light_ai', 'voice');
     window.location.hash = '#/?sw=agent,code,voice';
     mount();
-    await screen.findByRole('group', { name: /^角色开口/ }, { timeout: 3000 });
+    await screen.findByRole('group', { name: /^角色发言/ }, { timeout: 3000 });
     await settle();
     expect(screen.queryByRole('table', { name: '每小时在电脑前（分钟）' })).toBeNull();
     expect(screen.getByRole('region', { name: '每小时' }).textContent).toContain('屏幕感知关着');
     fireEvent.click(screen.getByRole('radio', { name: '应用' }));
-    expect(screen.getByRole('region', { name: '这一天' }).textContent).toContain('屏幕感知关着');
+    expect(screen.getByRole('region', { name: '这一天' }).textContent).toContain('屏幕感知已关闭');
   });
 
   it('lists 待处理 in 这一天发生的事 as landings, and a row opens the tasks page on it', async () => {
@@ -114,7 +114,7 @@ describe('每日简报 · 日', () => {
     setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief' || p.id === 'screen_awareness'])));
     const paths = spy();
     mount();
-    await screen.findByRole('group', { name: /^角色开口/ }, { timeout: 3000 });
+    await screen.findByRole('group', { name: /^角色发言/ }, { timeout: 3000 });
     await settle();
     expect(paths.filter((p) => p.startsWith('/character/runtime'))).toEqual([]);
   });
@@ -142,7 +142,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(cellsOf().map((c) => c.dataset.calDay)).toEqual(range.days.map((d) => d.date));
     expect(cellsOf().map((c) => c.querySelector('b')?.textContent ?? null)).toEqual(range.days.map((d) => (d.recorded ? String(d.total.said) : null)));
     const said = range.days.reduce((a, d) => a + d.total.said, 0);
-    expect(block('角色开口').querySelector('b')?.textContent).toBe(String(said));
+    expect(block('角色发言').querySelector('b')?.textContent).toBe(String(said));
   });
 
   it('shades a cell by its count: 0 is the empty level, the busiest day the deepest', async () => {
@@ -171,7 +171,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(cells).toHaveLength(range.days.length);
     const first = new Date(`${range.days[0]!.date}T12:00:00`).getDay();
     expect(Number(cells[0]!.style.gridColumnStart)).toBe(((first + 6) % 7) + 1);
-    expect(cells[5]!.getAttribute('title')).toBe(`对话 ${range.days[5]!.total.said} 次 │ 主动 ${range.days[5]!.total.self} │ 回你 ${range.days[5]!.total.replied}`);
+    expect(cells[5]!.getAttribute('title')).toBe(`对话 ${range.days[5]!.total.said} 次 │ 主动 ${range.days[5]!.total.self} │ 回复 ${range.days[5]!.total.replied}`);
     fireEvent.click(cells[5]!);
     await settle();
     const search = router.state.location.search as Record<string, unknown>;
@@ -210,7 +210,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     expect(cells[2]!.dataset.l).toBe('0');
     expect(cells[2]!.querySelector('b')?.textContent).toBe('0');
     expect(cells[3]!.dataset.none).toBeUndefined();
-    expect(screen.getByText('没有记录')).toBeTruthy();
+    expect(screen.getByText('无记录')).toBeTruthy();
   });
 
   it('has no hour heat map and no per-day bars any more', async () => {
@@ -227,7 +227,7 @@ describe('每日简报 · 7 天 / 30 天', () => {
     mount('&range=30');
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     fireEvent.click(screen.getByRole('radio', { name: '应用' }));
-    expect(screen.getByRole('region', { name: '30 天合计' }).textContent).toMatch(/只有 \d+\.\d\d 起的 7 天/);
+    expect(screen.getByRole('region', { name: '近 30 日合计' }).textContent).toMatch(/仅展示 \d+\.\d\d 起的 7 天/);
   });
 
   /** Lets each /brief/range answer be changed before the page sees it; `retention` is agentd's history_retention. */
@@ -251,14 +251,14 @@ describe('每日简报 · 7 天 / 30 天', () => {
     mount(`&range=30&date=${shift(today, -2)}`);
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     fireEvent.click(screen.getByRole('radio', { name: '应用' }));
-    expect(screen.getByRole('region', { name: '30 天合计' }).textContent).toMatch(/只有 \d+\.\d\d 起的 5 天/);
+    expect(screen.getByRole('region', { name: '近 30 日合计' }).textContent).toMatch(/仅展示 \d+\.\d\d 起的 5 天/);
     cleanup();
     mount(`&range=30&date=${shift(today, -10)}`);
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     fireEvent.click(screen.getByRole('radio', { name: '应用' }));
-    const side = screen.getByRole('region', { name: '30 天合计' }).textContent;
-    expect(side).toContain('应用记录只保留 7 天');
-    expect(side).not.toContain('没有前台应用的记录');
+    const side = screen.getByRole('region', { name: '近 30 日合计' }).textContent;
+    expect(side).toContain('应用使用记录仅保留 7 天');
+    expect(side).not.toContain('无前台应用使用记录');
   });
 
   it('shows no daily average while no day of the range was recorded', async () => {
@@ -271,10 +271,10 @@ describe('每日简报 · 7 天 / 30 天', () => {
     });
     mount('&range=7');
     await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
-    const active = block('在电脑前 │ 日均');
-    expect(active.getAttribute('aria-label')).toBe('在电脑前 │ 日均 没有记录');
+    const active = block('日均使用时长');
+    expect(active.getAttribute('aria-label')).toBe('日均使用时长 无记录');
     expect(active.textContent).not.toContain(hm(0));
-    for (const label of ['角色开口', '办完的事', '异常']) expect(block(label).textContent).not.toContain('日均 0');
+    for (const label of ['角色发言', '已完成任务', '异常']) expect(block(label).textContent).not.toContain('日均 0');
   });
 
   it('does not open a recorded day past the history retention', async () => {
@@ -339,7 +339,7 @@ describe('每日简报 · 每小时柱按类别分段，下面是角色状态带
       const parts = [...container.querySelectorAll(`svg rect[data-seg][x="${h * 10 + 1}"]`)].map((r) => Number(r.getAttribute('height')));
       expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(Math.min(60, hours[h]!));
     }
-    const band = screen.getByRole('img', { name: '角色每小时的姿态' });
+    const band = screen.getByRole('img', { name: '角色每小时姿态分布' });
     const best = stanceBand(day.her.state_hours)!;
     for (const r of band.querySelectorAll('rect')) expect(r.getAttribute('data-state')).toBe(best[Number(r.getAttribute('x'))]);
   });
@@ -350,6 +350,6 @@ describe('每日简报 · 每小时柱按类别分段，下面是角色状态带
     const { container } = draw(bare);
     expect(container.querySelectorAll('rect[data-seg]')).toHaveLength(0);
     expect(container.querySelectorAll('svg rect').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('img', { name: '角色每小时的姿态' })).toBeNull();
+    expect(screen.queryByRole('img', { name: '角色每小时姿态分布' })).toBeNull();
   });
 });

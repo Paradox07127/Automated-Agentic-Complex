@@ -8,7 +8,7 @@
   },
   "state": {
     "dataAt": "data from <num>{{time}}</num>",
-    "failed": "Couldn't load"
+    "failed": "Couldn’t load data"
   },
   "table": {
     "viewChart": "View as Chart",
@@ -28,7 +28,7 @@
   "countdown": {
     "urgent": "Timing out",
     "window": "{{seconds}} s window",
-    "tip": "{{seconds}} s window │ {{left}}\nHovering doesn't pause the countdown"
+    "tip": "{{seconds}} s window │ {{left}}\nHovering doesn’t pause the countdown"
   },
   "hourArea": {
     "label": "Hourly",

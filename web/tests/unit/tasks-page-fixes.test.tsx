@@ -171,7 +171,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     setDevMode(false);
     install(() => undefined);
     mountTasks('&state=empty');
-    expect(await screen.findByText(/^在对话里告诉.+要做什么/)).toBeTruthy();
+    expect(await screen.findByText(/^在对话中向.+交代需要处理的事项/)).toBeTruthy();
     const talk = screen.getByRole('button', { name: '打开对话' });
     expect(talk.hasAttribute('data-dormant')).toBe(false);
     fireEvent.click(talk);
@@ -188,7 +188,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     install(() => undefined);
     setPlugins({ [pluginKey('personal_agent')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
     mountTasks('&state=empty');
-    expect(await screen.findByText(/^先在「功能」开启「AI 对话」，再在对话里告诉.+要做什么$/)).toBeTruthy();
+    expect(await screen.findByText(/^请先在「功能」中开启「AI 对话」，即可在对话中向.+交代任务/)).toBeTruthy();
     const talk = screen.getByRole('button', { name: '打开对话' });
     expect(talk.hasAttribute('data-dormant')).toBe(true);
     expect(talk.getAttribute('data-icon')).toBe('lock');
@@ -197,7 +197,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.light_ai/);
     cleanup();
     mountTasks('&tab=sched&state=empty');
-    expect(await screen.findByText(/^先在「功能」开启「AI 对话」，再在对话里跟.+说「每周五下午整理周报」这样的话$/)).toBeTruthy();
+    expect(await screen.findByText(/^请先在「功能」中开启「AI 对话」，即可在对话中向.+提出定时需求/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '打开对话' }).hasAttribute('data-dormant')).toBe(true);
   });
 

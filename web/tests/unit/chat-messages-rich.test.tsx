@@ -92,7 +92,7 @@ describe('chat message rich text', () => {
   it('says a failed picture did not open', () => {
     const { container } = render(<MessageText text="![点](data:image/png;base64,iVBORw0KGgo=)" />);
     fireEvent.error(container.querySelector('img')!);
-    expect(screen.getByText(/图片没打开/)).toBeTruthy();
+    expect(screen.getByText(/图片加载失败/)).toBeTruthy();
   });
 
   it('opens a picture large in a dialog', () => {
@@ -110,7 +110,7 @@ describe('chat message rich text', () => {
     fireEvent.click(screen.getByRole('dialog', { name: '甲' }));
     fireEvent.click(screen.getByRole('button', { name: '放大图片：甲' }));
     fireEvent.error(container.querySelector('img')!);
-    expect(screen.getByText(/图片没打开/)).toBeTruthy();
+    expect(screen.getByText(/图片加载失败/)).toBeTruthy();
     rerender(<MessageImage src="data:image/png;base64,BBBB" alt="乙" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,BBBB');
     expect(screen.queryByRole('dialog')).toBeNull();

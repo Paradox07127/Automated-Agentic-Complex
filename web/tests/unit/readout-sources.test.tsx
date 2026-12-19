@@ -18,7 +18,7 @@ describe('cancelling a chat question waits 5 s with 撤销', () => {
     const onCancel = vi.fn();
     render(card(onCancel));
     fireEvent.click(screen.getByRole('button', { name: '取消请求' }));
-    expect(screen.getByText(/已取消这次提问/)).toBeTruthy();
+    expect(screen.getByText(/已取消本次提问/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     expect(screen.getByRole('button', { name: '取消请求' })).toBeTruthy();
     flush(() => void vi.advanceTimersByTime(6000));
@@ -33,7 +33,7 @@ describe('cancelling a chat question waits 5 s with 撤销', () => {
 
   it('a cancelled question reads 已取消这次提问, not 已回答', () => {
     render(<QuestionCard at={q1.since} question={null} roleName="示例甲" now={NOW} answered={null} cancelled onAnswer={() => {}} onCancel={() => {}} />);
-    expect(screen.getByRole('status').textContent).toBe('已取消这次提问');
+    expect(screen.getByRole('status').textContent).toBe('已取消本次提问');
     expect(screen.queryByText(/已回答/)).toBeNull();
   });
 });

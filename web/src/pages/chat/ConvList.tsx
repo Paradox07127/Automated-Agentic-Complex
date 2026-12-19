@@ -269,7 +269,7 @@ export function ConvList(p: ConvListProps) {
       )}
       <div className={styles.foot}>
         {folded ? (
-          <IconBtn icon="g-plus" size="sm" label={newLabel} disabled={busy} onClick={p.onNew} />
+          <IconBtn icon="g-plus" size="sm" label={newLabel} disabled={busy} {...(busy ? { disabledReason: busyNew } : {})} onClick={p.onNew} />
         ) : (
           <WhiteCapsule size="lg" icon="g-plus" label={t('topics.new')} disabled={busy} disabledReason={busyNew} onClick={p.onNew} />
         )}

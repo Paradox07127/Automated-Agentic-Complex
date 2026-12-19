@@ -13,18 +13,18 @@
     "dispatchFailed": "Couldn’t assign: {{reason}}",
     "newSchedule": "New Scheduled Task",
     "empty": {
-      "run": "Tell {{who}} what you need in the chat. Anything that takes a while is listed here.",
-      "sched": "In the chat, tell {{who}} something like “Do the weekly report every Friday afternoon”, and a suggested scheduled task shows up here.",
-      "done": "No past tasks yet"
+      "run": "Tell {{who}} what you need in Chat, or click “Assign Task” below. Background tasks that take time will appear here.",
+      "sched": "Ask {{who}} in Chat for recurring work (for example, “Prepare the weekly report every Friday afternoon”), or click “New Scheduled Task” below.",
+      "done": "No past tasks yet. Completed tasks and sessions will be archived here."
     },
     "emptyChatOff": {
-      "run": "Turn on “{{name}}” in Features first, then tell {{who}} what you need in the chat.",
-      "sched": "Turn on “{{name}}” in Features first, then tell {{who}} in the chat something like “Do the weekly report every Friday afternoon”."
+      "run": "Turn on “{{name}}” in Features first to assign tasks in Chat with {{who}}, or click “Assign Task” below.",
+      "sched": "Turn on “{{name}}” in Features first to propose schedules in Chat with {{who}}, or click “New Scheduled Task” below."
     },
-    "emptyCode": "Claude Code and Codex sessions show here once they start.",
+    "emptyCode": "No active agent sessions yet. Claude Code and Codex sessions will appear here once started.",
     "openChat": "Open Chat",
-    "codeOff": "Agent Sessions isn’t on yet. Once on in Features › Agent Sessions, Claude Code and Codex sessions show here.",
-    "agentOff": "Tasks & Schedules isn’t on yet. Once on in Features, the Operator takes new tasks and runs scheduled ones.",
+    "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
+    "agentOff": "Tasks & Schedules isn’t on yet. Turn it on in Features so the Operator can accept assigned tasks and run scheduled ones.",
     "readFailed": {
       "sched": "Couldn’t load scheduled tasks",
       "list": "Couldn’t load the task list"
@@ -57,7 +57,7 @@
     }
   },
   "gate": {
-    "reason": "“{{agent}}” and “{{code}}” are both off. Turn on either one in Features to see tasks or sessions here."
+    "reason": "Both “{{agent}}” and “{{code}}” are off. Turn on either one in Features to view and manage tasks or sessions here."
   },
   "actions": {
     "nativeOff": {
@@ -94,6 +94,8 @@
     "nothingToStop": "This task has no run to stop",
     "cannotNote": "This task can’t take more instructions",
     "copyCode": "Copy Error Code",
+    "copiedCode": "Copied error code: {{code}}",
+    "copyCodeFailed": "Couldn’t copy the error code",
     "clientFailed": "The app couldn’t finish this action",
     "stoppedOne": "Stopped “{{title}}” │ {{time}}",
     "stoppedMany_one": "Stopped {{count}} selected task │ {{time}}",
@@ -200,7 +202,7 @@
     "reviewSource": "Operator Task │ {{title}}"
   },
   "data": {
-    "noFirstPage": "The first page isn’t loaded yet"
+    "noFirstPage": "The task list hasn’t finished its initial load yet"
   },
   "create": {
     "noPicker": "Choosing a folder isn’t supported here",
@@ -300,7 +302,7 @@
       "sessionIn": "Next: when a {{tool}} session in {{project}} ends",
       "at": "Next: {{when}} │ in {{left}}"
     },
-    "badTime": "Write the time like 18:30 and pick at least one day"
+    "badTime": "Enter the time in HH:MM format (e.g. 18:30) and pick at least one day"
   },
   "schedule": {
     "toggle": "Turn on “{{title}}”",
@@ -414,7 +416,7 @@
     },
     "reveal": "Show {{where}}",
     "copyPath": "Copy Path",
-    "revertTo": "Revert to v{{version}}",
+    "revertTo": "Restore v{{version}}",
     "title": "Outputs",
     "tip": {
       "reveal": "{{check}}. Click to open a file; right-click to show it {{where}} or copy its path.",
@@ -425,12 +427,12 @@
     "chain": "Version history",
     "revert": {
       "title": "Restore “{{name}}” to v{{version}}?",
-      "cancel": "Never Mind",
-      "confirm": "Revert",
-      "body": "The previous version is written back as v{{next}}; v{{version}} stays in the history."
+      "cancel": "Cancel",
+      "confirm": "Restore",
+      "body": "The previous version will be written back as v{{next}}; v{{version}} remains in version history."
     },
     "opened": "Opened",
-    "noFiles": "No files in this version"
+    "noFiles": "No output files in this version"
   },
   "session": {
     "busy": "The session is busy with its current turn; stop it before archiving or deleting",

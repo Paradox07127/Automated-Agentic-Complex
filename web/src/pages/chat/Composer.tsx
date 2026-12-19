@@ -8,6 +8,7 @@ import { FixActions } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
+import { toast } from '../../shell/toast';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
@@ -141,6 +142,7 @@ function MicKey({ noMem }: { noMem: boolean }) {
     void getBridge().desktop.action('talk', phase).catch(() => {
       holding.current = false;
       setHeld(false);
+      if (phase === 'start') toast(t('chat:actions.voiceFailed'), { severity: 'warning' });
     });
   };
   const stop = () => talk('stop');

@@ -10,7 +10,7 @@
     "exportUnsupported": "This window can’t save files",
     "exportFile": "memory.json",
     "clearMenu": "Clear Memories…",
-    "pendingMark": "Has pending items",
+    "pendingMark": "Pending confirmation",
     "pipelineTab": "Pipeline",
     "viewTabs": "Memory views",
     "record": "Recording",
@@ -21,10 +21,10 @@
     "neverRun": "Not processed yet",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
-      "projects": "Not on yet: {{names}}. Once {{all}} are all on in Features, your work projects are organized here.",
-      "recording": "Recording is paused, so no new work projects are organized. Turn on Recording at the top right of this page to resume.",
-      "screen_awareness": "Screen Awareness isn’t on yet. Once on in Features › Screen Awareness, the screen is read and organized into work segments.",
-      "light_ai": "AI Chat isn’t on yet. Once on in Features, personal memories are recorded and organized."
+      "projects": "Not enabled yet: {{names}}. Turn on {{all}} in Features to organize your work projects here.",
+      "recording": "Memory recording is paused, so no new work projects are organized. Turn on Recording at the top right of this page to resume.",
+      "screen_awareness": "Screen Awareness isn’t on yet. Turn it on in Features › Screen Awareness to read screen context and organize work segments.",
+      "light_ai": "AI Chat isn’t on yet. Turn it on in Features to record and organize personal memories."
     },
     "unlinkedTitle": "Background Service",
     "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover."
@@ -153,7 +153,7 @@
   },
   "archive": {
     "scope": "Showing only {{who}}’s own memories",
-    "deleteFailed": "Didn’t delete: {{reason}}",
+    "deleteFailed": "Couldn’t delete: {{reason}}",
     "uses_one": "Used <num>{{n}}</num> time in 14 days",
     "uses_other": "Used <num>{{n}}</num> times in 14 days",
     "readFailed": "Couldn’t read memories: {{reason}}",
@@ -162,14 +162,14 @@
     "goChat": "Go to Chat",
     "noMatch": "No matching memories",
     "clearFilter": "Clear Filter",
-    "listLabel": "Remembered items",
+    "listLabel": "Confirmed memories",
     "all": "All",
     "categories": "Categories",
     "search": "Search memories",
     "searchPlaceholder": "Search memory entries",
     "sort": "Sort",
     "add": "Add",
-    "detailLabel": "This memory"
+    "detailLabel": "Memory details"
   },
   "detail": {
     "axisLabel_one": "Used {{count}} time in the last 14 days",
@@ -203,6 +203,7 @@
   },
   "source": {
     "manual": "Added by hand or written by an external tool (no linked chat or observation)",
+    "loadFailed": "Couldn’t load source details",
     "chatMeta": "Chat │ <num>{{when}}</num>",
     "viewChat": "View Original Chat ›",
     "expired": "Originals are kept for 48 hours; this one has been cleared",
@@ -248,11 +249,11 @@
       "uncertain": "Unsure"
     },
     "readFailed": "Couldn’t read projects: {{reason}}",
-    "none": "No projects yet; they appear here once the background service organizes sessions",
+    "none": "No projects yet. Work projects will appear here once the background service organizes your sessions.",
     "noMatch": "No matching projects",
     "sessions": "Sessions <num>{{n}}</num>",
     "search": "Search projects",
-    "detailLabel": "This project",
+    "detailLabel": "Project details",
     "goalUpdated": "Goal updated; work continues toward it",
     "goalEmpty": "The goal can’t be empty",
     "editGoal": "Edit Goal",
@@ -298,7 +299,9 @@
     "readFailed": "Couldn’t read records: {{reason}}",
     "noMatch": "No matching screen activity",
     "noEvents": "No work segments organized yet",
+    "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",
     "noRaw": "No readable screen observations right now",
+    "noRawDesc": "Check reading permissions and the exclusion list in Settings › Privacy.",
     "openSettings": "Open Privacy Settings",
     "expiryTip": "Once raw observations expire, only the organized work segments are kept",
     "more": "Load Earlier Records",
@@ -306,7 +309,7 @@
     "search": "Search activity",
     "searchPlaceholder": "Search screen observations (press Enter)",
     "refresh": "Refresh",
-    "detailLabel": "This record",
+    "detailLabel": "Activity details",
     "sourceGone": "This source has expired, been excluded or can’t be read",
     "imageGone": "This screenshot has expired or can’t be read",
     "back": "Back to Segment",
@@ -333,7 +336,7 @@
     "undoLate": "Already sent; it can’t be undone",
     "undone": "Undone; the item is back in Pending",
     "tip": "Pending memories the system inferred or observed wait here and aren’t used in chats until confirmed. Click “Confirm & Remember”, or they become memories after being observed steadily on 3 different days.",
-    "noneOpen": "Nothing pending",
+    "noneOpen": "No memories pending confirmation",
     "confirmAll": "Confirm All",
     "result": {
       "keep": "Confirmed and remembered",
@@ -346,8 +349,8 @@
     "keep": "Confirm & Remember",
     "fix": "Remember Edited",
     "deny": "Don’t Keep",
-    "fixNeedsEdit": "Edit the text on the right first",
-    "keepEdited": "Edited. Save it with Remember Edited",
+    "fixNeedsEdit": "Edit the content on the right before saving",
+    "keepEdited": "Content edited; click “Remember Edited” to save",
     "off": "Memory is off or the background service isn’t running"
   }
 }

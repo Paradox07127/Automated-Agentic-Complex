@@ -36,7 +36,7 @@
   },
   "briefErrors": {
     "brief_busy": "別の簡易レポートを作成中です。しばらくしてからもう一度お試しください",
-    "brief_disabled": "簡易レポートがOFFか、観察機能がOFF／一時停止中です",
+    "brief_disabled": "レポートがOFFか、画面認識がOFFまたは一時停止中です。「機能」でスイッチを確認してください。",
     "brief_period_incomplete": "現在の集計期間はまだ終わっていません",
     "brief_period_expired": "この期間の観察記録は消去されました",
     "brief_not_found": "この簡易レポートはすでに存在しません",
@@ -81,7 +81,7 @@
     "started": "前日の日報の作成を開始しました。完了するとここに表示されます",
     "generateFailed": "作成できませんでした：{{reason}}",
     "generate": "今すぐ作成",
-    "empty": "簡易レポートはまだありません。観察をONにすると、毎日 {{hour}} 以降に前日の観察記録から自動で作成されます",
+    "empty": "レポートはまだありません。「画面認識」をONにすると、毎日 {{hour}} 以降に前日の観察記録から自動作成されます。「今すぐ作成」で手動作成もできます。",
     "otherState": "その他の状態"
   },
   "health": {
@@ -166,11 +166,11 @@
   },
   "actions": {
     "failed": {
-      "exclude": "除外しませんでした：{{reason}}",
-      "undo": "元に戻しませんでした：{{reason}}",
-      "correct": "訂正しませんでした：{{reason}}",
-      "reject": "否定しませんでした：{{reason}}",
-      "clear": "消去しませんでした：{{reason}}"
+      "exclude": "除外できませんでした：{{reason}}",
+      "undo": "元に戻せませんでした：{{reason}}",
+      "correct": "訂正できませんでした：{{reason}}",
+      "reject": "記録できませんでした：{{reason}}",
+      "clear": "消去できませんでした：{{reason}}"
     },
     "added": "除外リストに追加しました：{{rule}}",
     "undone": "元に戻しました",

@@ -40,24 +40,24 @@ const approval = (over: Record<string, unknown>) => ({ kind: 'approval', id: 'a-
 describe('每日简报 · 日 figures', () => {
   it('compares a past day with the day before it, and today with yesterday', async () => {
     draw(await read(shift(today(), -3)));
-    expect(block('办完的事').textContent).toContain('比前一天');
-    expect(block('办完的事').textContent).not.toContain('比昨天');
+    expect(block('已完成任务').textContent).toContain('较前一日');
+    expect(block('已完成任务').textContent).not.toContain('较昨日');
     cleanup();
     draw(await read(today()));
-    expect(block('办完的事').textContent).toContain('比昨天');
+    expect(block('已完成任务').textContent).toContain('较昨日');
   });
 
   it('counts a climb onto a window top as sitting on the window', async () => {
     const day = await read(today());
     draw({ ...day, her: { ...day.her, places: [{ type: 'climb_window_top', target: 'window', variant: null, count: 2 }] } });
-    const row = screen.getByTitle('坐在窗口上').parentElement!;
+    const row = screen.getByTitle('停驻窗顶').parentElement!;
     expect(row.textContent).toContain('2 次');
   });
 
   it('shows a voice total under a minute in seconds', async () => {
     const day = await read(today());
     draw({ ...day, items: { ...day.items, voice: { ...day.items.voice, enabled: true, today: 20 } } });
-    expect(screen.getByText('出声 20s')).toBeTruthy();
+    expect(screen.getByText('语音输出 20s')).toBeTruthy();
   });
 
   it('gives the full text as hover text on a row and a figure, above the clipped spans', async () => {
@@ -76,7 +76,7 @@ describe('每日简报 · 日 figures', () => {
   it('says page text is off when window text is on but sites are not recorded', async () => {
     const day = await read(today());
     draw({ ...day, switches: { ...day.switches, read: true, sites: false }, focus: { ...day.focus, sites: [] } }, { side: 'apps' });
-    expect(screen.getByText('开启「允许读取网页正文」后才记录网站。')).toBeTruthy();
+    expect(screen.getByText('请在「设置 › 隐私」中开启「允许读取网页正文」，开启后将记录访问网站。')).toBeTruthy();
   });
 });
 
@@ -140,7 +140,7 @@ describe('这一天发生的事', () => {
     const rems = events({ ...day, reminders: [{ title: '站会', due_at: at(9), state: 'fulfilled' }, { title: '交周报', due_at: at(23), state: 'armed' }] }).filter((e) => e.kind === 'rem');
     expect(rems.map((e) => [e.title, e.note])).toEqual([
       ['站会', '已提醒'],
-      ['交周报', '还没到'],
+      ['交周报', '未到时间'],
     ]);
     expect(rems[0]!.land).toBe('reminders');
   });

@@ -71,7 +71,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   const askDelete = (f: Fact) =>
     void readCascade(f).then(
       (gone) => setDeleting({ fact: f, gone }),
-      (e: unknown) => toast(t('archive.deleteFailed', { reason: errorText(e) })),
+      (e: unknown) => toast(t('archive.deleteFailed', { reason: errorText(e) }), { severity: 'danger' }),
     );
   const [adding, setAdding] = useState(false);
 

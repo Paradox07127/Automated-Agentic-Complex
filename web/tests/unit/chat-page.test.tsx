@@ -112,7 +112,7 @@ describe('chat: 停止 while she speaks', () => {
     await mount();
     await screen.findByRole('button', { name: '停止' });
     push(true);
-    await screen.findByText('说话中');
+    await screen.findByText('发言中');
     fireEvent.click(screen.getByRole('button', { name: '停止' }));
     expect(stopSpeech).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();

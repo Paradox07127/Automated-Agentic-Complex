@@ -146,9 +146,9 @@ describe('the topic column and the tabs', () => {
     const { thread } = await mount();
     fireEvent.click(tab('佩丽卡'));
     await within(thread).findByText('不急。看完告诉我一声就行。');
-    expect(within(topics()).queryByRole('textbox', { name: '话题名' })).toBeNull();
+    expect(within(topics()).queryByRole('textbox', { name: '话题名称' })).toBeNull();
     fireEvent.click(within(topics()).getByRole('button', { name: '新话题' }));
-    expect(await within(topics()).findByRole('textbox', { name: '话题名' })).toBeTruthy();
+    expect(await within(topics()).findByRole('textbox', { name: '话题名称' })).toBeTruthy();
   });
 
   it('a new topic clears a search that would hide it', async () => {
@@ -159,7 +159,7 @@ describe('the topic column and the tabs', () => {
     await within(thread).findByText('不急。看完告诉我一声就行。');
     fireEvent.change(within(topics()).getByRole('textbox', { name: '搜索话题' }), { target: { value: '早班' } });
     fireEvent.click(within(topics()).getAllByRole('button', { name: '新话题' })[0]!);
-    expect(await within(topics()).findByRole('textbox', { name: '话题名' })).toBeTruthy();
+    expect(await within(topics()).findByRole('textbox', { name: '话题名称' })).toBeTruthy();
     expect((within(topics()).getByRole('textbox', { name: '搜索话题' }) as HTMLInputElement).value).toBe('');
   });
 

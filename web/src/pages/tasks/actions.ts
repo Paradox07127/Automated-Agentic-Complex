@@ -137,7 +137,21 @@ export function createTasksActions(d: ActionDeps) {
   const taskOf = (itemId: string) => d.view.tasks.find((t) => pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId;
   const leave = (itemId: string) => d.select(nextAfter(d.order, taskOf(itemId)));
   const resolve = (ids: string[]) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, ...Object.fromEntries(ids.map((i) => [i, true as const])) } }));
-  const copyCode = (code: string | null) => (code ? { action: { label: i18next.t('tasks:actions.copyCode'), onClick: () => void getBridge().clipboard.writeText(code) } } : {});
+  const copyCode = (code: string | null) =>
+    code
+      ? {
+          action: {
+            label: i18next.t('tasks:actions.copyCode'),
+            onClick: () =>
+              void getBridge()
+                .clipboard.writeText(code)
+                .then(
+                  () => d.push(i18next.t('tasks:actions.copiedCode', { code })),
+                  () => d.push(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
+                ),
+          },
+        }
+      : {};
   const fail = (e: unknown) => {
     const text = failMessage(e);
     if (text === null) return;
@@ -216,6 +230,7 @@ export function createTasksActions(d: ActionDeps) {
   /** 验收 / 驳回 of a coding task that needs review: the ledger id, no body (server.py _task_review). */
   const review = async (task: Task, verdict: 'accept' | 'reject') => {
     if (!task.task_id) return;
+    d.setBusy(true);
     try {
       await (verdict === 'accept' ? post(`/tasks/${seg(task.task_id)}/accept`) : post(`/tasks/${seg(task.task_id)}/reject`));
     } catch (e) {
@@ -223,6 +238,8 @@ export function createTasksActions(d: ActionDeps) {
       // A refusal can mean another client settled the review: the task is read again.
       if (!isConflict(e)) d.reload();
       return;
+    } finally {
+      d.setBusy(false);
     }
     resolve([`c-${task.task_id}`]);
     d.push(verdict === 'accept' ? i18next.t('tasks:actions.reviewAccepted', { title: task.title }) : i18next.t('tasks:actions.reviewRejected', { title: task.title }));

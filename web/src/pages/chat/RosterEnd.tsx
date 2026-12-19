@@ -11,6 +11,7 @@ export function RosterEnd({ failed, onRetry }: { failed: boolean; onRetry: () =>
     <Empty
       icon="send"
       title={t('roster.empty')}
+      desc={t('roster.emptyDesc')}
       action={
         <>
           <Btn variant="primary" onClick={toImport}>{t('roster.import')}</Btn>

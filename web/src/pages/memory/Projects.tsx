@@ -159,7 +159,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
           else setRev(r.revision);
           toast(tr('projects.goalUpdated'));
         },
-        (e: unknown) => toast(tr('toast.failed.correct', { reason: isConflict(e) ? tr('toast.conflict') : errorText(e) })),
+        (e: unknown) => toast(tr('toast.failed.correct', { reason: isConflict(e) ? tr('toast.conflict') : errorText(e) }), { severity: isConflict(e) ? 'warning' : 'danger' }),
       )
       .finally(() => {
         setBusy(false);

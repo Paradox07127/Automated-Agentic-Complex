@@ -146,8 +146,11 @@ export function OverviewPage() {
     );
   const reread = () =>
     void q.refetch().then((result) => {
-      if (result.isSuccess && result.data.connection === 'connected') toast(t('page.refreshed'));
-      else toast(t('page.stillOffline'), { severity: 'warning' });
+      if (result.isSuccess && result.data.connection === 'connected') {
+        void (view === 'd' ? dayQ.refetch() : rangeQ.refetch());
+        if (view === 'd' && !isToday && chatRuns(plugins)) void convQ.refetch();
+        toast(t('page.refreshed'));
+      } else toast(t('page.stillOffline'), { severity: 'warning' });
     });
   const restart = () =>
     void getBridge().supervisor.restart('agentd').then(
@@ -198,9 +201,11 @@ export function OverviewPage() {
         )}
       </PageIssues>
       {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
-      {sumRow && (
+      {sum && (sumRow || sumQ.isError || sumQ.isSuccess) && (
         <SummarySheet
           row={sumRow}
+          error={sumQ.isError ? t('timeline.summaryGone') : null}
+          onRetry={() => void sumQ.refetch()}
           onClose={() => {
             setSum(null);
             put({ sum: undefined });

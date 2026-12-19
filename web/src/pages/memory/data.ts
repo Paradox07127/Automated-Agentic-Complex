@@ -65,7 +65,7 @@ const RUN_REF = /^(?:agent_run|role_run):(.+)$/;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
 /** The fact's latest evidence ref, read through `/memory/runs/{id}` or `/episodes?date=`; null when it has none (added by hand). */
-export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pending: boolean } {
+export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pending: boolean; error: boolean } {
   const ref = f.evidence.at(-1) ?? '';
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
@@ -74,7 +74,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;
-    return { ev: { k: 'chat', when: stamp(d ? d.started_at * 1000 : f.recorded_at, now), title: null, quote: said }, pending: runQ.isPending };
+    return { ev: { k: 'chat', when: stamp(d ? d.started_at * 1000 : f.recorded_at, now), title: null, quote: said }, pending: runQ.isPending, error: runQ.isError };
   }
   if (ep) {
     const w = epQ.data?.episodes.find((e) => String(e.id) === ep[1]);
@@ -85,7 +85,8 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     return {
       ev: { k: 'obs', date: ep[2]!, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
       pending: epQ.isPending,
+      error: epQ.isError,
     };
   }
-  return { ev: null, pending: false };
+  return { ev: null, pending: false, error: false };
 }

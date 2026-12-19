@@ -8,7 +8,7 @@
   },
   "state": {
     "dataAt": "<num>{{time}}</num> 時点のデータ",
-    "failed": "読み込み失敗"
+    "failed": "データの読み込みに失敗しました"
   },
   "table": {
     "viewChart": "グラフで表示",
@@ -33,7 +33,7 @@
   "hourArea": {
     "label": "1時間ごと",
     "total": "{{label}}：合計 {{total}}",
-    "peak": "最多 {{hour}}:00",
+    "peak": "ピーク {{hour}}:00",
     "pauses_other": "一時停止 {{count}} 回",
     "reminders_other": "リマインダー {{count}} 件",
     "paused": "一時停止",

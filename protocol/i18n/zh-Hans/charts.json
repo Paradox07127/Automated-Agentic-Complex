@@ -4,11 +4,11 @@
     "group": "；"
   },
   "box": {
-    "empty": "{{label}}：没有数据"
+    "empty": "{{label}}：无可用数据"
   },
   "state": {
     "dataAt": "<num>{{time}}</num> 的数据",
-    "failed": "读取失败"
+    "failed": "数据读取失败"
   },
   "table": {
     "viewChart": "以图查看",
@@ -33,7 +33,7 @@
   "hourArea": {
     "label": "每小时",
     "total": "{{label}}：共 {{total}}",
-    "peak": "最多在 {{hour}}:00",
+    "peak": "峰值时段 {{hour}}:00",
     "pauses_other": "暂停 {{count}} 段",
     "reminders_other": "提醒 {{count}} 个",
     "paused": "暂停",

@@ -1584,11 +1584,11 @@ export interface Resources {
       "group": "；"
     },
     "box": {
-      "empty": "{{label}}：没有数据"
+      "empty": "{{label}}：无可用数据"
     },
     "state": {
       "dataAt": "<num>{{time}}</num> 的数据",
-      "failed": "读取失败"
+      "failed": "数据读取失败"
     },
     "table": {
       "viewChart": "以图查看",
@@ -1613,7 +1613,7 @@ export interface Resources {
     "hourArea": {
       "label": "每小时",
       "total": "{{label}}：共 {{total}}",
-      "peak": "最多在 {{hour}}:00",
+      "peak": "峰值时段 {{hour}}:00",
       "pauses_other": "暂停 {{count}} 段",
       "reminders_other": "提醒 {{count}} 个",
       "paused": "暂停",
@@ -1653,12 +1653,12 @@ export interface Resources {
     "page": {
       "messages": "消息",
       "notOnDesk": "角色不在桌面上",
-      "listFailed": "读取对话失败：后台服务没有响应",
+      "listFailed": "读取对话失败：后台服务未响应",
       "older": "加载更早的消息",
       "thisChat": "当前对话"
     },
     "gate": {
-      "off": "AI 对话还没开启。在「功能」中开启后，角色会回复消息并记录对话。"
+      "off": "AI 对话尚未开启。请在「功能」中开启，开启后角色即可回复消息并保存对话记录。"
     },
     "charTabs": {
       "label": "角色",
@@ -1666,10 +1666,10 @@ export interface Resources {
       "add": "导入角色"
     },
     "head": {
-      "speaking": "说话中"
+      "speaking": "发言中"
     },
     "readBanner": {
-      "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
+      "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
       "openDiag": "查看诊断 →",
       "readFailed": "对话记录读取失败",
       "errorCode": "错误码",
@@ -1680,18 +1680,18 @@ export interface Resources {
       "tasks": "读取任务失败",
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
-      "noResponse": "后台服务没有响应",
+      "noResponse": "后台服务未响应",
       "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读附带截图」"
     },
     "composer": {
-      "noAttach": "{{reason}}，不能带文件",
+      "noAttach": "{{reason}}，无法附带文件",
       "noMemFiles": "开启「此轮不记录」时不可附带文件",
       "archived": "已归档对话",
       "restore": "恢复对话",
       "tooLong": "内容超过 {{max}} 字，请精简后再发送",
       "attachFailed": "文件附加失败：{{reason}}",
-      "maxFilesShort": "最多附带 {{max}} 个",
-      "maxFiles": "最多附带 {{max}} 个文件",
+      "maxFilesShort": "最多可附带 {{max}} 个文件",
+      "maxFiles": "最多可附带 {{max}} 个文件",
       "imageTooBig": "图片大小超过 5 MiB",
       "notAttached_other": "{{count}} 个文件未能附加",
       "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
@@ -1699,7 +1699,7 @@ export interface Resources {
       "attachLook": "附带当前屏幕识读",
       "noMem": "此轮不记录",
       "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
-      "noMemMic": "开启「此轮不记录」时不能语音输入",
+      "noMemMic": "开启「此轮不记录」时无法使用语音输入",
       "removeFile": "移除 {{name}}",
       "removeLook": "移除屏幕识读",
       "cancelNoMem": "取消「此轮不记录」",
@@ -1724,14 +1724,14 @@ export interface Resources {
     },
     "send": {
       "attachFailed": "附件未能附加：{{reason}}",
-      "scopeGone": "工作目录已不可用，这次没有带上",
-      "readOnly": "这次只读，不记入历史"
+      "scopeGone": "工作目录已不可用，本次发送未附带该目录",
+      "readOnly": "本次为只读回复，不写入对话历史与记忆"
     },
     "command": {
       "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
       "remindAfter": "已设置提醒：将在 {{agent}} 完成后提醒「{{text}}」",
-      "remindAfterTask": "已设置提醒：将在 任务 完成后提醒「{{text}}」",
-      "remindLater": "已设置提醒：到时将提醒「{{text}}」",
+      "remindAfterTask": "已设置提醒：将在任务完成后提醒「{{text}}」",
+      "remindLater": "已设置提醒：届时将提醒「{{text}}」",
       "skipped": {
         "paused": "记忆已暂停，未记录",
         "no_memory": "已开启「此轮不记录」，未记录",
@@ -1756,7 +1756,7 @@ export interface Resources {
     },
     "topics": {
       "label": "话题",
-      "titleField": "话题名",
+      "titleField": "话题名称",
       "pinned": "置顶",
       "messages_other": "{{count}} 条消息",
       "contactTitle": "{{name}}，{{messages}}",
@@ -1768,7 +1768,7 @@ export interface Resources {
       "search": "搜索话题",
       "whose": "{{name}}的话题",
       "archived": "已归档 {{n}}",
-      "noMatch": "{{name}}的话题里没有「{{query}}」",
+      "noMatch": "{{name}}的话题中未找到「{{query}}」",
       "manage": "管理「{{title}}」"
     },
     "manage": {
@@ -1838,7 +1838,7 @@ export interface Resources {
     },
     "image": {
       "name": "图片",
-      "failed": "图片没打开",
+      "failed": "图片加载失败",
       "enlarge": "放大图片：{{name}}"
     },
     "side": {
@@ -1858,14 +1858,14 @@ export interface Resources {
       "fromJob": "后台任务的请求",
       "answered": "已回答",
       "content": "请求内容",
-      "gone": "这次请求已处理，或已随任务停止",
+      "gone": "该请求已处理完成，或已随任务停止而失效",
       "answeredWith": "已回答：{{answer}}",
-      "cancelReceipt": "已取消这次提问",
+      "cancelReceipt": "已取消本次提问",
       "undoWithin": "{{seconds}} 秒内可撤销",
       "options": "选项",
       "validUntil": "{{time}} 前有效",
       "submit": "提交决定",
-      "pick": "选「允许」或「拒绝」",
+      "pick": "请先选择「允许」或「拒绝」",
       "cancel": "取消请求"
     },
     "taskCard": {
@@ -1888,9 +1888,9 @@ export interface Resources {
       "request": "调用",
       "result": "结果",
       "count_other": "{{count}} 次",
-      "notKept": "此轮没有保留工具记录。",
+      "notKept": "此轮未保留工具调用记录。",
       "failed": "工具记录读取失败",
-      "none": "还没有工具调用记录。",
+      "none": "尚无工具调用记录。",
       "refresh": "刷新工具记录",
       "status": {
         "started": "执行中",
@@ -1904,7 +1904,8 @@ export interface Resources {
     "roster": {
       "failed": "读取角色列表失败：后台服务未响应",
       "import": "前往角色页导入",
-      "empty": "尚无可用角色"
+      "empty": "尚无可用角色",
+      "emptyDesc": "请先前往角色页导入角色，导入后即可开始对话。"
     },
     "actions": {
       "failed": "{{what}}：{{reason}}",
@@ -1918,7 +1919,9 @@ export interface Resources {
       "queued": "已派发任务：{{title}}",
       "newFailed": "未能新建对话",
       "pinFailed": "未能置顶",
+      "pinned": "已置顶「{{title}}」",
       "unpinFailed": "未能取消置顶",
+      "unpinned": "已取消置顶「{{title}}」",
       "renameFailed": "未能重命名",
       "renamed": "已重命名为「{{title}}」",
       "restoreFailed": "未能恢复对话",
@@ -1947,7 +1950,10 @@ export interface Resources {
       "revealFailed": "未能在文件管理器中显示",
       "revealed": "已在 Finder 中显示：{{name}}",
       "copyPathFailed": "未能复制路径",
-      "copiedPath": "已复制路径：{{path}}"
+      "copiedPath": "已复制路径：{{path}}",
+      "copiedMessage": "已复制消息",
+      "copyMessageFailed": "未能复制消息",
+      "voiceFailed": "未能启动语音输入"
     },
     "reasons": {
       "busy": "角色正在执行，请在结束后重试",
@@ -4356,7 +4362,7 @@ export interface Resources {
   "memory": {
     "contentEmpty": "内容不能为空",
     "page": {
-      "thisOperator": "这个角色",
+      "thisOperator": "该角色",
       "pipelineLink": "整理记录 ›",
       "manage": "管理",
       "exportOne": "导出 {{who}} 的记忆",
@@ -4365,7 +4371,7 @@ export interface Resources {
       "exportUnsupported": "当前窗口不支持保存文件",
       "exportFile": "记忆.json",
       "clearMenu": "清空记忆…",
-      "pendingMark": "有待处理",
+      "pendingMark": "存在待确认项",
       "pipelineTab": "管线",
       "viewTabs": "记忆视图",
       "record": "记录",
@@ -4376,10 +4382,10 @@ export interface Resources {
       "neverRun": "尚未整理",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
-        "projects": "{{names}}还没开启。在「功能」中把{{all}}都开启后，这里整理出你的工作项目。",
-        "recording": "记录已暂停，不再整理新的工作项目。打开本页右上角的「记录」开关后恢复。",
-        "screen_awareness": "屏幕感知还没开启。在「功能 › 屏幕感知」中开启后，读取屏幕内容并整理成工作片段。",
-        "light_ai": "AI 对话还没开启。在「功能」中开启后，记录并整理个人记忆。"
+        "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
+        "recording": "记忆记录已暂停，当前不再整理新的工作项目。请开启本页右上角的「记录」开关以恢复。",
+        "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
+        "light_ai": "AI 对话尚未开启。请在「功能」中开启，开启后即可记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
       "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
@@ -4433,7 +4439,7 @@ export interface Resources {
       }
     },
     "by": {
-      "user": "你",
+      "user": "用户",
       "pipeline": "后台整理",
       "integration": "外部工具"
     },
@@ -4453,7 +4459,7 @@ export interface Resources {
     "fact": {
       "name": "称呼：{{text}}",
       "birthday": "生日：{{text}}",
-      "confirmedHow": "推断后由你确认"
+      "confirmedHow": "经系统推断，并由您确认保留"
     },
     "day": {
       "today": "今天",
@@ -4494,37 +4500,37 @@ export interface Resources {
     "tag": {
       "locked": "已锁定",
       "quiet": "不再提及",
-      "dormantRow": "30 天没用到",
+      "dormantRow": "30 天未使用",
       "dormant": "30 天未使用",
       "new": "新"
     },
     "keys": {
-      "vote": "确认 / 修改 / 不用记",
+      "vote": "确认 / 修改 / 不记录",
       "select": "选择",
-      "tabs": "切页签",
+      "tabs": "切换页签",
       "home": "返回主页"
     },
     "archive": {
-      "scope": "只显示{{who}}的专属记忆",
-      "deleteFailed": "没有删除：{{reason}}",
-      "uses_other": "近 14 天用到 <num>{{n}}</num> 次",
+      "scope": "当前仅显示 {{who}} 的专属记忆",
+      "deleteFailed": "未能删除：{{reason}}",
+      "uses_other": "近 14 天引用 <num>{{n}}</num> 次",
       "readFailed": "未能读取记忆：{{reason}}",
       "emptyTitle": "尚未记录您的相关信息",
       "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
       "goChat": "前往对话",
       "noMatch": "无匹配的记忆条目",
       "clearFilter": "清除条件",
-      "listLabel": "记住的事",
+      "listLabel": "已确认记忆",
       "all": "全部",
       "categories": "分类",
       "search": "搜索记忆",
       "searchPlaceholder": "搜索记忆条目",
       "sort": "排序",
       "add": "新增",
-      "detailLabel": "这条记忆"
+      "detailLabel": "记忆详情"
     },
     "detail": {
-      "axisLabel_other": "近 14 天用到 {{count}} 次",
+      "axisLabel_other": "近 14 天引用 {{count}} 次",
       "editKeys": "Enter 保存 │ Esc 取消",
       "edit": "修改",
       "more": "更多",
@@ -4544,8 +4550,8 @@ export interface Resources {
         "injected": "回复时参考",
         "mentioned": "在回复中被提及"
       },
-      "dormantNote": "已连续 30 天没用到，将不再主动提及（被问及时仍可检索）",
-      "neverUsed": "还没用到过",
+      "dormantNote": "已连续 30 天未被引用，将不再主动提及（被问及时仍可检索）",
+      "neverUsed": "尚未被引用",
       "versions": "版本历史",
       "versionCount_other": "<num>{{count}}</num> 版",
       "current": "当前",
@@ -4553,6 +4559,7 @@ export interface Resources {
     },
     "source": {
       "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",
+      "loadFailed": "未能读取出处信息",
       "chatMeta": "对话 │ <num>{{when}}</num>",
       "viewChat": "查看对话原文 ›",
       "expired": "原文仅保留 48 小时，该片段已过期清理",
@@ -4594,11 +4601,11 @@ export interface Resources {
         "uncertain": "不确定"
       },
       "readFailed": "未能读取项目：{{reason}}",
-      "none": "尚无项目记录，后台服务整理会话后将列于此处",
+      "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
       "noMatch": "无匹配的项目",
       "sessions": "会话 <num>{{n}}</num>",
       "search": "搜索项目",
-      "detailLabel": "这个项目",
+      "detailLabel": "项目详情",
       "goalUpdated": "已更新目标，后续将继续沿此推进",
       "goalEmpty": "目标不能为空",
       "editGoal": "修改目标",
@@ -4636,14 +4643,16 @@ export interface Resources {
         "waiting": "等待",
         "interrupted": "中断",
         "resumed": "继续",
-        "result_observed": "看到结果"
+        "result_observed": "已见结果"
       },
       "untitled": "活动记录",
       "observed": "观察",
       "readFailed": "未能读取记录：{{reason}}",
       "noMatch": "未找到匹配的屏幕活动",
       "noEvents": "尚未整理出工作片段",
+      "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",
       "noRaw": "当前无可读的屏幕观察记录",
+      "noRawDesc": "请检查「设置 › 隐私」中的读取权限与排除名单，确认允许记录前台窗口内容。",
       "openSettings": "打开隐私设置",
       "expiryTip": "原始观察过期后仅保留整理后的工作片段",
       "more": "加载更早记录",
@@ -4651,7 +4660,7 @@ export interface Resources {
       "search": "搜索活动",
       "searchPlaceholder": "搜索屏幕观察内容（按 Enter 提交）",
       "refresh": "刷新",
-      "detailLabel": "这段记录",
+      "detailLabel": "活动记录详情",
       "sourceGone": "该来源已过期、已被排除或无读取权限",
       "imageGone": "该截图已过期或无读取权限",
       "back": "返回片段",
@@ -4667,9 +4676,9 @@ export interface Resources {
       "readingText": "正在读取出处…",
       "imageAlt": "该片段引用的原始截图",
       "evidence": "原始证据",
-      "noEvidence": "没有可打开的证据。",
+      "noEvidence": "无关联的原始证据可供查看。",
       "viewEvidence": "查看证据 {{n}} ›",
-      "noQuote": "没有摘录",
+      "noQuote": "无文字摘录",
       "raw": "原文",
       "continue": "继续读取"
     },
@@ -4678,22 +4687,22 @@ export interface Resources {
       "undoLate": "操作已提交，无法撤销",
       "undone": "已撤销，条目已恢复至待处理列表",
       "tip": "系统推测与观察到的待定记忆会暂存于此，确认前不用于对话引用。点击「确认并记住」，或在 3 个不同日期均稳定观察到后将自动转入正式记忆。",
-      "noneOpen": "当前无待处理条目",
+      "noneOpen": "当前无待确认记忆",
       "confirmAll": "全部确认",
       "result": {
         "keep": "已确认记住",
         "fix": "修改并记住",
-        "no": "不用记"
+        "no": "不记录"
       },
-      "cardLabel": "待处理记忆：{{text}}",
+      "cardLabel": "待确认记忆：{{text}}",
       "editLabel": "修改内容",
-      "actions": "待处理操作",
+      "actions": "待确认操作",
       "keep": "确认并记住",
       "fix": "修改后记住",
-      "deny": "不用记",
-      "fixNeedsEdit": "先在右侧修改内容",
-      "keepEdited": "已修改，请用「修改后记住」保存",
-      "off": "记忆已关闭或后台服务未运行，暂不能处理"
+      "deny": "不记录",
+      "fixNeedsEdit": "请先在右侧编辑内容后再保存",
+      "keepEdited": "内容已修改，请点击「修改后记住」保存",
+      "off": "记忆功能已关闭或后台服务未运行，当前无法操作"
     }
   };
   "menus": {
@@ -5365,9 +5374,9 @@ export interface Resources {
         "ocr": "识别文字"
       },
       "reason": {
-        "blacklisted": "按名单不读取",
+        "blacklisted": "已列入排除名单，不予读取",
         "incognito": "无痕窗口，始终排除",
-        "budget": "截图额度已满",
+        "budget": "已达今日截图配额上限",
         "paused": "观察暂停中",
         "other": "未完成"
       },
@@ -5387,7 +5396,7 @@ export interface Resources {
     },
     "briefErrors": {
       "brief_busy": "已有简报正在生成，请稍后再试",
-      "brief_disabled": "简报未开启，或观察功能已关闭/暂停",
+      "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
       "brief_period_incomplete": "当前统计周期尚未结束",
       "brief_period_expired": "该时段的观察记录已清理",
       "brief_not_found": "该简报已不存在",
@@ -5432,7 +5441,7 @@ export interface Resources {
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
       "generate": "立即生成",
-      "empty": "尚无简报。开启观察后，每日 {{hour}} 起将基于前一日的观察记录自动生成",
+      "empty": "尚无观察日报。开启「屏幕感知」后，每日 {{hour}} 起将自动基于前一日记录生成，也可点击「立即生成」手动创建",
       "otherState": "其他状态"
     },
     "health": {
@@ -5463,12 +5472,12 @@ export interface Resources {
       "retryStopped": "自动重试已停止",
       "retryRequested": "已请求重新生成，用量上限仍然生效",
       "retryFailed": "重试失败：{{reason}}",
-      "retry": "重试这一期"
+      "retry": "重新生成本期"
     },
     "episode": {
-      "none": "点选时间线上的活动片段，查看摘要、使用的应用和生成的记忆",
+      "none": "请选择时间线上的活动片段，以查看摘要、关联应用及生成的记忆",
       "plate": "选中片段",
-      "ongoing": "现在",
+      "ongoing": "进行中",
       "minutes_other": "{{count}} 分",
       "memories": "生成的记忆",
       "viewMemory": "在记忆页查看",
@@ -5517,11 +5526,11 @@ export interface Resources {
     },
     "actions": {
       "failed": {
-        "exclude": "没有排除：{{reason}}",
-        "undo": "没有撤销：{{reason}}",
-        "correct": "没有更正：{{reason}}",
-        "reject": "没有否认：{{reason}}",
-        "clear": "没有清除：{{reason}}"
+        "exclude": "未能排除：{{reason}}",
+        "undo": "未能撤销：{{reason}}",
+        "correct": "未能更正：{{reason}}",
+        "reject": "未能记录：{{reason}}",
+        "clear": "未能清除：{{reason}}"
       },
       "added": "已加入排除名单：{{rule}}",
       "undone": "已撤销",
@@ -5537,9 +5546,9 @@ export interface Resources {
       "excludeNote": "此后 {{app}} 位于前台时，不截图、不读取窗口文字。已有记录保留，可在排除名单中移除。",
       "excludeConfirm": "排除此应用",
       "correctionUndone": "已撤销更正",
-      "corrected": "已更正：{{label}} │ 一小时内按此理解",
+      "corrected": "已更正为「{{label}}」 │ 未来 1 小时将按此理解",
       "rejected": "已记录：当前任务不是「{{task}}」",
-      "itemsCleared": "已清除本轮的上下文"
+      "itemsCleared": "已清除本轮上下文"
     }
   };
   "onboarding": {
@@ -5775,7 +5784,7 @@ export interface Resources {
       "today": "今日",
       "refreshFailed": "刷新失败",
       "lostUnauthorized": "后台服务拒绝访问",
-      "lostNoResponse": "后台服务没有响应",
+      "lostNoResponse": "后台服务未响应",
       "offlineTitle": "后台服务",
       "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
       "reread": "重新读取",
@@ -5783,10 +5792,10 @@ export interface Resources {
       "stillOffline": "后台服务仍未连接，保留上次读取的数据",
       "restarting": "正在重启后台服务…",
       "restartFailed": "未能重启后台服务，请尝试重启应用",
-      "runningOff": "这两项都没开启，开启后在这里显示进行中的任务和会话。",
+      "runningOff": "相关功能均尚未开启。请在「功能」中开启，开启后此处将显示进行中的任务与会话。",
       "turnOn": "开启{{name}}",
-      "gateOff": "每日简报还没开启。开启后，每天汇总{{name}}做了什么。",
-      "gateOffNoName": "每日简报还没开启。开启后，每天汇总角色做了什么。"
+      "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
+      "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总角色的互动与任务动态。"
     },
     "pause": {
       "observe": "观察暂停",
@@ -5892,9 +5901,9 @@ export interface Resources {
       "m": "{{m}} 分",
       "summaryToday": "今日摘要",
       "summaryDay": "当日摘要",
-      "localToday": "今日数据汇总，非角色生成日报",
-      "localDay": "当日数据汇总，非角色生成日报",
-      "noLine": "当日尚无日报",
+      "localToday": "以下为今日实时数据统计，非角色撰写的观察日报",
+      "localDay": "以下为当日数据统计，非角色撰写的观察日报",
+      "noLine": "当日尚无观察日报",
       "readouts": "读数",
       "readoutAria": "{{name}} {{amount}}，{{to}}",
       "untitledTask": "未命名任务",
@@ -5922,8 +5931,8 @@ export interface Resources {
       "herEmptyDay": "当日未见发言",
       "kind": {
         "self": "主动",
-        "reply": "回你",
-        "miss": "没回"
+        "reply": "回复",
+        "miss": "未回复"
       }
     },
     "obs": {
@@ -6087,8 +6096,8 @@ export interface Resources {
       "schedules": "定时任务",
       "schedulesOn": "定时任务 │ <num>{{n}}</num> 项启用",
       "what": "进行中的工作",
-      "noSessions": "当前没有智能体会话",
-      "nothing": "现在没有进行中的事",
+      "noSessions": "当前无运行中的智能体会话",
+      "nothing": "当前无进行中的任务或会话",
       "more_other": "另有 {{count}} 项",
       "restAria": "其余进行中任务"
     },
@@ -6098,10 +6107,10 @@ export interface Resources {
         "question": "提问",
         "review": "复核"
       },
-      "empty": "当前没有待处理事项",
+      "empty": "当前无待处理事项",
       "rowAria": "{{title}}，{{kind}}",
       "danger": "危险",
-      "toTasks": "去任务页处理"
+      "toTasks": "前往任务页处理"
     },
     "act": {
       "approved": "已批准",
@@ -6153,17 +6162,17 @@ export interface Resources {
     },
     "role": {
       "doing": {
-        "idle": "待着",
-        "observe": "看着窗口",
-        "short_walk": "走动",
-        "sit": "坐着",
-        "sitting": "坐着",
-        "hold_window_edge": "扶着窗边",
-        "climb_window_top": "待在窗顶",
-        "relax": "放松",
-        "think": "想事情",
-        "wait": "等着",
-        "sleep": "睡觉"
+        "idle": "待机",
+        "observe": "观察窗口",
+        "short_walk": "漫步",
+        "sit": "静坐",
+        "sitting": "静坐",
+        "hold_window_edge": "倚靠窗边",
+        "climb_window_top": "停驻窗顶",
+        "relax": "休憩",
+        "think": "思考中",
+        "wait": "等待中",
+        "sleep": "休眠"
       },
       "source": {
         "window_text": "窗口文字",
@@ -6172,7 +6181,7 @@ export interface Resources {
       }
     },
     "timeline": {
-      "unlisted": "未登记的会话，找不到它的终端",
+      "unlisted": "该会话未登记，无法定位对应终端",
       "source": {
         "role": "角色任务",
         "own": "派发的会话",
@@ -6197,7 +6206,8 @@ export interface Resources {
       "empty": "当日无活动记录",
       "showAll_other": "展开全部 {{count}} 条",
       "episode": "活动片段",
-      "episodeGone": "该活动片段已不存在"
+      "episodeGone": "该活动片段已不存在",
+      "summaryGone": "该会话摘要已不存在或未能读取"
     },
     "stats": {
       "range": {
@@ -6215,27 +6225,27 @@ export interface Resources {
       "turnOn": "开启{{name}}",
       "kpi": {
         "open": "{{name}} {{value}}，{{to}}",
-        "onDesk": "角色在桌面上",
-        "none": "没有记录",
-        "atComputer": "你在电脑前 {{time}}",
-        "scrOff": "屏幕感知关着，没有记录",
-        "said": "角色开口",
-        "saidNote": "主动 {{self}} │ 回你 {{reply}}",
-        "done": "办完的事",
+        "onDesk": "桌面陪伴时长",
+        "none": "无记录",
+        "atComputer": "前台使用 {{time}}",
+        "scrOff": "屏幕感知已关闭，未记录使用时长",
+        "said": "角色发言",
+        "saidNote": "主动 {{self}} │ 回复 {{reply}}",
+        "done": "已完成任务",
         "toDone": "查看已完成的任务",
         "err": "异常",
-        "errNone": "没有异常",
+        "errNone": "无异常记录",
         "toErr": "查看异常列表",
-        "mem": "新记住",
+        "mem": "新增记忆",
         "toMem": "前往记忆",
-        "cost": "模型花费",
+        "cost": "模型用量费用",
         "toCost": "前往诊断用量页",
-        "vsYesterday": "比昨天",
-        "vsPrevDay": "比前一天",
-        "avg7": "7 日均 {{value}}",
-        "noAvg": "还没有可比的记录",
-        "activeAvg": "在电脑前 │ 日均",
-        "peak": "最多 {{date}} │ {{value}}",
+        "vsYesterday": "较昨日",
+        "vsPrevDay": "较前一日",
+        "avg7": "近 7 日均值 {{value}}",
+        "noAvg": "尚无历史对比数据",
+        "activeAvg": "日均使用时长",
+        "peak": "峰值 {{date}} │ {{value}}",
         "daily": "日均 {{value}}"
       },
       "side": {
@@ -6244,44 +6254,44 @@ export interface Resources {
         "clips": "动作",
         "apps": "应用",
         "day": "这一天",
-        "range7": "7 天合计",
-        "range30": "30 天合计"
+        "range7": "近 7 日合计",
+        "range30": "近 30 日合计"
       },
       "her": {
-        "noStates": "还没有角色站、坐、走的记录。",
-        "self": "主动开口",
-        "reply": "回你",
-        "voice": "出声 {{time}}",
-        "touch": "触碰角色",
-        "giveWay": "让路",
-        "giveWayNote": "前台窗口挡住角色时",
-        "band": "角色每小时的姿态",
+        "noStates": "尚无角色桌面姿态记录。",
+        "self": "主动发言",
+        "reply": "对话回复",
+        "voice": "语音输出 {{time}}",
+        "touch": "互动触碰",
+        "giveWay": "自动避让",
+        "giveWayNote": "前台窗口遮挡角色时自动避让",
+        "band": "角色每小时姿态分布",
         "state": "姿态"
       },
       "state": {
-        "sit": "坐着",
-        "sit_window": "坐在窗口上",
-        "stand": "站着",
-        "walk": "走动"
+        "sit": "静坐",
+        "sit_window": "停驻窗顶",
+        "stand": "站立",
+        "walk": "漫步"
       },
       "clips": {
-        "none": "这段时间没有动作片段的记录。",
+        "none": "该时段无动作播放记录。",
         "unknown": "未知动作"
       },
       "apps": {
-        "none": "没有前台应用的记录。",
+        "none": "无前台应用使用记录。",
         "sites": "网站",
-        "noRead": "开启「窗口文字与网页正文」后才记录网站。",
-        "noSites": "开启「允许读取网页正文」后才记录网站。",
-        "off": "屏幕感知关着，没有记录用过的应用和网站。",
-        "since_other": "应用记录只保留 7 天：这里只有 {{date}} 起的 {{count}} 天。",
-        "expired": "应用记录只保留 7 天，这几天的已经不在了。"
+        "noRead": "请在「设置 › 隐私」中开启「窗口文字与网页正文」，开启后将记录访问网站。",
+        "noSites": "请在「设置 › 隐私」中开启「允许读取网页正文」，开启后将记录访问网站。",
+        "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
+        "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
+        "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"
       },
       "hour": {
         "title": "每小时",
         "table": "每小时在电脑前（分钟）",
-        "avg": "虚线：前 7 天同小时平均",
-        "off": "屏幕感知关着，没有记录你在电脑前的时段。",
+        "avg": "虚线：前 7 日同时段均值",
+        "off": "屏幕感知关着，未记录前台使用时段。",
         "hour": "时",
         "minutes": "分钟"
       },
@@ -6293,7 +6303,7 @@ export interface Resources {
         }
       },
       "masked": {
-        "total": "遮盖 {{count}} 处",
+        "total": "发送前脱敏 {{count}} 处",
         "kind": {
           "key": "密钥",
           "email": "邮箱",
@@ -6306,11 +6316,11 @@ export interface Resources {
       },
       "events": {
         "title": "这一天发生的事",
-        "note": "按时间，直接取记录",
+        "note": "按时间排序 │ 原始记录汇总",
         "open": "{{who}}：{{title}}，{{note}}",
-        "emptyToday": "今天还没有记录。",
-        "emptyDay": "这一天没有记录。",
-        "unavailable": "读不到任务和请求，这里可能缺了一部分。"
+        "emptyToday": "今日尚无事件记录。",
+        "emptyDay": "当日无事件记录。",
+        "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。"
       },
       "weekday": {
         "0": "日",
@@ -6342,10 +6352,10 @@ export interface Resources {
       },
       "cal": {
         "title": "对话日历 │ {{from}} – {{to}}",
-        "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回你 {{reply}}",
-        "none": "没有记录",
+        "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回复 {{reply}}",
+        "none": "无记录",
         "mean": "日均 {{value}} 次",
-        "peak": "最多：{{date}} {{value}} 次",
+        "peak": "峰值：{{date}}（{{value}} 次）",
         "less": "少",
         "more": "多",
         "day": "日期",
@@ -6370,7 +6380,7 @@ export interface Resources {
         "rem": "提醒",
         "talk": "对话",
         "her": "角色",
-        "you": "你"
+        "you": "用户"
       },
       "note": {
         "roleTask": "角色任务",
@@ -6381,14 +6391,14 @@ export interface Resources {
           "review": "待复核"
         },
         "reminded": "已提醒",
-        "ahead": "还没到",
+        "ahead": "未到时间",
         "turns_other": "{{count}} 轮",
         "line": {
-          "self": "主动开口，你回了",
-          "reply": "回你",
-          "miss": "主动开口，你没回"
+          "self": "主动发言 │ 已回复",
+          "reply": "回复消息",
+          "miss": "主动发言 │ 未回复"
         },
-        "until": "到 {{time}}"
+        "until": "至 {{time}}"
       },
       "quiet": {
         "pause": "暂停观察 {{time}}",
@@ -10109,18 +10119,18 @@ export interface Resources {
       "dispatchFailed": "派发失败：{{reason}}",
       "newSchedule": "新建定时任务",
       "empty": {
-        "run": "在对话里告诉{{who}}要做什么，要花时间办的事会列在这里",
-        "sched": "在对话里跟{{who}}说「每周五下午整理周报」这样的话，定时任务的提议会出现在这里",
-        "done": "尚无历史任务记录"
+        "run": "在对话中向{{who}}交代需要处理的事项，或点击下方「派发任务」，耗时较长的后台任务将列于此处",
+        "sched": "在对话中向{{who}}提出周期性需求（如「每周五下午整理周报」），或点击下方「新建定时任务」，定时计划将列于此处",
+        "done": "尚无历史任务记录。已完成的任务与会话将归档于此"
       },
       "emptyChatOff": {
-        "run": "先在「功能」开启「{{name}}」，再在对话里告诉{{who}}要做什么",
-        "sched": "先在「功能」开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
+        "run": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}交代任务，或点击下方「派发任务」直接创建",
+        "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
       },
-      "emptyCode": "Claude Code 与 Codex 会话开始后会列在这里",
+      "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
       "openChat": "打开对话",
-      "codeOff": "智能体会话还没开启。在「功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
-      "agentOff": "派发任务与定时任务还没开启。在「功能」中开启后，角色会接收新任务并运行定时任务。",
+      "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
+      "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后角色即可接收派发任务并自动执行定时任务。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
@@ -10152,7 +10162,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "「{{agent}}」和「{{code}}」都还没开启。在「功能」中开启其中一项，这里就会列出任务或会话。"
+      "reason": "「{{agent}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看与管理任务或会话。"
     },
     "actions": {
       "nativeOff": {
@@ -10186,9 +10196,11 @@ export interface Resources {
       "incomplete": "操作未完成",
       "incompleteWith": "操作未完成：{{message}}",
       "offline": "后台服务未运行",
-      "nothingToStop": "这项任务没有可停止的运行",
-      "cannotNote": "这项任务不能补充要求",
+      "nothingToStop": "该任务当前无运行中的进程可停止",
+      "cannotNote": "该任务当前状态不支持补充说明",
       "copyCode": "复制错误码",
+      "copiedCode": "已复制错误码：{{code}}",
+      "copyCodeFailed": "未能复制错误码",
       "clientFailed": "客户端未完成该操作",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
       "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
@@ -10291,7 +10303,7 @@ export interface Resources {
       "reviewSource": "角色任务 │ {{title}}"
     },
     "data": {
-      "noFirstPage": "还没有第一页"
+      "noFirstPage": "任务列表尚未完成首次加载"
     },
     "create": {
       "noPicker": "当前客户端环境不支持原生目录选择",
@@ -10300,7 +10312,7 @@ export interface Resources {
       "noTitle": "请填写任务标题",
       "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
       "noArtifact": "请先填写预期产物路径",
-      "off": "「{{feature}}」还没开启。在「功能」开启后即可创建。"
+      "off": "「{{feature}}」尚未开启。请在「功能」中开启后再创建。"
     },
     "draft": {
       "noTitle": "请填写标题",
@@ -10390,7 +10402,7 @@ export interface Resources {
         "sessionIn": "下一次：{{tool}} 在 {{project}} 的会话结束时",
         "at": "下一次：{{when}} │ 还有 {{left}}"
       },
-      "badTime": "时间写成 18:30 这样，至少选一天"
+      "badTime": "请按 HH:MM 格式填写时间（如 18:30）并至少选择一天"
     },
     "schedule": {
       "toggle": "启用「{{title}}」",
@@ -10476,7 +10488,7 @@ export interface Resources {
       "linesLoading": "正在读取会话输出",
       "linesLoadingText": "正在读取会话输出…",
       "noOutput": "尚无输出",
-      "sendLabel": "给智能体会话发消息",
+      "sendLabel": "向智能体会话发送消息",
       "sendPlaceholder": "向该会话发送补充指令…",
       "sendEmpty": "请先输入发送内容",
       "send": "发送",
@@ -10504,7 +10516,7 @@ export interface Resources {
       },
       "reveal": "{{where}}显示",
       "copyPath": "复制路径",
-      "revertTo": "撤回到 v{{version}}",
+      "revertTo": "恢复至 v{{version}}",
       "title": "产物",
       "tip": {
         "reveal": "{{check}}。点击打开文件；右键可{{where}}显示或复制路径。",
@@ -10515,12 +10527,12 @@ export interface Resources {
       "chain": "版本链",
       "revert": {
         "title": "确认将「{{name}}」恢复至 v{{version}}？",
-        "cancel": "算了",
-        "confirm": "撤回",
-        "body": "把上一版写回去，成为 v{{next}}；v{{version}} 留在版本里。"
+        "cancel": "取消",
+        "confirm": "恢复版本",
+        "body": "将上一版本内容重新写入为 v{{next}}；原 v{{version}} 仍保留在版本历史中。"
       },
       "opened": "已打开",
-      "noFiles": "这一版没有文件"
+      "noFiles": "该版本不包含产物文件"
     },
     "session": {
       "busy": "会话正在执行当前轮次，请先停止后再归档或删除",

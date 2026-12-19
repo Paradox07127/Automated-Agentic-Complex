@@ -145,7 +145,23 @@ export function Review({ reads = true }: { reads?: boolean }) {
         <Empty
           size="compact"
           title={query ? t('review.noMatch') : kind === 'work_events' ? t('review.noEvents') : t('review.noRaw')}
-          {...(query ? {} : { action: <Btn onClick={() => go({ page: 'settings', group: 'privacy' })}>{t('review.openSettings')}</Btn> })}
+          {...(query
+            ? {
+                action: (
+                  <Lnk
+                    onClick={() => {
+                      setDraft('');
+                      setQuery('');
+                    }}
+                  >
+                    {t('archive.clearFilter')}
+                  </Lnk>
+                ),
+              }
+            : {
+                desc: kind === 'work_events' ? t('review.noEventsDesc') : t('review.noRawDesc'),
+                action: <Btn onClick={() => go({ page: 'settings', group: 'privacy' })}>{t('review.openSettings')}</Btn>,
+              })}
         />
       </List>
     );

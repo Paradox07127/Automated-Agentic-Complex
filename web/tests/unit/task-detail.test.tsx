@@ -125,7 +125,7 @@ describe('task detail: notes and messages', () => {
       (path.endsWith('/messages') ? { status: 409, body: { error: 'busy' }, error: { code: 'busy' } } : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
     mount(T2);
-    const field = screen.getByRole('textbox', { name: '给智能体会话发消息' }) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: '向智能体会话发送消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));
@@ -141,7 +141,7 @@ describe('task detail: notes and messages', () => {
       (path.endsWith('/messages') ? await new Promise<unknown>((r) => (land = r)) : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
     mount(T2);
-    const field = screen.getByRole('textbox', { name: '给智能体会话发消息' }) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: '向智能体会话发送消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));
@@ -183,13 +183,13 @@ describe('task detail: 产物', () => {
     render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
     const files = within(screen.getByRole('group', { name: '产物' }));
     fireEvent.contextMenu(files.getByRole('button', { name: /项目分组明细/ }));
-    expect(screen.queryByRole('menuitem', { name: /撤回/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /恢复至/ })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.contextMenu(files.getByRole('button', { name: /2026-W44 周报/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '撤回到 v1' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '恢复至 v1' }));
     const ask = await screen.findByRole('dialog', { name: /恢复至 v1/ });
     expect(onRevert).not.toHaveBeenCalled();
-    fireEvent.click(within(ask).getByRole('button', { name: '撤回' }));
+    fireEvent.click(within(ask).getByRole('button', { name: '恢复版本' }));
     const v2 = pick(DELIVERIES, DLV_T1_V2);
     expect(onRevert).toHaveBeenCalledWith(v2, v2.artifacts.find((a) => a.name === '2026-W44 周报.md'));
   });
@@ -198,7 +198,7 @@ describe('task detail: 产物', () => {
     render(<Artifacts deliveries={[{ ...pick(DELIVERIES, DLV_T1_V1), artifacts: [] }]} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
     const strip = screen.getByRole('region', { name: '产物' });
     expect(strip.textContent).toContain('v1 已驳回');
-    expect(strip.textContent).toContain('这一版没有文件');
+    expect(strip.textContent).toContain('该版本不包含产物文件');
   });
 
   it('the name beside the cells goes back to the first unopened file once the pointer leaves another', () => {

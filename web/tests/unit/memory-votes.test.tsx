@@ -75,7 +75,7 @@ function mount(over: Partial<VotesProps> = {}) {
 const ask = (id: string) => document.querySelector(`[data-ask="${id}"]`) as HTMLElement;
 const detail = () => screen.getByRole('complementary');
 const editor = () => within(detail()).getByRole('textbox', { name: '修改内容' }) as HTMLTextAreaElement;
-const bar = () => screen.getByRole('group', { name: '待处理操作' });
+const bar = () => screen.getByRole('group', { name: '待确认操作' });
 
 describe('memory › 待确认 inbox', () => {
   it('a row whose sentence was edited is not confirmed with the old sentence by its check or key 1', async () => {
@@ -100,16 +100,16 @@ describe('memory › 待确认 inbox', () => {
 
   it('opens on the row it was asked to show', () => {
     mount({ initialSel: 'b' });
-    expect(detail().getAttribute('aria-label')).toBe(`待处理记忆：${B.text}`);
+    expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
   });
 
   it('the row on show stays on show when an undo puts an earlier row back', async () => {
     mount();
-    fireEvent.click(within(bar()).getByRole('button', { name: '不用记' }));
-    expect(detail().getAttribute('aria-label')).toBe(`待处理记忆：${B.text}`);
+    fireEvent.click(within(bar()).getByRole('button', { name: '不记录' }));
+    expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
     fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
     await waitFor(() => expect(within(ask('a')).queryByRole('button', { name: '确认并记住' })).toBeTruthy());
-    expect(detail().getAttribute('aria-label')).toBe(`待处理记忆：${B.text}`);
+    expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
   });
 
   it('记录时间 is when the candidate was recorded, not when its chat run started', async () => {
@@ -131,7 +131,7 @@ describe('memory › 待确认 inbox', () => {
 
   it('with memory off the foot bar is off and key 1 confirms nothing', async () => {
     const p = mount({ interactive: false });
-    for (const name of ['不用记', '全部确认']) expect(within(bar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+    for (const name of ['不记录', '全部确认']) expect(within(bar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(within(bar()).getByRole('button', { name: '全部确认' }));
     fireEvent.keyDown(window, { key: '1' });
     fireEvent.keyDown(window, { key: '3' });

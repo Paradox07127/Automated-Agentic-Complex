@@ -135,7 +135,8 @@ export function MemoryPage() {
   }, [qc, runs.capped]);
 
   const report = (r: WriteResult, done: string, verb: FailVerb): boolean => {
-    toast(r.ok ? done : t(`toast.failed.${verb}`, { reason: r.conflict ? t('toast.conflict') : r.message }));
+    if (r.ok) toast(done);
+    else toast(t(`toast.failed.${verb}`, { reason: r.conflict ? t('toast.conflict') : r.message }), { severity: r.conflict ? 'warning' : 'danger' });
     return r.ok;
   };
   const write = {
@@ -154,7 +155,8 @@ export function MemoryPage() {
       ),
     add: async (text: string, kind: FactKind) => {
       const r = await model.add(text, kind);
-      toast(!r.ok ? t('toast.failed.save', { reason: r.message }) : r.reinforced ? t('toast.reinforced') : t('toast.added'));
+      if (!r.ok) toast(t('toast.failed.save', { reason: r.message }), { severity: 'danger' });
+      else toast(r.reinforced ? t('toast.reinforced') : t('toast.added'));
       return r.ok;
     },
   };
@@ -171,7 +173,7 @@ export function MemoryPage() {
       qc.setQueryData<MemoryView>(factsKey(owner), (d) => d && { ...d, recording: !r.paused });
       toast(r.paused ? t('toast.paused') : t('toast.resumed'));
     } catch (e) {
-      toast(t('toast.failed.toggle', { reason: errorText(e) }));
+      toast(t('toast.failed.toggle', { reason: errorText(e) }), { severity: 'danger' });
     } finally {
       toggling.current = false;
     }
@@ -185,14 +187,14 @@ export function MemoryPage() {
       const code = (e as BridgeError | null)?.code;
       const unsupported = code === 'not_implemented' || code === 'op_not_allowed';
       if (unsupported) setExportOff(t('page.exportUnsupported'));
-      toast(t('toast.failed.export', { reason: t(code === 'offline' ? 'toast.exportReason.offline' : unsupported ? 'toast.exportReason.unsupported' : 'toast.exportReason.failed') }));
+      toast(t('toast.failed.export', { reason: t(code === 'offline' ? 'toast.exportReason.offline' : unsupported ? 'toast.exportReason.unsupported' : 'toast.exportReason.failed') }), { severity: 'danger' });
     }
   };
   const onClear = () => {
     setClearing(false);
     void del<{ facts_deleted: number }>(owner ? `/memory?scope=character_facts&character=${encodeURIComponent(owner)}` : '/memory?scope=facts')
       .then((r) => toast(who ? t('toast.clearedOne', { who, count: r.facts_deleted }) : t('toast.clearedAll', { count: r.facts_deleted })))
-      .catch((e: unknown) => toast(t('toast.failed.clear', { reason: errorText(e) })))
+      .catch((e: unknown) => toast(t('toast.failed.clear', { reason: errorText(e) }), { severity: 'danger' }))
       // A cleared fact also retires the episodes it cites.
       .finally(() => dropRecordReads(qc));
   };

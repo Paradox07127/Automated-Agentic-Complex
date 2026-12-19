@@ -21,7 +21,7 @@ export function Off({ plugin, title, reason, children }: { plugin: PluginId; tit
 const restart = () =>
   void getBridge().supervisor.restart('agentd').then(
     () => toast(i18next.t('memory:power.restartRequested')),
-    () => toast(i18next.t('memory:power.restartFailed')),
+    () => toast(i18next.t('memory:power.restartFailed'), { severity: 'danger' }),
   );
 
 /** agentd gone, or without the route a tab reads: no settings row fixes it, so the button restarts the backend. */

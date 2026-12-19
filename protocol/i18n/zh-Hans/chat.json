@@ -2,12 +2,12 @@
   "page": {
     "messages": "消息",
     "notOnDesk": "角色不在桌面上",
-    "listFailed": "读取对话失败：后台服务没有响应",
+    "listFailed": "读取对话失败：后台服务未响应",
     "older": "加载更早的消息",
     "thisChat": "当前对话"
   },
   "gate": {
-    "off": "AI 对话还没开启。在「功能」中开启后，角色会回复消息并记录对话。"
+    "off": "AI 对话尚未开启。请在「功能」中开启，开启后角色即可回复消息并保存对话记录。"
   },
   "charTabs": {
     "label": "角色",
@@ -15,10 +15,10 @@
     "add": "导入角色"
   },
   "head": {
-    "speaking": "说话中"
+    "speaking": "发言中"
   },
   "readBanner": {
-    "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
+    "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
     "openDiag": "查看诊断 →",
     "readFailed": "对话记录读取失败",
     "errorCode": "错误码",
@@ -29,18 +29,18 @@
     "tasks": "读取任务失败",
     "offline": "{{what}}：后台服务未运行",
     "withReason": "{{what}}：{{reason}}",
-    "noResponse": "后台服务没有响应",
+    "noResponse": "后台服务未响应",
     "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读附带截图」"
   },
   "composer": {
-    "noAttach": "{{reason}}，不能带文件",
+    "noAttach": "{{reason}}，无法附带文件",
     "noMemFiles": "开启「此轮不记录」时不可附带文件",
     "archived": "已归档对话",
     "restore": "恢复对话",
     "tooLong": "内容超过 {{max}} 字，请精简后再发送",
     "attachFailed": "文件附加失败：{{reason}}",
-    "maxFilesShort": "最多附带 {{max}} 个",
-    "maxFiles": "最多附带 {{max}} 个文件",
+    "maxFilesShort": "最多可附带 {{max}} 个文件",
+    "maxFiles": "最多可附带 {{max}} 个文件",
     "imageTooBig": "图片大小超过 5 MiB",
     "notAttached_other": "{{count}} 个文件未能附加",
     "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
@@ -48,7 +48,7 @@
     "attachLook": "附带当前屏幕识读",
     "noMem": "此轮不记录",
     "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
-    "noMemMic": "开启「此轮不记录」时不能语音输入",
+    "noMemMic": "开启「此轮不记录」时无法使用语音输入",
     "removeFile": "移除 {{name}}",
     "removeLook": "移除屏幕识读",
     "cancelNoMem": "取消「此轮不记录」",
@@ -73,14 +73,14 @@
   },
   "send": {
     "attachFailed": "附件未能附加：{{reason}}",
-    "scopeGone": "工作目录已不可用，这次没有带上",
-    "readOnly": "这次只读，不记入历史"
+    "scopeGone": "工作目录已不可用，本次发送未附带该目录",
+    "readOnly": "本次为只读回复，不写入对话历史与记忆"
   },
   "command": {
     "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
     "remindAfter": "已设置提醒：将在 {{agent}} 完成后提醒「{{text}}」",
-    "remindAfterTask": "已设置提醒：将在 任务 完成后提醒「{{text}}」",
-    "remindLater": "已设置提醒：到时将提醒「{{text}}」",
+    "remindAfterTask": "已设置提醒：将在任务完成后提醒「{{text}}」",
+    "remindLater": "已设置提醒：届时将提醒「{{text}}」",
     "skipped": {
       "paused": "记忆已暂停，未记录",
       "no_memory": "已开启「此轮不记录」，未记录",
@@ -105,7 +105,7 @@
   },
   "topics": {
     "label": "话题",
-    "titleField": "话题名",
+    "titleField": "话题名称",
     "pinned": "置顶",
     "messages_other": "{{count}} 条消息",
     "contactTitle": "{{name}}，{{messages}}",
@@ -117,7 +117,7 @@
     "search": "搜索话题",
     "whose": "{{name}}的话题",
     "archived": "已归档 {{n}}",
-    "noMatch": "{{name}}的话题里没有「{{query}}」",
+    "noMatch": "{{name}}的话题中未找到「{{query}}」",
     "manage": "管理「{{title}}」"
   },
   "manage": {
@@ -187,7 +187,7 @@
   },
   "image": {
     "name": "图片",
-    "failed": "图片没打开",
+    "failed": "图片加载失败",
     "enlarge": "放大图片：{{name}}"
   },
   "side": {
@@ -207,14 +207,14 @@
     "fromJob": "后台任务的请求",
     "answered": "已回答",
     "content": "请求内容",
-    "gone": "这次请求已处理，或已随任务停止",
+    "gone": "该请求已处理完成，或已随任务停止而失效",
     "answeredWith": "已回答：{{answer}}",
-    "cancelReceipt": "已取消这次提问",
+    "cancelReceipt": "已取消本次提问",
     "undoWithin": "{{seconds}} 秒内可撤销",
     "options": "选项",
     "validUntil": "{{time}} 前有效",
     "submit": "提交决定",
-    "pick": "选「允许」或「拒绝」",
+    "pick": "请先选择「允许」或「拒绝」",
     "cancel": "取消请求"
   },
   "taskCard": {
@@ -237,9 +237,9 @@
     "request": "调用",
     "result": "结果",
     "count_other": "{{count}} 次",
-    "notKept": "此轮没有保留工具记录。",
+    "notKept": "此轮未保留工具调用记录。",
     "failed": "工具记录读取失败",
-    "none": "还没有工具调用记录。",
+    "none": "尚无工具调用记录。",
     "refresh": "刷新工具记录",
     "status": {
       "started": "执行中",
@@ -253,7 +253,8 @@
   "roster": {
     "failed": "读取角色列表失败：后台服务未响应",
     "import": "前往角色页导入",
-    "empty": "尚无可用角色"
+    "empty": "尚无可用角色",
+    "emptyDesc": "请先前往角色页导入角色，导入后即可开始对话。"
   },
   "actions": {
     "failed": "{{what}}：{{reason}}",
@@ -267,7 +268,9 @@
     "queued": "已派发任务：{{title}}",
     "newFailed": "未能新建对话",
     "pinFailed": "未能置顶",
+    "pinned": "已置顶「{{title}}」",
     "unpinFailed": "未能取消置顶",
+    "unpinned": "已取消置顶「{{title}}」",
     "renameFailed": "未能重命名",
     "renamed": "已重命名为「{{title}}」",
     "restoreFailed": "未能恢复对话",
@@ -296,7 +299,10 @@
     "revealFailed": "未能在文件管理器中显示",
     "revealed": "已在 Finder 中显示：{{name}}",
     "copyPathFailed": "未能复制路径",
-    "copiedPath": "已复制路径：{{path}}"
+    "copiedPath": "已复制路径：{{path}}",
+    "copiedMessage": "已复制消息",
+    "copyMessageFailed": "未能复制消息",
+    "voiceFailed": "未能启动语音输入"
   },
   "reasons": {
     "busy": "角色正在执行，请在结束后重试",

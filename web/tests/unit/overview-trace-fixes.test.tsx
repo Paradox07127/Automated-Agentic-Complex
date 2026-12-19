@@ -51,9 +51,9 @@ describe('每日简报 when the snapshot cannot be read', () => {
       return r as never;
     });
     mount(OverviewPage, '');
-    expect(await screen.findByText('读不到任务和请求，这里可能缺了一部分。', undefined, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText('未能读取任务与待处理请求，部分事件可能未显示。', undefined, { timeout: 3000 })).toBeTruthy();
     const events = screen.getByRole('region', { name: '这一天发生的事' });
-    expect(within(events).queryByText('今天还没有记录。')).toBeNull();
+    expect(within(events).queryByText('今日尚无事件记录。')).toBeNull();
     expect(within(events).getByRole('button', { name: '重新读取' })).toBeTruthy();
   });
 });

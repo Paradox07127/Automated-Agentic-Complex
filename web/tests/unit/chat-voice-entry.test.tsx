@@ -109,7 +109,7 @@ describe('语音输入 in the chat input bar', () => {
     };
     toggle();
     expect(mic().getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(mic().getAttribute('aria-describedby')!)?.textContent).toBe('开启「此轮不记录」时不能语音输入');
+    expect(document.getElementById(mic().getAttribute('aria-describedby')!)?.textContent).toBe('开启「此轮不记录」时无法使用语音输入');
     fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
     fireEvent.keyDown(mic(), { key: ' ' });
     fireEvent.click(mic());

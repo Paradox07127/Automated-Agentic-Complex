@@ -246,7 +246,7 @@ describe('charts keep stale data readable', () => {
     const retry = vi.fn();
     const { container } = render(<Box st="error" onRetry={retry} />);
     const line = container.querySelector('[data-state="error"] [role="alert"]');
-    expect(line?.textContent).toBe('读取失败 │ 14:31 的数据重试');
+    expect(line?.textContent).toBe('数据读取失败 │ 14:31 的数据重试');
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(retry).toHaveBeenCalledOnce();
     expect(container.querySelector('[data-legend]')).not.toBeNull();
@@ -266,6 +266,6 @@ describe('charts keep stale data readable', () => {
   it('an empty chart is one line: no drawing, no table switch, no legend', () => {
     const { container } = render(<Box st="empty" />);
     expect(container.querySelector('svg:not([aria-hidden]), [data-table-toggle], [data-legend]')).toBeNull();
-    expect(container.querySelector('[data-state="empty"]')?.textContent).toBe('帧率：没有数据');
+    expect(container.querySelector('[data-state="empty"]')?.textContent).toBe('帧率：无可用数据');
   });
 });

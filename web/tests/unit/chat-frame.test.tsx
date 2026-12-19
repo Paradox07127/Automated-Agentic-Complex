@@ -157,16 +157,16 @@ describe('chat v2: topic management', () => {
     await mount();
     rightClick(row('HostLink 断线排查'));
     fireEvent.click(menuItem(/重命名/));
-    const input = within(topics()).getByRole('textbox', { name: '话题名' }) as HTMLInputElement;
+    const input = within(topics()).getByRole('textbox', { name: '话题名称' }) as HTMLInputElement;
     expect(input.value).toBe('HostLink 断线排查');
     fireEvent.change(input, { target: { value: 'HostLink 心跳' } });
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(within(topics()).queryByRole('textbox', { name: '话题名' })).toBeNull();
+    expect(within(topics()).queryByRole('textbox', { name: '话题名称' })).toBeNull();
     expect(b.of('PUT', `/conversations/${C2}`)).toHaveLength(0);
     rightClick(row('HostLink 断线排查'));
     fireEvent.click(menuItem(/重命名/));
-    fireEvent.change(within(topics()).getByRole('textbox', { name: '话题名' }), { target: { value: 'HostLink 心跳' } });
-    fireEvent.keyDown(within(topics()).getByRole('textbox', { name: '话题名' }), { key: 'Enter' });
+    fireEvent.change(within(topics()).getByRole('textbox', { name: '话题名称' }), { target: { value: 'HostLink 心跳' } });
+    fireEvent.keyDown(within(topics()).getByRole('textbox', { name: '话题名称' }), { key: 'Enter' });
     await waitFor(() => expect(b.of('PUT', `/conversations/${C2}`).map((c) => c.body)).toEqual([{ expected_version: 2, title: 'HostLink 心跳' }]));
     expect(await within(topics()).findByText('HostLink 心跳')).toBeTruthy();
   });
@@ -178,7 +178,7 @@ describe('chat v2: topic management', () => {
     await within(topics()).findByText('协议核心的交接');
     fireEvent.click(within(topics()).getAllByRole('button', { name: '新话题' }).at(-1)!);
     await waitFor(() => expect(b.of('POST', '/conversations').map((c) => c.body)).toEqual([{ character_id: 'voice_a' }]));
-    const input = (await within(topics()).findByRole('textbox', { name: '话题名' })) as HTMLInputElement;
+    const input = (await within(topics()).findByRole('textbox', { name: '话题名称' })) as HTMLInputElement;
     expect(input.value).toBe('新对话');
   });
 
@@ -186,7 +186,7 @@ describe('chat v2: topic management', () => {
     bridge();
     await mount();
     fireEvent.keyDown(row('周报整理'), { key: 'F2' });
-    expect((within(topics()).getByRole('textbox', { name: '话题名' }) as HTMLInputElement).value).toBe('周报整理');
+    expect((within(topics()).getByRole('textbox', { name: '话题名称' }) as HTMLInputElement).value).toBe('周报整理');
   });
 
   it('archives a topic into 已归档 and restores it from there', async () => {

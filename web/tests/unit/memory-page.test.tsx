@@ -86,9 +86,9 @@ const ask = (key: string) => document.querySelector(`[data-ask="${v31Id(key)}"]`
 /** The row's own button (it selects the row), told apart from its 确认并记住 key. */
 const askRow = (key: string) => within(ask(key)).getAllByRole('button').find((b) => b.hasAttribute('aria-pressed')) as HTMLElement;
 /** The detail beside the inbox, for the selected row. */
-const askDetail = (text: string) => screen.findByRole('complementary', { name: `待处理记忆：${text}` });
+const askDetail = (text: string) => screen.findByRole('complementary', { name: `待确认记忆：${text}` });
 /** The foot bar under the inbox: the keys for the selected row and for all of them. */
-const voteBar = () => screen.getByRole('group', { name: '待处理操作' });
+const voteBar = () => screen.getByRole('group', { name: '待确认操作' });
 /** The ⓘ beside 记录 that says when the memories were last sorted. */
 const lastRunTip = () => screen.queryAllByRole('tooltip', { hidden: true }).find((el) => /^上次整理|^尚未整理/.test(el.textContent ?? ''));
 /** 待确认 opens by default while it has asks; waits for its rows. */
@@ -125,7 +125,7 @@ describe('memory › 档案', () => {
     expect(within(detail).getByRole('button', { name: /查看对话原文/ })).toBeTruthy();
     // Three keys under the inbox, not three per row; 全部确认 is the page's only primary key.
     // The page's own 整理记录 › and 管理 follow them.
-    expect(within(voteBar()).getAllByRole('button').map((b) => b.textContent?.trim()).slice(0, 3)).toEqual(['不用记', '修改后记住', '全部确认']);
+    expect(within(voteBar()).getAllByRole('button').map((b) => b.textContent?.trim()).slice(0, 3)).toEqual(['不记录', '修改后记住', '全部确认']);
     expect([...document.querySelectorAll('[data-variant="primary"]')].map((b) => b.textContent?.trim())).toEqual(['全部确认']);
     // The head names the group and the explanation is behind its ⓘ.
     const inbox = screen.getByRole('region', { name: '待处理' });
@@ -214,14 +214,14 @@ describe('memory › 档案', () => {
     mount();
     await openAsks();
     fireEvent.click(askRow('c2'));
-    fireEvent.click(within(voteBar()).getByRole('button', { name: '不用记' }));
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '不记录' }));
     expect(await screen.findByText('已忽略该条，将不再记录')).toBeTruthy();
     expect(sent('POST', '/memory/facts/')).toEqual([]);
     act(() => void vi.advanceTimersByTime(UNDO_MS));
     await waitFor(() => expect(sent('POST', '/memory/facts/')).toEqual([['POST', `/memory/facts/${v31Id('c2')}/reject`, { expected_version: 1 }]]));
 
     fireEvent.click(askRow('c1'));
-    fireEvent.click(within(voteBar()).getByRole('button', { name: '不用记' }));
+    fireEvent.click(within(voteBar()).getByRole('button', { name: '不记录' }));
     const undo = await waitFor(() => screen.getAllByRole('button', { name: '撤销' }).at(-1)!);
     fireEvent.click(undo);
     act(() => void vi.advanceTimersByTime(UNDO_MS));
@@ -248,7 +248,7 @@ describe('memory › 档案', () => {
   it('disconnected with candidates cached: the inbox foot bar is off and key 1 sends nothing', async () => {
     mount('?still=1&demo=disconnected');
     await openAsks();
-    for (const name of ['不用记', '全部确认']) expect(within(voteBar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+    for (const name of ['不记录', '全部确认']) expect(within(voteBar()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(within(voteBar()).getByRole('button', { name: '全部确认' }));
     fireEvent.keyDown(window, { key: '1' });
     await act(async () => {});
@@ -275,10 +275,10 @@ describe('memory › 档案', () => {
     await openAll();
     expect(rows()).toHaveLength(18);
     for (const g of ['档案', '偏好', '约定', '经历', '其他线索']) expect(screen.getByRole('group', { name: g })).toBeTruthy();
-    const detail = screen.getByRole('complementary', { name: '这条记忆' });
+    const detail = screen.getByRole('complementary', { name: '记忆详情' });
     expect(within(detail).getByRole('region', { name: '来源出处' })).toBeTruthy();
     expect(document.querySelector('[data-fact] [role="button"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(within(document.querySelector(`[data-fact="${v31Id('a2')}"]`)!).getByText('30 天没用到')).toBeTruthy();
+    expect(within(document.querySelector(`[data-fact="${v31Id('a2')}"]`)!).getByText('30 天未使用')).toBeTruthy();
   });
 
   it('?src= lands as a search for that source, and 清除搜索 brings the rest back', async () => {
@@ -305,15 +305,15 @@ describe('memory › 档案', () => {
 
   it('the detail says in one line how often it was used; the uses and the versions open from one row, closed at first', async () => {
     mount(`?still=1&sel=${v31Id('p1')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
-    expect(detail.textContent).toContain('近 14 天用到 5+ 次');
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    expect(detail.textContent).toContain('近 14 天引用 5+ 次');
     expect(within(detail).queryByRole('heading', { name: '调用记录' })).toBeNull();
-    expect(within(detail).queryByRole('img', { name: /近 14 天用到/ })).toBeNull();
+    expect(within(detail).queryByRole('img', { name: /近 14 天引用/ })).toBeNull();
     expect(within(detail).queryByRole('button', { name: '恢复' })).toBeNull();
     const more = await within(detail).findByRole('button', { name: '使用明细与版本历史' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
-    expect(within(detail).getByRole('img', { name: /近 14 天用到 \d+ 次/ })).toBeTruthy();
+    expect(within(detail).getByRole('img', { name: /近 14 天引用 \d+ 次/ })).toBeTruthy();
     expect(within(detail).getByRole('region', { name: '版本历史' })).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: '恢复' }));
     await waitFor(() => expect(sent('PATCH', '/memory/facts/')).toEqual([['PATCH', `/memory/facts/${v31Id('p1')}`, { expected_version: expect.any(Number), text: '回答尽量简短' }]]));
@@ -321,7 +321,7 @@ describe('memory › 档案', () => {
 
   it('a chat-sourced fact quotes the line it was read from', async () => {
     mount(`?still=1&sel=${v31Id('g2')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     expect(await within(detail).findByText(/以后提交前先跑一遍 swift test。/)).toBeTruthy();
     expect(within(detail).getByRole('button', { name: /查看对话原文/ })).toBeTruthy();
     expect(within(detail).getByText('由您在对话中直接陈述')).toBeTruthy();
@@ -329,7 +329,7 @@ describe('memory › 档案', () => {
 
   it('an observed fact names what she saw and opens the 时间 tab of the day she saw it', async () => {
     mount(`?still=1&sel=${v31Id('p3')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     expect(await within(detail).findByText(/观察摘要：/)).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: /在简报中查看此段/ }));
     expect(window.location.hash).toMatch(/^#\/overview\?/);
@@ -340,7 +340,7 @@ describe('memory › 档案', () => {
 
   it('删除 sits in ⋯ and asks on the warning strip first, then sends DELETE with the version', async () => {
     mount(`?still=1&sel=${v31Id('p5')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     expect(within(detail).queryByRole('button', { name: '删除' })).toBeNull();
     fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
@@ -352,7 +352,7 @@ describe('memory › 档案', () => {
 
   it('删除 of a fact that shares an observation lists what else goes and sends those ids', async () => {
     mount(`?still=1&sel=${v31Id('a3')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
     const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
@@ -370,13 +370,13 @@ describe('memory › 档案', () => {
     const r = row('p1');
     r.focus();
     fireEvent.keyDown(r, { key: 'Enter' });
-    const detail = screen.getByRole('complementary', { name: '这条记忆' });
+    const detail = screen.getByRole('complementary', { name: '记忆详情' });
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论，再给细节');
   });
 
   it('修改 edits in the detail column; Enter saves with the row version', async () => {
     mount(`?still=1&sel=${v31Id('p2')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
     const input = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
     fireEvent.change(input, { target: { value: '晚上 11 点后不主动提醒' } });
@@ -388,13 +388,13 @@ describe('memory › 档案', () => {
     stubMatchMedia(new Set(['(max-width: 1199px)']));
     mount();
     await openAll();
-    expect(screen.queryByRole('complementary', { name: '这条记忆' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: '记忆详情' })).toBeNull();
     fireEvent.click(row('p1'));
-    const drawer = await screen.findByRole('dialog', { name: '这条记忆' });
+    const drawer = await screen.findByRole('dialog', { name: '记忆详情' });
     expect(within(drawer).getByText('回答先给结论，再给细节')).toBeTruthy();
     expect(document.activeElement).toBe(within(drawer).getByRole('button', { name: '关闭' }));
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '这条记忆' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '记忆详情' })).toBeNull());
   });
 
   it('记录 is one switch: off sends PUT /memory/paused once, on again resumes; 上次整理 sits behind its ⓘ', async () => {
@@ -432,7 +432,7 @@ describe('memory › 档案', () => {
 
   it('a /feed memory change other than an add re-reads the run a quote came from', async () => {
     mount(`?still=1&sel=${v31Id('g2')}`);
-    const detail = await screen.findByRole('complementary', { name: '这条记忆' });
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
     await within(detail).findByText(/以后提交前先跑一遍 swift test。/);
     const runReads = () => sent('GET', '/memory/runs/').length;
     const before = runReads();
@@ -454,7 +454,7 @@ describe('memory › 回顾', () => {
     const record = await screen.findByRole('button', { name: /核对渲染测试结果/ }, { timeout: 3000 });
     const at = Date.parse(record.querySelector('time')!.getAttribute('dateTime')!);
     fireEvent.click(record);
-    const detail = await screen.findByRole('complementary', { name: '这段记录' });
+    const detail = await screen.findByRole('complementary', { name: '活动记录详情' });
     fireEvent.click(within(detail).getByRole('button', { name: /前往简报/ }));
     expect(window.location.hash).toMatch(/^#\/overview\?/);
     const hash = new URLSearchParams(window.location.hash.split('?')[1]);

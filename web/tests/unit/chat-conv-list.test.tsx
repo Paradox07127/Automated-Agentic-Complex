@@ -91,7 +91,7 @@ describe('renaming', () => {
     const onRename = vi.fn();
     const { rerender } = render(<ConvList {...props({ renaming: 'b', onRename })} />);
     rerender(<ConvList {...props({ renaming: 'b', onRename, conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销', { revision: 2 })] })} />);
-    const box = screen.getByRole('textbox', { name: '话题名' });
+    const box = screen.getByRole('textbox', { name: '话题名称' });
     fireEvent.change(box, { target: { value: '十月账单' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onRename).toHaveBeenCalledTimes(1);
@@ -104,6 +104,6 @@ describe('renaming', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '搜索话题' }), { target: { value: '开销' } });
     rerender(<ConvList {...props({ renaming: 'a' })} />);
     expect((screen.getByRole('textbox', { name: '搜索话题' }) as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('textbox', { name: '话题名' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: '话题名称' })).toBeTruthy();
   });
 });

@@ -69,5 +69,5 @@ it('a new topic is selected only once the list has it; until then the open topic
   expect(within(thread).queryByText('按项目分组，不要按日期。')).not.toBeNull();
   expect(gets.slice(before).filter((c) => c !== 'si')).toEqual([]);
   await act(async () => open!());
-  await waitFor(() => expect(within(thread).queryByText('按项目分组，不要按日期。')).toBeNull());  expect(within(screen.getByRole('navigation', { name: '话题' })).getByRole('textbox', { name: '话题名' })).toBeTruthy();
+  await waitFor(() => expect(within(thread).queryByText('按项目分组，不要按日期。')).toBeNull());  expect(within(screen.getByRole('navigation', { name: '话题' })).getByRole('textbox', { name: '话题名称' })).toBeTruthy();
 });
