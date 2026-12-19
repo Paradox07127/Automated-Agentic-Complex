@@ -69,4 +69,39 @@ describe('logReport redaction', () => {
     expect(out).not.toContain('my-secret-token-value');
     expect(out).not.toContain('sk-ant-api03');
   });
+
+  it('redacts the username in a JSON-escaped Windows path', () => {
+    const out = redactLogText(JSON.stringify({ path: 'C:\\Users\\Alice\\Desktop\\a.txt' }));
+    expect(out).not.toContain('Alice');
+    expect(out).toContain('<user>');
+    expect(redactLogText('open C:\\Users\\Alice\\Desktop\\a.txt')).toBe('open C:\\Users\\<user>\\Desktop\\a.txt');
+  });
+
+  it('redacts whole usernames that contain spaces or apostrophes', () => {
+    expect(redactLogText("read /Users/O'Neil/file.txt")).toBe('read /Users/<user>/file.txt');
+    expect(redactLogText('read /Users/Jane Doe/Library/x')).toBe('read /Users/<user>/Library/x');
+    expect(redactLogText('open C:\\Users\\Alice Smith\\Documents\\x')).toBe('open C:\\Users\\<user>\\Documents\\x');
+    expect(redactLogText('C:/Users/Alice Smith/Documents')).toBe('C:/Users/<user>/Documents');
+  });
+
+  it('redacts the values of named credential fields and xAI keys', () => {
+    expect(redactLogText('api_key=syntheticProviderKey123456789')).toBe('api_key=[REDACTED]');
+    expect(redactLogText('x-api-key: xai-123456789012345678901')).toBe('x-api-key: [REDACTED]');
+    expect(redactLogText('key sk-ant-api03-abcdefghijklmnopqrstuvwxyz')).toBe('key [REDACTED]');
+  });
+
+  it('redacts short Bearer tokens and JWTs with a non-object payload', () => {
+    expect(redactLogText('Authorization: Bearer abc123')).toBe('Authorization: Bearer [REDACTED]');
+    expect(redactLogText('token eyJhbGciOiJIUzI1NiJ9.e30.ZRrHA1JJJW8opsbCGfG_HACGpVUMN_a9IV7pAx_Zmeo')).toBe('token [REDACTED]');
+  });
+
+  it('redacts a Bearer token that a continuation line splits from its header', () => {
+    const out = logReport([line({ text: 'request headers:', more: ['  Authorization: Bearer', '    s3cr3tOpaqueTokenValue123456'] })], INFO);
+    expect(out).not.toContain('s3cr3tOpaqueTokenValue123456');
+  });
+
+  it('redacts a secret in the turn the host read from the line', () => {
+    const out = logReport([line({ text: 'step turn_id=sk-12345678901234567890 done', turn: 'sk-12345678901234567890' })], INFO);
+    expect(out).not.toContain('sk-12345678901234567890');
+  });
 });

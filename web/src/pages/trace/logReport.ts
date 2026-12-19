@@ -8,12 +8,14 @@ import { levelName, logName } from './useLogs';
 const CODE = /\b(?:error_code|code)=([^\s,;)]+)|"code":\s*"([^"]+)"/;
 const ID = /\b(turn_id|trace_id)=([\w-]+)/;
 
-const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi;
-const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
-const API_KEY = /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-zA-Z]-[A-Za-z0-9-]{10,})\b/g;
-const MAC_HOME = /\/Users\/[^/\s'"`<>|:\\,;)\]]+/g;
-const WIN_HOME_BS = /\b([A-Za-z]:\\Users\\)[^\\/\s'"`<>|:,;)\]]+/gi;
-const WIN_HOME_FS = /\b([A-Za-z]:\/Users\/)[^\\/\s'"`<>|:,;)\]]+/gi;
+const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{1,}/gi;
+const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+const API_KEY = /\b(?:sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-zA-Z]-[A-Za-z0-9-]{10,})\b/g;
+const NAMED_SECRET = /(api[_-]?key|x-api-key|token|secret|password)(\s*[:=]\s*)\S+/gi;
+// A home component followed by a separator is taken whole (spaces and apostrophes too); one without stops at the old set.
+const MAC_HOME = /\/Users\/(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^/\s'"`<>|:\\,;)\]]+)/g;
+const WIN_HOME_BS = /\b([A-Za-z]:\\+Users\\+)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
+const WIN_HOME_FS = /\b([A-Za-z]:\/Users\/)(?:[^/\\\r\n"`<>|:]*[^/\\\s"`<>|:](?=[/\\])|[^\\/\s'"`<>|:,;)\]]+)/gi;
 
 /** Scrubs home-directory usernames, Bearer tokens, common API keys and JWTs from copied issue-report text. */
 export function redactLogText(text: string): string {
@@ -21,6 +23,7 @@ export function redactLogText(text: string): string {
     .replace(BEARER, '$1[REDACTED]')
     .replace(JWT, '[REDACTED]')
     .replace(API_KEY, '[REDACTED]')
+    .replace(NAMED_SECRET, '$1$2[REDACTED]')
     .replace(MAC_HOME, '/Users/<user>')
     .replace(WIN_HOME_BS, '$1<user>')
     .replace(WIN_HOME_FS, '$1<user>');
@@ -40,19 +43,16 @@ export function logReport(lines: readonly LogLine[], info: AppInfo | null): stri
     while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
     i += times - 1;
     no += 1;
-    const text = redactLogText(l.text);
-    const more = l.more.map(redactLogText);
-    const all = [text, ...more].join('\n');
+    const all = redactLogText([l.text, ...l.more].join('\n'));
     const code = CODE.exec(all);
     const id = ID.exec(all);
     out.push(
       '',
       `#${no} ${l.at != null ? isoWithOffset(l.at) : '—'} │ ${levelName(l.level)} │ ${logName(l.source)} (${l.source})${times > 1 ? ` │ ×${times}` : ''}`,
-      text,
-      ...more,
+      all,
       ...(code ? [`code: ${code[1] ?? code[2]}`] : []),
-      ...(id ? [`${id[1]}: ${id[2]}`] : l.turn ? [`turn: ${l.turn}`] : []),
+      ...(id ? [`${id[1]}: ${id[2]}`] : l.turn ? [`turn: ${redactLogText(l.turn)}`] : []),
     );
   }
-  return out.join('\n');
+  return redactLogText(out.join('\n'));
 }
