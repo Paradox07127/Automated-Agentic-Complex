@@ -121,7 +121,16 @@ the front and records; right_click records the
 move and the secondary button, double_click the primary twice, drag the primary down, drag_steps moves to its end
 and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down and up and the modifiers up, key
 right an extended key, and insert_text into the button, which has no text value, KEYEVENTF_UNICODE units; every
-record carries INPUT_MARKER. The second test window's plain
+record carries INPUT_MARKER. Typed line breaks (CR LF, LF) are Enter keys of their own between the KEYEVENTF_UNICODE
+units; a key of TAKEN_COMBO while the replay holds it with RegisterHotKey, and of the push-to-talk combo while
+ptt.register holds it, is own_shortcut and is sent once free; a scroll over the check box with the edit focused, where
+SPI_GETMOUSEWHEELROUTING routes the wheel to the focus, gives the check box the focus first (else leaves it on the edit),
+and one over the Send button while it hands the focus on is wheel_route there (else sent); a click and a key while a
+desktop of the replay's own takes input (SwitchDesktop, back to the default one after) are desktop_unavailable; a
+helper started at the Low integrity level (LOW_IL), below the replay's, answers elevated_window to a click and a key;
+with two keyboard layouts or more, typed text recorded 60 ms a group (AC_HELPER_INPUT_RECORD=60) stops at
+layout_changed once the test window's thread activates another layout. capture.window asks Windows for borderless
+capture once (GraphicsCaptureAccess, its answer on stderr), which is not denied there. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree, which is
 secure, ax.window_text and control.observe leave it out, and no line of that
@@ -239,6 +248,7 @@ NAMED_LABEL_ID, NAMED_ID = 104, 105
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
 WM_SECRET = 0x8002  # wParam 1 makes the password edit inside send (secret), 0 destroys it
+WM_LAYOUT = 0x8003  # wParam: the keyboard layout (HKL) the windows' thread activates
 SECRET_ID = 112
 # A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
@@ -276,6 +286,31 @@ print(os.getpid(), flush=True)
 sys.stdin.read()
 user.LockSetForegroundWindow(2)
 ''')
+# Lowers its own token to the Low integrity level, which a process may always do, and runs argv[1] (the helper) under
+# it on its own standard handles: the test window's process is then above the helper's, as an elevated one is above it.
+LOW_IL = '''
+import ctypes, subprocess, sys
+from ctypes import wintypes
+advapi, kernel = ctypes.WinDLL('advapi32', use_last_error=True), ctypes.WinDLL('kernel32')
+kernel.GetCurrentProcess.restype = wintypes.HANDLE
+advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+advapi.GetLengthSid.argtypes = [ctypes.c_void_p]
+advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+
+class Label(ctypes.Structure):
+    _fields_ = [('sid', ctypes.c_void_p), ('attributes', wintypes.DWORD)]
+
+token, sid = wintypes.HANDLE(), ctypes.c_void_p()
+# TOKEN_ADJUST_DEFAULT | TOKEN_QUERY; S-1-16-4096 is the Low Mandatory Level.
+if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0088, ctypes.byref(token)) \\
+        or not advapi.ConvertStringSidToSidW('S-1-16-4096', ctypes.byref(sid)):
+    sys.exit(3)
+label = Label(sid.value, 0x20)  # SE_GROUP_INTEGRITY
+if not advapi.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label) + advapi.GetLengthSid(sid)):
+    sys.exit(4)  # 25: TokenIntegrityLevel
+sys.exit(subprocess.run([sys.argv[1]], stdin=0, stdout=1, stderr=2).returncode)
+'''
 
 
 def load_validate():
@@ -313,11 +348,12 @@ class Checks:
 
 
 class Helper:
-    """One ac-helper.exe process; transcript holds both directions in order, as validate.check wants them."""
+    """One ac-helper.exe process (or args, which start it); transcript holds both directions in order, as
+    validate.check wants them."""
 
-    def __init__(self, exe, env=None):
-        self.proc = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     env=env)
+    def __init__(self, exe, env=None, args=None):
+        self.proc = subprocess.Popen(args or [str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, env=env)
         self.lines = queue.Queue()
         self.stderr = []
         self.transcript = []
@@ -560,6 +596,8 @@ class TestWindow:
         user32.DefWindowProcW.restype = lresult
         user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
         user32.SetFocus.argtypes = [wintypes.HWND]
+        user32.ActivateKeyboardLayout.argtypes = [ctypes.c_void_p, wintypes.UINT]
+        user32.ActivateKeyboardLayout.restype = ctypes.c_void_p
 
         class PAINTSTRUCT(ctypes.Structure):
             _fields_ = [('hdc', wintypes.HDC), ('fErase', wintypes.BOOL), ('rcPaint', wintypes.RECT),
@@ -605,6 +643,9 @@ class TestWindow:
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
             if msg == WM_HANG and hwnd == self.hwnd:
                 time.sleep(wparam / 1000)
+                return 0
+            if msg == WM_LAYOUT and hwnd == self.hwnd:
+                user32.ActivateKeyboardLayout(wparam, 0)
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.crowd:  # wParam: the index of a crowd button
                 user32.SetFocus(self.crowd_buttons[wparam])
@@ -767,6 +808,30 @@ class TestWindow:
     def hang(self, seconds):
         """The windows' thread sleeps for seconds from now: UIA's calls into the test window wait meanwhile."""
         user32().PostMessageW(self.hwnd, WM_HANG, int(seconds * 1000), 0)
+
+    def switch_layout(self, layout):
+        """The windows' thread activates the keyboard layout layout (an HKL)."""
+        user32().SendMessageW(self.hwnd, WM_LAYOUT, layout, 0)
+
+    def layout(self):
+        """The keyboard layout (an HKL) of the windows' thread."""
+        user = ctypes.WinDLL('user32')
+        user.GetKeyboardLayout.restype = ctypes.c_void_p
+        return user.GetKeyboardLayout(user32().GetWindowThreadProcessId(self.hwnd, None))
+
+    def keyboard_focus(self):
+        """The window that holds the keyboard focus on the windows' thread, or None."""
+        from ctypes import wintypes
+
+        class GuiThreadInfo(ctypes.Structure):
+            _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD), ('hwndActive', wintypes.HWND),
+                        ('hwndFocus', wintypes.HWND), ('hwndCapture', wintypes.HWND), ('hwndMenuOwner', wintypes.HWND),
+                        ('hwndMoveSize', wintypes.HWND), ('hwndCaret', wintypes.HWND), ('rcCaret', wintypes.RECT)]
+
+        user, info = user32(), GuiThreadInfo(cbSize=ctypes.sizeof(GuiThreadInfo))
+        user.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GuiThreadInfo)]
+        thread = user.GetWindowThreadProcessId(self.hwnd, None)
+        return info.hwndFocus if user.GetGUIThreadInfo(thread, ctypes.byref(info)) else None
 
     def edit_text(self):
         """The edit's text (WM_GETTEXT, answered on the window's thread)."""
@@ -2000,6 +2065,13 @@ def desktop(exe, checks, window, target):
     got = ask('capture.window', window_id=window.hwnd, max_bytes=64)
     checks.expect(got.get('error', {}).get('code') == 'too_large', 'desktop capture.window over max_bytes is too_large',
                   f'answer {got!r:.300}')
+    time.sleep(0.1)  # stderr is read on its own thread
+    access = [line.strip() for line in helper.stderr if line.startswith(b'ac-helper: borderless capture access: ')]
+    print(f'note: desktop capture.window: {access!r}', flush=True)
+    # AppCapabilityAccessStatus: DeniedBySystem 0, DeniedByUser 2.
+    checks.expect(len(access) == 1 and access[0].rsplit(b': ', 1)[-1] not in (b'0', b'2'),
+                  'desktop capture.window asks for borderless capture once, before the first capture, and is not denied',
+                  f'stderr {access!r}')
 
     window.label(OCR_LINES)
     try:
@@ -2765,6 +2837,7 @@ def desktop_input(exe, checks, window, target):
                   f'other app in front {other}, test window in front {front}, answer {got!r:.300}, records {scroll!r:.300}')
     window.focus_first()
     desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds)
+    desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, bounds)
     checks.expect(helper.exit_code() == 0, 'desktop input session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop input session validate.check', problem)
@@ -2915,6 +2988,205 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
                   and typed == [(0, ord('h'), 4), (0, ord('h'), 6), (0, 0xe9, 4), (0, 0xe9, 6)],
                   'desktop control.act insert_text into a control without a text value types it as KEYEVENTF_UNICODE units',
                   f'answer {got!r:.300}, records {typed!r:.300}')
+
+
+@contextlib.contextmanager
+def other_desktop():
+    """A desktop of the replay's own made the input desktop for the block, as a UAC prompt's secure desktop is; yields
+    whether it is. The default desktop takes input again after the block."""
+    from ctypes import wintypes
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                    ctypes.c_void_p]
+    user.CreateDesktopW.restype = user.OpenDesktopW.restype = wintypes.HANDLE
+    user.OpenDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    user.SwitchDesktop.argtypes = user.CloseDesktop.argtypes = [wintypes.HANDLE]
+    default = user.OpenDesktopW('Default', 0, False, 0x0100)  # DESKTOP_SWITCHDESKTOP
+    desk = user.CreateDesktopW('C12ReplayDesk', None, None, 0, 0x10000000, None) if default else None  # GENERIC_ALL
+    switched = bool(desk) and bool(user.SwitchDesktop(desk))
+    try:
+        yield switched
+    finally:
+        back = not switched
+        for _ in range(20 if switched else 0):
+            back = bool(user.SwitchDesktop(default))
+            if back:
+                break
+            time.sleep(0.1)
+        if not back:
+            print(f'note: the default desktop did not take input back (error {ctypes.get_last_error()})', flush=True)
+        for handle in (desk, default):
+            if handle:
+                user.CloseDesktop(handle)
+
+
+def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, bounds):
+    """control.act's typed line breaks and its refusals of input Windows would not deliver, on the test window in front,
+    recorded (see the module docstring); the refusals record nothing."""
+    me = os.getpid()
+    middle = {'x': bounds['width'] // 2, 'y': bounds['height'] // 2}
+
+    def element(result, hwnd):
+        r = physical_rect(hwnd)
+        return next((e for e in result.get('elements', [])
+                     if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+
+    def at(hwnd, dx=None):
+        """A point of hwnd in the window: its middle, or dx from its left edge."""
+        r = physical_rect(hwnd)
+        return {'x': r['x'] - bounds['x'] + (r['width'] // 2 if dx is None else dx),
+                'y': r['y'] - bounds['y'] + r['height'] // 2}
+
+    def observe_button(helper=None, n=2):
+        params = {'pid': me, 'window_id': window.hwnd, 'lifetime_ms': LIFETIME_MS}
+        got = (helper.request({'v': PROTOCOL, 'id': n, 'op': 'control.observe', 'params': params}) or {}) if helper \
+            else ask('control.observe', **params)
+        result = got.get('result') or {}
+        return result.get('snapshot_id', 'o-missing'), element(result, window.button).get('element_id', 'e-missing')
+
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.2)
+    snap, button = observe_button()
+    got = ask('control.act', snapshot_id=snap, action='insert_text', text='a\r\nb\nc', element_id=button)
+    typed = [(k[0], k[1] if k[0] == 0 else None, k[2]) if k else k for k in keys(sent(10))]
+    window.focus_control(EDIT_ID)
+    unit = lambda c: [(0, ord(c), 4), (0, ord(c), 6)]  # KEYEVENTF_UNICODE, and KEYEVENTF_KEYUP
+    enter = [(0x0D, None, 0), (0x0D, None, 2)]  # VK_RETURN down and up
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and typed == unit('a') + enter + unit('b') + enter + unit('c'),
+                  'desktop control.act insert_text types each line break (CR LF or LF) as an Enter key of its own',
+                  f'answer {got!r:.300}, records {typed!r:.400}')
+
+    from ctypes import wintypes
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    combo = {'key': 'f9', 'modifiers': ['ctrl', 'alt', 'shift']}  # TAKEN_COMBO
+    held = user.RegisterHotKey(None, TAKEN_ID, 0x4007, 0x78)  # MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F9
+    try:
+        taken = ask('control.act', snapshot_id=snapshot(), action='key', **combo)
+        refused = sent(0)
+    finally:
+        if held:
+            user.UnregisterHotKey(None, TAKEN_ID)
+    free = ask('control.act', snapshot_id=snapshot(), action='key', **combo)
+    freed = keys(sent(8))
+    if not held:
+        print(f'note: the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); own_shortcut of a held hot '
+              'key is unchecked', flush=True)
+    else:
+        checks.expect(code(taken) == 'own_shortcut' and refused == [] and free.get('result') == {'effect': 'unverifiable'}
+                      and len(freed) == 8,
+                      f'desktop control.act key {TAKEN_COMBO} while another program holds it as a hot key is own_shortcut; '
+                      'once it is free it is sent', f'answers {taken!r:.300}, {free!r:.200}, records {refused!r:.200}')
+    combo = {'key': 'f8', 'modifiers': ['ctrl', 'shift']}
+    registered = ask('ptt.register', combo='control+shift+f8')
+    ptt = ask('control.act', snapshot_id=snapshot(), action='key', **combo)
+    refused = sent(0)
+    unregistered = ask('ptt.unregister')
+    free = ask('control.act', snapshot_id=snapshot(), action='key', **combo)
+    freed = keys(sent(6))
+    checks.expect(registered.get('result') == {'registered': True} and code(ptt) == 'own_shortcut' and refused == []
+                  and unregistered.get('result') == {'unregistered': True}
+                  and free.get('result') == {'effect': 'unverifiable'} and len(freed) == 6,
+                  'desktop control.act key of the push-to-talk combo is own_shortcut; once it is unregistered it is sent',
+                  f'answers {registered!r:.200}, {ptt!r:.300}, {free!r:.200}, records {refused!r:.200}')
+
+    routing = ctypes.c_uint(0)
+    user32().SystemParametersInfoW(0x201C, 0, ctypes.byref(routing), 0)  # SPI_GETMOUSEWHEELROUTING
+    to_focus = routing.value != 2  # MOUSEWHEEL_ROUTING_MOUSE_POS: the window under the pointer takes the wheel
+    print(f'note: Windows routes the wheel to {"the keyboard focus" if to_focus else "the window under the pointer"} '
+          f'(SPI_GETMOUSEWHEELROUTING {routing.value})', flush=True)
+    window.focus_control(EDIT_ID)
+    got = ask('control.act', snapshot_id=snapshot(), action='scroll', delta_y=-80, **at(window.check))
+    scroll, focus = sent(2), window.keyboard_focus()
+    window.focus_control(EDIT_ID)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(scroll) == 2
+                  and focus == (window.check if to_focus else window.edit),
+                  'desktop control.act scroll over the check box, the edit focused: where Windows routes the wheel to the '
+                  'focus the check box takes it first, else it stays on the edit',
+                  f'answer {got!r:.300}, records {scroll!r:.300}, focus {focus}, check box {window.check}, '
+                  f'edit {window.edit}')
+    window.bounce = window.edit
+    try:
+        bounced = ask('control.act', snapshot_id=snapshot(), action='scroll', delta_y=-80,
+                      **at(window.send, physical_rect(window.send)['width'] - 12))
+        scroll = sent(0 if to_focus else 2)
+    finally:
+        window.bounce = None
+        window.focus_control(EDIT_ID)
+    checks.expect(code(bounced) == 'wheel_route' and scroll == [] if to_focus
+                  else bounced.get('result') == {'effect': 'unverifiable'} and len(scroll) == 2,
+                  'desktop control.act scroll over the Send button, which hands the focus on: wheel_route where Windows '
+                  'routes the wheel to the focus, else sent', f'answer {bounced!r:.300}, records {scroll!r:.300}')
+
+    taken = [snapshot(), snapshot()]
+    with other_desktop() as switched:
+        hidden = [ask('control.act', snapshot_id=taken[0], action='click', **middle),
+                  ask('control.act', snapshot_id=taken[1], action='key', key='right')]
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    if not switched:
+        print(f'note: no other desktop could take input (error {ctypes.get_last_error()}); desktop_unavailable is '
+              'unchecked', flush=True)
+    else:
+        refused = sent(0)
+        checks.expect([code(g) for g in hidden] == ['desktop_unavailable'] * 2 and refused == [],
+                      'desktop control.act click and key while another desktop takes input are desktop_unavailable',
+                      f'answers {hidden!r:.400}, records {refused!r:.200}')
+
+    # The helper at the Low integrity level: the test window's process is above it.
+    low = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='1'),
+                 args=[sys.executable, '-I', '-c', LOW_IL, str(exe)])
+    low.request(HELLO)
+    snap, _ = observe_button(low)
+    above = [low.request({'v': PROTOCOL, 'id': n, 'op': 'control.act', 'params': params}) or {}
+             for n, params in ((3, dict(snapshot_id=snap, action='click', **middle)),
+                               (4, dict(snapshot_id=snap, action='key', key='right')))]
+    print(f'note: the low-integrity helper\'s snapshot {snap!r}, stderr {low.stderr!r:.300}', flush=True)
+    checks.expect([code(g) for g in above] == ['elevated_window'] * 2
+                  and not any(b'recorded input' in line for line in low.stderr),
+                  'desktop control.act click and key from a helper below the target\'s integrity level are '
+                  'elevated_window', f'answers {above!r:.400}')
+    checks.expect(low.exit_code() == 0, 'desktop low-integrity helper session exit', '')
+    problem = validate.check(low.transcript, SPEC)
+    checks.expect(problem is None, 'desktop low-integrity helper session validate.check', problem)
+
+    layouts = ctypes.WinDLL('user32')
+    layouts.GetKeyboardLayoutList.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    listed = (ctypes.c_void_p * max(1, layouts.GetKeyboardLayoutList(0, None)))()
+    layouts.GetKeyboardLayoutList(len(listed), listed)
+    before = window.layout()
+    other = next((l for l in listed if l and l != before), None)
+    print(f'note: keyboard layouts {[hex(l or 0) for l in listed]}, the test window\'s {hex(before or 0)}', flush=True)
+    if other is None:
+        print('note: one keyboard layout only; layout_changed is unchecked', flush=True)
+        return
+    # Typed groups recorded 60 ms apart: the layout changes after the first.
+    gap = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='60'))
+    gap.request(HELLO)
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    snap, button = observe_button(gap)
+    gap.send_request({'v': PROTOCOL, 'id': 3, 'op': 'control.act',
+                      'params': {'snapshot_id': snap, 'action': 'insert_text', 'text': 'abcdefghij', 'element_id': button}})
+    deadline = time.monotonic() + 3
+    while not any(b'recorded input key' in line for line in gap.stderr) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    window.switch_layout(other)
+    try:
+        got = gap.answers({3}, 6).get(3) or {}
+    finally:
+        window.switch_layout(before)
+    window.focus_control(EDIT_ID)
+    typed = [line for line in gap.stderr if b'recorded input key' in line]
+    checks.expect(code(got) == 'layout_changed' and 2 <= len(typed) < 20 and len(typed) % 2 == 0
+                  and window.layout() == before,
+                  'desktop control.act insert_text stops at layout_changed once the keyboard layout in front changes',
+                  f'answer {got!r:.300}, {len(typed)} records, layout back {hex(window.layout() or 0)}')
+    checks.expect(gap.exit_code() == 0, 'desktop layout session exit', '')
+    problem = validate.check(gap.transcript, SPEC)
+    checks.expect(problem is None, 'desktop layout session validate.check', problem)
 
 
 def select_and_insert(checks, ask, code, window, observe, element):

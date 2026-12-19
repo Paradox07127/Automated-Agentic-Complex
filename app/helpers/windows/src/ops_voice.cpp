@@ -1197,6 +1197,12 @@ Outcome ptt_unregister(const json::Value&) {
     return success(std::move(result));
 }
 
+bool ptt_is(unsigned vk, bool ctrl, bool alt, bool shift) {
+    std::lock_guard<std::mutex> hold(g_ptt_lock);
+    unsigned modifiers = (ctrl ? kControl : 0) | (alt ? kAlt : 0) | (shift ? kShift : 0);
+    return g_ptt_registered && !g_combo.lone && g_combo.key == vk && g_combo.modifiers == modifiers;
+}
+
 int transcribe_file(const wchar_t* wav) {
     const Sherpa* api = sherpa();
     auto fail = [](const std::string& why) {

@@ -362,7 +362,8 @@
       "result": {"effect": "enum(confirmed|unverifiable)"},
       "errors": ["permission_denied", "stale_snapshot", "element_required", "element_gone", "target_changed", "secure_element",
                  "secure_input", "composition_active", "action_refused", "unsupported_action", "invalid_text", "invalid_point", "invalid_scroll",
-                 "foreground_required", "occluded_target", "invalid_key", "invalid_range"]
+                 "foreground_required", "occluded_target", "invalid_key", "invalid_range", "elevated_window",
+                 "desktop_unavailable", "layout_changed", "own_shortcut", "wheel_route"]
     },
     "control.read": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 2000,

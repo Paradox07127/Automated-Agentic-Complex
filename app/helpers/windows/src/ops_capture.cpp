@@ -174,6 +174,44 @@ bool encode(IWICImagingFactory* factory, const Pixels& pixels, bool jpeg, std::v
     return true;
 }
 
+constexpr ULONGLONG kAccessMs = 1000;  // the wait for GraphicsCaptureAccess's answer
+
+// Asks GraphicsCaptureAccess.RequestAccessAsync(Borderless) once, before the first capture; true when Windows denied it,
+// and captures then keep the yellow border. Where Windows lacks it, or does not answer within kAccessMs, they go on as before.
+bool borderless_denied() {
+    namespace access = ABI::Windows::Security::Authorization::AppCapabilityAccess;
+    static std::once_flag once;
+    static bool denied = false;
+    std::call_once(once, [] {
+        ComPtr<wgc::IGraphicsCaptureAccessStatics> statics;
+        ComPtr<__FIAsyncOperation_1_Windows__CSecurity__CAuthorization__CAppCapabilityAccess__CAppCapabilityAccessStatus> asked;
+        ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
+        std::string said = "unavailable";
+        if (SUCCEEDED(RoGetActivationFactory(
+                HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureAccess).Get(), IID_PPV_ARGS(&statics))) &&
+            SUCCEEDED(statics->RequestAccessAsync(wgc::GraphicsCaptureAccessKind_Borderless, &asked)) &&
+            SUCCEEDED(asked.As(&info))) {
+            AsyncStatus status = AsyncStatus::Started;
+            for (ULONGLONG until = GetTickCount64() + kAccessMs;
+                 SUCCEEDED(info->get_Status(&status)) && status == AsyncStatus::Started && GetTickCount64() < until;) {
+                Sleep(10);
+            }
+            access::AppCapabilityAccessStatus answer = access::AppCapabilityAccessStatus_Allowed;
+            if (status == AsyncStatus::Completed && SUCCEEDED(asked->GetResults(&answer))) {
+                denied = answer == access::AppCapabilityAccessStatus_DeniedByUser ||
+                         answer == access::AppCapabilityAccessStatus_DeniedBySystem;
+                said = std::to_string(static_cast<int>(answer));
+            } else {
+                if (status == AsyncStatus::Started) info->Cancel();
+                said = "no answer";
+            }
+        }
+        std::fprintf(stderr, "ac-helper: borderless capture access: %s\n", said.c_str());
+        std::fflush(stderr);
+    });
+    return denied;
+}
+
 // One frame of item (size big) without the cursor, premultiplied BGRA; empty on success, else why not.
 std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size, Pixels& out) {
     ComPtr<ID3D11Device> device;
@@ -207,7 +245,7 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
     if (SUCCEEDED(session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
     // Where the OS lacks IsBorderRequired or refuses it, the yellow border stays.
     ComPtr<wgc::IGraphicsCaptureSession3> border;
-    if (SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
+    if (!borderless_denied() && SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
     if (FAILED(session->StartCapture())) return "the capture session did not start";
     ComPtr<wgc::IDirect3D11CaptureFrame> frame;
     ULONGLONG until = GetTickCount64() + kFrameWaitMs;
@@ -486,7 +524,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             ComPtr<wgc::IGraphicsCaptureSession2> cursor;
             if (SUCCEEDED(session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
             ComPtr<wgc::IGraphicsCaptureSession3> border;
-            if (SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
+            if (!borderless_denied() && SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
             if (FAILED(session->StartCapture())) problem = "the capture session did not start";
         }
     }

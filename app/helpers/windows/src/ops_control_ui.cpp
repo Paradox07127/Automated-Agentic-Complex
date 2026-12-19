@@ -427,6 +427,46 @@ Outcome effect(const char* name) { return success(uia::result_with("effect", jso
 Outcome answered_before() { return failure("cancelled", "the request was answered before its action went out"); }
 Outcome occluded() { return failure("occluded_target", "another window or element is at that point"); }
 Outcome not_in_front() { return failure("foreground_required", "the target window did not come to the front"); }
+Outcome no_desktop() {
+    return failure("desktop_unavailable", "the input desktop is not the default one: a secure system prompt or the lock "
+                                          "screen may be up", true);
+}
+Outcome elevated_target() {
+    return failure("elevated_window", "the target runs at a higher integrity level, which Windows keeps this input from");
+}
+
+// The desktop that takes input is the default one, not a secure desktop (UAC, Ctrl+Alt+Del, the lock screen).
+bool input_desktop() {
+    HDESK desk = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+    if (!desk) return false;
+    wchar_t name[64] = {};
+    bool ok = GetUserObjectInformationW(desk, UOI_NAME, name, static_cast<DWORD>(sizeof name), nullptr) && _wcsicmp(name, L"Default") == 0;
+    CloseDesktop(desk);
+    return ok;
+}
+
+// The mandatory integrity level (a SECURITY_MANDATORY_*_RID) of process's token; 0 when it cannot be read.
+DWORD integrity(HANDLE process) {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return 0;
+    DWORD size = 0, level = 0;
+    GetTokenInformation(token, TokenIntegrityLevel, nullptr, 0, &size);
+    std::vector<BYTE> label(size);
+    if (size && GetTokenInformation(token, TokenIntegrityLevel, label.data(), size, &size)) {
+        PSID sid = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(label.data())->Label.Sid;
+        level = *GetSidSubAuthority(sid, *GetSidSubAuthorityCount(sid) - 1);
+    }
+    CloseHandle(token);
+    return level;
+}
+
+// pid runs above this helper's integrity level, or at one it cannot read: UIPI drops SendInput to it without a word.
+bool elevated(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    DWORD theirs = process ? integrity(process) : 0;
+    if (process) CloseHandle(process);
+    return theirs == 0 || theirs > integrity(GetCurrentProcess());
+}
 
 // The foreground window is the target's window, or a part of it.
 bool in_front(const Target& target) {
@@ -741,14 +781,50 @@ bool key_records(const std::string& key, const std::vector<std::string>& modifie
     return true;
 }
 
-// Each UTF-16 unit of text down and up as KEYEVENTF_UNICODE, which types it whatever the keyboard layout.
-std::vector<INPUT> text_records(const std::wstring& text) {
-    std::vector<INPUT> records;
-    for (wchar_t unit : text) {
-        records.push_back(key_input(0, static_cast<WORD>(unit), KEYEVENTF_UNICODE));
-        records.push_back(key_input(0, static_cast<WORD>(unit), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+// Each UTF-16 unit of text down and up as KEYEVENTF_UNICODE, which types it whatever the keyboard layout, one group
+// each; a line break (CR LF, CR or LF) is a group of its own, the Enter key's down and up.
+std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
+    std::vector<std::vector<INPUT>> units;
+    WORD enter = static_cast<WORD>(MapVirtualKeyW(VK_RETURN, MAPVK_VK_TO_VSC));
+    for (size_t k = 0; k < text.size(); ++k) {
+        WORD unit = static_cast<WORD>(text[k]);
+        if (unit == L'\r' || unit == L'\n') {
+            if (unit == L'\r' && k + 1 < text.size() && text[k + 1] == L'\n') ++k;
+            units.push_back({key_input(VK_RETURN, enter, 0), key_input(VK_RETURN, enter, KEYEVENTF_KEYUP)});
+        } else {
+            units.push_back({key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)});
+        }
     }
-    return records;
+    return units;
+}
+
+// The keyboard layout of the foreground window's thread.
+HKL front_layout() { return GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr)); }
+
+// AC_HELPER_INPUT_RECORD's value as milliseconds: the replay's typed groups are recorded that far apart, so that it can
+// change the keyboard layout between two of them.
+DWORD record_gap() {
+    wchar_t value[16] = {};
+    return GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", value, 16) ? std::wcstoul(value, nullptr, 10) : 0;
+}
+
+// key's combo with modifiers is the push-to-talk combo or a hot key another program holds (the shell's own global
+// shortcuts), which Windows hands to that hot key's owner instead of the window in front; nullptr when neither.
+const char* own_shortcut(const std::string& key, const std::vector<std::string>& modifiers) {
+    auto found = key_codes().find(key);
+    if (found == key_codes().end()) return nullptr;
+    auto has = [&](const char* name) { return std::find(modifiers.begin(), modifiers.end(), name) != modifiers.end(); };
+    if (ptt_is(found->second.vk, has("ctrl"), has("alt"), has("shift"))) return "the push-to-talk combo";
+    if (modifiers.empty()) return nullptr;
+    // Registered and at once given back, as ptt.register's check does: a combo another program holds is refused.
+    UINT mods = MOD_NOREPEAT | (has("ctrl") ? MOD_CONTROL : 0) | (has("alt") ? MOD_ALT : 0) |
+                (has("shift") ? MOD_SHIFT : 0) | (has("cmd") ? MOD_WIN : 0);
+    constexpr int kProbeId = 2;
+    if (RegisterHotKey(nullptr, kProbeId, mods, found->second.vk)) {
+        UnregisterHotKey(nullptr, kProbeId);
+        return nullptr;
+    }
+    return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED ? "a global hot key" : nullptr;
 }
 
 // The number of records that went out, gap_ms apart when it is not 0, up to the first k at which intact(k), when given,
@@ -802,6 +878,31 @@ std::optional<Outcome> forward(const Request& request, const Target& target, con
     return std::nullopt;
 }
 
+// The wheel turned at p reaches the window there: at once where Windows routes the wheel to the window under the pointer
+// (SPI_GETMOUSEWHEELROUTING), else once the keyboard focus is in it, moved there by UIA's SetFocus within kFocusMs.
+bool wheel_reaches(IUIAutomation* automation, POINT p, Reads& reads) {
+    UINT routing = MOUSEWHEEL_ROUTING_FOCUS;
+    SystemParametersInfoW(SPI_GETMOUSEWHEELROUTING, 0, &routing, 0);
+    HWND hit = WindowFromPoint(p);
+    if (routing == MOUSEWHEEL_ROUTING_MOUSE_POS) return true;
+    // The wheel goes to the focus, then up its parents.
+    auto focused = [hit] {
+        GUITHREADINFO info{};
+        info.cbSize = sizeof info;
+        return hit && GetGUIThreadInfo(GetWindowThreadProcessId(hit, nullptr), &info) && info.hwndFocus &&
+               (info.hwndFocus == hit || IsChild(hit, info.hwndFocus));
+    };
+    if (focused()) return true;
+    ComPtr<IUIAutomationElement> element;
+    if (!hit || !reads.ok(automation->ElementFromHandle(hit, &element)) || !element || !reads.ok(element->SetFocus())) {
+        return false;
+    }
+    for (ULONGLONG until = GetTickCount64() + kFocusMs; !focused(); Sleep(20)) {
+        if (GetTickCount64() >= until) return false;
+    }
+    return true;
+}
+
 // A pointer action at the points (x, y) of the snapshot's window (one, or a drag's two), as on macOS: the window has
 // not moved or changed, each point is in it, it is in front, and at each point the top-level window is the
 // snapshot's and the element no password control. The input goes to whatever is at the point, so its effect is
@@ -819,6 +920,8 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         }
         at.push_back(p);
     }
+    if (!input_desktop()) return no_desktop();
+    if (elevated(target.pid)) return elevated_target();
     if (!in_front(target)) return not_in_front();
     Reads reads;
     reads.pid = target.pid;
@@ -833,6 +936,14 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         }
         Info i = uia::info(element.Get());
         if (i.secure || i.pid != target.pid) return occluded();
+    }
+    if (kind == Pointer::scroll) {
+        if (!request.open) return answered_before();
+        if (!wheel_reaches(automation, at[0], reads)) {
+            return reads.timed_out ? late(true)
+                                   : failure("wheel_route", "Windows routes the wheel to the keyboard focus, which did "
+                                                            "not move to the window under the point");
+        }
     }
     RECT desk{GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
     desk.right = desk.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
@@ -1063,6 +1174,15 @@ bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads
     }
 }
 
+// The control holds an input method's composition, as UIA's TextEditPattern shows it; ImmGetContext answers no
+// other process's window.
+bool composing(IUIAutomationElement* control, Reads& reads) {
+    ComPtr<IUIAutomationTextEditPattern> edit;
+    ComPtr<IUIAutomationTextRange> composition;
+    return control && reads.ok(control->GetCurrentPatternAs(UIA_TextEditPatternId, IID_PPV_ARGS(&edit))) && edit &&
+           reads.ok(edit->GetActiveComposition(&composition)) && composition;
+}
+
 // key, and insert_text: the text goes in by splice into the element (or the focused control) when it can, else, as
 // key, by SendInput to the snapshot's window, which must be in front, its focus first moved to the element by SetFocus.
 // The focus must be in that window and no password control.
@@ -1083,6 +1203,8 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     }
     Outcome spliced;
     if (!key && element && splice(element.Get(), text, reads, request, spliced)) return spliced;
+    if (!input_desktop()) return no_desktop();
+    if (elevated(target.pid)) return elevated_target();
     // Before the focus is read: UIA's focus is the foreground window's, and the app in front may answer no UIA call.
     if (!in_front(target)) return not_in_front();
     ComPtr<IUIAutomationElement> focus;
@@ -1092,11 +1214,11 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         if (splice(focus.Get(), text, reads, request, spliced)) return spliced;
     }
     if (reads.timed_out) return late(true);
-    std::vector<INPUT> records = key ? std::vector<INPUT>() : text_records(text);
+    std::vector<INPUT> records;
     if (key && !key_records(name, modifiers, records)) return failure("internal", "the key has no virtual key");
+    ComPtr<IUIAutomationElement> landed = focus;
     if (element) {
         if (!request.open) return answered_before();
-        ComPtr<IUIAutomationElement> landed;
         if (!reads.ok(element->SetFocus()) || !holds_focus(automation, element.Get(), reads, landed) ||
             !remake(automation, landed, reads)) {
             return reads.timed_out ? late(true)
@@ -1110,11 +1232,33 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (held_modifier(key ? modifiers : std::vector<std::string>())) {
         return failure("action_refused", "a modifier key held down would change the keys; let go of it first", true);
     }
+    if (!key && composing(landed.Get(), reads)) {
+        return failure("composition_active", "finish choosing text in the input method first");
+    }
+    if (reads.timed_out) return late(true);
     if (!in_front(target)) return not_in_front();
     if (!commit(request)) return answered_before();
     action_out();
-    if (send_input(records, target.pid) != records.size()) {
-        return failure("action_refused", "Windows did not take all of the input");
+    if (key) {
+        if (send_input(records, target.pid) != records.size()) {
+            return failure("action_refused", "Windows did not take all of the input");
+        }
+        return effect("unverifiable");
+    }
+    // Group by group, so that a keyboard layout the user switches to meanwhile stops the rest.
+    std::vector<std::vector<INPUT>> units = text_units(text);
+    HKL layout = front_layout();
+    DWORD gap = record_gap();
+    for (size_t k = 0; k < units.size(); ++k) {
+        if (k > 0 && gap) Sleep(gap);
+        if (k > 0 && front_layout() != layout) {
+            return failure("layout_changed", "the keyboard layout of the window in front changed while typing; " +
+                                                 std::to_string(k) + " of " + std::to_string(units.size()) +
+                                                 " keys went out");
+        }
+        if (send_input(units[k], target.pid) != units[k].size()) {
+            return failure("action_refused", "Windows did not take all of the input");
+        }
     }
     return effect("unverifiable");
 }
@@ -1269,6 +1413,10 @@ Outcome control_act(const json::Value& params) {
             for (const std::string& m : modifiers) combo += m + "+";
             return failure("action_refused",
                            combo + key->s + " is refused as " + entry + ": it acts outside the target window");
+        }
+        if (const char* held = own_shortcut(key->s, modifiers)) {
+            return failure("own_shortcut", std::string("the combo is ") + held + ", which Windows would hand to its "
+                                           "owner instead of the target window");
         }
     } else if (action == "insert_text") {
         if (!text || text->s.empty() || text->s.size() > kMaxTextBytes) {
