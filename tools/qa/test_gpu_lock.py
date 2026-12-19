@@ -358,6 +358,15 @@ class FifoLock(unittest.TestCase):
         fifo_lock.enter(folder, 'mine', False)
         self.assertEqual(self.labels(), [('mine', True)])
 
+    def test_a_waiter_whose_stop_turns_true_leaves_the_queue_without_the_lock(self):
+        self.start('land', 'holder', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        polls = []
+        with fifo_lock.held('land', 'waiter', self.dir, stop=lambda: polls.append(1) or len(polls) == 2) as waited:
+            self.assertIsNone(waited)
+            self.assertEqual(self.labels('land'), [('holder', True)])
+        self.assertEqual(len(polls), 2)
+
     def test_a_stopped_yielding_run_kills_a_command_that_ignores_sigterm_and_then_leaves(self):
         command = ['bash', '-c', 'trap "" TERM; echo $$ > "$0/child"; while :; do sleep 0.05; done', self.tmp.name]
         quick = f'import sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.STOP_S = 1; ' \

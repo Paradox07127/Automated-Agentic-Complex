@@ -165,8 +165,9 @@ def waiting(name, label, mine, tickets):
     return f'lock {name}: {label} waits at position {mine["position"]} for {ahead}'
 
 
-def wait(name, directory, path, label, on_wait):
-    """Returns the seconds until the ticket at path holds the lock; on_wait(text) when it starts waiting and moves up."""
+def wait(name, directory, path, label, on_wait, stop=None):
+    """Returns the seconds until the ticket at path holds the lock, or None once stop() is true at a poll while it
+    waits; on_wait(text) when it starts waiting and moves up."""
     start, told = time.monotonic(), None
     while True:
         tickets = queue(name, directory)
@@ -180,21 +181,27 @@ def wait(name, directory, path, label, on_wait):
         if on_wait and mine['position'] != told:
             told = mine['position']
             on_wait(waiting(name, label, mine, tickets))
+        if stop and stop():
+            return None
         time.sleep(POLL_S)
 
 
 @contextlib.contextmanager
-def held(name, label, directory=None, on_wait=None, exclusive=False):
+def held(name, label, directory=None, on_wait=None, exclusive=False, stop=None):
     """Holds the lock and yields the seconds it waited; LOCK_HELD_<name>=1 in os.environ (set by run for its command)
     means this process holds it already. The hold is not marked in os.environ: the threads of a process share it, and
-    the commands a holder starts are not holders."""
+    the commands a holder starts are not holders. When stop() is true at a poll while it waits, it leaves the queue
+    and yields None without the lock."""
     if os.environ.get(variable(name)) == '1':
         yield 0.0
         return
     folder = lock_dir(directory) / f'{name}.queue'
     path = enter(folder, label, False, exclusive)
     try:
-        yield wait(name, folder.parent, path, label, on_wait)
+        waited = wait(name, folder.parent, path, label, on_wait, stop)
+        if waited is None:
+            leave(path)
+        yield waited
     finally:
         leave(path)
 

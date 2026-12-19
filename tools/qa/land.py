@@ -6,18 +6,19 @@ Usage: land.py [--checkout <worktree>] [--tries N]
 A run rebases the worktree on main, links it (`gate_daemon.py link`) and runs its own `tools/qa/gate.py --profile dev
 --changed main` in the worktree, behind the stack's gate runs, with its output in the log named below; a red there exits
 1 at once and queues nothing. A green run writes a request to <main checkout>/.local/land-queue/ and waits for the
-one-slot `land` lock of tools/platform/fifo_lock.py. Holding it, a run whose request has a result prints it and exits;
-any other run leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
+one-slot `land` lock of tools/platform/fifo_lock.py. A run whose request gets a result, while it waits or once it
+holds the lock, prints it and exits; any other run holding the lock leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
 <main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
 cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
 <main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
-A red stack is searched by prefixes: the longest green prefix lands, the request after it is the one that turns the gate
+A red stack runs its red suites and those skipped behind them once more and lands when they pass there; else it is
+searched by prefixes: the longest green prefix lands, the request after it is the one that turns the gate
 red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
 the run) is run once more; a second one, or a run with no receipt, refuses the batch and blames no request. Each gate
 run first links the stack (`gate_daemon.py link`) for the commit it holds. A request that does not cherry-pick onto the
 requests before it waits for the next batch. A landed request whose worktree still holds the requested commit moves to
 its landed copy.
-The request found red is checked before it is blamed: its prefix runs the red suites and those skipped behind them
+The request found red is checked before it is blamed: its prefix, unless it is the whole stack, runs the red suites and those skipped behind them
 again, and a pass there lands the prefix; it is blamed only if its base alone passes the red suites its base knows
 (else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
 path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
@@ -301,6 +302,13 @@ class Batch:
             self.say(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(self.branches)}; log {self.log}')
             tip = placed[-1]['range'][1]
             passed, red, receipt = self.gated(tip, 'batch')
+            if not passed:
+                again = unpassed(receipt)
+                passed, red, receipt = self.gated(tip, 'again', only=again)
+                if passed:
+                    with open(self.log, 'a', encoding='utf-8') as f:
+                        f.write(f'LAND flaky: {", ".join(again)} passed on rerun\n')
+                    self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
             if passed:
                 refused = self.merged(tip, old)
                 if refused is None:
@@ -330,9 +338,10 @@ class Batch:
                     hi, last = mid, (red, receipt)
             culprit = placed[hi - 1]
             # Prefix hi is red once: its red suites and those skipped behind them run on it again, and a pass there
-            # (every other suite of the selection passed in the red run) means the red was the machine's load.
+            # (every other suite of the selection passed in the red run) means the red was the machine's load. The
+            # whole stack ran them again above.
             again = unpassed(last[1])
-            if self.gated(culprit['range'][1], 'again', only=again)[0]:
+            if hi < len(placed) and self.gated(culprit['range'][1], 'again', only=again)[0]:
                 self.say(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red')
                 lo = hi
             else:
@@ -434,8 +443,9 @@ def main(argv=None):
     print(f'LAND queued {sha[:12]} of {branch}', flush=True)
     result = request.with_suffix('.result')
     try:
+        # A request a leader settles while this run waits is done without the lock: waited is None then.
         with fifo_lock.held('land', f'land {branch}', main_checkout / '.local/cache',
-                            lambda text: print(text, flush=True)) as waited:
+                            lambda text: print(text, flush=True), stop=result.exists) as waited:
             # A request the leader could not stack after the ones before it is still pending.
             while not result.exists():
                 batch.lead()
@@ -443,7 +453,8 @@ def main(argv=None):
     finally:
         request.unlink(missing_ok=True)
         result.unlink(missing_ok=True)
-    print(f'LAND waited {waited / 60:.1f} min for the land lock', flush=True)
+    if waited is not None:
+        print(f'LAND waited {waited / 60:.1f} min for the land lock', flush=True)
     # A run that led a batch printed its LAND lines as they came.
     print(('' if batch.runs else done['story']) + done['out'], end='')
     print(done['err'], end='', file=sys.stderr)

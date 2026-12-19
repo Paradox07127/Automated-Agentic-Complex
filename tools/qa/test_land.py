@@ -245,9 +245,9 @@ class LandTest(unittest.TestCase):
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (0, 1), out1 + out2)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        # After the two own runs: the prefix without the second request, then its red suites once more.
-        self.assertEqual([c['head'] for c in self.calls()][3:4], [self.work])
-        self.assertEqual(self.calls()[4]['argv'][-2:], ['--only', 'web-unit'])
+        # After the two own runs and the stack: its red suites once more, then the prefix without the second request.
+        self.assertEqual(self.calls()[3]['argv'][-2:], ['--only', 'web-unit'])
+        self.assertEqual([c['head'] for c in self.calls()][4:5], [self.work])
         self.assertIn('web-unit', out2)
 
     def test_a_red_that_its_suites_do_not_repeat_blames_no_request(self):
@@ -259,7 +259,11 @@ class LandTest(unittest.TestCase):
         results = self.finish(*lands)
         self.assertEqual([code for code, _ in results], [0, 0], results)
         self.assertEqual(self.git(self.main, 'show', 'main:feature2.txt'), 'feature 2')
-        self.assertEqual(len(self.calls()), 5)
+        # Two own runs, the stack, and its red suites once more: no prefix search.
+        self.assertEqual(len(self.calls()), 4)
+        self.assertEqual(self.calls()[3]['argv'][-2:], ['--only', 'web-unit'])
+        [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
+        self.assertIn('LAND flaky: web-unit passed on rerun', log.read_text(encoding='utf-8'))
 
     def test_a_red_first_request_is_found_and_the_rest_land_without_it(self):
         self.write(self.wt, 'bad.txt', 'red\n')
@@ -271,7 +275,7 @@ class LandTest(unittest.TestCase):
         release()
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (1, 0), out1 + out2)
-        self.assertEqual(len(self.calls()), 7)
+        self.assertEqual(len(self.calls()), 8)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work2)
         self.assertIn('web-unit', out1)
 
@@ -530,6 +534,23 @@ class LandTest(unittest.TestCase):
                                rf'LANDED {self.base[:12]}..{main[:12]}\n')
         self.assertIn('LAND waited', out1)
 
+    def test_a_waiting_request_exits_once_its_result_is_written_without_the_land_lock(self):
+        release = self.hold_land_lock()
+        land = self.queued(self.wt)
+        [request] = (self.main / '.local/land-queue').glob('*.json')
+        result = request.with_suffix('.result')
+        result.with_suffix('.tmp').write_text(json.dumps(dict(
+            code=0, story='', out=f'LANDED by another leader\nlanded as {self.work}\n', err='')), encoding='utf-8')
+        result.with_suffix('.tmp').replace(result)
+        out, _ = land.communicate(timeout=15)
+        self.assertEqual(land.returncode, 0, out)
+        self.assertIn('LANDED by another leader', out)
+        self.assertEqual([p.name for p in (self.main / '.local/land-queue').glob('*')], [])
+        # Only the holder's ticket is left, and the run gated nothing past its own worktree.
+        self.assertEqual(len([p for p in (self.main / '.local/cache/land.queue').glob('*') if p.name[0].isdigit()]), 1)
+        self.assertEqual(self.checkouts(), [self.wt])
+        release()
+
     def test_the_leader_names_each_stack_run_and_leaves_no_leader_file(self):
         wt2, _ = self.worktree('work2', {'bad.txt': 'red\n'})
         release = self.hold_land_lock()
@@ -543,7 +564,7 @@ class LandTest(unittest.TestCase):
         self.assertEqual([(c['leader']['branch'], c['leader']['log'], c['leader']['branches'], c['leader']['run'],
                            c['leader']['step']) for c in stack],
                          [('work', str(log), ['work', 'work2'], run, step) for run, step in
-                          enumerate(['batch', 'prefix 1 of 2', 'again', 'base'], 1)])
+                          enumerate(['batch', 'again', 'prefix 1 of 2', 'base'], 1)])
         self.assertFalse((self.main / '.local/land-queue/leader.json').exists())
 
     def test_the_move_of_main_is_recorded_with_the_session_that_ran_land(self):
