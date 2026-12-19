@@ -88,7 +88,7 @@ const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) }
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
 const toCfg = async () => {
   await screen.findByRole('list', { name: '语音记录' });
-  await act(async () => void fireEvent.click(tab('参数')));
+  await act(async () => void fireEvent.click(tab('声线')));
   await screen.findByRole('radiogroup', { name: '档位' });
 };
 
@@ -120,16 +120,21 @@ describe('声线 tabs', () => {
     await screen.findByRole('list', { name: '语音记录' });
     expect(tab('语音记录').getAttribute('aria-selected')).toBe('true');
     // The rail's 声线 is not repeated by a tab.
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['语音记录', '参数']);
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['语音记录', '声线']);
     expect(line('早安').textContent).toContain('早上好。今天的日程我已经帮你理过一遍了。');
     expect(line('需要批准')).toBeTruthy();
     await toCfg();
-    expect(tab('参数').getAttribute('aria-selected')).toBe('true');
-    // The rows above 高级参数 share one plate on the window's theme, split by rules, not a plate each.
-    const rows = ['接口', '声线包', '档位', '尾音处理', '参考音频', '响度补偿'].map((name) => screen.getByRole('group', { name }));
-    const plate = rows[0]!.parentElement!;
-    expect(rows.every((r) => r.parentElement === plate && !r.hasAttribute('data-theme'))).toBe(true);
-    expect(plate.getAttribute('data-theme')).toBe('dark');
+    expect(tab('声线').getAttribute('aria-selected')).toBe('true');
+    // 声音 and 风格 each share one plate on the window's theme, split by rules, not a plate each.
+    for (const names of [['接口', '声线包', '参考音频'], ['档位', '尾音处理', '响度补偿']]) {
+      const rows = names.map((name) => screen.getByRole('group', { name }));
+      const plate = rows[0]!.parentElement!;
+      expect(rows.every((r) => r.parentElement === plate && !r.hasAttribute('data-theme'))).toBe(true);
+      expect(plate.getAttribute('data-theme')).toBe('dark');
+    }
+    // A row's sentence is in the foot bar, not under its title.
+    fireEvent.mouseEnter(screen.getByRole('group', { name: '档位' }));
+    expect(screen.getByRole('group', { name: '声线说明' }).textContent).toContain('细腻更像角色本人');
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
     const seg = screen.getByRole('radiogroup', { name: '档位' });
     expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['快速 turbo', '细腻 dev']);
@@ -156,7 +161,7 @@ describe('试听', () => {
     expect(asked[0]).toMatchObject({ character: 'si', text: '早上好。今天的日程我已经帮你理过一遍了。', tuning: { postprocess: 'none', profile: null } });
     expect(screen.getByRole('status').textContent).toContain('首音 0.31 s');
     expect(screen.getByRole('status').textContent).toContain('RTF 0.21');
-    expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy();
+    expect(within(line('早安')).getByText('已缓存')).toBeTruthy();
     // Another line stops the first.
     await act(async () => void fireEvent.click(line('被点击')));
     await waitFor(() => expect(line('被点击').getAttribute('aria-pressed')).toBe('true'));
@@ -187,7 +192,7 @@ describe('声线 draft', () => {
   it('clears 采样步数 and 引导强度 on a profile switch, and 应用 PUTs the whole tuning', async () => {
     await open();
     await toCfg();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '高级参数' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^高级参数/ })));
     // The sliders show the profile's defaults.
     expect((screen.getByRole('slider', { name: '采样步数' }) as HTMLInputElement).value).toBe('4');
     await act(async () => void fireEvent.change(screen.getByRole('slider', { name: '随机性' }), { target: { value: '1' } }));
@@ -303,6 +308,10 @@ describe('声线 without a service', () => {
     expect(within(board).getByRole('button', { name: '前往开启' })).toBeTruthy();
     expect(document.querySelector('[data-pane="voice"] [inert]')).not.toBeNull();
     expect(document.body.textContent).not.toContain('可发声');
+    // The fixed lines stay in view as rows that play nothing.
+    const lines = screen.getByRole('list', { name: '语音记录' });
+    expect(within(lines).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(lines).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('reads nothing of her voice from agentd while the voice plug-in is off', async () => {
@@ -359,12 +368,12 @@ describe('声线包', () => {
     await open({ toast });
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
-    await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
-    await act(async () => void fireEvent.click(tab('参数')));
+    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
+    await act(async () => void fireEvent.click(tab('声线')));
     await act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入声线包 20261130.1'));
     await act(async () => void fireEvent.click(tab('语音记录')));
-    expect(within(line('早安')).queryByRole('img', { name: '已缓存' })).toBeNull();
+    expect(within(line('早安')).queryByText('已缓存')).toBeNull();
     // The first click stops the clip still playing.
     await act(async () => void fireEvent.click(line('早安')));
     await act(async () => void fireEvent.click(line('早安')));
@@ -440,7 +449,7 @@ describe('声线 tab on each voice interface', () => {
     expect(iface.textContent).toContain('GPT-SoVITS 接口 │ 应用内置');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
     expect(rowIds()).toEqual(['voice_interface', 'voice_model', 'voice_reference', 'voice_loudness']);
-    expect(screen.getByRole('group', { name: '声音模型' }).textContent).toBe('声音模型角色包自带 │ 快速 turbo │ 中文');
+    expect(screen.getByRole('group', { name: '声音模型' }).querySelector('[data-stub="SRow"] > :nth-child(2)')?.textContent).toBe('角色包自带 │ 快速 turbo │ 中文');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '参考音频' })));
     const options = within(screen.getByRole('listbox', { name: '参考音频' })).getAllByRole('option');
     expect(options.map((o) => [o.textContent, o.getAttribute('aria-selected')])).toEqual([
@@ -450,7 +459,7 @@ describe('声线 tab on each voice interface', () => {
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
     expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: { ...UNSET_TUNING, reference_id: 'reference-2' } }]);
-    expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^高级参数/ })).toBeTruthy();
     await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '前往服务' })));
     expect(window.location.hash).toContain('#/features?item=svc_tts');
   });
@@ -487,7 +496,7 @@ describe('声线 tab on each voice interface', () => {
     expect(box('SoVITS 权重').placeholder).toBe('服务器上的文件路径，或 gsv.cpp/MLX 的声线名');
     expect(box('参考音频').placeholder).toBe('服务器上的 wav 路径');
     expect(within(screen.getByRole('radiogroup', { name: '参考音语言' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['中文', '日文']);
-    expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^高级参数/ })).toBeTruthy();
     await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
     await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '日文' })));
     expect(screen.getByRole('group', { name: '声线改动' }).textContent).toContain('2');
@@ -511,7 +520,7 @@ describe('声线 tab on each voice interface', () => {
     expect(iface.textContent).toContain('OpenAI 兼容接口');
     expect(rowIds()).toEqual(['voice_interface', 'voice_openai_model', 'voice_openai_voice', 'voice_loudness']);
     expect(box('模型').value).toBe('kokoro');
-    expect(screen.queryByRole('button', { name: '高级参数' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^高级参数/ })).toBeNull();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
     expect(within(screen.getByRole('listbox', { name: '音色' })).getAllByRole('option').map((o) => [o.textContent, o.getAttribute('aria-selected')])).toEqual([
       ['af_heart', 'false'], ['zf_xiaoxiao', 'true'], ['jf_alpha', 'false'],
@@ -571,7 +580,7 @@ describe('声线 tab on each voice interface', () => {
 
   it('GPT-SoVITS 接口: 采样步数 and 引导强度 read 服务默认 until set, and 应用 sends only what is set', async () => {
     await openCfg('gsv_api', 'voice-api');
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '高级参数' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^高级参数/ })));
     for (const name of ['采样步数', '引导强度']) {
       expect(within(screen.getByRole('radiogroup', { name })).getByRole('radio', { name: '服务默认' }).getAttribute('aria-checked')).toBe('true');
       expect(screen.queryByRole('slider', { name })).toBeNull();
@@ -599,14 +608,14 @@ describe('声线 tab on each voice interface', () => {
     await open({}, [], undefined, 'openai_speech');
     await screen.findByRole('list', { name: '语音记录' });
     await act(async () => void fireEvent.click(line('早安')));
-    await waitFor(() => expect(within(line('早安')).getByRole('img', { name: '已缓存' })).toBeTruthy());
-    await act(async () => void fireEvent.click(tab('参数')));
+    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
+    await act(async () => void fireEvent.click(tab('声线')));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '音色' })));
     await act(async () => void fireEvent.click(within(screen.getByRole('listbox', { name: '音色' })).getByRole('option', { name: 'af_heart' })));
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(screen.queryByRole('group', { name: '声线改动' })).toBeNull());
     await act(async () => void fireEvent.click(tab('语音记录')));
-    expect(within(line('早安')).queryByRole('img', { name: '已缓存' })).toBeNull();
+    expect(within(line('早安')).queryByText('已缓存')).toBeNull();
     // The first click stops the clip still playing.
     await act(async () => void fireEvent.click(line('早安')));
     await act(async () => void fireEvent.click(line('早安')));
@@ -650,7 +659,7 @@ describe('声线 tab on each voice interface', () => {
     const iface = await openCfg('gsv_remote', 'voice-sync');
     expect(iface.textContent).toContain('口型同步接口');
     await waitFor(() => expect(lamp(iface)).toBe('能念'));
-    expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_profile', 'voice_postprocess', 'voice_reference', 'voice_loudness']);
+    expect(rowIds()).toEqual(['voice_interface', 'voice_pack', 'voice_reference', 'voice_profile', 'voice_postprocess', 'voice_loudness']);
     expect(screen.getByRole('button', { name: '参考音频' })).toBeTruthy();
   });
 });

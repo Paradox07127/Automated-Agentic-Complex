@@ -1,4 +1,4 @@
-/* 角色页「声线」: the tab's body over the save bar; 语音记录 is the ask line, the line list and its footer, 声线 the settings rows. */
+/* 角色页「声线」: the tab's body over the foot bar; 语音记录 is the ask line, the line list and its readout, 声线 the settings rows. */
 .pane {
   display: flex;
   flex: 1;
@@ -43,20 +43,9 @@
   gap: var(--ef-sp-4);
 }
 
-/* One line: the dark row, a yellow edge and the progress under it while it plays. */
+/* One line: the dark row, its progress under it while it plays. */
 .line {
   position: relative;
-}
-
-.line[data-playing]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  width: 3px;
-  background: var(--ef-accent);
 }
 
 .prog {
@@ -77,11 +66,11 @@
   background: currentColor;
 }
 
-/* Situation, the line in grey (wraps, never cut), a barcode, its length. */
+/* Situation, the line in grey (wraps, never cut), then 已缓存 at the end. */
 .cells {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(64px, 7em) minmax(0, 1fr) 64px 64px;
+  grid-template-columns: minmax(64px, 7em) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--ef-sp-12);
   min-width: 0;
@@ -90,7 +79,7 @@
 /* Chinese situations fit one line; longer English and Japanese ones wrap inside their column. */
 .lb {
   min-width: 0;
-  font-weight: 700;
+  font-weight: var(--ef-fw-semibold);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -98,59 +87,31 @@
 .tx {
   min-width: 0;
   font-size: var(--ef-fs-caption);
-  font-weight: 400;
+  font-weight: var(--ef-fw-regular);
   line-height: 1.35;
   color: color-mix(in srgb, var(--dr-ink) 72%, transparent);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* The faint barcode over our own name at the row's right end. */
-.bc {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ef-sp-2);
-  width: 64px;
-  overflow: hidden;
-  opacity: 0.3;
-}
-
-.bars {
-  width: 100%;
-  height: 12px;
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.5;
-}
-
-.du {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--ef-sp-6);
-  font-family: var(--ef-font-num);
+.ca {
   font-size: var(--ef-fs-caption);
-  font-weight: 400;
-  color: var(--ef-text-2);
+  font-weight: var(--ef-fw-regular);
+  color: color-mix(in srgb, var(--dr-ink) 56%, transparent);
   white-space: nowrap;
 }
 
-/* A clip in the cache plays at once. */
-.cached {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: currentColor;
-}
-
+/* 试听使用 and the last synthesis' timing under the list. */
 .foot {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-16);
-  min-height: 40px;
-  border-top: 1px solid var(--ef-line);
-  padding-top: var(--ef-sp-8);
+  gap: var(--ef-sp-8) var(--ef-sp-16);
+}
+
+.foot[hidden] {
+  display: none;
 }
 
 .stat {
@@ -165,7 +126,7 @@
   color: var(--ef-text-1);
 }
 
-/* The plate of the rows and the 高级参数 fold under it, straight on the training room. */
+/* 声音 and 风格, each a plate under its head, then 高级参数, straight on the training room. */
 .rows {
   display: flex;
   flex: 1;
@@ -182,12 +143,13 @@
   min-width: 0;
 }
 
-/* 声线包's `voice_id │ version`. */
+/* 接口's name and 声线包's `voice_id │ version`. */
 .pack {
+  min-width: 0;
   font-family: var(--ef-font-num);
   font-size: var(--ef-fs-caption);
   color: var(--ef-text-2);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* A text field of a voice interface's row. */
@@ -196,30 +158,19 @@
   min-width: 0;
 }
 
-/* 撤销 and 应用 of the tuning draft. */
-.save {
+/* An engine's own block under 接口: the plate's full width, split from the rows by the same hairline. */
+.engine:not(:empty) {
+  border-top: 1px solid var(--ef-slab-rim);
+}
+
+.reset {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  min-height: 52px;
-  padding: var(--ef-sp-8) 0 var(--ef-sp-8) var(--ef-sp-2);
-  border-top: 1px solid var(--ef-line);
-  background: var(--ef-bg-base);
-  color: var(--ef-text-1);
+  justify-content: flex-end;
 }
 
-.sp {
-  flex: 1;
-}
-
-/* Narrow panel: the barcode gives its room to the line. */
-@container op (max-width: 1100px) {
-  .cells {
-    grid-template-columns: minmax(64px, 6em) minmax(0, 1fr) 56px;
-  }
-
-  .bc {
-    display: none;
-  }
+/* 改了 n 项 before 撤销 and 应用 in the foot bar. */
+.note {
+  font: var(--ef-t-table);
+  white-space: nowrap;
 }

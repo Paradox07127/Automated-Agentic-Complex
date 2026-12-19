@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
-import { Btn, CharacterArt, Fraction, Icon, IconBtn, Pill } from '../../ui';
+import { Btn, CharacterArt, Fraction, Icon, Pill } from '../../ui';
+import { RoundKey } from '../../ui/game';
 import { DeskTag } from './DeskTag';
 import { headState } from './HeadStrip';
 import styles from './Manage.module.css';
@@ -48,7 +49,7 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }
 
-/** 角色管理：全部角色一行一个，头像、名字、当前 / 在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
+/** 角色管理：全部角色一行一个，头像（当前那位右上一枚编队标）、名字、版本、外观几套、在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
   const [multi, setMulti] = useState(false);
@@ -90,28 +91,28 @@ export function Manage(p: ManageProps) {
   return (
     <section className={styles.manage} aria-label={t('keys.manage')} data-manage="">
       <div className={styles.hd}>
-        <IconBtn icon="back" size="sm" label={t('manage.back')} shortcut="Esc" onClick={p.onBack} />
+        <RoundKey kind="back" size={32} label={t('manage.back')} onClick={p.onBack} />
         <h2>{t('manage.all')}</h2>
         <i aria-hidden="true" />
         {total !== null && <span className={styles.total}>{t('manage.total', { size: sizeText(total) })}</span>}
         {!multi && (
           <>
+            {p.onRemove && (
+              <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
+                {t('manage.multi')}
+              </Btn>
+            )}
             {p.onImport && (
               <>
-                <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
-                  {t('manage.import')}
-                </Btn>
                 {!getBridge().capabilities.filesOrFolderPicker && (
                   <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
                     {t('manage.importFolder')}
                   </Btn>
                 )}
+                <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
+                  {t('manage.import')}
+                </Btn>
               </>
-            )}
-            {p.onRemove && (
-              <Btn ref={multiKey} size="sm" onClick={() => setMulti(true)}>
-                {t('manage.multi')}
-              </Btn>
             )}
           </>
         )}
@@ -163,31 +164,40 @@ export function Manage(p: ManageProps) {
             </span>
           ) : (
             <span className={styles.face}>
-              <CharacterArt src={c.head} kind="head" w={40} h={40} fallback={<Icon name="user" size={20} />} />
+              <CharacterArt src={c.head} kind="head" w={64} h={64} fallback={<Icon name="user" size={24} />} />
             </span>
           );
           const who = (
             <span className={styles.nm}>
               <b>{c.name}</b>
               {c.en && <em>{c.en}</em>}
+              {/* Drawn at the head's top right; read after the name. */}
+              {on && <span className={styles.cur}>{t('manage.tag.current')}</span>}
             </span>
+          );
+          const looks = c.appearances.length;
+          const facts = (
+            <>
+              <span className={styles.ver}>{c.damaged ? '—' : (c.version ?? '')}</span>
+              <span className={styles.own}>{!c.damaged && looks > 0 && t('manage.outfits', { count: looks })}</span>
+            </>
           );
           const tags = (
             <span className={styles.tags}>
-              {on && <Pill tone="attention">{t('manage.tag.current')}</Pill>}
               {c.active && <DeskTag />}
-              {c.damaged && <Pill tone="danger">{t('manage.tag.damaged')}</Pill>}
+              {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
             </span>
           );
           const size = <span className={styles.size}>{c.damaged ? '—' : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>;
           if (multi)
             return (
-              <li key={c.id} className={styles.row} data-theme="dark">
+              <li key={c.id} className={styles.row} data-theme="dark" data-picked={picked.has(c.id) || undefined}>
                 <label className={styles.pick}>
                   <input type="checkbox" className={styles.box} checked={picked.has(c.id)} aria-label={c.name} onChange={() => toggle(c.id)} />
                   {face}
+                  {who}
                   <span className={styles.in}>
-                    {who}
+                    {facts}
                     {tags}
                     {size}
                   </span>
@@ -208,10 +218,10 @@ export function Manage(p: ManageProps) {
                 {who}
               </button>
               <span className={styles.in}>
+                {facts}
                 {tags}
-                {size}
                 {c.damaged && p.onImport && (
-                  <Btn variant="primary" size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
+                  <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
                     {t('manage.reimport')}
                   </Btn>
                 )}
@@ -229,6 +239,7 @@ export function Manage(p: ManageProps) {
                     )}
                   </span>
                 )}
+                {size}
               </span>
             </li>
           );

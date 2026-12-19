@@ -65,7 +65,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
 const playReference = async () => {
-  await click(tab('参数'));
+  await click(tab('声线'));
   await click(await screen.findByRole('button', { name: '播放参考音频' }));
   await click(tab('语音记录'));
 };

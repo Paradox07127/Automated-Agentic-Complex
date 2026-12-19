@@ -1,6 +1,6 @@
 // 角色页「声线」: 语音记录 plays fixed lines or the user's own in her voice, 声线 sets her voice on the interface in use (设置 ›
-// 服务 › 语音合成) and tunes it; the changes are a draft until 应用. A voice pack, for the 口型同步接口, is imported from 声线 or
-// from the empty pane of a character the service has no voice for.
+// 服务 › 语音合成) and tunes it; the changes are a draft until 应用 in the foot bar. A voice pack, for the 口型同步接口, is
+// imported from 声线 or from the empty pane of a character the service has no voice for.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -14,8 +14,8 @@ import i18next from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, LoadBar, MicroLabel, PowerState, StatusLamp } from '../../ui/game';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
 import { failure } from './api';
@@ -178,8 +178,39 @@ function usePcmPlayer() {
   return { at, play, stop };
 }
 
+/** The fixed lines as rows that do nothing: what 语音记录 holds while the voice plug-in is off. */
+function IdleLines() {
+  const { t } = useTranslation(['character', 'common']);
+  return (
+    <div className={styles.list} role="list" aria-label={t('common:nav.audioLog')}>
+      {voiceLines(voiceLanguage(null)).map((g) => (
+        <div key={g.key} className={styles.grp} role="group" aria-label={g.name}>
+          <SecHead title={g.name} />
+          {g.lines.map((l) => (
+            <div key={l.id} className={styles.line} data-theme="dark" role="listitem" data-line={l.id}>
+              <DarkRow mark="missing" title={<LineCells label={l.label} text={l.text} />} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One line's situation, its text (wraps, never cut) and whether its clip waits in the cache. */
+function LineCells({ label, text, cached }: { label: string; text: string; cached?: boolean }) {
+  const { t } = useTranslation('character');
+  return (
+    <span className={styles.cells}>
+      <span className={styles.lb}>{label}</span>
+      <span className={styles.tx}>{text}</span>
+      <span className={styles.ca}>{cached && t('voice.cached')}</span>
+    </span>
+  );
+}
+
 /** 声线 in the detail panel: its two tabs over her voice, read from agentd, on the interface config.json's voiceProvider picks.
- *  `tab=cfg` in the page URL opens on 参数. */
+ *  `tab=cfg` in the page URL opens on the 声线 tab. */
 export function VoicePane({ character, toast }: VoicePaneProps) {
   const { t } = useTranslation(['character', 'common', 'plugins']);
   const plugins = usePlugins();
@@ -242,12 +273,12 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
     <Panel
       tabs={[
         { id: 'log', label: t('common:nav.audioLog'), icon: 'play' },
-        { id: 'cfg', label: t('voice.paramsTab'), icon: 'tune' },
+        { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'tune' },
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {plugins.voice ? body : (
         <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'plugins.voice' }) }}>
-          {body}
+          {tab === 'log' ? <IdleLines /> : null}
         </PowerState>
       )}
     </Panel>
@@ -267,7 +298,7 @@ interface VoiceBodyProps {
   onSaved: (saved: Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>) => void;
 }
 
-type Clip = { pcm: string; rate: number; seconds: number };
+type Clip = { pcm: string; rate: number };
 
 function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSaved }: VoiceBodyProps) {
   const { t } = useTranslation(['character', 'common']);
@@ -336,7 +367,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         if (!mine()) return;
         setBusy(null);
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null) return fail(voiceFailure(r.reason));
-        const clip = { pcm: r.pcm_base64, rate: r.sample_rate, seconds: (r.audio_ms ?? 0) / 1000 };
+        const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
         setClips((c) => ({ ...c, [k]: clip }));
         setLast({ first: r.first_audio_ms, rtf: r.rtf });
         player.play(id, clip.pcm, clip.rate, gain);
@@ -407,7 +438,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             if (e.key === 'Enter' && custom) say('custom', custom);
           }}
         />
-        <Btn variant="primary" disabled={!custom} disabledReason={t('voice.lineFirst')} loading={busy === 'custom'} onClick={() => say('custom', custom)}>
+        <Btn disabled={!custom} disabledReason={t('voice.lineFirst')} loading={busy === 'custom'} onClick={() => say('custom', custom)}>
           {player.at?.id === 'custom' ? t('common:actions.stop') : t('voice.preview')}
         </Btn>
       </div>
@@ -416,7 +447,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           <div key={g.key} className={styles.grp} role="group" aria-label={g.name}>
             <SecHead title={g.name} />
             {g.lines.map((l) => {
-              const clip = clips[clipKey(l.text)];
               const on = player.at?.id === l.id;
               return (
                 <div key={l.id} className={styles.line} data-theme="dark" role="listitem" data-line={l.id} data-playing={on || undefined}>
@@ -425,26 +455,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                     {...(on ? { lead: <i className={styles.stop} aria-hidden="true" /> } : {})}
                     {...(busy === l.id ? { state: 'busy' as const } : {})}
                     onPress={() => say(l.id, l.text)}
-                    title={
-                      <span className={styles.cells}>
-                        <span className={styles.lb}>{l.label}</span>
-                        <span className={styles.tx}>{l.text}</span>
-                        <span className={styles.bc} aria-hidden="true">
-                          <i className={styles.bars} />
-                          <MicroLabel>AGENTIC</MicroLabel>
-                        </span>
-                        <span className={styles.du}>
-                          {clip ? (
-                            <>
-                              <i className={styles.cached} role="img" aria-label={t('voice.cached')} title={t('voice.cached')} />
-                              {clip.seconds.toFixed(1)} s
-                            </>
-                          ) : (
-                            '—'
-                          )}
-                        </span>
-                      </span>
-                    }
+                    title={<LineCells label={l.label} text={l.text} cached={clips[clipKey(l.text)] != null} />}
                   />
                   {on && <i className={styles.prog} style={{ '--p': player.at?.progress ?? 0 } as CSSProperties} aria-hidden="true" />}
                 </div>
@@ -453,7 +464,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           </div>
         ))}
       </div>
-      <div className={styles.foot}>
+      <div className={styles.foot} hidden={tuned === 0 && !last}>
         {tuned > 0 && (
           <GameSeg
             label={t('voice.against')}
@@ -490,42 +501,38 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
   // Each group's plate on the window's theme, on the training room as 动作's rows are; no theme set reads as the dark default.
   const rowTheme = theme ?? 'dark';
-  const row = (id: string, title: string, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} className={rowStyles.row} control={control}>
+  const row = (id: string, title: string, desc: string, control: ReactNode, children?: ReactNode) => (
+    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control}>
       {children}
     </SRow>
   );
-  const textRow = (id: string, title: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
+  const textRow = (id: string, title: string, desc: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
     row(
       id,
       title,
+      desc,
       <span className={styles.input}>
         <Field label={title} value={value} placeholder={placeholder} spellCheck={false} onChange={onChange} />
       </span>,
     );
-  const loudness = (
-    <SRow
-      id="voice_loudness"
-      title={t('voice.loudness')}
-      tip={t('voice.loudnessTip')}
-      className={rowStyles.row}
-      control={
-        <Slider
-          label={t('voice.loudness')}
-          min={-12}
-          max={12}
-          step={0.5}
-          defaultValue={0}
-          unit="dB"
-          digits={1}
-          value={cur.loudness_db ?? 0}
-          onChange={(v) => {
-            const db = Math.round(v * 2) / 2;
-            set({ loudness_db: db === 0 ? null : db });
-          }}
-        />
-      }
-    />
+  const loudness = row(
+    'voice_loudness',
+    t('voice.loudness'),
+    t('voice.loudnessTip'),
+    <Slider
+      label={t('voice.loudness')}
+      min={-12}
+      max={12}
+      step={0.5}
+      defaultValue={0}
+      unit="dB"
+      digits={1}
+      value={cur.loudness_db ?? 0}
+      onChange={(v) => {
+        const db = Math.round(v * 2) / 2;
+        set({ loudness_db: db === 0 ? null : db });
+      }}
+    />,
   );
   // 恢复默认 sets the whole tuning back; it can be pressed once something differs from the default.
   const resetTuning = (
@@ -533,9 +540,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       {t('common:actions.resetToDefault')}
     </Btn>
   );
-  // 响度补偿 sits above 高级参数, not in it: it ends the plate of the rows above.
+  const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
-    <Fold variant="head" label={t('voice.advanced')} right={resetTuning}>
+    <Fold label={t('voice.advanced')} summary={setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault')} right={resetTuning}>
       <div className={rowStyles.plate} data-theme={rowTheme}>
         {PARAMS.map((x) => {
           const fallback = defaults[x.key];
@@ -546,6 +553,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               key={x.key}
               id={`voice_${x.key}`}
               title={label}
+              desc={t(`voice.paramDesc.${x.key}`)}
               className={rowStyles.row}
               control={
                 fallback == null ? (
@@ -582,6 +590,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const referenceRow = row(
     'voice_reference',
     t('voice.reference'),
+    t('voice.desc.reference'),
     <span className={styles.ref}>
       <Select
         label={t('voice.reference')}
@@ -596,150 +605,188 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const voices = voice.openai_voices ?? [];
   // agentd refuses an OpenAI 兼容接口 voice without a model.
   const noModel = provider === 'openai_speech' && diffs(openai, OPENAI_EMPTY) > 0 && openai.model.trim() === '';
+  const section = (title: string, rows: ReactNode) => (
+    <>
+      <SecHead title={title} />
+      <div className={rowStyles.plate} data-theme={rowTheme}>
+        {rows}
+      </div>
+    </>
+  );
 
   const cfg = (
     <div className={styles.cfg} data-voice-cfg="" data-provider={provider}>
       <div className={styles.rows}>
-        <div className={rowStyles.plate} data-theme={rowTheme}>
-          <SRow
-            id="voice_interface"
-            title={t('voice.interface')}
-            className={rowStyles.row}
-            control={
+        {section(
+          t('voice.sec.sound'),
+          <>
+            {row(
+              'voice_interface',
+              t('voice.interface'),
+              t('voice.desc.interface'),
               <span className={styles.ref}>
                 <span className={styles.pack}>{name}</span>
                 <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
                 <Btn go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>
-              </span>
-            }
-          />
-          {provider === 'gsv_cpp' && (
-            <>
-              {row('voice_model', t('voice.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
-              {referenceRow}
-              {loudness}
-            </>
-          )}
-          {provider === 'gsv_api' && (
-            <>
-              {textRow('voice_gpt_weights', t('voice.gptWeights'), api.gpt_weights, (v) => setApiDraft({ ...api, gpt_weights: v }), t('voice.weightsPlaceholder'))}
-              {textRow('voice_sovits_weights', t('voice.sovitsWeights'), api.sovits_weights, (v) => setApiDraft({ ...api, sovits_weights: v }), t('voice.weightsPlaceholder'))}
-              {textRow('voice_ref_audio_path', t('voice.reference'), api.ref_audio_path, (v) => setApiDraft({ ...api, ref_audio_path: v }), t('voice.wavPlaceholder'))}
-              {textRow('voice_prompt_text', t('voice.referenceText'), api.prompt_text, (v) => setApiDraft({ ...api, prompt_text: v }))}
-              {row(
-                'voice_prompt_lang',
-                t('voice.referenceLang'),
-                <GameSeg variant="setting" label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApiDraft({ ...api, prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
-              )}
-              {loudness}
-            </>
-          )}
-          {provider === 'openai_speech' && (
-            <>
-              {row(
-                'voice_openai_model',
-                t('voice.openaiModel'),
-                <span className={styles.input}>
-                  <Field label={t('voice.openaiModel')} value={openai.model} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
-                </span>,
-              )}
-              {/* A service that lists no voices still takes one by name. */}
-              {voices.length === 0 ? (
-                textRow('voice_openai_voice', t('voice.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
-              ) : (
-                row(
-                  'voice_openai_voice',
-                  t('voice.openaiVoice'),
+              </span>,
+            )}
+            {provider === 'breeze_cpp' && (
+              <div className={styles.engine} data-voice-engine="breeze_cpp">
+                {/* Mount point: <BreezeVoice characterId={character} language={voice.language ?? ''} /> */}
+              </div>
+            )}
+            {provider === 'gsv_cpp' && (
+              <>
+                {row('voice_model', t('voice.model'), t('voice.desc.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
+                {referenceRow}
+              </>
+            )}
+            {provider === 'gsv_api' && (
+              <>
+                {textRow('voice_gpt_weights', t('voice.gptWeights'), t('voice.desc.weights'), api.gpt_weights, (v) => setApiDraft({ ...api, gpt_weights: v }), t('voice.weightsPlaceholder'))}
+                {textRow('voice_sovits_weights', t('voice.sovitsWeights'), t('voice.desc.weights'), api.sovits_weights, (v) => setApiDraft({ ...api, sovits_weights: v }), t('voice.weightsPlaceholder'))}
+                {textRow('voice_ref_audio_path', t('voice.reference'), t('voice.desc.reference'), api.ref_audio_path, (v) => setApiDraft({ ...api, ref_audio_path: v }), t('voice.wavPlaceholder'))}
+                {textRow('voice_prompt_text', t('voice.referenceText'), t('voice.desc.referenceText'), api.prompt_text, (v) => setApiDraft({ ...api, prompt_text: v }))}
+                {row(
+                  'voice_prompt_lang',
+                  t('voice.referenceLang'),
+                  t('voice.desc.referenceLang'),
+                  <GameSeg variant="setting" label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApiDraft({ ...api, prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
+                )}
+              </>
+            )}
+            {provider === 'openai_speech' && (
+              <>
+                {row(
+                  'voice_openai_model',
+                  t('voice.openaiModel'),
+                  t('voice.desc.openaiModel'),
                   <span className={styles.input}>
-                    <Select
-                      label={t('voice.openaiVoice')}
-                      value={openai.voice}
-                      options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
-                      onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
-                    />
+                    <Field label={t('voice.openaiModel')} value={openai.model} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
                   </span>,
-                )
-              )}
-              {loudness}
-            </>
-          )}
-          {provider === 'gsv_remote' && (
-            <>
-              {row(
-                'voice_pack',
-                t('voice.pack.title'),
-                <span className={styles.ref}>
-                  <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
-                  <Btn loading={pack.busy} onClick={pack.run}>
-                    {t('common:actions.import')}
-                  </Btn>
-                </span>,
-                packBar(pack, theme === 'light' ? 'light' : 'dark'),
-              )}
-              {row(
-                'voice_profile',
-                t('voice.profile'),
-                <GameSeg
-                  variant="setting"
-                  label={t('voice.profile')}
-                  value={prof?.id ?? ''}
-                  onChange={(v) => set({ profile: v, sample_steps: null, cfg_rate: null })}
-                  options={profiles.map((x) => ({
-                    value: x.id,
-                    label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),
-                  }))}
-                />,
-              )}
-              {row(
-                'voice_postprocess',
-                t('voice.postprocess'),
-                <Switch label={t('voice.postprocess')} checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />,
-              )}
-              {referenceRow}
-              {loudness}
-            </>
-          )}
-        </div>
+                )}
+                {/* A service that lists no voices still takes one by name. */}
+                {voices.length === 0 ? (
+                  textRow('voice_openai_voice', t('voice.openaiVoice'), t('voice.desc.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
+                ) : (
+                  row(
+                    'voice_openai_voice',
+                    t('voice.openaiVoice'),
+                    t('voice.desc.openaiVoice'),
+                    <span className={styles.input}>
+                      <Select
+                        label={t('voice.openaiVoice')}
+                        value={openai.voice}
+                        options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
+                        onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
+                      />
+                    </span>,
+                  )
+                )}
+              </>
+            )}
+            {provider === 'gsv_remote' && (
+              <>
+                {row(
+                  'voice_pack',
+                  t('voice.pack.title'),
+                  t('voice.desc.pack'),
+                  <span className={styles.ref}>
+                    <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
+                    <Btn loading={pack.busy} onClick={pack.run}>
+                      {t('common:actions.import')}
+                    </Btn>
+                  </span>,
+                  packBar(pack, theme === 'light' ? 'light' : 'dark'),
+                )}
+                {referenceRow}
+              </>
+            )}
+          </>,
+        )}
+        {section(
+          t('voice.sec.style'),
+          <>
+            {provider === 'gsv_remote' && (
+              <>
+                {row(
+                  'voice_profile',
+                  t('voice.profile'),
+                  t('voice.desc.profile'),
+                  <GameSeg
+                    variant="setting"
+                    label={t('voice.profile')}
+                    value={prof?.id ?? ''}
+                    onChange={(v) => set({ profile: v, sample_steps: null, cfg_rate: null })}
+                    options={profiles.map((x) => ({
+                      value: x.id,
+                      label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),
+                    }))}
+                  />,
+                )}
+                {row(
+                  'voice_postprocess',
+                  t('voice.postprocess'),
+                  t('voice.desc.postprocess'),
+                  <Switch label={t('voice.postprocess')} checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />,
+                )}
+              </>
+            )}
+            {loudness}
+          </>,
+        )}
         {(provider === 'gsv_cpp' || provider === 'gsv_remote') && advanced(prof?.defaults ?? {})}
         {provider === 'gsv_api' && advanced(API_DEFAULTS)}
+        {/* The OpenAI 兼容接口 has no 高级参数: its 恢复默认 stays under its rows. */}
+        {provider === 'openai_speech' && (
+          <span className={styles.reset}>
+            <Btn
+              size="sm"
+              disabled={diffs(openai, OPENAI_EMPTY) === 0 && cur.loudness_db === null}
+              disabledReason={t('voice.allDefault')}
+              onClick={() => {
+                setOpenaiDraft(OPENAI_EMPTY);
+                set({ loudness_db: null });
+              }}
+            >
+              {t('common:actions.resetToDefault')}
+            </Btn>
+          </span>
+        )}
       </div>
-      {/* The OpenAI 兼容接口 has no 高级参数 head: its 恢复默认 stays under its rows. */}
-      {provider === 'openai_speech' && (
-        <div className={styles.foot}>
-          <Btn
-            disabled={diffs(openai, OPENAI_EMPTY) === 0 && cur.loudness_db === null}
-            disabledReason={t('voice.allDefault')}
-            onClick={() => {
-              setOpenaiDraft(OPENAI_EMPTY);
-              set({ loudness_db: null });
-            }}
-          >
-            {t('common:actions.resetToDefault')}
-          </Btn>
-        </div>
-      )}
     </div>
   );
 
-
+  // 声线 always has its foot bar, for the pointed row's sentence; 语音记录 only while a draft waits for 应用.
   const content = (
-    <div className={styles.pane} data-voice="">
-      {tab === 'log' ? log : cfg}
-      {changed > 0 && (
-        <div className={styles.save} role="group" aria-label={t('voice.changes')}>
-          <SaveNote offline={false} n={changed} />
-          <span className={styles.sp} />
-          <Btn variant="text" disabled={saving} onClick={drop}>
-            {t('common:actions.undo')}
-          </Btn>
-          <Btn variant="primary" loading={saving} disabled={noModel} disabledReason={t('voice.modelNeeded')} onClick={apply}>
-            {t('common:actions.apply')}
-          </Btn>
-        </div>
-      )}
-    </div>
+    <SRowFootScope>
+      <div className={styles.pane} data-voice="">
+        {tab === 'log' ? log : cfg}
+        {(tab === 'cfg' || changed > 0) && (
+          <FootBar
+            label={changed > 0 ? t('voice.changes') : t('voice.notes')}
+            {...(tab === 'cfg' ? { hint: <SRowFoot /> } : {})}
+            {...(changed > 0 && {
+              actions: (
+                <>
+                  <span className={styles.note}>
+                    <SaveNote offline={false} n={changed} />
+                  </span>
+                  <Btn size="sm" disabled={saving} onClick={drop}>
+                    {t('common:actions.undo')}
+                  </Btn>
+                  <Btn size="sm" variant="primary" loading={saving} disabled={noModel} disabledReason={t('voice.modelNeeded')} onClick={apply}>
+                    {t('common:actions.apply')}
+                  </Btn>
+                </>
+              ),
+            })}
+          />
+        )}
+      </div>
+    </SRowFootScope>
   );
 
   const reason = voice.service.reason;

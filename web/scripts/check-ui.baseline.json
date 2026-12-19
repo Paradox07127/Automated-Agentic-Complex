@@ -127,6 +127,9 @@
     "color": 1,
     "space": 2
   },
+  "src/pages/character/PersonaPane.tsx": {
+    "btn": 2
+  },
   "src/pages/character/Rail.module.css": {
     "color": 3,
     "space": 2

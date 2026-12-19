@@ -74,7 +74,6 @@
     "off": "Off"
   },
   "rows": {
-    "reset": "Reset “{{label}}” to default",
     "light": {
       "title": "Key Light Direction",
       "desc": "Drag the dot to aim the key light; double-click to reset",
@@ -370,7 +369,9 @@
     "export": "Export",
     "removeOf": "Uninstall {{name}}",
     "remove": "Uninstall…",
-    "back": "Back to Overview"
+    "back": "Back to Overview",
+    "outfits_one": "{{count}} outfit",
+    "outfits_other": "{{count}} outfits"
   },
   "mods": {
     "adjusted": {
@@ -634,7 +635,6 @@
     "reconnecting": "Reconnecting to the background service…"
   },
   "voice": {
-    "paramsTab": "Parameters",
     "variant": {
       "v5turbo": "Fast turbo",
       "v5dev": "Detailed dev"
@@ -718,7 +718,34 @@
     "changes": "Voice changes",
     "synthesis": "Voice Synthesis",
     "toSetup": "Go to Setup",
-    "pluginOff": "Turn on Voice to preview and adjust voice styles."
+    "pluginOff": "Turn on Voice to preview and adjust voice styles.",
+    "notes": "Voice notes",
+    "advancedDefault": "All service defaults",
+    "advancedSet_one": "{{count}} adjusted",
+    "advancedSet_other": "{{count}} adjusted",
+    "sec": {
+      "sound": "Voice",
+      "style": "Style"
+    },
+    "desc": {
+      "interface": "Switch the speech service in Settings › Services › Speech Synthesis; here you only tune this Operator’s voice.",
+      "model": "The voice model that comes with the Operator package.",
+      "pack": "The voice the Lip Sync API speaks with; importing a voice pack switches to it.",
+      "reference": "The recording the voice imitates; press ▶ to hear it.",
+      "referenceText": "The exact words spoken in the reference audio.",
+      "referenceLang": "The language of the reference audio.",
+      "weights": "Model files on the server; both are needed.",
+      "openaiModel": "The speech model’s name on the service.",
+      "openaiVoice": "Which of the service’s voices reads aloud.",
+      "profile": "Fast starts speaking sooner; Detailed sounds closer to the Operator but takes longer to start.",
+      "postprocess": "Shortens breathy, drawn-out sentence endings."
+    },
+    "paramDesc": {
+      "temperature": "Higher gives more varied, less steady delivery.",
+      "top_k": "How many candidates each step picks from; fewer is steadier.",
+      "sample_steps": "More steps sound finer and synthesize slower.",
+      "cfg_rate": "Higher stays closer to the reference audio’s timbre."
+    }
   },
   "profile": {
     "code": "Code Name",
@@ -734,7 +761,7 @@
       "identity": "Identity",
       "personality": "Personality",
       "relationship": "With you",
-      "tone_rules": "How she talks",
+      "tone_rules": "Speech style",
       "catchphrases": "Catchphrases"
     },
     "empty": "Can’t be empty",
@@ -744,7 +771,11 @@
     "edit": "Edit “{{label}}”",
     "remove": "Delete catchphrase {{n}}",
     "saveFailed": "Persona not saved: {{reason}}",
-    "readFailed": "Couldn’t read the persona: {{reason}}"
+    "readFailed": "Couldn’t read the persona: {{reason}}",
+    "changed": "Edited",
+    "restore": "Restore package text",
+    "asPackage": "This is still the package text",
+    "more": "More for “{{label}}”"
   },
   "renderLoad": {
     "title": "Live Load",

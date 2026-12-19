@@ -1,124 +1,104 @@
-/* 设定 (the game's operator file): one dark sheet under the tabs, its archive head once, then one dark info row per field. */
+/* 设定 (the game's operator file): one dark card; each field a label column and its text read whole, 口头禅 as white capsules under them. */
 .sheet {
   --pp-ink: var(--ef-g-btn-hover);
   --pp-black: var(--ef-popup-text);
   --pp-sheet: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 80%, var(--pp-ink)) 86%, transparent);
-  --pp-row: color-mix(in srgb, var(--ef-g-frost) 88%, var(--pp-black));
-  --pp-open: color-mix(in srgb, var(--ef-g-frost) 94%, var(--pp-ink));
+  --pp-open: color-mix(in srgb, var(--ef-g-frost) 90%, var(--ef-accent));
 
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--ef-sp-6);
   padding-bottom: var(--ef-sp-12);
   background: var(--pp-sheet);
   color: var(--pp-ink);
 }
 
-/* Folder, file code and barcode on a darker strip: decoration, once per pane. */
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-height: 28px;
-  padding: 0 var(--ef-sp-12);
-  background: color-mix(in srgb, var(--ef-g-frost) 70%, var(--pp-black));
-  color: color-mix(in srgb, var(--pp-ink) 45%, transparent);
-}
-
-.sp {
-  flex: 1;
-}
-
-.rows {
+.fields {
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-6);
-  padding: var(--ef-sp-6) var(--ef-sp-12) 0;
 }
 
-/* One field: label and its Latin line, the value, a rule, then ⋯ (the game's info row: 2 px corners, a short shadow below). */
+/* One field: the label with a short barcode line under it, the text left aligned (wraps, never cut), then 已改 and ···. */
 .row {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ef-sp-12);
   min-width: 0;
-  border-radius: 0.15em;
-  background: var(--pp-row);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--pp-black) 25%, transparent);
+  padding: var(--ef-sp-12) var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-16);
+  border-bottom: 1px solid color-mix(in srgb, var(--pp-ink) 12%, transparent);
 }
 
-.line {
+/* The field being typed in: a yellow left edge on a lighter band. */
+.row[data-open] {
+  background: var(--pp-open);
+  box-shadow: inset 3px 0 0 var(--ef-accent);
+}
+
+.k {
   display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+  padding-top: var(--ef-sp-2);
+  color: color-mix(in srgb, var(--pp-ink) 72%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.k::after {
+  content: '';
+  width: 24px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px);
+  opacity: 0.5;
+}
+
+.v {
+  min-width: 0;
+  padding: var(--ef-sp-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.5 var(--ef-font-sans);
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.v:hover {
+  color: var(--ef-g-btn-hover);
+  text-decoration: underline dotted color-mix(in srgb, var(--pp-ink) 40%, transparent);
+  text-underline-offset: 4px;
+}
+
+.v:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.tail {
+  display: inline-flex;
   align-items: center;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-  min-height: 48px;
-  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-16);
+  gap: var(--ef-sp-6);
 }
 
-.label {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: var(--ef-sp-2);
-  margin-right: auto;
-}
-
-.title {
-  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.2 var(--ef-font-sans);
-}
-
-/* A long value in one line, cut at the end; the whole text is its tooltip and opens under ⋯. */
-.value {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.3 var(--ef-font-sans);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A short value in a light grey pill. */
-.pill {
-  min-width: 0;
-  max-width: 60%;
-  overflow: hidden;
-  padding: var(--ef-sp-2) var(--ef-sp-12);
-  border-radius: 99em;
-  background: color-mix(in srgb, var(--pp-ink) 22%, transparent);
-  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rule {
-  flex: none;
-  width: 1px;
-  height: 20px;
-  background: color-mix(in srgb, var(--pp-ink) 30%, transparent);
-}
-
-/* The editor opens in place: a lighter band, concentric arcs in its lower right corner. */
 .edit {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-6);
-  overflow: hidden;
-  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
-  background: var(--pp-open);
+  min-width: 0;
 }
 
 .field {
-  position: relative;
-  z-index: 1;
   width: 100%;
   min-width: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-12);
+  padding: var(--ef-sp-6) var(--ef-sp-12);
   border: 1px solid color-mix(in srgb, var(--pp-ink) 28%, transparent);
-  border-radius: 0.15em;
-  background: color-mix(in srgb, var(--pp-black) 18%, transparent);
-  color: var(--pp-ink);
+  border-radius: var(--ef-r-2);
+  background: var(--ef-g-btn-hover);
+  color: var(--pp-black);
   font: var(--ef-t-text);
   resize: none;
 }
@@ -137,56 +117,102 @@
   font: var(--ef-t-meta);
 }
 
-.arcs {
-  position: absolute;
-  right: calc(var(--ef-sp-24) * -1);
-  bottom: calc(var(--ef-sp-24) * -1);
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 5px, color-mix(in srgb, var(--pp-ink) 14%, transparent) 5px 6px);
-  pointer-events: none;
-}
-
-/* 口头禅: the phrases as pills, ＋ under them, the open phrase's two fields below. */
+/* 口头禅: its head, the capsules, the dashed 添加 capsule, the open phrase's two fields below. */
 .phrases {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-8);
-  padding: var(--ef-sp-6) var(--ef-sp-12) 0;
+  padding: var(--ef-sp-12) var(--ef-sp-8) 0 var(--ef-sp-16);
+}
+
+.ph {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-12);
 }
 
 .pills {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-8);
+  flex-direction: column;
+  gap: var(--ef-sp-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.chip {
-  display: inline-flex;
+/* One phrase: a white capsule, the phrase, a hairline, when it is said, then ···. */
+.pp {
+  display: flex;
   align-items: center;
   gap: var(--ef-sp-4);
   min-width: 0;
-  max-width: 100%;
-  padding: var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-6);
-  border-radius: 99em;
-  background: var(--pp-row);
+  min-height: 36px;
+  padding-right: var(--ef-sp-6);
+  border-radius: var(--ef-r-pill);
+  background: color-mix(in srgb, var(--ef-g-btn-hover) 92%, transparent);
+  color: var(--pp-black);
 }
 
-.chip .pill {
-  max-width: none;
+.pp[data-open] {
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
 }
 
-.chip[data-open] .pill {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
+.ppKey {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+  padding: var(--ef-sp-6) var(--ef-sp-6) var(--ef-sp-6) var(--ef-sp-16);
+  border: 0;
+  border-radius: var(--ef-r-pill);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
+.ppKey:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: -2px;
+}
+
+.ppKey b {
+  flex: 1;
+  min-width: 0;
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.ppKey small {
+  flex: none;
+  max-width: 45%;
+  padding-left: var(--ef-sp-12);
+  border-left: 1px solid color-mix(in srgb, var(--pp-black) 25%, transparent);
+  color: color-mix(in srgb, var(--pp-black) 62%, transparent);
+  font: var(--ef-t-meta);
+  overflow-wrap: anywhere;
+}
+
+.pp :global([data-stub='Menu']) button {
+  color: var(--pp-black);
+}
+
+/* 添加口头禅 under the last capsule. */
 .add {
   display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
+}
+
+.phEdit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+  padding: var(--ef-sp-8);
+  background: var(--pp-open);
+  box-shadow: inset 3px 0 0 var(--ef-accent);
+}
+
+.phEdit .field {
+  flex: 1 1 160px;
 }

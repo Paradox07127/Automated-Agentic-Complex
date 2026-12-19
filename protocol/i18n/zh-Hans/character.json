@@ -70,7 +70,6 @@
     "off": "关"
   },
   "rows": {
-    "reset": "恢复「{{label}}」默认值",
     "light": {
       "title": "主光方向",
       "desc": "拖动圆点调整主光方向，双击归位",
@@ -360,7 +359,8 @@
     "export": "导出",
     "removeOf": "卸载 {{name}}",
     "remove": "卸载…",
-    "back": "返回总览"
+    "back": "返回总览",
+    "outfits_other": "外观 {{count}} 套"
   },
   "mods": {
     "adjusted": {
@@ -615,7 +615,6 @@
     "reconnecting": "正在重新连接后台服务…"
   },
   "voice": {
-    "paramsTab": "参数",
     "variant": {
       "v5turbo": "快速 turbo",
       "v5dev": "细腻 dev"
@@ -699,7 +698,33 @@
     "changes": "声线改动",
     "synthesis": "语音合成",
     "toSetup": "前往配置",
-    "pluginOff": "打开语音后才能试听和调整声线。"
+    "pluginOff": "打开语音后才能试听和调整声线。",
+    "notes": "声线说明",
+    "advancedDefault": "都是服务默认",
+    "advancedSet_other": "已调 {{count}} 项",
+    "sec": {
+      "sound": "声音",
+      "style": "风格"
+    },
+    "desc": {
+      "interface": "用哪个语音服务在「设置 › 服务 › 语音合成」里换；这里只调这个角色的声线。",
+      "model": "角色包自带的声音模型。",
+      "pack": "口型同步接口用的声线；导入一个声线包就换成它。",
+      "reference": "合成时模仿的那段录音；点 ▶ 听一遍。",
+      "referenceText": "参考音频里说的那句话，要一字不差。",
+      "referenceLang": "参考音频是哪种语言。",
+      "weights": "服务器上的模型文件，两个都要填。",
+      "openaiModel": "服务上的语音模型名称。",
+      "openaiVoice": "用服务里的哪个音色念。",
+      "profile": "快速出声快；细腻更像角色本人，开口前要多等一会儿。",
+      "postprocess": "句尾的气声和拖音收短一点。"
+    },
+    "paramDesc": {
+      "temperature": "越高语气变化越多，也越不稳定。",
+      "top_k": "每一步从多少个候选里挑；越少越稳。",
+      "sample_steps": "步数越多声音越细，合成越慢。",
+      "cfg_rate": "越高越贴近参考音频的音色。"
+    }
   },
   "profile": {
     "code": "代号",
@@ -725,7 +750,11 @@
     "edit": "编辑「{{label}}」",
     "remove": "删除口头禅 {{n}}",
     "saveFailed": "设定没有保存：{{reason}}",
-    "readFailed": "未能读取设定：{{reason}}"
+    "readFailed": "未能读取设定：{{reason}}",
+    "changed": "已改",
+    "restore": "恢复角色包原文",
+    "asPackage": "这一项还是角色包原文",
+    "more": "「{{label}}」的更多操作"
   },
   "renderLoad": {
     "title": "实时负载",

@@ -8,11 +8,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-8);
-  width: min(560px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-24)));
+  width: min(720px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-24)));
   color: var(--ef-g-label);
 }
 
-/* Heading: a yellow bar, the title, a rule to the total, then the import and 多选 keys at the right end. */
+/* Heading: the round back key, the title, a rule to the total, then 多选 and the import keys at the right end. */
 .hd {
   display: flex;
   flex: none;
@@ -20,20 +20,6 @@
   align-items: center;
   gap: var(--ef-sp-8);
   min-height: 32px;
-}
-
-.hd::before {
-  content: '';
-  flex: none;
-  width: 4px;
-  height: 16px;
-  background: var(--ef-accent);
-  box-shadow: 0 0 0 1px var(--ef-rowplate-ic);
-}
-
-/* The back key before the yellow bar. */
-.hd > :first-child {
-  order: -1;
 }
 
 .hd h2 {
@@ -113,9 +99,18 @@
   display: flex;
   flex: none;
   align-items: stretch;
-  min-height: 56px;
+  min-height: 64px;
   background: var(--ef-g-frost);
   color: var(--ef-hud-ink);
+}
+
+.row:hover,
+.row:focus-within {
+  background: color-mix(in srgb, var(--ef-g-frost) 88%, var(--ef-hud-ink));
+}
+
+.row[data-picked] {
+  box-shadow: inset 0 0 0 1px var(--ef-accent);
 }
 
 /* Head and name: a switch to her, as the heads row does. */
@@ -150,36 +145,76 @@
   outline-offset: -2px;
 }
 
+/* The head art fills a square cell, as the game's operator list; the current one has the formation mark at its top right. */
 .face {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  width: 56px;
+  width: 64px;
   background: var(--ef-hud-row-head);
   color: var(--ef-text-2);
 }
 
 .face[data-bad] {
-  color: var(--ef-danger);
+  color: var(--ef-warn-text);
 }
 
-.face > * {
-  width: 40px;
-  height: 40px;
+.face > :first-child {
+  width: 64px;
+  height: 64px;
   overflow: hidden;
-  border-radius: 50%;
 }
 
-.face[data-bad] > * {
+.face[data-bad] > :first-child {
   width: auto;
   height: auto;
-  border-radius: 0;
 }
 
 .face img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.who,
+.pick {
+  position: relative;
+}
+
+.cur {
+  position: absolute;
+  top: 0;
+  left: 48px;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+  color: transparent;
+  text-indent: 100%;
+  white-space: nowrap;
+  background: var(--ef-mission-accent);
+  box-shadow: inset 0 0 0 4px var(--ef-mission-accent), inset 0 0 0 16px var(--ef-on-mission-accent);
+}
+
+/* Multi-select: the checkbox column comes before the head. */
+.pick .cur {
+  left: 88px;
+}
+
+/* Version, then what the package holds. */
+.ver {
+  min-width: 56px;
+  font-family: var(--ef-font-num);
+  font-size: var(--ef-fs-body);
+  white-space: nowrap;
+}
+
+.own {
+  flex: 1;
+  min-width: 0;
+  color: var(--ef-hud-text-2);
+  font-size: var(--ef-fs-caption);
+  overflow-wrap: anywhere;
 }
 
 .nm {
@@ -220,7 +255,7 @@
 
 .tags {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-wrap: wrap;
   gap: var(--ef-sp-6);
 }
