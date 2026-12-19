@@ -20,6 +20,16 @@ final class AXRulesTests: XCTestCase {
         XCTAssertFalse(AXRules.isSecure(role: "AXTextArea", subrole: nil, title: "Notes", description: "body"))
     }
 
+    func testAnUnsupportedOrEmptyAttributeIsNoFailedRead() {
+        let reader = AXReader(pid: 999_999, limit: AX.text)
+        for status in [AXError.noValue, .attributeUnsupported, .parameterizedAttributeUnsupported] { reader.note(status) }
+        XCTAssertEqual(reader.failures, 0)
+        reader.note(.invalidUIElement)
+        reader.note(.failure)
+        XCTAssertEqual(reader.failures, 2)
+        XCTAssertFalse(reader.timedOut)
+    }
+
     func testEditableRolesAndSubroles() {
         XCTAssertTrue(AXRules.isEditable(role: "AXTextArea", subrole: nil))
         XCTAssertTrue(AXRules.isEditable(role: "AXComboBox", subrole: nil))

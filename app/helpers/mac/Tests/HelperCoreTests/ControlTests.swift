@@ -463,6 +463,23 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(code, "secure_input")
     }
 
+    func testTheSelectionIsReadOnlyAfterTheFocusRoleWasRead() {
+        XCTAssertFalse(Control.readsSelection(role: nil, subrole: nil, title: nil, description: nil, timedOut: false),
+                       "a focus whose attributes did not come back was read")
+        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: true))
+        XCTAssertTrue(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: false))
+        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: "AXSecureTextField", title: "Name", description: nil,
+                                              timedOut: false))
+    }
+
+    func testAnEmptyOrUncertainWalkCannotVouchForTheImage() {
+        let line = TreeLine(depth: 0, id: 0, head: "AXWindow notes.txt", tail: "")
+        XCTAssertFalse(Control.Walked(tree: TreeWalk(lines: [line])).imageSensitive)
+        XCTAssertTrue(Control.Walked(tree: TreeWalk()).imageSensitive, "an empty walk vouched for the image")
+        XCTAssertTrue(Control.Walked(tree: TreeWalk(lines: [line]), uncertain: true).imageSensitive,
+                      "a walk that left out a subtree after an AX error vouched for the image")
+    }
+
     func testClickIsADownAndAnUpAtThePointWithTheMarker() throws {
         let events = try XCTUnwrap(ControlInput.events("click", at: CGPoint(x: 112.5, y: 90), window: 7, origin: .zero))
         XCTAssertEqual(events.map(\.type), [.leftMouseDown, .leftMouseUp])
@@ -547,6 +564,18 @@ final class ControlTests: XCTestCase {
             XCTAssertFalse(Foreground.bring(target, element, liveRequest))
             XCTAssertEqual(raised(), 1)
             XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.1)
+        }
+    }
+
+    func testAStreamingActOnAWindowThatLeftTheFrontRaisesNothingAndIsRefused() {
+        foreground(wait: 0.1, front: { _ in false }) { raised in
+            XCTAssertEqual(Control.front(target, element, liveRequest, raise: false, clear: nil).flatMap(code), "foreground_required")
+            XCTAssertEqual(raised(), 0, "a streaming act raised the window")
+        }
+        foreground(wait: 0.1, front: { _ in true }) { raised in
+            XCTAssertEqual(Control.front(target, element, liveRequest, raise: false, clear: { false }).flatMap(code), "occluded_target")
+            XCTAssertNil(Control.front(target, element, liveRequest, raise: false, clear: { true }))
+            XCTAssertEqual(raised(), 0)
         }
     }
 
@@ -747,6 +776,24 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(recorded.last?.getIntegerValueField(.eventSourceUserData), InputWatch.marker)
     }
 
+    func testTypingStopsOnceTheWindowLeavesTheFront() throws {
+        let was = ControlInput.record
+        ControlInput.record = true
+        defer { ControlInput.record = was }
+        let before = ControlInput.recorded.count
+        let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
+        var checks = 0
+        let stopped = Control.postKeys(events, to: getpid(), inFront: {
+            checks += 1
+            return checks < 2
+        })
+        let recorded = Array(ControlInput.recorded.dropFirst(before))
+        guard case let .failure(code, message, _)? = stopped else { return XCTFail("typing went on behind another window") }
+        XCTAssertEqual(code, "target_changed")
+        XCTAssertTrue(message.hasSuffix("; 2 of 3 keys went out"), message)
+        XCTAssertEqual(recorded.map(\.type), [.keyDown, .keyUp, .keyDown, .keyUp], "a key went out after the window left the front")
+    }
+
     /// `keyboard`'s steps over made-up elements: the focus `focus` gives before and after the raise, and what went.
     private func keyboard(_ action: String, _ element: Fake?, before: Fake?, after: Fake?, moved: Fake? = nil,
                           insertable: Set<Fake> = []) -> (Outcome, [String]) {
@@ -772,7 +819,10 @@ final class ControlTests: XCTestCase {
             focused: { focus },
             parent: { $0.parent },
             secure: { $0.node.secure },
-            post: { done.append("post into \(name(focus))") })
+            post: {
+                done.append("post into \(name(focus))")
+                return nil
+            })
         return (Control.keyboard(action, element, steps, liveRequest), done)
     }
 
@@ -821,7 +871,10 @@ final class ControlTests: XCTestCase {
         let steps = Control.KeyboardSteps<Fake>(
             focus: { .success(field) }, insertable: { _ in false }, insert: { _ in .success([:]) }, forward: { nil },
             moveFocus: { _ in moved = true }, focused: { field }, parent: { $0.parent }, secure: { $0.node.secure },
-            post: { done.append("post") })
+            post: {
+                done.append("post")
+                return nil
+            })
         XCTAssertEqual(code(Control.keyboard("key", field, steps, liveRequest)), "secure_input")
         XCTAssertEqual(done, [], "keys went while secure input was on")
     }

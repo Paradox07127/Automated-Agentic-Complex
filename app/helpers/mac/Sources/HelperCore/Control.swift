@@ -514,7 +514,8 @@ enum Control {
         var selected: String?, selection: CFRange?
         if text, focused != nil, let focus {
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-            if !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) {
+            if readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                              timedOut: after.timedOut) {
                 if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
                     selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
                 }
@@ -528,7 +529,7 @@ enum Control {
         let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
         var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
-        result["image_sensitive"] = read.secure || skipped || read.stopped || walked.truncated
+        result["image_sensitive"] = read.imageSensitive
         if flag(params, "selection_range") {
             if starting { result["ax_startup_ms"] = (treeStart - begin) * 1000 }
             result["ax_tree_ms"] = (ProcessInfo.processInfo.systemUptime - treeStart) * 1000
@@ -537,7 +538,8 @@ enum Control {
             result["selection_start"] = selection.location
             result["selection_length"] = selection.length
         }
-        if image {
+        // The main process drops an image the walk cannot vouch for, so none is taken.
+        if image && !read.imageSensitive {
             switch Capture.windowImage(target.windowId, cancelled: cancelled) {
             case let .failure(failure):
                 if case let .failure(code, message, retryable) = failure.outcome, code == "capture_failed" {
@@ -545,6 +547,8 @@ enum Control {
                 }
                 return failure.outcome
             case let .success((picture, _)):
+                // A password sheet may have taken the focus while the capture ran.
+                guard !secureInputOn() else { return secureInput }
                 guard let encoded = Capture.encode(picture, jpeg: false, maxLongSide: nil) else {
                     return fail("internal", "the window image could not be encoded")
                 }
@@ -568,6 +572,16 @@ enum Control {
         var skipped = false
         var stopped = false
         var secure = false
+        /// A subtree left out after an AX error.
+        var uncertain = false
+
+        var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
+    }
+
+    /// The focused element's selection may be read: its sensitivity was read and it is no password control.
+    static func readsSelection(role: String?, subrole: String?, title: String?, description: String?, timedOut: Bool) -> Bool {
+        guard let role, !role.isEmpty, !timedOut else { return false }
+        return !AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
     }
 
     /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
@@ -578,10 +592,15 @@ enum Control {
                      values: TreeValues, limit: Float, deadline: Date, maxLines: Int, maxScalars: Int, text: TreeText,
                      cancelled: () -> Bool) -> Walked {
         var reader = AXReader(pid: pid, limit: limit, deadline: deadline)
-        var skipped = false, stopped = false, secure = false, visited: Set<CFHashCode> = []
+        var skipped = false, stopped = false, secure = false, uncertain = false, visited: [CFHashCode: [AXUIElement]] = [:]
         let tree = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
-            guard visited.insert(CFHash(element)).inserted else { return nil }
+            // Distinct elements may share a hash; only an equal one is a cycle.
+            let hash = CFHash(element)
+            if visited[hash, default: []].contains(where: { CFEqual($0, element) }) { return nil }
+            visited[hash, default: []].append(element)
+            let failures = reader.failures
             let got = WindowTree.node(element, reader, values: values)
+            uncertain = uncertain || (got == nil && reader.failures > failures)
             secure = secure || got?.node.secure == true
             var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
             item?.node.actions = actions(actionNames(element, reader))
@@ -597,7 +616,7 @@ enum Control {
             stopped = stopped || reader.expired || cancelled()
             return stopped
         })
-        return Walked(tree: tree, skipped: skipped, stopped: stopped, secure: secure)
+        return Walked(tree: tree, skipped: skipped, stopped: stopped, secure: secure, uncertain: uncertain)
     }
 
     /// What an observation answers of its walk, apart from the snapshot id, the selection and the image: the whole tree,
@@ -777,7 +796,7 @@ enum Control {
             _ = AXUIElementCopyActionNames(element, &names)
             let name = pressAction((names as? [String]) ?? []) ?? kAXPressAction
             // A control that sends its action to the keyboard focus (a format bar's) does nothing in an app that is not active.
-            if let refused = forward(target, reader, request) { return refused }
+            if let refused = forward(target, reader, request, raise: !flag(params, "streaming")) { return refused }
             return perform(request) {
                 guard AXUIElementPerformAction(element, name as CFString) == .success else {
                     return fail("action_refused", "the element did not take \(name)")
@@ -792,7 +811,7 @@ enum Control {
                 return fail("action_refused", "the element's AXValue cannot be set")
             }
             let confirm = confirms(role: reader.string(element, kAXRoleAttribute), actions: actionNames(element, reader))
-            if confirm, let refused = forward(target, reader, request) { return refused }
+            if confirm, let refused = forward(target, reader, request, raise: !flag(params, "streaming")) { return refused }
             return perform(request) {
                 // The app takes a confirmed value only from the box being edited, which is the one with the keyboard focus.
                 if confirm && !focused(element, reader) {
@@ -824,7 +843,8 @@ enum Control {
                 }
                 points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
-            if let refused = forward(target, reader, request, clear: { points.allSatisfy { hits($0, target, reader) } }) { return refused }
+            if let refused = forward(target, reader, request, raise: !flag(params, "streaming"),
+                                     clear: { points.allSatisfy { hits($0, target, reader) } }) { return refused }
             let window = target.windowId, origin = target.bounds.origin
             let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1], window: window, origin: origin)
                 : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: window, origin: origin)
@@ -895,7 +915,7 @@ enum Control {
             insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole)
                 && settable($0, kAXSelectedTextAttribute) },
             insert: { insert(text, into: $0, reader, request) },
-            forward: { forward(target, reader, request) },
+            forward: { forward(target, reader, request, raise: !flag(params, "streaming")) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: { reader.element(reader.app(), kAXFocusedUIElementAttribute) },
             parent: { reader.element($0, kAXParentAttribute) },
@@ -905,7 +925,21 @@ enum Control {
                 return v[0] == nil || AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
                                                        description: v[3] as? String)
             },
-            post: { ControlInput.post(events, to: target.pid) }), request)
+            post: {
+                guard let window = axWindow(reader, target) else { return fail("target_changed", "the window has no AX window now") }
+                return postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) })
+            }), request)
+    }
+
+    /// `events`, key downs and ups in pairs, posted to `pid` while `inFront` holds before each key; nil once all went.
+    static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool) -> Outcome? {
+        var posted = 1
+        let all = ControlInput.post(events, to: pid, stop: {
+            posted += 1
+            return posted % 2 == 1 && !inFront()
+        })
+        if all { return nil }
+        return fail("target_changed", "the window left the front while typing; \((posted - 1) / 2) of \(events.count / 2) keys went out")
     }
 
     /// The AX steps of `keyboard`, over `Node` so that tests can take them on a made-up window.
@@ -924,7 +958,8 @@ enum Control {
         let parent: (Node) -> Node?
         /// A password field.
         let secure: (Node) -> Bool
-        let post: () -> Void
+        /// Nil once all the events went (`postKeys`).
+        let post: () -> Outcome?
     }
 
     static func keyboard<Node: Hashable>(_ action: String, _ element: Node?, _ steps: KeyboardSteps<Node>, _ request: Request) -> Outcome {
@@ -952,7 +987,7 @@ enum Control {
                 if let refused = landed(steps.focused(), in: element, parent: steps.parent, secure: steps.secure) { return refused }
             }
             guard !secureInputOn() else { return secureInput }
-            steps.post()
+            if let stopped = steps.post() { return stopped }
             return .success(["effect": "unverifiable"])
         }
     }
@@ -982,14 +1017,22 @@ enum Control {
         role == kAXComboBoxRole && actions.contains(kAXConfirmAction)
     }
 
-    /// nil once the target's window is the key window of the app in front, brought there if need be, and `clear` (that
-    /// nothing covers the action's points) holds; else why the action does not go.
-    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request, clear: (() -> Bool)? = nil) -> Outcome? {
+    /// nil once the target's window is the key window of the app in front, brought there if need be and `raise` allows,
+    /// and `clear` (that nothing covers the action's points) holds; else why the action does not go.
+    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request, raise: Bool,
+                                clear: (() -> Bool)? = nil) -> Outcome? {
         guard let window = axWindow(reader, target) else {
             return reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")
         }
+        return front(target, window, request, raise: raise, clear: clear)
+    }
+
+    /// `forward` once the target's AX window is found.
+    static func front(_ target: ControlTarget, _ window: AXUIElement, _ request: Request, raise: Bool, clear: (() -> Bool)?) -> Outcome? {
         guard !request.cancelled() else { return cancelledOutcome }
-        if Foreground.bring(target, window, request, clear: clear ?? { true }) { return nil }
+        let there = raise ? Foreground.bring(target, window, request, clear: clear ?? { true })
+            : Foreground.inFront(target, window) && (clear?() ?? true)
+        if there { return nil }
         if request.cancelled() { return cancelledOutcome }
         return clear != nil && Foreground.inFront(target, window) ? fail("occluded_target", "another window or element is at that point")
             : fail("foreground_required", "the target window did not come to the front")

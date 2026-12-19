@@ -1121,6 +1121,12 @@ def window_checks(exe, checks, trusted):
                       'control.observe without include_text gives the lines without names or values', f'answer {shape(got)!r:.200}')
         if granted('screenRecording'):
             result, got = observe(include_image=True)
+            checks.expect(result.get('image_sensitive') is True and 'image' not in result,
+                          'control.observe with include_image takes no picture of a window that holds a password field',
+                          f'answer {shape(got)!r:.200}')
+            tell('secret off')
+            result, got = observe(include_image=True)
+            tell('secret on')
             image = result.get('image', {})
             data = base64.b64decode(image.get('data', ''))
             checks.expect(data[:8] == b'\x89PNG\r\n\x1a\n' and image.get('format') == 'png' and image.get('width', 0) >= 220,

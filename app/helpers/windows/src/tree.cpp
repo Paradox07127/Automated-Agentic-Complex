@@ -123,11 +123,14 @@ bool cached_bool(IUIAutomationElement* element, PROPERTYID property, bool& out) 
     return found;
 }
 
-std::wstring cached_wide(IUIAutomationElement* element, PROPERTYID property) {
+// read, when given, is cleared when the cache did not answer.
+std::wstring cached_wide(IUIAutomationElement* element, PROPERTYID property, bool* read = nullptr) {
     VARIANT value;
     VariantInit(&value);
     std::wstring text;
-    if (SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_BSTR && value.bstrVal) {
+    HRESULT got = element->GetCachedPropertyValue(property, &value);
+    if (FAILED(got) && read) *read = false;
+    if (SUCCEEDED(got) && value.vt == VT_BSTR && value.bstrVal) {
         text.assign(value.bstrVal, SysStringLen(value.bstrVal));
     }
     VariantClear(&value);
@@ -138,12 +141,14 @@ std::string cached_text(IUIAutomationElement* element, PROPERTYID property) {
     return uia::utf8(cached_wide(element, property));
 }
 
-// uia::secure of an element of the tree's cache request.
+// uia::secure of an element of the tree's cache request; true when one of the properties it reads did not come back.
 bool cached_secure(IUIAutomationElement* element, CONTROLTYPEID type) {
     BOOL password = FALSE;
-    return uia::secure(SUCCEEDED(element->get_CachedIsPassword(&password)) && password != FALSE, type,
-                       cached_wide(element, UIA_ClassNamePropertyId), cached_wide(element, UIA_NamePropertyId),
-                       cached_wide(element, UIA_HelpTextPropertyId));
+    bool read = SUCCEEDED(element->get_CachedIsPassword(&password));
+    std::wstring class_name = cached_wide(element, UIA_ClassNamePropertyId, &read);
+    std::wstring name = cached_wide(element, UIA_NamePropertyId, &read);
+    std::wstring help = cached_wide(element, UIA_HelpTextPropertyId, &read);
+    return !read || uia::secure(password != FALSE, type, class_name, name, help);
 }
 
 bool text_control(CONTROLTYPEID type) {
@@ -341,11 +346,27 @@ size_t item_of(IUIAutomation* automation, ComPtr<IUIAutomationElement> element, 
     return kNone;
 }
 
+// Whether the cached subtree under element, element left out, holds a password control (uia::secure).
+bool holds_secure(IUIAutomationElement* element) {
+    std::vector<ComPtr<IUIAutomationElement>> stack = children(element);
+    while (!stack.empty()) {
+        ComPtr<IUIAutomationElement> next = stack.back();
+        stack.pop_back();
+        CONTROLTYPEID type = 0;
+        next->get_CachedControlType(&type);
+        if (cached_secure(next.Get(), type)) return true;
+        for (const auto& child : children(next.Get())) stack.push_back(child);
+    }
+    return false;
+}
+
 // The text of each Document control of root's cached subtree that values holds no text of, through its TextPattern
 // first (uia::value_text), until the walk that began at started has taken kWalkMs; neither of nor under a password
-// control (uia::secure). False when the time ran out or UIA did not answer in time.
+// control (uia::secure). A Document's text holds its descendants' text, so one with a password control under it keeps
+// no text; it and one neither pattern gave a text of go in unread. False when the time ran out or UIA did not answer
+// in time.
 bool read_documents(IUIAutomationElement* root, DWORD pid, ULONGLONG started,
-                    std::map<std::string, std::string>& values) {
+                    std::map<std::string, std::string>& values, std::set<std::string>& unread) {
     std::vector<ComPtr<IUIAutomationElement>> stack = {ComPtr<IUIAutomationElement>(root)};
     while (!stack.empty()) {
         ComPtr<IUIAutomationElement> element = stack.back();
@@ -355,15 +376,20 @@ bool read_documents(IUIAutomationElement* root, DWORD pid, ULONGLONG started,
         if (cached_secure(element.Get(), type)) continue;
         std::string at = type == UIA_DocumentControlTypeId ? key(element.Get()) : std::string();
         auto found = values.find(at);
-        if (!at.empty() && (found == values.end() || found->second.empty())) {
+        if (!at.empty() && holds_secure(element.Get())) {
+            values.erase(at);
+            unread.insert(at);
+        } else if (!at.empty() && (found == values.end() || found->second.empty())) {
             if (GetTickCount64() - started > kWalkMs) return false;
             Reads reads;
             reads.pid = pid;
             uia::Info info;
             info.type = type;
-            json::Value text = uia::value_text(element.Get(), info, uia::kMaxTextUnits, reads);
+            bool missed = false;
+            json::Value text = uia::value_text(element.Get(), info, uia::kMaxTextUnits, reads, nullptr, &missed);
             if (reads.timed_out) return false;
             if (text.type == json::Type::Str) values[at] = text.s;
+            if (missed) unread.insert(at);
         }
         for (const auto& child : children(element.Get())) stack.push_back(child);
     }
@@ -589,7 +615,7 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
         Reads asked;
         asked.pid = pid;
         if (GetTickCount64() - started > kWalkMs || !read_values(automation, from.Get(), asked, read) ||
-            !read_documents(from.Get(), pid, started, read)) {
+            !read_documents(from.Get(), pid, started, read, out.unread)) {
             out.skipped = true;
         }
     }

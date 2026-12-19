@@ -73,7 +73,10 @@ input.activity need a session lock or real input, which the replay never makes: 
 test window in front and its edit focused, ax.focused is
 an AXTextField with a caret inside the window, ax.selected_text is the edit's selection, ax.window_text holds its text,
 ax.hit_chain at its centre starts with it, ax.dialog_buttons is empty, attention.sample's focus roles are the edit's
-and its window's and its secure_input (also with signals_only) false, true with the password edit focused; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
+and its window's and its secure_input (also with signals_only) false, true with the password edit focused, and its guard_focus
+focus_clear true for the edit, false for the password edit; ax.focused with check_selection has selection_empty false
+and no caret_offset on the edit's selection, and with the caret put after the text before SELECTED selection_empty
+true and caret_offset that text's UTF-16 length; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
 edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
@@ -136,7 +139,9 @@ after the NAMED_LABEL label before it, is a password control by ops.json's secur
 secure, ax.window_text and control.observe leave it out, and no line of that
 session holds its text. The document window's RichEdit (a UIA Document) with a text longer than ax.window_text's
 value_scalars: ax.window_text holds its text cut to value_scalars, truncated with char_budget, and ax.window_tree holds
-it cut to its own line, which the timeline's tree does not count as truncated; at the focused level, with all of it selected, the focused node's selection is no longer than the text
+it cut to its own line, which the timeline's tree does not count as truncated; with a password edit inside the
+RichEdit neither holds any of its text, ax.window_text gives ax_unreadable_nodes_or_text and ax.window_tree is
+truncated; at the focused level, with all of it selected, the focused node's selection is no longer than the text
 leaves room for. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
 whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
 (layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
@@ -248,8 +253,10 @@ NAMED_LABEL_ID, NAMED_ID = 104, 105
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
 WM_SECRET = 0x8002  # wParam 1 makes the password edit inside send (secret), 0 destroys it
+WM_DOC_SECRET = 0x8004  # wParam 1 makes the password edit inside the RichEdit (doc_secret), 0 destroys it
 WM_LAYOUT = 0x8003  # wParam: the keyboard layout (HKL) the windows' thread activates
 SECRET_ID = 112
+DOC_SECRET_ID = 114
 # A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
 INPUT_MARKER = 0x44464355  # win32.h's kInputMarker, the dwExtraInfo of control.act's input
@@ -563,13 +570,14 @@ class TestWindow:
     send, a button with a SEND_TEXT static text in it. The second holds named, a plain edit with NAMED_TEXT after a
     NAMED_LABEL label. crowd holds crowd_buttons, one button for each name of CROWD. combo_window, hidden until
     show_combo, holds combo, an editable combo box with COMBO_TEXT whose text its owner takes (adopted) only on
-    CBN_EDITCHANGE, and combo_button. doc_window, hidden until show_document, holds doc, a RichEdit with DOC_TEXT."""
+    CBN_EDITCHANGE, and combo_button. doc_window, hidden until show_document, holds doc, a RichEdit with DOC_TEXT, and
+    inside it doc_secret, a password edit, while secret_in_document has made it."""
 
     def __init__(self):
         self.hwnd = self.second = self.edit = self.password = self.button = self.named = None
         self.pane = self.check = self.send = self.crowd = None
         self.combo_window = self.combo = self.combo_button = None
-        self.doc_window = self.doc = None
+        self.doc_window = self.doc = self.doc_secret = None
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
@@ -641,6 +649,14 @@ class TestWindow:
                 return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == 0x0300 << 16 | EDIT_ID and self.slow_change:
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
+            if msg == WM_DOC_SECRET and hwnd == self.doc_window:
+                if wparam:
+                    self.doc_secret = user32.CreateWindowExW(0, 'EDIT', PASSWORD_TEXT, style | 0x0020, 8, 8, 120, 24,
+                                                             self.doc, DOC_SECRET_ID, instance, None)
+                else:
+                    user32.DestroyWindow(self.doc_secret)
+                    self.doc_secret = None
+                return 0
             if msg == WM_HANG and hwnd == self.hwnd:
                 time.sleep(wparam / 1000)
                 return 0
@@ -804,6 +820,15 @@ class TestWindow:
     def secret_in_send(self, on):
         """Makes a password edit with PASSWORD_TEXT inside send (secret), or destroys it."""
         user32().SendMessageW(self.hwnd, WM_SECRET, 1 if on else 0, 0)
+
+    def secret_in_document(self, on):
+        """Makes a password edit with PASSWORD_TEXT inside doc (doc_secret), or destroys it."""
+        user32().SendMessageW(self.doc_window, WM_DOC_SECRET, 1 if on else 0, 0)
+
+    def caret_in_edit(self, at):
+        """Moves the keyboard focus to the edit with an empty selection at UTF-16 offset at (EM_SETSEL)."""
+        self.focus_control(EDIT_ID)
+        user32().SendMessageW(self.edit, 0x00B1, at, at)
 
     def hang(self, seconds):
         """The windows' thread sleeps for seconds from now: UIA's calls into the test window wait meanwhile."""
@@ -2189,6 +2214,23 @@ def desktop_ax(exe, checks, window, target):
     got = ask('ax.dialog_buttons', pid=me)
     checks.expect(got.get('result') == {'buttons': []}, 'desktop ax.dialog_buttons of a window that is no dialog',
                   f'answer {got!r:.300}')
+    got = ask('attention.sample', guard_focus=True, signals_only=True, include_media=False)
+    checks.expect((got.get('result') or {}).get('focus_clear') is True,
+                  'desktop attention.sample guard_focus lets a plain edit in', f'answer {got!r:.300}')
+    got = ask('ax.focused', pid=me, check_selection=True)
+    focus = (got.get('result') or {}).get('focus') or {}
+    checks.expect(focus.get('selection_empty') is False and 'caret_offset' not in focus,
+                  'desktop ax.focused check_selection of a selection is not empty and has no caret_offset',
+                  f'answer {got!r:.300}')
+    before = EDIT_TEXT[:EDIT_TEXT.index(SELECTED)]
+    window.caret_in_edit(len(before.encode('utf-16-le')) // 2)
+    time.sleep(0.2)
+    got = ask('ax.focused', pid=me, check_selection=True)
+    focus = (got.get('result') or {}).get('focus') or {}
+    checks.expect(focus.get('selection_empty') is True and focus.get('caret_offset') == len(before.encode('utf-16-le')) // 2,
+                  'desktop ax.focused check_selection gives the caret_offset of the text before the caret in UTF-16 units',
+                  f'answer {got!r:.300}')
+    window.focus_control(EDIT_ID)
 
     got = ask('ax.watch', pid=me, notifications=['focus', 'value', 'selection'], read_selected_text=True,
               read_value=True, manual_accessibility=True, watch_id='replay')
@@ -2215,6 +2257,9 @@ def desktop_ax(exe, checks, window, target):
     checks.expect(focus.get('subrole') == 'AXSecureTextField' and focus.get('caret', 'absent') is None,
                   'desktop ax.focused of the password edit has no caret', f'answer {got!r:.300}')
     secure_input(ask, checks, True, 'the password edit')
+    got = ask('attention.sample', guard_focus=True, signals_only=True, include_media=False)
+    checks.expect((got.get('result') or {}).get('focus_clear') is False,
+                  'desktop attention.sample guard_focus keeps a password edit out', f'answer {got!r:.300}')
     got = ask('ax.selected_text', pid=me)
     checks.expect(got.get('result') == {'text': None}, 'desktop ax.selected_text of the password edit is null',
                   f'answer {got!r:.300}')
@@ -3534,6 +3579,25 @@ def desktop_document(exe, checks, window):
             checks.expect(result.get('matched') is True and f', Value: {DOC_HEAD}tea' in result.get('text', ''),
                           'desktop ax.window_tree holds the RichEdit document\'s text',
                           f'answer {got!a:.600}')
+            window.secret_in_document(True)
+            try:
+                time.sleep(0.3)
+                text = ask('ax.window_text', pid=me, level='window', window_bounds=bounds)
+                tree = ask('ax.window_tree', pid=me, window_bounds=bounds)
+                coverage = (text.get('result') or {}).get('coverage') or {}
+                print(f'note: desktop ax.window_tree of the document window with a password edit inside the document: '
+                      f'{(tree.get("result") or {}).get("text", "")!a:.400}', flush=True)
+                checks.expect(text.get('result') and tree.get('result') and DOC_HEAD not in json.dumps(text)
+                              and DOC_HEAD not in json.dumps(tree),
+                              'desktop ax.window_text and ax.window_tree read no text of a document that holds a password '
+                              'edit', f'window_text {text!a:.400}, window_tree {tree!a:.400}')
+                checks.expect('ax_unreadable_nodes_or_text' in coverage.get('reasons', [])
+                              and coverage.get('status') == 'truncated'
+                              and (tree.get('result') or {}).get('truncated') is True,
+                              'desktop a document left unread gives ax_unreadable_nodes_or_text and a truncated tree',
+                              f'coverage {coverage}, window_tree {tree!a:.300}')
+            finally:
+                window.secret_in_document(False)
             took = window.focus_document()
             time.sleep(0.3)
             got = ask('ax.window_text', pid=me, level='focused', window_bounds=bounds)

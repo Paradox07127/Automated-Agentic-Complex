@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,9 @@ struct Read {
     // for none.
     size_t focused = kNone, pointed = kNone;
     bool skipped = false;  // a subtree or the text controls' values were not read in time
+    // The keys of the Document controls whose text was not read: one neither pattern gave a text of, or one with a
+    // password control under it.
+    std::set<std::string> unread;
 };
 
 // A cache request over scope with the properties a line reads, and the walk's bounds and patterns when observe is set.

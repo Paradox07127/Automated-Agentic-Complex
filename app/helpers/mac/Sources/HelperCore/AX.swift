@@ -49,6 +49,8 @@ final class AXReader {
     private(set) var timedOut = false
     /// The last failure other than a timeout or a missing value.
     private(set) var failure: AXError?
+    /// How many such failures there were.
+    private(set) var failures = 0
 
     /// `deadline` ends the reads too, and shortens each message to the time left.
     init(pid: Int32, limit: Float, deadline: Date? = nil) {
@@ -77,7 +79,9 @@ final class AXReader {
             timedOut = true
             AX.timedOut(pid)
         case .noValue, .attributeUnsupported, .parameterizedAttributeUnsupported: break
-        default: failure = status
+        default:
+            failure = status
+            failures += 1
         }
         return false
     }

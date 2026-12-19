@@ -4,8 +4,9 @@ import AppKit
 // a button that writes "pressed" into it, and a password field. Its app tells AX that the field has the focus and the
 // panel is the focused window, without taking the keyboard. Prints "<pid> <window number>" once it is on screen; stdin
 // lines: "move" moves it 40 points and prints "moved"; "title <text>" retitles the panel, "value <text>" sets the field,
-// "other" posts a value change of the button and "focus secret" or "focus field" tells AX that the password field or the
-// field has the focus, each printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
+// "other" posts a value change of the button, "focus secret" or "focus field" tells AX that the password field or the
+// field has the focus, and "secret off" or "secret on" takes the password field out of the panel or puts it back, each
+// printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
 // control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
 // With the argument "cover" it shows, in place of the panel, a transparent window that lets clicks through over where the
 // panel shows, a level above it, and prints that window's number.
@@ -85,6 +86,9 @@ Thread {
                 say("done")
             case "focus":
                 app.setAccessibilityApplicationFocusedUIElement(text == "secret" ? secret.cell : field.cell)
+                say("done")
+            case "secret":
+                if text == "off" { secret.removeFromSuperview() } else { panel.contentView?.addSubview(secret) }
                 say("done")
             case "click":
                 let xy = text.split(separator: " ").compactMap { Double($0) }

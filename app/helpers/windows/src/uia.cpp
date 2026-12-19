@@ -236,7 +236,8 @@ json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads
     return selected.empty() ? json::null() : json::str(selected);
 }
 
-json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads, bool* cut) {
+json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads, bool* cut,
+                       bool* unread) {
     if (info.secure) return json::null();
     auto fit = [&](std::wstring text) {
         if (text.size() > static_cast<size_t>(max_units)) {
@@ -268,7 +269,9 @@ json::Value value_text(IUIAutomationElement* element, const Info& info, int max_
     bool document = info.type == UIA_DocumentControlTypeId;
     json::Value first = document ? by_text() : by_value();
     if (first.type != json::Type::Null || reads.timed_out) return first;
-    return document ? by_value() : by_text();
+    json::Value second = document ? by_value() : by_text();
+    if (unread && second.type == json::Type::Null) *unread = true;
+    return second;
 }
 
 json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads) {
@@ -667,8 +670,9 @@ thread_local std::shared_ptr<Watch> t_starting;
 
 // ---- ax.focused, ax.selected_text
 
-// Comparing endpoints avoids reading selected text or a potentially long prefix of the document.
-// UIA text units can span multiple UTF-16 code units, so use the caret geometry, never a guessed offset.
+// selection_empty from the selection's endpoints, without reading the selected text. With it empty, caret_offset in
+// UTF-16 units, as selected_text measures a selection's start: the length of the text from the document's start to the
+// caret, read and dropped, and left out at kMaxTextUnits or more.
 void check_selection(IUIAutomationElement* element, Reads& reads, json::Value& focus) {
     ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
     ComPtr<IUIAutomationTextRangeArray> ranges;
@@ -678,6 +682,14 @@ void check_selection(IUIAutomationElement* element, Reads& reads, json::Value& f
         count == 1 && reads.ok(ranges->GetElement(0, &first)) && first &&
         reads.ok(first->CompareEndpoints(TextPatternRangeEndpoint_Start, first.Get(), TextPatternRangeEndpoint_End, &order))) {
         focus.set("selection_empty", json::boolean(order == 0));
+        ComPtr<IUIAutomationTextRange> before;
+        BSTR head = nullptr;
+        if (order == 0 && reads.ok(pattern->get_DocumentRange(&before)) && before &&
+            reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, first.Get(), TextPatternRangeEndpoint_Start)) &&
+            reads.ok(before->GetText(kMaxTextUnits, &head)) && SysStringLen(head) < kMaxTextUnits) {
+            focus.set("caret_offset", json::integer(static_cast<int64_t>(SysStringLen(head))));
+        }
+        SysFreeString(head);
     }
 }
 

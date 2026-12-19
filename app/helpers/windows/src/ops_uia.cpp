@@ -259,6 +259,14 @@ Outcome text_answer(bool matched, std::string text, json::Value nodes, json::Val
     return success(std::move(result));
 }
 
+// Whether a line of lines is of a Document whose text was not read (tree::Read's unread).
+bool shows_unread(const tree::Items& items, const tree::Walked& lines, const std::set<std::string>& unread) {
+    for (size_t at : lines.items) {
+        if (unread.count(tree::key(items.items[at].element.Get()))) return true;
+    }
+    return false;
+}
+
 // One read of a window through tree::walk: at the window level its lines, at the focused level the focused control's
 // line alone without its value, each with the focused control's selection as a last line, cut to what the scalars
 // leave; one node per numbered line, the line number its id. The text is not redacted (the main process does).
@@ -274,6 +282,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
     ComPtr<IUIAutomationElement> focus;
     size_t focused = tree::kNone;
     bool skipped = false;
+    std::set<std::string> unread;
     if (p.focused_level) {
         // The focused control is in this window only while the window has the foreground.
         HWND front = GetForegroundWindow();
@@ -301,6 +310,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         items = std::move(read.items);
         focus = read.focus;
         skipped = read.skipped;
+        unread = std::move(read.unread);
         auto own = focus ? items.keys.find(tree::key(focus.Get())) : items.keys.end();
         if (own != items.keys.end()) focused = own->second;
     }
@@ -351,6 +361,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
     std::vector<std::string> reasons;
     if (skipped || reads.timed_out) reasons.push_back("ax_time_slice");
     if (lines.truncated || cut || clips(items, lines, kTextValueScalars)) reasons.push_back("char_budget");
+    if (shows_unread(items, lines, unread)) reasons.push_back("ax_unreadable_nodes_or_text");
     json::Value covered = coverage(scope, !reasons.empty(), reasons, lines.items.size(), uia::scalars(text));
     return text_answer(true, std::move(text), std::move(nodes), std::move(covered));
 }
@@ -422,7 +433,7 @@ Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request&
     Outcome walked = tree::walk(automation, hwnd, p.pid, window_rect(hwnd), true, false, request, read);
     if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
     tree::Walked lines = tree::outline(read.items, tree::Text(), kTreeLines, kTreeScalars, {read.focused});
-    lines.truncated = lines.truncated || read.skipped;
+    lines.truncated = lines.truncated || read.skipped || shows_unread(read.items, lines, read.unread);
     std::string window = std::to_string(p.pid) + ":" + std::to_string(reinterpret_cast<uintptr_t>(hwnd));
     return tree_answer(std::move(lines), read.items.secure, window, p.previous);
 }

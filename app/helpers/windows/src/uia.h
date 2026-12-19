@@ -122,8 +122,9 @@ struct Selection { int start = -1, length = 0; };
 json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads, Selection* range = nullptr);
 // A text control's value (ValuePattern, else TextPattern; a Document the other way round), at most max_units UTF-16
 // units, cut set when there was more; null when it has none. Never of a password control.
+// unread, when given, is set when neither pattern gave a text.
 json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads,
-                       bool* cut = nullptr);
+                       bool* cut = nullptr, bool* unread = nullptr);
 // The caret at the selection's start when it lies within 40 px of the control, else null.
 json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads);
 // An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
@@ -193,7 +194,8 @@ struct Info {
     RECT bounds{};
     bool has_bounds = false;  // a non-empty bounding rectangle
     bool password = false;    // IsPassword
-    bool secure = false;      // by secure(): what no read of a value, label or selection touches
+    bool secure = false;      // by secure(), or one of its reads failed: no read of a value, label or selection
+                              // touches it
     bool offscreen = false, modal = false, editable_value = false;
     DWORD pid = 0;
     std::wstring name, help, class_name;
@@ -218,21 +220,29 @@ inline Info info(IUIAutomationElement* element) {
         i.has_bounds = true;
     }
     BOOL on = FALSE;
-    if (SUCCEEDED(element->get_CachedIsPassword(&on))) i.password = on != FALSE;
+    bool all_read = SUCCEEDED(element->get_CachedIsPassword(&on));
+    if (all_read) i.password = on != FALSE;
     on = FALSE;
     if (SUCCEEDED(element->get_CachedIsOffscreen(&on))) i.offscreen = on != FALSE;
     int pid = 0;
     if (SUCCEEDED(element->get_CachedProcessId(&pid)) && pid > 0) i.pid = static_cast<DWORD>(pid);
     BSTR text = nullptr;
-    if (SUCCEEDED(element->get_CachedName(&text))) i.name = take_wide(text);
+    bool read = SUCCEEDED(element->get_CachedName(&text));
+    if (read) i.name = take_wide(text);
+    all_read = all_read && read;
     text = nullptr;
-    if (SUCCEEDED(element->get_CachedHelpText(&text))) i.help = take_wide(text);
+    read = SUCCEEDED(element->get_CachedHelpText(&text));
+    if (read) i.help = take_wide(text);
+    all_read = all_read && read;
     text = nullptr;
-    if (SUCCEEDED(element->get_CachedClassName(&text))) i.class_name = take_wide(text);
+    read = SUCCEEDED(element->get_CachedClassName(&text));
+    if (read) i.class_name = take_wide(text);
+    all_read = all_read && read;
     i.editable_value = cached_flag(element, UIA_IsValuePatternAvailablePropertyId) &&
                        !cached_flag(element, UIA_ValueIsReadOnlyPropertyId);
     i.modal = cached_flag(element, UIA_WindowIsModalPropertyId);
-    i.secure = secure(i.password, i.type, i.class_name, i.name, i.help);
+    // A property secure() reads that did not come back counts as sensitive.
+    i.secure = !all_read || secure(i.password, i.type, i.class_name, i.name, i.help);
     return i;
 }
 
