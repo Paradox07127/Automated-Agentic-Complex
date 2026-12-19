@@ -26,7 +26,8 @@
 
 /* The field: the game's white chat capsule (bg_common_r30) with dark ink; one line is a capsule, more
    lines keep its round ends. Focused, a 2 px ring in the focus colour. */
-.comm [data-slot='input'] [data-hud] > span {
+.comm [data-slot='input'] [data-hud] > span,
+.comm [data-slot='input'] [data-hud] > span:hover {
   border-radius: calc(var(--ef-h-md) / 2);
   border: 1px solid var(--ef-hud-ink-rule);
   background: var(--ef-paper);

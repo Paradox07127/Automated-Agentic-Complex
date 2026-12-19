@@ -16,6 +16,7 @@
   .root,
   .root .col {
     --chip-fill: var(--ef-hud-solid);
+    --chip-dark: var(--ef-hud-solid);
   }
 }
 

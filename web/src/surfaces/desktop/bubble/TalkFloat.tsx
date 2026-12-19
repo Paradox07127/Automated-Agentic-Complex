@@ -172,7 +172,7 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
         <div className={styles.foot}>
           <p className={styles.meta}>{t('bubble.talkMeta', { time: formatClock(rows[0]?.at ?? Date.now()), count: hers })}</p>
           <div className={styles.acts} data-bubble-acts="">
-            {wide && <WhiteCapsule label={t('bubble.openInChat')} icon="g-chat" onClick={() => onRead(current)} />}
+            {wide && now.of === 'line' && <WhiteCapsule label={t('bubble.openInChat')} icon="g-chat" onClick={() => onRead(current)} />}
             <WhiteCapsule label={t('bubble.reply')} icon="send" onClick={onReply} />
             {onStop && <StopAct onStop={onStop} />}
             {vote &&
