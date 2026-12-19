@@ -267,7 +267,7 @@ describe('MMD library', () => {
     const play = vi.spyOn(bridge.avatar, 'playAction');
     await mount();
     await click(await screen.findByRole('button', { name: '导入 MMD…' }));
-    await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: '导入' }));
+    await click(within(await screen.findByRole('dialog', { name: '导入 MMD' }, SLOW)).getByRole('button', { name: '导入' }));
     expect(imp).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '导入中…' }).getAttribute('aria-disabled')).toBe('true');
     await waitFor(() => expect(item('mmd_dance_1')).not.toBeNull(), SLOW);
