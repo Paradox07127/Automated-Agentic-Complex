@@ -2,16 +2,18 @@
 // desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
 import { VideoTrack } from './video.ts';
-import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, PUSHED_FEED, withinView, type MediaMessage, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
+import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
 /** A display's current picture: a Chromium track, or the last key frame the shell pushed (`PUSHED_FEED`). */
 interface Feed {
   fps: number;
   open(): boolean;
-  /** Null while there is no picture to draw. */
-  picture(): { source: CanvasImageSource; width: number; height: number } | null;
+  /** Null while there is no picture to draw. A pushed picture carries its capture time. */
+  picture(): { source: CanvasImageSource; width: number; height: number; at?: number } | null;
   close(): void;
   push?(frame: VideoPicture | null): Promise<void>;
+  /** A pushed feed: when its picture was captured, or when it opened before the first. */
+  captured?(): number;
 }
 const video = new VideoTrack();
 let sharing: number | null = null;
@@ -68,19 +70,21 @@ async function sources(ids: string[], fps: number, owner: number | null): Promis
 
 function pushed(fps: number): Feed {
   const track = new VideoTrack();
-  let surface: OffscreenCanvas | null = null, ended = false;
+  let surface: OffscreenCanvas | null = null, at = Date.now(), ended = false;
   const close = () => {
     ended = true;
     surface = null;
     track.close();
   };
-  return { fps, open: () => !ended, close,
-    picture: () => surface && { source: surface, width: surface.width, height: surface.height },
+  return { fps, open: () => !ended, close, captured: () => at,
+    picture: () => surface && { source: surface, width: surface.width, height: surface.height, at },
     async push(frame) {
-      if (!frame || ended) return close();
+      if (!frame) return close();
       const next = surface?.width === frame.width && surface.height === frame.height ? surface : new OffscreenCanvas(frame.width, frame.height);
       await track.image(frame, next);
-      if (!ended) surface = next;
+      if (ended) throw new Error('stream_ended');
+      surface = next;
+      at = frame.at;
     } };
 }
 
@@ -94,6 +98,8 @@ function difference(pixels: Uint8ClampedArray): number {
 }
 
 const buffers = new Map<string, OffscreenCanvas>();
+/** Per purpose, the masks and allowed areas it drew under since the oldest pushed picture was captured. */
+const covers = new Map<string, Cover[]>();
 function canvas(key: string, w: number, h: number) {
   const existing = buffers.get(key);
   if (existing && existing.width === w && existing.height === h) return existing;
@@ -115,8 +121,12 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     if (!picture) throw new Error('no_frames');
     return picture;
   });
-  const at = Date.now();
-  const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion' && masks.length === 0 && allowed === undefined
+  const now = Date.now(), oldest = Math.min(now, ...[...feeds.values()].map(f => f.captured?.() ?? now));
+  const history = noteCover(covers.get(purpose) ?? [], masks, allowed, now, oldest);
+  covers.set(purpose, history);
+  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too.
+  const { at, masks: hidden, allowed: shown } = coverFor(history, pictures.map(p => p.at), now);
+  const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion' && hidden.length === 0 && shown.length === 0
     ? { x: 0, y: 0, width: pictures[i].width, height: pictures[i].height } : b);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));
@@ -146,16 +156,16 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
       ctx.beginPath();
       ctx.rect(view.x, view.y, view.width, view.height);
       ctx.clip();
-      if (allowed) {
+      for (const set of shown) {
         ctx.beginPath();
-        for (const r of allowed) {
+        for (const r of set) {
           const b = withinView(r, source, view);
           ctx.rect(Math.ceil(b.x), Math.ceil(b.y), Math.max(0, Math.floor(b.width) - 2), Math.max(0, Math.floor(b.height) - 2));
         }
         ctx.clip();
       }
       ctx.drawImage(pictures[i].source, view.x, view.y, view.width, view.height);
-      for (const r of masks) {
+      for (const r of hidden) {
         const b = withinView(r, source, view);
         ctx.fillRect(Math.floor(b.x) - 2, Math.floor(b.y) - 2, Math.ceil(b.width) + 5, Math.ceil(b.height) + 5);
       }
@@ -198,7 +208,7 @@ export function installCapture() {
   ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: MediaMessage) => {
     try {
       const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing)
-        : 'push' in request ? await feeds.get(request.push)?.push?.(request.frame) : await draw(request);
+        : 'push' in request ? await pushTo(feeds.get(request.push), request.frame) : await draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {
       ipcRenderer.send(MEDIA_REPLY, n, null, error instanceof DOMException && error.name === 'NotAllowedError'

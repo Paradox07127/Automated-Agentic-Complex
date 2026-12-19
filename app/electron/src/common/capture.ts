@@ -38,6 +38,37 @@ export interface VideoPicture {
   change: number;
 }
 
+/** The masks and allowed areas a purpose draws under from `since`. */
+export interface Cover { since: number; masks: Rect[]; allowed?: Rect[] }
+
+/** Adds the request's cover when it changed, and drops those that ended before `oldest`, the oldest capture still drawable. */
+export function noteCover(history: Cover[], masks: Rect[], allowed: Rect[] | undefined, now: number, oldest: number): Cover[] {
+  const last = history.at(-1);
+  const next = last && JSON.stringify([last.masks, last.allowed]) === JSON.stringify([masks, allowed]) ? history
+    : [...history, { since: last ? now : -Infinity, masks, allowed }];
+  let i = next.length - 1;
+  while (i > 0 && next[i].since > oldest) i--;
+  return next.slice(i);
+}
+
+/** When a picture of tiles was captured (each pushed tile's time, undefined for a live track read `now`) and what it is
+ * drawn under: every mask in force since then, and each allowed set since then, to be intersected. */
+export function coverFor(history: Cover[], times: (number | undefined)[], now: number): { at: number; masks: Rect[]; allowed: Rect[][] } {
+  const at = Math.min(now, ...times.filter(t => t !== undefined));
+  let i = history.length - 1;
+  while (i > 0 && history[i].since > at) i--;
+  const since = history.slice(i);
+  return { at, masks: since.flatMap(c => c.masks), allowed: since.flatMap(c => c.allowed ? [c.allowed] : []) };
+}
+
+/** Draws a key frame on a pushed feed; rejects when the feed is gone, so the shell never counts it as drawn. Null ends it. */
+export async function pushTo(feed: { open(): boolean; push?(frame: VideoPicture | null): Promise<void> } | undefined,
+                             frame: VideoPicture | null): Promise<void> {
+  if (!frame) return feed?.push?.(null);
+  if (!feed?.push || !feed.open()) throw new Error('stream_ended');
+  await feed.push(frame);
+}
+
 export interface MediaReader {
   // One active reader per source. Tracks stop when the last lease goes.
   sources(ids: string[], fps: number, sharing: number | null): Promise<void>;

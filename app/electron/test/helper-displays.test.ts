@@ -8,12 +8,16 @@ const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
 
 function fixture() {
   const h = { avatar: 700 as number | null, starts: [] as Record<string, unknown>[], stops: 0, pushed: [] as [string, VideoPicture | null][],
-    sources: [] as string[][], answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
+    sources: [] as string[][], answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } },
+    drawable: true };
   const displays = new HelperDisplays({
     page: {
       async sources(ids) { h.sources.push(ids); },
       async read() { return null; },
-      async push(id, frame) { h.pushed.push([id, frame]); },
+      async push(id, frame) {
+        if (frame && !h.drawable) throw new Error('stream_ended');
+        h.pushed.push([id, frame]);
+      },
       dispose() {},
     },
     helper: { async request(op, params) {
@@ -88,4 +92,58 @@ test('a display capture that ends, or a refused start, fails the share instead o
   await assert.rejects(displays.sources(['display:1'], 30, -1), /permission_denied/);
   displays.dispose();
   assert.equal(h.stops, 1);
+});
+
+test('a refused move of a running capture ends every display feed instead of keeping its picture', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1', 'display:3'], 30, -1);
+  await settle();
+  video(1, [700]);
+  video(3, [700]);
+  await opening;
+  h.answer = { ok: false, error: { code: 'permission_denied' } };
+  h.avatar = 812;
+  assert.equal(displays.uncaptured(812), false);
+  await settle();
+  assert.deepEqual(h.starts.at(-1), { displays: [1, 3], exclude: [812], max_fps: 30 });
+  assert.deepEqual(h.pushed.filter(([, frame]) => frame === null).map(([id]) => id).sort(), ['display:1', 'display:3']);
+});
+
+test('a capture that ends before its first picture fails the share at once', async () => {
+  const { displays } = fixture();
+  const started = performance.now();
+  const opening = displays.sources(['display:1'], 30, -1);
+  await settle();
+  displays.event('desktop.ended', { display_id: 1 });
+  await assert.rejects(opening, /capture_failed/);
+  assert.ok(performance.now() - started < 1000, 'the share does not wait for the first picture of an ended capture');
+});
+
+test('a capture started again before its first picture fails the first share instead of leaving it waiting', async () => {
+  const { displays, h, video } = fixture();
+  const started = performance.now();
+  const first = displays.sources(['display:1'], 30, -1).then(() => null, (error: Error) => error);
+  await settle();
+  const second = displays.sources(['display:1'], 15, -1);
+  await settle();
+  assert.equal(h.starts.length, 2);
+  assert.match((await first)?.message ?? '', /capture_failed/);
+  assert.ok(performance.now() - started < 1000);
+  video(1, [700]);
+  await second;
+  assert.equal(displays.uncaptured(700), true);
+});
+
+test('a picture the page could not draw neither counts as drawn nor opens the share', async () => {
+  const { displays, h, video } = fixture();
+  h.drawable = false;
+  let opened = false;
+  const opening = displays.sources(['display:1'], 30, -1).then(() => { opened = true; }, (error: Error) => error);
+  await settle();
+  video(1, [700]);
+  await settle();
+  assert.equal(displays.uncaptured(700), false);
+  assert.equal(opened, false);
+  assert.match((await opening)?.message ?? '', /capture_failed/);
+  assert.equal(opened, false);
 });

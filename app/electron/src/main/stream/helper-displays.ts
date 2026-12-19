@@ -30,7 +30,7 @@ export class HelperDisplays implements MediaReader {
   private readonly drawn = new Map<number, number[]>();
   private readonly latest = new Map<number, Frame>();
   private readonly busy = new Set<number>();
-  private readonly firsts = new Map<number, () => void>();
+  private readonly firsts = new Map<number, { resolve(): void; reject(error: Error): void }>();
 
   constructor(p: Ports) { this.p = p; }
 
@@ -87,12 +87,16 @@ export class HelperDisplays implements MediaReader {
     }
     const wanted = this.wanted = { displays, fps, exclude };
     for (const id of this.drawn.keys()) if (!displays.includes(id)) this.drawn.delete(id);
-    const firsts = displays.filter(id => !this.drawn.has(id)).map(id => new Promise<void>(resolve => this.firsts.set(id, resolve)));
+    const firsts = Promise.all(displays.filter(id => !this.drawn.has(id)).map(id => new Promise<void>((resolve, reject) => {
+      this.firsts.get(id)?.reject(new Error('capture_failed'));
+      this.firsts.set(id, { resolve, reject });
+    })));
+    firsts.catch(() => {});
     const r = await this.p.helper.request('desktop.start', { displays, ...(exclude !== null && { exclude: [exclude] }), max_fps: fps });
     if (this.wanted !== wanted) return;
     if (!r.ok) {
       this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);
-      this.end();
+      this.fail();
       throw new Error(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
     }
     this.p.log(`LIVE desktop displays=${displays} excluded=${JSON.stringify(r.result.excluded)}`);
@@ -101,7 +105,7 @@ export class HelperDisplays implements MediaReader {
       this.p.log(`LIVE desktop no first picture displays=${displays}`);
       reject(new Error('capture_failed'));
     }, FIRST_FRAME_MS); });
-    try { await Promise.race([Promise.all(firsts), late]); } finally { clearTimeout(timer); }
+    try { await Promise.race([firsts, late]); } finally { clearTimeout(timer); }
   }
 
   /** One picture in flight per display; a newer one replaces any still waiting. */
@@ -114,7 +118,7 @@ export class HelperDisplays implements MediaReader {
         await this.p.page.push(PUSHED_FEED + id, picture);
         if (!this.wanted?.displays.includes(id)) return;
         this.drawn.set(id, excluded);
-        this.firsts.get(id)?.();
+        this.firsts.get(id)?.resolve();
         this.firsts.delete(id);
       }
     } catch (error) {
@@ -134,6 +138,7 @@ export class HelperDisplays implements MediaReader {
     this.wanted = null;
     this.drawn.clear();
     this.latest.clear();
+    for (const first of this.firsts.values()) first.reject(new Error('capture_failed'));
     this.firsts.clear();
   }
 }
