@@ -28,7 +28,7 @@ interface InspectorProps {
   onRemove: () => void;
 }
 
-/** 检查器「当前舞蹈」，在选中的行下面展开：动作文件、口型、镜头、音源、每个角色的同步、没对上的表情；底下换音源、改名、删除。没有的项不画。 */
+/** 检查器「当前舞蹈」，在选中的行下面展开：动作文件、口型、镜头、音源、每个角色的同步、没对上的表情连成一行；底下换音源、改名，删除靠右。没有的项不画。 */
 export function Inspector({ entry, detail, readError, onRetry, roster, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const face = detail?.face;
@@ -97,13 +97,13 @@ export function Inspector({ entry, detail, readError, onRetry, roster, editOff, 
         )}
       </dl>
       <div className={styles.ops} role="group" aria-label={t('inspector.opsAria')}>
-        <Btn variant="secondary" label={t('inspector.changeAudio')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>
+        <Btn size="sm" label={t('inspector.changeAudio')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onMedia}>
           {t('inspector.changeAudio')}
         </Btn>
-        <Btn variant="secondary" label={t('inspector.rename')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRename}>
+        <Btn size="sm" label={t('inspector.rename')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRename}>
           {t('inspector.rename')}
         </Btn>
-        <Btn variant="secondary" label={t('common:actions.delete')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRemove}>
+        <Btn size="sm" label={t('common:actions.delete')} disabled={editOff != null} disabledReason={editOff ?? ''} onClick={onRemove}>
           {t('common:actions.delete')}
         </Btn>
       </div>

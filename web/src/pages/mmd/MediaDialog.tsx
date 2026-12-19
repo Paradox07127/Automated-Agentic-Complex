@@ -2,9 +2,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry } from '../../bridge';
-import { Btn, Dialog } from '../../ui';
-import { GameSeg } from '../../ui/game';
-import dialog from '../../ui/Dialog.module.css';
+import { Btn, Field } from '../../ui';
+import { GameSeg, Pop } from '../../ui/game';
 import styles from './ImportDialog.module.css';
 
 export interface MediaDialogProps {
@@ -20,14 +19,14 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
   const n = offset.trim() === '' ? null : Number(offset);
   const bad = bgm === 'pick' && n !== null && !Number.isFinite(n);
   return (
-    <Dialog
+    <Pop
       open
       title={t('inspector.changeAudio')}
       onClose={onCancel}
       keepOnScrim
-      footer={
+      actions={
         <>
-          <Btn variant="secondary" onClick={onCancel}>
+          <Btn onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" disabled={bad} disabledReason={t('import.badOffset')} onClick={() => onSave({ bgm, bgmStartS: bgm === 'pick' ? n : null })}>
@@ -46,13 +45,11 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
           ]}
           onChange={(v) => setBgm(v as 'pick' | 'none')}
         />
-        <label className={styles.offset}>
-          {t('import.offset')}
-          <input className={dialog.input} inputMode="decimal" aria-label={t('import.offset')} value={offset} placeholder="0" disabled={bgm === 'none'} aria-invalid={bad}
-            onChange={(e) => setOffset(e.currentTarget.value)} />
-          {t('import.seconds')}
-        </label>
+        <div className={styles.offset}>
+          <span className={styles.cap}>{t('import.offset')}</span>
+          <Field label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} placeholder="0" disabled={bgm === 'none'} invalid={bad} suffix={t('import.seconds')} onChange={setOffset} />
+        </div>
       </div>
-    </Dialog>
+    </Pop>
   );
 }

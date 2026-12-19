@@ -1,7 +1,6 @@
-/* 角色 › MMD over the training room: the stage and the timeline left, the panel (Panel.module.css) and the rail right, the play bar along the bottom. */
+/* 角色 › MMD over the training room: the stage, the timeline and the play bar left, the panel (Panel.module.css) and the rail right. */
 .page {
   --edge: 20px;
-  --deck-h: 60px;
 }
 
 .bars {
@@ -24,10 +23,6 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-}
-
-.page[data-deck] .left {
-  bottom: calc(var(--deck-h) + 10px);
 }
 
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */
@@ -97,10 +92,17 @@
   font: 700 16px / 1.2 var(--ef-font-sans);
 }
 
-/* Why there is no preview: top left, as the stage tag. */
+/* Whose play the stage shows: a grey tag at the top left. */
+.src {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+}
+
+/* Why there is no preview: under the source tag. */
 .tag {
   position: absolute;
-  top: 18px;
+  top: 36px;
   left: 0;
   display: flex;
   flex-wrap: wrap;
@@ -116,7 +118,7 @@
 }
 
 .tag[data-at='switch'] {
-  top: 52px;
+  top: 70px;
 }
 
 /* The timeline under the stage (Timeline.module.css fills this box). */
@@ -147,21 +149,30 @@
   font-size: var(--ef-fs-body);
 }
 
-/* The play bar across the scene's foot, over the rail's foot too. */
-.deck {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 4;
+/* The play bar under the timeline: where the desktop plays, ⓘ and 桌面播放. */
+.deskAt {
+  flex: none;
+}
+
+/* A long place name wraps the keys onto a second line instead of cutting the segment. */
+.deskAt > [data-stub='FootBar'] {
+  flex-wrap: wrap;
+}
+
+.deskAt > [data-stub='FootBar'] > :first-child {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.deskAt > [data-stub='FootBar'] > :last-child {
+  margin-left: auto;
+}
+
+.where {
   display: flex;
   align-items: center;
-  gap: 8px 14px;
-  height: var(--deck-h);
-  padding: 0 calc(var(--edge) + 8px);
-  background: color-mix(in srgb, var(--ef-hud-row-head) 94%, transparent);
-  color: var(--ef-text-1);
-  font-size: var(--ef-fs-caption);
+  gap: var(--ef-sp-8);
+  min-width: 0;
 }
 
 .cap {
@@ -172,15 +183,16 @@
 
 .note {
   min-width: 0;
+  overflow: hidden;
   color: var(--ef-hud-text-2);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 925 × 515: closer edges, a shorter timeline and bar. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .page > * {
     --edge: 10px;
-    --deck-h: 44px;
   }
 
   .left {

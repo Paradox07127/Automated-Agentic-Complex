@@ -7,8 +7,8 @@ import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, InfoTip, Menu, SearchField } from '../../ui';
-import { GameSeg, LoadBar, type GameTab } from '../../ui/game';
+import { Btn, ErrBar, InfoTip, Menu, Pill, SearchField } from '../../ui';
+import { FootBar, GameSeg, LoadBar, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -60,7 +60,7 @@ export interface MmdShell {
   onScene?: (s: SceneReport) => void;
 }
 
-/** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频动捕」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
+/** 角色 › MMD：左边舞台（页内预览）、时间线和桌面播放条，右边「舞蹈库 · 视频动捕」两个页签。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，角色的演出列表在库下面。 */
 export function MmdPage({ shell }: { shell: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const qc = useQueryClient();
@@ -120,7 +120,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // A narrow scene draws the panel as a drawer over the stage: the lit MMD rail cell opens and closes it.
   const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
-  useSceneReport(opRef, lib, shell.onScene);
+  // The play bar sits under the timeline, not along the scene's foot; `data-deck` only lifts the panel (a drawer when narrow) clear of it.
+  useSceneReport(opRef, false, shell.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
   const [loopPick, setLoop] = useState(false);
@@ -237,9 +238,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   );
 
   const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
+  // An empty library has nothing to play: importing is then the screen's one primary action.
+  const emptyLib = ch != null && list.data?.ok === true && list.data.entries.length === 0;
   const importBtn =
     bridge.capabilities.filesOrFolderPicker || playOff != null ? (
-      <Btn variant="primary" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
+      <Btn variant={emptyLib ? 'primary' : 'ghost'} size="sm" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
         {importLabel}
       </Btn>
     ) : (
@@ -259,9 +262,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     </>
   );
   const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
+  const unsynced = picked && !baked ? t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' }) : null;
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={lib || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
+    <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && picked != null) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       <PageHeaderSlot
         tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} />}
       />
@@ -295,13 +299,50 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 />
               </div>
             )}
+            {lib && picked && (
+              <div className={styles.deskAt} data-theme="dark">
+                <FootBar
+                  label={t('page.deckAria')}
+                  hint={
+                    <span className={styles.where}>
+                      {/* Where a dance plays means nothing before there is one. */}
+                      {track && (
+                        <>
+                          <span className={styles.cap}>{t('page.deskOn')}</span>
+                          <GameSeg size="row" label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
+                        </>
+                      )}
+                      {unsynced != null && (
+                        <span className={styles.note} title={unsynced}>
+                          {unsynced}
+                        </span>
+                      )}
+                    </span>
+                  }
+                  actions={
+                    baked && (
+                      <>
+                        <InfoTip>{t('page.danceOnly')}</InfoTip>
+                        {onDesk ? (
+                          <Btn variant="secondary" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
+                            {t('page.stopDesk')}
+                          </Btn>
+                        ) : (
+                          <Btn variant="primary" tail="play" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
+                            {t('page.playDesk')}
+                          </Btn>
+                        )}
+                      </>
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
           <Panel tabs={TABS.map((x) => ({ ...x, label: t(x.id === 'library' ? 'page.tabLibrary' : 'page.tabMocap') }))} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
             {lib && (
               <>
                 <section className={styles.lib} aria-label={t('page.libraryAria')}>
-                  {entries.length > 0 && <SearchField value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
-                  {status && <Status line={status} />}
                   {noCharacter ? (
                     <p className={styles.why}>{noCharacter}</p>
                   ) : (
@@ -318,6 +359,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       query={query}
                       slot={(e) => (!ids.includes(e.id) ? null : setlist.items.includes(e.id) ? <InList n={setlist.items.indexOf(e.id) + 1} /> : <AddKey off={listOff} onAdd={() => add(e.id)} />)}
                       onKey={onKey}
+                      under={
+                        <>
+                          {entries.length > 0 && <SearchField look="capsule" value={query} label={t('page.searchLabel')} placeholder={t('page.searchPlaceholder')} onChange={setQuery} />}
+                          {status && <Status line={status} />}
+                        </>
+                      }
                       open={(e) => (
                         <Inspector
                           entry={e}
@@ -342,30 +389,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} hidden={lib} />}
             </section>
           </Panel>
-          {lib && (
-            <div className={styles.deck} data-theme="dark" role="group" aria-label={t('page.deckAria')}>
-              {picked && baked ? (
-                onDesk ? (
-                  <Btn variant="secondary" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={stop}>
-                    {t('page.stopDesk')}
-                  </Btn>
-                ) : (
-                  <Btn variant="primary" tail="play" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => play(picked.id)}>
-                    {t('page.playDesk')}
-                  </Btn>
-                )
-              ) : (
-                picked && <span className={styles.note}>{t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' })}</span>
-              )}
-              {/* Where a dance plays means nothing before there is one. */}
-              {track && entries.length > 0 && (
-                <>
-                  <span className={styles.cap}>{t('page.playOn')}</span>
-                  <GameSeg label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
-                </>
-              )}
-            </div>
-          )}
         </>
       )}
       <Rail value="mmd" onGo={(item) => GO[item]()} onCurrent={() => setDrawer((d) => !d)} />
@@ -445,6 +468,11 @@ function Stage(p: StageProps) {
         <i />
         <i />
       </span>
+      {on && !p.desk && (
+        <span className={styles.src}>
+          <Pill tone="neutral">{t('timeline.preview')}</Pill>
+        </span>
+      )}
       {preview.progress != null && (
         <div className={styles.load}>
           <LoadBar fraction={preview.progress} />

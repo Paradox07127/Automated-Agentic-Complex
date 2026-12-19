@@ -9,7 +9,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -27,77 +27,39 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: var(--ef-sp-4);
   min-width: 0;
   white-space: normal;
 }
 
 .nm {
   max-width: 100%;
-  margin-right: 6px;
+  margin-right: var(--ef-sp-6);
   font-size: 15px;
   overflow-wrap: anywhere;
 }
 
-.row:not([data-state='baked']) .nm {
-  opacity: 0.72;
-}
-
-.role,
-.chip {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: var(--ef-r-pill);
-  background: color-mix(in srgb, var(--dr-ink) 12%, transparent);
-  color: color-mix(in srgb, var(--dr-ink) 80%, transparent);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.role {
-  background: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dr-ink) 30%, transparent);
-}
-
-.chip[data-tone='miss'] {
-  background: var(--ef-g-reddot);
-  color: var(--ef-on-accent);
+/* Not baked for her: the name and the length dim. */
+.row:not([data-state='baked']) :is(.nm, .dur) {
+  opacity: 0.6;
 }
 
 .why {
-  font-size: 12px;
+  color: var(--ef-danger-text);
+  font-size: var(--ef-fs-caption);
   font-weight: 400;
-  color: color-mix(in srgb, var(--dr-ink) 70%, transparent);
   overflow-wrap: anywhere;
 }
 
-.why[data-tone='danger'] {
-  color: var(--ef-danger-text);
-}
-
-.fail {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ef-danger);
-  color: var(--dr-ink);
-  font-style: normal;
-}
-
-.fail b {
-  font: 800 12px / 1 var(--ef-font-num);
-}
-
-.bc {
+/* 待同步: a spinner and the word in the waiting hue, before the length. */
+.wait {
+  display: inline-flex;
   flex: none;
-  width: 64px;
-  height: 12px;
-  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.12;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  color: var(--ef-state-waiting);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
 }
 
 .dur {
@@ -116,8 +78,12 @@
   min-width: 28px;
 }
 
+/* Her list's place: a yellow square with the number. */
 .inq {
-  padding: 4px 5px 3px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
   background: var(--ef-accent);
   color: var(--ef-on-accent);
   font: 700 13px / 1 var(--ef-font-num);
@@ -132,11 +98,4 @@
   background: color-mix(in srgb, var(--ef-hud-row-head) 88%, transparent);
   color: var(--ef-text-1);
   font-size: 13px;
-}
-
-/* A narrow panel: no barcode. */
-@container op (max-width: 1100px) {
-  .bc {
-    display: none;
-  }
 }

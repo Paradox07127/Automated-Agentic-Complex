@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
-import { Empty, IconBtn, InfoTip, SecHead, Skel, Spinner } from '../../ui';
+import { Empty, IconBtn, InfoTip, Pill, SecHead, Skel, Spinner } from '../../ui';
 import { DarkRow, GameSeg, StatusLamp, WhiteCapsule } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
@@ -54,30 +54,17 @@ export interface LibraryProps {
   open?: (e: MmdEntry) => ReactNode;
   /** The heading's right end, after the filter: the page's 导入 MMD…. */
   action?: ReactNode;
+  /** Between the heading and the rows: the page's search and its status strip. */
+  under?: ReactNode;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** m:ss of a dance's length. */
-const length = (s: number) => {
+export const length = (s: number) => {
   const t = Math.round(s);
   return `${Math.floor(t / 60)}:${two(t % 60)}`;
 };
-
-function Lead({ state }: { state: MmdState['state'] }) {
-  if (state === 'pending') return <Spinner />;
-  if (state === 'failed')
-    return (
-      <i className={styles.fail}>
-        <b>!</b>
-      </i>
-    );
-  return (
-    <svg viewBox="0 0 12 12" width="12" height="12" focusable="false">
-      <path d="M2 1l9 5-9 5z" fill="currentColor" />
-    </svg>
-  );
-}
 
 /** 读取失败：失败灯和原因，下面「重试」。MMD 页的每个读失败条都用它。 */
 export function ReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -90,23 +77,27 @@ export function ReadError({ message, onRetry }: { message: string; onRetry: () =
   );
 }
 
-/** 舞曲库：「所有角色共用」标题（右边 全部 / 可播放 和页面给的导入键），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、条码、时长；选中的行下面展开它的检查器。 */
+/** 舞曲库：「所有角色共用」标题和数目（右边 全部 / 可播放 和页面给的导入键），每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、待同步、时长、行尾 ＋ 或演出列表序号；选中的行下面展开它的检查器。 */
 export function Library(p: LibraryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
   const d = p.data;
   const head = (filter?: ReactNode) => (
-    <SecHead
-      title={t('library.shared')}
-      right={
-        (filter || p.action) && (
-          <span className={styles.head}>
-            {filter}
-            {p.action}
-          </span>
-        )
-      }
-    />
+    <>
+      <SecHead
+        title={t('library.shared')}
+        {...(d?.ok && d.entries.length > 0 ? { count: d.entries.length } : {})}
+        right={
+          (filter || p.action) && (
+            <span className={styles.head}>
+              {filter}
+              {p.action}
+            </span>
+          )
+        }
+      />
+      {p.under}
+    </>
   );
   if (p.error !== false || d?.ok === false)
     return (
@@ -134,7 +125,7 @@ export function Library(p: LibraryProps) {
     return (
       <>
         {head()}
-        <Empty icon="upload" title={t('library.emptyTitle')} desc={<InfoTip>{t('library.emptyDesc')}</InfoTip>} />
+        <Empty icon="upload" size="compact" title={t('library.emptyTitle')} desc={<InfoTip>{t('library.emptyDesc')}</InfoTip>} />
       </>
     );
 
@@ -175,26 +166,33 @@ export function Library(p: LibraryProps) {
           return (
             <li key={e.id} className={styles.row} role="group" aria-label={e.title} data-mmd={e.id} data-state={s.state} data-selected={on || undefined} onKeyDown={onKeyDown(e, i)}>
               <DarkRow
-                lead={<Lead state={s.state} />}
+                mark={s.state === 'failed' ? 'warn' : 'play'}
                 selected={on}
                 onPress={() => p.onPick(e)}
                 title={
-                  <span className={styles.one}>
+                  <span className={styles.one} data-theme="dark">
                     <span className={styles.nm}>{e.title}</span>
-                    {e.role != null && <span className={styles.role}>{e.role}</span>}
-                    {e.hasCamera && <span className={styles.chip}>{t('library.camera')}</span>}
-                    {e.hasBgm ? <span className={styles.chip}>{t('library.music')}</span> : <span className={styles.chip} data-tone="miss">{t('library.noMusic')}</span>}
-                    {e.hasFace && <span className={styles.chip}>{t('library.lipSync')}</span>}
-                    {why != null && (
-                      <span className={styles.why} data-tone={s.state === 'failed' ? 'danger' : undefined}>
-                        {why}
-                      </span>
+                    {e.role != null && <Pill tone="neutral">{e.role}</Pill>}
+                    {e.hasCamera && <Pill tone="neutral">{t('library.camera')}</Pill>}
+                    {e.hasBgm ? (
+                      <Pill tone="neutral">{t('library.music')}</Pill>
+                    ) : (
+                      <Pill tone="neutral" dashed>
+                        {t('library.noMusic')}
+                      </Pill>
                     )}
+                    {e.hasFace && <Pill tone="neutral">{t('library.lipSync')}</Pill>}
+                    {s.state === 'failed' && <span className={styles.why}>{why}</span>}
                   </span>
                 }
                 end={
                   <>
-                    <i className={styles.bc} aria-hidden="true" />
+                    {s.state === 'pending' && (
+                      <span className={styles.wait}>
+                        <Spinner />
+                        {why}
+                      </span>
+                    )}
                     <span className={styles.dur}>{length(e.durationS)}</span>
                     {p.slot && <span className={styles.q}>{p.slot(e)}</span>}
                   </>

@@ -1,88 +1,53 @@
-/* 演出列表: her section under the library, a dark plate with the keys on top and one row per dance under them. */
+/* 演出列表: her section under the library: the heading, one line of loop, speed and 连播, then one dark row per dance. */
 .band {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ef-sp-6);
   min-width: 0;
+  margin-top: var(--ef-sp-6);
 }
 
-.who {
-  min-width: 0;
+.now {
   color: var(--ef-text-2);
-  font-size: 12px;
-  overflow-wrap: anywhere;
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
 }
 
-.plate {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding: 12px 14px;
-  background: color-mix(in srgb, var(--ef-hud-row-head) 92%, transparent);
+.now :global(.num) {
   color: var(--ef-text-1);
+  font: 600 13px / 1 var(--ef-font-num);
 }
 
 .ctl {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
+  gap: var(--ef-sp-6) var(--ef-sp-8);
 }
 
-.strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.sum {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  color: var(--ef-hud-text-2);
-  font-size: 12px;
-}
-
-.sum :global(.num) {
+.lab {
   color: var(--ef-text-1);
-  font: 600 13px / 1 var(--ef-font-num);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
 }
 
-.ln {
-  flex: 1;
-  min-width: 24px;
-  height: 1px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 30%, transparent), color-mix(in srgb, var(--ef-text-1) 5%, transparent));
+/* 连播 / 停止 at the line's right end. */
+.key {
+  margin-left: auto;
 }
 
 .track {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ef-sp-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   min-width: 0;
-  min-height: 36px;
-  padding: 4px 6px 4px 10px;
-  background: color-mix(in srgb, var(--ef-g-frost) 92%, transparent);
-  color: var(--ef-text-1);
   cursor: grab;
-  transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.card:hover,
-.card:focus-within {
-  background: color-mix(in srgb, var(--ef-line-strong) 96%, transparent);
 }
 
 .card:focus-visible {
@@ -94,42 +59,31 @@
   opacity: 0.5;
 }
 
-/* Playing on the desktop: the row turns yellow with an equaliser. */
-.card[aria-current='true'] {
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-}
-
 .no {
-  flex: none;
-  font: 700 16px / 1 var(--ef-font-num);
+  font: 700 13px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 
 .nm {
-  flex: 1;
   min-width: 0;
-  font: 500 14px / 1.3 var(--ef-font-sans);
   overflow-wrap: anywhere;
 }
 
 .d {
   flex: none;
-  color: var(--ef-hud-text-2);
+  color: color-mix(in srgb, var(--dr-ink) 70%, transparent);
   font: 500 12px / 1.2 var(--ef-font-num);
   white-space: nowrap;
 }
 
-.card[aria-current='true'] .d {
-  color: color-mix(in srgb, var(--ef-on-accent) 60%, transparent);
-}
-
+/* Playing on the desktop: an equaliser beside the length. */
 .eq {
   display: flex;
   flex: none;
   align-items: flex-end;
   gap: 2px;
   height: 14px;
+  color: var(--ef-accent);
 }
 
 .eq i {
@@ -162,12 +116,6 @@
   margin: 0;
   padding: 10px 14px;
   border: 1px dashed color-mix(in srgb, var(--ef-text-1) 30%, transparent);
-  color: var(--ef-hud-text-2);
-  font-size: 12px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card {
-    transition: none;
-  }
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
 }

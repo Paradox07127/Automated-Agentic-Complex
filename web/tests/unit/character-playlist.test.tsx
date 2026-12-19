@@ -10,6 +10,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { toast as pushToast } from '../../src/shell/toast';
+import { isDisabled } from './dom';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -172,8 +173,9 @@ describe('MMD list', () => {
   it('cannot start an empty list', async () => {
     await mount();
     const key = within(await list()).getByRole('button', { name: /连播/ }) as HTMLButtonElement;
-    expect(key.disabled).toBe(true);
-    expect(key.title).toBe('请先将舞蹈加入列表');
+    // Until her list is read the key says it is being read.
+    await waitFor(() => expect(key.title).toBe('请先将舞蹈加入列表'));
+    expect(isDisabled(key)).toBe(true);
   });
 });
 

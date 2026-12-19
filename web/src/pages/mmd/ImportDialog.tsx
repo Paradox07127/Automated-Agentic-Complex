@@ -2,10 +2,9 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdImportPlan, MmdScan } from '../../bridge';
-import { Btn, Dialog, Fold, IconBtn, Select } from '../../ui';
-import { MicroLabel } from '../../ui/game';
+import { Btn, Field, Fold, IconBtn, Select } from '../../ui';
+import { MicroLabel, Pop } from '../../ui/game';
 import { MMD_IGNORED_REASON } from './labels';
-import dialog from '../../ui/Dialog.module.css';
 import styles from './ImportDialog.module.css';
 
 /** motion_tool's longest motion. */
@@ -74,14 +73,15 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
   const options = (list: Array<{ name: string }>) => [{ value: NONE, label: t('import.none') }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
 
   return (
-    <Dialog
+    <Pop
       open
       title={t('import.title')}
+      width={540}
       onClose={onCancel}
       keepOnScrim
-      footer={
+      actions={
         <>
-          <Btn variant="secondary" onClick={onCancel}>
+          <Btn onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" disabled={why != null} disabledReason={why ?? ''} onClick={submit}>
@@ -91,10 +91,10 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
       }
     >
       <div className={styles.form} data-mmd-import="">
-        <label className={`${dialog.field} ${styles.song}`}>
-          {t('import.name')}
-          <input className={dialog.input} value={song} autoComplete="off" spellCheck={false} onChange={(e) => setSong(e.currentTarget.value)} />
-        </label>
+        <div className={styles.song}>
+          <span className={styles.cap}>{t('import.name')}</span>
+          <Field label={t('import.name')} value={song} autoComplete="off" spellCheck={false} onChange={setSong} />
+        </div>
         <fieldset className={styles.group}>
           <legend className={styles.head}>
             {t('import.body')} <MicroLabel>BODY</MicroLabel>
@@ -130,19 +130,10 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
             <Select label={t('import.audio')} prefix={t('import.audio')} value={audio} options={options(scan.audio)} onChange={setAudio} />
             <IconBtn icon="folder" label={t('import.otherAudio')} size="sm" onClick={pickAudio} />
           </div>
-          <label className={styles.offset}>
-            {t('import.offset')}
-            <input
-              className={dialog.input}
-              inputMode="decimal"
-              aria-label={t('import.offset')}
-              value={offset}
-              disabled={audio === NONE}
-              aria-invalid={audio !== NONE && bgmStartS === undefined}
-              onChange={(e) => setOffset(e.currentTarget.value)}
-            />
-            {t('import.seconds')}
-          </label>
+          <div className={styles.offset}>
+            <span className={styles.cap}>{t('import.offset')}</span>
+            <Field label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} disabled={audio === NONE} invalid={audio !== NONE && bgmStartS === undefined} suffix={t('import.seconds')} onChange={setOffset} />
+          </div>
         </div>
         {scan.ignored.length > 0 && (
           <Fold label={t('import.unused')} count={scan.ignored.length}>
@@ -157,6 +148,6 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
           </Fold>
         )}
       </div>
-    </Dialog>
+    </Pop>
   );
 }

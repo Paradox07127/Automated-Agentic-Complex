@@ -12,7 +12,7 @@ export function Status({ line }: { line: StatusLine }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   if (line.kind === 'note')
     return (
-      <div className={styles.status}>
+      <div className={styles.status} data-theme="dark">
         <span className={styles.l1} data-motion-import="" role="status">
           <StatusLamp onDark wrap state={line.ok ? 'done' : 'failed'} label={line.text} />
         </span>
@@ -20,7 +20,7 @@ export function Status({ line }: { line: StatusLine }) {
     );
   const sync = line.kind === 'sync';
   return (
-    <div className={styles.status} role="status" aria-label={t(sync ? 'status.syncAria' : 'status.importAria')}>
+    <div className={styles.status} data-theme="dark" role="status" aria-label={t(sync ? 'status.syncAria' : 'status.importAria')}>
       <span className={styles.l1}>
         <span className={styles.what}>{sync ? t('status.syncing', { who: line.who }) : line.title ? t('status.importingTitle', { title: line.title }) : t('status.importing')}</span>
         <StatusLamp onDark state="running" label={line.stage} />

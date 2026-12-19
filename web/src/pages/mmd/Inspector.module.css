@@ -1,45 +1,49 @@
-/* 当前舞蹈: a dark plate under its row, the row's yellow edge carried down. */
+/* 当前舞蹈: a dark plate under its row's body, a yellow line down its left; the facts run on as one line, the actions under them. */
 .insp {
   position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
-  padding-top: 6px;
+  gap: var(--ef-sp-8);
+  margin: -2px 0 2px 36px;
+  padding: 8px 10px 9px 12px;
   background: color-mix(in srgb, var(--ef-hud-row-head) 92%, transparent);
   color: var(--ef-text-1);
-  box-shadow: inset 4px 0 0 var(--ef-accent);
+  box-shadow: inset 2px 0 0 var(--ef-accent);
 }
 
 .facts {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
   margin: 0;
-  padding: 0 18px;
+  padding: 0;
 }
 
 .fact {
-  display: grid;
-  /* As wide as the longest label, 未映射表情, on one line. */
-  grid-template-columns: 60px minmax(0, 1fr);
+  display: inline-flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px dashed color-mix(in srgb, var(--ef-text-1) 10%, transparent);
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .fact dt {
+  flex: none;
   color: var(--ef-hud-text-2);
   font-size: var(--ef-fs-caption);
+  white-space: nowrap;
 }
 
 .fact dd {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 4px 8px;
   min-width: 0;
   margin: 0;
-  font-size: var(--ef-fs-body);
+  font-size: var(--ef-fs-caption);
 }
 
 .file {
@@ -49,8 +53,8 @@
 }
 
 .y {
-  color: var(--ef-accent);
-  font: 600 14px / 1 var(--ef-font-num);
+  color: var(--ef-text-1);
+  font: 600 13px / 1 var(--ef-font-num);
 }
 
 .m {
@@ -66,7 +70,7 @@
 .who {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 4px 12px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -76,9 +80,9 @@
 .ch {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
-  font-size: var(--ef-fs-body);
+  font-size: var(--ef-fs-caption);
 }
 
 /* The whole name, on more lines when it is long. */
@@ -99,8 +103,8 @@
 .av {
   position: relative;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 18px;
   box-sizing: border-box;
   border: 1.5px solid var(--ef-text-1);
   border-radius: 50%;
@@ -129,27 +133,10 @@
 .ops {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 18px 16px;
-  border-top: 1px solid color-mix(in srgb, var(--ef-text-1) 8%, transparent);
+  gap: var(--ef-sp-6);
 }
 
-/* 925 × 515: tighter rows. */
-@container op (max-width: 1100px) or (max-height: 560px) {
-  .facts {
-    padding: 0 12px;
-  }
-
-  .fact {
-    padding: 4px 0;
-  }
-
-  .av {
-    width: 20px;
-    height: 20px;
-  }
-
-  .ops {
-    padding: 6px 12px 8px;
-  }
+/* 删除 stands apart at the right end. */
+.ops > :last-child {
+  margin-left: auto;
 }

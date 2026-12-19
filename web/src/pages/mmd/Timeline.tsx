@@ -34,7 +34,7 @@ interface TimelineProps {
   onLoop: (loop: boolean) => void;
 }
 
-/** 时间线：播放键、时钟、来源（页内预览 / 桌面）、一次 / 循环；身体、口型、镜头切点、音源四条轨和播放头。桌面在播这支舞时跟着桌面走，否则跟着页内预览走；拖动或 ← → 跳转。 */
+/** 时间线：播放键、舞名、时钟、一次 / 循环；身体、口型、镜头切点、音源四条轨和播放头。桌面在播这支舞时跟着桌面走（`data-source`），否则跟着页内预览走；拖动或 ← → 跳转。 */
 export function Timeline(p: TimelineProps) {
   const { t: tr } = useTranslation(['mmd', 'common', 'features']);
   const desk = p.desk;
@@ -102,15 +102,15 @@ export function Timeline(p: TimelineProps) {
     <section className={styles.tl} aria-label={tr('timeline.aria')} data-source={desk ? 'desktop' : 'preview'}>
       <div className={styles.ctl}>
         <PlayKey tone="light" paused={paused} disabled={!now} {...(now ? {} : { title: tr('timeline.notPlaying') })} onToggle={toggle} />
+        <b className={styles.name} title={p.entry.title}>
+          {p.entry.title}
+        </b>
         <span className={styles.clock} aria-label={tr('timeline.clock')}>
           <b>{clock(t)}</b>
           <span className={styles.of}>/ {clock(total)}</span>
         </span>
-        <span className={styles.src}>
-          <b>{tr(desk ? 'timeline.desktop' : 'timeline.preview')}</b>
-        </span>
         <span className={styles.sp} />
-        {p.baked && <GameSeg label={tr(p.canLoop ? 'timeline.playback' : 'timeline.stagePlayback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />}
+        {p.baked && <GameSeg size="compact" label={tr(p.canLoop ? 'timeline.playback' : 'timeline.stagePlayback')} value={p.loop ? 'loop' : 'once'} options={[{ value: 'once', label: tr('timeline.once') }, { value: 'loop', label: tr('timeline.loop') }]} onChange={(v) => p.onLoop(v === 'loop')} />}
       </div>
       <div className={styles.lanes} style={{ '--f': f } as CSSProperties}>
         <div className={styles.ruler} aria-hidden="true">

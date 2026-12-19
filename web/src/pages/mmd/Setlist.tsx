@@ -4,8 +4,8 @@ import type { MotionPlaylist } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, SecHead } from '../../ui';
 import { useGameClip } from '../../ui/fx';
-import { GameSeg, YellowKey } from '../../ui/game';
-import { ReadError } from './Library';
+import { DarkRow, GameSeg } from '../../ui/game';
+import { length, ReadError } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
 
@@ -52,7 +52,7 @@ function Playing() {
   );
 }
 
-/** 演出列表：舞蹈库下面她的一节。连播 / 停止一个黄键，循环、速度两个分段开关；下面是排好的曲目行，拖动或 ◀ ▶ 排序、移出。 */
+/** 演出列表：舞蹈库下面角色的一节。标题带项数和总长；循环、速度两个分段和「连播 / 停止」一个白键在一行；下面是排好的曲目行，拖动或 ◀ ▶ 排序、移出，桌面正在播的一项序号格变黄。 */
 export function Setlist({ who, cards, list, blocked }: SetlistProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drag, setDrag] = useState<number | null>(null);
@@ -81,82 +81,86 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
 
   return (
     <section className={styles.band} aria-label={t('setlist.aria')} data-playlist="">
-      <SecHead title={t('setlist.title')} right={<span className={styles.who}>{who}</span>} />
-      <div className={styles.plate} data-theme="dark">
-        <div className={styles.ctl}>
-          <YellowKey
-            label={now.playing ? t('common:actions.stop') : t('setlist.playAll')}
-            icon={now.playing ? 'stop' : 'play'}
-            disabled={off != null || (!now.playing && items.length === 0)}
-            disabledReason={off ?? t('setlist.addFirst')}
-            onClick={list.toggle}
-          />
-          <GameSeg variant="setting" label={t('setlist.loop')} caption={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
-          <GameSeg variant="setting" label={t('setlist.speedLabel')} caption={t('setlist.speed')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
-        </div>
-      <div className={styles.strip}>
-        <div className={styles.sum}>
-          <span>
-            <Trans t={t} i18nKey="setlist.sum" values={{ n: items.length, total: total.toFixed(1) }} components={{ num: <span className="num" /> }} />
-          </span>
-          <i className={styles.ln} aria-hidden="true" />
-          {now.playing && now.index != null && (
-            <span role="status">
+      <SecHead
+        title={t('setlist.titleOf', { name: who })}
+        count={t('setlist.sum', { n: items.length, total: total.toFixed(1) })}
+        right={
+          now.playing &&
+          now.index != null && (
+            <span className={styles.now} role="status">
               <Trans t={t} i18nKey="setlist.playing" values={{ n: now.index + 1 }} components={{ num: <span className="num" /> }} />
             </span>
-          )}
-        </div>
-        {list.readError != null ? (
-          <ReadError message={list.readError} onRetry={list.retry} />
-        ) : cards.length === 0 ? (
-          list.off == null && <p className={styles.ghost}>{t('setlist.empty')}</p>
-        ) : (
-          <ol className={styles.track} aria-label={t('setlist.tracks')}>
-            {cards.map((c, i) => {
-              const on = now.playing && now.id === c.id;
-              return (
-                <li
-                  key={c.id}
-                  className={styles.card}
-                  data-playlist-row={c.id}
-                  aria-current={on || undefined}
-                  data-drag={drag === i || undefined}
-                  tabIndex={0}
-                  draggable={off == null}
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = 'move';
-                    setDrag(i);
-                  }}
-                  onDragOver={(e) => drag != null && e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    drop(i);
-                  }}
-                  onDragEnd={() => setDrag(null)}
-                  onKeyDown={onKey(i)}
-                >
-                  <span className={styles.no}>{two(i + 1)}</span>
-                  <span className={styles.nm}>{c.title}</span>
-                  {on && <Playing />}
-                  {c.durationS != null && <span className={styles.d}>{`${c.durationS.toFixed(1)} s`}</span>}
-                  <span className={styles.mv}>
-                    <Btn variant="text" size="sm" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
-                      ◀
-                    </Btn>
-                    <Btn variant="text" size="sm" dense label={t('setlist.later')} disabled={off != null || i === items.length - 1} disabledReason={off ?? t('setlist.last')} onClick={() => list.move(i, 1)}>
-                      ▶
-                    </Btn>
-                    <Btn variant="text" size="sm" dense disabled={off != null} disabledReason={off ?? ''} onClick={() => list.put(items.filter((x) => x !== c.id))}>
-                      {t('setlist.takeOut')}
-                    </Btn>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+          )
+        }
+      />
+      <div className={styles.ctl}>
+        <span className={styles.lab}>{t('setlist.loop')}</span>
+        <GameSeg size="row" label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
+        <span className={styles.lab}>{t('setlist.speed')}</span>
+        <GameSeg size="row" label={t('setlist.speedLabel')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
+        <span className={styles.key}>
+          <Btn size="sm" icon={now.playing ? 'stop' : 'play'} disabled={off != null || (!now.playing && items.length === 0)} disabledReason={off ?? t('setlist.addFirst')} onClick={list.toggle}>
+            {now.playing ? t('common:actions.stop') : t('setlist.playAll')}
+          </Btn>
+        </span>
       </div>
-      </div>
+      {list.readError != null ? (
+        <ReadError message={list.readError} onRetry={list.retry} />
+      ) : cards.length === 0 ? (
+        list.off == null && <p className={styles.ghost}>{t('setlist.empty')}</p>
+      ) : (
+        <ol className={styles.track} data-theme="dark" aria-label={t('setlist.tracks')}>
+          {cards.map((c, i) => {
+            const on = now.playing && now.id === c.id;
+            return (
+              <li
+                key={c.id}
+                className={styles.card}
+                data-playlist-row={c.id}
+                aria-current={on || undefined}
+                data-drag={drag === i || undefined}
+                tabIndex={0}
+                draggable={off == null}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  setDrag(i);
+                }}
+                onDragOver={(e) => drag != null && e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  drop(i);
+                }}
+                onDragEnd={() => setDrag(null)}
+                onKeyDown={onKey(i)}
+              >
+                <DarkRow
+                  compact
+                  selected={on}
+                  lead={<span className={styles.no}>{two(i + 1)}</span>}
+                  title={<span className={styles.nm}>{c.title}</span>}
+                  end={
+                    <>
+                      {on && <Playing />}
+                      {c.durationS != null && <span className={styles.d}>{length(c.durationS)}</span>}
+                      <span className={styles.mv}>
+                        <Btn variant="text" size="sm" dense label={t('setlist.earlier')} disabled={off != null || i === 0} disabledReason={off ?? t('setlist.first')} onClick={() => list.move(i, -1)}>
+                          ◀
+                        </Btn>
+                        <Btn variant="text" size="sm" dense label={t('setlist.later')} disabled={off != null || i === items.length - 1} disabledReason={off ?? t('setlist.last')} onClick={() => list.move(i, 1)}>
+                          ▶
+                        </Btn>
+                        <Btn variant="text" size="sm" dense disabled={off != null} disabledReason={off ?? ''} onClick={() => list.put(items.filter((x) => x !== c.id))}>
+                          {t('setlist.takeOut')}
+                        </Btn>
+                      </span>
+                    </>
+                  }
+                />
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
   );
 }

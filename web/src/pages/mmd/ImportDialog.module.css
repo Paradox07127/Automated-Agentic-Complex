@@ -1,23 +1,28 @@
-/* 导入 MMD 确认单 on the dialog's white band: the song, the bodies one per row, the shared face, camera and music on one line. */
+/* 导入 MMD 确认单 in the yellow-headed popup: the song, the bodies one per row, the shared face, camera and music in two columns. */
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-12);
-  width: min(620px, 100%);
-  margin: 0 auto;
+  min-width: 0;
   text-align: left;
 }
 
-/* The song on one line: its name before the field. */
-.song {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  width: 100%;
+/* A field's name before it, on one line. */
+.cap {
+  flex: none;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
 }
 
-.song input {
+.song {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.song > [data-stub='Field'] {
   flex: 1;
   min-width: 0;
 }
@@ -159,23 +164,11 @@
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-  white-space: nowrap;
+  min-width: 0;
 }
 
-.offset input {
-  width: 96px;
-  font-family: var(--ef-font-num);
-}
-
-.offset input:disabled {
-  border-style: dashed;
-  opacity: 0.5;
-}
-
-.offset input[aria-invalid='true'] {
-  border-color: var(--ef-danger-strong);
+.offset > [data-stub='Field'] {
+  width: 120px;
 }
 
 .ignored {
