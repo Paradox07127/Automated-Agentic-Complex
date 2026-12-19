@@ -145,13 +145,15 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
     >
       <div className={styles.lab}>
         <div className={styles.tt}>
-          <span id={`set-${id}-title`}>{title}</span>
+          <span id={`set-${id}-title`} title={disabled && disabledReason ? undefined : title}>
+            {title}
+          </span>
           {tip && <InfoTip>{tip}</InfoTip>}
           {effect !== 'now' && <EffectTag target={effect} pending={pending} />}
           {marks}
         </div>
         {subtitle != null && (
-          <div className={styles.st} data-tone={subtitleTone}>
+          <div className={styles.st} data-tone={subtitleTone} title={typeof subtitle === 'string' ? subtitle : undefined}>
             {subtitle}
           </div>
         )}

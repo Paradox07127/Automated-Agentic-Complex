@@ -114,6 +114,18 @@ describe('SRow', () => {
     render(<SRow id="act" title="挥手" tone="dark" control="开" />);
     expect(screen.getByRole('group', { name: '挥手' }).dataset.theme).toBe('dark');
   });
+
+  it('names the whole title and a text subtitle on hover, since both cut off with an ellipsis', () => {
+    render(<SRow id="web" title="Webページ本文の読み取りを許可" subtitle="关掉会删除已收集内容" control="开" />);
+    expect(screen.getByText('Webページ本文の読み取りを許可').title).toBe('Webページ本文の読み取りを許可');
+    expect(screen.getByText('关掉会删除已收集内容').title).toBe('关掉会删除已收集内容');
+  });
+
+  it('leaves the hover to the disabled reason on a disabled row', () => {
+    render(<SRow id="shot" title="附上截图" disabled disabledReason="屏幕录制未允许" control="开" />);
+    expect(screen.getByText('附上截图').title).toBe('');
+    expect(screen.getByRole('group', { name: '附上截图' }).title).toBe('屏幕录制未允许');
+  });
 });
 
 describe('KV columns', () => {

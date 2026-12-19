@@ -1,9 +1,10 @@
-/* SettingItemCell/Content: an r3 plate, a 1 px rim; stripes at the left end and a contour fading out to the right; label 34 px in, controls in a fixed right column (--cw). */
+/* SettingItemCell/Content: an r3 plate, a 1 px rim; stripes at the left end and a contour fading out to the right; label 34 px in, controls in a right column
+   --cw wide that gives way in a narrow card, down to keeping 140 px for the title. */
 .row {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--cw, 330px);
+  grid-template-columns: minmax(min(140px, 100%), 1fr) minmax(0, var(--cw, 330px));
   align-items: center;
   column-gap: var(--ef-sp-20);
   min-height: 48px;
