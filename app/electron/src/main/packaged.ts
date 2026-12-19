@@ -2,7 +2,7 @@
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
 import {
-  chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync,
+  chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
@@ -11,7 +11,7 @@ import { asObject } from '../common/json.ts';
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
-import { writeAtomic } from './files.ts';
+import { renameRetrying, writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './ops/settings.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
@@ -104,6 +104,8 @@ export interface PackagedLaunch {
   composition: Composition;
   /** The web-ui payload's `ui/` (its `art/` inside). */
   webRoot: string;
+  /** `config.json.unreadable` when this launch found config.json no JSON object and moved it there; else null. */
+  configSetAside: string | null;
 }
 
 /**
@@ -168,17 +170,26 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   const avatar = packagedAppDir(resources, platform);
   const configPath = join(support, 'config.json');
   const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
-  let config: Record<string, unknown>;
+  let existing: Record<string, unknown> | null = null;
   if (original !== null) {
-    let existing: unknown;
     try {
-      existing = JSON.parse(original);
-    } catch {
-      throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
-    }
-    if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) throw new ConfigError(i18n.t('appMain:packaged.configNotObject'));
-    config = existing as Record<string, unknown>;
+      existing = asObject(JSON.parse(original));
+    } catch { /* set aside below */ }
+  }
+  let configSetAside: string | null = null;
+  let config: Record<string, unknown>;
+  if (existing !== null) {
+    config = existing;
   } else {
+    if (original !== null) {
+      configSetAside = `${configPath}.unreadable`;
+      try {
+        renameRetrying(configPath, configSetAside);
+      } catch {
+        throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
+      }
+      appendLog(support, 'companion', 'ERROR config.json is no JSON object: moved to config.json.unreadable, the defaults take its place');
+    }
     config = {
       agentd_port: manifest.port, characters: [],
       // Not control+space: macOS switches the input source on it.
@@ -191,6 +202,12 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       proactive_speech: true, mute: false,
       system_notifications: true, hide_on_screen_capture: true,
     };
+    // The set-aside config named the library the user's characters were imported into, which may be an earlier build's.
+    const libraries = join(support, 'character-libraries');
+    const kept = configSetAside === null || !existsSync(libraries) ? [] : readdirSync(libraries)
+      .map((name) => join(libraries, name, 'current.json')).filter((path) => existsSync(path))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    if (kept.length > 0) config.character_catalog = kept[0];
   }
   const logDir = () => (typeof config.support_dir === 'string' ? config.support_dir : support);
   // The store agentd installs into for the state dir it runs with.
@@ -301,5 +318,5 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       }
     }
   }
-  return { configPath, composition: resolved, webRoot: join(webUI, 'ui') };
+  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside };
 }

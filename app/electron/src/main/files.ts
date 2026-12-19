@@ -13,5 +13,20 @@ export function writeAtomic(path: string, text: string, mode?: number): void {
   } finally {
     closeSync(fd);
   }
-  renameSync(temp, path);
+  renameRetrying(temp, path);
+}
+
+/** `renameSync`, tried up to 5 times 100 ms apart while the file is held: on Windows a virus scanner or indexer can hold
+ *  a file just written for a moment (as Chromium's ImportantFileWriter retries its ReplaceFile). */
+export function renameRetrying(from: string, to: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (attempt === 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
 }

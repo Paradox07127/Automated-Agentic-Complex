@@ -174,6 +174,11 @@
     "ok": "确定",
     "confirm": "确认"
   },
+  "configReset": {
+    "title": "设置文件损坏，已恢复默认设置",
+    "detail": "快捷键、开关等设置回到了初始状态，角色和聊天记录不受影响。原来的文件已改名为 config.json.unreadable。",
+    "show": "打开所在文件夹"
+  },
   "picker": {
     "choose": "选择",
     "folders": {
@@ -310,7 +315,6 @@
   "packaged": {
     "invalidDistribution": "无效的发行配置",
     "configNotJson": "配置文件不是有效的 JSON，未改动：{{path}}",
-    "configNotObject": "发行配置不是对象",
     "webUiUnusable": "界面组件无法使用：web-ui {{reason}}。请重新下载完整的安装包；便携版请完整解压后再打开。",
     "seedMissing": "发行角色库缺组件：{{ids}}",
     "catalogMissing": "角色目录不存在：{{path}}",

@@ -265,7 +265,13 @@ function preparingWindow(): PreparingView {
 // The packaged launch prepares with the app ready, for its preparing window; everything below runs after it.
 await app.whenReady();
 /** 界面语言: config.json's `ui_language`, or the first of the system's languages the app has. */
-const uiLanguageNow = (): UiLanguage => uiLanguage(readObject(configPath).ui_language, app.getPreferredSystemLanguages());
+const uiLanguageNow = (): UiLanguage => {
+  let saved: unknown;
+  try {
+    saved = readObject(configPath).ui_language;
+  } catch { /* no JSON object: the packaged launch moves it aside below, a --config run shows the config error; the system's language meanwhile */ }
+  return uiLanguage(saved, app.getPreferredSystemLanguages());
+};
 await i18n.changeLanguage(uiLanguageNow());
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
@@ -283,6 +289,12 @@ if (!explicitConfig && bootstrapError === null) {
     bootstrapError = e;
   } finally {
     app.off('before-quit', holdQuit);
+  }
+  const setAside = packaged?.configSetAside ?? null;
+  if (setAside !== null) {
+    void dialog.showMessageBox({ type: 'warning', message: i18n.t('appMain:configReset.title'), detail: i18n.t('appMain:configReset.detail'),
+      buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:configReset.show')], defaultId: 0, cancelId: 0, noLink: true })
+      .then(({ response }) => { if (response === 1) shell.showItemInFolder(setAside); });
   }
   // will-quit has no handler yet to stop children: start-up ends here, before it starts any.
   if (held) {

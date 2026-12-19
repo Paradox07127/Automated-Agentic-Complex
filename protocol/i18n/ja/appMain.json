@@ -174,6 +174,11 @@
     "ok": "OK",
     "confirm": "確認"
   },
+  "configReset": {
+    "title": "設定ファイルが壊れていたため、既定の設定に戻しました",
+    "detail": "ショートカットやスイッチなどの設定が初期状態に戻りました。キャラクターと会話履歴はそのままです。元のファイルは config.json.unreadable に名前を変えました。",
+    "show": "保存先フォルダーを開く"
+  },
   "picker": {
     "choose": "選択",
     "folders": {
@@ -310,7 +315,6 @@
   "packaged": {
     "invalidDistribution": "配布設定が無効です",
     "configNotJson": "設定ファイルが有効な JSON ではないため、変更していません：{{path}}",
-    "configNotObject": "配布設定がオブジェクトではありません",
     "webUiUnusable": "UIコンポーネントを使用できません：web-ui {{reason}}。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。",
     "seedMissing": "同梱のオペレーターライブラリにコンポーネントがありません：{{ids}}",
     "catalogMissing": "オペレーターフォルダが存在しません：{{path}}",
