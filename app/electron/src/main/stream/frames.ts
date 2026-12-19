@@ -31,8 +31,9 @@ interface Ports {
   drawing?(): number | null;
   panelBounds?(): Rect | null;
   avatar?(): DesktopFrame['target'];
-  /** The renderer keeps her player surface out of every capture (Windows' display affinity): no pixel of her to mask. */
-  avatarUncaptured?(): boolean;
+  /** Asks the capture to leave out `windowIds` and returns those of them that every shown picture already leaves out:
+   *  no pixel of them to mask. macOS leaves any window out (ScreenCaptureKit); Windows only her player surface (display affinity). */
+  uncaptured?(windowIds: number[]): number[];
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
@@ -59,11 +60,28 @@ export async function barFocusSafe(helper: Ports['helper'], own: readonly number
   return focus !== null && pids.length > 0 && pids.every(pid => typeof pid === 'number' && own.includes(pid));
 }
 
+/** The side of the square left masked at each corner of a visible window in front of a refused one, in points. */
+const CORNER = 16;
+
+/** `r` without `cut`: at most four rects. */
+function minus(r: Rect, cut: Rect): Rect[] {
+  if (!overlaps(r, cut)) return [r];
+  const top = Math.max(r.y, cut.y), bottom = Math.min(r.y + r.height, cut.y + cut.height), out: Rect[] = [];
+  if (cut.y > r.y) out.push({ ...r, height: cut.y - r.y });
+  if (r.y + r.height > bottom) out.push({ ...r, y: bottom, height: r.y + r.height - bottom });
+  if (cut.x > r.x) out.push({ x: r.x, y: top, width: cut.x - r.x, height: bottom - top });
+  if (r.x + r.width > cut.x + cut.width) out.push({ x: cut.x + cut.width, y: top, width: r.x + r.width - cut.x - cut.width, height: bottom - top });
+  return out;
+}
+
 interface Snapshot {
   /** Taken while the panel held the focus, under `barFocusSafe` in place of `focusClear`. */
   panel: boolean;
   page: string | null;
+  /** What the picture is painted over with: the parts of the refused windows that show and are not left out. */
   masks: Rect[];
+  /** Each refused window whole, left out or not: a crop or a draft source next to one is refused. */
+  whole: Rect[];
   blocked: Rect[];
   allowed: Rect[] | undefined;
   visibleWindows: Map<number, Rect>;
@@ -100,31 +118,49 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const tab = front?.bundleId && mayBePrivate(front.bundleId)
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
     : { host: null, incognito: false };
-  const rules = p.blacklist(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
+  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
   const visibleWindows = new Map<number, Rect>();
-  const panel = p.panelBounds?.();
-  if (panel) masks.push(panel);
-  if (avatar && !p.avatarUncaptured?.()) {
-    // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
-    const b = avatar.bounds, cell = 32;
-    const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;
-    masks.push({ x, y, width: Math.ceil((b.x + b.width) / cell) * cell - x, height: Math.ceil((b.y + b.height) / cell) * cell - y });
-  }
   let target: DesktopFrame['target'] = null;
-  for (const w of windows) {
+  for (const [i, w] of windows.entries()) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
     const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
       bundleId: w.appId, urlHost: focused ? tab.host : null }, secureInput: false,
       incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
     if (gate.refusal || (!w.appId && !w.appName)) {
-      masks.push(w.bounds);
+      refused.push(i);
       if (!own.includes(w.pid)) blocked.push(w.bounds);
     } else {
       visible.push(w.bounds);
       visibleWindows.set(w.windowId, w.bounds);
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
+  }
+  const leftOut = p.uncaptured?.([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]) ?? [];
+  const masks: Rect[] = [], whole: Rect[] = [];
+  const panel = p.panelBounds?.();
+  if (panel) masks.push(panel);
+  if (avatar && !leftOut.includes(avatar.windowId)) {
+    // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
+    const b = avatar.bounds, cell = 32;
+    const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;
+    masks.push({ x, y, width: Math.ceil((b.x + b.width) / cell) * cell - x, height: Math.ceil((b.y + b.height) / cell) * cell - y });
+  }
+  whole.push(...masks);
+  for (const i of refused) {
+    const w = windows[i];
+    whole.push(w.bounds);
+    if (leftOut.includes(w.windowId)) continue;
+    // A visible window in front hides it, except in its corners, which may be rounded and show what is behind.
+    let shows = [w.bounds];
+    for (const above of windows.slice(0, i)) {
+      const v = above.bounds;
+      if (!visibleWindows.has(above.windowId) || v.width <= 2 * CORNER || v.height <= 2 * CORNER) continue;
+      for (const cut of [{ ...v, x: v.x + CORNER, width: v.width - 2 * CORNER }, { ...v, y: v.y + CORNER, height: v.height - 2 * CORNER }]) {
+        shows = shows.flatMap(r => minus(r, cut));
+      }
+    }
+    masks.push(...shows);
   }
   // A possible source is local metadata only. A title read still needs an explicit copy request,
   // a fresh control authorization and an unambiguous document to the left of the destination.
@@ -133,12 +169,12 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
     && w.bounds.x + w.bounds.width <= right.x
     && w.bounds.y < right.y + right.height && right.y < w.bounds.y + w.bounds.height
     && !windows.slice(0, i).some(above => overlaps(above.bounds, w.bounds))
-    && !masks.some(mask => overlaps(mask, w.bounds))) : [];
+    && !whole.some(mask => overlaps(mask, w.bounds))) : [];
   const source = left.length === 1 ? { pid: left[0].pid, window_id: left[0].windowId, bounds: left[0].bounds } : null;
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
     windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { panel: barFocused, masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, visibleWindows, target, windows, source, page };
+  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, visibleWindows, target, windows, source, page };
 }
 
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
@@ -438,7 +474,7 @@ export class FrameHub {
       return this.desktop === view && view.epoch === this.epoch && index >= 0 && s.target?.windowId === target.windowId
         && s.target.pid === target.pid && JSON.stringify(s.target.bounds) === JSON.stringify(target.frame)
         && !s.windows.slice(0, index).some(w => overlaps(w.bounds, target.frame))
-        && !s.masks.some(b => overlaps(b, target.frame));
+        && !s.whole.some(b => overlaps(b, target.frame));
     };
     try {
       if (!valid(await snapshot(this.p))) return null;

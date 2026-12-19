@@ -1,4 +1,4 @@
-// The desktop shared from the helper's display captures (desktop.start), which leave her window out. The media page
+// The desktop shared from the helper's display captures (desktop.start), which leave out her window and the refused ones. The media page
 // decodes each display's key frames and composes, masks and samples them as it does Chromium's display tracks.
 import type { Rect } from '../../common/attention.ts';
 import { PUSHED_FEED, type MediaReader, type SourceTile, type VideoPicture } from '../../common/capture.ts';
@@ -12,8 +12,6 @@ export interface DisplayPage extends MediaReader {
 interface Ports {
   page: DisplayPage;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
-  /** Her player window, which every capture leaves out. */
-  avatarWindow(): number | null;
   /** Each display's CGDirectDisplayID and its bounds in capture coordinates. */
   screens(): { id: number; bounds: Rect }[];
   log(line: string): void;
@@ -25,7 +23,9 @@ const FIRST_FRAME_MS = 5000;
 
 export class HelperDisplays implements MediaReader {
   private readonly p: Ports;
-  private wanted: { displays: number[]; fps: number; exclude: number | null } | null = null;
+  private wanted: { displays: number[]; fps: number; exclude: number[] } | null = null;
+  /** The windows the captures are to leave out, sorted. */
+  private leave: number[] = [];
   /** The windows the picture on each display's feed leaves out. */
   private readonly drawn = new Map<number, number[]>();
   private readonly latest = new Map<number, Frame>();
@@ -51,15 +51,13 @@ export class HelperDisplays implements MediaReader {
     this.p.page.dispose();
   }
 
-  /** Whether every shared display's picture leaves out window `windowId`. A new window of hers moves the captures onto it. */
-  uncaptured(windowId: number | null): boolean {
+  /** Those of `windowIds` that every shared display's picture leaves out. Other windows to leave out move the captures onto them. */
+  uncaptured(windowIds: number[]): number[] {
+    this.leave = [...new Set(windowIds)].sort((a, b) => a - b);
     const w = this.wanted;
-    if (!w || windowId === null) return false;
-    if (w.exclude !== windowId) {
-      void this.capture(w.displays, w.fps).catch(() => this.fail());
-      return false;
-    }
-    return w.displays.every(id => this.drawn.get(id)?.includes(windowId));
+    if (!w) return [];
+    if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(() => this.fail());
+    return windowIds.filter(windowId => w.displays.every(id => this.drawn.get(id)?.includes(windowId)));
   }
 
   event(name: string, data: Record<string, unknown>) {
@@ -78,7 +76,7 @@ export class HelperDisplays implements MediaReader {
   }
 
   private async capture(displays: number[], fps: number) {
-    const exclude = this.p.avatarWindow(), w = this.wanted;
+    const exclude = this.leave, w = this.wanted;
     if (w && JSON.stringify([w.displays, w.fps, w.exclude]) === JSON.stringify([displays, fps, exclude])) return;
     if (!displays.length) {
       this.end();
@@ -92,7 +90,7 @@ export class HelperDisplays implements MediaReader {
       this.firsts.set(id, { resolve, reject });
     })));
     firsts.catch(() => {});
-    const r = await this.p.helper.request('desktop.start', { displays, ...(exclude !== null && { exclude: [exclude] }), max_fps: fps });
+    const r = await this.p.helper.request('desktop.start', { displays, ...(exclude.length && { exclude }), max_fps: fps });
     if (this.wanted !== wanted) return;
     if (!r.ok) {
       this.p.log(`LIVE desktop.start failed displays=${displays} code=${r.error.code}`);

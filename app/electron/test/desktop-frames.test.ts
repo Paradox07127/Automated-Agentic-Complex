@@ -13,7 +13,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], uncaptured: false, onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
@@ -43,7 +43,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, avatarUncaptured: () => h.uncaptured, panelBounds,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, panelBounds,
     panelFocused: () => h.panel, paused: () => h.paused,
     blacklist: () => h.rules,
     front: () => h.front,
@@ -188,7 +188,7 @@ test('a player surface the renderer keeps out of every capture is not masked: wh
   h.windows.unshift({ ...foreground, pid: 271, window_id: 120, bounds: right },
     { ...foreground, pid: 271, window_id: 121, bounds: target });
   h.avatar = { pid: 271, windowId: 120, bounds: { x: 1347, y: 544, width: 231, height: 355 } };
-  h.uncaptured = true;
+  h.leftOut = [120];
   const first = Promise.withResolvers<void>();
   const stop = hub.share(60, 2560, async () => first.resolve(), first.reject);
   try {
@@ -484,4 +484,36 @@ test('filterMotionSources omits blacklisted, own, incognito, and unfocused-brows
   // When paused, no sources or thumbnails are returned.
   h.paused = true;
   assert.deepEqual(await hub.filterMotionSources(raw), []);
+});
+
+test('a refused window behind an allowed one is masked only where it shows, left out once the capture leaves it out', async () => {
+  const { h, hub, requests } = fixture();
+  const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
+  h.rules = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['editor'] } });
+  h.windows = [foreground, behind];
+  const masked = (masks: typeof target[], x: number, y: number) =>
+    masks.some(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+  let frames = 0;
+  const done = Promise.withResolvers<void>();
+  const stop = hub.share(60, 2560, async () => {
+    frames++;
+    if (frames === 1) h.windows = [behind, foreground];
+    else if (frames === 2) h.leftOut = [44];
+    else done.resolve();
+  }, done.reject);
+  try {
+    await done.promise;
+    const under = requests[0].masks;
+    assert.deepEqual(requests[0].allowed, [target]);
+    assert.equal(masked(under, 490, 290), false, 'the allowed window stays visible');
+    assert.equal(masked(under, 490, 555), false, 'its edges too');
+    assert.equal(masked(under, 12, 558), true, 'its rounded corners show what is behind');
+    assert.equal(masked(under, 1500, 800), true, 'the rest of the refused window stays masked');
+    assert.equal(masked(under, 980, 300), true);
+    assert.equal(masked(requests[1].masks, 490, 290), true, 'a refused window in front covers the allowed one');
+    assert.deepEqual(h.asked.at(-1), [44], 'the capture is asked to leave the refused window out');
+    assert.deepEqual(requests.at(-1)!.masks, [], 'a window the picture leaves out needs no mask');
+    assert.equal(await hub.control({ frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 }), null,
+      'control never reuses the desktop over a refused window');
+  } finally { stop(); }
 });

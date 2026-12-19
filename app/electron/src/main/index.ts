@@ -1005,7 +1005,7 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
 }) : null;
 const media = new ScreenReader(PRELOAD);
 const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
-  page: media, helper, avatarWindow: () => (renderer?.pid && hostLink?.avatarWindowNumber) || null,
+  page: media, helper,
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: line => appendLog(supportDir, 'companion', line),
 }) : null;
@@ -1025,8 +1025,8 @@ const frames = helper && sharedBlacklist && new FrameHub({
     const y = helperYFor()(box.y, box.height, screen.getPrimaryDisplay().bounds.height);
     return { pid, windowId, bounds: { ...box, y } };
   },
-  avatarUncaptured: () => helperDisplays ? helperDisplays.uncaptured(hostLink?.avatarWindowNumber ?? null)
-    : rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false,
+  uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids)
+    : rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false ? ids.filter(id => id === hostLink?.avatarWindowNumber) : [],
   ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.holdingFocus() ?? false,
