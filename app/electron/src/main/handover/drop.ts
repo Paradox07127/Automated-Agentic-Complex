@@ -1,23 +1,25 @@
-// 交给她 by a drop on her: a motion among the dropped
-// files is imported straight into the current character, the rest is a drop card on the desktop layer, or waits for it.
+// 交给她 by a drop on her: MMD files among the dropped files open the dance page's import, a motion is imported straight into
+// the current character, the rest is a drop card on the desktop layer, or waits for it.
 import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
 import { DropBacklog, type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
-import type { DropItem, HandedItem } from '../../common/stack-cards.ts';
-import { importDroppedMotion } from '../ops/character.ts';
+import { type DropItem, type HandedItem, mainRoute } from '../../common/stack-cards.ts';
+import { handDroppedDance, importDroppedMotion } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
 /** What a drop needs of the desktop layer: `source.addDrop` and `notice`. */
 export interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string): void }
 
-export type DroppedMotion = Pick<DropSplit, 'extras' | 'bgm'> & { source: string };
+export type DroppedMotion = Pick<DropSplit, 'bgm'> & { source: string };
 
 export interface DropPorts {
   /** Null until the desktop layer is up. */
   desktop(): DropDesktop | null;
   /** `character.importMotion`'s reply for these files (`opsMotionImport`). */
   importMotion(files: DroppedMotion): Promise<Record<string, unknown>>;
+  /** Opens the dance page on a scan of these MMD files (`opsDance`). */
+  dance(paths: string[]): void;
   /** The hostlink log. */
   log(line: string): void;
 }
@@ -36,7 +38,8 @@ export class DropHandover {
   /** HostLink's `onDrop`. */
   drop(e: DropEvent): void {
     const split = splitMotion(dropEventItems(e.items));
-    if (split.source !== null) void this.importMotion({ source: split.source, extras: split.extras, bgm: split.bgm });
+    if (split.dance.length > 0) this.o.dance(split.dance);
+    if (split.source !== null) void this.importMotion({ source: split.source, bgm: split.bgm });
     if (split.rest.length > 0) this.add(split.rest, e.truncated, this.o.log);
   }
 
@@ -75,7 +78,12 @@ export class DropHandover {
   }
 }
 
-/** Imports dropped motion files as the motion panel does: the audio rides only beside a single motion file. */
+/** Opens the main window on the dance page, whose `mmd.scan` of the `drop` token scans these files as if picked there. */
+export function opsDance(ctx: OpsContext, openMain: (route: string) => void): DropPorts['dance'] {
+  return (paths) => openMain(mainRoute('/character', [['pane', 'mmd'], ['drop', handDroppedDance(ctx, paths)]]));
+}
+
+/** Imports a dropped motion file as the motion panel does. */
 export function opsMotionImport(ctx: OpsContext): DropPorts['importMotion'] {
-  return (files) => importDroppedMotion(ctx, { ...files, bgm: files.extras.length === 0 ? files.bgm : null });
+  return (files) => importDroppedMotion(ctx, files);
 }

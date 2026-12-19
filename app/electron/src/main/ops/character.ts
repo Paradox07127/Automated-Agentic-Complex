@@ -20,7 +20,7 @@ import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common
 import {
   BGM_EXTENSIONS, firstMissingComponent, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, type MmdScan, mmdScanArgs, MOTION_EXTENSIONS, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
-  outfitImportArgs, outfitRemoveArgs, pickerExtensions, scannedMmd,
+  outfitImportArgs, outfitRemoveArgs, scannedMmd,
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
@@ -184,12 +184,12 @@ async function addHerMotion(ctx: OpsContext, expected: string, motion: string, t
   }
 }
 
-/** Direct motion import for files dropped onto the avatar without going through picker dialogs. */
+/** Direct motion import for a file dropped onto the avatar without going through picker dialogs. */
 export function importDroppedMotion(
   ctx: OpsContext,
-  files: { source: string; extras: string[]; bgm: string | null },
+  files: { source: string; bgm: string | null },
 ): Promise<Record<string, unknown>> {
-  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY(), async () => files);
+  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY(), async () => ({ ...files, extras: [] }));
 }
 
 /** The panels and motion_tool import on the current character while
@@ -198,7 +198,7 @@ export function importDroppedMotion(
 function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, motion: string[], message: string,
   noLibrary: string): Promise<Record<string, unknown>> {
   return importMotionWithFiles(ctx, kind, noLibrary, async () => {
-    const paths = await picker.files({ title: i18n.t('appMain:character.importMotion'), message, extensions: pickerExtensions(motion), multiple: true });
+    const paths = await picker.files({ title: i18n.t('appMain:character.importMotion'), message, extensions: motion, multiple: true });
     if (paths.length === 0) return null;
     const files = motionFiles(paths, motion);
     // Cancelling the BGM panel imports without BGM.
@@ -1270,6 +1270,16 @@ export function dropMmdScans(scanRoot: string): void {
   rmSync(scanRoot, { recursive: true, force: true });
 }
 
+/** The MMD files of the last drop on her, until the dance page's `mmd.scan` takes them by their token. */
+const droppedDances = new WeakMap<OpsContext, { token: string; paths: string[] }>();
+
+/** Keeps `paths` for one `mmd.scan` of the returned token; a later drop replaces them. */
+export function handDroppedDance(ctx: OpsContext, paths: string[]): string {
+  const token = randomUUID();
+  droppedDances.set(ctx, { token, paths });
+  return token;
+}
+
 /** `mmd.scan` unpacks into a fresh folder under `scanRoot`; the one scan waiting for its import keeps its folder until a new
  *  scan, its import or `mmd.dropScan`. Without a support dir there is no library to scan for. */
 export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, scanRoot = mmdScanRoot(ctx.config.supportDir ?? '')): Ops {
@@ -1321,8 +1331,11 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         return motionReply(motionFailure(e), false);
       }
     },
+    /** `{folder}` asks in a panel; `{drop}` takes the files of the drop that token names, once. */
     'mmd.scan': async ([options]) => {
-      if (typeof options !== 'object' || options === null || typeof (options as { folder?: unknown }).folder !== 'boolean') {
+      const o = typeof options === 'object' && options !== null ? options as { folder?: unknown; drop?: unknown } : null;
+      const keys = o === null ? [] : Object.keys(o);
+      if (o === null || keys.length !== 1 || !(typeof o.folder === 'boolean' || typeof o.drop === 'string')) {
         throw new BridgeFailure('bad_args', 'mmd.scan');
       }
       try {
@@ -1330,9 +1343,19 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         if (!library) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
         const missing = missingComponent(ctx);
         if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
-        drop();
-        const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
-          extensions: MMD_SCAN_EXTENSIONS, folder: (options as { folder: boolean }).folder });
+        let paths: string[];
+        if (typeof o.drop === 'string') {
+          // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
+          const dropped = droppedDances.get(ctx);
+          if (dropped?.token !== o.drop) return { ok: false, reason: 'cancelled' };
+          droppedDances.delete(ctx);
+          drop();
+          paths = dropped.paths;
+        } else {
+          drop();
+          paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
+            extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
+        }
         if (paths.length === 0) return { ok: false, reason: 'cancelled' };
         const token = randomUUID(), dir = join(scanRoot, token);
         mkdirSync(scanRoot, { recursive: true });

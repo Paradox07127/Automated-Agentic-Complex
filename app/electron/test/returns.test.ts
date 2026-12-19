@@ -221,7 +221,7 @@ async function outfitTool(args: string[]): Promise<{ last: string; status: numbe
 /** The import ops ask with open panels, which the registry's ops would open for real; these tests pick with a fake. */
 const IMPORTS = ['character.importMotion', 'character.importOutfit', 'character.removeOutfit', 'mmd.scan', 'mmd.importScan', 'mmd.pickScanAudio', 'mmd.setMedia',
   'mmd.detail', 'voice.importPack', 'character.exportPackage'];
-const picker: ImportPicker = { files: async (o) => (o.multiple ? [join(dir, 'dance.vmd')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')]
+const picker: ImportPicker = { files: async (o) => (o.multiple ? [join(dir, 'dance.bvh')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')]
   : o.title === '导入声线包' ? [join(dir, 'si-20261130.1.endfield-voice')] : []), folder: async () => join(dir, 'Mod'),
   filesOrFolder: async () => [join(dir, 'pack')], saveAs: async () => join(dir, 'export') };
 

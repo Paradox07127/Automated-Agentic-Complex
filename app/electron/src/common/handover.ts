@@ -16,26 +16,27 @@ function extensionOf(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-export interface DropSplit { source: string | null; extras: string[]; bgm: string | null; rest: DropItem[] }
+/** `dance`: the files for the dance page's scan, VMDs first; `source` and `bgm`: the motion to import and its music. */
+export interface DropSplit { dance: string[]; source: string | null; bgm: string | null; rest: DropItem[] }
 
-const MOTION_EXTENSIONS = new Set(['vmd', 'bvh', 'vrma']);
+const MOTION_EXTENSIONS = new Set(['bvh', 'vrma']);
 const VMD = new Set(['vmd']);
 
-/** The motion (the first VMD/BVH/VRMA), the other VMDs alongside a VMD (motion_tool sorts extras as MMD files) and the first
- *  audio file only alongside one; everything else goes to the stack. */
+/** Every VMD, with the first audio file, for the dance page; else that audio rides with the motion (the first BVH/VRMA). Everything
+ *  else goes to the stack. */
 export function splitMotion(items: DropItem[]): DropSplit {
   const path = (item: DropItem, extensions: Set<string>): string | null =>
     (item.kind === 'file' && extensions.has(extensionOf(item.path)) ? item.path : null);
+  const vmdIndices = items.flatMap((i, n) => (path(i, VMD) !== null ? [n] : []));
   const sourceIndex = items.findIndex((i) => path(i, MOTION_EXTENSIONS) !== null);
-  if (sourceIndex < 0) return { source: null, extras: [], bgm: null, rest: items };
-  const vmd = path(items[sourceIndex]!, VMD) !== null;
-  const extraIndices = vmd ? items.flatMap((i, n) => (n !== sourceIndex && path(i, VMD) !== null ? [n] : [])) : [];
-  const bgmIndex = items.findIndex((i) => path(i, AUDIO_EXTENSIONS) !== null);
+  const bgmIndex = vmdIndices.length > 0 || sourceIndex >= 0 ? items.findIndex((i) => path(i, AUDIO_EXTENSIONS) !== null) : -1;
+  const bgm = bgmIndex < 0 ? null : path(items[bgmIndex]!, AUDIO_EXTENSIONS);
+  const dance = vmdIndices.map((n) => path(items[n]!, VMD)!);
   return {
-    source: path(items[sourceIndex]!, MOTION_EXTENSIONS),
-    extras: extraIndices.map((n) => path(items[n]!, VMD)!),
-    bgm: bgmIndex < 0 ? null : path(items[bgmIndex]!, AUDIO_EXTENSIONS),
-    rest: items.filter((_, n) => n !== sourceIndex && n !== bgmIndex && !extraIndices.includes(n)),
+    dance: dance.length > 0 && bgm !== null ? [...dance, bgm] : dance,
+    source: sourceIndex < 0 ? null : path(items[sourceIndex]!, MOTION_EXTENSIONS),
+    bgm: dance.length > 0 ? null : bgm,
+    rest: items.filter((_, n) => n !== sourceIndex && n !== bgmIndex && !vmdIndices.includes(n)),
   };
 }
 

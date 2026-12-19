@@ -228,7 +228,7 @@
     "noRoster": "オペレーターツールが有効な削除リストを返しませんでした",
     "exportFailed": "オペレーターパックのエクスポートに失敗しました：{{error}}",
     "exportPack": "オペレーターパックをエクスポート",
-    "motionFiles": "VMD・BVH・glTF/GLB・VRMA・FBX のモーションファイル、または VMD を含む ZIP を選択してください（複数選択可）",
+    "motionFiles": "BVH・glTF/GLB・VRMA・FBX のモーションファイルを選択してください（複数選択可）。MMD ダンスは「ダンス」ページでインポートします",
     "importOutfit": "外見MODをインポート",
     "importOutfitMessage": "mod.ini を含む外見フォルダを選択してください（このPCにのみインポート）",
     "expressionsFailed": "表情を読み込めませんでした：{{error}}",

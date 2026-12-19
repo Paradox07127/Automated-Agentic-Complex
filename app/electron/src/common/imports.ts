@@ -6,16 +6,10 @@ import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
 
-export const MOTION_EXTENSIONS = ['vmd', 'bvh', 'glb', 'gltf', 'vrma', 'fbx'];
-/** The shared MMD library's. */
-export const MMD_EXTENSIONS = ['vmd'];
+/** No VMD: MMD files are imported on the dance page only. */
+export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 /** motion/zip_import.py AUDIO. */
 export const BGM_EXTENSIONS = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'];
-
-/** A ZIP carries MMD files only, so it is offered only while VMD is. */
-export function pickerExtensions(motion: string[]): string[] {
-  return motion.includes('vmd') ? [...motion, 'zip'] : motion;
-}
 
 /** The last path component, by either separator. */
 const fileName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path;
@@ -26,15 +20,13 @@ const extensionOf = (path: string): string => {
 
 export interface MotionFiles { source: string; extras: string[]; asksBgm: boolean }
 
-/** The panel's choice: motion_tool unpacks only `--source`, so a ZIP has to be it. Only a single non-ZIP file asks for a BGM. A file
- *  of a type the panel did not offer is `unsupported_format`. */
+/** The panel's choice: the first file is the source. Only a single file asks for a BGM. A file of a type the panel did not offer
+ *  is `unsupported_format`. */
 export function motionFiles(paths: string[], motion: string[]): MotionFiles {
-  const offered = pickerExtensions(motion);
-  const wrong = paths.find((p) => !offered.includes(extensionOf(p)));
+  const wrong = paths.find((p) => !motion.includes(extensionOf(p)));
   if (wrong !== undefined) throw new MotionFailureError({ reason: 'unsupported_format', detail: fileName(wrong) });
-  const source = paths.find((p) => extensionOf(p) === 'zip') ?? paths[0]!;
-  const extras = paths.filter((p) => p !== source);
-  return { source, extras, asksBgm: extras.length === 0 && extensionOf(source) !== 'zip' };
+  const [source, ...extras] = paths as [string, ...string[]];
+  return { source, extras, asksBgm: extras.length === 0 };
 }
 
 /** The source file's name without its extension. */
@@ -72,7 +64,7 @@ export function importedMotion(line: string): Json {
 }
 
 /** MMD files the import panel offers: VMD, a ZIP of them, and the music. */
-export const MMD_SCAN_EXTENSIONS = [...pickerExtensions(MMD_EXTENSIONS), ...BGM_EXTENSIONS];
+export const MMD_SCAN_EXTENSIONS = ['vmd', 'zip', ...BGM_EXTENSIONS];
 
 /** motion_tool mmd-scan: the first chosen path is the source, the rest extras; it unpacks a ZIP into `unpackTo`, which must not exist. */
 export function mmdScanArgs(paths: string[], unpackTo: string): string[] {

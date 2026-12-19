@@ -83,7 +83,7 @@ import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
-import { DropHandover, opsMotionImport } from './handover/drop.ts';
+import { DropHandover, opsDance, opsMotionImport } from './handover/drop.ts';
 import { shellWindowHandover } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
@@ -374,6 +374,7 @@ const reports = config && agentdClient !== null ? rendererReports({
 const drops = config && new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
   importMotion: (files) => opsMotionImport(mainCtx!)(files),
+  dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
 });
 const hostLink = config && new HostLink({

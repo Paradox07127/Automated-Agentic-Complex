@@ -4,36 +4,32 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import { MotionFailureError } from '../src/common/character.ts';
 import {
-  importedMotion, importedOutfit, mediaChanged, MMD_EXTENSIONS, mmdImportArgs, mmdPlanArg,
-  MOTION_EXTENSIONS, motionFiles, outfitFailure, pickerExtensions, scannedMmd,
+  importedMotion, importedOutfit, mediaChanged, mmdImportArgs, mmdPlanArg, MMD_SCAN_EXTENSIONS,
+  MOTION_EXTENSIONS, motionFiles, outfitFailure, scannedMmd,
 } from '../src/common/imports.ts';
 
 const motionFailure = (reason: string, detail: string) => (e: unknown) =>
   e instanceof MotionFailureError && e.failure.reason === reason && e.failure.detail === detail;
 const bridgeFailure = (code: string, detail: string) => (e: unknown) => e instanceof BridgeFailure && e.code === code && e.detail === detail;
 
-test('the motion panel offers the motion types, and ZIP only along with VMD', () => {
-  assert.deepEqual(pickerExtensions(MOTION_EXTENSIONS), [...MOTION_EXTENSIONS, 'zip']);
-  assert.deepEqual(pickerExtensions(MMD_EXTENSIONS), ['vmd', 'zip']);
-  assert.deepEqual(pickerExtensions(['bvh']), ['bvh']);
+test('the motion panel offers no VMD and no ZIP: MMD files are imported on the dance page; its scan offers VMD, ZIP and music', () => {
+  assert.deepEqual(MOTION_EXTENSIONS, ['bvh', 'glb', 'gltf', 'vrma', 'fbx']);
+  assert.deepEqual(MMD_SCAN_EXTENSIONS, ['vmd', 'zip', 'wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff']);
 });
 
-test('the source is the first ZIP, else the first file; the rest are extras', () => {
-  assert.deepEqual(motionFiles(['/m/a.vmd', '/m/b.ZIP', '/m/c.vmd'], MOTION_EXTENSIONS),
-    { source: '/m/b.ZIP', extras: ['/m/a.vmd', '/m/c.vmd'], asksBgm: false });
-  assert.deepEqual(motionFiles(['/m/a.bvh', '/m/c.vmd'], MOTION_EXTENSIONS), { source: '/m/a.bvh', extras: ['/m/c.vmd'], asksBgm: false });
+test('the source is the first file; the rest are extras', () => {
+  assert.deepEqual(motionFiles(['/m/a.bvh', '/m/c.fbx'], MOTION_EXTENSIONS), { source: '/m/a.bvh', extras: ['/m/c.fbx'], asksBgm: false });
 });
 
-test('only one non-ZIP file asks for a BGM', () => {
-  assert.equal(motionFiles(['/m/a.vmd'], MOTION_EXTENSIONS).asksBgm, true);
-  assert.equal(motionFiles(['/m/a.zip'], MOTION_EXTENSIONS).asksBgm, false);
+test('only one file asks for a BGM', () => {
+  assert.equal(motionFiles(['/m/a.bvh'], MOTION_EXTENSIONS).asksBgm, true);
 });
 
 test('a file of a type the panel did not offer is unsupported_format with its name', () => {
-  assert.throws(() => motionFiles(['/m/a.vmd', '/m/notes.txt'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'notes.txt'));
-  assert.throws(() => motionFiles(['C:\\m\\walk.bvh'], MMD_EXTENSIONS), motionFailure('unsupported_format', 'walk.bvh'));
+  assert.throws(() => motionFiles(['/m/a.bvh', '/m/notes.txt'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'notes.txt'));
+  assert.throws(() => motionFiles(['C:\\m\\walk.vmd'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'walk.vmd'));
   assert.throws(() => motionFiles(['/m/noext'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'noext'));
-  assert.throws(() => motionFiles(['/m/a.zip'], ['bvh']), motionFailure('unsupported_format', 'a.zip'));
+  assert.throws(() => motionFiles(['/m/a.zip'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'a.zip'));
 });
 
 test('motion_tool import\'s result line is the action; format defaults to vmd and warnings to none', () => {

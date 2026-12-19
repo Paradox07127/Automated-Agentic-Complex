@@ -133,7 +133,7 @@ export function fakeImports(character: () => string) {
   };
   const ops: AgenticComplexBridge['mmd'] = {
     list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e, characters: e.characters.map((c) => ({ ...c })) })) }),
-    // As if the user picked a two-dancer project folder.
+    // As if the user picked, or dropped on her, a two-dancer project.
     scan: async () => {
       pending = { token: `scan_${++scans}`, scan: sampleScan() };
       return { ok: true, token: pending.token, scan: sampleScan() };

@@ -19,9 +19,9 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
 
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 
-async function mount() {
+async function mount(entry = '/?still=1') {
   const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [entry] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -228,6 +228,21 @@ describe('导入 MMD 确认单', () => {
     expect(chosen('音频')).toBe('音频サンプルダンス_inst.wav');
     await click(within(sheet()).getByRole('button', { name: '音频' }));
     expect(within(screen.getByRole('listbox', { name: '音频' })).getAllByRole('option')).toHaveLength(2);
+    expect(document.querySelector('[data-motion-import]')).toBeNull();
+  });
+
+  it('opened by files dropped on her (`?drop=`), scans that drop once, without a panel, into the same 确认单', async () => {
+    const scan = vi.spyOn(bridge.mmd, 'scan');
+    await mount('/?still=1&drop=d1');
+    expect(await screen.findByRole('dialog', { name: '导入 MMD' })).toBeTruthy();
+    expect(scan.mock.calls).toEqual([[{ drop: 'd1' }]]);
+    expect(field('舞蹈名称').value).toBe('サンプルダンス');
+  });
+
+  it('a drop the shell no longer holds opens nothing and says nothing', async () => {
+    vi.spyOn(bridge.mmd, 'scan').mockResolvedValue({ ok: false, reason: 'cancelled' });
+    await mount('/?still=1&drop=used');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelector('[data-motion-import]')).toBeNull();
   });
 

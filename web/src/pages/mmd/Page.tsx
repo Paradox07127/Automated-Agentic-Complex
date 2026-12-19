@@ -89,6 +89,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
   const mmdImport = useMmdImport(refresh);
+  // Files dropped on her open this page with `?drop=`: they are scanned as if picked here.
+  const dropped = params.get('drop');
+  useEffect(() => {
+    if (dropped) mmdImport.scan({ drop: dropped });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropped]);
   const importing = useImportState();
   const library = useMotionLibrary({ character: current, onChanged: refresh });
   const [edit, setEdit] = useState<MotionEdit | null>(null);
@@ -242,7 +248,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const emptyLib = ch != null && list.data?.ok === true && list.data.entries.length === 0;
   const importBtn =
     bridge.capabilities.filesOrFolderPicker || playOff != null ? (
-      <Btn variant={emptyLib ? 'primary' : 'ghost'} size="sm" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan(false)}>
+      <Btn variant={emptyLib ? 'primary' : 'ghost'} size="sm" icon="upload" disabled={playOff != null} disabledReason={playOff ?? ''} onClick={() => mmdImport.scan({ folder: false })}>
         {importLabel}
       </Btn>
     ) : (
@@ -250,8 +256,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         label={importLabel}
         align="right"
         items={[
-          { kind: 'item', label: t('page.pickFiles'), icon: 'file', onSelect: () => mmdImport.scan(false) },
-          { kind: 'item', label: t('page.pickFolder'), icon: 'folder', onSelect: () => mmdImport.scan(true) },
+          { kind: 'item', label: t('page.pickFiles'), icon: 'file', onSelect: () => mmdImport.scan({ folder: false }) },
+          { kind: 'item', label: t('page.pickFolder'), icon: 'folder', onSelect: () => mmdImport.scan({ folder: true }) },
         ]}
       />
     );

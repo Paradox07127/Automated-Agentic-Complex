@@ -18,7 +18,7 @@ import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
+import { characterOps, dropMmdScans, handDroppedDance, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
@@ -45,7 +45,7 @@ class Link implements AvatarHost {
 }
 
 interface Fixture {
-  dir: string; link: Link; calls: string[]; tools: string[][];
+  dir: string; link: Link; calls: string[]; tools: string[][]; ctx: OpsContext;
   switcher: NonNullable<OpsContext['switcher']> & { busy: boolean; current: string | null };
   /** What the picker answers, in order; `files` and `folder` take the next one. */
   picks: (string[] | string | null)[];
@@ -129,6 +129,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
     log: (line) => calls.push(`log ${line}`),
   };
+  f.ctx = ctx;
   const ops = new Map(Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) }));
   const page = new PageSession((_id, stream, kind, payload) => {
     if (stream === 'character.onImport' && kind === 'event') f.pushed.push(JSON.parse(payload!.data));
@@ -156,7 +157,7 @@ const err = (code: string, detail: string) => ({ error: { code, detail } });
 test('character.importMotion asks for the motion and a BGM while holding the switch, runs motion_tool import, restarts the renderer', async () => {
   const f = fixture();
   try {
-    const dance = join(f.dir, 'dance.vmd'), song = join(f.dir, 'song.mp3');
+    const dance = join(f.dir, 'dance.bvh'), song = join(f.dir, 'song.mp3');
     f.picks = [[dance], [song]];
     f.tool = () => ({ last: MOTION_LINE, status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
@@ -165,24 +166,24 @@ test('character.importMotion asks for the motion and a BGM while holding the swi
     assert.deepEqual(f.calls, ['pick held=true', 'pick held=true', 'tool held=true', 'restartAvatar held=true']);
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.asked.map((a) => [a.title, a.extensions, a.multiple]), [
-      ['导入动作', ['vmd', 'bvh', 'glb', 'gltf', 'vrma', 'fbx', 'zip'], true],
+      ['导入动作', ['bvh', 'glb', 'gltf', 'vrma', 'fbx'], true],
       ['选择背景音乐', ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'], false]]);
   } finally {
     await f.done();
   }
 });
 
-test('character.importMotion: several files or a ZIP skip the BGM panel; a cancelled BGM panel imports without one', async () => {
+test('character.importMotion: several files skip the BGM panel; a cancelled BGM panel imports without one', async () => {
   const f = fixture();
   try {
     f.tool = () => ({ last: MOTION_LINE, status: 0, stderr: '' });
-    const a = join(f.dir, 'a.vmd'), zip = join(f.dir, 'pack.ZIP'), b = join(f.dir, 'b.vmd');
-    f.picks = [[a, zip, b]];
+    const a = join(f.dir, 'a.bvh'), b = join(f.dir, 'b.fbx');
+    f.picks = [[a, b]];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     f.picks = [[a], []];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     assert.deepEqual(f.tools.map((t) => t.slice(6)), [
-      ['--source', zip, '--extra', a, '--extra', b],
+      ['--source', a, '--extra', b],
       ['--source', a]]);
     assert.equal(f.asked.length, 3);
   } finally {
@@ -205,7 +206,7 @@ test('character.importMotion: a cancelled panel is cancelled and runs nothing', 
 test('character.importMotion: a file of another type is unsupported_format and runs nothing', async () => {
   const f = fixture();
   try {
-    f.picks = [[join(f.dir, 'dance.vmd'), join(f.dir, 'notes.txt')]];
+    f.picks = [[join(f.dir, 'dance.bvh'), join(f.dir, 'notes.txt')]];
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'unsupported_format', detail: 'notes.txt' });
     assert.deepEqual(f.tools, []);
     assert.equal(f.switcher.held, false);
@@ -217,10 +218,10 @@ test('character.importMotion: a file of another type is unsupported_format and r
 test('character.importMotion passes on motion_tool\'s failure line and does not restart the renderer', async () => {
   const f = fixture();
   try {
-    f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
+    f.picks = [[join(f.dir, 'a.bvh'), join(f.dir, 'b.bvh')]];
     f.tool = () => ({ last: '', status: 1, stderr: 'log\n{"reason": "bad_vmd", "detail": "header"}\n' });
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'bad_vmd', detail: 'header' });
-    f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
+    f.picks = [[join(f.dir, 'a.bvh'), join(f.dir, 'b.bvh')]];
     f.tool = () => ({ last: '{"ok": tr', status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importMotion'),
       { ok: false, reason: 'internal', detail: 'motion_tool printed no result: {"ok": tr' });
@@ -404,6 +405,28 @@ test('mmd.scan: a cancelled panel runs nothing; a failed scan deletes its folder
     writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { 'runtime.python': 'componentMissing' } }));
     assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'internal', detail: '缺 runtime.python 组件' });
     assert.equal(f.asked.length, 2);
+  } finally {
+    await f.done();
+  }
+});
+
+test('mmd.scan of a drop scans the files dropped on her without a panel, once; another or a used token runs nothing', async () => {
+  const f = fixture();
+  try {
+    scanTool(f);
+    const body = join(f.dir, 'a.vmd'), face = join(f.dir, 'lip.vmd'), song = join(f.dir, 'song.mp3');
+    const first = handDroppedDance(f.ctx, [join(f.dir, 'old.vmd')]);
+    const token = handDroppedDance(f.ctx, [body, face, song]);
+    assert.deepEqual(await f.call('mmd.scan', { drop: first }), { ok: false, reason: 'cancelled' }, 'a later drop replaces it');
+    const reply = await f.call('mmd.scan', { drop: token }) as { ok: true; token: string };
+    assert.equal(reply.ok, true);
+    assert.deepEqual(f.tools[0]!.slice(0, 8), ['motion_tool.py', 'mmd-scan', '--source', body, '--extra', face, '--extra', song]);
+    assert.deepEqual(f.asked, [], 'no panel opens');
+    assert.deepEqual(await f.call('mmd.scan', { drop: token }), { ok: false, reason: 'cancelled' });
+    assert.deepEqual(await f.call('mmd.scan', { drop: '/etc/passwd' }), { ok: false, reason: 'cancelled' });
+    assert.equal(f.tools.length, 1);
+    assert.equal(existsSync(arg(f.tools[0]!, '--unpack-to')), true, 'the page opened again keeps the scan it shows');
+    for (const bad of [{ drop: 1 }, { folder: false, drop: token }]) assert.deepEqual(await f.call('mmd.scan', bad), err('bad_args', 'mmd.scan'));
   } finally {
     await f.done();
   }
@@ -668,8 +691,7 @@ test('character.importMotion reports the source\'s name, each progress line that
   try {
     assert.equal(await f.call('character.onImport', 1), null);
     assert.deepEqual(f.pushed, []);
-    const zip = join(f.dir, 'dance.v2.ZIP');
-    f.picks = [[join(f.dir, 'a.vmd'), zip]];
+    f.picks = [[join(f.dir, 'dance.v2.BVH'), join(f.dir, 'a.bvh')]];
     const during: unknown[] = [];
     f.tool = async (_script, _args, progress) => {
       during.push(await f.call('character.importState'));
@@ -777,7 +799,7 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
     writeFileSync(join(f.dir, 'motion_tool.py'), `process.stdout.write(${JSON.stringify([...lines, MOTION_LINE].join('\n') + '\n')});\n`);
     f.tool = (script, args, progress) => runAgentdTool(process.execPath, [], f.dir, script, args, progress);
     await f.call('character.onImport', 1);
-    f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
+    f.picks = [[join(f.dir, 'a.bvh'), join(f.dir, 'b.bvh')]];
     assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
     assert.deepEqual(f.pushed.slice(1, 4), [state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5), state('motion', 'a', 'publish', 1)]);
   } finally {
@@ -980,7 +1002,7 @@ test('while the shared MMD library bakes, the motion imports, mmd.importScan, se
     assert.deepEqual(await f.call('mmd.syncState'), running);
     assert.deepEqual(f.synced, [running]);
     const SYNCING = { ok: false, reason: 'busy', detail: '正在为角色转换共享库中的 MMD 动作' };
-    f.picks = [[join(f.dir, 'dance.vmd')]];
+    f.picks = [[join(f.dir, 'dance.bvh')]];
     assert.deepEqual(await f.call('character.importMotion'), SYNCING);
     assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token: 'x' }), { ...SYNCING, actions: [] });
     assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }), SYNCING);
@@ -1712,7 +1734,7 @@ test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an i
 test('stopTools stops an import tool still running', async () => {
   const f = fixture();
   try {
-    f.picks = [[join(f.dir, 'a.vmd'), join(f.dir, 'b.vmd')]];
+    f.picks = [[join(f.dir, 'a.bvh'), join(f.dir, 'b.bvh')]];
     f.tool = (_script, _args, _progress, signal) => new Promise((resolve) => {
       signal!.addEventListener('abort', () => resolve({ last: '', status: -1, stderr: 'stopped' }));
       stopTools();

@@ -11,7 +11,8 @@ export interface MmdImport {
   note: MotionImport['note'];
   /** The scan waiting for the user's choices. */
   pending: { token: string; scan: MmdScan } | null;
-  scan: (folder: boolean) => void;
+  /** A panel's files or folder, or the files of the drop `{ drop }` names. */
+  scan: (from: { folder: boolean } | { drop: string }) => void;
   /** Imports the pending scan by `plan`. */
   confirm: (plan: MmdImportPlan) => void;
   /** Drops the pending scan. */
@@ -38,11 +39,11 @@ export function useMmdImport(onImported: () => void): MmdImport {
   const [pending, setPending] = useState<MmdImport['pending']>(null);
   const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
 
-  const scan = (folder: boolean) => {
+  const scan = (from: { folder: boolean } | { drop: string }) => {
     setRunning(true);
     setNote(null);
     getBridge()
-      .mmd.scan({ folder })
+      .mmd.scan(from)
       .then(
         (r) => {
           setRunning(false);

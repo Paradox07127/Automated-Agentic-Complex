@@ -116,8 +116,10 @@ export interface MmdOps {
   /** The dance `id` read from the current character's package when she has it baked, else from any character's that has. */
   detail(id: string): Promise<MmdDetailResult>;
   /** Asks for an MMD project and sorts it. With `capabilities.filesOrFolderPicker` one panel takes files and folders and `folder` is
-   *  not read; otherwise it opens the folder panel when true, the files panel when false. `reason`: `cancelled` or motion_tool's code. */
-  scan(o: { folder: boolean }): Promise<MmdScanResult>;
+   *  not read; otherwise it opens the folder panel when true, the files panel when false. `drop` (the page's `?drop=`, set by the shell)
+   *  sorts the files dropped on her instead, once; a token the shell no longer holds is `cancelled`. `reason`: `cancelled` or
+   *  motion_tool's code. */
+  scan(o: { folder: boolean } | { drop: string }): Promise<MmdScanResult>;
   /** Imports the plan's bodies in turn, as `character.importMotion` does; each dance is baked for the current character and
    *  pending for the others. The scan is gone afterwards. */
   importScan(plan: MmdImportPlan): Promise<MmdImportScanResult>;
