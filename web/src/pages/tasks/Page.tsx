@@ -63,9 +63,9 @@ export function TasksPage() {
   // The route also opens for 智能体会话 alone: then no schedules, no editor and no 定时 tab.
   const agentOn = plugins.personal_agent;
   const tabList = [
-    { id: 'run', label: t('common:status.inProgress'), icon: 'sync' as const },
-    ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'clock' as const }] : []),
-    { id: 'done', label: t('common:nav.history'), icon: 'ok' as const },
+    { id: 'run', label: t('common:status.inProgress'), icon: 'mission' as const },
+    ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
+    { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
   ];
   const { state, demo } = useDemo();
   const go = useGo();

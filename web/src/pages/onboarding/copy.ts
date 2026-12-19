@@ -1,4 +1,4 @@
-import type { IconName } from '../../ui';
+import type { KitGlyphName } from '../../ui/game';
 import type { OnboardingStep } from '../../bridge';
 import type { VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
@@ -22,14 +22,14 @@ export const backendIndicator = (status: GuideBackendStatus): { tone: VisualStat
 interface StepCopy {
   /** The step's key in the onboarding table: its cell's name, title and lead. */
   id: 'char' | 'chat' | 'voice' | 'done';
-  icon: IconName;
+  icon: KitGlyphName;
 }
 
 export const STEPS: Record<OnboardingStep, StepCopy> = {
-  1: { id: 'char', icon: 'user' },
-  2: { id: 'chat', icon: 'g-chat' },
-  3: { id: 'voice', icon: 'voice' },
-  4: { id: 'done', icon: 'check' },
+  1: { id: 'char', icon: 'charinfo_icon' },
+  2: { id: 'chat', icon: 'sns_icon' },
+  3: { id: 'voice', icon: 'icon_settings_audio' },
+  4: { id: 'done', icon: 'icon_mission_complet' },
 };
 
 export const STEP_IDS: OnboardingStep[] = [1, 2, 3, 4];

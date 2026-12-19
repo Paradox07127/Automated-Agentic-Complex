@@ -38,6 +38,9 @@ const PLAIN = {
   icon_lock_01: 'lock',
   sns_icon: 'g-chat',
   sns_emojichangeicon: 'g-chat',
+  ui_main_menu_date_btn: 'clock',
+  icon_settings_audio: 'voice',
+  icon_mission_complet: 'check',
 } as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;

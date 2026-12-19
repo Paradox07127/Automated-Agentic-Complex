@@ -27,6 +27,14 @@ for (const [w, h] of [[900, 600], [1280, 800]] as const) {
   });
 }
 
+test('the canvas hint keeps the board gap right of the legend capsule', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('main.html#/features?plugins=all&still=1&item=plugins.computer_use');
+  const legend = (await page.locator('[data-legend]').boundingBox())!;
+  const hint = (await page.getByText('拖节点换位置', { exact: false }).boundingBox())!;
+  expect(hint.x - (legend.x + legend.width)).toBeGreaterThanOrEqual(34);
+});
+
 test('a picked node keeps its own wires bright and dims the rest', async ({ page }) => {
   await page.goto('main.html#/features?plugins=all&still=1');
   await page.locator('[data-node="screen_awareness"]').click();

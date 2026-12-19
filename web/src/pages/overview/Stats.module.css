@@ -15,7 +15,9 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: var(--ef-sp-4) var(--ef-sp-32) var(--ef-sp-12);
+  /* The number blocks sit 56 down the window (the board's .y-kpi), 4 above the shell's content top. */
+  margin-top: calc(-1 * var(--ef-sp-4));
+  padding: 0 var(--ef-sp-32) var(--ef-sp-16);
   background:
     linear-gradient(color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
     linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
@@ -643,6 +645,7 @@
 @container page (max-width: 1000px) {
   .page {
     height: auto;
+    margin-top: 0;
     padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-24);
   }
 

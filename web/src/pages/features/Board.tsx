@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -131,6 +131,18 @@ export function FeatureBoard() {
     const b = boundsOf(frames);
     setView(fit.zoom < 1 ? fit : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
   });
+  // The hint follows the legend capsule, whose length is its copy's.
+  const [legendEnd, setLegendEnd] = useState<number>();
+  useLayoutEffect(() => {
+    const el = box.current;
+    const capsule = el?.querySelector('[data-legend]');
+    if (!el || !capsule || typeof ResizeObserver === 'undefined') return;
+    const place = () => setLegendEnd(capsule.getBoundingClientRect().right - el.getBoundingClientRect().left);
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(capsule);
+    return () => ro.disconnect();
+  }, []);
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
 
@@ -164,7 +176,9 @@ export function FeatureBoard() {
             legend={legend}
             ground="hatch"
           />
-          <span className={styles.hint}>{t('featureBoard.hint')}</span>
+          <span className={styles.hint} style={legendEnd != null ? ({ '--legend-end': `${Math.round(legendEnd)}px` } as CSSProperties) : undefined}>
+            {t('featureBoard.hint')}
+          </span>
         </div>
         {picks && (
           <aside className={styles.side} aria-label={nameOf(picks)} data-guide="features-detail">

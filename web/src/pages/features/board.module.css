@@ -31,10 +31,10 @@
   font: var(--ef-fw-bold) var(--ef-fs-title-1) / 1 var(--ef-font-num);
 }
 
-/* Right of the legend: how the canvas is moved. Hidden where it would run under the zoom bar. */
+/* Right of the legend, the board's 34 px after its capsule: how the canvas is moved. Hidden where it would run under the zoom bar. */
 .hint {
   position: absolute;
-  left: 356px;
+  left: calc(var(--legend-end, 322px) + var(--ef-sp-34));
   bottom: 22px;
   color: var(--ef-k-w60);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);

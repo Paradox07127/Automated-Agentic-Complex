@@ -182,6 +182,16 @@
   height: 100%;
 }
 
+/* The card is square-cornered (.o-card): no cut corners, no hatch shadow. */
+.art > [data-stub='CharacterArt']::before,
+.art > [data-stub='CharacterArt']::after {
+  display: none;
+}
+
+.art > [data-stub='CharacterArt'] > * {
+  clip-path: none;
+}
+
 /* The dark fade under the name, over the art. */
 .rc:not([data-add])::before {
   position: absolute;
