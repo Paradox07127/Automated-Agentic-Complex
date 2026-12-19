@@ -16,7 +16,7 @@ import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
-import { switchRoute } from './switches';
+import { pluginBlock } from './switches';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
 import styles from './Layout.module.css';
@@ -36,8 +36,9 @@ export function Layout() {
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const focus = new URLSearchParams(searchStr).get('focus');
   const route = findRoute(pathname);
-  // 主页 and the full-window 动作编排 draw their own top edge; the editor's back key goes up to 动作库, not 主页.
-  const bare = route?.id === 'home' || (route?.id === 'character' && new URLSearchParams(searchStr).get('pane') === 'chain');
+  // 主页 and the full-window 动作编排 editor, while it is mounted, draw their own top edge; the editor's back key goes up to 动作库, not 主页.
+  const [fullWindow, setFullWindow] = useState(false);
+  const bare = route?.id === 'home' || fullWindow;
   const guide = route?.id === 'onboarding';
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
@@ -48,7 +49,7 @@ export function Layout() {
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
-  const slot = useMemo(() => ({ tabs, right, action, bottom }), [tabs, right, action, bottom]);
+  const slot = useMemo(() => ({ tabs, right, action, bottom, fullWindow: setFullWindow }), [tabs, right, action, bottom]);
   const routes = useVisibleRoutes();
   const shown = useRef(routes);
   shown.current = routes;
@@ -161,14 +162,15 @@ export function Layout() {
         setPalette((p) => !p);
         return;
       }
-      // ⌘N 派发任务 from any page; with personal_agent off it lands on that plug-in's card on 功能. The tasks page handles it
+      // ⌘N 派发任务 from any page; while personal_agent cannot be used it lands on the card that fixes it on 功能. The tasks page handles it
       // first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
         if (e.defaultPrevented) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
-        navigate(getPlugins().personal_agent ? { page: 'tasks', create: 'role', focus: 'task-create' } : switchRoute('personal_agent'));
+        const b = pluginBlock('personal_agent', getPlugins());
+        navigate(b ? b.to : { page: 'tasks', create: 'role', focus: 'task-create' });
         return;
       }
       // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.

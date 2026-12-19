@@ -573,13 +573,13 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
   });
 
-  it('with 派发任务与定时任务 on and 每日简报 off the disc lands on /tasks, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
+  it('with 派发任务与定时任务 on and 每日简报 off the disc lands on /tasks with the item picked, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
     pluginsOn('personal_agent');
     await mountRead();
     const disc = await screen.findByRole('region', { name: '待处理' });
     const first = within(disc).getByRole('group', { name: /^(审批|提问|复核)：/ });
     fireEvent.click(within(first).getAllByRole('button')[0]!);
-    expect(window.location.hash).toMatch(/^#\/tasks\??$/);
+    expect(window.location.hash).toMatch(/^#\/tasks\?tab=run&sel=[^&]+/);
     window.location.hash = '';
     fireEvent.click(within(disc).getByRole('button', { name: /^待处理 \d+ 项$/ }));
     expect(window.location.hash).toMatch(/^#\/tasks\??$/);

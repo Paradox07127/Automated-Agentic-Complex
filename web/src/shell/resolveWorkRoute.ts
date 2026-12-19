@@ -12,9 +12,9 @@ export function resolveWorkRoute(plugins: PluginState, intent: WorkIntent): NavT
     if (intent.kind === 'item') return { page: 'overview', sel: intent.id, focus: `item-${intent.id}` };
     return intent.kind === 'jobs' ? { page: 'overview' } : { page: 'overview', focus: intent.kind };
   }
-  // Only 每日简报 lists reminders; the tasks page takes task ids, not a pending item's, and opens for 派发任务与定时任务 or 智能体会话.
+  // Only 每日简报 lists reminders; the tasks page, open for 派发任务与定时任务 or 智能体会话, selects a pending item by its id on 进行中.
   if (intent.kind === 'reminders') return brief.to;
   const agent = pluginBlock('personal_agent', plugins);
-  if (!agent || plugins.coding_sessions) return { page: 'tasks' };
+  if (!agent || plugins.coding_sessions) return intent.kind === 'item' ? { page: 'tasks', tab: 'run', sel: intent.id } : { page: 'tasks' };
   return intent.kind === 'jobs' ? agent.to : brief.to;
 }

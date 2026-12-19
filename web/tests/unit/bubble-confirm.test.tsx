@@ -69,9 +69,11 @@ describe('the bubble approval card', () => {
     expect(q.get('focus')).toBe('set-plugins.daily_brief');
   });
 
-  it('详情 with 派发任务与定时任务 on and 每日简报 off opens the tasks page', async () => {
+  it('详情 with 派发任务与定时任务 on and 每日简报 off opens the tasks page on the item', async () => {
     const route = await details('light_ai,personal_agent');
-    expect(route).toMatch(/^\/tasks\?(still=1)?$/);
+    const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
+    expect(route.startsWith('/tasks?')).toBe(true);
+    expect([q.get('tab'), q.get('sel')]).toEqual(['run', 'a1']);
   });
 
   it('详情 with 每日简报 on opens it on the approval itself', async () => {

@@ -25,17 +25,17 @@ describe('resolveWorkRoute', () => {
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('with 派发任务与定时任务 on and 每日简报 off opens the tasks page; reminders, which only 每日简报 lists, go to its switch', () => {
+  it('with 派发任务与定时任务 on and 每日简报 off opens the tasks page on the item asked for; reminders, which only 每日简报 lists, go to its switch', () => {
     const p = only('light_ai', 'personal_agent');
-    expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks' });
+    expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks', tab: 'run', sel: 'a1' });
     expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual({ page: 'tasks' });
     expect(resolveWorkRoute(p, { kind: 'jobs' })).toEqual({ page: 'tasks' });
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('sends 智能体会话 alone to the tasks page, which lists its sessions and approvals', () => {
+  it('sends 智能体会话 alone to the tasks page, which lists its sessions and approvals and selects the one asked for', () => {
     const p = only('light_ai', 'coding_sessions');
-    expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks' });
+    expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks', tab: 'run', sel: 'a1' });
     expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual({ page: 'tasks' });
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });

@@ -7,7 +7,7 @@ import { formatClock, type CharacterProfile } from '../../domain';
 import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
-import { PageHeaderSlot } from '../../shell/headerSlot';
+import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Icon, Spinner, Switch } from '../../ui';
 import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
@@ -373,7 +373,13 @@ export function CharacterPage() {
         />
       </section>
     );
-  else if (pane === 'chain') body = <MotionGraph character={cur} name={name} switching={switching} offline={offline} toast={fb.toast} ask={fb.ask} />;
+  else if (pane === 'chain')
+    body = (
+      <>
+        <FullWindow />
+        <MotionGraph character={cur} name={name} switching={switching} offline={offline} toast={fb.toast} ask={fb.ask} />
+      </>
+    );
   else if (mmd)
     body = (
       <div className={styles.sw}>
