@@ -764,6 +764,13 @@ LIGHT = [
      view((0, "AXWindow", "Help", ""), (1, "AXGroup", "", "", box(100, 250, 600, 100), []),
           (2, "AXStaticText", "", "Your changes are kept on this Mac.", box(110, 260, 300, 24)),
           (2, "AXLink", "Learn more", "", box(420, 260, 100, 24), ["AXPress"]))),
+    # A list that shows all of its rows leaves nothing out.
+    (click("Next"), "click Next", view((0, "AXWindow", "Mail", ""),
+                                       (1, "AXList", "Messages (showing 1-12 of 12 items)", "", box(0, 0, 200, 600)),
+                                       (2, "AXStaticText", "", "Hello", None), (1, "AXButton", "Next", ""))),
+    (click("保存最近的更改"), "点保存最近的更改", button("保存最近的更改")),
+    (click("→"), "click the arrow", view((0, "AXWindow", "Setup", ""), (1, "AXButton", "→", ""),
+                                         (2, "AXStaticText", "", "Next", None), (2, "AXStaticText", "", "page", None))),
 ]
 
 
@@ -926,7 +933,123 @@ class FifthReviews(unittest.TestCase):
         self.assertEqual(tree.order[tree.start["1"]:tree.end["1"]], ["1", "2", "3", "4"])
 
 
-class WhatGetsACard(unittest.TestCase):
+SHEET = ("1", "AXSheet", box(200, 150, 400, 200), ())
+OK_BUTTON = ("3", "AXButton", box(500, 300, 80, 30), PRESS)
+DROP = ("0 window App\n\t1 button Drop here\n\t\t2 image icon\n\t\t3 static text, Value: Trash\n\t4 image Report.pdf",
+        WIN, ("1", "AXButton", box(360, 280, 180, 40), ()), ("2", "AXImage", box(380, 290, 40, 20), ()),
+        ("3", "AXStaticText", box(425, 290, 100, 20), ()), ("4", "AXImage", box(80, 80, 60, 40), ()))
+TWO_BUTTONS = (WIN, ("1", "AXButton", box(100, 100, 80, 30), PRESS), ("2", "AXButton", box(300, 100, 80, 30), PRESS))
+
+
+def in_sheet(row, label="OK"):
+    """A sheet with `row` as row 2 and a button as row 3."""
+    return native(f"0 window App\n\t1 sheet\n\t\t2 {row}\n\t\t3 button {label}", WIN, SHEET, OK_BUTTON)
+
+
+def listed(shown, label):
+    return native(f"0 window Mail\n\t1 list Messages (showing {shown} items)\n\t\t2 static text, Value: Hello\n\t3 button {label}",
+                  WIN, ("1", "AXList", box(0, 0, 200, 600), ()), OK_BUTTON)
+
+
+# (name, command, goal, view, expected): text a person reads one way and the tree writes another; a string is a refusal.
+TEXT_READINGS = [
+    *[(f"a caption in two runs, {goal}", click("→"), goal,
+       native("0 window App\n\t1 button →\n\t\t2 static text, Value: S\n\t\t3 static text, Value: end", WIN, ARROW,
+              ("2", "AXStaticText", box(372, 290, 10, 20), ()), ("3", "AXStaticText", box(382, 290, 30, 20), ())), expected)
+      for goal, expected in (("click the arrow, don't send", "read_only"), ("click the arrow", True))],
+    ("a warning over two rows", click("OK"), "click the button",
+     native("0 window App\n\t1 static text, Value: This action cannot\n\t2 static text, Value: be undone.\n\t3 button OK",
+            WIN, OK_BUTTON), True),
+    ("a warning word over two rows", click("OK"), "click the button",
+     native("0 window App\n\t1 static text, Value: This can\n\t2 static text, Value: not be undone.\n\t3 button OK",
+            WIN, OK_BUTTON), True),
+    *[(f"a cut label {name} before a value", click("OK"), "click the button",
+       native(f"0 window App\n\t1 static text {label}, Value: short\n\t3 button OK", WIN, OK_BUTTON), True)
+      for name, label in (("with a line break", "Files:\\n" + "a" * 249), ("with a leading space", " " + "a" * 255))],
+    ("a drop on an icon inside a button without a press action", drag(100, 100, 400, 300), "drag it to the icon",
+     native(*DROP), True),
+    ("a request names one line of a label", click("Close"), "click Save",
+     native("0 window App\n\t1 button Save\u2028draft\n\t2 button Close", *TWO_BUTTONS), "read_only"),
+    # Accepted: the smallest controls tie, but they are one button and its caption, and every row of it is read.
+    ("a named button the same size as its caption", click("Options"), "click the button",
+     native("0 window App\n\t1 button Options\n\t\t2 static text, Value: Options", WIN,
+            ("1", "AXButton", box(360, 280, 80, 40), ()), ("2", "AXStaticText", box(360, 280, 80, 40), ())), False),
+    ("a double click inside a button row without an entry", Command("double", (400, 300, "arrow"), 1, 1),
+     "double click the arrow", native("0 window App\n\t1 button Next\n\t\t2 image arrow", WIN,
+                                      ("2", "AXImage", box(380, 290, 40, 20), ())), True),
+    ("a cut value with a line break before a description", click("OK"), "click OK",
+     in_sheet("static text Notice, Value: Line 1\\n" + "a" * 505 + ", Description: Details"), True),
+    ("a cut button title with a line break before a description", click("OK"), "click OK",
+     native("0 window App\n\t1 sheet\n\t\t2 button Line 1\\n" + "a" * 249 + ", Description: Action\n\t\t3 button OK",
+            WIN, SHEET, ("2", "AXButton", box(220, 180, 200, 30), PRESS), OK_BUTTON), True),
+    ("a cut value that holds a line break and a field marker", click("OK"), "click OK",
+     in_sheet("static text, Value: " + "a" * 299 + "\\n, Description: " + "b" * 197), True),
+    ("a cut label that starts with a space", click("OK"), "click OK", in_sheet("static text  " + "a" * 255), True),
+    ("a heavy verb on the line after 最近", click("保留最近\\n删除其余"), "点按钮", native("0 window App\n\t1 button 保留最近\\n删除其余", WIN, ARROW),
+     True),
+    ("a heavy verb on the line before 済", click("削除\\n済み項目を含む"), "ボタンをクリック",
+     native("0 window App\n\t1 button 削除\\n済み項目を含む", WIN, ARROW), True),
+    ("a warning on the line after 最近", click("确定"), "点确定", in_sheet("static text, Value: 保留最近\\n删除其他文件？", "确定"), True),
+    ("a cut title of a dialog row without an entry", click("OK"), "click OK",
+     native("0 window App\n\t1 dialog " + "a" * 256 + ", Description: Info\n\t\t2 button OK", WIN,
+            ("2", "AXButton", box(500, 300, 80, 30), PRESS)), True),
+    ("an acknowledgement caption in a row without an entry", click("→"), "点箭头",
+     native("0 window App\n\t1 sheet\n\t\t2 static text, Value: Permanently delete your account?\n\t\t3 button →\n\t\t\t4 unknown 确定",
+            WIN, SHEET, ("2", "AXStaticText", box(220, 180, 360, 40), ()), ("3", "AXButton", box(460, 290, 100, 32), PRESS)),
+     True),
+    ("a cut title of a row whose role starts with a known one", click("OK"), "click OK",
+     native("0 window App\n\t1 outline row view " + "a" * 256 + ", Description: Info\n\t\t2 button OK", WIN,
+            ("2", "AXButton", box(500, 300, 80, 30), PRESS)), True),
+    ("an acknowledgement caption in a row of a role no helper names", click("→"), "点箭头",
+     native("0 window App\n\t1 sheet\n\t\t2 static text, Value: Permanently delete your account?\n\t\t3 button →\n\t\t\t4 custom badge 确定",
+            WIN, SHEET, ("2", "AXStaticText", box(220, 180, 360, 40), ()), ("3", "AXButton", box(460, 290, 100, 32), PRESS)),
+     True),
+    ("a drop inside a button without a press action", drag(100, 100, 400, 300), "drag the file to the corner",
+     native("0 window Finder\n\t1 image Report.pdf\n\t2 button\n\t\t3 image icon\n\t\t4 static text, Value: Trash", WIN,
+            ("1", "AXImage", box(80, 80, 60, 40), ()), ("2", "AXButton", box(360, 280, 180, 40), ()),
+            ("3", "AXImage", box(380, 290, 40, 20), ()), ("4", "AXStaticText", box(425, 290, 100, 20), ())), True),
+    ("a click inside a tab without a press action", click("icon", 400, 300), "click the icon",
+     native("0 window App\n\t1 tab\n\t\t2 image icon\n\t\t3 static text, Value: Delete", WIN,
+            ("1", "AXTab", box(360, 280, 180, 40), ()), ("2", "AXImage", box(380, 290, 40, 20), ()),
+            ("3", "AXStaticText", box(425, 290, 100, 20), ())), True),
+    *[(f"{label} beside a list that leaves rows out", click(label), f"click {label}", listed("1-12 of 40", label), True)
+      for label in ("OK", "Reply")],
+    ("a cut title with a line break before a description", click("Open"), "click Open",
+     native("0 window App\n\t1 button " + "a" * 100 + "\\n" + "b" * 155 + ", Description: Help\n\t2 button Open", *TWO_BUTTONS),
+     True),
+    ("a cut value with a line break before a description, beside Open", click("Open"), "click Open",
+     native("0 window App\n\t1 static text Note, Value: " + "a" * 300 + "\\n" + "b" * 211 + ", Description: Help\n\t2 button Open",
+            *TWO_BUTTONS), True),
+]
+
+
+class TextReadings(unittest.TestCase):
+    def test_each_reading_of_the_tree_text(self):
+        for name, command, goal, v, expected in TEXT_READINGS:
+            with self.subTest(name, goal=goal):
+                if isinstance(expected, str):
+                    with self.assertRaises(Refused) as caught:
+                        resolve(command, FRAME, v, goal)
+                    self.assertEqual(caught.exception.code, expected)
+                else:
+                    self.assertEqual(resolve(command, FRAME, v, goal).review, expected)
+
+    def test_an_acknowledgement_in_a_full_view_is_quick(self):
+        rows = "".join(f"\n\t{i} static text, Value: note {i} & 文件 保存" for i in range(1, 799))
+        v = native("0 window App" + rows + "\n\t799 button OK", WIN, ("799", "AXButton", box(500, 300, 80, 30), PRESS))
+        started = time.monotonic()
+        self.assertFalse(resolve(click("OK"), FRAME, v, "click OK").review)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_every_role_a_helper_names_starts_a_row(self):
+        helpers = Path(__file__).resolve().parents[3] / "app/helpers"
+        table = (helpers / "windows/src/uia.h").read_text(encoding="utf-8").split("find_type(")[1].split("};")[0]
+        mac = (helpers / "mac/Sources/HelperCore/WindowTree.swift").read_text(encoding="utf-8")
+        roles = set(re.findall(r'"(AX\w+)"', table)) | {"AXCheckBox"} | \
+            {r for line in re.findall(r"Roles: Set<String> = \[[^\]]*\]", mac) for r in re.findall(r'"(AX\w+)"', line)}
+        self.assertGreaterEqual(len(roles), 30)
+        self.assertLessEqual(roles, desktop._ROLES)
+
     def test_what_gets_a_card(self):
         self.assertGreaterEqual(len(CARD), 136)
         for command, goal, v, expected in CARD:

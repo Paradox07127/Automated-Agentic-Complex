@@ -28,7 +28,8 @@ _RISK = re.compile(
 # Known limits: a warning in another floating window is not in this tree; a set_value overwrite is not reviewed;
 # no word list is complete, and the announcement, ink, stop and read-back cover a missed word; a control is read by its
 # rows in the tree (leading tabs), so text drawn over it from elsewhere in the tree is read only where a click lands;
-# two clicks the model sends as separate steps are each resolved on a fresh view, which covers a page changing between them.
+# two clicks the model sends as separate steps are each resolved on a fresh view, which covers a page changing between them;
+# a Mac text area's value is only its visible range, unmarked, so its text scrolled out of view is not read.
 # A heavy action by a control's own name: verbs only, so folders, tabs and states (Sent, 已发送, 送信済み) are not.
 _ZH = (r"(?<!已)(?<!最近)(?:发送|发出|发表|分享|外发|提交|发布|付款|支付|付费|充值|续费|转账|购买|下单|结算|结账|订阅|删除|删掉|"
        r"清空|清除|移除|卸载|抹掉|抹除|销毁|重置|恢复出厂|还原默认|覆盖|全部替换|丢弃|放弃更改|注销|退出登录|废纸篓|回收站|授权|允许|批准|格式化)")
@@ -59,9 +60,19 @@ _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
 _REDACTED = re.compile(r"\[[^\[\]\n]{0,8}已遮蔽\]")
 _PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
 _CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}
+# Every role a row can start with: those Windows maps its control types to, and the macOS system and WebKit roles.
+_ROLES = _CLICKED | {
+    "AXApplication", "AXSystemWide", "AXWindow", "AXSheet", "AXDrawer", "AXGrowArea", "AXUnknown", "AXTabGroup", "AXTable",
+    "AXColumn", "AXRow", "AXOutline", "AXBrowser", "AXScrollArea", "AXScrollBar", "AXRadioGroup", "AXList", "AXGroup",
+    "AXValueIndicator", "AXBusyIndicator", "AXProgressIndicator", "AXRelevanceIndicator", "AXToolbar", "AXMenuBar",
+    "AXMenuBarItem", "AXMenu", "AXSplitGroup", "AXSplitter", "AXColorWell", "AXTimeField", "AXDateField", "AXHelpTag",
+    "AXMatte", "AXDockItem", "AXRuler", "AXRulerMarker", "AXGrid", "AXLevelIndicator", "AXCell", "AXLayoutArea",
+    "AXLayoutItem", "AXHandle", "AXPopover", "AXPage", "AXWebArea", "AXImageMap", "AXListMarker", "AXVideo", "AXDialog",
+    "AXSystemDialog", "AXSecureTextField"}
 _VALUE = re.compile(r", (?:Value|Title): (.*)$")
 _MARK = re.compile(r", (Value|Title|Description): ")
-_STATE = re.compile(r"(?: \((?:collapsed|expanded|selected|disabled)\))+$")
+_STATE = re.compile(r"(?: \((?:collapsed|expanded|selected|disabled|showing \d+-\d+ of \d+ items)\))+$")
+_SHOWING = re.compile(r" \(showing (\d+)-(\d+) of (\d+) items\)$", re.M)
 _LINE = re.compile(r"^\s*(\S+) (.+)$")
 _ROW = re.compile(r"^(\t*)(\d+) (.*)$")
 
@@ -164,15 +175,16 @@ def canonical(s):
 
 
 def readings(text):
-    """Spaces as one (the helpers write line breaks as `\\n`), none between CJK; without access keys (`&&` a literal `&`,
-    read as a space), and `&` as a space."""
-    text = re.sub(r"(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])", "", re.sub(r"(?:\\n|\s)+", " ", text))
-    return _ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", text), re.sub("&&?", " ", text)
+    """Spaces as one (the helpers write line breaks as `\\n`), kept and removed between CJK; each without access keys
+    (`&&` a literal `&`, read as a space), and with `&` as a space."""
+    spaced = re.sub(r"(?:\\n|\s)+", " ", text)
+    return [t for s in (spaced, re.sub(r"(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])", "", spaced))
+            for t in (_ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", s), re.sub("&&?", " ", s))]
 
 
 def heavy(pattern, text):
     """The raw text or its width fold, which can glue a symbol onto a word (`Sendⓘ` is `Sendi`)."""
-    return any(pattern.search(t) for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s))
+    return any(pattern.search(t) for t in {t for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s)})
 
 
 def quoted_values(goal):
@@ -243,6 +255,9 @@ def role_words(role):
     return re.sub(r"(?<!^)([A-Z])", r" \1", role.removeprefix("AX")).lower()
 
 
+_ROLE_NAMES = {role_words(role): role for role in _ROLES}
+
+
 def fields(line, role):
     """A row's label, description and value; `role` is the words its line starts with."""
     line = _STATE.sub("", line)
@@ -267,48 +282,56 @@ class Family:
     says: dict
     entries: dict
     cut: list  # the rows that may hold a field the helpers cut
+    roles: dict  # each row's role, from its entry or its first words; None when they name no role
+    said: list  # what every row says, joined in row order with a space and with nothing
 
 
 def family(view):
     """Rows split on `\\n` only, as the helpers write them; a row's parent is the nearest earlier row with fewer tabs."""
     entries = {e["element_id"]: e for e in view["elements"]}
-    # A row without an entry, often a caption without a frame, has one of these roles or one in the table.
-    known = sorted({role_words(e["role"]) for e in view["elements"]} | {"static text", "image", "heading", "group"},
-                   key=len, reverse=True)
-    role = re.compile(rf"(?:{'|'.join(map(re.escape, known))})(?=[ ,]|$)")
-    tree, stack = Family([], {}, {}, {}, {}, entries, []), []
+    tree, stack = Family([], {}, {}, {}, {}, entries, [], {}, []), []
     for line in view["tree"].split("\n"):
         if not (m := _ROW.match(line)):
             continue
-        depth, key = len(m[1]), m[2]
+        depth, key, text = len(m[1]), m[2], m[3]
         while stack and stack[-1][0] >= depth:
             tree.end[stack.pop()[1]] = len(tree.order)
         tree.parent[key] = stack[-1][1] if stack else None
         tree.start[key] = len(tree.order)
         stack.append((depth, key))
         tree.order.append(key)
-        words = role_words(entries[key]["role"]) if key in entries else (role.match(m[3]) or [""])[0]
-        tree.says[key] = fields(m[3], words)
-        if cut(m[3].removeprefix(words).lstrip(" ")):
+        if key in entries:
+            heads, tree.roles[key] = [role_words(entries[key]["role"])], entries[key]["role"]
+        else:
+            heads = sorted((w for w in _ROLE_NAMES if text.startswith(w) and text[len(w):len(w) + 1] in ("", " ", ",")),
+                           key=len, reverse=True)
+            tree.roles[key] = _ROLE_NAMES[heads[0]] if heads else None
+        # A role the words do not name: the text with and without its first one to three words.
+        heads = heads or ["", *(text[:p.start()] for p, _ in zip(re.finditer(r"(?<=[^ ,])(?=[ ,]|$)", text), range(3)))]
+        tree.says[key] = tuple(s for words in heads for s in fields(text, words))
+        if any(cut(text.removeprefix(words).removeprefix(" ")) for words in heads):
             tree.cut.append(key)
     for _, key in stack:
         tree.end[key] = len(tree.order)
+    texts = [s for key in tree.order for s in tree.says[key]]
+    tree.said.extend((" ".join(texts), "".join(texts)))
     return tree
 
 
 def cut(text):
-    """A row's text after its role may hold a cut field in some reading: a marker inside a cut field is text. The helpers
-    cut a label or description at 256 and a value at 512, so a cut field has exactly that length."""
+    """A row's text after its role and one space may hold a cut field in some reading: a marker inside a cut field is
+    text. The helpers cut a label or description at 256 scalars and a value at 512, then write a line break as `\\n`."""
     text = _STATE.sub("", text)
     marks = list(_MARK.finditer(text))
     starts = [(0, 256), *((m.end(), 256 if m[1] == "Description" else 512) for m in marks)]
     ends = [*(m.start() for m in marks), len(text)]
-    return any(end - start == limit for start, limit in starts for end in ends) or \
-        len(text) - starts[-1][0] >= starts[-1][1]
+    # A span with n escapes came from its length less n up to its length in scalars.
+    return any(end - start - text.count("\\n", start, end) <= limit <= end - start for start, limit in starts for end in ends) \
+        or any(end - start >= limit for (start, limit), end in zip(starts, ends))
 
 
-def pressed(tree, key):
-    return "AXPress" in tree.entries.get(key, {}).get("actions", [])
+def button_like(tree, key):
+    return "AXPress" in tree.entries.get(key, {}).get("actions", []) or tree.roles[key] in _PRESSED
 
 
 def lineage(tree, key):
@@ -325,12 +348,13 @@ def kin(tree, a, b):
 
 
 def decides(tree, c, names=()):
-    """What every row of its outermost pressable ancestor-or-self (else its own) says, all of that joined in row order,
-    what its ancestors below the window say, and the model's labels."""
+    """What every row of its outermost button-like ancestor-or-self (else its own) says, all of that joined in row order
+    with a space and with nothing, what its ancestors below the window say, and the model's labels."""
     rows = lineage(tree, c.id)
-    top = next((key for key in reversed(rows) if pressed(tree, key)), c.id)
+    top = next((key for key in reversed(rows) if button_like(tree, key)), c.id)
     inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
-    return [*inside, " ".join(s for s in inside if s), *(s for key in rows[1:] for s in tree.says[key]), *names]
+    return [*inside, " ".join(s for s in inside if s), "".join(inside), *(s for key in rows[1:] for s in tree.says[key]),
+            *names]
 
 
 def named(view, title):
@@ -370,9 +394,10 @@ def peak_target(view, frame, goal, bars):
 
 
 def mentioned(view, goal):
-    """A local name from the request may correct a loose explanation, never break a tie."""
+    """A local name from the request, a whole label or one of its lines, may correct a loose explanation, never break a tie."""
     query = canonical(goal or "")
-    return [c for c in controls(view) if c.role in _PRESS and canonical(c.label) and canonical(c.label) in query and c.rect]
+    return [c for c in controls(view) if c.role in _PRESS and c.rect and
+            any(name and name in query for name in map(canonical, [c.label, *c.label.splitlines()]))]
 
 
 def visible(view, expected):
@@ -494,9 +519,10 @@ def area(c):
 
 
 def complete(view, tree):
-    """No row left out, cut or shortened by redaction: the helpers cut a label or description at 256 and a value at 512."""
+    """No row left out, by the walk or by a list showing only some of its items, cut or shortened by redaction."""
     return not view.get("truncated") and not re.search(r"^\t*… ", view["tree"], re.M) and \
-        not _REDACTED.search(view["tree"]) and not tree.cut
+        not _REDACTED.search(view["tree"]) and not tree.cut and \
+        not any(int(last) - int(first) + 1 < int(total) for first, last, total in _SHOWING.findall(view["tree"]))
 
 
 def light(view, tree, c, goal, names=(), press=False):
@@ -504,7 +530,7 @@ def light(view, tree, c, goal, names=(), press=False):
     texts = decides(tree, c, names)
     return complete(view, tree) and c.role in (_PRESSED if press else _CLICKED) and any(s.strip() for s in says(c)) and \
         (press or area(c) <= 48_000) and not any(heavy(_HEAVY_LABEL, s) for s in texts) and \
-        not (any(heavy(_ACK, s) for s in texts) and (heavy(_HEAVY_TEXT, goal) or heavy(_HEAVY_TEXT, view["tree"])))
+        not (any(heavy(_ACK, s) for s in texts) and (heavy(_HEAVY_TEXT, goal) or any(heavy(_HEAVY_TEXT, s) for s in tree.said)))
 
 
 def lands(tree, c, hits):
@@ -759,8 +785,7 @@ def resolve(command, frame, view, goal):
                 raise Refused("read_only")
             box, review = None, not ok
         # Both helpers send a double click as two clicks without a look between them.
-        review = review or op == "double" and any(
-            pressed(tree, key) or tree.entries.get(key, {}).get("role") in _PRESSED for key in lineage(tree, target.id))
+        review = review or op == "double" and any(button_like(tree, key) for key in lineage(tree, target.id))
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
         return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text,
