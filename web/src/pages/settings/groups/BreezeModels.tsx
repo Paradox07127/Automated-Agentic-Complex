@@ -297,6 +297,7 @@ export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b
       {voiceOn && m && v.base ? (
         <Fold
           label={t('breeze.model')}
+          info={t('breeze.estimateInfo')}
           summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep')) : t('breeze.noModel')}
           right={offer || undefined}
         >

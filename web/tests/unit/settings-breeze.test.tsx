@@ -126,6 +126,17 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(modelFold().textContent).toContain('精简 │ Q4_K │ 约 3.5 GB 内存');
   });
 
+  it('says on the 语音模型 fold that its memory is an estimate, and its ⓘ leaves the fold shut', async () => {
+    lib = installed('q4_k', 'q4_k');
+    draw();
+    await waitFor(() => expect(modelFold().textContent).toContain('约 3.5 GB 内存'));
+    const tip = within(modelFold()).getByRole('button', { name: '说明' });
+    await click(tip);
+    expect(screen.queryByRole('region', { name: '语音模型' })).toBeNull();
+    act(() => void fireEvent.focus(tip));
+    expect(screen.getByRole('tooltip').textContent).toContain('占用是按同类机器实测给出的估计');
+  });
+
   it('shows GPT-SoVITS at 2.7 GB of graphics memory on Windows and Breeze at the default model before any is current', async () => {
     window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
     stubAgentd();

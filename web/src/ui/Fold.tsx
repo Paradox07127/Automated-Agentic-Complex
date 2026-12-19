@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { InfoTip } from './InfoTip';
 import { useExitFade } from './overlay';
 import { SecHead, type SecHeadProps } from './SecHead';
 import styles from './Fold.module.css';
@@ -14,6 +15,8 @@ export interface FoldProps {
   label: string;
   /** 标签后的计数，例如 6 或 3/5 */
   count?: number | string;
+  /** 折叠键后紧跟的 ⓘ 说明（InfoTip 只收文字）；点它不开合 */
+  info?: string;
   /** 受控：给了就按它开合，不再读写 sessionStorage */
   open?: boolean;
   /** 开合键被按下，参数是要变成的开合 */
@@ -62,7 +65,7 @@ function remember(id: string, open: boolean) {
   }
 }
 
-export function Fold({ id, label, count, open: given, onToggle, rule = true, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', head, children }: FoldProps) {
+export function Fold({ id, label, count, info, open: given, onToggle, rule = true, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', head, children }: FoldProps) {
   const controlled = given !== undefined;
   const [own, setOpen] = useState(() => !controlled && (autoOpen || ((id ? recall(id) : undefined) ?? defaultOpen)));
   const open = controlled ? given : own;
@@ -100,7 +103,7 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
   if (variant === 'head')
     return (
       <section className={styles.sec} data-stub="Fold" data-variant="head" data-open={shown || undefined} aria-label={label}>
-        <SecHead title={label} count={count} right={right} {...head} fold={toggle} rule={rule} />
+        <SecHead title={label} count={count} info={info} right={right} {...head} fold={toggle} rule={rule} />
         {shown && (
           <Body id={bodyId} className={styles.secBody}>
             {children}
@@ -123,7 +126,7 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
     </>
   );
   return (
-    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined} data-right={right != null || undefined}>
+    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined} data-right={right != null || undefined} data-info={info != null || undefined}>
       <div className={styles.line}>
         {toggle ? (
           <button type="button" className={styles.head} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={toggle.onToggle} onKeyDown={onKeyDown}>
@@ -135,6 +138,8 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
             {inner}
           </span>
         )}
+        {/* A button cannot sit inside the toggle, so the ⓘ follows it. */}
+        {info != null && <InfoTip>{info}</InfoTip>}
         {right != null && <span className={styles.right}>{right}</span>}
       </div>
       {shown && (

@@ -71,6 +71,33 @@ describe('Fold row label beside a right slot', () => {
   });
 });
 
+describe('Fold info', () => {
+  it.each(['row', 'head'] as const)('shows an ⓘ beside the %s toggle that does not open or close it', (variant) => {
+    render(
+      <Fold variant={variant} label="语音模型" info="内存是估计值" rows={6}>
+        <span>1</span>
+      </Fold>,
+    );
+    const toggle = screen.getByRole('button', { name: /^语音模型/ });
+    const tip = screen.getByRole('button', { name: '说明' });
+    expect(toggle.contains(tip)).toBe(false);
+    fireEvent.click(tip);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('1')).toBeNull();
+    fireEvent.focus(tip);
+    expect(screen.getByRole('tooltip').textContent).toBe('内存是估计值');
+  });
+
+  it('shows the ⓘ on a flat fold too', () => {
+    render(
+      <Fold label="提醒" info="内存是估计值" rows={2}>
+        <span>1</span>
+      </Fold>,
+    );
+    expect(screen.getByRole('button', { name: '说明' })).not.toBeNull();
+  });
+});
+
 describe('SRow', () => {
   it('tones the subtitle and keeps the same line when the tone changes', () => {
     const { rerender } = render(<SRow id="del" title="窗口文字" subtitle="关掉会删除已收集内容" control="开" />);

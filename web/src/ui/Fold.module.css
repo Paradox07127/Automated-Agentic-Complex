@@ -35,6 +35,15 @@
   color: var(--ef-text-1);
 }
 
+/* With an ⓘ the toggle ends at its text so the ⓘ sits beside it; the right slot keeps the far end. */
+.fold[data-info] .head {
+  flex: 0 1 auto;
+}
+
+.fold[data-info] .right {
+  margin-left: auto;
+}
+
 /* Three rows or fewer: shown flat, the head is a plain label. */
 .head[data-flat] {
   cursor: default;
