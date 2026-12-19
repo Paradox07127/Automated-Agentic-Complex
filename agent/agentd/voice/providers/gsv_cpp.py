@@ -291,6 +291,10 @@ class _Stream(ClauseStream):
                     return AudioChunk(self._out.popleft(), SAMPLE_RATE)
                 data = b"" if self._ended else self._response.read1(CHUNK)
                 if data:
+                    # Any subsequent byte proves the held segment is not the clause's last, so flush it at once
+                    # without waiting for the rest of the next HTTP chunk to finish arriving.
+                    if self._held is not None:
+                        self._post(last=False)
                     self._part += data
                     # http.client's bytes left in the current HTTP chunk; gsv_server writes each text segment and
                     # each gap after one as one chunk (svc_core.h:1526-1536).

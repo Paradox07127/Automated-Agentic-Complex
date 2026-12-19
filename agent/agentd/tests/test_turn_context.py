@@ -908,5 +908,27 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(user['content'], '我的电话是 13812345678')
         self.assertEqual(assistant['content'], '屏幕上那个号码是 [已遮蔽:电话]')
 
+    def test_stable_prefix_precedes_local_time_and_quantizes_seconds(self):
+        from datetime import datetime, timedelta, timezone
+        from character_agent.turn_context import _extract_local_time
+        self.assertEqual(
+            _extract_local_time('Local time: 2026-10-27 23:59:42 Tuesday (UTC+08:00)\nSessions: none'),
+            ('Local time: 2026-10-27 23:59 Tuesday (UTC+08:00)', 'Sessions: none'),
+        )
+        clock = SimpleNamespace(now=lambda: SimpleNamespace(astimezone=lambda: moments.pop(0)))
+        moments = [datetime(2026, 10, 27, 14, 10, 5, tzinfo=timezone(timedelta(hours=8))),
+                   datetime(2026, 10, 27, 14, 15, 55, tzinfo=timezone(timedelta(hours=8)))]
+        with patch('character_agent.integration.datetime', clock, create=True):
+            self.prepare('第一句')
+            self.prepare('第二句')
+        p0, p1 = self.sessions[0].calls[0]['prompt'], self.sessions[0].calls[1]['prompt']
+        m0 = p0.split('<observed_context authority="material_only">\n', 1)[1].split('\n</observed_context>', 1)[0]
+        m1 = p1.split('<observed_context authority="material_only">\n', 1)[1].split('\n</observed_context>', 1)[0]
+        self.assertTrue(m0.startswith("The user's stated preferences and agreements:"))
+        self.assertTrue(m0.endswith('Local time: 2026-10-27 14:10 Tuesday (UTC+08:00)'))
+        self.assertTrue(m1.endswith('Local time: 2026-10-27 14:15 Tuesday (UTC+08:00)'))
+        # Stable prefix (profile + lore, before dynamic Sessions/Focus/Local time) is byte-identical across turns.
+        self.assertEqual(m0.split('\nSessions:', 1)[0], m1.split('\nSessions:', 1)[0])
+
 
 if __name__ == '__main__': unittest.main()

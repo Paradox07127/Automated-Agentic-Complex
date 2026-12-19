@@ -334,6 +334,27 @@ class ManagedTransportTests(unittest.TestCase):
             list(session.stream("wait", system_prompt="persona", timeout=0.15))
         self.assertIsNone(session.pid)
 
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_silent_stream_watchdog_fails_with_retryable_timeout_and_reaps_runner(self):
+        session = self.session()
+        session.STREAM_IDLE_TIMEOUT = 0.15
+        with self.assertRaises(HarnessError) as caught:
+            list(session.stream("wait", system_prompt="persona"))
+        self.assertEqual(caught.exception.code, "stream_idle_timeout")
+        self.assertEqual(caught.exception.failure["code"], "timeout")
+        self.assertTrue(caught.exception.failure["retryable"])
+        self.assertIsNone(session.pid)
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_silent_stream_watchdog_waits_while_tool_or_permission_is_blocked(self):
+        session = self.session(permission_handler=lambda req: (time.sleep(0.25), "allow-once")[1])
+        session.STREAM_IDLE_TIMEOUT = 0.12
+        events = list(session.stream("tool", system_prompt="persona",
+                                     tool_handler=lambda name, args: (time.sleep(0.25), {"ok": True})[1]))
+        self.assertTrue(events[-1]["success"])
+        events = list(session.stream("permission", system_prompt="persona", run_id="run-perm-watch"))
+        self.assertTrue(events[-1]["success"])
+
     @unittest.skipIf(sys.platform == "win32", "the fake runner ignores SIGTERM")
     def test_close_returns_before_a_stubborn_runner_is_reaped(self):
         acp = AcpConfig(str(self.root / "acp"), "", "fixture-agent", [sys.executable], python=sys.executable, **WORK)

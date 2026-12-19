@@ -18,10 +18,15 @@ _CLOSER = f"[{CLOSERS}]"
 _PAUSE = r"(?:[，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))"
 _SENTENCE_END = rf"[。！？!?][{CLOSERS}{QUOTES}]*|(?<![0-9]\.[0-9])\.[{CLOSERS}{QUOTES}]*\s+"
 _BOUNDARY = re.compile(_SENTENCE_END + rf"|(?:…|{_PAUSE})[…，、；：,;:{CLOSERS}\s]*(?=[^{PUNCT}\s])")
-# The breeze policy: a clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
-# characters, at its last pause before LONGEST, else at its first pause after it; a pause keeps the closers after it.
+# The breeze policy: clause 0 may fast-cut at its first pause once long enough (FIRST_CLAUSE_CJK /
+# FIRST_CLAUSE_NON_CJK) to cut time-to-first-audio; from clause 1 onward a clause ends at a sentence end, where the
+# emotion changes, and, once longer than LONGEST characters, at its last pause before LONGEST, else at its first pause
+# after it; a pause keeps the closers after it.
 _SENTENCE = re.compile(_SENTENCE_END)
 _PAUSE_END = re.compile(rf"{_PAUSE}{_CLOSER}*(?!{_CLOSER}|$)")
+_FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+){_CLOSER}*(?!—|{_CLOSER}|$)")
+FIRST_CLAUSE_CJK = 8
+FIRST_CLAUSE_NON_CJK = 18
 LONGEST = 60
 # Markdown that is shown but not spoken: a bare address runs to a space or a Chinese punctuation mark.
 _URL = re.compile(r"https?://[^\s。！？，、；：「」『』“”‘’（）【】《》…]*")
@@ -33,7 +38,11 @@ _PLAIN = re.compile(r"[^`*_\[(h\n]+")
 
 
 def _sounded(text):
-    return sum(c not in PUNCT and c not in QUOTES and not c.isspace() for c in text)
+    return sum(c not in PUNCT and c not in QUOTES and c != "—" and not c.isspace() for c in text)
+
+
+def _has_cjk(text):
+    return any("\u3040" <= c <= "\u9fff" and c.isalpha() for c in text)  # kana or Han, not a CJK symbol
 
 
 def _blank(char):
@@ -66,6 +75,7 @@ class ClauseSplitter:
         self._code = False  # inside `inline code`
         self._text = ""  # spoken, not given out yet
         self._ends = []  # for each character of _text, the offset in the fed text just past it
+        self._emitted = 0  # clauses already given out; clause 0 may fast-cut on a natural pause
 
     def feed(self, text, emotions=()):
         """Clauses this piece of the reply completes; emotions: (offset in text, emotion) of each emotion marker taken
@@ -201,9 +211,12 @@ class ClauseSplitter:
             self._emit(start, stop)
 
     def _min_for(self, candidate):
-        if any("\u3040" <= c <= "\u9fff" and c.isalpha() for c in candidate):  # kana or Han, not a CJK symbol
+        if _has_cjk(candidate):
             return min(self.shortest, MIN_CLAUSE["zh"])
         return self.shortest
+
+    def _first_pause_min(self, candidate):
+        return FIRST_CLAUSE_CJK if _has_cjk(candidate) else FIRST_CLAUSE_NON_CJK
 
     def _cut(self):
         out = []
@@ -229,6 +242,14 @@ class ClauseSplitter:
                 ends.append(at)
                 break
             self._changes.pop(0)
+        if self._emitted == 0:
+            first_pause = next(
+                (m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
+                 if _sounded(self._text[:m.end()]) >= self._first_pause_min(self._text[:m.end()])),
+                None,
+            )
+            if first_pause is not None:
+                ends.append(first_pause)
         if len(self._text) > LONGEST:
             pauses = [m.end() for m in _PAUSE_END.finditer(self._text)
                       if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])]
@@ -244,4 +265,5 @@ class ClauseSplitter:
     def _take(self, end):
         clause = self._clause(end)
         self._text, self._ends = self._text[end:], self._ends[end:]
+        self._emitted += 1
         return [clause]

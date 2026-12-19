@@ -811,6 +811,59 @@ class ServerRequestsTest(Case):
         self.assertNotIn("\n", line)
 
 
+class ImmediateChunkFlushTest(unittest.TestCase):
+    """Non-socket unit tests verifying GSV flushes segment 0 as soon as any subsequent chunk byte arrives, while
+    preserving last-segment tail trim when a stream has only one segment."""
+
+    def _stream_over(self, reads):
+        """Builds a gsv_cpp._Stream backed by a fake chunked response yielding (data, chunk_left) pairs."""
+        class FakeResponse:
+            def __init__(self):
+                self._reads = list(reads)
+                self.chunk_left = None
+                self.index = 0
+
+            def read1(self, n):
+                if self.index >= len(self._reads):
+                    self.chunk_left = 0
+                    return b""
+                data, left = self._reads[self.index]
+                self.index += 1
+                self.chunk_left = left
+                return data
+
+        engine = SimpleNamespace(_stream_exited=lambda: None)
+        stream = gsv_cpp._Stream(engine, clause())
+        stream._opened = True
+        stream._response = FakeResponse()
+        stream._url = "http://127.0.0.1:9"
+        stream._token = None
+        stream._errors = 0
+        stream._server_errors = lambda server, token: 0
+        return stream, stream._response
+
+    def test_flushes_first_segment_on_first_byte_of_next_chunk_without_waiting_for_chunk_end(self):
+        seg0 = fake_gsv_server.segment_pcm(0)
+        seg1 = fake_gsv_server.segment_pcm(1)
+        half = len(seg1) // 2
+        stream, resp = self._stream_over([
+            (seg0, 0),            # complete 0th segment
+            (seg1[:half], half),  # first half of next chunk arrives (chunk_left > 0)
+            (seg1[half:], 0),     # remainder of next chunk arrives later
+        ])
+        first = next(stream)
+        self.assertEqual(resp.index, 2, "segment 0 flushed immediately upon the first read of chunk 1")
+        self.assertEqual(first.pcm, postprocess.segment(np.frombuffer(seg0, "<i2"), 48000, False).tobytes()[:gsv_cpp.CHUNK])
+        rest = b"".join(chunk.pcm for chunk in stream)
+        self.assertEqual(first.pcm + rest, fixed([seg0, seg1]))
+
+    def test_single_segment_stream_still_trims_tail_on_eof(self):
+        seg0 = bytes(range(256)) * 20
+        stream, _ = self._stream_over([(seg0, 0)])
+        pcm = b"".join(chunk.pcm for chunk in stream)
+        self.assertEqual(pcm, fixed([seg0]))
+
+
 def without_model(cid):
     """install_copy's change for a package cid whose voice component carries no model."""
     def change(definition, copy):

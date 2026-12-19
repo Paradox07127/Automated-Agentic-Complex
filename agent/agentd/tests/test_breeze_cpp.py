@@ -174,7 +174,9 @@ class Case(unittest.TestCase):
         return self.clip, "参考文本。"
 
     def engine(self, server, reference=None):
-        return BreezeCppEngine(Ready(server.url), self.tuning, reference or self.resolver)
+        engine = BreezeCppEngine(Ready(server.url), self.tuning, reference or self.resolver)
+        self.addCleanup(engine.close)
+        return engine
 
     def request(self, text="你好。", emotion=None, text_language=None, character="c"):
         return ClauseRequest(text, "voice", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
@@ -272,6 +274,139 @@ class ReferenceTest(Case):
         self.assertEqual((len(server.voices), server.speeches), (1, []))
         self.speak(engine)
         self.assertEqual(len(server.voices), 1)
+
+
+class KeepAliveUnitTest(Case):
+    """Non-socket unit tests for Breeze persistent HTTP connection reuse, reconnect on drop, and custom-ref warm."""
+
+    def _fake_pool(self, responses_factory):
+        """Returns (connect_fn, created_conns) mocking voice.providers.breeze_cpp.connect without real sockets."""
+        created = []
+
+        class FakeSock:
+            def __init__(self):
+                self.timeout = None
+
+            def settimeout(self, value):
+                self.timeout = value
+
+        class FakeConn:
+            def __init__(self, idx):
+                self.idx = idx
+                self.sock = None
+                self.closed = 0
+                self.requests = []
+
+            def connect(self):
+                self.sock = FakeSock()
+
+            def request(self, method, path, body, headers):
+                self.requests.append((method, path))
+                outcome = responses_factory(self, method, path)
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                self._next_response = outcome
+
+            def getresponse(self):
+                outcome = self._next_response
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                return outcome
+
+            def close(self):
+                self.closed += 1
+                self.sock = None
+
+        def fake_connect(scheme, host, port, timeout):
+            conn = FakeConn(len(created))
+            created.append(conn)
+            return conn
+
+        return fake_connect, created
+
+    def _response(self, status=200, body=b"", chunks=None, will_close=False):
+        class FakeResp:
+            def __init__(self):
+                self.status = status
+                self.will_close = will_close
+                self._chunks = list(chunks) if chunks is not None else [body]
+
+            def read(self, n=None):
+                return body if n is None else body[:n]
+
+            def read1(self, n):
+                return self._chunks.pop(0) if self._chunks else b""
+
+        return FakeResp()
+
+    def test_reuses_kept_connection_across_voice_registration_and_clauses_and_closes_cleanly(self):
+        from voice.providers import breeze_cpp
+
+        def responder(conn, method, path):
+            if path == "/v1/voices":
+                return self._response(200, b'{"id":"v1"}')
+            return self._response(200, chunks=[b"\x01\x02\x03\x04", b""])
+
+        fake_connect, conns = self._fake_pool(responder)
+        engine = BreezeCppEngine(Ready("http://127.0.0.1:9"), self.tuning, self.resolver)
+        with mock.patch.object(breeze_cpp, "connect", fake_connect):
+            pcm1, _ = self.speak(engine)
+            pcm2, _ = self.speak(engine)
+        self.assertEqual((pcm1, pcm2), (b"\x01\x02\x03\x04", b"\x01\x02\x03\x04"))
+        self.assertEqual(len(conns), 1, "one persistent HTTP/1.1 connection serves /v1/voices and both clauses")
+        self.assertEqual(conns[0].requests, [("POST", "/v1/voices"), ("POST", "/v1/audio/speech"), ("POST", "/v1/audio/speech")])
+        self.assertEqual(conns[0].closed, 0)
+        engine.close()
+        self.assertEqual(conns[0].closed, 1)
+        self.assertIsNone(engine._kept)
+
+    def test_reconnects_transparently_when_kept_connection_drops(self):
+        import http.client
+        from voice.providers import breeze_cpp
+
+        calls = []
+
+        def responder(conn, method, path):
+            calls.append((conn.idx, path))
+            if path == "/v1/voices":
+                return self._response(200, b'{"id":"v1"}')
+            if conn.idx == 0 and len(calls) == 3:
+                return http.client.RemoteDisconnected("server closed idle socket")
+            return self._response(200, chunks=[b"\x05\x06", b""])
+
+        fake_connect, conns = self._fake_pool(responder)
+        engine = BreezeCppEngine(Ready("http://127.0.0.1:9"), self.tuning, self.resolver)
+        with mock.patch.object(breeze_cpp, "connect", fake_connect):
+            self.assertEqual(self.speak(engine)[0], b"\x05\x06")
+            self.assertEqual(self.speak(engine)[0], b"\x05\x06")
+        self.assertEqual(len(conns), 2, "reconnected once after RemoteDisconnected")
+        self.assertEqual(conns[0].closed, 1)
+        engine.close()
+        self.assertEqual(conns[1].closed, 1)
+
+    def test_warm_registers_custom_reference_without_package_and_reuses_kept_connection(self):
+        from voice.providers import breeze_cpp
+
+        def responder(conn, method, path):
+            if path == "/v1/voices":
+                return self._response(200, b'{"id":"v-custom"}')
+            return self._response(200, chunks=[b"\x09\x0a", b""])
+
+        def custom_ref(character, package, language):
+            self.resolved.append((character, package, language))
+            return (self.clip, "自定义参考。") if character == "custom_char" else None
+
+        fake_connect, conns = self._fake_pool(responder)
+        engine = BreezeCppEngine(Ready("http://127.0.0.1:9"), self.tuning, custom_ref)
+        with mock.patch.object(breeze_cpp, "connect", fake_connect):
+            engine.warm("custom_char", "zh", None)
+            self.assertEqual(self.resolved, [("custom_char", None, "zh")])
+            req = ClauseRequest("你好。", "custom_char", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
+                                character="custom_char", package=None)
+            self.assertEqual(self.speak(engine, req)[0], b"\x09\x0a")
+        self.assertEqual(len(conns), 1, "first clause reuses warm()'s kept connection without re-registering voice")
+        self.assertEqual(conns[0].requests, [("POST", "/v1/voices"), ("POST", "/v1/audio/speech")])
+        engine.close()
 
 
 class StyleTest(Case):

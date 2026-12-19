@@ -35,7 +35,7 @@ SYSTEM_PROMPT = "Synthetic personal assistant."
 class RunnerProcess:
     """One acp_runner process; every frame in both directions is kept in order in `lines`."""
 
-    def __init__(self, test, script, system_prompt_mode="append", model="fake-large", agent_env=None, **config):
+    def __init__(self, test, script, system_prompt_mode="append", model="fake-large", agent_env=None, send_init=True, **config):
         self.dir = tempfile.TemporaryDirectory()
         test.addCleanup(self.dir.cleanup)
         self.log = os.path.join(self.dir.name, "agent.jsonl")
@@ -49,7 +49,8 @@ class RunnerProcess:
                                      "FAKE_ACP_LOG": self.log, **(agent_env or {})},
                        "state_dir": os.path.join(self.dir.name, "state"), "model": model,
                        "session_meta": {"endfield": {"character": "test"}}, "tool_timeout": 10, **config}
-        self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
+        if send_init:
+            self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
 
     def read(self):
         for raw in self.proc.stdout:
@@ -610,6 +611,35 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertNotIn("run_id", error)
         self.assertEqual(runner.proc.wait(10), 0)
 
+    def test_prewarm_starts_agent_once_and_init_finishes_session(self):
+        runner = RunnerProcess(self, "echo", send_init=False)
+        runner.send({"type": "prewarm", "config": runner.config})
+        deadline = time.monotonic() + 10
+        while (not os.path.exists(runner.log) or not runner.agent_log("initialize")) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(len(runner.agent_log("initialize")), 1)
+        self.assertEqual(runner.agent_log("session_new"), [])
+        runner.send({"type": "init", "config": runner.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
+        ready, _ = runner.next("ready")
+        self.assertEqual(ready["tool_names"], ["fixture_read"])
+        self.assertEqual(len(runner.agent_log("initialize")), 1, "init reuses the prewarmed agent")
+        runner.query("run-1", prompt="Hello after prewarm")
+        result, _ = runner.next("result")
+        self.assertTrue(result["success"])
+        self.assertEqual(runner.close(), 0)
+        self.assertIsNone(c8.check(runner.lines))
+
+    def test_prewarm_rejects_mismatched_init_config_and_cleans_up_on_close(self):
+        runner = RunnerProcess(self, "echo", send_init=False)
+        runner.send({"type": "prewarm", "config": runner.config})
+        runner.send({"type": "init", "config": {**runner.config, "model": "other"},
+                     "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
+        error, _ = runner.next("error")
+        self.assertEqual(error["code"], "prewarm_config_mismatch")
+        self.assertEqual(runner.proc.wait(10), 0)
+        workspaces = list((Path(runner.config["state_dir"]) / "workspace").glob("*"))
+        self.assertEqual(workspaces, [], "prewarmed workspace removed on exit")
+
 
 @unittest.skipIf(sys.platform == "win32", "sh and POSIX process groups")
 class AcpAgentDisconnectTest(unittest.IsolatedAsyncioTestCase):
@@ -634,6 +664,91 @@ class AcpAgentDisconnectTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.05)
             with self.assertRaises(ProcessLookupError):
                 os.kill(pid, 0)
+
+
+class AcpPrewarmUnitTest(unittest.IsolatedAsyncioTestCase):
+    """Non-socket unit tests for AcpRunner.prewarm(), reusing the prewarmed agent on init, config mismatch, and exit."""
+
+    def _make_doubles(self, agent_requests, session_new_reply=None):
+        from unittest.mock import AsyncMock
+        from types import SimpleNamespace
+
+        class FakeAgent:
+            def __init__(self, argv, env, cwd, on_request, on_notification, on_exit):
+                self.argv, self.env, self.cwd = argv, env, cwd
+                self.on_exit = on_exit
+                self.closed = None
+                self.close_session = None
+                self.proc = SimpleNamespace(pid=5151)
+                self.start = AsyncMock()
+                self.disconnect = AsyncMock()
+
+            async def request(self, method, params, timeout=30):
+                agent_requests.append((method, params))
+                if method == "initialize":
+                    return {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "authMethods": [],
+                            "agentCapabilities": {"sessionCapabilities": {"systemPrompt": {"mode": {"override": {}}}}}}
+                if method == "session/new":
+                    return session_new_reply or {"sessionId": "sess-1", "configOptions": []}
+                return {}
+
+        class FakeBridge:
+            def __init__(self, tools, handler):
+                self.tools = tools
+                self.started = False
+
+            async def start(self, prefix):
+                self.started = True
+
+            def command(self):
+                return sys.executable, ["-I", "-B", "tool_bridge.py"]
+
+            def close(self):
+                pass
+
+        return FakeAgent, FakeBridge
+
+    async def test_prewarm_then_init_handshakes_once_and_emits_ready(self):
+        from unittest.mock import patch
+        from character_agent.harness import acp_runner
+
+        requests, emitted = [], []
+        FakeAgent, FakeBridge = self._make_doubles(requests)
+        runner = acp_runner.AcpRunner()
+        runner.emit = emitted.append
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(acp_runner, "AcpAgent", FakeAgent), \
+                patch.object(acp_runner, "BridgeServer", FakeBridge):
+            cfg = {"agent_command": [sys.executable, "-V"], "agent_env": {}, "state_dir": directory, "model": ""}
+            await runner.prewarm({"config": cfg})
+            self.assertEqual([m for m, _ in requests], ["initialize"])
+            self.assertIsNone(runner.bridge)
+            self.assertEqual(emitted, [])
+            await runner.initialize({"config": cfg, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
+            self.assertEqual([m for m, _ in requests], ["initialize", "session/new"])
+            self.assertEqual(len(emitted), 1)
+            self.assertEqual((emitted[0]["type"], emitted[0]["session_id"], emitted[0]["tool_names"]),
+                             ("ready", "sess-1", ["fixture_read"]))
+            self.assertTrue(runner.ready_sent)
+
+    async def test_prewarm_rejects_mismatched_config_and_handles_early_exit(self):
+        from unittest.mock import patch
+        from character_agent.harness import acp_runner
+        from character_agent.harness.codex_runner import RunnerFailure
+
+        requests, accepted = [], []
+        FakeAgent, FakeBridge = self._make_doubles(requests)
+        runner = acp_runner.AcpRunner()
+        runner._accept = accepted.append
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(acp_runner, "AcpAgent", FakeAgent), \
+                patch.object(acp_runner, "BridgeServer", FakeBridge):
+            cfg = {"agent_command": [sys.executable, "-V"], "agent_env": {}, "state_dir": directory, "model": ""}
+            await runner.prewarm({"config": cfg})
+            with self.assertRaisesRegex(RunnerFailure, "prewarm_config_mismatch"):
+                await runner.initialize({"config": {**cfg, "model": "other"}, "system_prompt": SYSTEM_PROMPT, "tools": []})
+            runner.agent_exited("acp_agent_exited")
+            self.assertEqual(accepted, [{"type": "close"}])
 
 
 if __name__ == "__main__":

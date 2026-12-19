@@ -78,24 +78,30 @@ class C2Writer:
     def _audio(self, last):
         """Linear interpolation: output sample k sits at input position k * rate / 48000. Until the last chunk, a
         sample between the newest input and the next waits; the last chunk's tail holds its final sample."""
-        x, rate, end = self.pending, self.rate, self.base + len(self.pending)
-        out = array("h")
-        k = self.written
-        while k * rate < end * SAMPLE_RATE:
-            i, frac = divmod(k * rate, SAMPLE_RATE)
-            if i + 1 < end:
-                a, b = x[i - self.base], x[i + 1 - self.base]
-                out.append((a * (SAMPLE_RATE - frac) + b * frac + SAMPLE_RATE // 2) // SAMPLE_RATE)
-            elif frac == 0 or last:
-                out.append(x[i - self.base])
-            else:
-                break
-            k += 1
-        keep = min(k * rate // SAMPLE_RATE, end)  # above 48 kHz the next position can lie past the input
+        x, rate = self.pending, self.rate
+        if not x:
+            return []
+        end = self.base + len(x)
+        k0 = self.written
+        k_stop = ((end * SAMPLE_RATE - 1) // rate + 1) if last else (((end - 1) * SAMPLE_RATE) // rate + 1)
+        if k_stop <= k0:
+            keep = min(k0 * rate // SAMPLE_RATE, end)  # above 48 kHz the next position can lie past the input
+            del x[:keep - self.base]
+            self.base = keep
+            return []
+        # Not at module level: numpy slows agentd's start; main() imports it ahead once a voice is on.
+        import numpy as np
+        ks = np.arange(k0, k_stop, dtype=np.int64)
+        pos = ks * rate
+        idx = pos // SAMPLE_RATE - self.base
+        frac = pos % SAMPLE_RATE
+        src = np.frombuffer(x, dtype=np.int16).astype(np.int64)
+        a = src[idx]
+        b = src[np.minimum(idx + 1, len(src) - 1)]
+        out = ((a * (SAMPLE_RATE - frac) + b * frac + SAMPLE_RATE // 2) // SAMPLE_RATE).astype("<i2")
+        keep = min(k_stop * rate // SAMPLE_RATE, end)
         del x[:keep - self.base]
         self.base = keep
-        if not out:
-            return []
         return [self._pcm(out.tobytes())]
 
     def _pcm(self, data):

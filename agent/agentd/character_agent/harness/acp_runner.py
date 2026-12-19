@@ -299,6 +299,9 @@ class AcpRunner(Runner):
         self.ready_sent = False
         self.workspace = None
         self.bridge = None
+        self.init_reply = None
+        self.cwd = None
+        self.session_meta = None
 
     def stdin_closed(self):
         """Once a session exists the end of stdin is a plain close, so the agent still gets session/close instead of
@@ -312,11 +315,45 @@ class AcpRunner(Runner):
                 "system_prompt": "native" if self.native_system_prompt else "prompt_prefix", "usage": "none",
                 "event_scope": "session", "native_questions": False, "steer": "unsupported"}
 
-    async def initialize(self, message):
+    async def prewarm(self, message):
+        """Start the ACP agent process and complete its protocol initialize handshake ahead of init; the init that
+        follows starts the MCP bridge and opens session/new with that init's system prompt and tools."""
         if self.client is not None:
             raise RunnerFailure("already_initialized")
-        config = self.config = message.get("config", {})
+        await self.start_agent(message.get("config", {}))
+
+    async def start_agent(self, config):
+        self.config = config
         argv, agent_env, state_dir = config["agent_command"], config.get("agent_env") or {}, config["state_dir"]
+        session_meta = config.get("session_meta")
+        if config.get("native_tools"):
+            cwd = Path(config["workspace_dir"])
+            blocked = WEB_DISALLOWED[config.get("web_access", "off")]
+            if blocked:  # claude-agent-acp takes them as its options; another agent ignores the key
+                session_meta = {**(session_meta or {}), "claudeCode": {"options": {"disallowedTools": list(blocked)}}}
+        else:
+            cwd = self.workspace = Path(state_dir) / "workspace" / secrets.token_hex(8)
+            cwd.mkdir(mode=0o700, parents=True)
+        self.cwd, self.session_meta = cwd, session_meta
+        self.client = AcpAgent(argv, {**os.environ, **agent_env}, str(cwd), self.agent_request,
+                               self.agent_notification, self.agent_exited)
+        await self.client.start()
+        try:
+            init = await self.client.request("initialize", {"protocolVersion": 1,
+                "clientCapabilities": CLIENT_CAPABILITIES,
+                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}})
+            if init.get("protocolVersion") != 1:
+                raise RunnerFailure("acp_protocol_version_unsupported")
+        except AcpError as error:
+            raise RunnerFailure("acp_auth_required" if error.code == AUTH_REQUIRED else "acp_request_rejected") from None
+        self.init_reply = init
+
+    async def initialize(self, message):
+        if self.session_id is not None:
+            raise RunnerFailure("already_initialized")
+        config = message.get("config", {})
+        if self.client is not None and config != self.config:
+            raise RunnerFailure("prewarm_config_mismatch")
         definitions = message.get("tools", [])
         if not isinstance(definitions, list) or len(definitions) > 128:
             raise RunnerFailure("invalid_tool_definitions")
@@ -330,27 +367,16 @@ class AcpRunner(Runner):
             self.allowed_names.add(name)
             self.tools.append({"name": name, "description": definition.get("description", name), "inputSchema": schema})
 
-        session_meta = config.get("session_meta")
-        if config.get("native_tools"):
-            cwd = Path(config["workspace_dir"])
-            blocked = WEB_DISALLOWED[config.get("web_access", "off")]
-            if blocked:  # claude-agent-acp takes them as its options; another agent ignores the key
-                session_meta = {**(session_meta or {}), "claudeCode": {"options": {"disallowedTools": list(blocked)}}}
-        else:
-            cwd = self.workspace = Path(state_dir) / "workspace" / secrets.token_hex(8)
-            cwd.mkdir(mode=0o700, parents=True)
+        if self.client is None:
+            await self.start_agent(config)
+        elif self.client.closed:
+            raise RunnerFailure(self.client.closed)
+
+        cwd, session_meta, init = self.cwd, self.session_meta, self.init_reply
         self.bridge = BridgeServer(self.tools, self.mcp_call)
         await self.bridge.start("efacp-")
 
-        self.client = AcpAgent(argv, {**os.environ, **agent_env}, str(cwd), self.agent_request,
-                               self.agent_notification, self.agent_exited)
-        await self.client.start()
         try:
-            init = await self.client.request("initialize", {"protocolVersion": 1,
-                "clientCapabilities": CLIENT_CAPABILITIES,
-                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}})
-            if init.get("protocolVersion") != 1:
-                raise RunnerFailure("acp_protocol_version_unsupported")
             session_capabilities = (init.get("agentCapabilities") or {}).get("sessionCapabilities") or {}
             capability = session_capabilities.get("systemPrompt")
             self.native_system_prompt = isinstance(capability, dict)
@@ -523,7 +549,12 @@ class AcpRunner(Runner):
 
     def agent_exited(self, code):
         # During startup the failed request reports it; during a run, run() does.
-        if self.shutdown or not self.ready_sent or self.active:
+        if self.shutdown or self.active:
+            return
+        if not self.ready_sent:
+            # A prewarmed agent that exits before its first init takes the runner with it, so the next query starts both.
+            if self.init_reply is not None and self.bridge is None:
+                self._accept({"type": "close"})
             return
         self.emit({"type": "error", "code": code, "failure": classify_failure(code),
                    "message": "ACP agent exited"})

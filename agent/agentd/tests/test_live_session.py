@@ -709,11 +709,12 @@ class LiveSessionTest(unittest.TestCase):
         self.relay.engine = SimpleNamespace(provider="breeze_cpp")
         self.frame(1)
         self.session.emit(Say("我看到右上角有一个保存按钮，你改完以后点它就好。", False, 1))
-        self.session.emit(Say("别忘了先检查一遍[笑]。", True, 1))
+        self.session.emit(Say("别忘了先检查一遍，确认没有遗漏[笑]。", True, 1))
+        # Breeze fast-cuts clause 0 at the first natural pause once long enough, then keeps later clauses to sentence ends.
         self.assertEqual([c[2] for c in self.relay.calls if c[0] == "clause"],
-                         ["我看到右上角有一个保存按钮，你改完以后点它就好。", "别忘了先检查一遍。"])
+                         ["我看到右上角有一个保存按钮，", "你改完以后点它就好。", "别忘了先检查一遍，确认没有遗漏。"])
         self.assertEqual("".join(line["text_delta"] for line in self.lines()),
-                         "我看到右上角有一个保存按钮，你改完以后点它就好。别忘了先检查一遍。")
+                         "我看到右上角有一个保存按钮，你改完以后点它就好。别忘了先检查一遍，确认没有遗漏。")
 
     def test_a_mark_in_frame_pixels_lands_on_its_window_in_points(self):
         self.frame(1)

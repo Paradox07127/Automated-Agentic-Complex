@@ -78,11 +78,39 @@ class BreezeCppEngine:
         self._serial = threading.Lock()
         self._server = None  # (url, token, pid) of the server the voices below are registered with
         self._voices = {}  # (clip path, its mtime, text) -> the voice id the server gave it
+        self._kept = None  # persistent HTTP/1.1 connection reused across /v1/voices and /v1/audio/speech
 
     def _attach(self, status):
         server = (status.url, status.token, status.server_pid)
         if server != self._server:
+            self._drop()
             self._server, self._voices = server, {}
+
+    def _take_kept(self):
+        with self._lock:
+            kept, self._kept = self._kept, None
+        return kept
+
+    def _put_kept(self, conn):
+        with self._lock:
+            previous, self._kept = self._kept, conn
+        if previous is not None and previous is not conn:
+            previous.close()
+
+    def _drop(self):
+        kept = self._take_kept()
+        if kept is not None:
+            kept.close()
+
+    def close(self):
+        """Closes any kept idle HTTP connection to breeze-server."""
+        self._drop()
+
+    def __del__(self):
+        try:
+            self._drop()
+        except Exception:
+            pass
 
     def _stream_entered(self):
         with self._lock:
@@ -113,13 +141,16 @@ class BreezeCppEngine:
         return self.tuning.breeze(request.character), clip
 
     def warm(self, voice, language, package):
-        """Once the processes started ahead of a line are ready, registers the reference of package's character
-        (Bindings.package: a package speaks for its own character) so the first line need not; speaks nothing, as
-        breeze-server warms up by itself. Starts nothing; returns when the processes stop or fail first."""
+        """Once the processes started ahead of a line are ready, registers the active character's current reference
+        (including a custom uploaded reference or one bound without a package) so the first line need not; speaks
+        nothing, as breeze-server warms up by itself. Starts nothing; returns when the processes stop or fail first."""
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY:
             return
-        found = self.reference(package, package, language)
+        character = package if package is not None else voice
+        found = self.reference(character, package, language)
+        if found is None and voice is not None and voice != character:
+            found = self.reference(voice, package, language)
         if found is None:
             return
         stream = _Stream(self, None)
@@ -195,9 +226,10 @@ class _Stream(ClauseStream):
             while self._response is not None:
                 data = self._response.read1(CHUNK)
                 if not data:  # http.client raises IncompleteRead instead when the last chunk is missing
-                    self._response = None
+                    response, self._response = self._response, None
                     if self._odd:
                         raise EngineError(BAD_STREAM)
+                    self._keep(response)
                     break
                 data, self._odd = self._odd + data, b""
                 if len(data) % 2:
@@ -208,6 +240,7 @@ class _Stream(ClauseStream):
             self._exit_activity()
             raise StopIteration
         except OSError as e:
+            self._close_conn()
             self._unserialize()
             self._exit_activity()
             if self._closed:  # close() interrupted the read
@@ -216,12 +249,14 @@ class _Stream(ClauseStream):
                 self.engine._timed_out(self._url)
             raise EngineError(UNREACHABLE) from e
         except http.client.HTTPException as e:
+            self._close_conn()
             self._unserialize()
             self._exit_activity()
             if self._closed:
                 raise StopIteration from None
             raise EngineError(BAD_STREAM) from e
         except BaseException:
+            self._close_conn()
             self._unserialize()
             self._exit_activity()
             raise
@@ -252,11 +287,24 @@ class _Stream(ClauseStream):
                 pass
         return sock is not None
 
-    def _release(self):
+    def _close_conn(self):
         with self._lock:
-            conn, self._conn = self._conn, None
+            conn, self._conn, self._sock = self._conn, None, None
         if conn is not None:
             conn.close()
+
+    def _keep(self, response):
+        """Returns the idle HTTP/1.1 connection to the engine for the next request when the server keeps it open."""
+        if response is None or response.will_close:
+            return
+        with self._lock:
+            if self._closed or self._conn is None or self._conn.sock is None:
+                return
+            conn, self._conn, self._sock = self._conn, None, None
+        self.engine._put_kept(conn)
+
+    def _release(self):
+        self._close_conn()
         self._unserialize()
         self._exit_activity()
 
@@ -315,8 +363,10 @@ class _Stream(ClauseStream):
         response = self._post(server, token, "/v1/voices", body, content_type)
         if response is None:
             return None
+        raw = response.read()
+        self._keep(response)
         try:
-            voice = json.loads(response.read())["id"]
+            voice = json.loads(raw)["id"]
         except (ValueError, KeyError, TypeError) as e:
             raise EngineError(BAD_STREAM) from e
         if not isinstance(voice, str):
@@ -341,27 +391,41 @@ class _Stream(ClauseStream):
                 raise EngineError("engine_not_ready")
 
     def _post(self, server, token, path, body, content_type):
-        """The 200 response to POST path on a new connection, None when closed first; EngineError http_<status> for
-        any other status. A 409 is asked again for CONFLICT_S: with --parallel 1 the server may still finish the
-        clause a cut closed."""
+        """The 200 response to POST path on the engine's kept connection (reconnecting once if the idle connection was
+        dropped), None when closed first; EngineError http_<status> for any other status. A 409 is asked again for
+        CONFLICT_S: with --parallel 1 the server may still finish the clause a cut closed."""
         conflicted = time.monotonic() + CONFLICT_S
+        headers = {**auth_headers(token), "Content-Type": content_type}
         while True:
-            conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
+            conn = self.engine._take_kept()
+            reused = conn is not None and conn.sock is not None
+            if not reused:
+                if conn is not None:
+                    conn.close()
+                conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
             with self._lock:
                 previous, self._conn = self._conn, conn
             if previous is not None:
                 previous.close()
-            conn.connect()
-            conn.sock.settimeout(STREAM_S)
+            if not reused:
+                conn.connect()
+                conn.sock.settimeout(STREAM_S)
             with self._lock:
                 self._sock = conn.sock
                 if self._closed:
                     return None
-            conn.request("POST", path, body, {**auth_headers(token), "Content-Type": content_type})
-            response = conn.getresponse()
+            try:
+                conn.request("POST", path, body, headers)
+                response = conn.getresponse()
+            except (OSError, http.client.HTTPException) as e:
+                self._close_conn()
+                if self._closed or not reused or isinstance(e, TimeoutError):
+                    raise
+                continue
             if response.status == 200:
                 return response
             reason = response.read(4 * REASON_CHARS)
+            self._close_conn()
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
                 raise _refused(path, response.status, reason)
             time.sleep(CONFLICT_POLL)

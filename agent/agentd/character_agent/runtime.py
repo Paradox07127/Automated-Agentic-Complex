@@ -680,15 +680,18 @@ class PersonalAgentRuntime:
                                model=actual_model, effort=effort,
                                **{key: event[key] for key in ('model_applied', 'effort_applied') if isinstance(event.get(key), bool)})
                 elif kind == "text_delta":
-                    if not output:
-                        self._emit(run_id, "first_token", model_wait_ms=round((time.monotonic()-requested_at)*1000),
-                                   elapsed_ms=round((time.monotonic()-enqueued_at)*1000))
-                        if on_first_token is not None:
-                            on_first_token()
+                    first = not output
+                    if first:
+                        first_at = time.monotonic()
                     output.append(event)
+                    if first and on_first_token is not None:
+                        on_first_token()
                     owner = items.get(event.get('item_id'), {})
                     if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id'):
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
+                    if first:
+                        self._emit(run_id, "first_token", model_wait_ms=round((first_at - requested_at) * 1000),
+                                   elapsed_ms=round((first_at - enqueued_at) * 1000))
                 elif kind in ("tool_started", "tool_finished"):
                     # Names and opaque IDs only: neither arguments nor tool bodies enter the trace.
                     value = event.get("result")

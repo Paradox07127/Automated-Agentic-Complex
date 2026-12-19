@@ -102,8 +102,8 @@ class CodexConfig:
 
 
 class ManagedCodexSession(ManagedRunnerSession):
-    # Native threads are ephemeral. The next runner receives the saved turn history on its first query.
-    IDLE_SECONDS = 120
+    # Native threads are ephemeral. Keep the runner warm across normal chat pauses; the next runner receives saved history.
+    IDLE_SECONDS = 900
 
     def __init__(self, config: CodexConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None):

@@ -137,7 +137,7 @@ HARNESSES = {
     # The agent holds its own login and model connection; tools reach it over stdio MCP.
     # Its web tools depend on the agent: acp_agents.NATIVE_WEB.
     "acp": Harness(title="ACP", default_model="", provider="acp", discovery_name=None, login_suffix=None,
-        cost_limit_supported=False, warm_start=False, native_web=frozenset(), session=_acp_session),
+        cost_limit_supported=False, warm_start=True, native_web=frozenset(), session=_acp_session),
     # The local CLI over stream-json; an empty model is the CLI's own.
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
         login_suffix=" auth login", cost_limit_supported=False, warm_start=True,

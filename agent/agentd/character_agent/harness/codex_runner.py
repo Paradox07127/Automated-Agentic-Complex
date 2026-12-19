@@ -590,18 +590,32 @@ class CodexRunner(Runner):
         if not cli:
             raise RunnerFailure("local_cli_path_required")
         cli = str(Path(cli).resolve())
-        try:
-            diagnostic_version = await self._command(cli, '--version', env=env)
-        except (RunnerFailure, OSError):
-            diagnostic_version = ''
-        version_match = re.match(r"codex-cli (\S+)", diagnostic_version.strip())
-        version = version_match.group(1) if version_match else None
         native = bool(config.get("native_tools"))
         catalog = None
         mcp_names = []
-        if not native:
+        if native:
             try:
-                original = json.loads(await self._command(cli, "debug", "models", "--bundled", env=env))
+                diagnostic_version = await self._command(cli, '--version', env=env)
+            except (RunnerFailure, OSError):
+                diagnostic_version = ''
+        else:
+            # The three startup probes are independent; running them concurrently cuts restricted cold-start latency.
+            ver_res, models_res, mcp_res = await asyncio.gather(
+                self._command(cli, '--version', env=env),
+                self._command(cli, "debug", "models", "--bundled", env=env),
+                self._command(cli, "-c", "features.plugins=false", "mcp", "list", "--json", env=env),
+                return_exceptions=True,
+            )
+            if isinstance(ver_res, (RunnerFailure, OSError)):
+                diagnostic_version = ''
+            elif isinstance(ver_res, BaseException):
+                raise ver_res
+            else:
+                diagnostic_version = ver_res
+            try:
+                if isinstance(models_res, BaseException):
+                    raise models_res
+                original = json.loads(models_res)
             except (ValueError, RunnerFailure) as error:
                 raise RunnerFailure('codex_model_catalog_unavailable') from error
             catalog = root / "codex-model-catalog.json"
@@ -610,12 +624,16 @@ class CodexRunner(Runner):
             try:
                 # Plugins are off in the session, so only the user's own servers are there to turn off: an override
                 # of a plugin's server has no transport and Codex refuses to start.
-                servers = json.loads(await self._command(cli, "-c", "features.plugins=false", "mcp", "list", "--json", env=env))
+                if isinstance(mcp_res, BaseException):
+                    raise mcp_res
+                servers = json.loads(mcp_res)
                 mcp_names = [server["name"] for server in servers]
                 if not isinstance(servers, list) or not all(isinstance(name, str) for name in mcp_names):
                     raise ValueError("invalid mcp list")
             except (ValueError, TypeError, KeyError, RunnerFailure) as error:
                 raise RunnerFailure("codex_mcp_list_unavailable") from error
+        version_match = re.match(r"codex-cli (\S+)", diagnostic_version.strip())
+        version = version_match.group(1) if version_match else None
         settings = policy_settings(root, catalog, config, mcp_names)
         # The user's own CODEX_HOME would copy all of its sessions into a new state database first.
         if config.get("auth_mode") == "existing_login" and not backfill_complete(settings["sqlite_home"]):

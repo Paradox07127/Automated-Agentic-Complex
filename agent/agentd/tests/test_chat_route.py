@@ -59,22 +59,21 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIn('早上好 0', request_text)
         self.assertIn('Hello', request_text)
 
-    def test_prewarm_answers_on_every_kernel_and_all_but_acp_start_sessions(self):
+    def test_prewarm_answers_and_starts_sessions_on_every_kernel(self):
         expected = json.loads((Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures/chat-prewarm.json').read_text(encoding='utf-8'))
         self.assertEqual(request(self.server, 'POST', '/chat/prewarm', {}), (200, expected))
         # This fixture's Codex: the chat session, and the spare a side line takes.
         self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
-        self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
-        self.c.prewarm()
-        self.assertEqual(len(self.sessions), 2)
-        for config in ({'backend': 'claude', 'runtime_source': 'local'}, {'backend': 'pi', 'runtime_source': 'bundled'}):
+        for config in ({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'},
+                       {'backend': 'claude', 'runtime_source': 'local'},
+                       {'backend': 'pi', 'runtime_source': 'bundled'}):
             with self.subTest(config['backend']):
                 started = len(self.sessions)
                 self.c.configure(config)
                 for _ in range(2):
                     self.c.prewarm()
                 self.assertEqual([session.prewarm.call_count for session in self.sessions[started:]], [2, 1])
-        self.assertEqual([session.calls for session in self.sessions], [[]] * 6)
+        self.assertEqual([session.calls for session in self.sessions], [[]] * 8)
 
     def test_the_first_turn_after_prewarm_takes_over_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})

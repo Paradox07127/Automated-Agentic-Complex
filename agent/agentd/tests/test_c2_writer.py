@@ -146,6 +146,38 @@ class WriterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             write([AudioChunk(pcm([1] * 480), 24000), AudioChunk(pcm([1] * 480), 48000)])
 
+    def test_vectorized_resampling_matches_reference_across_rates_and_edges(self):
+        def reference_resample(samples, rate):
+            n = len(samples)
+            if n == 0:
+                return []
+            out, k = [], 0
+            while k * rate < n * 48000:
+                i, frac = divmod(k * rate, 48000)
+                if i + 1 < n:
+                    out.append((samples[i] * (48000 - frac) + samples[i + 1] * frac + 24000) // 48000)
+                else:
+                    out.append(samples[i])
+                k += 1
+            return out
+
+        cases = [
+            (24000, [[-32768, 32767, 0, -1, 1], [], [12345]]),
+            (16000, [[777]]),
+            (44100, [[(i * 997 % 65535) - 32768 for i in range(137)], [(i * 521 % 65535) - 32768 for i in range(89)]]),
+            (96000, [[1000, -1000, 2000, -2000, 3000], [4000, -4000]]),
+            (32000, [[], [500], [-500, 1500]]),
+        ]
+        for rate, groups in cases:
+            with self.subTest(rate=rate, sizes=[len(g) for g in groups]):
+                flat = [s for g in groups for s in g]
+                lines = write([AudioChunk(pcm(g), rate) for g in groups])
+                audio, _ = self.check(lines)
+                got = array("h")
+                for line in audio:
+                    got.frombytes(base64.b64decode(line["pcm_base64"]))
+                self.assertEqual(list(got), reference_resample(flat, rate))
+
 
 class RelayTest(unittest.TestCase):
     def relay(self, engine):

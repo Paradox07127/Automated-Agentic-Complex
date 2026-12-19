@@ -1436,5 +1436,49 @@ class RuntimeLifecycleTests(unittest.TestCase):
         self.assertEqual(f.tasks.list(), [])
         self.assertEqual(f.workspace.db.execute('SELECT COUNT(*) FROM expectations').fetchone()[0], 0)
 
+    def test_first_token_reaches_stream_before_sqlite_writes(self):
+        f = self.fixture
+        order = []
+
+        class RecordingAnswer:
+            def delta(self, text, item_id, final):
+                order.append(('delta', text, item_id, final))
+
+            def ended(self, reply, changed):
+                order.append(('ended', reply.text))
+
+        def script(_session, _prompt, _options):
+            yield {'type': 'item', 'item_id': 'm1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'started'}
+            yield {'type': 'text_delta', 'item_id': 'm1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': '你好'}
+            yield {'type': 'item', 'item_id': 'm1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'final_text': '你好'}
+
+        f.script = script
+        cancel = threading.Event()
+        cancel.answer = RecordingAnswer()
+        real_event = f.runtime.store.event
+        real_item = f.runtime.store.item
+
+        def tracked_event(run_id, kind, metadata):
+            order.append(('store.event', kind))
+            return real_event(run_id, kind, metadata)
+
+        def tracked_item(value):
+            order.append(('store.item', value['kind'], value['status']))
+            return real_item(value)
+
+        with patch.object(f.runtime.store, 'event', side_effect=tracked_event), \
+                patch.object(f.runtime.store, 'item', side_effect=tracked_item):
+            reply = f.run_agent(run='fast-first', scope_id=None, cancelled=cancel,
+                                on_first_token=lambda: order.append(('on_first_token',)))
+        self.assertIsNone(reply.error)
+        self.assertEqual(reply.text, '你好')
+        self.assertIn(('store.item', 'assistant_text', 'started'), order)
+        self.assertIn(('store.item', 'assistant_text', 'completed'), order)
+        self.assertLess(order.index(('on_first_token',)), order.index(('delta', '你好', 'm1', True)))
+        self.assertLess(order.index(('delta', '你好', 'm1', True)), order.index(('store.event', 'first_token')))
+        rows = f.runtime.store.items('fast-first')
+        self.assertEqual([(r['item_id'], r['status'], r['text']) for r in rows], [('m1', 'completed', '你好')])
+
 
 if __name__ == '__main__': unittest.main()

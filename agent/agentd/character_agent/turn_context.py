@@ -184,6 +184,16 @@ _TELEMETRY_KEYS = frozenset({
     "expired_fresh", "batch_source_limit", "batch_char_budget",
     "all_characters", "processing_character_id",
 })
+_LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
+
+
+def _extract_local_time(context):
+    """Splits a leading 'Local time: ...' line from server.context() and strips any seconds so the stable
+    prefix stays cacheable across turns."""
+    if not context.startswith("Local time: "):
+        return "", context
+    first, sep, rest = context.partition("\n")
+    return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
 def _strip_telemetry(value):
@@ -233,7 +243,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                     raw_text.startswith(preview) or sanitized_text.startswith(sanitized_preview)):
                 held = True
                 break
-    context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
+    local_time_line, context = _extract_local_time(
+        server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives))
     if trace.get('controls'):  # the look's window as a control snapshot (daemon.turns), whose lines she can point at
         context += controls_material(card, trace['controls'])
         ways = ways_directive(offered)
@@ -275,10 +286,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     material = server._line_material.pop(cancel, None)
     if material:
         context += "\nReminder source material: " + material
+    lore_parts = []
     for tier, header in LORE_LABELS.items():
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
         if entries:
-            context += "\n" + header + ":" + "".join(entries)
+            lore_parts.append(header + ":" + "".join(entries))
     if controller.jobs and trace.get('remember', True):
         goals = [{k: goal[k] for k in ('goal_id', 'title', 'state', 'revision')} for goal in controller.jobs.store.goals()
                  if goal['state'] in ('active', 'paused')][:10]
@@ -319,30 +331,39 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if facing.get('available'):
             context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
                 json.dumps(facing, ensure_ascii=False)
-    context = egress.observed(context)
+    dynamic_context = egress.observed(context).lstrip("\n")
+    lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
     server._line_context[cancel] = (line_id, {kind for kind, _ in used})
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     profile = _strip_telemetry(knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}))
-    context += "\nThe user's stated preferences and agreements: " + json.dumps(profile, ensure_ascii=False)
+    # Stable material (profile, lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
+    parts = ["The user's stated preferences and agreements: " + json.dumps(profile, ensure_ascii=False)]
+    if lore_block:
+        parts.append(lore_block)
+    if dynamic_context:
+        parts.append(dynamic_context)
     facts = knowledge.related_facts(text, {item["id"] for item in profile.get("items", [])},
                                     limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
     if facts:
-        context += "\nFacts the user stated or confirmed that share words with this message: " + \
-            json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
+        parts.append("Facts the user stated or confirmed that share words with this message: " +
+                     json.dumps(facts, ensure_ascii=False, separators=(",", ":")))
     episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)
     if episode:
-        context += "\nAn earlier episode this message may recall (a summary of what was seen then, not the user's words): " + \
-            json.dumps(episode, ensure_ascii=False, separators=(",", ":"))
+        parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
+                     json.dumps(episode, ensure_ascii=False, separators=(",", ":")))
     if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
         projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
         worked = server.worklog.inject(turn_started.timestamp(), projects=projects)
         if worked:
-            context += '\n' + egress.observed(worked)
+            parts.append(egress.observed(worked))
     if observed is not None:
-        context += '\nOngoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): ' + json.dumps(_strip_telemetry(observed), ensure_ascii=False)
+        parts.append('Ongoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): ' + json.dumps(_strip_telemetry(observed), ensure_ascii=False))
         used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
         used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
+    if local_time_line:
+        parts.append(local_time_line)
+    context = "\n".join(parts)
     server._context_assembled(trace, used, lore)
     return context, knowledge, directives_text
 

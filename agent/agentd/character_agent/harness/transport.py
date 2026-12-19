@@ -292,6 +292,8 @@ class ManagedRunnerSession:
     CLOSE_WAIT = 1
     # How long steer() waits for the runner's steer_result.
     STEER_WAIT = 5
+    # Seconds without a stdout frame during an active stream while no tool/permission call is running.
+    STREAM_IDLE_TIMEOUT = 120.0
     IDLE_SECONDS = None
     # The code of a runner that cannot start or ends before its ready frame.
     UNAVAILABLE = "sdk_unavailable"
@@ -378,6 +380,9 @@ class ManagedRunnerSession:
                 if seq <= last_seq:
                     continue
                 last_seq = seq
+                with self._state_lock:
+                    if self._active is not None and generation == self._generation:
+                        self._active["last_frame_at"] = time.monotonic()
                 record_frame("in", self, proc, message)
                 if message.get("type") == "ready" and not capabilities_valid(message.get("capabilities")):
                     raise ValueError("invalid_protocol")
@@ -423,51 +428,58 @@ class ManagedRunnerSession:
         if not valid or not self._tool_slots.acquire(blocking=False):
             self._tool_result(proc, call_id, run_id, {"error": "run_cancelled_or_busy"}, True)
             return
+        with self._state_lock:
+            active["in_flight"] = active.get("in_flight", 0) + 1
 
         def work():
             fields = {key: message[key] for key in ('item_id', 'kind', 'phase', 'status', 'parent_item_id') if key in message}
             try:
-                if cancelled_now(active["cancel_signal"]):
-                    raise HarnessError("run_cancelled")
-                name, args = message.get("name"), message.get("args")
-                if name not in {t["name"] for t in self.tool_definitions} or not isinstance(args, dict):
-                    raise HarnessError("unknown_tool")
-                self._queue({"type": "tool_started", "run_id": run_id, "tool_call_id": call_id,
-                             "name": name, "args": args, **fields}, events, proc)
-                handler = active["handler"]
-                if handler is None:
-                    raise HarnessError("tool_unavailable")
-                contextual = getattr(handler, "call_with_context", None)
-                context = {"tool_call_id": call_id, "run_id": run_id}
-                result = contextual(name, args, context) \
-                    if contextual is not None else handler(name, args)
-                # Domain services return JSON, optionally MCP image/content blocks.
-                json.dumps(result, allow_nan=False)
-                failed = isinstance(result, dict) and bool(result.get("isError") or result.get("error"))
-            except Exception as error:
-                code = getattr(error, "code", "tool_failed")
-                if isinstance(error, ValueError) and str(error) == "interaction_pending": code = "interaction_pending"
-                if code == 'tool_failed':
-                    error_type = type(error).__name__
-                    if isinstance(error, sqlite3.Error):
-                        sqlite_name = getattr(error, 'sqlite_errorname', None)
-                        if sqlite_name:
-                            error_type += '/' + sqlite_name
-                    logging.getLogger(__name__).warning('character tool %s failed: %s', message.get('name'), error_type)
-                result, failed = {"error": code}, True
-                if code == 'interaction_pending':
-                    self._queue({'type': 'waiting_user', 'run_id': run_id}, events, proc)
+                try:
+                    if cancelled_now(active["cancel_signal"]):
+                        raise HarnessError("run_cancelled")
+                    name, args = message.get("name"), message.get("args")
+                    if name not in {t["name"] for t in self.tool_definitions} or not isinstance(args, dict):
+                        raise HarnessError("unknown_tool")
+                    self._queue({"type": "tool_started", "run_id": run_id, "tool_call_id": call_id,
+                                 "name": name, "args": args, **fields}, events, proc)
+                    handler = active["handler"]
+                    if handler is None:
+                        raise HarnessError("tool_unavailable")
+                    contextual = getattr(handler, "call_with_context", None)
+                    context = {"tool_call_id": call_id, "run_id": run_id}
+                    result = contextual(name, args, context) \
+                        if contextual is not None else handler(name, args)
+                    # Domain services return JSON, optionally MCP image/content blocks.
+                    json.dumps(result, allow_nan=False)
+                    failed = isinstance(result, dict) and bool(result.get("isError") or result.get("error"))
+                except Exception as error:
+                    code = getattr(error, "code", "tool_failed")
+                    if isinstance(error, ValueError) and str(error) == "interaction_pending": code = "interaction_pending"
+                    if code == 'tool_failed':
+                        error_type = type(error).__name__
+                        if isinstance(error, sqlite3.Error):
+                            sqlite_name = getattr(error, 'sqlite_errorname', None)
+                            if sqlite_name:
+                                error_type += '/' + sqlite_name
+                        logging.getLogger(__name__).warning('character tool %s failed: %s', message.get('name'), error_type)
+                    result, failed = {"error": code}, True
+                    if code == 'interaction_pending':
+                        self._queue({'type': 'waiting_user', 'run_id': run_id}, events, proc)
+                finally:
+                    self._tool_slots.release()
+                self._queue({"type": "tool_finished", "run_id": run_id, "tool_call_id": call_id,
+                             "name": message.get("name"), "result": result,
+                             **({**fields, 'item_id': fields['item_id'] + ':result', 'kind': 'tool_result',
+                                 'status': 'completed', 'parent_item_id': fields['item_id']} if fields.get('item_id') else {})}, events, proc)
+                with self._state_lock:
+                    current = self._active is active and not active["cancelled"] and generation == self._generation
+                if not current or cancelled_now(active["cancel_signal"]):
+                    result, failed = {"error": "run_cancelled"}, True
+                self._tool_result(proc, call_id, run_id, result, failed)
             finally:
-                self._tool_slots.release()
-            self._queue({"type": "tool_finished", "run_id": run_id, "tool_call_id": call_id,
-                         "name": message.get("name"), "result": result,
-                         **({**fields, 'item_id': fields['item_id'] + ':result', 'kind': 'tool_result',
-                             'status': 'completed', 'parent_item_id': fields['item_id']} if fields.get('item_id') else {})}, events, proc)
-            with self._state_lock:
-                current = self._active is active and not active["cancelled"] and generation == self._generation
-            if not current or cancelled_now(active["cancel_signal"]):
-                result, failed = {"error": "run_cancelled"}, True
-            self._tool_result(proc, call_id, run_id, result, failed)
+                with self._state_lock:
+                    active["in_flight"] = max(0, active.get("in_flight", 1) - 1)
+                    active["last_frame_at"] = time.monotonic()
 
         threading.Thread(target=active["context"].copy().run, args=(work,), name="character-tool", daemon=True).start()
 
@@ -490,19 +502,26 @@ class ManagedRunnerSession:
         if handler is None:
             self._permission_result(proc, request_id, run_id, None)
             return
+        with self._state_lock:
+            active["in_flight"] = active.get("in_flight", 0) + 1
 
         def work():
             try:
-                option_id = handler(request)
-            except Exception:
-                option_id = None
-            # (None, message): a deny agentd decided itself, with the reason the model reads.
-            option_id, message = option_id if isinstance(option_id, tuple) else (option_id, None)
-            with self._state_lock:
-                current = self._active is active and not active["cancelled"] and generation == self._generation
-            if not current or cancelled_now(active["cancel_signal"]) or not isinstance(option_id, str):
-                option_id = None
-            self._permission_result(proc, request_id, run_id, option_id, message)
+                try:
+                    option_id = handler(request)
+                except Exception:
+                    option_id = None
+                # (None, message): a deny agentd decided itself, with the reason the model reads.
+                option_id, message = option_id if isinstance(option_id, tuple) else (option_id, None)
+                with self._state_lock:
+                    current = self._active is active and not active["cancelled"] and generation == self._generation
+                if not current or cancelled_now(active["cancel_signal"]) or not isinstance(option_id, str):
+                    option_id = None
+                self._permission_result(proc, request_id, run_id, option_id, message)
+            finally:
+                with self._state_lock:
+                    active["in_flight"] = max(0, active.get("in_flight", 1) - 1)
+                    active["last_frame_at"] = time.monotonic()
 
         threading.Thread(target=active["context"].copy().run, args=(work,), name="character-permission", daemon=True).start()
 
@@ -666,7 +685,7 @@ class ManagedRunnerSession:
             # Tool and permission work runs on reader-spawned threads; the caller's context carries its turn's trace.
             active = {"id": run_id, "handler": tool_handler or self.tool_handler, "cancel_signal": cancelled,
                       "permission_handler": permission_handler or self.permission_handler, "cancelled": False,
-                      "context": contextvars.copy_context()}
+                      "context": contextvars.copy_context(), "in_flight": 0, "last_frame_at": time.monotonic()}
             with self._state_lock:
                 stop = cancelled_now(cancelled)
                 if not stop:
@@ -680,11 +699,13 @@ class ManagedRunnerSession:
             self._first_query = False
             started = True
             with self._state_lock:
+                active["last_frame_at"] = time.monotonic()
                 # An interrupt() before the query was written reached a runner with no run to stop.
                 late, proc = active["cancelled"] and self._active is active, self._proc
             if late and proc is not None:
                 self._send_control({"type": "interrupt", "run_id": run_id}, proc)
             interrupted_at = None
+            open_native_tools = set()
             while True:
                 if cancelled_now(cancelled) or active["cancelled"]:
                     if interrupted_at is None:
@@ -698,12 +719,28 @@ class ManagedRunnerSession:
                     self.interrupt()
                     self.close()
                     raise HarnessError("run_timeout")
+                idle_timeout = self.STREAM_IDLE_TIMEOUT
+                if interrupted_at is None and idle_timeout is not None:
+                    with self._state_lock:
+                        in_flight = active["in_flight"]
+                        last_frame_at = active["last_frame_at"]
+                    if in_flight == 0 and not open_native_tools and time.monotonic() - last_frame_at > idle_timeout:
+                        self.interrupt()
+                        self.close()
+                        raise HarnessError("stream_idle_timeout", failure=classify_failure("stream_idle_timeout"))
                 try:
                     event = self._events.get(timeout=0.05)
                 except queue.Empty:
                     continue
                 if event.get("run_id") not in (None, run_id):
                     continue
+                with self._state_lock:
+                    active["last_frame_at"] = time.monotonic()
+                if event.get("type") == "item" and event.get("kind") == "tool_call" and event.get("item_id"):
+                    if event.get("status") == "started":
+                        open_native_tools.add(event["item_id"])
+                    elif event.get("status") == "completed":
+                        open_native_tools.discard(event["item_id"])
                 if event["type"] == "eof":
                     raise HarnessError("runner_disconnected")
                 if event["type"] == "error":

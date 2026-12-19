@@ -172,8 +172,39 @@ class MarkdownIsNotSpokenTest(unittest.TestCase):
 class BreezePolicyTest(unittest.TestCase):
     def test_a_clause_ends_at_a_sentence_end_not_at_a_pause(self):
         splitter = ClauseSplitter("zh", "breeze")
+        # Clause 0 fast-cuts once a pause reaches >= 8 sounded CJK chars; from clause 1 onward pauses stay joined.
+        self.assertEqual(splitter.feed("先说第一句。"), ["先说第一句。"])
         self.assertEqual(splitter.feed("嗯，我们先看看报错吧，然后再说。好"), ["嗯，我们先看看报错吧，然后再说。"])
         self.assertEqual(splitter.close(), ["好"])
+
+    def test_first_clause_fast_cuts_at_a_natural_pause_once_long_enough(self):
+        # Clause 0: CJK < 8 sounded chars before a pause does not cut yet; >= 8 CJK chars fast-cuts at the pause.
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("嗯，先看看报错，然后再说。"), ["嗯，先看看报错，然后再说。"])
+
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("嗯，我们先看看报错吧，然后再说，先别着急。"),
+                         ["嗯，我们先看看报错吧，", "然后再说，先别着急。"])
+        self.assertEqual(splitter.close(), [])
+
+        # Em-dash and closers stay intact across chunking boundaries.
+        text = "我先仔细看了一下日志——原来是配置错了，别担心。"
+        for chunks in split_every_way(text):
+            with self.subTest(text=text, chunks=chunks):
+                self.assertEqual(fed(chunks, "breeze"), ["我先仔细看了一下日志——", "原来是配置错了，别担心。"])
+
+        # Non-CJK: < 18 sounded chars stays buffered; >= 18 sounded chars fast-cuts on clause 0 only.
+        self.assertEqual(
+            fed(["Short intro, then a sentence. "], "breeze", language="en"),
+            ["Short intro, then a sentence. "],
+        )
+        en = "Let me check the build logs first, and then fix the config. After that, we verify again."
+        for chunks in ([en], list(en)):
+            with self.subTest(en_chunks=len(chunks)):
+                self.assertEqual(
+                    fed(chunks, "breeze", language="en"),
+                    ["Let me check the build logs first,", " and then fix the config. ", "After that, we verify again."],
+                )
 
     def test_a_clause_ends_where_the_emotion_changes(self):
         splitter = ClauseSplitter("zh", "breeze")
@@ -194,7 +225,9 @@ class BreezePolicyTest(unittest.TestCase):
         first = "这一段话写得很长" * 3 + "，" + "中间还有一句不短的话" * 3 + "，"  # 56 characters
         rest = "后面的部分让整句超过了上限还没有结束。"
         self.assertEqual(len(first), 56)
-        self.assertEqual(ClauseSplitter("zh", "breeze").feed(first + rest), [first, rest])
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("先说一句开场。"), ["先说一句开场。"])
+        self.assertEqual(splitter.feed(first + rest), [first, rest])
         from voice.clauses import LONGEST
         self.assertEqual(LONGEST, 60)
 
