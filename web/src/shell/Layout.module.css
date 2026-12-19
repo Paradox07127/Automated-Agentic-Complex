@@ -55,7 +55,7 @@
   position: relative;
 }
 
-/* A stage that runs on under the top: the page's own box starts at the window's top and keeps the top's room inside it. */
+/* A stage or ground that runs on under the top: the page's own box starts at the window's top and keeps the top's room inside it. */
 .main[data-under-top] {
   padding-top: 0;
 }

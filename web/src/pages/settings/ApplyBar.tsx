@@ -10,7 +10,8 @@ import styles from './ApplyBar.module.css';
 /**
  * The page's foot. 设置 (.a-foot): 恢复这一页的默认值 at the left, the pointed or selected row's description (SRowFoot), drafts「未应用 N 项 [撤销] [应用]」
  * and saved changes that wait for a backend restart, each name opening its row, the backend gone, and ESC 返回 at the right.
- * `group` null (a search on screen) leaves the reset key out. 功能 (`features`): the same states in the dark foot bar.
+ * `group` null (a search on screen) leaves the reset key out. 功能 (`features`): the same states in the dark foot bar, drawn only
+ * while one of them is on, so the canvas and its details run to the window's bottom edge otherwise.
  */
 export function ApplyBar({ group = null, features = false }: { group?: GroupId | null; features?: boolean }) {
   const { model, ro, roReason, agentdOff, goRow } = useSettings();
@@ -79,6 +80,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
       {actions}
     </div>
   );
+  if (features && !waits && !agentdOff) return null;
   if (features)
     return (
       // Dark in both themes, as the shell's bottom bar it stands in for.

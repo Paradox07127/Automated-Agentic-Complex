@@ -102,6 +102,24 @@ describe('设置: the foot line', () => {
     expect(look.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('complementary').textContent).toContain('开启后可设置');
   });
+
+  it('功能 has no foot bar until a change waits to be applied', async () => {
+    pluginsOn();
+    for (const [search, bar] of [
+      ['/?still=1', false],
+      ['/?still=1&demo=draft', true],
+    ] as const) {
+      const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [search] }) });
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      await screen.findByRole('complementary');
+      expect([search, document.querySelector('[role="group"][aria-label="本页设置"]') != null]).toEqual([search, bar]);
+      cleanup();
+    }
+  });
 });
 
 describe('设置: the foot\'s 恢复这一页的默认值', () => {

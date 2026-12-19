@@ -5652,9 +5652,7 @@ export interface Resources {
       "steps": "首次设置的步骤",
       "skipGuide": "跳过引导",
       "actions": "首次设置操作",
-      "back": "上一步",
-      "stepOf": "第 {{n}} 步，共 {{total}} 步",
-      "home": "返回主页"
+      "stepOf": "第 {{n}} 步，共 {{total}} 步"
     },
     "skip": {
       "title": "跳过首次设置？",

@@ -7,9 +7,7 @@
     "steps": "初期設定のステップ",
     "skipGuide": "ガイドをスキップ",
     "actions": "初期設定の操作",
-    "back": "前へ",
-    "stepOf": "ステップ {{n}} / {{total}}",
-    "home": "ホームに戻る"
+    "stepOf": "ステップ {{n}} / {{total}}"
   },
   "skip": {
     "title": "初期設定をスキップしますか？",

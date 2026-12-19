@@ -7,9 +7,7 @@
     "steps": "First-time setup steps",
     "skipGuide": "Skip Setup",
     "actions": "First-time setup actions",
-    "back": "Back",
-    "stepOf": "Step {{n}} of {{total}}",
-    "home": "Back to Home"
+    "stepOf": "Step {{n}} of {{total}}"
   },
   "skip": {
     "title": "Skip First-Time Setup?",

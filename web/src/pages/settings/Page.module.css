@@ -49,6 +49,11 @@
     radial-gradient(90% 80% at 62% 38%, color-mix(in srgb, var(--ef-g-frost) 14%, var(--ef-canvas)), color-mix(in srgb, var(--ef-g-frost) 22%, var(--ef-canvas)) 55%, color-mix(in srgb, var(--ef-g-frost) 32%, var(--ef-canvas)));
 }
 
+/* 功能's canvas: the strip under the top is the canvas's own ground, with no frost or dark band. */
+.page:has([data-stub='Canvas']) .frost {
+  background: var(--ef-canvas);
+}
+
 /* Over the window's glass the real frost is behind the page; the painted one would cover it. */
 :global(html[data-window-glass]) :is(.wall, .frost) {
   display: none;
@@ -63,9 +68,11 @@
   pointer-events: none;
 }
 
-/* The watermark over the frost, under the rows, a step in from the page's corner as on the game's settings. */
+/* The watermark over the frost, under the rows, a step in from the page's corner as on the game's settings (14, 30 from the
+   window's corner; the page starts at the window's top). */
 .page > [data-stub='PageMark'] {
   z-index: -1;
+  top: calc(var(--ef-sp-24) + var(--ef-sp-6));
   left: var(--ef-sp-12);
 }
 

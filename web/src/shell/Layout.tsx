@@ -29,6 +29,9 @@ export const OPEN_PALETTE = 'endfield:open-palette';
 const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 
+/** Pages whose own ground (设置's frost, 功能's canvas) starts at the window's top edge, under the top, as 角色's stage does. */
+const UNDER_TOP = new Set(['settings', 'features']);
+
 /** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
 
@@ -191,8 +194,11 @@ export function Layout() {
     };
   }, [guide]);
 
-  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face.
-  const deco = home ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || route?.id === 'character') ? 'paper' : 'dark'} />;
+  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face. 角色's rail
+  // runs along the right edge, so its screens have no right edge mark or lattice.
+  const stage = route?.id === 'character';
+  const deco = home ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark'} panel={stage} />;
+  const underTop = !bare && (topLook(route?.id) === 'stage' || UNDER_TOP.has(route?.id ?? ''));
 
   return (
     <HeaderSlotContext.Provider value={slot}>
@@ -200,7 +206,7 @@ export function Layout() {
       <div className={styles.window} data-bare={bare || undefined} data-guide={guide || undefined} data-theme={guide ? 'dark' : undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         <div className={styles.shell}>
-          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={(!bare && topLook(route?.id) === 'stage') || undefined}>
+          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined}>
             {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
