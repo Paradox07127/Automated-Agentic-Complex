@@ -1,0 +1,255 @@
+"""The pure half of the live end-to-end run: parsing the logs, agentd's journal and the bar's status record, and the
+report's maths and text. Nothing here starts a process or reads a file."""
+from datetime import datetime
+import json
+import re
+
+LINE = re.compile(r'^(\S+) pid=(\d+) (?:(DEBUG|INFO|WARNING|ERROR|CRITICAL) )?([\w.-]+): (.*)$')
+PROBLEM = re.compile(r'\b(ERROR|WARN|WARNING|CRITICAL)\b|:ERROR:|Traceback')
+PAIR = re.compile(r'(\w+)=(\S*)')
+
+
+def epoch(stamp):
+    """Seconds since the epoch of an ISO 8601 time with its offset; None when it is not one."""
+    try:
+        return datetime.fromisoformat(stamp).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def log_lines(text):
+    """[{t, pid, level, source, message}] of an agentd or shell log; a line without a header (a traceback's) is added
+    to the message of the line before it."""
+    lines = []
+    for raw in text.splitlines():
+        match = LINE.match(raw)
+        if match:
+            stamp, pid, level, source, message = match.groups()
+            lines.append({'t': epoch(stamp), 'pid': int(pid), 'level': level, 'source': source, 'message': message})
+        elif lines and raw.strip():
+            lines[-1]['message'] += '\n' + raw
+    return lines
+
+
+def problems(lines):
+    """The lines a run must show: agentd's WARNING and ERROR lines, and any line that names one in its text."""
+    return [line for line in lines if line['level'] in ('WARNING', 'ERROR', 'CRITICAL') or PROBLEM.search(line['message'])]
+
+
+def raw_problems(text):
+    """The lines of a log without headers (Electron's own output) that name an error or warning."""
+    return [line for line in text.splitlines() if PROBLEM.search(line)]
+
+
+def fields(message, prefix):
+    """{key: value} of the `key=value` words after `prefix` in `message`, numbers as int; None when it lacks `prefix`."""
+    if prefix not in message:
+        return None
+    values = {}
+    for key, value in PAIR.findall(message.split(prefix, 1)[1]):
+        values[key] = int(value) if value.isdigit() else value
+    return values
+
+
+def first(lines, text, after=None):
+    """The time of the first line whose message holds `text` (at or after `after`); None when none does."""
+    for line in lines:
+        if text in line['message'] and line['t'] is not None and (after is None or line['t'] >= after):
+            return line['t']
+    return None
+
+
+def turns(rows):
+    """agentd's journal (`live.step` trace rows {t, status, trace, attrs}) as one dict per request, in order: when it
+    started, its steps, how it ended, its timings and counts, and the counts a report needs."""
+    by_trace = {}
+    for row in rows:
+        by_trace.setdefault(row['trace'], []).append(row)
+    out = []
+    for trace, steps in by_trace.items():
+        steps.sort(key=lambda r: (r['attrs'].get('elapsed_ms', 0), r['t'] or 0))
+        head = steps[0]
+        started = head['t'] - head['attrs'].get('elapsed_ms', 0) / 1000 if head['t'] is not None else None
+        end = next((s for s in steps if s['attrs'].get('stage') == 'end'), None)
+        stage = lambda name: [s for s in steps if s['attrs'].get('stage') == name]  # noqa: E731
+        narrations = stage('narrate')
+        receipts = stage('receipt')
+        out.append({
+            'trace': trace, 'started': started,
+            'steps': [{'stage': s['attrs'].get('stage'), 'status': s['status'], 'ms': s['attrs'].get('elapsed_ms'),
+                       **{k: v for k, v in s['attrs'].items() if k not in ('stage', 'elapsed_ms', 'timings_ms', 'counts')}}
+                      for s in steps],
+            'end': end and {'status': end['status'], 'reason': end['attrs'].get('reason'), 'ms': end['attrs'].get('elapsed_ms'),
+                            'dispatched': end['attrs'].get('dispatched', 0), 'verified': end['attrs'].get('verified', 0)},
+            'timings_ms': (end or {}).get('attrs', {}).get('timings_ms', {}),
+            'counts': (end or {}).get('attrs', {}).get('counts', {}),
+            'progress_ms': [s['attrs'].get('elapsed_ms') for s in narrations if s['attrs'].get('kind') == 'progress'],
+            'narrations': len(narrations),
+            'command_failures': [s['attrs'].get('reason') for s in stage('command') if s['status'] == 'failed'],
+            'ignored': [s['attrs'].get('reason') for s in stage('ignored')],
+            'receipts_unverified': sum(1 for s in receipts if s['attrs'].get('sent') is True and s['attrs'].get('verified') is False),
+            'first_receipt_ms': receipts[0]['attrs'].get('elapsed_ms') if receipts else None,
+        })
+    out.sort(key=lambda t: t['started'] or 0)
+    return out
+
+
+def journal_counts(requests):
+    """What a scenario reports of its requests' journal: unknown results, refusals and malformed model lines."""
+    unknown = sum(1 for t in requests if t['end'] and t['end']['status'] == 'unknown')
+    refusals = [t['end']['reason'] for t in requests if t['end'] and t['end']['status'] == 'blocked']
+    return {'requests_journaled': len(requests), 'unknown_results': unknown, 'refusals': refusals,
+            'malformed_lines': sum(len(t['command_failures']) for t in requests),
+            'ignored_lines': sum(len(t['ignored']) for t in requests),
+            'unverified_receipts': sum(t['receipts_unverified'] for t in requests)}
+
+
+def status_after(record, since):
+    """The bar's status changes ({t, text, reply, progress}, its MutationObserver's) at or after `since`, in order."""
+    return [r for r in sorted(record, key=lambda r: r['t']) if r['t'] >= since]
+
+
+def first_status(record, since, test):
+    """ms from `since` to the first status change after it that `test` accepts; None when none does."""
+    for r in status_after(record, since):
+        if test(r):
+            return round((r['t'] - since) * 1000)
+    return None
+
+
+def ms(start, end):
+    return round((end - start) * 1000) if start is not None and end is not None else None
+
+
+def presses_between(ledger, start, end=None, button=None):
+    """The fixture's own press records in [start, end)."""
+    return [e for e in ledger if e.get('event') == 'press' and e['t'] >= start and (end is None or e['t'] < end)
+            and (button is None or e.get('button') == button)]
+
+
+def step_of(tree):
+    """The step `Step N of M` the fixture's accessibility tree shows, (N, M); None when no text holds one."""
+    for window in tree.get('windows', []):
+        for control in window.get('controls', []):
+            match = re.search(r'Step (\d+) of (\d+)', control.get('value') or control.get('title') or '')
+            if match:
+                return int(match.group(1)), int(match.group(2))
+    return None
+
+
+def content_buttons(tree, title):
+    """The titles of the buttons in the window titled `title`, the title bar's own buttons left out."""
+    for window in tree.get('windows', []):
+        if window.get('title') == title:
+            return [c.get('title', '') for c in window.get('controls', [])
+                    if c['role'] == 'AXButton' and c.get('subrole') not in ('AXCloseButton', 'AXMinimizeButton',
+                                                                            'AXZoomButton', 'AXFullScreenButton')]
+    return []
+
+
+NUMERALS = {'一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10}
+
+
+def counts_in(text):
+    """The counts a reply names: its Arabic numbers and the Chinese numerals before a measure word."""
+    found = [int(n) for n in re.findall(r'\d+', text)]
+    found += [NUMERALS[c] for c in re.findall(r'([一二两三四五六七八九十])\s*(?:个|颗|枚)', text)]
+    return found
+
+
+def answer_matches(text, expected):
+    """Whether a reply about how many buttons there are names `expected` and no other count."""
+    named = set(counts_in(text or ''))
+    return expected in named and named <= {expected}
+
+
+def usage_delta(before, after):
+    """The provider counters /live/state's `usage` gained between two reads; a session change in between restarts the
+    counters, so then `after` alone is the delta."""
+    if not after:
+        return {}
+    numbers = {k: v for k, v in after.items() if isinstance(v, (int, float))}
+    if not before or before.get('_session') != after.get('_session'):
+        return numbers
+    return {k: v - before.get(k, 0) for k, v in numbers.items()}
+
+
+def median(values):
+    values = sorted(v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool))
+    if not values:
+        return None
+    middle = len(values) // 2
+    return values[middle] if len(values) % 2 else round((values[middle - 1] + values[middle]) / 2, 1)
+
+
+def rate(values):
+    """'k/n' of the booleans among values; None when there are none."""
+    flags = [v for v in values if isinstance(v, bool)]
+    return f'{sum(flags)}/{len(flags)}' if flags else None
+
+
+def summarize(repeats):
+    """{metric: median or k/n} over the repeats that ran, for every numeric or boolean metric any of them has."""
+    ran = [r for r in repeats if r.get('status') != 'not run']
+    keys = []
+    for r in ran:
+        for key, value in r.get('metrics', {}).items():
+            if key not in keys and isinstance(value, (int, float)):
+                keys.append(key)
+    out = {}
+    for key in keys:
+        values = [r['metrics'].get(key) for r in ran]
+        out[key] = rate(values) if any(isinstance(v, bool) for v in values) else median(values)
+    return out
+
+
+def table(rows, header):
+    lines = ['| ' + ' | '.join(header) + ' |', '|' + '---|' * len(header)]
+    for row in rows:
+        lines.append('| ' + ' | '.join('—' if v is None else str(v).replace('|', '│').replace('\n', ' ') for v in row) + ' |')
+    return '\n'.join(lines)
+
+
+def render(report, names):
+    """report.md: what was real and bypassed, then per scenario one table of its repeats and the medians, then the
+    problems the logs showed. `names` maps a metric key to its Chinese label."""
+    out = [f'# 实时协作端到端实测（{report["started"]}）', '']
+    out += ['## 真实与绕过', '']
+    out += [f'- 真实：{item}' for item in report['real']]
+    out += [f'- 绕过：{item}' for item in report['bypassed']]
+    out += ['', f'代码：{report["commit"]}；模型：{report.get("model") or "—"}；范围：{report.get("scope") or "—"}；'
+            f'模型请求合计 {report["totals"].get("requests", 0)}，输入 token {report["totals"].get("input_tokens", 0)}'
+            f'（图像 {report["totals"].get("image_tokens", 0)}，缓存 {report["totals"].get("cached_tokens", 0)}），'
+            f'输出 token {report["totals"].get("output_tokens", 0)}。', '']
+    for name, scenario in report['scenarios'].items():
+        out += [f'## {name}', '']
+        if scenario.get('not_run'):
+            out += [f'未运行：{scenario["not_run"]}', '']
+            continue
+        keys = []
+        for r in scenario['repeats']:
+            for key in r.get('metrics', {}):
+                if key not in keys:
+                    keys.append(key)
+        rows = []
+        for i, r in enumerate(scenario['repeats'], 1):
+            rows.append([f'第 {i} 次', r.get('status')] + [_cell(r.get('metrics', {}).get(k)) for k in keys])
+        rows.append(['中位数', ''] + [_cell(scenario['median'].get(k)) for k in keys])
+        out += [table(rows, ['次', '结果'] + [names.get(k, k) for k in keys]), '']
+        notes = [f'- 第 {i} 次：{n}' for i, r in enumerate(scenario['repeats'], 1) for n in r.get('notes', [])]
+        if notes:
+            out += notes + ['']
+    out += ['## 日志里的警告和错误', '']
+    if report['problems']:
+        out += [f'- `{p}`' for p in report['problems']]
+    else:
+        out += ['无。']
+    return '\n'.join(out) + '\n'
+
+
+def _cell(value):
+    if isinstance(value, bool):
+        return '是' if value else '否'
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False)
+    return value
