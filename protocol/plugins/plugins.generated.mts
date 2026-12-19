@@ -468,7 +468,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "model",
+    "cost": "local",
     "outbound": [
       "kernel"
     ],

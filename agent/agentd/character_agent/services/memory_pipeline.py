@@ -48,6 +48,7 @@ Otherwise title, summary and projects all need content, and each project gives a
 
 DAY_DUE_S = 4 * 3600  # the previous local day is read from 04:00, once a late night's last batches have settled
 DAY_CHARS = 60000  # source text one daily pass reads, about 20k tokens
+DAY_CATCH_UP = 7  # days back a daily pass still reads a day the app was off for
 
 DAY_INSTRUCTIONS = '''Read one whole day of the user's activity and conversation with the character, and write down what the character should remember about the user from now on. The reader is the character in later conversations: memories tell her who the user is, what they are working on, what they like and dislike, how they want things done, and what they agreed on with her.
 sources are that day's episodes (summaries of what the user did on screen, often with the user's own typed words) and conversation turns; existing are the memories she already has.
@@ -364,7 +365,8 @@ class MemoryPipeline:
 
     def run_day(self):
         """Once a day: what to remember about the user, read from the whole previous local day with every memory she
-        has; one clear mention is enough, and what it keeps is active at once."""
+        has; one clear mention is enough, and what it keeps is active at once. A day not yet read, up to DAY_CATCH_UP
+        days back, is read first, oldest first, one day per pass."""
         if not self.extract_lock.acquire(blocking=False): return None
         try:
             return self._run_day()
@@ -411,14 +413,26 @@ class MemoryPipeline:
     def _run_day(self):
         s, c, memory = self.server, self.controller, self.server.memory
         if self.stopped.is_set() or memory.paused() or not getattr(s, 'avatar', {'visible': True})['visible'] or s.resetting or s.closing: return None
-        day = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
-        mark_id = f'day:{day.isoformat()}:{s.character}'
-        with memory.lock:
-            if memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone(): return None
+        last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
+        # Per character, the last day read, already marked or found empty.
+        cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
+        day = last - dt.timedelta(days=DAY_CATCH_UP - 1)
+        if s.character in cursors:
+            day = max(day, dt.date.fromisoformat(cursors[s.character]) + dt.timedelta(days=1))
+        if day > last: return None
         # The batch pass may still be writing the day's episodes.
         if self.sources(): return None
-        sources = self.day_sources(day)
-        if not sources or not s.characters.available(s.character): return None
+        while True:
+            mark_id = f'day:{day.isoformat()}:{s.character}'
+            with memory.lock:
+                marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()
+            sources = None if marked else self.day_sources(day)
+            if sources: break
+            cursors[s.character] = day.isoformat()
+            memory.set_setting('agent_memory_day_cursor', json.dumps(cursors))
+            if day == last: return None
+            day += dt.timedelta(days=1)
+        if not s.characters.available(s.character): return None
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
         epoch, history = memory.content_epoch, s.history_generation
         valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and getattr(s, 'avatar', {'visible': True})['visible']

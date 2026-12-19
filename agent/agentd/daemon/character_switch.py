@@ -369,6 +369,11 @@ class CharacterSwitchMixin:
             self.guide.clear("hidden")
             if getattr(self, "card_seat", None) is not None:
                 self.card_seat.close_table("hidden")
+                if getattr(self, "card_director", None) is not None:
+                    self.card_director.step(None, lambda: False)
+                if self.card_table.game is not None:
+                    self.card_table.leave()
+                    self.feed.publish("blackjack", {"cause": "leave", "game": None})
         if hiding and self.capture is not None:
             self.capture.withdraw("paused")
         return dict(self.avatar)

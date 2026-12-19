@@ -320,6 +320,19 @@ class SeatRouteTest(unittest.TestCase):
                          [OPEN, {"close": True}])
         self.assertEqual((self.server.card_table.game, self.causes()), (None, ["leave"]))  # hidden before she sat
 
+    def test_hiding_her_at_her_seat_leaves_the_game_and_its_pending_beats(self):
+        support.enable_plugins(self, "card_game")
+        self.motion(*DEALS, RAISE_HAND)
+        self.step("/play/blackjack/start")
+        self.receipt()
+        self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"})[0], 200)
+        self.assertTrue(any(t.started and not t.cancelled for t in self.timers.made))  # beats still to come
+        self.server.set_avatar(False, "user")
+        sent = len(self.server.registry.intents_since(0))
+        self.timers.run()
+        self.assertEqual((self.server.card_table.game, self.causes()[-1], self.armed()), (None, "leave", []))
+        self.assertEqual(len(self.server.registry.intents_since(0)), sent)
+
     def test_a_receipt_that_lands_before_the_start_route_returns_begins_the_game(self):
         support.enable_plugins(self, "card_game")
         opened = Seat.open_table

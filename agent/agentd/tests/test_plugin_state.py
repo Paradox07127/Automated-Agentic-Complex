@@ -105,6 +105,11 @@ class PluginStateTest(unittest.TestCase):
         self.assertEqual((missing["state"], missing["account"]),
                          ("missing_account", {"ready": False, "error": "character_runtime_unavailable"}))
 
+    def test_the_card_game_needs_no_account(self):
+        with running("card_game"):
+            game = collect(server(character_agent=None))["plugins"]["card_game"]
+        self.assertEqual((game["state"], game["account"]), ("usable", None))
+
     def test_live_uses_its_own_key_instead_of_the_chat_account(self):
         with running("screen_live"):
             absent = collect(server(live_key=NS(read=lambda: "")))["plugins"]["screen_live"]

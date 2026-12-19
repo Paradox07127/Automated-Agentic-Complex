@@ -287,6 +287,24 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.sent(), ['history:t2'])
 
+    def test_a_day_missed_while_the_app_was_off_is_read_on_the_next_day(self):
+        self.turn('t1', '我平时用 Blender', self.day)
+        self.caught_up()
+        self.now = datetime.datetime(2026, 12, 18, 5, 0).timestamp()  # the app was off all of 12-17
+        self.pipeline.run_day()
+        self.assertEqual([(evidence['day'], [s['source_id'] for s in evidence['sources']]) for evidence in self.calls],
+                         [('2026-12-16', ['history:t1'])])
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 1)
+
+    def test_missed_days_are_read_oldest_first_one_per_pass_and_only_a_week_back(self):
+        for n in (1, 2, 8):
+            self.turn(f'back{n}', f'{n} 天前说的话', self.day - n * 86400)
+        self.caught_up()
+        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
+        for _ in range(4): self.pipeline.run_day()
+        self.assertEqual([evidence['day'] for evidence in self.calls], ['2026-12-14', '2026-12-15'])
+
     def test_turns_and_episodes_from_before_memory_was_resumed_are_not_read(self):
         self.memory.set_setting('agent_memory_since', str(self.day + 3600))
         self.episode(self.day, '暂停时', '暂停期间的工作。')
