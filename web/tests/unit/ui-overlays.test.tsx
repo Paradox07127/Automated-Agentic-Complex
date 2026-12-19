@@ -134,6 +134,37 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('gives an item a line of what it is for, marks the current one, and shows an off entry\'s reason in that line', () => {
+    render(
+      <Menu
+        label="页面"
+        open
+        items={[
+          { kind: 'item', label: '对话', icon: 'send', desc: '和她聊天' },
+          { kind: 'item', label: '任务', icon: 'clock', desc: '交给她办的事', current: true },
+          { kind: 'item', label: '每日简报', icon: 'sun', desc: '这一天发生了什么', off: '已关闭：请在「功能」开启「每日简报」' },
+          { kind: 'item', label: '重命名' },
+        ]}
+      />,
+    );
+    const menu = screen.getByRole('menu');
+    expect(menu.hasAttribute('data-desc')).toBe(true);
+    const [chat, tasks, brief, plain] = screen.getAllByRole('menuitem');
+    expect(chat!.querySelector('[data-desc]')?.textContent).toBe('和她聊天');
+    expect(chat!.hasAttribute('aria-current')).toBe(false);
+    expect(tasks!.getAttribute('aria-current')).toBe('true');
+    expect(brief!.querySelector('[data-desc]')?.textContent).toBe('已关闭：请在「功能」开启「每日简报」');
+    expect(brief!.hasAttribute('data-off')).toBe(true);
+    expect(brief!.querySelector('[data-off]')).toBeNull();
+    expect(plain!.querySelector('[data-desc]')).toBeNull();
+  });
+
+  it('draws the bar trigger\'s icon before its label', () => {
+    render(<Menu label="任务" look="bar" labelIcon="clock" items={items} />);
+    const trigger = screen.getByRole('button', { name: '任务' });
+    expect([...trigger.querySelectorAll('svg')].map((s) => s.getAttribute('data-icon'))).toEqual(['clock', 'chevd']);
+  });
+
   it('does not run disabled items and shows why', () => {
     render(<Menu label="管理" items={items} open />);
     const item = screen.getByRole('menuitem', { name: /归档/ });

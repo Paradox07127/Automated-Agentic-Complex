@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 /** The shell's slots around the command bar, as Layout wires them; `page` fills them through PageHeaderSlot. */
-function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
+function Shell({ activeId, page, onSearch = () => {} }: { activeId: string; page?: ReactNode; onSearch?: () => void }) {
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
@@ -32,15 +32,15 @@ function Shell({ activeId, page }: { activeId: string; page?: ReactNode }) {
   const title = route?.title ?? '';
   return (
     <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
-      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />
+      <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={onSearch} />
       <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
       {page}
     </HeaderSlotContext.Provider>
   );
 }
 
-async function mountCommandBar(activeId: string, page?: () => ReactNode) {
-  const root = createRootRoute({ component: () => <Shell activeId={activeId} page={page?.()} /> });
+async function mountCommandBar(activeId: string, page?: () => ReactNode, onSearch?: () => void) {
+  const root = createRootRoute({ component: () => <Shell activeId={activeId} page={page?.()} {...(onSearch ? { onSearch } : {})} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
   const ui = render(
     <QueryClientProvider client={createQueryClient()}>
@@ -82,39 +82,56 @@ describe('CommandBar', () => {
     window.location.hash = '';
   });
 
-  it('lists every page but 主页 in the page menu, user pages first and developer pages only in 开发者模式', async () => {
+  it('lists search, 主页, every page and 设置, each with its icon and what it is for, the open page marked, developer pages only in 开发者模式', async () => {
     setDevMode(false);
-    const { nav } = await mountCommandBar('overview');
+    const opened = vi.fn();
+    const { nav } = await mountCommandBar('overview', undefined, opened);
     expect(within(nav).queryAllByRole('link')).toEqual([]);
     const trigger = within(nav).getByRole('button', { name: '每日简报' });
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    // The page's own icon before its name, as on 主页's key.
+    expect(trigger.querySelector('svg')?.getAttribute('data-icon')).toBe('sun');
     fireEvent.click(trigger);
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
+    const route = (id: string) => pageRoutes.find((r) => r.id === id)!;
     const user = pageRoutes
       .filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false && !r.devOnly)
       .flatMap((r) => (r.id === 'character' ? [{ title: r.title, icon: r.icon }, { title: '舞蹈', icon: 'radio' }] : [{ title: r.title, icon: r.icon }]));
-    expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
+    const listed = [{ title: '搜索全部', icon: 'search' }, { title: '主页', icon: route('home').icon }, ...user, { title: '设置', icon: route('settings').icon }];
+    expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(listed.map((r) => r.title));
     // The pages in the order of 主页's left keys (角色、对话、记忆、任务), after 每日简报, then the game and 功能.
     expect(user.map((r) => r.title)).toEqual(['每日简报', '角色', '舞蹈', '对话', '记忆', '任务', '功能']);
-    // Each page's own icon before its name.
-    expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));
-    // 设置 has its gear at the bar's end, so the page list leaves it out.
-    expect(items.some((i) => i.textContent?.includes('设置'))).toBe(false);
-    fireEvent.click(items.find((i) => i.textContent?.startsWith('对话'))!);
+    expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(listed.map((r) => r.icon ?? null));
+    // Every row says what it is for; the open page's row is marked.
+    for (const i of items) expect(i.querySelector('[data-desc]')?.textContent?.length).toBeGreaterThan(2);
+    expect(items.filter((i) => i.hasAttribute('aria-current')).map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(['每日简报']);
+    // Search opens the palette; it is the one row with a key.
+    expect(items[0]!.querySelector('kbd')?.textContent).toBe('⌘K');
+    fireEvent.click(items[0]!);
+    expect(opened).toHaveBeenCalledTimes(1);
+    const pick = (name: string) => {
+      fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
+      fireEvent.click(within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === name)!);
+    };
+    pick('对话');
     expect(window.location.hash).toMatch(/^#\/chat\?/);
-    fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
-    fireEvent.click(within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent === '舞蹈')!);
+    pick('舞蹈');
     expect(window.location.hash).toMatch(/^#\/character\?(.*&)?pane=mmd/);
-    cleanup();
+    pick('主页');
+    expect(window.location.hash).toMatch(/^#\/home\?/);
+    pick('设置');
+    expect(window.location.hash).toMatch(/^#\/settings\?/);
+  });
 
+  it('lists developer pages after the rest, only in 开发者模式', async () => {
     setDevMode(true);
     const dev = await mountCommandBar('diag');
     fireEvent.click(within(dev.nav).getByRole('button', { name: '诊断' }));
     const all = within(screen.getByRole('menu')).getAllByRole('menuitem').map((i) => i.querySelector('span:not([aria-hidden])')?.textContent);
-    expect(all.slice(0, user.length)).toEqual(user.map((r) => r.title));
-    expect(all.slice(user.length)).toEqual(['诊断']);
+    expect(all.at(-2)).toBe('设置');
+    expect(all.at(-1)).toBe('诊断');
     expect(all).not.toContain('运行记录');
-    expect(screen.getByRole('menu').querySelectorAll('[role="separator"]')).toHaveLength(1);
+    expect(screen.getByRole('menu').querySelectorAll('[role="separator"]')).toHaveLength(3);
   });
 
   it('names the page menu by the page alone and has the tabs, status and action slots that pages fill', async () => {
@@ -167,6 +184,7 @@ describe('CommandBar', () => {
     const brief = within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.textContent?.startsWith('每日简报'))!;
     expect(brief.hasAttribute('data-off')).toBe(true);
     expect(brief.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「每日简报」');
+    expect(brief.querySelector('[data-desc]')?.textContent).toBe('已关闭：请在「功能」开启「每日简报」');
     fireEvent.click(brief);
     expect(window.location.hash).toMatch(/^#\/overview\?/);
   });

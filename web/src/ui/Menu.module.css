@@ -198,6 +198,68 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* With descriptions (data-desc): icon, name, what it is for and key on columns shared by every row; as tall as the window
+   allows rather than scrolling at 320. */
+.menu[data-desc] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  column-gap: var(--ef-sp-12);
+  max-width: min(560px, calc(100vw - 2 * var(--ef-sp-8)));
+  max-height: calc(100vh - 2 * var(--ef-sp-8));
+}
+
+.menu[data-desc] > * {
+  grid-column: 1 / -1;
+}
+
+.menu[data-desc] > .item {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.menu[data-desc] .icon {
+  grid-column: 1;
+  margin-right: 0;
+}
+
+.menu[data-desc] .text {
+  grid-column: 2;
+  white-space: nowrap;
+}
+
+.menu[data-desc] .hint {
+  grid-column: 4;
+  margin-left: 0;
+}
+
+.desc {
+  grid-column: 3;
+  min-width: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font-size: var(--ef-fs-caption);
+  font-weight: var(--ef-fw-regular);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* current: where the user is now, a selected row with the accent bar. */
+.item[aria-current],
+.item[aria-current]:hover,
+.item[aria-current]:focus-visible {
+  background: var(--ef-row-sel-bg);
+  color: var(--ef-row-sel-fg);
+}
+
+.item[aria-current]::before,
+.item[aria-current]:hover::before {
+  background: var(--ef-accent);
+}
+
+.item[aria-current] .icon {
+  color: inherit;
+}
+
 .box {
   flex: none;
   width: 12px;

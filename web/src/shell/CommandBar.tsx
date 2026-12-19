@@ -46,6 +46,9 @@ function reveal(on: HTMLElement | null) {
 /** The tabs a page draws itself, under `data-page-tabs`, rather than in the bar. */
 const PAGE_TABS = '[data-page-tabs] [role="tab"], [data-page-tabs] [data-tab]';
 
+/** The pages the page list says a line about, and its search row. */
+type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'settings' | 'diag';
+
 export interface CommandBarProps {
   routes: PageRoute[];
   activeId: string | undefined;
@@ -56,28 +59,44 @@ export interface CommandBarProps {
   /** Where the open page portals its status readouts and its one primary action. */
   rightRef: Ref<HTMLDivElement>;
   actionRef: Ref<HTMLDivElement>;
+  /** Opens the ⌘K palette: the page list's search row. */
+  onSearch: () => void;
 }
 
-/** The one top bar of every page but 主页: the round back key up a level (Esc too), the page's name (it lists every page),
- *  the page's own tabs (Q / E), then only the page's own tools: its readouts and action, 帮助 and the 设置 gear (设置 is not
- *  in the page list). */
-export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef }: CommandBarProps) {
+/** The one top bar of every page but 主页: the round back key up a level (Esc too), the page's icon and name (it lists
+ *  every page), the page's own tabs (Q / E), then only the page's own tools: its readouts and action, 帮助 and the 设置 gear. */
+export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef, onSearch }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
+  const route = (id: string) => routes.find((r) => r.id === id);
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false);
+  // Each row as on 主页's key, with a line of what the page is for; a page whose plug-in is off says which switch opens it.
   const toItem = (r: PageRoute): MenuItem => ({
     kind: 'item',
     label: pageTitle(r),
     ...(r.icon ? { icon: r.icon } : {}),
-    ...(r.hotkey ? { hint: keyText(r.hotkey) } : {}),
+    desc: t(`commandBar.use.${r.id as UseId}`),
     ...(routeOff(r, plugins) ? { off: routeOff(r, plugins) } : {}),
+    ...(r.id === activeId ? { current: true } : {}),
     onSelect: () => navigate({ page: r.id as PageId }),
   });
   // 舞蹈 is a pane of 角色, listed after it.
-  const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
+  const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', desc: t('commandBar.use.dance'), onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
+  const search: MenuItem = { kind: 'item', label: t('commandBar.searchAll'), icon: 'search', desc: t('commandBar.use.search'), hint: keyText('⌘K'), onSelect: onSearch };
+  const home = route('home');
+  const settings = route('settings');
   const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), dance] : [toItem(r)]));
   const dev = pages.filter((r) => r.devOnly);
-  const menuItems: MenuItem[] = [...user, ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []), ...dev.map(toItem)];
+  const menuItems: MenuItem[] = [
+    search,
+    { kind: 'sep' },
+    ...(home ? [toItem(home), { kind: 'sep' as const }] : []),
+    ...user,
+    ...(settings ? [toItem(settings)] : []),
+    ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []),
+    ...dev.map(toItem),
+  ];
+  const icon = route(activeId ?? '')?.icon;
   // Every page sits one level under 主页; a level inside a page takes Esc itself before the bar hears it.
   const up = () => navigate({ page: 'home' });
   // The bar drops in once when the window opens (snsBasicIn's tabs track), not on page switches.
@@ -222,7 +241,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       <div className={styles.lead}>
         <RoundKey kind="back" label={t('commandBar.home')} onClick={up} />
         <div className={styles.title}>
-          <Menu look="bar" label={title} items={menuItems} />
+          <Menu look="bar" label={title} items={menuItems} {...(icon ? { labelIcon: icon } : {})} />
         </div>
       </div>
       <div ref={bar} className={styles.tabs} data-g="tabs">

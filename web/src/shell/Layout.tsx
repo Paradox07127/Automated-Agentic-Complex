@@ -192,7 +192,7 @@ export function Layout() {
     <HeaderSlotContext.Provider value={slot}>
       <div className={styles.window} data-bare={route?.id === 'home' || undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
-        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
+        {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
         {route?.id !== 'home' && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>

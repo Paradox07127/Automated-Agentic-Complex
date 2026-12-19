@@ -19,9 +19,11 @@ interface MenuMods {
 const modsOf = (e: MenuMods): MenuMods => ({ altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 
 /** One menu entry; radio (with checked) is one choice of several and closes the menu, checked alone toggles and keeps it open; icon is drawn before the label;
- *  off marks an entry whose capability is switched off (grey, ⊗, the reason as its description) that can still be chosen. */
+ *  off marks an entry whose capability is switched off (grey, ⊗, the reason as its description) that can still be chosen;
+ *  desc is a line of what it is for, after the label (an off entry's reason takes its place, without the ⊗);
+ *  current marks the entry for where the user is now. */
 export type MenuItem =
-  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; onSelect?: (mods: MenuMods) => void }
+  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: (mods: MenuMods) => void }
   | { kind: 'sep' }
   | { kind: 'head'; label: string };
 
@@ -45,6 +47,8 @@ export interface MenuProps {
   narrowed?: boolean;
   /** bar：顶栏页面名的深色扁平签（只给外壳顶栏用）；默认深色胶囊 Btn */
   look?: 'bar';
+  /** look="bar" 时画在名字前的图标 */
+  labelIcon?: IconName;
 }
 
 /** 已关闭's ⊗ (PowerState's ring cut twice round a ×) and the word, grey. */
@@ -91,8 +95,9 @@ function MenuList({
 }) {
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const actionable = actionableOf(items);
-  // Once any item has an icon, the rest keep its column empty so the labels line up.
+  // Once any item has an icon, the rest keep its column empty so the labels line up; descriptions line up the same way.
   const iconCol = items.some((it) => it.kind === 'item' && it.icon);
+  const descCol = items.some((it) => it.kind === 'item' && it.desc);
 
   // Apply the highlighted item's focus before a click can close the menu and return focus to its trigger.
   useLayoutEffect(() => {
@@ -115,7 +120,7 @@ function MenuList({
   };
 
   return (
-    <div ref={ref} role="menu" aria-label={label} className={styles.menu} {...box} onKeyDown={onKeyDown}>
+    <div ref={ref} role="menu" aria-label={label} className={styles.menu} data-desc={descCol || undefined} {...box} onKeyDown={onKeyDown}>
       {items.map((it, i) => {
         if (it.kind === 'sep') return <div key={i} role="separator" className={styles.sep} />;
         if (it.kind === 'head')
@@ -139,6 +144,7 @@ function MenuList({
             data-danger={it.danger || undefined}
             data-check={it.checked === undefined && !it.radio ? undefined : String(!!it.checked)}
             data-off={it.off ? '' : undefined}
+            aria-current={it.current || undefined}
             aria-description={it.off}
             title={it.disabled ? it.reason : it.off}
             onClick={(e) => {
@@ -158,7 +164,12 @@ function MenuList({
               {it.label}
               {it.disabled && it.reason && <span className={styles.reason}>{it.reason}</span>}
             </span>
-            {it.off && <OffMark />}
+            {it.desc && (
+              <span className={styles.desc} data-desc="">
+                {it.off ?? it.desc}
+              </span>
+            )}
+            {it.off && !it.desc && <OffMark />}
             {it.hint && <kbd className={styles.hint}>{it.hint}</kbd>}
           </button>
         );
@@ -167,7 +178,7 @@ function MenuList({
   );
 }
 
-export function Menu({ label, items, icon, open: forced, align = 'left', narrowed, look }: MenuProps) {
+export function Menu({ label, items, icon, open: forced, align = 'left', narrowed, look, labelIcon }: MenuProps) {
   const { t } = useTranslation('ui');
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
@@ -181,7 +192,8 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   const place = useCallback(() => {
     const t = trigger.current;
     const m = pop.current;
-    return t && m ? placePopup(t.getBoundingClientRect(), m.offsetWidth, m.scrollHeight, align) : null;
+    // A list with descriptions is a page list: it takes the window's height rather than scroll.
+    return t && m ? placePopup(t.getBoundingClientRect(), m.offsetWidth, m.scrollHeight, align, m.hasAttribute('data-desc') ? Infinity : undefined) : null;
   }, [align]);
   const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
 
@@ -257,6 +269,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
         <IconBtn ref={trigger} icon={icon} label={narrowed ? t('menu.narrowedLabel', { label }) : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
       ) : look === 'bar' ? (
         <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} onClick={toggle} {...menuAria}>
+          {labelIcon && <Icon name={labelIcon} size={20} />}
           {label}
           {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
           <Icon name="chevd" size={14} />

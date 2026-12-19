@@ -8851,7 +8851,21 @@ export interface Resources {
       "home": "回主页",
       "scrollPrev": "向左滚动页签",
       "scrollNext": "向右滚动页签",
-      "help": "帮助"
+      "help": "帮助",
+      "searchAll": "搜索全部",
+      "use": {
+        "search": "页面、设置和操作都能在这里搜到",
+        "home": "角色现在的状态和全部入口",
+        "overview": "这一天角色做了什么、发生了什么",
+        "character": "换人、换装、动作、声音、设定",
+        "dance": "导入和播放舞蹈",
+        "chat": "和角色聊天，回看之前的对话",
+        "memory": "角色记住了什么，哪些待确认",
+        "tasks": "派发的任务：待处理、进行中、定时",
+        "features": "打开或关闭各项能力",
+        "settings": "窗口、语音、隐私和数据",
+        "diag": "查看各部分是否正常运行"
+      }
     },
     "computerUse": {
       "scope": {

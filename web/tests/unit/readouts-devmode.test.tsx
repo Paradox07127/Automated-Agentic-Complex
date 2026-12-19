@@ -100,7 +100,7 @@ function mountAt(component: RouteComponent, search = '') {
 /** The command bar on 每日简报 with its page menu open. */
 async function commandBar() {
   stubMatchMedia();
-  mountAt(() => <CommandBar routes={visibleRoutes(isDevMode())} activeId="overview" title="每日简报" tabsRef={noop} rightRef={noop} actionRef={noop} />);
+  mountAt(() => <CommandBar routes={visibleRoutes(isDevMode())} activeId="overview" title="每日简报" tabsRef={noop} rightRef={noop} actionRef={noop} onSearch={noop} />);
   const nav = await screen.findByRole('navigation', { name: '主导航' });
   fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
   return nav;
