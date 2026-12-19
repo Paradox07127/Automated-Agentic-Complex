@@ -188,7 +188,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
           </section>
         )}
         {review && desk.decideFail && <DecideFail code={desk.decideFail} onAction={actions.onTask(task)} />}
-        {review && reject && <RejectPaper review={review} kernelName={desk.kernel.data ?? undefined} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
+        {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
         {codeLive && session?.own && (
           <>
             <SecHead

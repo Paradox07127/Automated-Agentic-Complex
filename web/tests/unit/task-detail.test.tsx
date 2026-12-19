@@ -194,6 +194,28 @@ describe('task detail: 产物', () => {
     expect(onRevert).toHaveBeenCalledWith(v2, v2.artifacts.find((a) => a.name === '2026-W44 周报.md'));
   });
 
+  it('a delivery with no files still names its version and verdict, and says it has no files', () => {
+    render(<Artifacts deliveries={[{ ...pick(DELIVERIES, DLV_T1_V1), artifacts: [] }]} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
+    const strip = screen.getByRole('region', { name: '产物' });
+    expect(strip.textContent).toContain('v1 已驳回');
+    expect(strip.textContent).toContain('这一版没有文件');
+  });
+
+  it('the name beside the cells goes back to the first unopened file once the pointer leaves another', () => {
+    render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
+    const named = () => screen.getByRole('region', { name: '产物' }).querySelector('b')?.textContent;
+    const first = named();
+    const other = within(screen.getByRole('group', { name: '产物' })).getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith(first ?? '\0'))!;
+    fireEvent.pointerEnter(other);
+    expect(named()).not.toBe(first);
+    fireEvent.pointerLeave(other);
+    expect(named()).toBe(first);
+    fireEvent.focus(other);
+    expect(named()).not.toBe(first);
+    fireEvent.blur(other);
+    expect(named()).toBe(first);
+  });
+
   it('reverting POSTs /agent/artifacts/revert {run_id, path, expected_version} and names the new version', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const spy = vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { version: 3 } } as never);

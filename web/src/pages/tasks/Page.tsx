@@ -104,7 +104,7 @@ export function TasksPage() {
   const now = desk.now;
 
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
-  const scheds = sched.data ?? [];
+  const scheds = agentOn ? (sched.data ?? []) : [];
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
@@ -133,7 +133,7 @@ export function TasksPage() {
   const off = isPluginOff(readError);
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
-  const settling = !!params.sel && !params.tab && (sched.isPending || !!desk.list.rest?.isPending);
+  const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
   const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending : !desk.listReady)));
   const errText = listError instanceof TasksLoadError ? listError.reason : listError ? (failMessage(listError) ?? listError.message) : null;
   // A failed approvals or questions read lists none of them; 进行中 says so. A part whose plug-in is off has nothing to list.
@@ -154,8 +154,13 @@ export function TasksPage() {
     setDraft(null);
     setLeave(null);
   };
+  // A changed draft is dropped only after the leave dialog says so.
+  const guard = (next: () => void) => (dirty ? setLeave(() => () => {
+    close();
+    next();
+  }) : next());
   const openNew = (kind: CreateKind, title?: string) => {
-    if (agentOn) open(newDraft(kind, title));
+    if (agentOn) guard(() => open(newDraft(kind, title)));
   };
   const chooseFolder = async () => {
     const h = await pickFolder(push);
@@ -194,14 +199,14 @@ export function TasksPage() {
     put({ create: undefined });
   }, [params.create]);
 
-  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, submit, openNew });
-  latest.current = { draft, dirty, note, reject, ids, sel, tab, submit, openNew };
+  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard });
+  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
       if (e.defaultPrevented || overlayOpen()) return;
       const typing = isTyping(e.target);
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && l.agentOn) {
         e.preventDefault();
         l.openNew(l.tab === 'sched' ? 'sched' : 'role');
       } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
@@ -218,29 +223,34 @@ export function TasksPage() {
         e.preventDefault();
         const i = l.sel ? l.ids.indexOf(l.sel) : -1;
         const next = l.ids[Math.max(0, Math.min(l.ids.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-        if (next) {
-          setDraft(null);
-          put({ sel: next });
-          requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(next)}"]`)?.focus());
-        }
+        if (next)
+          l.guard(() => {
+            setDraft(null);
+            setNote(false);
+            setReject(false);
+            put({ sel: next });
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(next)}"]`)?.focus());
+          });
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const pick = (id: string) => {
-    setDraft(null);
-    setNote(false);
-    setReject(false);
-    put({ tab, sel: id });
-  };
-  const setTab = (t: string) => {
-    setDraft(null);
-    setNote(false);
-    setReject(false);
-    put({ tab: t as TasksTab, sel: undefined });
-  };
+  const pick = (id: string) =>
+    guard(() => {
+      setDraft(null);
+      setNote(false);
+      setReject(false);
+      put({ tab, sel: id });
+    });
+  const setTab = (t: string) =>
+    guard(() => {
+      setDraft(null);
+      setNote(false);
+      setReject(false);
+      put({ tab: t as TasksTab, sel: undefined });
+    });
   const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
@@ -257,7 +267,7 @@ export function TasksPage() {
       </PowerState>
     ) : null;
   const agentOff = agentOn ? null : (
-    <PowerState state="off" mode="block" title={t('plugins:personal_agent')} reason={t('gate.reason')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go(switchRoute('personal_agent')) }}>
+    <PowerState state="off" mode="block" title={t('plugins:personal_agent')} reason={t('page.agentOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go(switchRoute('personal_agent')) }}>
       {null}
     </PowerState>
   );
@@ -356,6 +366,7 @@ export function TasksPage() {
             <TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />
           </span>
           {(agentOn || tab === 'done') && <b>{emptyText}</b>}
+          {!agentOn && tab !== 'done' && <b>{t('page.emptyCode')}</b>}
           <span className={blank.shade} aria-hidden="true" />
           {!off && agentOn && tab !== 'done' && (
             <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => go(chatOff ? switchRoute(chatPlugin) : { page: 'chat' })}>

@@ -21,8 +21,10 @@
       "run": "Turn on “{{name}}” in Features first, then tell {{who}} what you need in the chat.",
       "sched": "Turn on “{{name}}” in Features first, then tell {{who}} in the chat something like “Do the weekly report every Friday afternoon”."
     },
+    "emptyCode": "Claude Code and Codex sessions show here once they start.",
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Once on in Features › Agent Sessions, Claude Code and Codex sessions show here.",
+    "agentOff": "Tasks & Schedules isn’t on yet. Once on in Features, the Operator takes new tasks and runs scheduled ones.",
     "readFailed": {
       "sched": "Couldn’t load scheduled tasks",
       "list": "Couldn’t load the task list"
@@ -55,7 +57,7 @@
     }
   },
   "gate": {
-    "reason": "Tasks & Schedules isn’t on yet. Once on in Features, the Operator takes new tasks and runs scheduled ones."
+    "reason": "“{{agent}}” and “{{code}}” are both off. Turn on either one in Features to see tasks or sessions here."
   },
   "actions": {
     "nativeOff": {
@@ -427,7 +429,8 @@
       "confirm": "Revert",
       "body": "The previous version is written back as v{{next}}; v{{version}} stays in the history."
     },
-    "opened": "Opened"
+    "opened": "Opened",
+    "noFiles": "No files in this version"
   },
   "session": {
     "busy": "The session is busy with its current turn; stop it before archiving or deleting",

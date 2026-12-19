@@ -12,7 +12,7 @@ export function TasksGate() {
   const off = routeBlock(route, usePlugins());
   if (!off) return <TasksPage />;
   return (
-    <PowerState state="off" mode="page" title={t('plugins:personal_agent')} reason={off.prerequisite ? off.reason : t('gate.reason')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(off.to) }}>
+    <PowerState state="off" mode="page" title={t('plugins:personal_agent')} reason={off.prerequisite ? off.reason : t('gate.reason', { agent: t('plugins:personal_agent'), code: t('plugins:coding_sessions') })} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(off.to) }}>
       <div data-page="tasks" />
     </PowerState>
   );

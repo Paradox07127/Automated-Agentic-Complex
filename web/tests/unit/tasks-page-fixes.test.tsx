@@ -7,8 +7,10 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireSchedule } from '../../src/domain/schedules';
-import { C1 } from '../../src/mock/fixtures/ids';
+import i18n from '../../src/i18n';
+import { C1, S_5E10, T1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
+import { TasksGate } from '../../src/pages/tasks/Gate';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -266,5 +268,71 @@ describe('tasks page: a bare sel waits for its tab', () => {
     // The detail section remounts once the tab is known.
     await waitFor(() => expect(within(detail()).getAllByText('日报').length).toBeGreaterThan(0), { timeout: 3000 });
     expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
+  });
+
+  it('with only 智能体会话 on, a session named by sel lists at once instead of waiting for schedules it never reads', async () => {
+    install(() => undefined);
+    setPlugins({ [pluginKey('personal_agent')]: false, [pluginKey('coding_sessions')]: true });
+    mountTasks(`&sel=${encodeURIComponent(S_5E10)}`);
+    const l = await list();
+    await waitFor(() => expect(l.querySelector('[data-row]')).not.toBeNull(), { timeout: 3000 });
+    expect(l.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+});
+
+describe('tasks page: with 派发任务和定时任务 off', () => {
+  const codingOnly = () => setPlugins({ [pluginKey('personal_agent')]: false, [pluginKey('coding_sessions')]: true });
+
+  it('schedules read before it went off are not shown for a sel that names one', async () => {
+    install(() => undefined);
+    pluginsOn('personal_agent', 'coding_sessions');
+    mountTasks('&sel=schedule-1');
+    await waitFor(() => expect(within(detail()).getAllByText('日报').length).toBeGreaterThan(0), { timeout: 3000 });
+    act(() => codingOnly());
+    await waitFor(() => expect(within(detail()).queryAllByText('日报')).toHaveLength(0));
+    expect(within(detail()).queryByRole('button', { name: '启用' })).toBeNull();
+  });
+
+  it('⌘N is left to the shell', async () => {
+    install(() => undefined);
+    codingOnly();
+    mountTasks('');
+    await list();
+    expect(fireEvent.keyDown(document, { key: 'n', metaKey: true })).toBe(true);
+    expect(screen.queryByRole('form')).toBeNull();
+  });
+
+  it('an empty 进行中 with only coding sessions says where sessions come from', async () => {
+    install(() => undefined);
+    codingOnly();
+    mountTasks('&state=empty');
+    expect(await screen.findByText(i18n.t('tasks:page.emptyCode'))).toBeTruthy();
+  });
+
+  it('the page gate names both switches that open the page', () => {
+    setPlugins({ [pluginKey('personal_agent')]: false, [pluginKey('coding_sessions')]: false });
+    render(<TasksGate />);
+    const text = document.body.textContent ?? '';
+    expect(text).toContain(i18n.t('plugins:personal_agent'));
+    expect(text).toContain(i18n.t('plugins:coding_sessions'));
+  });
+});
+
+describe('tasks page: moving with the arrow keys', () => {
+  it('a rejection note opened on one review is not open on the next one reached by ↑/↓', async () => {
+    install(() => undefined);
+    const bottom = document.body.appendChild(document.createElement('div'));
+    mountTasks(`&sel=${encodeURIComponent(T1)}`, bottom);
+    await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)).not.toBeNull());
+    fireEvent.click(within(acts()).getByRole('button', { name: '驳回' }));
+    expect(await screen.findByRole('heading', { name: /^驳回 v/ })).toBeTruthy();
+    const rows = [...document.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'));
+    const last = rows.indexOf(T1) === rows.length - 1;
+    fireEvent.keyDown(document, { key: last ? 'ArrowUp' : 'ArrowDown' });
+    await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)?.getAttribute('aria-pressed')).toBe('false'));
+    fireEvent.keyDown(document, { key: last ? 'ArrowDown' : 'ArrowUp' });
+    await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)?.getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.queryByRole('heading', { name: /^驳回 v/ })).toBeNull();
+    bottom.remove();
   });
 });

@@ -10070,8 +10070,10 @@ export interface Resources {
         "run": "先在「功能」开启「{{name}}」，再在对话里告诉{{who}}要做什么",
         "sched": "先在「功能」开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
       },
+      "emptyCode": "Claude Code 与 Codex 会话开始后会列在这里",
       "openChat": "打开对话",
       "codeOff": "智能体会话还没开启。在「功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
+      "agentOff": "派发任务与定时任务还没开启。在「功能」中开启后，角色会接收新任务并运行定时任务。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
@@ -10103,7 +10105,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "派发任务与定时任务还没开启。在「功能」中开启后，角色会接收新任务并运行定时任务。"
+      "reason": "「{{agent}}」和「{{code}}」都还没开启。在「功能」中开启其中一项，这里就会列出任务或会话。"
     },
     "actions": {
       "nativeOff": {
@@ -10470,7 +10472,8 @@ export interface Resources {
         "confirm": "撤回",
         "body": "把上一版写回去，成为 v{{next}}；v{{version}} 留在版本里。"
       },
-      "opened": "已打开"
+      "opened": "已打开",
+      "noFiles": "这一版没有文件"
     },
     "session": {
       "busy": "会话正在执行当前轮次，请先停止后再归档或删除",

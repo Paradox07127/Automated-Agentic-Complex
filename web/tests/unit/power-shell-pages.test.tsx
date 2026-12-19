@@ -151,7 +151,7 @@ describe('任务 off', () => {
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('派发任务与定时任务还没开启。在「功能」中开启后，');
+    expect(board.textContent).toContain('「派发任务与定时任务」和「智能体会话」都还没开启。在「功能」中开启其中一项，');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));

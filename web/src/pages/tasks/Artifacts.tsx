@@ -94,7 +94,9 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
                   title={openOff ? `${a.path} │ ${openOff}` : `${a.path} │ ${check(a)} │ ${seen(a)}`}
                   onClick={() => !openOff && onOpen(a.absolute_path)}
                   onPointerEnter={() => setHot(a.absolute_path)}
+                  onPointerLeave={() => setHot(null)}
                   onFocus={() => setHot(a.absolute_path)}
+                  onBlur={() => setHot(null)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     at(e, a);
@@ -113,12 +115,10 @@ export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, 
                 </button>
               ))}
             </div>
-            {named && (
-              <span className={styles.nm}>
-                <b title={named.path}>{named.name}</b>
-                <span>{[`v${d.version} ${verdict(d)}`, check(named), seen(named)].join(' │ ')}</span>
-              </span>
-            )}
+            <span className={styles.nm}>
+              {named ? <b title={named.path}>{named.name}</b> : <b>{t('artifacts.noFiles')}</b>}
+              <span>{[`v${d.version} ${verdict(d)}`, ...(named ? [check(named), seen(named)] : [])].join(' │ ')}</span>
+            </span>
           </>
         )}
       </div>
