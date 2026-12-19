@@ -25,7 +25,7 @@ def action_requested(text):
     goal = outside(text)
     return bool(permits(text) and not forbids_save(text) and not re.search(r"workspace|工作区|ワークスペース|只预览|preview only|プレビューのみ", goal, re.I)
                 and re.search(r"改|调|设为|替换|写入|启用|禁用|关闭|开启|更新|配置|"
-                              r"\b(?:make|modify|edit|change|set|update|enable|disable|configure|replace|turn|open)\b|"
+                              r"\b(?:make|modify|edit|change|set|update|enable|disable|configure|replace|turn)\b|"
                               r"設定|変更|置換", goal, re.I))
 
 

@@ -19,7 +19,7 @@ _POSITIVE = re.compile(
     r"点|按|运行|执行|输入|填写|填入|填上|填进|填到|写入|插入|修改|编辑|设置为|设为|调整|改成|改为|替换|打开|关闭|勾选|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
     r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag|"
     r"check|uncheck|enable|disable|turn on|turn off|set|change|modify|edit|update|configure|adjust|make)\b|"
-    r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ", re.I)
+    r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ|启用|禁用|开启|変更|有効|無効", re.I)
 _RISK = re.compile(
     r"发送|发出|发表|分享|外发|提交|发布|付款|支付|转账|购买|下单|订阅|删除|清空|移除|卸载|抹掉|销毁|授权|允许|"
     r"送信|投稿|支払|購入|注文|削除|消去|許可|"
@@ -56,8 +56,9 @@ _HEAVY_TEXT = re.compile(
 _ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|実行|执行|了解|承諾)|"
                   r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree)(?![a-z])", re.I)
 _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
-# The placeholders Electron's redactText writes, such as [邮箱已遮蔽]: the text under one may have been cut.
-_REDACTED = re.compile(r"\[[^\[\]\n]{0,8}已遮蔽\]")
+# The placeholders Electron's redactText and the egress policy write, such as [邮箱已遮蔽] and [已遮蔽:邮箱]: the text
+# under one may have been cut.
+_REDACTED = re.compile(r"\[(?:[^\[\]\n]{0,8}已遮蔽|已遮蔽:[^\[\]\n]{0,8})\]")
 _PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
 _ROWS = {"AXRow", "AXCell", "AXOutlineRow"}
 _CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}
@@ -151,7 +152,7 @@ def check_intent(command, goal, granted=False):
         if op != "click" or len(command.args) != 1 or label not in NAVIGATION or label not in canonical(named_request):
             raise Refused("read_only")
     if op in ("click", "right", "double") and (not granted and not _CLICK.search(goal) and not _RISK.search(goal) or
-            forbids_send(goal) and heavy(_RISK, command.args[-1])):
+            forbids_send(goal) and heavy(_HEAVY_LABEL, command.args[-1])):
         raise Refused("read_only")
     if op == "key":
         key = command.args[0]
@@ -413,9 +414,14 @@ def visible(view, expected):
 
 
 def shows(view, text):
-    """A static text or heading shows `text`, alone or as whole words of a longer line; never a button title."""
-    found = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, text.split())) + r"(?!\w)", re.I)
-    return any(c.role in ("AXStaticText", "AXHeading") and found.search(c.value or c.label) for c in controls(view))
+    """A static text or heading shows `text`, alone, as whole words of a longer line or, with CJK, inside one; never a
+    button title, and never just after a negation."""
+    words = r"\s+".join(map(re.escape, text.split()))
+    found = re.compile(words if re.search(r"[\u3040-\u9fff]", text) else r"(?<!\w)" + words + r"(?!\w)", re.I)
+    negated = re.compile(r"(?:(?<![a-z])not |(?<![a-z])no .?|[未不没].{0,3})$", re.I)
+    return any(c.role in ("AXStaticText", "AXHeading") and
+               any(not negated.search(line[max(0, m.start() - 5):m.start()]) for m in found.finditer(line))
+               for c in controls(view) for line in (c.value or c.label,))
 
 
 @dataclass(frozen=True)
@@ -463,8 +469,19 @@ def switch_verified(action, after):
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == action.switch
 
 
+_OFF = re.compile(r"取消|关闭|关掉|去掉|停用|解除|移除|去除|オフ|\b(?:remove|unbold|turn off|uncheck|disable|switch off)\b", re.I)
+
+
 def wants_off(goal):
-    return bool(re.search(r"取消|关闭|关掉|去掉|停用|オフ|解除|\b(?:turn off|uncheck|disable|switch off)\b", goal or "", re.I))
+    return bool(_OFF.search(outside(goal)))
+
+
+def desired_state(kind, goal):
+    """On unless the clause naming the style asks it off; with no such clause, unless the request does."""
+    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", outside(goal), flags=re.I)
+    named = [s for s in clauses if any((re.search(r"\b" + re.escape(name) + r"\b", s, re.I) if name.isascii()
+                                        else canonical(name) in canonical(s)) for name in FORMATS.get(kind, ()))]
+    return not any(_OFF.search(s) for s in named or clauses)
 
 
 def format_controls(view, kind):
@@ -476,7 +493,7 @@ def format_action(view, kind, desired, goal):
         raise Refused("read_only")
     if not view.get("selected_text"):
         raise Refused("focus")
-    remove = bool(re.search(r"取消|去掉|解除|移除|去除|\b(?:remove|unbold|uncheck|disable)\b", goal, re.I))
+    remove = not desired_state(kind, goal)
     if desired == remove or not desired and kind in ("left", "right", "center"):
         raise Refused("read_only")
     matches = format_controls(view, kind)
@@ -537,6 +554,12 @@ def light(view, tree, c, goal, names=(), press=False):
     return complete(view, tree) and c.role in (_PRESSED if press else _CLICKED) and any(s.strip() for s in says(c)) and \
         (press or area(c) <= 48_000) and not any(heavy(_HEAVY_LABEL, s) for s in texts) and \
         not (any(heavy(_ACK, s) for s in texts) and (heavy(_HEAVY_TEXT, goal) or any(heavy(_HEAVY_TEXT, s) for s in tree.said)))
+
+
+def sends(tree, texts):
+    """Under a request not to send: a heavy action by name, or the acknowledgement of a dialog about one."""
+    return any(heavy(_HEAVY_LABEL, s) for s in texts) or \
+        any(heavy(_ACK, s) for s in texts) and any(heavy(_HEAVY_TEXT, s) for s in tree.said)
 
 
 def lands(tree, c, hits):
@@ -698,13 +721,26 @@ def projected_editor(view, text):
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
 
 
+_QUOTED = re.compile(r"「([^」]*)」|“([^”]*)”|\"([^\"]*)\"")
+_GENERIC_FIELDS = {"field", "box", "it", "this", "that", "thisfield", "thefield", "该", "这个", "这里", "ここ"}
+
+
 def named_field(goal):
-    """Only the name in an explicit field instruction. Neither replacement text nor screen content can select a field."""
+    """Only the name in an explicit field instruction. Neither replacement text nor screen content can select a field;
+    a quoted name counts only in field-name position."""
+    def unquote(m):
+        if re.match(r"\s*(?:field|box|栏|输入框|欄)", goal[m.end():], re.I) or \
+                re.search(r"\bfill\s+(?:in\s+)?(?:the\s+)?$", goal[:m.start()], re.I):
+            return "".join(part or "" for part in m.groups())
+        return m[0]
+    goal = goal or ""
     matches = re.findall(
         r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
         r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:field\s+)?with\b|"
-        r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(goal), re.I)
-    names = [canonical(value) for match in matches for value in match if value.strip()]
+        r"\b(?:type|enter|write)\b.*?\b(?:in|into)\s+(?:the\s+)?(.{1,80}?)\s+(?:field|box)\b|"
+        r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(_QUOTED.sub(unquote, goal)), re.I)
+    names = [name for match in matches for value in match if value.strip()
+             if (name := canonical(value)) not in _GENERIC_FIELDS]
     if len(names) > 1:
         raise Refused("ambiguous")
     return names[0] if names else None
@@ -716,21 +752,24 @@ def resolve(command, frame, view, goal):
     text = args[-1]
     if op == "format":
         return format_action(view, *args, goal)
-    if op == "click" and (kind := formatting(text)) and format_requested(kind, goal):
-        return format_action(view, kind, not re.search(r"取消|去掉|解除|remove|unbold", goal, re.I), goal)
+    if op == "click" and (kind := formatting(text)) and format_requested(kind, goal) and format_controls(view, kind):
+        return format_action(view, kind, desired_state(kind, goal), goal)
     if op == "key":
         *mods, key = args[0].split("+")
         if mods in (["cmd"], ["ctrl"]) and key in ("a", "s", "b", "i", "u") and mods[0] != SHORTCUT_MODIFIER:
             raise Refused("unsupported")
         if mods == [SHORTCUT_MODIFIER] and key in ("b", "i", "u"):
             kind = {"b": "bold", "i": "italic", "u": "underline"}[key]
-            return format_action(view, kind, not re.search(r"取消|去掉|解除|移除|去除|remove|unbold", goal, re.I), goal)
+            return format_action(view, kind, desired_state(kind, goal), goal)
         return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=key_review(mods, key))
     if op == "insert":
         focus = next((c for c in controls(view) if c.id == view.get("focused")), None)
         if not focus or not focus.enabled or focus.role not in _FIELDS:
             raise Refused("focus")
-        if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換", goal, re.I):
+        if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換",
+                                                       outside(goal), re.I):
+            raise Refused("focus")
+        if (name := named_field(goal)) and canonical(focus.label) != name:
             raise Refused("focus")
         if projected_editor(view, text):
             raise Refused("manual")
@@ -745,7 +784,7 @@ def resolve(command, frame, view, goal):
             fields = [field for field in fields if canonical(field.label) == name]
             if len(fields) == 1 and point and not contains(fields[0].rect, *point):
                 raise Refused("target_changed")
-        elif len(fields) > 1 and point:
+        elif point:
             fields = [c for c in fields if contains(c.rect, *point)]
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")
@@ -762,18 +801,18 @@ def resolve(command, frame, view, goal):
         tree = family(view)
         button = _button(view, text, point)
         if button:
-            if forbids_send(goal) and any(heavy(_RISK, s) for s in decides(tree, button)):
+            if forbids_send(goal) and sends(tree, decides(tree, button)):
                 raise Refused("read_only")
             direct = mentioned(view, goal)
             if direct and button not in direct:
                 raise Refused("read_only")
             loose = mentioned(view, goal, lines=True)
             desired = None
-            if button.role in _TOGGLES:
+            if button.role in _TOGGLES and op == "click":
                 state = toggled(button)
                 if state is None:
                     raise Refused("ambiguous")
-                desired = not state if re.search(r"切换|\btoggle\b", goal, re.I) else not wants_off(goal)
+                desired = not state if re.search(r"切换|\btoggle\b", outside(goal), re.I) else not wants_off(goal)
             satisfied = desired is not None and toggled(button) == desired
             review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
                 bool(loose) and button not in loose
@@ -786,7 +825,7 @@ def resolve(command, frame, view, goal):
         else:
             hits, smallest, ok = under(view, tree, point, goal, (text,))
             target = smallest[0] if len(smallest) == 1 else None
-            if forbids_send(goal) and any(heavy(_RISK, s) for c in hits for s in (decides(tree, c) if c is target else says(c))):
+            if forbids_send(goal) and sends(tree, [s for c in hits for s in (decides(tree, c) if c is target else says(c))]):
                 raise Refused("read_only")
             direct = {c.id for c in mentioned(view, goal)}
             if direct and not any(c.id in direct for c in hits):

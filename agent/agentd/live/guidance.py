@@ -1,5 +1,5 @@
 """Local feedback on the user's step. Native reads stay here and never enter the provider's history."""
-from live.desktop import FORMATS, format_controls, formatting, same_selection, toggled, wants_off
+from live.desktop import FORMATS, desired_state, format_controls, formatting, same_selection, toggled
 
 
 def _localized(language, zh, en, ja):
@@ -20,11 +20,13 @@ def _name(kind, language):
     return _localized(language, *_LABELS[kind])
 
 
-_KINDS = {"press": "press", "click": "press", "double_click": "press", "right_click": "press",
+_KINDS = {"press": "press", "click": "press", "double_click": "double", "right_click": "right",
           "set_value": "fill", "insert_text": "fill", "key": "key", "drag": "drag"}
 # Every line ends in one full stop; the bar drops it.
 _ANNOUNCE = {
     "press": ("我来点「{}」。", "I'll click “{}”.", "「{}」を押します。"),
+    "double": ("我来双击「{}」。", "I'll double-click “{}”.", "「{}」をダブルクリックします。"),
+    "right": ("我来右键点「{}」。", "I'll right-click “{}”.", "「{}」を右クリックします。"),
     "fill": ("我来填「{}」。", "I'll fill in “{}”.", "「{}」に入力します。"),
     "key": ("我来按一下{}。", "I'll press {}.", "{}を押します。"),
     "drag": ("我来拖动一下。", "I'll drag it.", "ドラッグします。"),
@@ -32,6 +34,8 @@ _ANNOUNCE = {
 }
 _DONE = {
     "press": ("点了「{}」。", "Clicked “{}”.", "「{}」を押しました。"),
+    "double": ("双击了「{}」。", "Double-clicked “{}”.", "「{}」をダブルクリックしました。"),
+    "right": ("右键点了「{}」。", "Right-clicked “{}”.", "「{}」を右クリックしました。"),
     "fill": ("填好了「{}」。", "Filled in “{}”.", "「{}」に入力しました。"),
     "key": ("按了{}。", "Pressed {}.", "{}を押しました。"),
     "drag": ("拖好了。", "Dragged it.", "ドラッグしました。"),
@@ -101,7 +105,7 @@ class Practice:
 
     def __init__(self, control, view, goal):
         self.kind = formatting(control.label)
-        self.desired = not wants_off(goal)
+        self.desired = desired_state(self.kind, goal)
         self.selection = {k: view.get(k) for k in ("selected_text", "selection_start", "selection_length")}
         self.inputs = view.get("user_inputs")
         self.before = _states(view)

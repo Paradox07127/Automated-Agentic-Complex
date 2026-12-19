@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live import desktop
+from live import desktop, editor
 from live.desktop import Refused, check_intent, permits, resolve, same_review
 
 BOUNDS = dict(x=0, y=0, width=800, height=600)
@@ -1119,6 +1119,117 @@ class Guards(unittest.TestCase):
         action = resolve(click("发送"), FRAME, before, "点击发送")
         self.assertTrue(same_review(before, before, action))
         self.assertFalse(same_review(before, after, action))
+
+
+def refused(test, step):
+    with test.assertRaises(Refused) as caught:
+        step()
+    return caught.exception.code
+
+
+def fill(text, *point):
+    return Command("fill", (*point, text), 1, 1)
+
+
+class Fields(unittest.TestCase):
+    def test_a_fill_aimed_away_from_the_only_field_does_not_fill_it(self):
+        v = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", "old"))
+        self.assertEqual(refused(self, lambda: resolve(fill("Ada", 600, 500), FRAME, v, "填入「Ada」")), "not_found")
+        action = resolve(fill("Ada", 60, 70), FRAME, v, "填入「Ada」")
+        self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "2"))
+
+    def test_a_quoted_field_name_selects_that_field(self):
+        both = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""))
+        action = resolve(fill("Ada"), FRAME, both, 'Fill the "Name" field with "Ada"')
+        self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "3"))
+        search = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""))
+        self.assertEqual(refused(self, lambda: resolve(fill("Ada"), FRAME, search, 'Fill the "Name" field with "Ada"')),
+                         "not_found")
+
+    def test_typing_into_a_named_field_needs_that_field_focused(self):
+        goal = 'Type "Ada" in the Name field'
+        on_search = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""),
+                         focused="2")
+        self.assertEqual(refused(self, lambda: resolve(insert("Ada"), FRAME, on_search, goal)), "focus")
+        on_name = dict(on_search, focused="3")
+        self.assertEqual(resolve(insert("Ada"), FRAME, on_name, goal).params, {"action": "insert_text", "text": "Ada"})
+
+    def test_a_generic_field_word_is_no_field_name(self):
+        v = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""))
+        for goal in ('Fill the field with "Ada"', 'Fill this field with "Ada"'):
+            action = resolve(fill("Ada"), FRAME, v, goal)
+            self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "2"), goal)
+
+    def test_typed_text_is_not_an_instruction_to_replace_a_selection(self):
+        self.assertEqual(resolve(insert("replace"), FRAME, field(), 'type "replace"').params,
+                         {"action": "insert_text", "text": "replace"})
+
+
+class Styles(unittest.TestCase):
+    def styled(self):
+        return view((0, "AXWindow", "Doc", ""), (1, "AXCheckBox", "Bold", "0", box(10, 10), ["AXPress"]),
+                    (1, "AXCheckBox", "Italic", "1", box(80, 10), ["AXPress"]), selected_text="hello")
+
+    def test_each_style_takes_the_state_its_own_clause_asks_for(self):
+        goal = "Bold the selected text and remove italic"
+        self.assertEqual(resolve(Command("format", ("bold", True), 1, 1), FRAME, self.styled(), goal).toggle,
+                         ("bold", True))
+        self.assertEqual(resolve(Command("format", ("italic", False), 1, 1), FRAME, self.styled(), goal).toggle,
+                         ("italic", False))
+        self.assertEqual(refused(self, lambda: resolve(Command("format", ("bold", False), 1, 1), FRAME, self.styled(),
+                                                       goal)), "read_only")
+
+    def test_turn_off_removes_a_style(self):
+        self.assertEqual(resolve(Command("format", ("italic", False), 1, 1), FRAME, self.styled(), "Turn off italic").toggle,
+                         ("italic", False))
+
+    def test_a_button_named_like_a_style_without_a_style_control_is_an_ordinary_click(self):
+        v = view((0, "AXWindow", "Map", ""), (1, "AXButton", "Center", ""))
+        self.assertEqual(resolve(click("Center"), FRAME, v, "click Center on the map").params,
+                         {"action": "press", "element_id": "2"})
+
+    def test_a_right_click_on_a_checked_box_is_not_a_switch(self):
+        v = view((0, "AXWindow", "Prefs", ""), (1, "AXCheckBox", "Dark Mode", "1"))
+        action = resolve(Command("right", ("Dark Mode",), 1, 1), FRAME, v, "right-click Dark Mode")
+        self.assertEqual((action.params["action"], action.already, action.switch), ("right_click", False, None))
+
+
+class Placeholders(unittest.TestCase):
+    def test_a_placeholder_the_egress_policy_writes_leaves_the_view_incomplete(self):
+        for placeholder in ("[已遮蔽:邮箱]", "[已遮蔽:密钥]"):
+            with self.subTest(placeholder):
+                v = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", f"Contact {placeholder}"))
+                self.assertFalse(desktop.complete(v, desktop.family(v)))
+
+
+class Status(unittest.TestCase):
+    def test_a_status_shows_only_an_unnegated_match(self):
+        for line, text, expected in (("Not ready", "Ready", False), ("已完成操作", "完成", True), ("未完成", "完成", False),
+                                     ("Step 12 of 12", "Step 12 of 12", True)):
+            v = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", line))
+            self.assertEqual(desktop.shows(v, text), expected, (line, text))
+
+
+class NoSend(unittest.TestCase):
+    def test_a_heavy_label_is_refused_when_the_user_forbade_sending(self):
+        goal = "click Resend without sending"
+        self.assertEqual(refused(self, lambda: resolve(click("Resend"), FRAME, button("Resend"), goal)), "read_only")
+        self.assertEqual(refused(self, lambda: check_intent(click("Resend"), goal)), "read_only")
+
+    def test_an_acknowledgement_of_a_heavy_dialog_is_refused_when_the_user_forbade_sending(self):
+        v = sheet("Submit the form?", "OK")
+        self.assertEqual(refused(self, lambda: resolve(click("OK"), FRAME, v, "Click OK, do not submit")), "read_only")
+        self.assertEqual(resolve(click("OK"), FRAME, v, "Click OK").params["action"], "press")
+
+
+class EditorWords(unittest.TestCase):
+    def test_enable_and_change_in_chinese_and_japanese_are_requests(self):
+        for goal in ("启用VS Code设置中的自动换行", "VS Codeの設定を変更してください"):
+            self.assertTrue(permits(goal), goal)
+            self.assertTrue(editor.action_requested(goal), goal)
+
+    def test_opening_the_settings_file_is_no_request_to_change_it(self):
+        self.assertFalse(editor.action_requested("Open settings.json in VS Code"))
 
 
 if __name__ == "__main__":

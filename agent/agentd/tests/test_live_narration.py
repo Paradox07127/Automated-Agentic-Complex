@@ -37,6 +37,20 @@ class Wording(unittest.TestCase):
         self.assertEqual(narrated("insert_text", "正文"), narrated("set_value", "正文"))
         self.assertIsNone(narrated("scroll", "列表"))
 
+    def test_a_right_click_and_a_double_click_are_named_as_such(self):
+        cases = [
+            (("right_click", "Dark Mode"), "我来右键点「Dark Mode」。", "I'll right-click “Dark Mode”.",
+             "「Dark Mode」を右クリックします。", "右键点了「Dark Mode」。", "Right-clicked “Dark Mode”.",
+             "「Dark Mode」を右クリックしました。"),
+            (("double_click", "报告"), "我来双击「报告」。", "I'll double-click “报告”.", "「报告」をダブルクリックします。",
+             "双击了「报告」。", "Double-clicked “报告”.", "「报告」をダブルクリックしました。"),
+        ]
+        for (kind, title), *texts in cases:
+            step = narrated(kind, title)
+            got = [announcement(step, lang) for lang in ("zh-Hans", "en", "ja")] + \
+                  [done(step, lang) for lang in ("zh-Hans", "en", "ja")]
+            self.assertEqual(got, texts, kind)
+
     def test_a_title_is_one_short_line(self):
         self.assertEqual(narrated("press", "保存\n 草稿\x07\t"), ("press", "保存 草稿"))
         long = "预算明细" * 15
