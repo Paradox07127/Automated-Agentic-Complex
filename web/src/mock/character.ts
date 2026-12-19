@@ -1,5 +1,6 @@
 import type { AvatarAction } from '../bridge/protocol';
 import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState, type WireStatePoint } from '../domain';
+import { demo as slot } from '../pages/character/demoSlot';
 import type { MockRoute } from './types';
 import { at, hashParam, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
 
@@ -77,7 +78,10 @@ export const BOARD_MOTIONS: AvatarAction[] = [
   act('move', 'sit', '坐在窗口顶上', true, meta('窗口静止 30 秒', null)),
 ];
 
-const ok = (body: unknown) => ({ status: 200, body });
+/** `board=1`: the 语音记录 lines the mockup marks 已缓存. */
+Object.assign(slot, { voiceHeard: () => (hashParam('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []) });
+
+const ok =(body: unknown) => ({ status: 200, body });
 /** `?demo=state-none`: agentd runs without a character state. */
 const noState = () => hashParam('demo') === 'state-none';
 /** `?demo=sparse`: the log starts at 13:20. */

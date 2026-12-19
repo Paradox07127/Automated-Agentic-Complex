@@ -180,6 +180,28 @@ describe('角色 page layout', () => {
     expect(stage().textContent).not.toContain('坐着');
   });
 
+  it('the ok demo seeds its unsaved switches on 动作 alone: 总览’s 动作 cell has no unsaved mark', async () => {
+    const motionCell = async () => within(await screen.findByRole('navigation', { name: '角色分区' })).getByRole('button', { name: '动作' });
+    await mount('&demo=ok');
+    expect((await motionCell()).getAttribute('aria-describedby')).toBeNull();
+    cleanup();
+    await mount('&demo=ok&pane=motion');
+    await waitFor(async () => expect((await motionCell()).getAttribute('aria-describedby')).not.toBeNull());
+  });
+
+  it('leaves a damaged package out of the heads row; 角色管理 and the 全部角色 pop still list it', async () => {
+    await mount('&pane=manage&pkg=damaged');
+    const list = await screen.findByRole('region', { name: '角色管理' });
+    await waitFor(() => expect(within(list).getByText('未命名角色包')).toBeTruthy());
+    const heads = screen.getByRole('group', { name: '角色头像' });
+    expect(within(heads).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['祀', '佩丽卡', '陈千语', '导入角色包…']);
+    cleanup();
+    await mount('&pkg=damaged');
+    fireEvent.click(await screen.findByRole('button', { name: '全部角色' }));
+    const pop = screen.getByRole('dialog', { name: '全部角色' });
+    await waitFor(() => expect(within(pop).getByRole('button', { name: '未命名角色包' }).hasAttribute('disabled')).toBe(true));
+  });
+
   it('reads 这个角色包 in two columns and 人事档案 as 性别, 生日, 种族, 所属 on 总览', async () => {
     await mount('&demo=ok');
     await waitFor(() => expect(stage()?.querySelector('[data-nameplate]')).not.toBeNull());
@@ -278,6 +300,14 @@ describe('character · real data', () => {
     expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
     expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
     expect(room().querySelector('[data-room-shadow]')).not.toBeNull();
+  });
+
+  it('stands the dance page on the flat light stage ground, without the room’s lattice and floor', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&pane=mmd');
+    await waitFor(() => expect(within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name: '舞蹈' }).getAttribute('aria-current')).toBe('page'));
+    expect(document.querySelector('[data-training-room]')).toBeNull();
+    expect(document.querySelector('[data-page="character"] [data-stub="Ground"]')?.getAttribute('data-tone')).toBe('stage');
   });
 });
 

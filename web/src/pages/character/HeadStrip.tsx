@@ -59,17 +59,18 @@ export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rere
   return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
 }
 
-/** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载；末尾「+」导入角色包。 */
+/** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载；末尾「+」导入角色包。损坏的包不在这一排，只在「全部角色」和角色管理里。 */
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
-  const of = menu ? p.roster.find((c) => c.id === menu.id) : undefined;
+  const roster = p.roster.filter((c) => !c.damaged);
+  const of = menu ? roster.find((c) => c.id === menu.id) : undefined;
   const busy = packBusy(p, t);
   const items = (c: CharacterEntry): MenuItem[] => {
     const h = headState(c, p, t);
     return [
       ...(h.on ? [] : [{ kind: 'item' as const, label: t('heads.switchTo', { name: c.name }), disabled: h.disabled, reason: h.title, onSelect: () => p.onPick(c) }]),
-      ...(p.onExport && !c.damaged ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
+      ...(p.onExport ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
       ...(p.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onRemove?.([c]) }] : []),
     ];
   };
@@ -83,10 +84,10 @@ export function HeadStrip(p: HeadStripProps) {
         importing={p.importing}
         listRef={p.listRef}
         onPick={(id) => {
-          const c = p.roster.find((r) => r.id === id);
+          const c = roster.find((r) => r.id === id);
           if (c) p.onPick(c);
         }}
-        heads={p.roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, damaged: c.damaged === true, title: headState(c, p, t).title }))}
+        heads={roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, title: headState(c, p, t).title }))}
         {...(p.onExport || p.onRemove ? { onMenu: (id: string, at: { x: number; y: number }) => setMenu({ id, at }) } : {})}
         {...(p.onImport ? { add: { label: t('manage.import'), onClick: p.onImport, disabled: busy != null, reason: busy ?? undefined } } : {})}
       />

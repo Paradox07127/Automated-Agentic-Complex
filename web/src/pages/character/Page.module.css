@@ -154,3 +154,11 @@
   background: var(--ef-rowplate-ic);
   font-weight: var(--ef-fw-semibold);
 }
+
+/* The dance page's ground (Ground's stage tone), where the room would stand: under the preview layer and the body. */
+.ground {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}

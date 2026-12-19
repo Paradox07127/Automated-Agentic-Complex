@@ -228,6 +228,18 @@ describe('角色页 · 总览', () => {
     expect(rail('总览').getAttribute('aria-current')).toBeNull();
   });
 
+  it('opens 设定 with a field being typed (`edit`) and a field’s ··· menu (`more`) from the address, both at once', async () => {
+    await mount('&pane=persona&edit=personality&more=user_title');
+    const box = await screen.findByRole('textbox', { name: '性格' });
+    expect((box as HTMLTextAreaElement).value).toBe('温和、认真，对没见过的东西很好奇');
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: '恢复角色包原文' })).toBeTruthy();
+    expect(menu.closest('[data-row]')?.getAttribute('data-row')).toBe('persona.user_title');
+    // The menu holds the focus; the field stays open until it is left.
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'));
+    expect(screen.getByRole('textbox', { name: '性格' })).toBeTruthy();
+  });
+
   it('marks only the head on the desktop with the formation mark, and its + slot imports a character package', async () => {
     const check = vi.spyOn(bridge.character, 'importPackage');
     await mount();

@@ -9,7 +9,7 @@ import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
-import { GameSeg, PowerState, TrainingRoom } from '../../ui/game';
+import { GameSeg, Ground, PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { shellFailure } from './labels';
@@ -108,7 +108,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
 /** One line per character the batch did not remove cleanly. */
 type Outcome = { removed: boolean; line?: string; danger?: boolean; changed?: string };
 
-/** The `ok` demo opens with two unsaved switches, as the prototype does. */
+/** The `ok` demo opened on 动作 has two unsaved switches, as the prototype does; its 总览 has none. */
 const OK_SEED = { stretch: false, watch: true };
 
 function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchState {
@@ -425,10 +425,11 @@ export function CharacterPage() {
           onExportPackage={exportPackage}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
+          {...(pane === 'persona' ? { personaOpen: { edit: params.get('edit'), more: params.get('more') } } : {})}
           {...(pane === 'motion' && (view === 'generate' || view === 'switches') ? { motionView: view } : {})}
           // agentd's state of the character before a switch is not hers.
           charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
-          {...(demo === 'ok' ? { seed: OK_SEED } : {})}
+          {...(demo === 'ok' && pane === 'motion' ? { seed: OK_SEED } : {})}
           playing={demo === 'playing' ? 'nod' : null}
           toast={fb.toast}
           ask={fb.ask}
@@ -444,7 +445,14 @@ export function CharacterPage() {
   const stage = mmd || (isPane(pane) && pane !== 'overview') ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
-      <TrainingRoom stage={her?.stage} />
+      {/* The dance page stands on the flat light stage ground; the other sections in the training room. */}
+      {mmd ? (
+        <span className={styles.ground}>
+          <Ground tone="stage" />
+        </span>
+      ) : (
+        <TrainingRoom stage={her?.stage} />
+      )}
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}

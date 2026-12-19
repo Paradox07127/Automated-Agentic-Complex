@@ -179,6 +179,39 @@ describe('试听', () => {
     expect((sent('POST', '/voice/preview')[2] as { tuning: WireVoiceTuning }).tuning.postprocess).toBeNull();
   });
 
+  it('still marks a played line 已缓存 and plays it without a request when the pane is opened again', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    vi.spyOn(window.agenticComplex.agentd, 'request');
+    const client = createQueryClient();
+    const at = (pane: OperatorProps['pane']) => (
+      <QueryClientProvider client={client}>
+        <Operator {...props} pane={pane} />
+      </QueryClientProvider>
+    );
+    const view = render(at('voice'));
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
+    view.rerender(at('overview'));
+    await waitFor(() => expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull());
+    view.rerender(at('voice'));
+    await screen.findByRole('list', { name: '语音记录' });
+    expect(within(line('早安')).getByText('已缓存')).toBeTruthy();
+    expect(within(line('被点击')).queryByText('已缓存')).toBeNull();
+    await act(async () => void fireEvent.click(line('早安')));
+    expect(playing('早安')).toBe(true);
+    expect(sent('POST', '/voice/preview')).toHaveLength(1);
+  });
+
+  it('`board=1`: the lines the mockup marks 已缓存 open cached', async () => {
+    window.location.hash = '#/character?pane=voice&board=1';
+    onTestFinished(() => void (window.location.hash = ''));
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    await waitFor(() => expect(screen.getAllByText('已缓存')).toHaveLength(4));
+    expect(['早安', '被点击', '久坐提醒', '任务完成'].every((l) => within(line(l)).queryByText('已缓存'))).toBe(true);
+  });
+
   it('reports a failed synthesis with the voice test wording', async () => {
     const toast = vi.fn();
     const fail: MockRoute = { method: 'POST', path: '/voice/preview', handler: () => ({ status: 200, body: { ok: false, reason: 'timeout', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } }) };

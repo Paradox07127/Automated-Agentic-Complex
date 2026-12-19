@@ -34,19 +34,27 @@ interface WirePersona {
   defaults: Persona;
 }
 
+/** A link's fields (`?edit=`, `?more=`): the one open to type in and the one whose ··· menu is open. */
+export interface PersonaOpen {
+  edit: string | null;
+  more: string | null;
+}
+
+const textKey = (v: string | null | undefined): TextKey | null => ((TEXT_KEYS as readonly string[]).includes(v ?? '') ? (v as TextKey) : null);
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 说话's rules read as one paragraph: a rule that ends in a CJK stop runs on, any other is followed by a space. */
 const paragraph = (rules: string[]) => rules.map((r, i) => (i === rules.length - 1 || /[。！？]$/.test(r) ? r : `${r} `)).join('');
 
-export function PersonaPane({ character, toast }: { character: string; toast: Toast }) {
+export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: PersonaOpen }) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
   const q = useQuery({ queryKey: key, queryFn: () => get<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
-  const [open, setOpen] = useState<TextKey | null>(null);
+  const [open, setOpen] = useState<TextKey | null>(() => textKey(linked?.edit));
   // The field whose ··· menu is open.
-  const [menu, setMenu] = useState<TextKey | null>(null);
+  const [menu, setMenu] = useState<TextKey | null>(() => textKey(linked?.more));
 
   /** Saves `overrides` whole; none left clears the persona override. */
   const save = (overrides: Partial<Persona>): Promise<boolean> =>
@@ -108,6 +116,8 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
                     label={title}
                     value={value}
                     single={k === 'user_title'}
+                    // An open menu keeps the focus: taking it would leave, and so close, this field at once.
+                    focus={menu == null}
                     onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
                     onDone={() => setOpen((o) => (o === k ? null : o))}
                   />
@@ -128,7 +138,7 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
 }
 
 /** A text kept as typed until it is left and saved; an empty one says so, is not saved and stays open, as does one whose save failed. */
-function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+function TextEdit({ label, value, single, focus, onSave, onDone }: { label: string; value: string; single?: boolean; focus: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -147,7 +157,7 @@ function TextEdit({ label, value, single, onSave, onDone }: { label: string; val
       onDone();
     }
   };
-  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
+  const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: focus, onBlur: leave, onKeyDown };
   return (
     <>
       {single ? (

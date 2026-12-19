@@ -24,7 +24,7 @@ import { MotionSwitches, MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
 import { NamePlate } from './NamePlate';
 import { Panel } from './Panel';
-import { PersonaPane } from './PersonaPane';
+import { PersonaPane, type PersonaOpen } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
@@ -75,6 +75,8 @@ export interface OperatorProps {
   pane?: Pane;
   /** A link's motion (`?row=`, an action id): selected and scrolled to when the page opens. */
   motionRow?: string;
+  /** A link's 设定 fields (`?edit=`, `?more=`): the one open to type in and the one whose ··· menu is open. */
+  personaOpen?: PersonaOpen;
   /** A link's motion tab (`?view=generate|switches`): opened when the page opens and when a new link lands; with `?row=`, 开关 selects that motion's row. */
   motionView?: 'generate' | 'switches';
   charState: CharacterState | null;
@@ -384,7 +386,7 @@ export function Operator(p: OperatorProps) {
       right: overview ? null : pane === 'voice' ? (
         <VoicePane character={p.current} toast={p.toast} />
       ) : pane === 'persona' ? (
-        <PersonaPane character={p.current} toast={p.toast} />
+        <PersonaPane character={p.current} toast={p.toast} {...(p.personaOpen ? { open: p.personaOpen } : {})} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
           {pane === 'motion' && (

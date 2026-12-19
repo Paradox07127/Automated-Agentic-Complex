@@ -24,6 +24,7 @@ import { failure } from './api';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
 import { voiceLanguage } from '../../domain/pcm';
+import { demo as slot } from './demoSlot';
 import { voiceLines } from './voiceLines';
 import rowStyles from './SettingRows.module.css';
 import styles from './VoicePane.module.css';
@@ -294,6 +295,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const { t } = useTranslation(['character', 'common']);
   const theme = useAppTheme();
   const dev = useDevMode();
+  const qc = useQueryClient();
   // Under the voice key, so an import's refresh reads it again.
   const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
   // Breeze reads her saved Breeze tuning and her reference clips on the server, so they name a clip and decide whether she can speak.
@@ -309,8 +311,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const [apiDraft, setApiDraft] = useState<WireGsvApiVoice | null>(null);
   const [openaiDraft, setOpenaiDraft] = useState<WireOpenaiVoice | null>(null);
   const [against, setAgainst] = useState<'saved' | 'draft'>('draft');
-  // Synthesized clips by text and tuning; they go with the pane.
-  const [clips, setClips] = useState<Record<string, Clip>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [loadingRef, setLoadingRef] = useState(false);
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
@@ -341,6 +341,21 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
   const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, breezeVoice.data?.tuning ?? null]);
   const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  // Synthesized clips by text and tuning, in the query cache for the session so the pane opened again still has them; an import
+  // or a package change invalidates the voice key and so drops them.
+  const clipsKey = ['character', 'voice', character, 'clips'];
+  const clips =
+    useQuery({
+      queryKey: clipsKey,
+      queryFn: async () => {
+        const heard = slot.voiceHeard?.() ?? [];
+        const lines = voiceLines(voiceLanguage(voice.language)).flatMap((g) => g.lines).filter((l) => heard.includes(l.id));
+        const got = await Promise.all(lines.map((l) => previewVoice({ character, text: l.text, tuning: listen }).then((r) => [clipKey(l.text), r] as const)));
+        return Object.fromEntries(got.flatMap(([k, r]) => (r.ok && r.pcm_base64 != null && r.sample_rate != null ? [[k, { pcm: r.pcm_base64, rate: r.sample_rate }]] : [])));
+      },
+      staleTime: Infinity,
+      gcTime: Infinity,
+    }).data ?? {};
   // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);
   const profiles = voice.service.profiles;
@@ -371,7 +386,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         setBusy(null);
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null) return fail(voiceFailure(r.reason));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
-        setClips((c) => ({ ...c, [k]: clip }));
+        qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => ({ ...c, [k]: clip }));
         setLast({ first: r.first_audio_ms, rtf: r.rtf });
         player.play(id, clip.pcm, clip.rate, gain);
       },

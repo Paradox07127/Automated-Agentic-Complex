@@ -26,7 +26,9 @@ test('ok: roster, stage and the motion table with two unsaved switches; no state
   await page.goto('main.html#/character?still=1&demo=ok');
   await expect(page.getByRole('region', { name: '角色管理' })).toHaveCount(0);
   await manage(page);
+  // The ok demo seeds its unsaved switches only when the page opens on 动作: a hash change alone keeps the page as it was.
   await page.goto('main.html#/character?still=1&demo=ok&pane=motion');
+  await page.reload();
   // The heads row stays on the detail panes; 「全部角色」 is 总览's.
   await expect(page.getByRole('group', { name: '角色头像' })).toBeVisible();
   await expect(page.getByRole('button', { name: '全部角色' })).toHaveCount(0);
