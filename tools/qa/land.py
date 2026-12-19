@@ -23,7 +23,7 @@ again, and a pass there lands the prefix; it is blamed only if its base alone pa
 (else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
 path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
 else the requests it holds are refused and nothing is merged.
-Exit codes: 0 landed, 1 gate red (the worktree's own run or the stack), 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
+Exit codes: 0 landed, 1 gate red (the worktree's own run or the stack), 5 blocked (main is red on those suites without any request; for the own run, by the runner's last verdict), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
 stack path is not land.py's worktree, a git step or the link on the stack or the worktree failed, or the gate gave no
@@ -431,8 +431,19 @@ def main(argv=None):
         print(error, file=sys.stderr)
         return 4
     if not passed:
-        print(f'LAND RED: {", ".join(red)} with {branch} on main {main_sha[:12]}; log {log}; receipt {receipt}',
-              file=sys.stderr)
+        # The runner's last verdict, when red on a commit main holds, names the suites main is red on without any request.
+        status = main_checkout / '.local/gate-daemon/status.json'
+        last = (json.loads(status.read_text(encoding='utf-8')).get('last') or {}) if status.is_file() else {}
+        mains = (set(last.get('red', [])) if last.get('result') == 'FAIL' and last.get('sha')
+                 and git(main_checkout, 'merge-base', '--is-ancestor', last['sha'], main_sha).returncode == 0 else set())
+        if red and set(red) <= mains:
+            print(f'LAND BLOCKED: main {last["sha"][:12]} is red on {", ".join(red)} (the runner\'s verdict) without '
+                  f'this request; nothing queued; log {log}. Run land.py again once main is green', file=sys.stderr)
+            return 5
+        also = [suite for suite in red if suite in mains]
+        print(f'LAND RED: {", ".join(suite for suite in red if suite not in mains)} with {branch} on main '
+              f'{main_sha[:12]}; log {log}; receipt {receipt}'
+              + (f'; red on main {last["sha"][:12]} too: {", ".join(also)}' if also else ''), file=sys.stderr)
         return 1
     batch = Batch(main_checkout, log, args.tries, branch)
     batch.queue.mkdir(parents=True, exist_ok=True)

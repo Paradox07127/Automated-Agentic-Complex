@@ -515,6 +515,34 @@ class LandTest(unittest.TestCase):
         self.assertFalse(self.lb.exists())
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
+    def runner_red(self, sha, suites):
+        """The runner's last verdict, as gate_daemon.py writes it: red on suites at sha."""
+        self.write(self.main, '.local/gate-daemon/status.json', json.dumps(dict(last=dict(sha=sha, result='FAIL', red=suites))))
+
+    def test_an_own_run_red_only_where_the_runner_found_main_red_is_blocked(self):
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+        self.runner_red(self.base, ['web-unit', 'repo-scan'])
+        result = self.land()
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn(f'LAND BLOCKED: main {self.base[:12]} is red on web-unit (the runner\'s verdict)', result.stderr)
+        self.assertEqual(list((self.main / '.local/land-queue').glob('*')), [])
+
+    def test_an_own_run_red_beyond_mains_red_is_the_requests_and_names_mains_part(self):
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+        (self.ctl / 'red').write_text('repo-scan', encoding='utf-8')
+        self.runner_red(self.base, ['repo-scan'])
+        result = self.land()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('LAND RED: web-unit with work', result.stderr)
+        self.assertIn(f'red on main {self.base[:12]} too: repo-scan', result.stderr)
+
+    def test_a_runner_green_or_a_verdict_off_mains_line_blames_the_request(self):
+        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
+        for last in (dict(sha=self.base, result='PASS', red=[]), dict(sha='f' * 40, result='FAIL', red=['web-unit'])):
+            with self.subTest(last=last):
+                self.write(self.main, '.local/gate-daemon/status.json', json.dumps(dict(last=last)))
+                self.assertEqual(self.land().returncode, 1)
+
     def test_the_stack_runs_go_ahead_of_the_own_runs(self):
         result = self.land()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
