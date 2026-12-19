@@ -132,12 +132,13 @@ I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
 CALL_ME = (
     re.compile(r'^(?:以后|那|就|你|可以|请|还是|算了[，,]?)*(?:叫我|称呼我为?)\s*["“「『]?([^\s，。！？!?,.、"”」』]{1,12}?)["”」』]?'
                r'\s*(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*\s*[。！!.~～]*$'),
-    re.compile(r'^(?:please\s+|just\s+|you\s+can\s+|from\s+now\s+on,?\s+)*call\s+me\s+([a-z][\w\'-]*(?:\s+[a-z][\w\'-]*)?)'
+    re.compile(r'^(?:please\s+|just\s+|you\s+can\s+|from\s+now\s+on,?\s+)*call\s+me\s+([a-z][\w\'-]*(?:\s+(?!(?:please|instead|now)\b)[a-z][\w\'-]*)?)'
                r'(?:,?\s+(?:please|instead|from\s+now\s+on))*\s*[.!]*$', re.I),
     re.compile(r'^["「『]?([^\s「『」』"]{1,12}?)["」』]?\s*(?:と|って)\s*(?:呼んで|よんで)(?:ください|下さい|ね|よ)?\s*[。！!]*$'),
 )
-# What follows 叫我 / call me when it asks for something else: 叫我起床, call me later.
-NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不]|一[声下])|^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if)\b', re.I)
+# What follows 叫我 / call me when it asks for something else: 叫我起床, 叫我七点, call me later, call me a taxi.
+NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不0-9一二三四五六七八九十两]|[明今昨][天早晚]|[早晚][上点饭]|[上下中]午)|'
+                         r'^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if|a|an|the|at|in|on|by|after|before|around|maybe)\b', re.I)
 
 
 def called_as(text):
@@ -156,6 +157,13 @@ def names_self(quote, title):
         if I_AM_BEFORE.search(before) and I_AM_AFTER.match(after): return True
         start = quote.find(title, start + 1)
     return False
+
+
+def current_name(db):
+    """(fact_id, version, text, when it was said) of the shared name in use, as Memory.title() picks it, or None."""
+    return db.execute("SELECT f.fact_id,f.version,f.text,COALESCE(f.occurred_at,f.recorded_at) FROM facts f LEFT JOIN fact_marks m ON m.fact_id=f.fact_id"
+                      " WHERE f.kind='name' AND f.owner IS NULL AND f.state='active' AND COALESCE(m.quiet,0)=0"
+                      " ORDER BY f.recorded_at DESC, f.id DESC").fetchone()
 
 
 def source_version(item):
@@ -198,14 +206,14 @@ class MemoryPipeline:
         if title is None or memory is None: return
         with memory.lock:
             db = memory.db
-            old = db.execute("SELECT fact_id,version,text FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
+            old = current_name(db)
             if memory._paused() or memory._suppressed(title) or old and (old[2] == title or memory._locked(old[0])): return
             if old:
                 db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state='active')", (old[0],))
                 db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (old[0],))
                 db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (old[0],))
             ident, version = (old[0], old[1]+1) if old else (str(uuid.uuid4()), 1)
-            memory._insert(ident, version, 'name', title, 'confirmed_by_user', json.dumps(['role_run:'+line_id]), None, by='pipeline')
+            memory._insert(ident, version, 'name', title, 'confirmed_by_user', json.dumps(['role_run:'+line_id]), self.clock(), by='pipeline')
             db.commit(); memory.revision += 1
 
     def candidates(self):
@@ -363,12 +371,13 @@ class MemoryPipeline:
         finally: self.extract_lock.release()
 
     def day_sources(self, day):
-        """The sanitized episodes and text/voice turns with the current character that start on the local date day,
-        oldest first, up to DAY_CHARS."""
+        """The sanitized episodes and text/voice turns with the current character that start on the local date day
+        while memory was on and that the user has not forgotten, oldest first, up to 100 within DAY_CHARS."""
         s, c = self.server, self.controller
+        since = float(s.memory.setting('agent_memory_since') or 0)
         result = []
         for row in s.episodes.day(day) if s.episodes else []:
-            if not c._permitted('episodes', row): continue
+            if row['start'] < since or row['owner'] not in (None, s.character) or not c._permitted('episodes', row): continue
             threads = [{k:t[k] for k in ('subject','goal','constraints','decisions','outcome','unresolved','next_steps') if t.get(k)} for t in row['threads']]
             result.append({'source_id':f'episode:{row["id"]}', 'id':row['id'], 'kind':'episode', 'at':row['start'], 'user':'',
                            'content':{'title':row['title'], 'summary':row['description'], 'threads':threads}})
@@ -381,54 +390,68 @@ class MemoryPipeline:
                                             " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
             for raw in rows:
                 row = dict(zip(COLUMNS, raw))
-                if not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
+                if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
                 result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
                                'user':row['user_text'], 'assistant':row['reply']})
+        with s.memory.lock:
+            forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"
+                                                           " AND (source_id LIKE 'history:%' OR source_id LIKE 'episode:%')")}
         knowledge, selected, size = c.knowledge(), [], 0
         for item in sorted(result, key=lambda item: item['at']):
+            if item['source_id'] in forgotten: continue
             item = knowledge.sanitize({**item, 'character_id':s.character}, part='memory_source')
-            size += len(json.dumps(item, ensure_ascii=False))
-            if size > DAY_CHARS: break
+            length = len(json.dumps(item, ensure_ascii=False))
+            if size + length > DAY_CHARS: continue
+            size += length
             selected.append({**item, 'version':source_version(item)})
+            # KnowledgeService.sanitize keeps the first 100 items of a list.
+            if len(selected) >= 100: break
         return selected
 
     def _run_day(self):
         s, c, memory = self.server, self.controller, self.server.memory
-        if self.stopped.is_set() or memory.paused() or s.resetting or s.closing: return None
+        if self.stopped.is_set() or memory.paused() or not getattr(s, 'avatar', {'visible': True})['visible'] or s.resetting or s.closing: return None
         day = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
-        mark_id = 'day:' + day.isoformat()
+        mark_id = f'day:{day.isoformat()}:{s.character}'
         with memory.lock:
             if memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone(): return None
+        # The batch pass may still be writing the day's episodes.
+        if self.sources(): return None
         sources = self.day_sources(day)
         if not sources or not s.characters.available(s.character): return None
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
         epoch, history = memory.content_epoch, s.history_generation
-        valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set()
+        valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and getattr(s, 'avatar', {'visible': True})['visible']
         findings = None
         def validate_output(value):
             nonlocal findings
             try: findings = self.validate_day(value, sources)
             except ValueError as exc: findings = exc
-        existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in (memory.visible(s.character) + memory.candidates())[-300:]]
+        facts = memory.visible(s.character) + [f for f in memory.candidates() if f['owner'] in (None, s.character)]
+        existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
         shown = [{k:v for k,v in source.items() if k not in ('version','id')} for source in sources]
-        run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
-                             valid=valid, validate_output=validate_output, character_id=s.character)
+        run = None
         try:
+            run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
+                                 valid=valid, validate_output=validate_output, character_id=s.character)
             if isinstance(findings, ValueError): raise findings
             if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day)]) != mark[1]:
                 raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid, day=mark)
         except ValueError as exc:
-            run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
-            run['journal'].outcome('rejected')
+            # A run that failed without a reply (cancelled, busy, capped) is tried again on a later beat.
+            if run is None and str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
+            if run:
+                run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
+                run['journal'].outcome('rejected')
             # A day the model answered wrongly is not asked again: the next beat would repeat the same day.
             if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
                 with memory.lock:
                     memory.db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', (mark_id, 'quarantined:'+mark[1]))
                     memory.db.commit()
-            return {'run_id':run['run_id'],'state':'rejected','reason':str(exc)}
+            return {'run_id':run and run['run_id'],'state':'rejected','reason':str(exc)}
         except Exception:
-            run['journal'].finish('failed')
+            if run: run['journal'].finish('failed')
             raise
 
     def _quarantine(self, sources, reason):
@@ -574,26 +597,33 @@ class MemoryPipeline:
                     if old is None:
                         old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
                                     if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
-                    renamed = None
+                    renamed = occurred = None
+                    said = max(src['at'] for src in sources if src['source_id'] in {ref['source_id'] for ref in item['evidence']})
                     if old is None and item['kind'] == 'name':
-                        # One name at a time: a new one is the next version of the current one, unless that was set after
+                        # One name at a time: a new one is the next version of the current one, unless that was said after
                         # the user said this one.
-                        current = db.execute("SELECT fact_id,version,recorded_at FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
-                        if current and current[2] > max(src['at'] for src in sources if src['source_id'] in {ref['source_id'] for ref in item['evidence']}):
+                        current, occurred = current_name(db), said
+                        if current and current[3] > said:
                             findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
                         old = renamed = current[:2] if current else None
                     elif old is None and isinstance(item.get('supersedes'),str):
                         # A change of mind is the next version of the fact it replaces, as a new name is.
-                        replaced = db.execute("SELECT fact_id,version,source FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+                        replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
                                               (item['supersedes'],item['kind'],owner)).fetchone()
+                        # A day's older words do not replace what was recorded after them.
+                        if replaced and day and replaced[3] > said:
+                            findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
                         # An observation or inference never retires what the user said.
                         if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
                             old = renamed = replaced[:2]
+                    elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (old[0],)).fetchone()[0] not in TRUSTED:
+                        # The user's own words confirm an observed or inferred fact: the next version carries their authority.
+                        renamed = old[:2]
                     if old and memory._locked(old[0]):
                         findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
                     supported = {ref['source_id'] for ref in item['evidence']}
                     # A daily memory cites the episodes it quotes, so forgetting one of them forgets it too.
-                    cited = [f'episode:{src["id"]}@{day[0][4:]}' for src in sources if day and src['kind'] == 'episode' and src['source_id'] in supported]
+                    cited = [f'episode:{src["id"]}@{dt.date.fromtimestamp(src["at"]).isoformat()}' for src in sources if day and src['kind'] == 'episode' and src['source_id'] in supported]
                     evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
                     sightings = [src for src in sources if src['source_id'] in supported]
                     if renamed:
@@ -602,7 +632,7 @@ class MemoryPipeline:
                         db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ('active','candidate')", (ident,))
                         # Days the old words were seen do not count toward promoting the new ones.
                         db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (ident,))
-                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),None,state=item['state'],owner=owner,by='pipeline')
+                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     elif old:
                         ident, version = old[:2]
@@ -616,7 +646,7 @@ class MemoryPipeline:
                             db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (ident,))
                     else:
                         ident, version = str(uuid.uuid4()), 1
-                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),None,state=item['state'],owner=owner,by='pipeline')
+                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     source, state = db.execute("SELECT source,state FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
                     commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':state,'evidence':item['evidence']})

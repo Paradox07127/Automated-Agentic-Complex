@@ -11,7 +11,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.memory import MemoryMixin
 from character_agent.services.knowledge import KnowledgeService
-from character_agent.services.memory_pipeline import MemoryPipeline
+from character_agent.services.memory_pipeline import MemoryPipeline, called_as
 from infra.store import open_store
 from personal.episodes import Episodes
 from personal.history import History
@@ -161,21 +161,41 @@ class DailyPassTests(unittest.TestCase):
         self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', resetting=False, closing=False, history_generation=0,
                                       episodes=Episodes(self.db, self.memory.lock),
                                       history=History(self.db, self.memory.lock, character_id='c1'),
-                                      characters=SimpleNamespace(ids=lambda: ['c1'], available=lambda cid: True))
-        self.calls, self.reply = [], None
+                                      characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))
+        self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
         def run(purpose, instructions, evidence, *, valid, validate_output, character_id):
             self.calls.append(evidence)
+            if self.run_error: raise ValueError(self.run_error)
+            if self.during_run: self.during_run()
             validate_output(self.reply)
             return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
                     'journal': SimpleNamespace(commit_extraction=lambda *_: 'committed', record=Mock(), outcome=Mock(), finish=Mock())}
         controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run), _permitted=lambda source, row=None: True,
-                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item))
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None)
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
+        self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
 
-    def episode(self, at, title, description):
-        values = (at, at + 600, title, description, '[]', '[]', '[]', '[]', at, '[]', 0, 'unknown', '[]', '[]', 3, None, 0, 'c1')
+    def episode(self, at, title, description, owner='c1'):
+        values = (at, at + 600, title, description, '[]', '[]', '[]', '[]', at, '[]', 0, 'unknown', '[]', '[]', 3, None, 0, owner)
         return self.db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,'
                                'presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES(' + ','.join('?' * 18) + ')', values).lastrowid
+
+    def turn(self, turn_id, text, at, character_id='c1'):
+        self.server.history.record(turn_id=turn_id, source='text', character_id=character_id, persona_revision=1,
+                                   user_text=text, reply='好的', state='completed', started_at=at)
+        self.db.commit()
+
+    def caught_up(self):
+        """The batch pass has read every turn so far."""
+        last = self.db.execute('SELECT MAX(id) FROM history_turns').fetchone()[0]
+        self.memory.set_setting('agent_memory_history_cursor', str(last))
+
+    def run_previous_day(self):
+        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
+        return self.pipeline.run_day()
+
+    def sent(self):
+        return [s['source_id'] for s in self.calls[-1]['sources']]
 
     def test_previous_day_is_read_whole_and_a_single_mention_is_active_at_once(self):
         day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
@@ -186,6 +206,7 @@ class DailyPassTests(unittest.TestCase):
         self.server.history.record(turn_id='t1', source='text', character_id='c1', persona_revision=1,
                                    user_text='我平时用 Blender 做渲染检查', reply='好的', state='completed', started_at=day + 7200)
         self.db.commit()
+        self.caught_up()
         self.reply = {'no_new_knowledge': False, 'memories': [
             {'scope': 'shared', 'kind': 'preference', 'text': '不喜欢主页上堆按钮', 'confidence': .9,
              'evidence': [{'source_id': f'episode:{first}', 'quote': '主页不能把一堆按钮丢在桌面上'}]},
@@ -233,6 +254,176 @@ class DailyPassTests(unittest.TestCase):
         self.pipeline.tick(self.now + 200)
         self.assertEqual(self.calls, [])
         self.assertFalse(self.pipeline.running)
+
+    def test_daily_pass_does_not_run_or_commit_while_character_is_hidden(self):
+        first = self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.server.avatar = {'visible': False}
+        self.assertIsNone(self.run_previous_day())
+        self.assertEqual(self.calls, [])
+        self.server.avatar = {'visible': True}
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '深夜还在写代码', 'confidence': .9,
+             'evidence': [{'source_id': f'episode:{first}', 'quote': '23 点后仍在提交代码'}]}]}
+        self.during_run = lambda: setattr(self.server, 'avatar', {'visible': False})
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 1)
+        self.assertFalse(self.memory.active())
+
+    def test_each_character_reads_the_day_once_and_episode_evidence_names_the_day(self):
+        first = self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '深夜还在写代码', 'confidence': .9,
+             'evidence': [{'source_id': f'episode:{first}', 'quote': '23 点后仍在提交代码'}]}]}
+        self.run_previous_day()
+        [fact] = self.memory.active()
+        self.assertIn(f'episode:{first}@2026-12-16', fact['evidence'])
+        self.server.character = 'c2'
+        self.turn('t2', '我平时用 Blender 做渲染检查', self.day + 60, 'c2')
+        self.caught_up()
+        self.reply = {'no_new_knowledge': True, 'memories': []}
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.sent(), ['history:t2'])
+
+    def test_turns_and_episodes_from_before_memory_was_resumed_are_not_read(self):
+        self.memory.set_setting('agent_memory_since', str(self.day + 3600))
+        self.episode(self.day, '暂停时', '暂停期间的工作。')
+        later = self.episode(self.day + 7200, '恢复后', '恢复后的工作。')
+        self.db.commit()
+        self.turn('paused', '暂停期间说的话', self.day + 60)
+        self.turn('resumed', '恢复后说的话', self.day + 7300)
+        self.caught_up()
+        self.run_previous_day()
+        self.assertEqual(self.sent(), [f'episode:{later}', 'history:resumed'])
+
+    def test_a_forgotten_turn_is_not_read_again(self):
+        self.turn('forgotten', '我住在杭州', self.day)
+        self.turn('kept', '我平时用 Blender', self.day + 60)
+        self.caught_up()
+        self.memory.delete(self.memory.add('住在杭州', 'asserted_by_user', manual=True))
+        self.run_previous_day()
+        self.assertEqual(self.sent(), ['history:kept'])
+
+    def test_another_characters_episodes_and_candidates_are_not_read(self):
+        mine = self.episode(self.day, '我的', '和 c1 一起。')
+        self.episode(self.day + 60, '别人的', '和 c2 一起。', owner='c2')
+        with self.memory.lock:
+            self.memory._insert('theirs', 1, 'agreement', '和 c2 的约定', 'observed_context', '[]', None,
+                                state='candidate', owner='c2', by='pipeline')
+        self.db.commit()
+        shared = self.memory.add('深夜还在写代码', 'observed_context', kind='fact', state='candidate')
+        self.run_previous_day()
+        self.assertEqual(self.sent(), [f'episode:{mine}'])
+        self.assertEqual([f['fact_id'] for f in self.calls[-1]['existing']], [shared])
+
+    def test_the_day_waits_until_the_batch_pass_has_read_every_turn(self):
+        self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
+        self.turn('pending', '我平时用 Blender', self.day + 60)
+        self.assertIsNone(self.run_previous_day())
+        self.assertEqual(self.calls, [])
+        self.caught_up()
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_long_day_sends_at_most_a_hundred_sources(self):
+        for i in range(105): self.turn(f't{i}', f'第{i}句话', self.day + i)
+        self.caught_up()
+        self.run_previous_day()
+        self.assertEqual(self.sent(), [f'history:t{i}' for i in range(100)])
+
+    def test_an_oversized_source_does_not_hide_the_rest_of_the_day(self):
+        self.turn('huge', '长' * 70000, self.day)
+        self.turn('short', '我平时用 Blender', self.day + 60)
+        self.caught_up()
+        self.run_previous_day()
+        self.assertEqual(self.sent(), ['history:short'])
+
+    def test_the_newest_hundred_memories_are_sent(self):
+        ids = [self.memory.add(f'记忆{i}', 'asserted_by_user', manual=True) for i in range(150)]
+        self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.run_previous_day()
+        self.assertEqual([f['fact_id'] for f in self.calls[-1]['existing']], ids[50:])
+
+    def test_a_day_whose_reply_stays_malformed_is_not_asked_again(self):
+        self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.run_error = 'semantic_busy'
+        with self.assertRaises(ValueError): self.run_previous_day()
+        self.assertFalse(self.db.execute("SELECT 1 FROM agent_memory_processed WHERE source_id LIKE 'day:%'").fetchall())
+        self.run_error = 'invalid_semantic_json'
+        self.pipeline.run_day()
+        [(version,)] = self.db.execute("SELECT version FROM agent_memory_processed WHERE source_id LIKE 'day:%'").fetchall()
+        self.assertTrue(version.startswith('quarantined:'))
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_day_does_not_replace_a_fact_stated_after_it(self):
+        newer = self.memory.add('喜欢深色主题', 'asserted_by_user', kind='preference', manual=True)
+        self.turn('old', '我喜欢浅色主题', self.day)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '喜欢浅色主题', 'confidence': .9, 'supersedes': newer,
+             'evidence': [{'source_id': 'history:old', 'quote': '喜欢浅色主题'}]}]}
+        result = self.run_previous_day()
+        self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
+        self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
+
+    def test_the_users_own_words_confirm_an_observed_candidate(self):
+        candidate = self.memory.add('喜欢胶囊形按钮', 'observed_context', kind='preference', state='candidate')
+        self.turn('t1', '我喜欢胶囊形按钮', self.day)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '喜欢胶囊形按钮', 'confidence': .9, 'same_as': candidate,
+             'evidence': [{'source_id': 'history:t1', 'quote': '喜欢胶囊形按钮'}]}]}
+        self.run_previous_day()
+        [fact] = self.memory.active()
+        self.assertEqual((fact['fact_id'], fact['source']), (candidate, 'asserted_by_user'))
+        profile = KnowledgeService(memory=self.memory, permitted=lambda source, row: True).call('personal_profile', {})['items']
+        self.assertIn(candidate, [item['id'] for item in profile])
+
+
+class NameTests(unittest.TestCase):
+    """How the user asks to be called, and which name a new title replaces."""
+    setUp = CandidateTests.setUp
+
+    def name(self, ident, title, at):
+        sources = [{'source_id':ident, 'version':'v1', 'kind':'conversation', 'at':at, 'user':f'叫我{title}', 'assistant':'', 'requires':[]}]
+        value = {'no_new_knowledge':False, 'title':'称呼', 'summary':'用户说怎么称呼',
+                 'projects':[{'subject':'称呼', 'goal':'改称呼', 'evidence':[ident]}],
+                 'memories':[{'scope':'shared', 'kind':'name', 'text':title, 'confidence':.9,
+                              'evidence':[{'source_id':ident, 'quote':f'叫我{title}'}]}]}
+        run = {'run_id':ident, 'value':value, 'journal':SimpleNamespace(commit_extraction=lambda *_:'committed')}
+        return self.pipeline.commit(run, sources, self.pipeline.validate(value, sources), lambda:True)
+
+    def test_requests_that_are_not_titles_give_no_name(self):
+        for text in ('call me a taxi', 'Call me at noon', 'call me maybe', '叫我明早六点起床', '叫我七点'):
+            self.assertIsNone(called_as(text), text)
+        self.assertEqual(called_as('call me Lin please'), 'Lin')
+        self.assertEqual(called_as('call me Lin'), 'Lin')
+        self.assertEqual(called_as('叫我小林'), '小林')
+        self.assertEqual(called_as('叫我明明'), '明明')
+        self.assertIsNone(called_as('叫我晚上十点睡觉'))
+
+    def test_a_new_title_replaces_the_name_in_use(self):
+        older = self.memory.add('小林', 'confirmed_by_user', kind='name', manual=True)
+        self.now += 60
+        newer = self.memory.add('小王', 'confirmed_by_user', kind='name', manual=True)
+        self.pipeline.heard('叫我小周', 'line-1')
+        states = lambda ident: self.db.execute('SELECT state FROM facts WHERE fact_id=? ORDER BY version', (ident,)).fetchall()
+        self.assertEqual(states(older), [('active',)])
+        self.assertEqual(states(newer), [('corrected',), ('active',)])
+        self.assertEqual(self.memory.title(), '小周')
+
+    def test_a_name_said_later_replaces_one_committed_late(self):
+        said = self.now
+        self.now += 100
+        self.name('first', '小林', said)
+        self.assertEqual(self.memory.title(), '小林')
+        self.name('second', '小周', said + 50)
+        self.assertEqual(self.memory.title(), '小周')
 
 
 if __name__ == '__main__': unittest.main()
