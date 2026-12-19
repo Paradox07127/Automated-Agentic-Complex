@@ -248,12 +248,12 @@
     "next": "Enter the voice service token in Features"
   },
   "blacklist_pattern_invalid": {
-    "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, she sees no window that has a title",
-    "next": "Fix this rule in Settings › Privacy & Data; the error details name the rule"
+    "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, the character sees no window that has a title",
+    "next": "Fix this rule in Features › Screen Awareness; the error details name the rule"
   },
   "blacklist_unreadable": {
     "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",
-    "next": "Save the exclude list again in Settings › Privacy & Data"
+    "next": "Save the exclude list again in Features › Screen Awareness"
   },
   "timeout": {
     "reason": "This request waited too long without a reply and timed out",
