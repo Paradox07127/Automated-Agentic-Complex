@@ -16,7 +16,8 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
+import { Band } from '../../src/pages/settings/Band';
+import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { usePerms } from '../../src/pages/settings/perms';
@@ -27,7 +28,9 @@ import { openSteps, SettingsHost } from './settingsHarness';
 
 const SpeakGroup = () => (
   <>
-    <VoiceBand />
+    <Band plugin="voice">
+      <VoiceRows />
+    </Band>
     <ProactiveRows />
   </>
 );

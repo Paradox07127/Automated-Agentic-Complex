@@ -78,6 +78,14 @@
   scrollbar-width: thin;
 }
 
+/* 功能's canvas in place of the list: it fills the page and pans inside itself. */
+.board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* The page frame: 24 px page margin, 16 above the first section, 32 under the last. */
 .inner {
   max-width: 1180px;

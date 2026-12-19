@@ -14,7 +14,8 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
+import { Band } from '../../src/pages/settings/Band';
+import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -30,7 +31,9 @@ import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
   <>
-    <VoiceBand />
+    <Band plugin="voice">
+      <VoiceRows />
+    </Band>
     <ProactiveRows />
   </>
 );
@@ -687,7 +690,7 @@ describe('rows for 简报时间 and 代理', () => {
 
   async function mount(search: string) {
     await pluginsSaved();
-    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
@@ -741,7 +744,7 @@ describe('groups follow live state and the agentd-off lock', () => {
     window.location.hash = '';
   });
 
-  function mountWithRouter(node: ReactNode, initial = '/?still=1') {
+  function mountWithRouter(node: ReactNode, initial = '/?still=1&view=list') {
     const root = createRootRoute({ component: () => <>{node}</> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [initial] }) });
     return render(

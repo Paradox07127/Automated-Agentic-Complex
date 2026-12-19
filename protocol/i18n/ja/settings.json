@@ -1033,5 +1033,159 @@
   },
   "card": {
     "details": "詳細"
+  },
+  "featureBoard": {
+    "view": {
+      "label": "表示",
+      "canvas": "キャンバス",
+      "list": "リスト"
+    },
+    "count": "{{on}}/{{total}} オン",
+    "sections": {
+      "chat": "会話と音声",
+      "tasks": "タスクと操作",
+      "create": "創作と遊び",
+      "external": "外部接続",
+      "screen": "画面と日報",
+      "custom": "カスタムプラグイン"
+    },
+    "state": {
+      "lit": "オン",
+      "off": "オフ",
+      "lock": "前提なし"
+    },
+    "any": "いずれか",
+    "legend": {
+      "lit": "前提がオン",
+      "off": "前提がオフ",
+      "join": "いずれかがオンでよい"
+    },
+    "plugin": "プラグイン",
+    "customEmpty": "追加したプラグインはまだありません",
+    "effect": {
+      "light_ai": "会話し、話した内容を覚える",
+      "voice": "声で返事をし、声も聞き取る",
+      "screen_awareness": "使っているウィンドウと作業を把握",
+      "screen_reading": "キーを押すと画面を一度読む",
+      "daily_brief": "毎日 1 ページの記録を書く",
+      "coding_sessions": "コーディングエージェントの作業を追う",
+      "personal_agent": "長い作業をバックグラウンドで、定時にも",
+      "harness_bridge": "インストール済みのエージェントをエンジンに",
+      "computer_use": "許可したウィンドウでクリック・入力",
+      "external_access": "他のエージェントがオペレーターと会話",
+      "motion_generation": "一文から新しいモーションを生成",
+      "motion_capture": "動画の動きをオペレーターに適用",
+      "card_game": "オペレーターとブラックジャック",
+      "screen_live": "説明・案内・操作を頼める"
+    },
+    "needs": "前提",
+    "drives": "可能にする",
+    "or": "または",
+    "settings": "設定",
+    "settingsOff": "オンにすると設定できます",
+    "noSettings": "この機能に固有の設定はありません",
+    "kernelRows": "エンジン・アカウント・モデル",
+    "kernelGo": "AI エンジンで設定",
+    "where": "表示される場所",
+    "whereOff": "オンにすると表示される場所",
+    "place": {
+      "palette": "コマンドパレット",
+      "ring": "デスクトップのホイール",
+      "dock": "デスクトップのホバーキー",
+      "quick": "クイック入力",
+      "hotkey": "グローバルショートカット",
+      "topbar": "上部バー",
+      "elsewhere": "その他"
+    },
+    "entry": {
+      "light_ai": {
+        "page": "ページ全体",
+        "profile": "「プロファイル」タブ",
+        "keys": "「会話」と「プロファイル」キー",
+        "ring": "「会話を開く」",
+        "palette": "「AIチャットを開く」"
+      },
+      "voice": {
+        "mic": "入力欄のマイクキー",
+        "pane": "「声質」パネル",
+        "quick": "マイクキー",
+        "dock": "「話す」キー",
+        "stop": "「音声を停止」キー",
+        "hotkey": "押して話す・一度押して話す"
+      },
+      "screen_awareness": {
+        "tabs": "「振り返り」「プロジェクト」タブ",
+        "key": "「振り返り」キー",
+        "ring": "「観察を停止」",
+        "brief": "「時間」タブと除外リスト"
+      },
+      "screen_reading": {
+        "home": "「画面読み取り」キー",
+        "dock": "「画面読み取り」キー",
+        "quick": "「このウィンドウを添付」",
+        "palette": "「画面読み取り」",
+        "hotkey": "画面読み取り、選択テキストの読み取り"
+      },
+      "daily_brief": {
+        "page": "ページ全体",
+        "keys": "「日報」「今日」「時間」キー",
+        "projects": "「プロジェクト」タブ"
+      },
+      "coding_sessions": {
+        "group": "「エージェントセッション」グループ",
+        "editor": "新しいタスクの「コードセッション」",
+        "brief": "進行中のセッション"
+      },
+      "personal_agent": {
+        "tasks": "「定時」タブと新しいタスク",
+        "attach": "入力欄の「＋」でファイル追加",
+        "home": "「定時」キー",
+        "palette": "「タスクを任せる」⌘N"
+      },
+      "harness_bridge": {
+        "kernel": "「AI エンジン」のエンジン選択",
+        "palette": "「エンジンを再検出」"
+      },
+      "computer_use": {
+        "banner": "オペレーターが操作中の「PC操作」バナー",
+        "none": "常設のキーはなく、会話やタスクで頼む"
+      },
+      "external_access": {
+        "count": "未処理とリマインダーの件数に含まれる",
+        "none": "専用のキーはありません"
+      },
+      "motion_generation": {
+        "tab": "モーションの「生成」タブ",
+        "ring": "「モーション生成」",
+        "palette": "「モーション生成を開く」"
+      },
+      "motion_capture": {
+        "page": "「動画モーションキャプチャ」",
+        "ring": "「動画モーションキャプチャ」",
+        "palette": "「動画モーションキャプチャ」"
+      },
+      "card_game": {
+        "ring": "「遊ぶ」の「トランプ」"
+      },
+      "screen_live": {
+        "ring": "「共同作業」「共同作業の設定」"
+      }
+    },
+    "facts": "権限と費用",
+    "perm": "システム権限",
+    "sends": "外部に送るもの",
+    "cost": "費用",
+    "permNone": "不要",
+    "costNone": "無料",
+    "stops": "オフにすると{{names}}も止まります。",
+    "turnOn": "オンにする",
+    "turnOff": "オフにする",
+    "turnOnWith": "{{names}}と一緒にオンにする",
+    "pickKernel": "AI エンジンでエンジンを選ぶ",
+    "jump": {
+      "keys": "{{name}}のショートカット",
+      "records": "{{name}}の記録",
+      "go": "「機能」で設定"
+    }
   }
 }

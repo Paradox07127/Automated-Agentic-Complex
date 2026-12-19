@@ -27,7 +27,7 @@ async function mount() {
   const root = createRootRoute({ component: Outlet });
   const features = createRoute({ getParentRoute: () => root, path: '/features', component: FeaturesPage });
   const chat = createRoute({ getParentRoute: () => root, path: '/chat', component: () => <p>对话页</p> });
-  const router = createRouter({ routeTree: root.addChildren([features, chat]), history: createMemoryHistory({ initialEntries: ['/features?still=1'] }) });
+  const router = createRouter({ routeTree: root.addChildren([features, chat]), history: createMemoryHistory({ initialEntries: ['/features?still=1&view=list'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />

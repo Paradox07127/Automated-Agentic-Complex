@@ -33,7 +33,7 @@ function installWindows() {
 async function mount(search: string, page = SettingsPage) {
   await pluginsSaved();
   const root = createRootRoute({ component: page });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -108,7 +108,12 @@ describe('settings on the Windows shell', () => {
     cleanup();
     await mount('&group=keys');
     await waitFor(() => expect(row('hk_quick')).not.toBeNull());
-    expect([unlinked('hk_ptt'), unlinked('hk_talk'), unlinked('hk_quick')]).toEqual(['unlinked', 'unlinked', null]);
+    expect(unlinked('hk_quick')).toBeNull();
+    cleanup();
+    // 语音's keys are set in its details on 功能.
+    await mount('&item=hk_ptt', FeaturesPage);
+    await waitFor(() => expect(row('hk_talk')).not.toBeNull());
+    expect([unlinked('hk_ptt'), unlinked('hk_talk')]).toEqual(['unlinked', 'unlinked']);
   });
 
   it('lists no permission row in search before the shell has said which it reads', async () => {

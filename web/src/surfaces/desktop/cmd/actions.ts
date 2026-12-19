@@ -73,9 +73,10 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
 }
 
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most: 动作 (停止 while she plays, named from her
- *  `actions`), 免打扰 (opens quietItems; 结束免打扰 while quiet, 开会 or the pause holds), 展示, 隐藏, 位置与大小 (回到屏幕底 in bust), 打开对话,
- *  送礼物 (off with `gift`, why it cannot play) and 玩法 (playItems; 更多功能 itself while no plug-in of it is on, 停止共享 while sharing). */
-export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false, gift: string | null = null): CmdItem[] {
+ *  `actions`), 免打扰 (opens quietItems; 结束免打扰 while quiet, 开会 or the pause holds), 展示, 隐藏, 位置与大小 (回到屏幕底 in bust), 打开对话
+ *  (an empty slot while no chat kernel runs), 送礼物 (off with `gift`, why it cannot play) and 玩法 (playItems; 更多功能 itself while no
+ *  plug-in of it is on, 停止共享 while sharing). */
+export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false, gift: string | null = null): (CmdItem | null)[] {
   const held = quietHeld(s, now);
   const t = i18next.t;
   return [
@@ -90,10 +91,9 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
-    {
-      id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' },
-      ...(!s?.plugins.some((p) => p === 'light_ai' || p === 'harness_bridge') && { off: offReason('light_ai') }),
-    },
+    s?.plugins.some((p) => p === 'light_ai' || p === 'harness_bridge')
+      ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
+      : null,
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }

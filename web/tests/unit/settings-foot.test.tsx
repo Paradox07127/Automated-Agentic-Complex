@@ -4,6 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { featureRows } from '../../src/pages/settings/registry';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -11,7 +12,7 @@ import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 async function mount(search: string) {
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -84,11 +85,19 @@ describe('设置: the foot line', () => {
     await waitFor(async () => expect((await row('uiZoom')).hasAttribute('data-sel')).toBe(true));
   });
 
-  it('a row whose plug-in is off is unavailable and says in the row where to turn it on', async () => {
-    await mount('&group=keys');
+  it('a row whose plug-in is off is unavailable and its details say it is set once on', async () => {
+    pluginsOn('light_ai');
+    await pluginsSaved();
+    // The row is set in its plug-in's details on 功能's canvas.
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=hk_look'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
     const look = await row('hk_look');
     expect(look.getAttribute('aria-disabled')).toBe('true');
-    expect(look.textContent).toContain('在「功能」开启');
+    expect(screen.getByRole('complementary').textContent).toContain('开启后可设置');
   });
 });
 

@@ -29,7 +29,7 @@ function install(caps: Partial<Capabilities> = {}) {
 async function mount(page: string, component: RouteComponent, search: string) {
   window.location.hash = `#/${page}?still=1${search}`;
   const root = createRootRoute({ component });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />

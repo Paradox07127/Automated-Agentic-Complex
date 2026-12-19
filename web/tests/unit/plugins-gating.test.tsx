@@ -36,7 +36,7 @@ afterEach(() => {
 /** `group=perm`, the plug-in cards, is the 功能 page. */
 async function mount(search: string) {
   const root = createRootRoute({ component: search.includes('group=perm') ? FeaturesPage : SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -105,7 +105,8 @@ describe('settings rows of a plug-in', () => {
           if (id.startsWith('hk_page_')) expect(pageKeys().map(([page]) => `hk_page_${page}`), s).toContain(id);
           continue;
         }
-        expect(groupOf(id), s).toBe(tab);
+        // A plug-in's own rows are set in its details on 功能, whichever tab plugins.json names.
+        expect(groupOf(id), s).toBe('perm');
         expect(rowShown(id, off, true), s).toBe(false);
         expect(rowShown(id, { ...off, [p.id]: true }, true), s).toBe(true);
       }
@@ -184,7 +185,7 @@ describe('core pages with the plug-ins at their defaults', () => {
     const paths = spyPaths();
     for (const Page of [ChatPage, MemoryPage]) {
       const root = createRootRoute({ component: Page });
-      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&view=list'] }) });
       render(
         <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={router} />

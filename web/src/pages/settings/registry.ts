@@ -138,7 +138,7 @@ const RAW: Raw[] = [
   ['briefHour', 'perm', 'sense'],
   ['keys', 'privacy', 'masking', 'settingsItems:items.sense_input_counts'],
   ['mask', 'privacy', 'masking', 'settingsItems:items.redact_sensitive'],
-  ['exclude', 'privacy', 'masking'],
+  ['exclude', 'perm', 'sense'],
   ['appTheme', 'general', 'appearance', 'settingsItems:items.app_theme'],
   ['winBg', 'general', 'appearance', 'settingsItems:items.window_background'],
   ['glassAlpha', 'general', 'appearance', 'settingsItems:items.window_glass_alpha'],
@@ -188,19 +188,19 @@ const RAW: Raw[] = [
   ['svc_mocap', 'perm', 'create'],
   ['mocapToken', 'perm', 'create'],
   ['svc_llm', 'kernel', 'account'],
-  ['hk_ptt', 'keys', 'globalShortcuts', 'settingsItems:items.voice_hotkey'],
-  ['hk_talk', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_talk'],
+  ['hk_ptt', 'perm', 'chat', 'settingsItems:items.voice_hotkey'],
+  ['hk_talk', 'perm', 'chat', 'settingsItems:items.hotkey_talk'],
   ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
-  ['hk_look', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_look'],
+  ['hk_look', 'perm', 'sense', 'settingsItems:items.hotkey_look'],
   ['hk_hide', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_toggle_avatar'],
   ['hk_pass', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_click_through'],
   ['hk_wheel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_radial_menu'],
-  ['hk_sel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_selection'],
+  ['hk_sel', 'perm', 'sense', 'settingsItems:items.hotkey_selection'],
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
   ['archive', 'privacy', 'retention'],
   ['datadir', 'privacy', 'retention'],
-  ['delrecent', 'privacy', 'delete'],
-  ['delact', 'privacy', 'delete'],
+  ['delrecent', 'perm', 'sense'],
+  ['delact', 'perm', 'sense'],
   ['reset', 'about', 'troubleshooting'],
   ['delall', 'privacy', 'delete'],
   ['ver', 'about', 'about'],
@@ -386,8 +386,8 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   motion_capture: ['svc_mocap', 'mocapToken'],
 };
 
-/** A plug-in's own rows, its switch left out: those under its card's 细项 on 功能, then those plugins.json gives it on a 设置 tab
- *  (hot keys, privacy, the kernel's). `groupOf` says where each one is drawn now. */
+/** A plug-in's own rows, its switch left out: those under its card's 细项 on 功能, then the rest plugins.json gives it (hot keys,
+ *  its records, the kernel's). `groupOf` says where each one is drawn: 'perm' on 功能, the kernel's on AI 引擎. */
 export function featureRows(p: PluginId): string[] {
   const elsewhere = Object.entries(ROW_PLUGIN).filter(([id, owner]) => owner === p && groupOf(id) != null).map(([id]) => id);
   return [...new Set([...(CARD_ROWS[p] ?? []), ...elsewhere])];
@@ -398,7 +398,7 @@ export function cardOf(id: string): PluginId | null {
   const row = rowOf(id);
   const own = PLUGINS.find((p) => pluginKey(p.id) === row);
   if (own) return own.id;
-  return (Object.entries(CARD_ROWS) as [PluginId, readonly string[]][]).find(([, rows]) => rows.includes(row))?.[0] ?? null;
+  return PLUGINS.find((p) => featureRows(p.id).includes(row) && groupOf(row) === 'perm')?.id ?? null;
 }
 
 export function groupOf(id: string): GroupId | null {

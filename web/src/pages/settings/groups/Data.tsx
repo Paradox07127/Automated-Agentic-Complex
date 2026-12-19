@@ -8,6 +8,7 @@ import { ARCHIVE } from '../fields';
 import { Btn } from '../../../ui';
 import type { ConfirmSpec } from '../model';
 import { defaultsOf } from '../native';
+import { FeatureJumpRow } from '../FeatureJumpRow';
 import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -48,14 +49,11 @@ const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
 
-/** 隐私与数据's data sections: how long history stays and where, then every way to delete (each confirmed on the white card). */
-export function DataSections() {
+/** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
+export function ForgetRows() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, agentdOff } = useSettings();
-  // The deletions go through agentd; 删除全部 runs agentd's offline reset.
   const ro = groupRo || agentdOff;
-  const c = useControls();
-  const bridge = getBridge();
   /** `run` resolves to the success line; a failure toasts its reason instead. */
   const ask = (spec: Omit<ConfirmSpec, 'onConfirm'>, run: () => Promise<string>, failed: (error: string) => string) =>
     model.ask({
@@ -66,6 +64,42 @@ export function DataSections() {
           (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
         ),
     });
+  return (
+    <>
+      <SetRow
+        id="delrecent"
+        title={labelOf('delrecent')}
+        desc={i18next.t('settings:outbound.erase.recent')}
+        control={RANGES.map((range) => {
+          const x = t(`data.range.${range}`);
+          return (
+            <Btn key={range} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(dataConfirm('delrecent', x), async () => t('data.deletedRecent', { span: x, count: sum(await forgetRecent(range)) }), (error) => t('data.deleteFailed', { error }))}>
+              {x}
+            </Btn>
+          );
+        })}
+      />
+      <SetRow
+        id="delact"
+        title={labelOf('delact')}
+        desc={i18next.t('settings:outbound.erase.act')}
+        control={
+          <Btn variant="danger" disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : undefined} onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })), (error) => t('data.clearFailed', { error }))}>
+            {t('data.clearButton')}
+          </Btn>
+        }
+      />
+    </>
+  );
+}
+
+/** 隐私与数据's data sections: how long history stays and where, then every way to delete (each confirmed on the white card);
+ *  屏幕感知's own records are deleted in its details on 功能. */
+export function DataSections() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model, ro: groupRo } = useSettings();
+  const c = useControls();
+  const bridge = getBridge();
   const wipe = () =>
     model.ask({
       ...WIPE,
@@ -101,29 +135,7 @@ export function DataSections() {
       </SetSection>
 
       <SetSection title={t('data.cleanup')}>
-        <SetRow
-          id="delrecent"
-          title={labelOf('delrecent')}
-          desc={i18next.t('settings:outbound.erase.recent')}
-          control={RANGES.map((range) => {
-            const x = t(`data.range.${range}`);
-            return (
-              <Btn key={range} disabled={ro} disabledReason={t('shared.agentdOff')} onClick={() => ask(dataConfirm('delrecent', x), async () => t('data.deletedRecent', { span: x, count: sum(await forgetRecent(range)) }), (error) => t('data.deleteFailed', { error }))}>
-                {x}
-              </Btn>
-            );
-          })}
-        />
-        <SetRow
-          id="delact"
-          title={labelOf('delact')}
-          desc={i18next.t('settings:outbound.erase.act')}
-          control={
-            <Btn variant="danger" disabled={ro} disabledReason={t('shared.agentdOff')} onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })), (error) => t('data.clearFailed', { error }))}>
-              {t('data.clearButton')}
-            </Btn>
-          }
-        />
+        <FeatureJumpRow plugin="screen_awareness" title={i18next.t('settings:featureBoard.jump.records', { name: labelOf('plugins.screen_awareness') })} />
         <SetRow
           id="delall"
           title={labelOf('delall')}

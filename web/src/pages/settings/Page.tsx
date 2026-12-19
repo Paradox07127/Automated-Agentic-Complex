@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -110,11 +110,12 @@ function useSearchParams(features: boolean) {
   }, [search, features]);
 }
 
-// Navigating keeps the view flags so a light-theme or still session stays in that mode.
+// Navigating keeps the view flags so a light-theme or still session stays in that mode, and 功能 in its list.
 function carry(prev: Record<string, unknown>, next: Record<string, string>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...next };
   if (prev.theme !== undefined) out.theme = prev.theme;
   if (prev.still !== undefined) out.still = prev.still;
+  if (prev.view !== undefined) out.view = prev.view;
   return out;
 }
 
@@ -124,8 +125,9 @@ export function SettingsPage() {
   return <SettingsBody key={demo ?? 'none'} />;
 }
 
-/** 设置, or with `features` the 功能 page: the plug-in cards of the 'perm' group under the same reads, bottom bar and confirm cards. */
-export function SettingsBody({ features = false }: { features?: boolean }) {
+/** 设置, or with `features` the 功能 page: the plug-in cards of the 'perm' group under the same reads, bottom bar and confirm cards;
+ *  `board` in place of the scrolling list (功能's canvas). */
+export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common']);
   const { state, demo, still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
@@ -308,6 +310,17 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
       () => model.notify({ message: t('page.configCannotOpen'), severity: 'warning' }),
     );
 
+  const roBar = nativeRo && (
+    <ErrBar
+      message={nativeRoText()}
+      extra={
+        <Btn go onClick={openConfig}>
+          {t('page.openConfig')}
+        </Btn>
+      }
+    />
+  );
+
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   let body;
   if (away) body = null;
@@ -343,23 +356,21 @@ export function SettingsBody({ features = false }: { features?: boolean }) {
           />
         )}
         <SRowFootScope>
-          <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
-            <div className={styles.inner} data-g="content">
-              {nativeRo && (
-                <ErrBar
-                  message={nativeRoText()}
-                  extra={
-                    <Btn go onClick={openConfig}>
-                      {t('page.openConfig')}
-                    </Btn>
-                  }
-                />
-              )}
-              <div key={view} data-group={view} data-g="list">
-                {body}
+          {board != null && !away ? (
+            <div className={styles.board} onKeyDownCapture={moveRow} onFocus={focusRow}>
+              {roBar}
+              {board}
+            </div>
+          ) : (
+            <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
+              <div className={styles.inner} data-g="content">
+                {roBar}
+                <div key={view} data-group={view} data-g="list">
+                  {body}
+                </div>
               </div>
             </div>
-          </div>
+          )}
           <ApplyBar />
         </SRowFootScope>
       </div>

@@ -5,7 +5,6 @@ import { downloadVoiceModel, readVoiceModels, resetVoice, retryVoiceBase } from 
 import { downloadSize, voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
 import type { WireVoiceModels } from '../../../domain/wire';
 import { failure } from '../api';
-import { Band } from '../Band';
 import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -74,8 +73,8 @@ function MicDeviceRow() {
   );
 }
 
-/** 语音: the voice plug-in's card, whether replies are read out, the voice it speaks in now, then `children`, the voice service's card. */
-export function VoiceBand({ children }: { children?: ReactNode }) {
+/** 语音's rows: whether replies are read out, how loud, the microphone, the voice it speaks in now, then `children`, the voice service's card. */
+export function VoiceRows({ children }: { children?: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro: groupRo, agentdOff, diag, reload } = useSettings();
   const c = useControls();
@@ -125,7 +124,7 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
   const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
-    <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('micDevice'), labelOf('svc_tts')].join(t('shared.listSep'))}>
+    <>
       <SetRow
         id="mute"
         title={labelOf('mute')}
@@ -178,6 +177,6 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
         }
       />
       {children}
-    </Band>
+    </>
   );
 }

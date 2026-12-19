@@ -25,7 +25,7 @@ const client = () => createQueryClient();
 
 function mount(component: () => React.ReactNode, search: string) {
   const root = createRootRoute({ component });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={client()}>
       <RouterProvider router={router} />

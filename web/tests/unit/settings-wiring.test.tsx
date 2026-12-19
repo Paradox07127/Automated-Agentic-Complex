@@ -22,7 +22,8 @@ import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
+import { Band } from '../../src/pages/settings/Band';
+import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { AgentActSection, WebAccessSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
@@ -33,7 +34,9 @@ import { openSteps, SettingsHost, type SettingsHostProps } from './settingsHarne
 
 const SpeakGroup = () => (
   <>
-    <VoiceBand />
+    <Band plugin="voice">
+      <VoiceRows />
+    </Band>
     <ProactiveRows />
   </>
 );
@@ -232,7 +235,7 @@ describe('native rows (settings.schema / read / save)', () => {
 describe('native app actions', () => {
   it('deletes all local data after the in-app confirm card lists what goes', async () => {
     const wipe = vi.spyOn(window.agenticComplex!.settings, 'wipeLocalData');
-    render(<Harness d={d}><DataSections /></Harness>);
+    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
     await click(screen.getByRole('button', { name: '删除全部' }));
     expect(wipe).not.toHaveBeenCalled();
     await click(within(screen.getByRole('dialog', { name: '确认删除所有本地数据？' })).getByRole('button', { name: '删除全部' }));
@@ -262,7 +265,7 @@ describe('hot keys', () => {
     vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockResolvedValue('⌃⌥J');
     const check = vi.spyOn(window.agenticComplex!.settings, 'validateHotkey');
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const { container } = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
     expect(container.querySelector('[data-row="hk_hide"]')?.textContent).toContain('⌃⌥H');
     await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
     expect(check).toHaveBeenCalledWith('hk_hide', '⌃⌥J');
@@ -273,7 +276,7 @@ describe('hot keys', () => {
     vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockResolvedValue('⌃⌥P');
     const check = vi.spyOn(window.agenticComplex!.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '切换全局鼠标穿透' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const { container } = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
     await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
     expect(screen.getByTestId('toast').textContent).toBe('⌃⌥P 已被「切换全局鼠标穿透」占用，「显示或隐藏角色」保持不变');
     check.mockRejectedValue({ code: 'invalid_hotkey' });
@@ -283,9 +286,10 @@ describe('hot keys', () => {
   });
 
   it('按一下语音输入 sits under 按住语音输入 with its line, no key until one is set, and the status of a key the system refused', async () => {
-    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    // 语音's keys are on its card on 功能.
+    const { container } = render(<Harness d={d}><ActGroup /></Harness>);
     const rows = [...container.querySelectorAll('[data-row^="hk_"]')].map((r) => r.getAttribute('data-row'));
-    expect(rows.slice(0, 3)).toEqual(['hk_ptt', 'hk_talk', 'hk_quick']);
+    expect(rows.slice(0, 2)).toEqual(['hk_ptt', 'hk_talk']);
     const talk = container.querySelector('[data-row="hk_talk"]')!;
     expect(talk.textContent).toContain('按一下语音输入');
     expect(talk.textContent).toContain('按一下开始听，说完自动发给角色；听的时候再按一下立即发送，按 Esc 取消');
@@ -293,13 +297,13 @@ describe('hot keys', () => {
   });
 
   it('on Windows offers right Ctrl or right Alt alone for 按住说话 and refuses an invalid combo in Windows words; macOS keeps its own', async () => {
-    const mac = render(<Harness d={d}><KeysGroup /></Harness>);
+    const mac = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
     expect(mac.container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 ⌥');
     cleanup();
     window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
     vi.spyOn(window.agenticComplex.settings, 'recordHotkey').mockResolvedValue('⌃⌥P');
     vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockRejectedValue({ code: 'invalid_hotkey' });
-    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const { container } = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
     expect(container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 Ctrl（或右 Alt）');
     await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
     expect(screen.getByTestId('toast').textContent).toBe('Ctrl+Alt+P 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12');
@@ -308,7 +312,7 @@ describe('hot keys', () => {
   it('shows an empty hot key as 未设置, and 清除 saves "" for one', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const native = { ...d.native, saved: { ...d.native.saved, hk_look: '' } };
-    const { container } = render(<Harness d={{ ...d, native }}><KeysGroup /></Harness>);
+    const { container } = render(<Harness d={{ ...d, native }}><KeysGroup /><ActGroup /></Harness>);
     const row = (id: string) => container.querySelector(`[data-row="${id}"]`)!;
     expect(row('hk_sel').textContent).toContain('⌃⌥S');
     expect(row('hk_look').textContent).toContain('未设置');
@@ -372,7 +376,7 @@ describe('角色内核 → PUT /character/runtime patches', () => {
   });
 
   it('switches history retention through a PUT', async () => {
-    render(<Harness d={d}><DataSections /></Harness>);
+    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
     await click(within(screen.getByRole('radiogroup', { name: '历史记录保留时长' })).getByRole('radio', { name: '30 天' }));
     expect(sent('PUT', '/character/runtime')).toMatchObject({ history_retention: '30d' });
   });
@@ -416,7 +420,7 @@ describe('pi 账号与凭据', () => {
 describe('隐私 and 数据 through agentd', () => {
   it('lists the blacklist and adds, removes and restores through /blacklist', async () => {
     const reload = vi.fn();
-    render(<Harness d={d} reload={reload}><SeeGroup /></Harness>);
+    render(<Harness d={d} reload={reload}><SeeGroup /><ActGroup /></Harness>);
     expect(screen.getByText(/网站 │ icbc\.com\.cn/)).toBeTruthy();
     await click(screen.getByRole('button', { name: '移除 icbc.com.cn' }));
     expect(sent('DELETE', '/blacklist')).toEqual({ field: 'domains', value: 'icbc.com.cn' });
@@ -437,13 +441,13 @@ describe('隐私 and 数据 through agentd', () => {
   });
 
   it('switches to allow mode and adds and removes allow entries with list allow', async () => {
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><SeeGroup /><ActGroup /></Harness>);
     await click(within(screen.getByRole('radiogroup', { name: '名单过滤模式' })).getByRole('radio', { name: '仅允许名单' }));
     expect(sent('POST', '/blacklist/mode')).toEqual({ mode: 'allow' });
     // The mock keeps the mode across tests; put it back before the next one reads it.
     await window.agenticComplex!.agentd.request('POST', '/blacklist/mode', { mode: 'deny' });
     cleanup();
-    render(<Harness d={{ ...d, blacklist: { ...d.blacklist, mode: 'allow' } }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, blacklist: { ...d.blacklist, mode: 'allow' } }}><SeeGroup /><ActGroup /></Harness>);
     expect(screen.getByText('允许读取的应用与网站')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '恢复默认排除' })).toBeNull();
     await click(screen.getByRole('button', { name: '移除 github.com' }));
@@ -457,7 +461,7 @@ describe('隐私 and 数据 through agentd', () => {
   it('folds the chips past the first 8 into a Fold, and lays out 3 or fewer without a toggle', async () => {
     const apps = (n: number) => Array.from({ length: n }, (_, i) => `应用${i + 1}`);
     const list = (n: number): WireBlacklist => ({ ...d.blacklist, mode: 'deny', app_names: apps(n), bundle_ids: [], domains: [], title_patterns: [] });
-    render(<Harness d={{ ...d, blacklist: list(12) }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, blacklist: list(12) }}><SeeGroup /><ActGroup /></Harness>);
     expect(screen.queryByRole('button', { name: /全部 \d+ 项/ })).toBeNull();
     const fold = screen.getByRole('button', { name: /其余/ });
     expect(fold.getAttribute('aria-expanded')).toBe('false');
@@ -467,19 +471,19 @@ describe('隐私 and 数据 through agentd', () => {
     await click(fold);
     expect(screen.getByText(/应用 │ 应用12/)).toBeTruthy();
     cleanup();
-    render(<Harness d={{ ...d, blacklist: list(11) }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, blacklist: list(11) }}><SeeGroup /><ActGroup /></Harness>);
     expect(screen.queryByRole('button', { name: /其余/ })).toBeNull();
     expect(screen.getByText(/应用 │ 应用11/)).toBeTruthy();
   });
 
   it('says nothing is read in allow mode with an empty allow list', () => {
     const blacklist: WireBlacklist = { ...d.blacklist, mode: 'allow', allow: { bundle_ids: [], app_names: [], domains: [] } };
-    render(<Harness d={{ ...d, blacklist }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, blacklist }}><SeeGroup /><ActGroup /></Harness>);
     expect(screen.getByText('当前列表为空，不会读取任何应用或网站')).toBeTruthy();
   });
 
   it('deletes recent records and the activity log, and says how many', async () => {
-    render(<Harness d={d}><DataSections /></Harness>);
+    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
     await click(screen.getByRole('button', { name: '1 小时' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined);
@@ -494,7 +498,7 @@ describe('隐私 and 数据 through agentd', () => {
   });
 
   it('shows redactions and the voice state from /diag/state', () => {
-    render(<Harness d={d}><SeeGroup /><SpeakGroup /></Harness>);
+    render(<Harness d={d}><SeeGroup /><ActGroup /><SpeakGroup /></Harness>);
     expect(document.querySelector('[data-row="mask"]')?.textContent).toContain('密钥 2 │ 邮箱 5 │ 电话 0');
     expect(document.querySelector('[data-row="tts"]')?.textContent).toContain('无法连接：连接断开');
   });
@@ -773,12 +777,11 @@ describe('AI 对话 over the AI 引擎 tab', () => {
 });
 
 describe('a row whose plug-in is off', () => {
-  it('stays on the page disabled and says where to turn the plug-in on', () => {
+  it('is set on 功能: 按键 keeps one jump there in its place', () => {
     setPlugins({ 'plugins.screen_reading': false });
     render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.screen_reading': false } } }}><KeysGroup /></Harness>);
-    const row = document.querySelector('[data-row="hk_look"]') as HTMLElement;
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.textContent).toContain('「屏幕识读」已关闭，在「功能」开启');
+    expect(document.querySelector('[data-row="hk_look"]')).toBeNull();
+    expect(document.querySelector('[data-row="feature-screen_reading"]')!.textContent).toContain('屏幕识读的快捷键');
   });
 });
 

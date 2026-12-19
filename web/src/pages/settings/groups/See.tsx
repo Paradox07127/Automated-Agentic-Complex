@@ -6,11 +6,11 @@ import type { VisualStateKey } from '../../../domain/states';
 import i18next from '../../../i18n';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { ExcludeList } from '../ExcludeList';
+import { FeatureJumpRow } from '../FeatureJumpRow';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
 import { PERM_TIP, permUsers, type PermRow } from '../perms';
-import { labelOf, usePluginsOn, useRowShown } from '../registry';
+import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { DataSections } from './Data';
@@ -35,7 +35,6 @@ export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
   const { diag, item, hl } = useSettings();
   const c = useControls();
-  const shown = useRowShown();
 
   return (
     <>
@@ -56,7 +55,7 @@ export function SeeGroup() {
           }
           control={c.toggle('mask', labelOf('mask'))}
         />
-        {shown('exclude') && <ExcludeList />}
+        <FeatureJumpRow plugin="screen_awareness" title={labelOf('exclude')} />
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

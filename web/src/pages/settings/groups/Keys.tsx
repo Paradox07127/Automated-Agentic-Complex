@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText } from '../../../bridge/platformText';
+import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
 import { Btn, Kbd } from '../../../ui';
+import { FeatureJumpRow } from '../FeatureJumpRow';
 import { KeyCell } from '../kit';
-import { labelOf, useRowShown } from '../registry';
+import { cardOf, labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
@@ -54,11 +56,10 @@ export function capsOf(text: string): string[] {
   return [...Array.from(m?.[1] ?? ''), ...(m?.[2] ? [m[2]] : [])];
 }
 
-/** 按键: global keys recorded through the native bridge, checked, then saved; the main-window keys are fixed. */
-export function KeysGroup() {
+/** Records global keys through the native bridge, checks, then saves them; one key records at a time. */
+export function useHotkeyRecorder() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, caps, native } = useSettings();
-  const shown = useRowShown();
+  const { model } = useSettings();
   const bridge = getBridge();
   const [recording, setRecording] = useState<string | null>(null);
 
@@ -92,6 +93,65 @@ export function KeysGroup() {
       setRecording(null);
     }
   };
+  return { recording, use, record };
+}
+
+export type HotkeyRecorder = ReturnType<typeof useHotkeyRecorder>;
+
+/** One global key's row: its combo as caps, 更改, 清除, and the input-method fix for ⌃Space. */
+export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model, ro, caps, native } = useSettings();
+  const { recording, use, record } = rec;
+  const noHotkeys = !caps.hotkeys;
+  const h = HOTKEYS.find((k) => k.id === id)!;
+  const label = labelOf(h.id);
+  const desc = h.desc();
+  const saved = model.value(h.id);
+  const combo = typeof saved === 'string' ? saved : String(native?.rows[h.id]?.default ?? '—');
+  const status = native?.statuses[h.id];
+  const clash = combo === INPUT_SWITCH;
+  // "" is no hot key: the shell registers nothing for it.
+  const unset = combo === '';
+  return (
+    <SetRow
+      id={h.id}
+      title={label}
+      desc={status ? hotkeyText(status) : clash ? inputSwitchClashText() : hotkeyText(desc)}
+      descTone={status || clash ? 'bad' : undefined}
+      control={
+        <>
+          <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} none={unset} warn={clash} recording={recording === h.id} />
+          {clash && (
+            <Btn disabled={ro || recording !== null} onClick={() => void use(h.id, label, INPUT_SWITCH_FIX)}>
+              {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}
+            </Btn>
+          )}
+          <Btn
+            loading={recording === h.id}
+            disabled={ro || noHotkeys || (recording !== null && recording !== h.id)}
+            disabledReason={recording ? t('keys.recording') : noHotkeys ? t('keys.noHotkeysShort') : t('keys.readOnly')}
+            onClick={() => void record(h.id, label)}
+          >
+            {t('keys.change')}
+          </Btn>
+          {!unset && (
+            <Btn disabled={ro || recording !== null} onClick={() => model.set(h.id, '')}>
+              {t('common:actions.clear')}
+            </Btn>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** 按键: the global keys a plug-in does not own, a jump to 功能 for each plug-in's own, then the fixed main-window keys. */
+export function KeysGroup() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { caps } = useSettings();
+  const shown = useRowShown();
+  const rec = useHotkeyRecorder();
   const noHotkeys = !caps.hotkeys;
   const fixed: Array<[id: string, title: string, key: string]> = [
     ...pageKeys().map(([id, title, key]): [string, string, string] => [`hk_page_${id}`, title, key]),
@@ -106,47 +166,12 @@ export function KeysGroup() {
     <>
       <SetSection title={t('keys.globalSection')} info={t('keys.globalInfo')}>
         {noHotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
-        {HOTKEYS.map((h) => {
-          const label = labelOf(h.id);
-          const desc = h.desc();
-          const saved = model.value(h.id);
-          const combo = typeof saved === 'string' ? saved : String(native?.rows[h.id]?.default ?? '—');
-          const status = native?.statuses[h.id];
-          const clash = combo === INPUT_SWITCH;
-          // "" is no hot key: the shell registers nothing for it.
-          const unset = combo === '';
-          return (
-            <SetRow
-              key={h.id}
-              id={h.id}
-              title={label}
-              desc={status ? hotkeyText(status) : clash ? inputSwitchClashText() : hotkeyText(desc)}
-              descTone={status || clash ? 'bad' : undefined}
-              control={
-                <>
-                  <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} none={unset} warn={clash} recording={recording === h.id} />
-                  {clash && (
-                    <Btn disabled={ro || recording !== null} onClick={() => void use(h.id, label, INPUT_SWITCH_FIX)}>
-                      {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}
-                    </Btn>
-                  )}
-                  <Btn
-                    loading={recording === h.id}
-                    disabled={ro || noHotkeys || (recording !== null && recording !== h.id)}
-                    disabledReason={recording ? t('keys.recording') : noHotkeys ? t('keys.noHotkeysShort') : t('keys.readOnly')}
-                    onClick={() => void record(h.id, label)}
-                  >
-                    {t('keys.change')}
-                  </Btn>
-                  {!unset && (
-                    <Btn disabled={ro || recording !== null} onClick={() => model.set(h.id, '')}>
-                      {t('common:actions.clear')}
-                    </Btn>
-                  )}
-                </>
-              }
-            />
-          );
+        {HOTKEYS.map((h, i) => {
+          const owner = cardOf(h.id);
+          if (!owner) return <HotkeyRow key={h.id} id={h.id} rec={rec} />;
+          // A plug-in's keys are set in its details on 功能: one jump where its first key was.
+          if (HOTKEYS.slice(0, i).some((k) => cardOf(k.id) === owner)) return null;
+          return <FeatureJumpRow key={h.id} plugin={owner} title={i18next.t('settings:featureBoard.jump.keys', { name: labelOf(pluginKey(owner)) })} />;
         })}
       </SetSection>
 

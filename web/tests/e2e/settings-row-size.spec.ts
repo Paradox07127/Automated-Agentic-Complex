@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // A settings row keeps its size while its switch flips: a state tag, a button beside the switch or a disabled switch's reason take no room from it.
-// A plug-in's rows are on 功能, under its card's 细项.
+// A plug-in's rows are on 功能, in its node's details beside the canvas.
 
 const box = async (row: Locator) => {
   const [r, s] = [await row.boundingBox(), await row.getByRole('switch').first().boundingBox()];
@@ -13,12 +13,12 @@ async function open(page: Page, group: string) {
   await page.locator('[data-row] [role=switch]').first().waitFor();
 }
 
-/** 功能 with `plugin`'s card's 细项 open. */
+/** 功能 with `plugin`'s node picked, its details open. */
 async function openCard(page: Page, plugin: string) {
   await page.goto('main.html#/features?plugins=all&still=1');
-  const card = page.locator(`[data-row="plugins.${plugin}"]`);
-  await card.getByRole('button', { name: '细项' }).click();
-  await expect(card).toHaveAttribute('data-open', 'true');
+  await page.locator(`[data-node="${plugin}"]`).click();
+  await expect(page.locator(`[data-node="${plugin}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('complementary').locator('[data-row]').first().waitFor();
 }
 
 async function keepsSize(page: Page, ids: readonly string[]) {
@@ -48,7 +48,7 @@ for (const [group, ids] of Object.entries({
   });
 
 for (const [plugin, ids] of Object.entries({ voice: ['mute'], screen_awareness: ['actions'], daily_brief: ['brief_weekly'] }))
-  test(`功能 › ${plugin} 细项: a row keeps its size when its switch flips and flips back`, async ({ page }) => {
+  test(`功能 › ${plugin} details: a row keeps its size when its switch flips and flips back`, async ({ page }) => {
     await openCard(page, plugin);
     await keepsSize(page, ids);
   });

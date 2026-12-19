@@ -1,0 +1,352 @@
+/* 功能's canvas: the canvas fills the page, the picked plug-in's details in a column at the right. */
+.board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The shared canvas asks for 600 px; here it takes the page's height, down to the smallest window. */
+.canvas > [data-stub='Canvas'] {
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.count {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+/* Node body: icon block, name and its one line, the state tag on the top edge. */
+.ico {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--ef-row);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
+  color: var(--ef-text-2);
+}
+
+[data-state='lit'] > .ico {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  box-shadow: none;
+}
+
+.lock {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ef-g-reddot);
+  color: var(--ef-on-accent);
+}
+
+.tx {
+  display: grid;
+  gap: var(--ef-sp-2);
+  min-width: 0;
+}
+
+.name {
+  font: var(--ef-t-h3);
+  overflow-wrap: anywhere;
+}
+
+.effect {
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 15px var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+[data-state='lock'] .effect {
+  color: var(--ef-text-3);
+}
+
+.tag {
+  position: absolute;
+  right: var(--ef-sp-6);
+  top: -9px;
+  height: 18px;
+  padding: 0 var(--ef-sp-6);
+  border-radius: 9px;
+  background: var(--ef-surface-3);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 18px var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.tag[data-state='lit'],
+[data-state='lit'] > .tag {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+.tag[data-state='lock'],
+[data-state='lock'] > .tag {
+  background: var(--ef-g-reddot);
+  color: var(--ef-on-accent);
+}
+
+/* 自定义插件 with nothing in it: the canvas sizes the section's frame round a placeholder node, which is hidden (so it takes no
+   focus and no click) and leaves only its sentence. */
+[data-node]:has(> .empty) {
+  visibility: hidden;
+}
+
+.empty {
+  width: 100%;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-align: center;
+  visibility: visible;
+  pointer-events: none;
+}
+
+/* Details column. */
+.side {
+  display: flex;
+  width: clamp(420px, 34vw, 440px);
+  min-height: 0;
+  background: var(--ef-surface-1);
+  box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-line);
+}
+
+/* Below the smallest window the canvas at its least zoom needs the full width: the details lie over its right side. */
+@media (max-width: 899px) {
+  .board {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+}
+
+.detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--ef-sp-16);
+  scrollbar-width: thin;
+}
+
+.dh {
+  display: flex;
+  gap: var(--ef-sp-12);
+  align-items: flex-start;
+}
+
+.big {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  background: var(--ef-row);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
+  color: var(--ef-text-2);
+}
+
+.big[data-state='lit'] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  box-shadow: none;
+}
+
+.dt {
+  display: grid;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+}
+
+.dname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  margin: 0;
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / var(--ef-lh-title-2) var(--ef-font-sans);
+}
+
+.dname > .tag {
+  position: static;
+}
+
+.what {
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-table);
+}
+
+.why {
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+}
+
+.need {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ef-sp-12);
+}
+
+.k {
+  flex: none;
+  width: 4em;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.alts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+}
+
+.alt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+}
+
+.alt > em {
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
+  font-style: normal;
+}
+
+.chip {
+  height: 26px;
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-cap);
+  background: var(--ef-surface-3);
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  cursor: pointer;
+}
+
+.chip[data-on] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+.alts[data-miss] .chip:not([data-on]) {
+  background: var(--ef-g-reddot);
+  color: var(--ef-on-accent);
+}
+
+.chip:focus-visible,
+.go:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.warn {
+  margin: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  box-shadow: inset 3px 0 0 var(--ef-g-reddot);
+  background: color-mix(in srgb, var(--ef-g-reddot) 16%, transparent);
+  font: var(--ef-t-meta);
+}
+
+/* A control takes the row's width, so a segmented one's longest label fits. */
+.rows {
+  --cw: 100%;
+  --sub-indent: 0;
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+/* The column is too narrow for a control beside its title: each control goes under its title, across the row. */
+.rows [data-stub='SRow'] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--ef-sp-6);
+  padding-right: var(--ef-sp-16);
+  padding-left: var(--ef-sp-16);
+}
+
+.rows [data-stub='SRow'] > :nth-child(2) {
+  justify-content: flex-start;
+}
+
+.none {
+  margin: 0;
+  color: var(--ef-text-3);
+  font: var(--ef-t-meta);
+}
+
+.ent {
+  display: grid;
+  gap: var(--ef-sp-6);
+  margin: 0;
+  font: var(--ef-t-meta);
+}
+
+.ent > div {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: var(--ef-sp-12);
+}
+
+.ent dt {
+  color: var(--ef-text-2);
+}
+
+.ent dd {
+  margin: 0;
+}
+
+.ent[data-off] {
+  opacity: 0.5;
+}
+
+.go {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.act {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--ef-sp-12) var(--ef-sp-16);
+  box-shadow: inset 0 var(--ef-lw-hair) 0 var(--ef-line);
+}

@@ -69,7 +69,9 @@ describe('触碰互动', () => {
 describe('tabs', () => {
   it('are eight: 数据 is part of 隐私与数据, and 恢复默认设置 stays in 关于', () => {
     expect(SETTING_GROUPS.map((g) => g.label)).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
-    for (const id of ['archive', 'datadir', 'delrecent', 'delact', 'delall']) expect(REGISTRY.find((r) => r.id === id)?.group, id).toBe('privacy');
+    for (const id of ['archive', 'datadir', 'delall']) expect(REGISTRY.find((r) => r.id === id)?.group, id).toBe('privacy');
+    // 屏幕感知's own records are deleted in its details on 功能.
+    for (const id of ['delrecent', 'delact']) expect(REGISTRY.find((r) => r.id === id)?.group, id).toBe('perm');
     expect(REGISTRY.find((r) => r.id === 'reset')?.group).toBe('about');
   });
 

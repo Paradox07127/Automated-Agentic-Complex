@@ -1,0 +1,25 @@
+import { useNavigate } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import { GameSeg } from '../../ui/game';
+
+export type FeaturesView = 'canvas' | 'list';
+
+/** 画布 / 列表 in the top bar; the list is `?view=list`, so a link or a reload keeps it. */
+export function ViewSeg({ view }: { view: FeaturesView }) {
+  const { t } = useTranslation('settings');
+  const navigate = useNavigate();
+  const pick = (v: string) =>
+    void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: v === 'list' ? 'list' : undefined }), replace: true });
+  return (
+    <GameSeg
+      size="compact"
+      label={t('featureBoard.view.label')}
+      value={view}
+      options={[
+        { value: 'canvas', label: t('featureBoard.view.canvas') },
+        { value: 'list', label: t('featureBoard.view.list') },
+      ]}
+      onChange={pick}
+    />
+  );
+}

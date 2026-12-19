@@ -7,12 +7,12 @@ import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
 import type { DesktopOp } from './desktopOps';
-import { RIGHT } from '../pages/home/rightKeys';
+import { RIGHT, rightBlock } from '../pages/home/rightKeys';
 import { route as memoryRoute } from '../pages/memory/route';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock } from './switches';
+import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, type Blocked } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 
@@ -105,9 +105,11 @@ const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const,
 
 /** `ok` while plug-in `id` (if any) can be used, else closed with its 已关闭 reason or the prerequisites to turn on first. */
 function gated<T>(id: PluginId | undefined, plugins: PluginState, ok: () => T) {
-  const b = id && pluginBlock(id, plugins);
-  return b ? closed(b.reason) : ok();
+  return blocked(id && pluginBlock(id, plugins), ok);
 }
+
+/** `ok` unless `b` keeps it from use, else closed with its reason. */
+const blocked = <T,>(b: Blocked | undefined, ok: () => T) => (b ? closed(b.reason) : ok());
 
 /** A place inside a page that ⌘K opens: 主页's right-hand keys that open a page, then the 角色 panes they leave out. */
 interface Place {
@@ -115,7 +117,8 @@ interface Place {
   title: string;
   icon: IconName;
   to: NavTarget;
-  plugin?: PluginId;
+  /** What keeps it from use: its plug-in off, or for 档案 「AI 对话」 itself off. */
+  block?: (plugins: PluginState) => Blocked | undefined;
   dev?: true;
 }
 
@@ -123,7 +126,7 @@ const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, pl
   id,
   icon,
   to,
-  ...(plugin ? { plugin } : {}),
+  ...(plugin ? { block: (plugins: PluginState) => pluginBlock(plugin, plugins) } : {}),
   get title() {
     return title();
   },
@@ -131,7 +134,7 @@ const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, pl
 
 /** 主页's RIGHT keys with a page (功能 is a page of its own here), then 声线, 视频动捕 and 动作生成. */
 const places = (): Place[] => [
-  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, ...(k.plugin ? { plugin: k.plugin } : {}), ...(k.dev ? { dev: true as const } : {}) }] : [])),
+  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : [])),
   pane('voice', () => i18next.t('common:nav.voiceStyle'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
   pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
   pane('generate', () => i18next.t('surfaces:ring.goGenerate'), 'bolt', { page: 'character', pane: 'motion', view: 'generate' }, 'motion_generation'),
@@ -168,7 +171,7 @@ export function paletteItems(
       group: pageGroup,
       label: p.title,
       icon: p.icon,
-      ...gated(p.plugin, plugins, () => ({ hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } })),
+      ...blocked(p.block?.(plugins), () => ({ hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } })),
     }));
   const pageHint = (r: PageRoute) => {
     const b = routeBlock(r, plugins);

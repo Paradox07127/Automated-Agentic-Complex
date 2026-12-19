@@ -24,7 +24,7 @@ const client = () => createQueryClient();
 async function mount(search: string, page = SettingsPage) {
   await pluginsSaved();
   const root = createRootRoute({ component: page });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={client()}>
       <RouterProvider router={router} />
@@ -225,12 +225,15 @@ describe(' 快捷键', () => {
 
   it('uses the current action names', async () => {
     await mount('&group=keys');
-    expect(await screen.findByText('触发屏幕识读')).toBeTruthy();
-    expect(screen.getByText('打开快速输入')).toBeTruthy();
+    expect(await screen.findByText('打开快速输入')).toBeTruthy();
     expect(document.querySelector('#set-hk_page_overview')?.textContent).toBe('⌘1每日简报');
     expect(document.querySelector('#set-hk_page_memory')?.textContent).toContain('⌘3');
     expect(document.querySelector('#set-hk_new')?.textContent).toBe('⌘N派发任务');
     expect(document.querySelector('#set-hk_esc')?.textContent).toBe('Esc返回主页');
+    cleanup();
+    // 屏幕识读's own key is set in its details on 功能.
+    await mount('&item=hk_look', FeaturesPage);
+    await waitFor(() => expect(document.querySelector('[data-row="hk_look"]')?.textContent).toContain('触发屏幕识读'));
   });
 
   it('shows which hotkey is recording and restores its button when recording is cancelled', async () => {

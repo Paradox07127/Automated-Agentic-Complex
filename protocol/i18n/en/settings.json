@@ -1044,5 +1044,159 @@
   },
   "card": {
     "details": "Details"
+  },
+  "featureBoard": {
+    "view": {
+      "label": "View",
+      "canvas": "Canvas",
+      "list": "List"
+    },
+    "count": "{{on}}/{{total}} on",
+    "sections": {
+      "chat": "Chat & Voice",
+      "tasks": "Tasks & Actions",
+      "create": "Creation & Play",
+      "external": "External Access",
+      "screen": "Screen & Reports",
+      "custom": "Custom Plug-ins"
+    },
+    "state": {
+      "lit": "On",
+      "off": "Off",
+      "lock": "Needs prereq."
+    },
+    "any": "Any",
+    "legend": {
+      "lit": "Prerequisite on",
+      "off": "Prerequisite off",
+      "join": "Any one on is enough"
+    },
+    "plugin": "Plug-in",
+    "customEmpty": "No plug-ins of your own yet",
+    "effect": {
+      "light_ai": "Talks with you, remembers what you say",
+      "voice": "Speaks replies and hears you",
+      "screen_awareness": "Knows which window you use and for what",
+      "screen_reading": "Reads the screen once on a key press",
+      "daily_brief": "Writes a page about each day",
+      "coding_sessions": "Follows the tasks of your coding agents",
+      "personal_agent": "Runs longer jobs in the background, on schedule too",
+      "harness_bridge": "Uses an agent installed here as the engine",
+      "computer_use": "Clicks and types in windows you allow",
+      "external_access": "Lets other agents here talk to the Operator",
+      "motion_generation": "Makes a new motion from one sentence",
+      "motion_capture": "Puts a video's motion on the Operator",
+      "card_game": "A round of blackjack with the Operator",
+      "screen_live": "Ask the Operator to explain, guide or act"
+    },
+    "needs": "Needs",
+    "drives": "Enables",
+    "or": "or",
+    "settings": "Settings",
+    "settingsOff": "Turn it on to set these",
+    "noSettings": "This feature has no settings of its own",
+    "kernelRows": "Engine, account and model",
+    "kernelGo": "Set on AI Engine",
+    "where": "Shows up in",
+    "whereOff": "Shows up once on in",
+    "place": {
+      "palette": "Command palette",
+      "ring": "Desktop wheel",
+      "dock": "Desktop hover keys",
+      "quick": "Quick input",
+      "hotkey": "Global shortcuts",
+      "topbar": "Top bar",
+      "elsewhere": "Elsewhere"
+    },
+    "entry": {
+      "light_ai": {
+        "page": "The whole page",
+        "profile": "The Profile tab",
+        "keys": "The Chat and Profile keys",
+        "ring": "Open Chat",
+        "palette": "Open AI Chat"
+      },
+      "voice": {
+        "mic": "The input's microphone key",
+        "pane": "The Voice Style pane",
+        "quick": "The microphone key",
+        "dock": "The Talk key",
+        "stop": "The Stop Speech key",
+        "hotkey": "Push to talk, tap to talk"
+      },
+      "screen_awareness": {
+        "tabs": "The Recap and Projects tabs",
+        "key": "The Recap key",
+        "ring": "Pause Observing",
+        "brief": "The Time tab and the exclusion list"
+      },
+      "screen_reading": {
+        "home": "The Read My Screen key",
+        "dock": "The Read My Screen key",
+        "quick": "Attach this window",
+        "palette": "Read My Screen",
+        "hotkey": "Read the screen, read the selection"
+      },
+      "daily_brief": {
+        "page": "The whole page",
+        "keys": "The Daily Report, Today and Time keys",
+        "projects": "The Projects tab"
+      },
+      "coding_sessions": {
+        "group": "The Agent Sessions group",
+        "editor": "Code session in a new task",
+        "brief": "Sessions in progress"
+      },
+      "personal_agent": {
+        "tasks": "The Scheduled tab and new tasks",
+        "attach": "The input's + to add files",
+        "home": "The Scheduled key",
+        "palette": "Assign Task ⌘N"
+      },
+      "harness_bridge": {
+        "kernel": "The engine picker on AI Engine",
+        "palette": "Recheck engine"
+      },
+      "computer_use": {
+        "banner": "The Computer Control banner while the Operator acts",
+        "none": "No key of its own: ask in chat or in a task"
+      },
+      "external_access": {
+        "count": "Counted in pending items and reminders",
+        "none": "No key of its own"
+      },
+      "motion_generation": {
+        "tab": "The Generate tab of Motions",
+        "ring": "Motion Generation",
+        "palette": "Open Motion Generation"
+      },
+      "motion_capture": {
+        "page": "Video Motion Capture",
+        "ring": "Video Motion Capture",
+        "palette": "Video Motion Capture"
+      },
+      "card_game": {
+        "ring": "Cards under Play"
+      },
+      "screen_live": {
+        "ring": "Collaborate, Collaboration settings"
+      }
+    },
+    "facts": "Permissions & cost",
+    "perm": "Permissions",
+    "sends": "Sends out",
+    "cost": "Cost",
+    "permNone": "None needed",
+    "costNone": "Free",
+    "stops": "Turning it off stops {{names}} too.",
+    "turnOn": "Turn On",
+    "turnOff": "Turn Off",
+    "turnOnWith": "Turn on with {{names}}",
+    "pickKernel": "Pick an engine on AI Engine",
+    "jump": {
+      "keys": "{{name}} shortcuts",
+      "records": "{{name}} records",
+      "go": "Set in Features"
+    }
   }
 }

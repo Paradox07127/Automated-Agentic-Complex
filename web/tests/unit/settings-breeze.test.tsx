@@ -14,7 +14,7 @@ import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
-import { VoiceBand } from '../../src/pages/settings/groups/Speak';
+import { VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -252,7 +252,7 @@ describe('说话 and the guide under Breeze', () => {
   it('the speech row says no model yet and downloads the default model', async () => {
     render(
       <Harness>
-        <VoiceBand />
+        <VoiceRows />
       </Harness>,
     );
     const tts = await waitFor(() => {

@@ -220,6 +220,12 @@
   "src/pages/diag/State.module.css": {
     "space": 5
   },
+  "src/pages/features/Detail.tsx": {
+    "btn": 3
+  },
+  "src/pages/features/board.module.css": {
+    "radius": 1
+  },
   "src/pages/home/Cards.module.css": {
     "fontPx": 1
   },

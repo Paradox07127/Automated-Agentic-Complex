@@ -7831,6 +7831,160 @@ export interface Resources {
     },
     "card": {
       "details": "细项"
+    },
+    "featureBoard": {
+      "view": {
+        "label": "查看方式",
+        "canvas": "画布",
+        "list": "列表"
+      },
+      "count": "{{on}}/{{total}} 开着",
+      "sections": {
+        "chat": "对话与语音",
+        "tasks": "任务与操作",
+        "create": "创作与娱乐",
+        "external": "外部接入",
+        "screen": "屏幕与简报",
+        "custom": "自定义插件"
+      },
+      "state": {
+        "lit": "开",
+        "off": "关",
+        "lock": "缺前提"
+      },
+      "any": "任一",
+      "legend": {
+        "lit": "前提已开",
+        "off": "前提没开",
+        "join": "任一项开着就行"
+      },
+      "plugin": "插件",
+      "customEmpty": "还没有自己加的插件",
+      "effect": {
+        "light_ai": "和你对话，记住你说过的事",
+        "voice": "用语音回复，也能听你说",
+        "screen_awareness": "了解你在用哪个窗口、在做什么",
+        "screen_reading": "按快捷键时读一次屏幕",
+        "daily_brief": "每天写一页当天的记录",
+        "coding_sessions": "跟进你交给编程智能体的任务",
+        "personal_agent": "在后台办较长的事，也能定时",
+        "harness_bridge": "用本机已装的智能体当内核",
+        "computer_use": "在你授权的窗口里点击和输入",
+        "external_access": "本机其他智能体能和角色对话",
+        "motion_generation": "用一句话生成新动作",
+        "motion_capture": "把视频里的动作套到角色身上",
+        "card_game": "和角色打一局 21 点",
+        "screen_live": "请角色讲解、引导或操作"
+      },
+      "needs": "需要",
+      "drives": "带动",
+      "or": "或",
+      "settings": "设置",
+      "settingsOff": "开启后可设置",
+      "noSettings": "这个功能没有自己的设置项",
+      "kernelRows": "内核、账号和模型",
+      "kernelGo": "在 AI 引擎页设置",
+      "where": "出现在",
+      "whereOff": "开启后出现在",
+      "place": {
+        "palette": "命令面板",
+        "ring": "桌面轮盘",
+        "dock": "桌面悬停键",
+        "quick": "快速输入",
+        "hotkey": "全局快捷键",
+        "topbar": "顶栏",
+        "elsewhere": "其他"
+      },
+      "entry": {
+        "light_ai": {
+          "page": "整页",
+          "profile": "「档案」页签",
+          "keys": "「对话」和「档案」键",
+          "ring": "「打开对话」",
+          "palette": "「打开 AI 对话」"
+        },
+        "voice": {
+          "mic": "输入框的麦克风键",
+          "pane": "「声线」面板",
+          "quick": "麦克风键",
+          "dock": "「说话」键",
+          "stop": "「停止语音」键",
+          "hotkey": "按住或按一下语音输入"
+        },
+        "screen_awareness": {
+          "tabs": "「回顾」「项目」页签",
+          "key": "「回顾」键",
+          "ring": "「暂停观察」",
+          "brief": "「时间」页签和排除名单"
+        },
+        "screen_reading": {
+          "home": "「屏幕识读」键",
+          "dock": "「屏幕识读」键",
+          "quick": "「附上当前窗口」",
+          "palette": "「屏幕识读」",
+          "hotkey": "触发屏幕识读、读取当前选中文本"
+        },
+        "daily_brief": {
+          "page": "整页",
+          "keys": "「每日简报」「当日动态」「时间」键",
+          "projects": "「项目」页签"
+        },
+        "coding_sessions": {
+          "group": "「智能体会话」一组",
+          "editor": "新建任务的「代码会话」",
+          "brief": "进行中的会话"
+        },
+        "personal_agent": {
+          "tasks": "「定时」页签和新建任务",
+          "attach": "输入框的「＋」添加文件",
+          "home": "「定时」键",
+          "palette": "「派发任务」⌘N"
+        },
+        "harness_bridge": {
+          "kernel": "「AI 引擎」页的内核选择",
+          "palette": "「重新检测内核」"
+        },
+        "computer_use": {
+          "banner": "角色操作时的「操作电脑」横幅",
+          "none": "没有常驻按键，在对话或任务里让角色操作"
+        },
+        "external_access": {
+          "count": "待处理和提醒的计数算上它",
+          "none": "没有单独的按键"
+        },
+        "motion_generation": {
+          "tab": "动作的「生成」页签",
+          "ring": "「动作生成」",
+          "palette": "「打开 动作生成」"
+        },
+        "motion_capture": {
+          "page": "「视频动捕」",
+          "ring": "「视频动捕」",
+          "palette": "「视频动捕」"
+        },
+        "card_game": {
+          "ring": "「玩法」里的「打牌」"
+        },
+        "screen_live": {
+          "ring": "「协作」「协作设置」"
+        }
+      },
+      "facts": "权限和花费",
+      "perm": "系统权限",
+      "sends": "会往外送",
+      "cost": "花费",
+      "permNone": "不需要",
+      "costNone": "不花钱",
+      "stops": "关掉后，{{names}}也会停。",
+      "turnOn": "开启",
+      "turnOff": "关闭",
+      "turnOnWith": "连同{{names}}一起开启",
+      "pickKernel": "去 AI 引擎选择内核",
+      "jump": {
+        "keys": "{{name}}的快捷键",
+        "records": "{{name}}的记录",
+        "go": "在「功能」里设置"
+      }
     }
   };
   "settingsGroups": {

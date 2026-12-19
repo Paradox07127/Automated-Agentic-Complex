@@ -58,14 +58,14 @@ test('an entry’s 带我去 lands on its setting', async ({ page }) => {
   await expect(page.locator('[data-nav-hl]')).toHaveAttribute('data-nav-target', 'set-plugins.light_ai');
 });
 
-test('an entry’s 带我去 to a row in a feature card opens the card’s 细项 at that row', async ({ page }) => {
+test('an entry’s 带我去 to a feature’s row picks the feature on the canvas and lands on that row in its details', async ({ page }) => {
   await open(page, 'chat');
   await help(page);
   await panel(page).getByRole('tab', { name: '手册' }).click();
   await panel(page).locator('[data-entry="no-voice"]').click();
   await panel(page).getByRole('button', { name: '带我去' }).click();
   await expect(page.locator('main[data-route-id="features"]')).toBeVisible();
-  await expect(page.locator('[data-row="plugins.voice"]')).toHaveAttribute('data-open', 'true');
+  await expect(page.locator('[data-node="voice"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-nav-hl]')).toHaveAttribute('data-nav-target', 'set-tts');
   await expect(page.locator('[data-nav-hl]')).toBeInViewport();
 });

@@ -80,6 +80,16 @@ function Go({ to, title, tone = 'attention', children }: { to: string; title?: s
   );
 }
 
+/** What a plug-in sends out (plugins.json `outbound`), less what its finer switches hold back now. */
+export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
+  const p = PLUGINS.find((x) => x.id === plugin)!;
+  return (p.outbound as readonly string[])
+    .filter((k) => !(k in NARROWED_BY) || value(NARROWED_BY[k]!) !== false)
+    // Window text at 仅应用状态 sends no text.
+    .filter((k) => k !== 'wintext' || value('grain') !== 'status')
+    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));
+}
+
 /** The card's tags, all from protocol/plugins/plugins.json: each permission, each prerequisite, what it sends, what it costs and its hot keys. */
 function Tags({ plugin }: { plugin: PluginId }) {
   const { t } = useTranslation('settings');
@@ -87,15 +97,11 @@ function Tags({ plugin }: { plugin: PluginId }) {
   const running = usePlugins();
   const p = PLUGINS.find((x) => x.id === plugin)!;
   const unmet = unmetRequires(plugin, running);
-  const sends = (p.outbound as readonly string[])
-    .filter((k) => !(k in NARROWED_BY) || model.value(NARROWED_BY[k]!) !== false)
-    // Window text at 仅应用状态 sends no text.
-    .filter((k) => k !== 'wintext' || model.value('grain') !== 'status')
-    .map((k) => OUTBOUND_LABEL[k]?.() ?? t(`feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));
+  const sends = sendsOf(plugin, model.value);
   const keys = (p.web.settings as readonly string[])
     .filter((s) => s.startsWith('keys.'))
     .map((s) => s.slice('keys.'.length))
-    .filter((id) => REGISTRY.some((r) => r.id === id && r.group === 'keys'));
+    .filter((id) => REGISTRY.some((r) => r.id === id));
   return (
     <div className={band.tags}>
       {(p.permissions as readonly string[]).map((kind) => {
@@ -135,7 +141,7 @@ function Tags({ plugin }: { plugin: PluginId }) {
 }
 
 /** Why the card cannot be used, with the way to fix it: the account on AI 引擎, or the service set up in this card. */
-function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
+export function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
   const { t } = useTranslation('settings');
   const { goRow } = useSettings();
   if (!f.why) return null;

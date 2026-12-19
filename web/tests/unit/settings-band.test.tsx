@@ -31,7 +31,7 @@ async function mount(search: string, ...off: string[]) {
   setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, !off.includes(p.id)])));
   // 隐私与数据 is a 设置 group; the plug-in cards are on 功能.
   const page = search.includes('group=') ? SettingsPage : FeaturesPage;
-  const router = createRouter({ routeTree: createRootRoute({ component: page }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: page }), history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -144,7 +144,8 @@ describe('功能 card state and tags', () => {
     const keys = within(row('plugins.screen_reading')!).getAllByRole('button', { name: /^快捷键 .+ ›$/ });
     expect(keys.map((k) => k.title)).toEqual([labelOf('hk_look'), labelOf('hk_sel')]);
     await act(async () => void fireEvent.click(keys[0]!));
-    expect(window.location.hash).toBe('#/settings?group=keys&item=hk_look&focus=set-hk_look');
+    // The key is set on this card itself: its 细项 opens on the row.
+    await waitFor(() => expect(row('hk_look')).not.toBeNull());
   });
 });
 
@@ -152,7 +153,6 @@ describe('names shared between pages and the settings search', () => {
   it('names the 隐私 redaction section as search does', async () => {
     await mount('&group=privacy');
     const section = REGISTRY.find((r) => r.id === 'mask')!.section;
-    expect(REGISTRY.find((r) => r.id === 'exclude')!.section).toBe(section);
     expect(await screen.findByRole('region', { name: section })).toBeTruthy();
   });
 

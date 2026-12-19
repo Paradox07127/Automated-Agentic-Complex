@@ -1,7 +1,9 @@
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId } from '../../shell/plugins';
+import type { PluginId, PluginState } from '../../shell/plugins';
+import { pluginBlock, type Blocked } from '../../shell/switches';
 import type { IconName } from '../../ui';
+import { profileBlock } from '../memory/model';
 
 /** What a key does in place, rather than open a page. */
 export type ActId = 'search' | 'quickInput' | 'look' | 'stopSpeech';
@@ -20,6 +22,10 @@ export interface RightSpec {
   act?: ActId;
   to?: NavTarget;
 }
+
+/** What keeps a key's place from use: 档案 needs 「AI 对话」 itself, whichever kernel runs the chat; another key its plug-in. */
+export const rightBlock = (k: RightSpec, plugins: PluginState): Blocked | undefined =>
+  k.id === 'facts' ? profileBlock(plugins) : k.plugin ? pluginBlock(k.plugin, plugins) : undefined;
 
 /** `title` read in the display language each time it is read. */
 const named = (title: () => string, spec: Omit<RightSpec, 'title'>): RightSpec => ({

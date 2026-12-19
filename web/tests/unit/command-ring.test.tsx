@@ -225,7 +225,7 @@ describe('the action table', () => {
 
   it('the first level in order, 08 更多功能 while no 玩法 plug-in is on, and no 快速输入; 拍照 ends 展示\'s level, greyed with why while her renderer lists no `capture`', () => {
     const level = wheelItems(STATE);
-    expect(level.map((i) => i.id)).toEqual(['actions', 'quiet', 'view', 'hide', 'place', 'goChat', 'gift', 'goFeatures']);
+    expect(level.map((i) => i?.id)).toEqual(['actions', 'quiet', 'view', 'hide', 'place', 'goChat', 'gift', 'goFeatures']);
     expect(level[5]).toMatchObject({ id: 'goChat', icon: 'g-chat' });
     expect(level[3]).toMatchObject({ id: 'hide', label: '隐藏', icon: 'privacy' });
     expect(level[2]).toMatchObject({ id: 'view', icon: 'g-image' });
@@ -234,8 +234,9 @@ describe('the action table', () => {
     expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
   });
 
-  it('打开对话 greys with where to turn it on while neither AI 对话 nor the other kernels\' bridge runs', () => {
-    expect(wheelItems({ ...STATE, plugins: ['screen_reading'] })[5]).toMatchObject({ id: 'goChat', off: '已关闭：请在「功能」开启「AI 对话」' });
+  it('打开对话 leaves its slot empty while neither AI 对话 nor the other kernels\' bridge runs', () => {
+    expect(wheelItems({ ...STATE, plugins: ['screen_reading'] })[5]).toBeNull();
+    expect(wheelItems({ ...STATE, plugins: ['screen_reading'] })[6]).toMatchObject({ id: 'gift' });
     expect(wheelItems({ ...STATE, plugins: ['harness_bridge'] })[5]?.off).toBeUndefined();
     expect(wheelItems(STATE)[5]?.off).toBeUndefined();
   });
