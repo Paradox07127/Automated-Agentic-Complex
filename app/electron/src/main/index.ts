@@ -2095,15 +2095,19 @@ void app.whenReady().then(async () => {
       },
     });
     // The files name the displays by their keys as they are now.
-    const screensChanged = () => {
+    const screensChanged = (layout = true) => {
       void screenKeys?.read();
-      live?.layoutChanged();
+      if (layout) live?.layoutChanged();
       frames?.stopMotion();
       cardTable?.screensChanged();
     };
-    screen.on('display-added', screensChanged);
-    screen.on('display-removed', screensChanged);
-    screen.on('display-metrics-changed', screensChanged);
+    screen.on('display-added', () => screensChanged());
+    screen.on('display-removed', () => screensChanged());
+    // A Dock or menu bar that shows or hides changes only the work area: the displays being shared stay as they were.
+    screen.on('display-metrics-changed', (_e, display, changed) => {
+      log(`display ${display.id} metrics changed: ${changed.join(',')}`);
+      screensChanged(changed.some(m => m !== 'workArea'));
+    });
   }
   await hostLink?.start();
   // A first launch: 画质总档 by the machine, before her launch reads config.json; without GPU info in 3 s, the next launch tries.
