@@ -24,8 +24,8 @@ async function sized(what: string, ok: (r: Rectangle) => boolean): Promise<Recta
   return last!;
 }
 const resting = (what: string) => sized(what, r => r.width === REST.width && r.height === REST.height);
-async function open(lang = 'zh-Hans') {
-  assert.equal(await panel.send({ op: 'show', lang, desktop: false }), true);
+async function open(lang = 'zh-Hans', dictation = true) {
+  assert.equal(await panel.send({ op: 'show', lang, desktop: false, dictation }), true);
   await panel.send({ op: 'state', state: { receiving: true } });
   return resting('opens at rest');
 }
@@ -192,6 +192,51 @@ test('hold-to-talk asks agentd for a draft and the stop button ends the session'
   await posted('end');
 });
 
+test('the Esc key cap shows only while Esc pressed twice elsewhere can stop her', options, async () => {
+  await open();
+  await panel.send({ op: 'notice', code: 'responding', request: { token: 'r1', label: '' } });
+  assert.ok(await until(3, () => shown('#interrupt')), 'a reply in progress can be stopped from the bar');
+  assert.equal(await shown('kbd'), false);
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't1', label: '正在打开浏览器' } });
+  assert.ok(await until(3, () => shown('kbd')), 'while she acts Esc twice stops her');
+  assert.equal(await shown('#interrupt'), true);
+});
+
+test('a bar without dictation shows no mic, and a draft it is asked for fails here without reaching agentd', options, async () => {
+  await open('zh-Hans', false);
+  assert.equal(await shown('#mic'), false);
+  const before = (await phases()).length;
+  await click('#mic');
+  assert.ok(await until(3, async () => await status() === '识别不可用，请打字'), await status());
+  assert.deepEqual((await phases()).slice(before).filter(p => p.startsWith('draft')), []);
+});
+
+test('a session dormant before the bar has loaded opens with the dormant headline', options, async () => {
+  assert.equal(await panel.send({ op: 'show', lang: 'zh-Hans', desktop: false, state: { phase: 'dormant', receiving: false } }), true);
+  let seen: unknown;
+  assert.ok(await until(3, async () => (seen = await dot()) === '待命'), String(seen));
+});
+
+test('an end agentd does not take is sent once more and then stops sharing here; a taken end stops nothing here', options, async () => {
+  const ends = async (from: number) => (await phases()).slice(from).filter(p => p === 'end' || p.startsWith('withdraw'));
+  // End destroys the page: click after this script has answered.
+  const end = () => page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
+  await open();
+  await panel.send({ op: 'answer', phase: 'end', status: 503 });
+  let before = (await phases()).length;
+  await end();
+  assert.ok(await until(3, async () => (await ends(before)).includes('withdraw:panel_end_failed')), String(await ends(before)));
+  await sleep(200);
+  assert.deepEqual(await ends(before), ['end', 'end', 'withdraw:panel_end_failed']);
+  await panel.send({ op: 'answer', phase: 'end', status: 200 });
+  await open();
+  before = (await phases()).length;
+  await end();
+  await posted('end');
+  await sleep(200);
+  assert.deepEqual(await ends(before), ['end']);
+});
+
 test('a dormant session keeps the resting row and the draft', options, async () => {
   const rest = await open();
   await type('还没发的话');
@@ -226,6 +271,16 @@ test('a bar the user moved grows from where it was left, and down from the top o
     await click('#dismiss');
     assert.deepEqual(await resting('back where it was left'), moved);
   }
+});
+
+test('the mask covers a bar the user dragged below the work area', options, async () => {
+  await open();
+  const { area } = await frame();
+  const moved = await panel.send<Rectangle>({ op: 'move', x: area.x + 40, y: bottom(area) - 20 });
+  assert.ok(bottom(moved) > bottom(area), JSON.stringify({ moved, area }));
+  const { frame: f, mask } = await frame();
+  assert.ok(mask.x <= f.x && mask.y <= f.y && mask.x + mask.width >= f.x + f.width && bottom(mask) >= bottom(f),
+    JSON.stringify({ frame: f, mask }));
 });
 
 test('no element clips or leaves its box at rest with any zh, en or ja status string', options, async () => {

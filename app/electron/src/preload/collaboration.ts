@@ -2,9 +2,10 @@ import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, type DraftEvent, type PanelRequest } from '../common/capture.ts';
 
 export function installCollaboration() {
-  let notify = (_state: string, _review?: PanelRequest, _press?: string) => {};
-  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string) => {
-    if (!labels) return notify(code, request, press);
+  let notify = (_state: string, _review?: PanelRequest, _press?: string, _tap?: boolean) => {};
+  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string,
+    tap?: boolean) => {
+    if (!labels) return notify(code, request, press, tap);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
     const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
@@ -19,6 +20,7 @@ export function installCollaboration() {
     let receiving = !!labels.receiving, scope = labels.scope, resting = '';
     const voice = get<HTMLButtonElement>('#voice');
     voice.hidden = !labels.voiceAvailable;
+    mic.hidden = !labels.dictation;
     // The dot carries the scope and the resting state; the status text is only for what needs the user now.
     const headline = () => {
       const dot = get('b');
@@ -54,12 +56,14 @@ export function installCollaboration() {
       present = performance.now();
       action('presence');
     };
-    const interrupt = get<HTMLButtonElement>('#interrupt');
+    const interrupt = get<HTMLButtonElement>('#interrupt'), keyCap = get('kbd');
     interrupt.textContent = labels.interrupt;
     let activeToken = '';
-    const setActive = (token = '') => {
+    // `escapes`: the shell watches for Esc twice in other apps, which it does only while she acts.
+    const setActive = (token = '', escapes = false) => {
       activeToken = token;
       interrupt.hidden = !token;
+      keyCap.hidden = !token || !escapes;
     };
     interrupt.onclick = () => {
       if (!activeToken) return;
@@ -240,7 +244,7 @@ export function installCollaboration() {
     };
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
-    notify = (code, request, id) => {
+    notify = (code, request, id, tap) => {
       if (code === 'standby') {
         offline = true;
         sending = draft = originalText = '';
@@ -330,7 +334,7 @@ export function installCollaboration() {
         if (!id) return;
         if (shared && !recording && !sending && !draft && !reviewToken && manual.hidden) {
           shortcut = id;
-          void start();
+          void start(tap);
         } else action('voiceClosed', { press: id });
         return;
       }
@@ -343,7 +347,7 @@ export function installCollaboration() {
       }
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
       finished = !['ready', 'acting', 'yielding', 'sent', 'review', 'manual'].includes(code);
-      setActive((code === 'acting' || code === 'yielding') && !recording ? request?.token : '');
+      setActive((code === 'acting' || code === 'yielding') && !recording ? request?.token : '', true);
       if (!manual.hidden) clearOriginal();
       if (code === 'manual' && request?.label) {
         if (recording) return;
@@ -416,7 +420,8 @@ export function installCollaboration() {
       else if (recording || draft) undo();
       else action('end');
     };
-    const start = () => {
+    /** `tap`: the recording ends on the silence after speech. */
+    const start = (tap = false) => {
       if (offline || draft || sending || reviewToken || !manual.hidden || recording) return;
       setActive();
       submitted = '';
@@ -432,7 +437,7 @@ export function installCollaboration() {
       controls();
       name(mic, labels.opening);
       status(labels.preparing, 'progress');
-      action('draft_begin', { draft_id: take });
+      action('draft_begin', { draft_id: take, ...(tap && { tap: 'true' }) });
       timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
     };
     let pointerClick = false;

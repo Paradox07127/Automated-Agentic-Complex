@@ -1,5 +1,5 @@
 // Recognition stays in the system helper. Only the isolated panel gets partials, levels and the final draft.
-import { normalizeTranscript, voiceLevel, type HelperAnswer } from '../../common/push-to-talk.ts';
+import { END_SILENCE_MS, normalizeTranscript, NO_SPEECH_MS, voiceLevel, type HelperAnswer } from '../../common/push-to-talk.ts';
 import type { DraftEvent } from '../../common/capture.ts';
 
 export interface DictationPorts {
@@ -33,10 +33,16 @@ export class PanelDictation {
       this.publish({ id: t.id, kind: 'level', level: voiceLevel(data.rms) });
     } else if (name === 'speech.partial' && typeof data.text === 'string') {
       this.publish({ id: t.id, kind: 'partial', text: normalizeTranscript(data.text) });
+    } else if (name === 'mic.silence') {
+      // Only a tap's take listens for silence: after speech it ends as a release does, without speech it records nothing.
+      if (data.heard === true) return void this.finish(t.id);
+      this.discard(t);
+      this.fail(t, 'transcription_failed');
     }
   }
 
-  async start(id: string) {
+  /** `tap`: the helper ends the take on silence, as 按一下说话 does. */
+  async start(id: string, tap = false) {
     this.cancel();
     const t: Take = { id, session: 'draft-' + crypto.randomUUID(), phase: 'opening', opening: new AbortController() };
     this.take = t;
@@ -64,7 +70,7 @@ export class PanelDictation {
       }
       const device = p.device();
       const opened = await p.request('mic.start', { session: t.session, locale, transcribe: true, live_preview: true, level_events: true,
-        ...(device && { device }) }, t.opening.signal);
+        ...(device && { device }), ...(tap && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) }, t.opening.signal);
       if (!opened.ok) {
         const code = opened.error.code;
         return this.fail(t, code === 'mic_busy' ? 'micBusy' : code === 'no_audio_device' ? 'noDevice'

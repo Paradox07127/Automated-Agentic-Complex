@@ -41,7 +41,6 @@ const html = `<!doctype html><html><head><style>
   form{grid-column:4;display:flex;align-items:end;gap:6px}
   #cancel{grid-column:5}#voice{grid-column:6}#interrupt{grid-column:7}kbd{grid-column:8}#end{grid-column:9}
   kbd{align-self:center;padding:0 4px;border:1px solid #ffffff32;border-radius:4px;font:11px/16px system-ui;color:#bfbfbc;white-space:nowrap}
-  main:has(>#interrupt[hidden])>kbd{display:none}
   button,textarea{min-width:0;border:1px solid #ffffff32;font:inherit;color:inherit;-webkit-app-region:no-drag}
   button{flex:none;height:30px;padding:0 12px;border-radius:15px;font-size:12px;white-space:nowrap;background:#373839;cursor:pointer}
   textarea{resize:none;flex:1;padding:5px 10px;line-height:18px;border-radius:8px;background:#0b0b0b}
@@ -85,7 +84,7 @@ const html = `<!doctype html><html><head><style>
       <button id="mic" type="button"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></button></form>
     <button id="cancel" hidden></button>
     <button id="voice" hidden aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M4.5 7h.5M7.5 7h1M11 7h.5M5.5 9.5h5"/></svg></button>
-    <button id="interrupt" hidden></button><kbd>Esc</kbd>
+    <button id="interrupt" hidden></button><kbd hidden>Esc</kbd>
     <button id="end"><svg class="stop" aria-hidden="true" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg><svg class="close" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
     <div id="standby" hidden><span></span><button id="restart"></button></div>
     <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
@@ -100,6 +99,8 @@ interface PanelServices {
   dictation?: DictationPorts;
   draftTarget?(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log?(message: string): void;
+  /** The end did not reach agentd: stop sharing here. */
+  withdraw?(cause: string): void;
   restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
 }
 
@@ -205,7 +206,7 @@ export class CollaborationPanel {
     const win = this.win;
     if (!this.sharedVoice || !this.ready || !win || win.isDestroyed()) return null;
     let id = '';
-    return (action, cancelled) => {
+    return (action, cancelled, options) => {
       if (win !== this.win || win.isDestroyed() || !this.sharedVoice) return cancelled?.();
       if (action === 'start') {
         if (this.external) return cancelled?.();
@@ -216,7 +217,7 @@ export class CollaborationPanel {
         this.external = null;
       }
       const code = action === 'start' ? 'voiceBegin' : action === 'stop' ? 'voiceEnd' : 'voiceDiscard';
-      win.webContents.send(PANEL_STATE, code, undefined, undefined, id);
+      win.webContents.send(PANEL_STATE, code, undefined, undefined, id, options?.tap === true);
     };
   }
 
@@ -243,7 +244,12 @@ export class CollaborationPanel {
    *  The mask is the tallest the panel grows to: it must not move when a review card opens, or the grant being checked is lost. */
   bounds() {
     const win = this.win;
-    return win && !win.isDestroyed() ? captureBounds(screen, this.extent(win, TALLEST)) : null;
+    if (!win || win.isDestroyed()) return null;
+    // A bar dragged below the work area reaches past the tallest extent kept inside it.
+    const grown = this.extent(win, TALLEST), now = win.getBounds();
+    const x = Math.min(grown.x, now.x), y = Math.min(grown.y, now.y);
+    return captureBounds(screen, { x, y, width: Math.max(grown.x + grown.width, now.x + now.width) - x,
+      height: Math.max(grown.y + grown.height, now.y + now.height) - y });
   }
   frame() {
     const win = this.win;
@@ -294,7 +300,7 @@ export class CollaborationPanel {
     this.placed = null;
     // The key cap's hint is its title; the bar's other strings come with its labels.
     const hint = i18n.t('appMain:collaboration.escapeTwice').replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`);
-    const win = this.win = isolated(this.preload, PANEL_ROLE, html.replace('<kbd>', `<kbd title="${hint}">`), { width: WIDTH, height: REST });
+    const win = this.win = isolated(this.preload, PANEL_ROLE, html.replace('<kbd hidden>', `<kbd hidden title="${hint}">`), { width: WIDTH, height: REST });
     this.addon?.setPreventsActivation(win.getNativeWindowHandle());
     // Leave the document centre open, especially when a draft and a source share the display.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -310,7 +316,15 @@ export class CollaborationPanel {
       this.voice(false);
       if (!win.isDestroyed()) win.destroy();
       if (this.standby) { this.standby = false; return; }
-      void this.client.json('POST', '/live/input', { session_id: id, phase: 'end', mode: 'ask' }).catch(() => {});
+      void (async () => {
+        // An end agentd did not take leaves sharing on with no bar: ask once more, then stop it here.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const r = await this.client.json('POST', '/live/input', { session_id: id, phase: 'end', mode: 'ask' }).catch(() => null);
+          if (r?.status === 200) return;
+          this.services?.log?.('end ' + (r ? 'status=' + r.status : 'connection failed'));
+        }
+        this.services?.withdraw?.('panel_end_failed');
+      })();
     };
     win.setAlwaysOnTop(true, 'floating');
     win.setContentProtection(true);
@@ -378,6 +392,11 @@ export class CollaborationPanel {
         return;
       }
       if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
+      if (!this.dictation && (data.phase === 'draft_begin' || data.phase === 'draft_discard')) {
+        // Without dictation no draft exists for agentd to begin or drop.
+        if (data.phase === 'draft_begin') this.notice('asrError');
+        return;
+      }
       if (data.phase === 'draft_begin') {
         recording = data.draft_id;
         this.services?.log?.('dictation requested');
@@ -408,7 +427,8 @@ export class CollaborationPanel {
         const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
           !unbound && await this.services?.draftTarget?.();
         if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== recording)) return;
-        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id, ...(unbound && { unbound }),
+        const { tap, ...fields } = data;
+        const r = await this.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });
         if (!current() || this.standby) return;
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
@@ -418,7 +438,7 @@ export class CollaborationPanel {
             r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery', undefined, undefined, data.request_id);
           this.notice(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
         } else if (data.phase === 'draft_begin' && recording === data.draft_id) {
-          if (this.dictation) void this.dictation.start(recording);
+          if (this.dictation) void this.dictation.start(recording, tap === 'true');
           else this.notice('asrError');
         } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
       }).catch(() => {
@@ -431,7 +451,9 @@ export class CollaborationPanel {
     void win.loadURL(ORIGIN + '/isolated').then(() => {
       if (this.win !== win) return;
       const labels = i18n.t('appMain:collaboration', { returnObjects: true });
-      win.webContents.send(PANEL_STATE, 'ready', { ...labels, scope: this.scope, receiving: this.receiving, voiceAvailable: this.voiceAvailable() });
+      win.webContents.send(PANEL_STATE, 'ready', { ...labels, scope: this.scope, receiving: this.receiving, voiceAvailable: this.voiceAvailable(),
+        dictation: !!this.dictation });
+      if (this.rest !== 'awake') win.webContents.send(PANEL_STATE, this.rest);
       this.ready = true;
       if (this.pending) this.notice(this.pending.code, this.pending.request);
       this.pending = undefined;

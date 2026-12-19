@@ -134,6 +134,8 @@ export class LiveStream {
   private inputsOwn = 0;
   private inputsTaken = 0;
   private withdrawn: string | null = null;
+  /** The session whose `collaboration ended` line is logged. */
+  private loggedEnd: string | null = null;
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
     this.changes = new FrameChanges(ports.pixels);
@@ -215,6 +217,8 @@ export class LiveStream {
   }
 
   private logEnded(cause: string) {
+    if (this.loggedEnd === this.sessionId) return;
+    this.loggedEnd = this.sessionId;
     this.ports.log(`collaboration ended: cause=${cause} failed=${this.failed ?? 'none'} ` +
       `seconds=${Math.floor((this.ports.now() - this.started) / 1000)} frames=${this.framesSent} ` +
       `inputs_own=${this.inputsOwn} inputs_taken=${this.inputsTaken}`);
@@ -598,6 +602,7 @@ export class LiveStream {
     if (replaced) {
       if (this.sessionId) this.logEnded(this.withdrawn ?? (id ? 'replaced' : 'agentd_ended'));
       this.started = this.ports.now();
+      this.loggedEnd = null;
       this.framesSent = this.inputsOwn = this.inputsTaken = 0;
       this.withdrawn = null;
       this.watch(false);
@@ -631,6 +636,11 @@ export class LiveStream {
     if (!this.failed || !on) this.report(s, replaced);
   }
 
+  /** The bar's end did not reach agentd: stop sharing here and ask agentd to end once more. */
+  panelEndFailed() {
+    this.withdraw('panel_end_failed');
+  }
+
   /** Never extend consent to a monitor connected after the user began sharing. */
   layoutChanged() {
     this.withdraw('display_layout_changed');
@@ -654,19 +664,21 @@ export class LiveStream {
   }
 
   private async desktopFrame({ picture, captureMs, screens, bounds, target, left, gap }: DesktopFrame) {
+    const id = this.sessionId, capture = this.captureId;
+    const current = () => this.sessionId === id && this.captureId === capture;
     if (!this.allowed() || (this.ports.panelFocused?.() &&
-        (!await this.barFocusSafe() || !this.allowed() || !this.ports.panelFocused?.()))) return;
+        (!await this.barFocusSafe() || !current() || !this.allowed() || !this.ports.panelFocused?.()))) return;
     const seq = ++this.seq;
     const compared = performance.now();
     const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, capture_id: this.captureId, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
+      session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
       window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
-    if (this.seq !== seq || !this.captureId || r.body?.reason === 'stale_capture') return;
+    if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return;
     if (r.status !== 200 || r.body?.taken !== true) {
       this.withdraw('desktop_frame_refused');
       return;
@@ -695,7 +707,7 @@ export class LiveStream {
       const w = sample.front, own = this.ports.ownPids();
       const blocked = !this.desktop && w?.pid && !own.includes(w.pid) &&
         captureBlockReason({ window: w, incognito: sample.frontIncognito, secureInput: sample.secureInput }, this.ports.blacklist(), own);
-      if (sample.secureInput || blocked === 'blacklisted' || blocked === 'incognito') {
+      if (sample.secureInput || blocked === 'blacklisted' || blocked === 'incognito' || blocked === 'browser_unknown') {
         const capture = this.captureId;
         this.captureId = null;
         void this.call('POST', '/live/invalidate', {

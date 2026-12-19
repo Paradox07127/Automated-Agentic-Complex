@@ -218,6 +218,31 @@ test('leaving a sharing session, typing or losing the helper discards the held c
   assert.equal(s.ptt.held, false);
 });
 
+test('a tap on the shared bar asks it to end on silence; a hold of the key does not', async () => {
+  const calls: [string, unknown][] = [];
+  const s = setup({ sharedVoice: () => (action, _cancelled, options) => calls.push([action, options]) });
+  await s.up();
+  s.ptt.tap();
+  s.ptt.tap();
+  await s.event('ptt.down');
+  await s.event('ptt.up');
+  assert.deepEqual(calls.filter(([action]) => action === 'start'), [['start', { tap: true }], ['start', { tap: false }]]);
+  assert.ok(!s.ops().includes('mic.start'));
+});
+
+test('a denied microphone on 说话 goes 1.5 s after the hover button is let go', async () => {
+  const s = setup({ helper: { 'permissions.status': ok({ microphone: 'denied' }) } });
+  await s.up();
+  s.ptt.talk('start');
+  await s.settle(20);
+  assert.deepEqual(s.last(), { phase: 'error', error: 'mic_denied' });
+  await s.advance(3000);
+  assert.deepEqual(s.last(), { phase: 'error', error: 'mic_denied' }, 'held: it stays');
+  s.ptt.talk('stop');
+  await s.advance(1500);
+  assert.deepEqual(s.last(), { phase: 'idle' });
+});
+
 test('normalizeTranscript collapses whitespace, drops it between Chinese characters and cuts to 2000 code points', () => {
   assert.equal(normalizeTranscript('  明天 下午\n三点 开会 '), '明天下午三点开会');
   assert.equal(normalizeTranscript('open  the\tfile'), 'open the file');

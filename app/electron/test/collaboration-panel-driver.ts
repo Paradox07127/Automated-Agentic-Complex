@@ -6,11 +6,15 @@ import { app, BrowserWindow, protocol, screen } from 'electron';
 import type { PanelRequest } from '../src/common/capture.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { SCHEME } from '../src/common/ui.ts';
+import type { DictationPorts } from '../src/main/stream/dictation.ts';
 import { CollaborationPanel } from '../src/main/stream/panel.ts';
 import type { CollaborationState } from '../src/main/stream/summary.ts';
 
 export type Command =
-  | { op: 'show'; lang: string; desktop: boolean }
+  /** `dictation` false opens the bar without dictation; `state` arrives before the page has loaded. */
+  | { op: 'show'; lang: string; desktop: boolean; dictation?: boolean; state?: Partial<CollaborationState> }
+  /** agentd's status for each later POST of `phase` (200 by default). */
+  | { op: 'answer'; phase: string; status: number }
   | { op: 'notice'; code: string; request?: PanelRequest }
   | { op: 'state'; state: Partial<CollaborationState> }
   | { op: 'standby' }
@@ -29,12 +33,18 @@ BrowserWindow.prototype.showInactive = function () {};
 app.on('window-all-closed', () => {});
 
 const posts: unknown[] = [];
-const client = { json: async (_method: string, path: string, body?: unknown) => {
+const statuses = new Map<string, number>();
+const client = { json: async (_method: string, path: string, body?: { phase?: string }) => {
   posts.push({ path, body });
-  return { status: 200, body: {} };
+  return { status: statuses.get(body?.phase ?? '') ?? 200, body: {} };
 } };
-const panel = new CollaborationPanel(preload, client as never, null, () => {}, () => true, undefined, () => [],
-  { restart: async () => { posts.push({ path: 'restart' }); } });
+/** A microphone that never opens: each draft the bar begins ends in an error. */
+const DICTATION: DictationPorts = {
+  request: async () => ({ ok: false, error: { code: 'unsupported' } }), locale: async () => 'zh-CN', device: () => '', missing: () => {},
+};
+const services = { dictation: DICTATION as DictationPorts | undefined, restart: async () => { posts.push({ path: 'restart' }); },
+  withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); } };
+const panel = new CollaborationPanel(preload, client as never, null, () => {}, () => true, undefined, () => [], services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, fps: 30, video: false,
   ended: null };
@@ -43,13 +53,16 @@ async function run(c: Command): Promise<unknown> {
   switch (c.op) {
     case 'show': {
       await i18n.changeLanguage(c.lang);
+      services.dictation = c.dictation === false ? undefined : DICTATION;
       panel.show('session', c.desktop);
+      if (c.state) panel.state({ ...ON, ...c.state });
       const ready = () => (panel as unknown as { ready: boolean }).ready;
       for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));
       return ready();
     }
     case 'notice': panel.notice(c.code, c.request); return null;
     case 'state': panel.state({ ...ON, ...c.state }); return null;
+    case 'answer': statuses.set(c.phase, c.status); return null;
     case 'standby': panel.show(null, false, true); return null;
     case 'eval': return win().webContents.executeJavaScript(c.js);
     case 'frame': return { frame: panel.frame(), mask: panel.bounds(), area: screen.getDisplayMatching(panel.frame()!).workArea };

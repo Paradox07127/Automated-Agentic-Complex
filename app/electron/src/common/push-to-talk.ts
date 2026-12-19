@@ -68,7 +68,8 @@ const TRIAL_BAR_HEIGHT = 20;
  *  push-to-talk. */
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
 
-export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void) => void;
+/** `tap` on start: 按一下说话's press, whose recording ends on the silence the helper hears. */
+export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void, options?: { tap: boolean }) => void;
 export interface PushToTalkPorts {
   /** A per-press destination captured before any typing delay, only after an explicit choice. */
   sharedVoice?(): SharedVoicePress | null;
@@ -368,7 +369,9 @@ export class PushToTalk {
    *  release. Nothing while agentd is not running or the helper cannot record. */
   talk(phase: 'start' | 'stop'): void {
     if (phase === 'stop') {
+      // A denial while held left the hint for this release to take away.
       if (this.dock) this.released();
+      else if (this.phase === 'idle' && !this.tapping) this.released();
       return;
     }
     if (!this.agentdRunning || !this.helperCapable || this.phase !== 'idle') {
@@ -544,7 +547,7 @@ export class PushToTalk {
         if (this.share !== press || this.phase !== 'collaboration') return;
         this._held = false;
         this.idle();
-      });
+      }, { tap: this.tapping });
       return;
     }
     this.phase = 'starting';

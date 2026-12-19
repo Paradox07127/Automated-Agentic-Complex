@@ -569,6 +569,19 @@ test('a protected first view rejects this request immediately and cannot follow 
   stream.stop();
 });
 
+test('a first view in a browser whose private state is unknown rejects this request and cannot follow the next window', async () => {
+  const idle = { ...ON, capture_id: undefined, phase: 'waiting' };
+  const { h, stream } = await streaming({ state: idle });
+  const browser = { ...sample(640).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: null };
+  stream.sampled(sample(640, { front: browser, frontIncognito: null }));
+  h.live({ ...ON, phase: 'readingView' });
+  stream.sampled(sample(641));
+  await settle(4);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'blocked' }]);
+  assert.ok(!h.ops().includes('stream.start'));
+  stream.stop();
+});
+
 test('a reviewed lookup never starts the whole desktop or an unrelated foreground window', async () => {
   const idle = { ...ON, scope: 'desktop', capture_id: undefined };
   const { h, stream } = await streaming({ state: idle, frames: {
@@ -1167,11 +1180,54 @@ test('a session end the shell sees logs its length, frames and input counts, res
   assert.equal(ended(h).at(-1), 'collaboration ended: cause=agentd_stopped failed=none seconds=1 frames=0 inputs_own=0 inputs_taken=0');
 });
 
-test('after a withdrawal the end agentd reports keeps the withdrawal cause', async () => {
-  const { h, stream } = await streaming();
-  stream.helper(false);
-  h.live(OFF);
-  assert.deepEqual(ended(h).map(l => l.split(' ').slice(2, 4).join(' ')),
-    ['cause=helper_down failed=connection_failed', 'cause=helper_down failed=connection_failed']);
+test('a withdrawn session logs its end once, whether agentd then reports it ended or stops', async () => {
+  for (const after of ['ended', 'stopped']) {
+    const { h, stream } = await streaming();
+    stream.helper(false);
+    if (after === 'ended') h.live(OFF);
+    stream.stop();
+    assert.deepEqual(ended(h).map(l => l.split(' ').slice(2, 4).join(' ')), ['cause=helper_down failed=connection_failed'], after);
+  }
+});
+
+/** A desktop share whose frames the test sends itself; `released` counts the share's releases. */
+function desktopShare() {
+  const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0 };
+  const frames: LiveStreamPorts['frames'] = {
+    share: (_fps, _side, send) => { share.send = send; return () => { share.released++; }; },
+    windowVideo: () => { throw new Error('unused'); },
+  };
+  return { share, frames };
+}
+
+test('a desktop picture whose focus check outlasts its request is not posted under the next request', async () => {
+  const { share, frames } = desktopShare();
+  const state = { ...ON, receiving: true, scope: 'desktop' };
+  const { h, stream } = await streaming({ state, frames });
+  const probe = Promise.withResolvers<HelperAnswer>();
+  h.panel = true;
+  h.answers['ax.focused'] = (() => probe.promise) as unknown as () => HelperAnswer;
+  const picture = { data: 'OLD', width: 4, height: 3, at: 1500, change: 0.4 };
+  const sent = share.send!({ picture, captureMs: 1, screens: [BOUNDS], bounds: BOUNDS, target: null, left: null });
+  await settle();
+  h.live({ ...state, capture_id: 'next' });
+  await settle();
+  probe.resolve(barFocus());
+  await sent;
+  await settle(5);
+  assert.deepEqual(h.frames.filter(f => f.jpeg_base64 === 'OLD').map(f => f.capture_id), []);
+  stream.stop();
+});
+
+test('an end the bar could not deliver stops the desktop share here and asks agentd to end once more', async () => {
+  const { share, frames } = desktopShare();
+  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'desktop' }, frames });
+  assert.ok(share.send);
+  stream.panelEndFailed();
+  await settle(5);
+  assert.equal(share.released, 1);
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'end', mode: 'ask' });
+  assert.equal(stream.status().receiving, false);
+  assert.match(ended(h)[0], /^collaboration ended: cause=panel_end_failed /);
   stream.stop();
 });
