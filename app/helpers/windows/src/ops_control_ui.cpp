@@ -878,12 +878,15 @@ std::optional<Outcome> forward(const Request& request, const Target& target, con
     return std::nullopt;
 }
 
-// The wheel turned at p reaches the window there: at once where Windows routes the wheel to the window under the pointer
-// (SPI_GETMOUSEWHEELROUTING), else once the keyboard focus is in it, moved there by UIA's SetFocus within kFocusMs.
-bool wheel_reaches(IUIAutomation* automation, POINT p, Reads& reads) {
+// The wheel turned at p reaches the window there, which is the target's: at once where Windows routes the wheel to the
+// window under the pointer (SPI_GETMOUSEWHEELROUTING), else once the keyboard focus is in it, moved there by UIA's
+// SetFocus within kFocusMs. The focus moves only once request has committed, which committed then says.
+bool wheel_reaches(IUIAutomation* automation, const Target& target, POINT p, Reads& reads, Request& request,
+                   bool& committed) {
     UINT routing = MOUSEWHEEL_ROUTING_FOCUS;
     SystemParametersInfoW(SPI_GETMOUSEWHEELROUTING, 0, &routing, 0);
     HWND hit = WindowFromPoint(p);
+    if (!hit || GetAncestor(hit, GA_ROOT) != target.hwnd) return false;
     if (routing == MOUSEWHEEL_ROUTING_MOUSE_POS) return true;
     // The wheel goes to the focus, then up its parents.
     auto focused = [hit] {
@@ -894,9 +897,10 @@ bool wheel_reaches(IUIAutomation* automation, POINT p, Reads& reads) {
     };
     if (focused()) return true;
     ComPtr<IUIAutomationElement> element;
-    if (!hit || !reads.ok(automation->ElementFromHandle(hit, &element)) || !element || !reads.ok(element->SetFocus())) {
-        return false;
-    }
+    if (!reads.ok(automation->ElementFromHandle(hit, &element)) || !element || !commit(request)) return false;
+    committed = true;
+    action_out();
+    if (!reads.ok(element->SetFocus())) return false;
     for (ULONGLONG until = GetTickCount64() + kFocusMs; !focused(); Sleep(20)) {
         if (GetTickCount64() >= until) return false;
     }
@@ -937,12 +941,23 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         Info i = uia::info(element.Get());
         if (i.secure || i.pid != target.pid) return occluded();
     }
+    bool committed = false;
     if (kind == Pointer::scroll) {
         if (!request.open) return answered_before();
-        if (!wheel_reaches(automation, at[0], reads)) {
-            return reads.timed_out ? late(true)
+        if (!wheel_reaches(automation, target, at[0], reads, request, committed)) {
+            if (!committed && !request.open) return answered_before();
+            return reads.timed_out ? late(!committed)
                                    : failure("wheel_route", "Windows routes the wheel to the keyboard focus, which did "
                                                             "not move to the window under the point");
+        }
+        // The focus wait may have let another window come to the front or over the point.
+        HWND hit = WindowFromPoint(at[0]);
+        if (!in_front(target) || !hit || GetAncestor(hit, GA_ROOT) != target.hwnd) {
+            if (committed) {
+                return failure("action_refused", "another window came to the front or over the point before the wheel "
+                                                 "turned");
+            }
+            return in_front(target) ? occluded() : not_in_front();
         }
     }
     RECT desk{GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
@@ -963,8 +978,10 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
                    std::abs(now.y - want.y) <= 1;
         };
     }
-    if (!commit(request)) return answered_before();
-    action_out();
+    if (!committed) {
+        if (!commit(request)) return answered_before();
+        action_out();
+    }
     UINT sent = send_input(records, target.pid, gap, intact);
     if (sent != records.size()) {
         if (kind == Pointer::drag && sent >= 2) {
@@ -1245,7 +1262,8 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         }
         return effect("unverifiable");
     }
-    // Group by group, so that a keyboard layout the user switches to meanwhile stops the rest.
+    // Group by group, so that a keyboard layout the user switches to, or another window brought to the front, meanwhile
+    // stops the rest.
     std::vector<std::vector<INPUT>> units = text_units(text);
     HKL layout = front_layout();
     DWORD gap = record_gap();
@@ -1255,6 +1273,10 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
             return failure("layout_changed", "the keyboard layout of the window in front changed while typing; " +
                                                  std::to_string(k) + " of " + std::to_string(units.size()) +
                                                  " keys went out");
+        }
+        if (k > 0 && !in_front(target)) {
+            return failure("target_changed", "the window left the front while typing; " + std::to_string(k) + " of " +
+                                                 std::to_string(units.size()) + " keys went out");
         }
         if (send_input(units[k], target.pid) != units[k].size()) {
             return failure("action_refused", "Windows did not take all of the input");
@@ -1311,7 +1333,13 @@ Outcome control_observe(const json::Value& params) {
         }
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
         Target current;
-        if (!find_target(pid, hwnd, current) || !(current == target)) return target_changed();
+        if (!find_target(pid, hwnd, current) || current.pid != target.pid || current.hwnd != target.hwnd ||
+            current.app_id != target.app_id || current.launched_at != target.launched_at) {
+            return target_changed();
+        }
+        // A new window may finish its opening animation meanwhile: its bounds now, and a read made within them.
+        if (!EqualRect(&current.bounds, &target.bounds)) ready = false;
+        target = current;
     }
     if (!ready) {
         tree_start = std::chrono::steady_clock::now();
@@ -1351,7 +1379,8 @@ Outcome control_observe(const json::Value& params) {
         result.set("selection_length", json::integer(observed.selection.length));
     }
     result.set("pointer", std::move(observed.pointer));
-    if (image) {
+    // The main process drops an image the walk cannot vouch for, so none is taken.
+    if (image && !observed.sensitive) {
         json::Value shot = json::object();
         shot.set("window_id", *params.get("window_id"));
         shot.set("max_bytes", json::integer(kImageBytes));
@@ -1359,6 +1388,10 @@ Outcome control_observe(const json::Value& params) {
         if (!captured.ok) {
             return captured.code == "capture_failed" ? failure("internal", captured.message, captured.retryable)
                                                      : captured;
+        }
+        // A secure desktop (UAC, the lock screen) may have come up while the capture ran.
+        if (!input_desktop()) {
+            return failure("secure_input", "a secure desktop took input while the window was captured");
         }
         result.set("image", *captured.result.get("image"));
     }
@@ -1491,6 +1524,8 @@ Outcome control_act(const json::Value& params) {
             work(automation);
         };
     }
+    // No action of any kind while a secure desktop takes input, as macOS refuses every act under secure input.
+    if (!input_desktop()) return no_desktop();
     ULONGLONG started = GetTickCount64();
     if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
     // These refusals come before anything went out; with the window brought to the front the action is tried again.

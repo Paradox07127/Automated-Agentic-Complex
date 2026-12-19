@@ -318,7 +318,8 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
     shown.value_scalars = kTextValueScalars;
     tree::Walked lines = tree::outline(items, shown, p.focused_level ? 1 : kTextLines, max_scalars, {focused});
     size_t focused_line = focused == tree::kNone ? tree::kNone : lines.line_of[focused];
-    json::Value selection = focused_line == tree::kNone
+    // A Document left unread (one holding a password control) keeps its selection too.
+    json::Value selection = focused_line == tree::kNone || unread.count(tree::key(focus.Get()))
                                 ? json::null()
                                 : uia::selected_text(focus.Get(), uia::info(focus.Get()), reads);
     std::vector<std::string> parts;

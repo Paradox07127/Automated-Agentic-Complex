@@ -86,7 +86,8 @@ numbered lines from the window's: the edit's line with its text and the button's
 no title or value) inside the window, the button's and the check box's with AXPress, no line for the password edit
 or the empty pane (its check box and button go under the window's line) or for the static text of the button's own
 name in that button, which ax.window_tree leaves out too; the focused edit with its selection, the pointer a line only while
-the cursor is over the window, and a whole PNG for include_image; against its own snapshot an empty diff; without
+the cursor is over the window, and for include_image, as the window holds a password edit, image_sensitive and no
+image; against its own snapshot an empty diff; without
 include_text the same lines without names, values or selection, also against a snapshot with them (full); a snapshot
 taken with the shortest lifetime_ms reads within it, and after it is stale_snapshot and no base for previous; with the
 password edit focused secure_input. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
@@ -154,6 +155,14 @@ an Edge window playing a local WAV is in video_pids until the media has ended (w
 title says so: then video_pids must leave it out and the listing goes unchecked).
 console.focus of a process in a Windows Terminal tab behind another tab, and of one in a classic console window, each
 with PUMPING_APP in front, brings that terminal window with its tab selected, and that console window, to the front.
+With the replay's own desktop taking input, set_value is desktop_unavailable and the edit keeps its text; typed text
+recorded 60 ms a group stops at target_changed, with the count of keys that went out, once the second window comes
+to the front; a scroll under the second window made always on top after the snapshot is occluded_target and leaves the
+focus on the edit; a scroll cancelled while the Send button is slow to take the focus either went out (cancel false)
+or left the focus on the edit. control.observe of a window of Chromium's class moved during its first observation's
+wait answers its new bounds; of the combo window with include_image a whole PNG, not image_sensitive; of the document
+window with a password edit inside the RichEdit image_sensitive and no image; ax.window_text at the window level
+with that RichEdit focused and all selected holds none of its text.
 Events the helper sends between answers go into the session that validate.check reads.
 Prints a line for each failed check and ends with `HELPER-WIN: <n> checks, <m> failed`; exits 1 when one failed.
 """
@@ -246,6 +255,9 @@ DOC_RECT = {'x': 1060, 'y': 340, 'width': 360, 'height': 200}
 DOC_HEAD = 'C12 replay document: '
 DOC_TEXT = DOC_HEAD + 'tea ' * 1800
 DOC_ID = 113
+# A plain window registered under Chromium's window class, which control.observe's first look waits on.
+CHROMIUM_TITLE = 'C12 replay Chromium-class window'
+CHROMIUM_RECT = {'x': 1060, 'y': 580, 'width': 320, 'height': 200}
 # The second window's label and the plain edit after it, which UIA names after the label.
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
@@ -2143,8 +2155,12 @@ def desktop(exe, checks, window, target):
     desktop_combo(exe, checks, window)
     desktop_crowd(exe, checks, window)
     desktop_input(exe, checks, window, target)
+    desktop_act_guards(exe, checks, window, target)
     desktop_named(exe, checks, window)
     desktop_document(exe, checks, window)
+    desktop_observe_image(exe, checks, window)
+    desktop_document_selection(exe, checks, window)
+    desktop_observe_moved(exe, checks)
     desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
     got = ask('capture.window', window_id=window.second)
@@ -2485,10 +2501,9 @@ def desktop_control(exe, checks, window, target):
     checks.expect(pointer is None if want is None else isinstance(pointer, str) and pointer.isdigit(),
                   'desktop control.observe pointer is a line when the cursor is over the window, else null',
                   f'pointer {pointer!r}')
-    image = result.get('image') or {}
-    size = image_size(base64.b64decode(image.get('data', '')), 'png') if image.get('format') == 'png' else None
-    checks.expect(size is not None and size == (image.get('width'), image.get('height')),
-                  'desktop control.observe include_image is a whole PNG', f'image {image!r:.200}')
+    checks.expect(result.get('image_sensitive') is True and 'image' not in result,
+                  'desktop control.observe include_image of a window with a password field is image_sensitive, with no '
+                  'image', f'image_sensitive {result.get("image_sensitive")!r}, image {result.get("image")!r:.200}')
     snap, edit_id = result.get('snapshot_id', 'o-missing'), edit.get('element_id', 'e-missing')
     got, same = observe(previous=snap)
     checks.expect(same.get('mode') == 'diff' and same.get('tree') == '' and same.get('lines') == len(lines),
@@ -3616,6 +3631,277 @@ def desktop_document(exe, checks, window):
     checks.expect(helper.exit_code() == 0, 'desktop document session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop document session validate.check', problem)
+
+
+def desktop_act_guards(exe, checks, window, target):
+    """control.act on the test window while what it checked changes under it (see the module docstring), recorded with
+    typed groups 60 ms apart."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='60'))
+    ids = iter(range(2, 1000))
+    me, bounds = os.getpid(), target['bounds']
+    middle = {'x': bounds['width'] // 2, 'y': bounds['height'] // 2}
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def code(got):
+        return got.get('error', {}).get('code')
+
+    def observed(hwnd):
+        """A new snapshot's id and the element_id of hwnd's element in it."""
+        result = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {}
+        r = physical_rect(hwnd)
+        want = dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])
+        found = next((e for e in result.get('elements', []) if e.get('bounds') == want), {})
+        return result.get('snapshot_id', 'o-missing'), found.get('element_id', 'e-missing')
+
+    def records(start):
+        return [line for line in helper.stderr[start:] if b'recorded input' in line]
+
+    helper.request(HELLO)
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.2)
+    snap, edit = observed(window.edit)
+    with other_desktop() as switched:
+        hidden = ask('control.act', snapshot_id=snap, action='set_value', element_id=edit, text=EDIT_TEXT + ' and tea')
+        kept = window.edit_text()
+    window.set_edit_text(EDIT_TEXT)
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    if not switched:
+        print(f'note: no other desktop could take input (error {ctypes.get_last_error()}); set_value under it is '
+              'unchecked', flush=True)
+    else:
+        checks.expect(code(hidden) == 'desktop_unavailable' and kept == EDIT_TEXT,
+                      'desktop control.act set_value while another desktop takes input is desktop_unavailable and '
+                      'leaves the text', f'answer {hidden!r:.300}, text {kept!a}')
+
+    snap, button = observed(window.button)
+    start, act = len(helper.stderr), next(ids)
+    helper.send_request({'v': PROTOCOL, 'id': act, 'op': 'control.act',
+                         'params': {'snapshot_id': snap, 'action': 'insert_text', 'text': 'abcdefghij',
+                                    'element_id': button}})
+    deadline = time.monotonic() + 3
+    while not records(start) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    took = window.focus_second()
+    got = helper.answers({act}, 6).get(act) or {}
+    typed = records(start)
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    count = re.search(r'(\d+) of 10 keys went out', got.get('error', {}).get('message', ''))
+    checks.expect(took and code(got) == 'target_changed' and count is not None and 1 <= int(count[1]) < 10
+                  and len(typed) == 2 * int(count[1]),
+                  'desktop control.act insert_text stops at target_changed, with the keys that went out, once another '
+                  'window comes to the front', f'second window in front {took}, answer {got!r:.300}, {len(typed)} records')
+
+    snap, _ = observed(window.edit)
+    window.cover(True, topmost=True)
+    try:
+        time.sleep(0.2)
+        start = len(helper.stderr)
+        covered = ask('control.act', snapshot_id=snap, action='scroll', delta_y=-80, **middle)
+        focus, sent = window.keyboard_focus(), records(start)
+    finally:
+        window.cover(False)
+        window.focus_control(EDIT_ID)
+    checks.expect(code(covered) == 'occluded_target' and focus == window.edit and sent == [],
+                  'desktop control.act scroll at a point another window covered after the snapshot is occluded_target '
+                  'and moves no focus', f'answer {covered!r:.300}, focus {focus}, edit {window.edit}, records {sent!r:.200}')
+
+    routing = ctypes.c_uint(0)
+    user32().SystemParametersInfoW(0x201C, 0, ctypes.byref(routing), 0)  # SPI_GETMOUSEWHEELROUTING
+    if routing.value == 2:  # MOUSEWHEEL_ROUTING_MOUSE_POS: no focus moves for the wheel
+        print('note: Windows routes the wheel to the window under the pointer; a cancelled scroll\'s focus is '
+              'unchecked', flush=True)
+    else:
+        snap, _ = observed(window.edit)
+        r = physical_rect(window.send)
+        point = {'x': r['x'] - bounds['x'] + r['width'] - 12, 'y': r['y'] - bounds['y'] + r['height'] // 2}
+        time.sleep(0.3)  # past the gap after the last action, which would hold the act up past the cancel
+        window.slow_focus = 0.7
+        try:
+            cancelled, got = cancelled_act(helper, ids, dict(snapshot_id=snap, action='scroll', delta_y=-80, **point),
+                                           0.2)
+            helper.wait_event(lambda e: False, 1)  # past the sleep: a focus that still moved has moved
+            focus = window.keyboard_focus()
+        finally:
+            window.slow_focus = 0
+            window.focus_control(EDIT_ID)
+        checks.expect(cancelled is True and code(got) == 'cancelled' and focus == window.edit
+                      or cancelled is False and got.get('result') == {'effect': 'unverifiable'},
+                      'desktop control.act scroll cancelled while the focus would move for the wheel leaves the focus '
+                      'where it was, or went out', f'cancelled {cancelled}, answer {got!r:.300}, focus {focus}, '
+                      f'edit {window.edit}, send {window.send}')
+    checks.expect(helper.exit_code() == 0, 'desktop act guards session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop act guards session validate.check', problem)
+
+
+def desktop_observe_image(exe, checks, window):
+    """control.observe include_image of the combo window, which holds no password control, and of the document window
+    with a password edit inside its RichEdit (see the module docstring)."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+
+    def observe(hwnd):
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'control.observe',
+                              'params': {'pid': os.getpid(), 'window_id': hwnd, 'lifetime_ms': LIFETIME_MS,
+                                         'include_text': True, 'include_image': True}}) or {}
+        return got, got.get('result') or {}
+
+    helper.request(HELLO)
+    window.show_combo(True)
+    try:
+        time.sleep(0.3)
+        got, plain = observe(window.combo_window)
+    finally:
+        window.show_combo(False)
+    image = plain.get('image') or {}
+    size = image_size(base64.b64decode(image.get('data', '')), 'png') if image.get('format') == 'png' else None
+    checks.expect(plain.get('image_sensitive') is False and size is not None
+                  and size == (image.get('width'), image.get('height')),
+                  'desktop control.observe include_image of a window without a password field is a whole PNG',
+                  f'answer {got!a:.300}')
+    window.show_document(True)
+    window.secret_in_document(True)
+    try:
+        time.sleep(0.3)
+        got, secret = observe(window.doc_window)
+    finally:
+        window.secret_in_document(False)
+        window.show_document(False)
+    checks.expect(got.get('ok') is True and secret.get('image_sensitive') is True and 'image' not in secret,
+                  'desktop control.observe include_image of a document that holds a password edit is image_sensitive, '
+                  'with no image', f'answer {got!a:.300}')
+    checks.expect(helper.exit_code() == 0, 'desktop observe image session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop observe image session validate.check', problem)
+
+
+def desktop_document_selection(exe, checks, window):
+    """ax.window_text at the window level with the RichEdit, which holds a password edit, focused and all of its text
+    selected."""
+    helper = Helper(exe)
+    me = os.getpid()
+    helper.request(HELLO)
+    window.show_document(True)
+    window.secret_in_document(True)
+    try:
+        took = window.focus_document()
+        time.sleep(0.3)
+        listed = (helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list', 'params': {'pid': me}}) or {})
+        bounds = next((w['bounds'] for w in (listed.get('result') or {}).get('windows', [])
+                       if w['window_id'] == window.doc_window), None)
+        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ax.window_text',
+                              'params': {'pid': me, 'level': 'window', 'window_bounds': bounds}}) or {} if bounds else {}
+    finally:
+        window.secret_in_document(False)
+        window.focus_first()
+        window.show_document(False)
+    nodes = (got.get('result') or {}).get('nodes', [])
+    checks.expect(took and got.get('ok') is True and DOC_HEAD not in json.dumps(got)
+                  and all(n.get('selection') is None for n in nodes),
+                  'desktop ax.window_text at the window level reads no selection of a focused document that holds a '
+                  'password edit', f'took the foreground {took}, answer {got!a:.400}')
+    checks.expect(helper.exit_code() == 0, 'desktop document selection session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop document selection session validate.check', problem)
+
+
+class ChromiumClassWindow:
+    """A plain top-level window of this process registered under Chromium's window class (Chrome_WidgetWin_1), shown
+    without activation at CHROMIUM_RECT until close: a helper's first control.observe of it waits for Chromium's tree."""
+
+    def __init__(self):
+        self.hwnd = None
+        self.ready = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+        self.ready.wait(10)
+
+    def _run(self):
+        from ctypes import wintypes
+        user = ctypes.WinDLL('user32', use_last_error=True)
+        kernel = ctypes.WinDLL('kernel32')
+        lresult = ctypes.c_ssize_t
+        wndproc = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user.DefWindowProcW.restype = lresult
+
+        def proc(hwnd, msg, wparam, lparam):
+            if msg == 0x0002:  # WM_DESTROY
+                user.PostQuitMessage(0)
+                return 0
+            return user.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        self._proc = wndproc(proc)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [('style', wintypes.UINT), ('lpfnWndProc', wndproc), ('cbClsExtra', ctypes.c_int),
+                        ('cbWndExtra', ctypes.c_int), ('hInstance', wintypes.HINSTANCE), ('hIcon', wintypes.HICON),
+                        ('hCursor', wintypes.HANDLE), ('hbrBackground', wintypes.HBRUSH),
+                        ('lpszMenuName', wintypes.LPCWSTR), ('lpszClassName', wintypes.LPCWSTR)]
+
+        kernel.GetModuleHandleW.restype = wintypes.HMODULE
+        instance = kernel.GetModuleHandleW(None)
+        user.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance,
+                                                   hbrBackground=6,  # COLOR_WINDOW + 1
+                                                   lpszClassName='Chrome_WidgetWin_1')))
+        user.CreateWindowExW.restype = wintypes.HWND
+        user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                         ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
+                                         wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, wintypes.UINT]
+        r = CHROMIUM_RECT
+        self.hwnd = user.CreateWindowExW(0, 'Chrome_WidgetWin_1', CHROMIUM_TITLE, 0x00CF0000, r['x'], r['y'],
+                                         r['width'], r['height'], None, None, instance, None)  # WS_OVERLAPPEDWINDOW
+        # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE, as TestWindow shows its window.
+        user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
+        self.ready.set()
+        msg = wintypes.MSG()
+        while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user.TranslateMessage(ctypes.byref(msg))
+            user.DispatchMessageW(ctypes.byref(msg))
+
+    def close(self):
+        if self.hwnd:
+            from ctypes import wintypes
+            post = ctypes.WinDLL('user32').PostMessageW
+            post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            post(self.hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        self.thread.join(5)
+
+
+def desktop_observe_moved(exe, checks):
+    """A fresh helper's control.observe of a window of Chromium's class, moved while the observation waits for
+    Chromium's tree: it answers the window at its new bounds."""
+    shown = ChromiumClassWindow()
+    helper = Helper(exe)
+    try:
+        helper.request(HELLO)
+        time.sleep(0.3)
+        listed = (helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list', 'params': {'pid': os.getpid()}})
+                  or {}).get('result') or {}
+        before = next((w['bounds'] for w in listed.get('windows', []) if w['window_id'] == shown.hwnd), None)
+        helper.send_request({'v': PROTOCOL, 'id': 3, 'op': 'control.observe',
+                             'params': {'pid': os.getpid(), 'window_id': shown.hwnd, 'lifetime_ms': LIFETIME_MS}})
+        time.sleep(0.4)  # inside the wait for Chromium's tree, which takes a second
+        r = physical_rect(shown.hwnd)
+        place(shown.hwnd, r['x'] + 40, r['y'] + 30)
+        got = helper.answers({3}, 6).get(3) or {}
+    finally:
+        shown.close()
+    moved = before and dict(before, x=before['x'] + 40, y=before['y'] + 30)
+    checks.expect(before is not None and got.get('ok') is True
+                  and ((got.get('result') or {}).get('target') or {}).get('bounds') == moved,
+                  'desktop control.observe of a Chromium window moved while its tree settles answers its new bounds',
+                  f'bounds before {before}, answer {got!a:.400}')
+    checks.expect(helper.exit_code() == 0, 'desktop moved window session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop moved window session validate.check', problem)
 
 
 def desktop_surfaces(exe, checks, window):
