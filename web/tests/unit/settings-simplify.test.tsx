@@ -10,7 +10,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
 import { switchRoute } from '../../src/shell/switches';
 
-const DEV = ['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel', 'liveScope'];
+const DEV = ['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir'];
 
 beforeEach(() => {
   localStorage.clear();
@@ -38,7 +38,12 @@ describe('rows only a developer needs', () => {
     expect(searchSettings('日志目录').map((r) => r.id)).toContain('logdir');
   });
 
-  it('are troubleshooting, engine wiring and experimental desktop collaboration: every 外观, 角色与桌面 and 画面 row and the run\'s spending limit show to everyone', async () => {
+  it('do not include 实时桌面协作: its switch and its rows show to everyone', () => {
+    const all = Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((p) => [p, true])) as typeof DEFAULT_PLUGINS;
+    for (const id of ['plugins.screen_live', 'liveAppearance', 'liveModel', 'liveScope']) expect(rowShown(id, all, false), id).toBe(true);
+  });
+
+  it('are troubleshooting and engine wiring: every 外观, 角色与桌面 and 画面 row and the run\'s spending limit show to everyone', async () => {
     setDevMode(false);
     expect(REGISTRY.filter((r) => r.dev).map((r) => r.id).sort()).toEqual([...DEV].sort());
     for (const id of ['glassAlpha', 'maxCost']) expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(true);

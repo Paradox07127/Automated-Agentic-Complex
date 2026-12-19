@@ -286,8 +286,8 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
-/** Troubleshooting tools, how the AI engine is wired up, and the experimental live screen session. Otherwise a row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel', 'liveScope']);
+/** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
+export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

@@ -161,12 +161,7 @@ describe('settings rows of a plug-in', () => {
     for (const back of ['devparams', 'agentd']) expect(document.querySelector(`[data-row="${back}"]`), back).not.toBeNull();
   });
 
-  it('show the live screen watch band on 功能 in 开发者模式 alone', async () => {
-    await mount('&group=perm');
-    await screen.findByRole('switch', { name: '屏幕识读' });
-    expect(document.querySelector('[data-row="plugins.screen_live"]')).toBeNull();
-    cleanup();
-    setDevMode(true);
+  it('show the 实时桌面协作 switch on 功能 without 开发者模式', async () => {
     await mount('&group=perm');
     expect(await screen.findByRole('switch', { name: '实时桌面协作' })).toBeTruthy();
   });
@@ -226,7 +221,7 @@ describe('settings › the plug-in bands', () => {
     await screen.findByRole('switch', { name: 'AI 对话' });
     const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
     expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
-      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕',
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '实时桌面协作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕',
     ]);
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => ['对话与语音', '角色能看到的', '角色能做的', '创作'].includes(n!))).toEqual([
       '对话与语音', '角色能看到的', '角色能做的', '创作',

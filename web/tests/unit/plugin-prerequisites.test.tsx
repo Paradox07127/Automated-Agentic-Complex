@@ -99,6 +99,7 @@ describe('routeOff with a prerequisite off', () => {
 
 describe('⌘K with a prerequisite off', () => {
   it('marks the page and greys 打开 and 派发任务 with what to turn on first', () => {
+    expect(paletteItems('实时桌面协作', visibleRoutes(false), undefined).map((i) => i.key)).toContain('flip-screen_live');
     const items = paletteItems('', visibleRoutes(false), undefined, {}, {}, only('light_ai', 'daily_brief'));
     expect(items.find((i) => i.key === 'page-overview')?.hint).toBe('缺前置功能');
     const open = paletteItems('每日简报', visibleRoutes(false), undefined, {}, {}, only('light_ai', 'daily_brief')).find((i) => i.key === 'open-daily_brief');

@@ -137,8 +137,8 @@ const places = (): Place[] => [
   pane('generate', () => i18next.t('surfaces:ring.goGenerate'), 'bolt', { page: 'character', pane: 'motion', view: 'generate' }, 'motion_generation'),
 ];
 
-/** Plug-ins with a switch of their own: harness_bridge turns on with 「AI 对话」, and the live screen session is a developer one. */
-const switchable = (id: PluginId, dev: boolean) => id !== 'harness_bridge' && (id !== 'screen_live' || dev);
+/** Plug-ins with a switch of their own: harness_bridge turns on with 「AI 对话」. */
+const switchable = (id: PluginId) => id !== 'harness_bridge';
 
 /** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
  *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
@@ -190,7 +190,7 @@ export function paletteItems(
         const to = PLUGIN_OPEN[p.id];
         return [
           ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...gated(p.id, plugins, () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
-          ...(switchable(p.id, dev)
+          ...(switchable(p.id)
             ? [{ key: `flip-${p.id}`, group: actionGroup, label: t(saved[p.id] ? 'shell:palette.plugin.off' : 'shell:palette.plugin.on', { name: name(p.id) }), words: `${p.id} ${t('shell:palette.plugin.words')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id: p.id, on: !saved[p.id] } }]
             : []),
         ];
