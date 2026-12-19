@@ -136,17 +136,21 @@ class SomaToRig:
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
         self.hips = si['Hips']; self.parents = sk['parents']
+        self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
         self.calibration, self.reference_clip = 'bone-direction', None
         if stand and reference and style_retarget.same_skeleton(stand, sk):
             style_retarget.calibrate(self, stand, reference)
             self.calibration, self.reference_clip = 'reference-pose', reference['clip']
             ret.hips_from_rotation = True
 
-    def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False):
-        """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields."""
+    def bake(self, xyz, rot, contacts, foot_lock=True, strip_hips_drift=False, ground=False):
+        """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. ground: the rig's rest
+        hips height stands for the source's standing hips height over its ground y=0, not for its frame-0 hips height."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
-        F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, xyz[0, self.hips])
+        root = xyz[0, self.hips].copy()
+        if ground: root[1] = self.stand_hips_y
+        F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, root)
         removed = 0.0
         if strip_hips_drift and F > 1:
             net = T[-1, r.hips, [0, 2]]-T[0, r.hips, [0, 2]]

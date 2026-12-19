@@ -266,6 +266,14 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertEqual(info['contact_intervals'],dict(L=1,R=0));self.assertEqual(info['solve_limb_overshoot_max_m'],0)
         self.assertAlmostEqual(info['contact_ankle_speed_cm_s']['before_lock']['median'],30,places=2)
         self.assertLess(info['contact_ankle_speed_cm_s']['after_lock']['p95'],3)
+    def testGroundBakeKeepsTheSourceFootHeightsWhenFrameZeroIsRaised(self):
+        frames=6;xyz,rot,contacts=self.still(frames)
+        xyz[:,:,1]-=self.neutral[self.sk['foot_indices'],1].min();xyz[0,:,1]+=.3
+        convert=SomaToRig(self.rig,self.sk);feet=[self.rig.ids['Bip001_L_Foot'],self.rig.ids['Bip001_R_Foot']]
+        rest=self.rig.rest[feet,1,3];lift=.3*convert.ret.scale
+        ankles=lambda **k:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(xyz,rot,contacts,**k))
+        np.testing.assert_allclose(ankles(ground=True),rest+np.array([lift]+[0]*(frames-1))[:,None],atol=1e-6)
+        np.testing.assert_allclose(ankles(),rest-np.array([0]+[lift]*(frames-1))[:,None],atol=1e-6)
     def testReferencePoseHipsTakeTheSourceHipsRotation(self):
         doc=twisted_rig()
         # The thighs on the hips' lateral axis, as on the game rigs, so pitching the hips leaves the legs in place.
@@ -437,6 +445,16 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertLessEqual(steps(out[:,j]).max()*30,S.ARM_SPEED_CAP_DEG_S*1.01)
         np.testing.assert_array_equal(out[[0,-1]],Q[[0,-1]])
         others=[k for k in range(self.rig.N)if k!=j];np.testing.assert_array_equal(out[:,others],Q[:,others])
+    def testAnimeShapeArmPushedOutOfTheChestStaysUnderTheSpeedCap(self):
+        S,Q,T,shape=self.shaping(60);lat,fwd=(v[0] for v in shape.axes(shape.world(Q,T)[0]))
+        # From frame 30 the left arm swings across the chest with a bent elbow, deep into the chest capsule.
+        angle=np.zeros(len(Q));angle[30:]=math.radians(120)
+        Q=self.turned(S,shape,Q,T,'leftUpperArm',-np.outer(angle,fwd));Q=self.turned(S,shape,Q,T,'leftLowerArm',-1.5*np.outer(angle,lat))
+        arms=[j for side in 'LR' for j in shape.arms[side][:4]];cap=S.ARM_SPEED_CAP_DEG_S*1.01/30
+        # The swing's excursion keeps the base cap: no raise.
+        self.assertLessEqual(steps(S._arm_speed_limit(shape,Q,30)[:,arms]).max(),cap)
+        out=S.anime_shape(self.rig,Q,T,(self.rig.q0[None],self.rig.t0[None]),30)
+        self.assertLessEqual(steps(out[:,arms]).max(),cap)
 
 
 if __name__=='__main__':unittest.main()

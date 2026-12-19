@@ -588,6 +588,8 @@ def anime_shape(rig, Q, T, stand, fps, twist=()):
     Q = _ends_at_rest(shape, Q, T, fps)
     Q = _arm_speed_limit(shape, Q, fps)
     Q = _arm_push_out(shape, Q.copy(), T, fps)
+    # The push-out's turns are not speed-capped; capping again keeps the speed limit the last change to the arms.
+    Q = _arm_speed_limit(shape, Q, fps)
     _respread_twists(before, Q, rig, twist)
     return Q
 
