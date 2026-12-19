@@ -990,6 +990,17 @@ TEXT_READINGS = [
               ("3", "AXButton", box(360, 280, 80, 40), PRESS), ("4", "AXStaticText", box(372, 290, 10, 20), ()),
               ("5", "AXStaticText", box(382, 290, 30, 20), ()), ("6", "AXButton", box(600, 280, 60, 40), PRESS)), expected)
       for goal, expected in (("click the arrow, don't send", "read_only"), ("click the arrow", True))],
+    *[(f"a caption in two runs in a heading inside a row, {goal}", Command("click", (366, 300, "arrow"), 1, 1), goal,
+       native("0 window Mail\n\t1 list Drafts\n\t\t2 row\n\t\t\t3 heading →\n\t\t\t\t4 static text, Value: S"
+              "\n\t\t\t\t5 static text, Value: end\n\t\t\t6 button Edit", WIN,
+              ("1", "AXList", box(300, 200, 400, 300), ()), ("2", "AXRow", box(300, 270, 400, 60), ()),
+              ("3", "AXHeading", box(360, 280, 80, 40), ()), ("4", "AXStaticText", box(372, 290, 10, 20), ()),
+              ("5", "AXStaticText", box(382, 290, 30, 20), ()), ("6", "AXButton", box(600, 280, 60, 40), PRESS)), expected)
+      for goal, expected in (("click the arrow, don't send", "read_only"), ("click the arrow", True))],
+    *[(f"a point click when the request names one line of another button, {name}", Command("click", (400, 300, "icon"), 1, 1),
+       "click Save", native(f"0 window Document\n\t1 button {label}\n\t2 image Close", WIN,
+                            ("1", "AXButton", box(100, 100, 80, 30), PRESS), ("2", "AXImage", box(380, 280, 40, 40), ())), True)
+      for name, label in (("a line separator", "Save\u2028draft"), ("an escaped break", "Save\\ndraft"))],
     ("a request names a path with a backslash", click("C:\\news"), "click C:\\notes",
      native("0 window Recent projects\n\t1 button C:\\notes\n\t2 button C:\\news", *TWO_BUTTONS), "read_only"),
     ("a request names one line of a label", click("Close"), "click Save",

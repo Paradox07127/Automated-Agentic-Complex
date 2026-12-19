@@ -350,10 +350,10 @@ def kin(tree, a, b):
 
 
 def decides(tree, c, names=()):
-    """What every row of each button-like ancestor-or-self (else its own) says, the rows of each such subtree joined in
+    """What every row of its own subtree and of each button-like ancestor says, the rows of each such subtree joined in
     row order with a space and with nothing, what its ancestors below the window say, and the model's labels."""
     rows = lineage(tree, c.id)
-    tops = [key for key in rows if button_like(tree, key)] or [c.id]
+    tops = [c.id, *(key for key in rows[1:] if button_like(tree, key))]
     joined = []
     for top in tops:
         inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
@@ -791,7 +791,8 @@ def resolve(command, frame, view, goal):
             direct = {c.id for c in mentioned(view, goal)}
             if direct and not any(c.id in direct for c in hits):
                 raise Refused("read_only")
-            box, review = None, not ok
+            loose = {c.id for c in mentioned(view, goal, lines=True)}
+            box, review = None, not ok or bool(loose) and not any(c.id in loose for c in hits)
         # Both helpers send a double click as two clicks without a look between them.
         review = review or op == "double" and any(button_like(tree, key) for key in lineage(tree, target.id))
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
