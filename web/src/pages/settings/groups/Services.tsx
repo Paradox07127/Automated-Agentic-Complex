@@ -313,8 +313,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const waiting = 'voiceProvider' in model.pending;
   const [tone, text]: [VisualStateKey, string] = record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
-    // Breeze without a model and Breeze without its server give the same reason; the library tells them apart.
-    : breeze && diag.voice.reason === 'not_configured:breeze_cpp' && b.models?.current === null ? ['waiting', t('breeze.noModel')]
+    : breeze && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
   // gsv_api on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
   const setProvider = (v: string) => {

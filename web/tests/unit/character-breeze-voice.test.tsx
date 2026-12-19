@@ -179,6 +179,14 @@ describe('BreezeVoice parameters', () => {
     const happy = screen.getByRole('textbox', { name: '情绪指令 开心' });
     expect(happy.getAttribute('placeholder')).toBe('用开心、轻快的语气说');
   });
+
+  it('has no instruction for 平静, which is spoken as a plain clone', async () => {
+    draw();
+    await click(await screen.findByRole('button', { name: /高级参数/ }));
+    await click(screen.getByRole('button', { name: /^情绪指令/ }));
+    expect(screen.getAllByRole('textbox', { name: /^情绪指令 / })).toHaveLength(14);
+    expect(screen.queryByRole('textbox', { name: '情绪指令 平静' })).toBeNull();
+  });
 });
 
 describe('BreezeVoice in Japanese', () => {

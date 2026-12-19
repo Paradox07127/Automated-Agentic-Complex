@@ -15,14 +15,14 @@ from voice.base_model import BaseModel, load_manifest, root_for
 from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
 from voice.providers.breeze_cpp import BreezeCppEngine
-from voice.providers.breeze_cpp_proc import BreezeCppProcesses
+from voice.providers.breeze_cpp_proc import BreezeCppProcesses, run_device
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
 from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
-from voice.reasons_generated import (NOT_CONFIGURED, NOT_CONFIGURED_BREEZE_CPP, NOT_CONFIGURED_GSV_API,
-                                     NOT_CONFIGURED_GSV_CPP, NOT_CONFIGURED_OPENAI_SPEECH,
+from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, NOT_CONFIGURED_BREEZE_CPP,
+                                     NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP, NOT_CONFIGURED_OPENAI_SPEECH,
                                      UNSUPPORTED_LANGUAGE_UNSUPPORTED, UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL,
                                      UNSUPPORTED_NO_OPENAI_VOICE, UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
 from voice.references import References
@@ -46,7 +46,7 @@ BASE_POLL_S = 0.5  # seconds between reads of a running base model download
 class VoiceState:
     provider: str  # "local-gsv" | "gsv-api" | "openai-speech" | "remote-ws" | "none"
     state: str  # one of STATES
-    reason: str | None  # "not_configured" | "not_configured:<provider>" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_absent" | "base_downloading" | "base_failed:<BaseModel reason>"
+    reason: str | None  # "not_configured" | "not_configured:<provider>" | "breeze_model_absent" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_absent" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
     last_ok: float | None  # monotonic time of the last success
     retry_after: float | None  # monotonic end of the ensurer's negative cache, as the ensurer reported it
@@ -189,7 +189,8 @@ class VoiceProvider:
 
 class NoVoice(VoiceProvider):
     """No TTS: always off and text only; `reason` is "not_configured", "not_configured:<provider>" (gsv_cpp, gsv_api,
-    openai_speech, breeze_cpp), "start_failed", "plugin_off", "unknown_provider:<provider>" or an unsupported() reason."""
+    openai_speech, breeze_cpp), "breeze_model_absent", "start_failed", "plugin_off", "unknown_provider:<provider>" or an
+    unsupported() reason."""
     name = "none"
 
     def __init__(self, reason=NOT_CONFIGURED, clock=time.monotonic):
@@ -655,7 +656,8 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINE_INFO lacks means
     NoVoice("unknown_provider:<provider>"), one ENGINES lacks NoVoice("not_configured:<provider>"); gsv_cpp without
     --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), breeze_cpp without
-    --breeze-server or a current model in models (BreezeModels) NoVoice("not_configured:breeze_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
+    --breeze-server NoVoice("not_configured:breeze_cpp") and without a current model in models (BreezeModels)
+    NoVoice("breeze_model_absent"), gsv_remote without --tts-url NoVoice("not_configured"),
     gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
     character it cannot speak NoVoice(unsupported(...)). token: the remote service's; tuning: the VoiceTuning Breeze
     speaks each character with; handoff: the VramHandoff a Breeze provider is adopted by. A local engine's processes
@@ -669,9 +671,11 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     local = ENGINE_INFO[provider].local
     service = SERVICES.get(provider)
     breeze = provider == "breeze_cpp"
-    model = _breeze_model(models) if breeze and args.breeze_server else None
-    if breeze and model is None:
+    if breeze and not args.breeze_server:
         return NoVoice(NOT_CONFIGURED_BREEZE_CPP)
+    model = _breeze_model(models) if breeze else None
+    if breeze and model is None:
+        return NoVoice(BREEZE_MODEL_ABSENT)
     if local and not breeze and not _gsv_configured(args):
         return NoVoice(NOT_CONFIGURED_GSV_CPP)
     if not local and not getattr(args, f"{service}_url"):
@@ -722,10 +726,11 @@ class VramHandoff:
     """Local motion generation takes the graphics card from Breeze when the card breeze-server runs on (its first GPU,
     else its first iGPU) has at most HANDOFF_GIB: each hold() unloads the Breeze model of the current provider, and of
     any built meanwhile, until no hold is left. voice(): the current VoiceProvider; devices(): breeze-server's
-    list_devices, read once it listed a device."""
+    list_devices, read once it listed a device; voice_on(): whether the voice plug-in is on, read at each first hold,
+    which while it is off lists and unloads nothing."""
 
-    def __init__(self, voice, devices):
-        self._voice, self._devices = voice, devices
+    def __init__(self, voice, devices, voice_on):
+        self._voice, self._devices, self._voice_on = voice, devices, voice_on
         self._lock = threading.Lock()
         self._small = None  # whether the card is that small, once read
         self._holds = 0
@@ -738,7 +743,7 @@ class VramHandoff:
         called by itself after limit seconds at the latest."""
         with self._lock:
             self._holds += 1
-            if self._holds == 1 and self._card_small():
+            if self._holds == 1 and self._voice_on() and self._card_small():
                 self._taken = True
                 voices = [self._voice()]
                 if self._latest is not None and self._latest is not voices[0]:
@@ -785,6 +790,6 @@ class VramHandoff:
                 devices = []
             if not devices:
                 return True
-            card = next((d for kind in ("GPU", "iGPU") for d in devices if d.type == kind), None)
+            card = run_device(devices)
             self._small = card is not None and card.total_gib <= HANDOFF_GIB
         return self._small

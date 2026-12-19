@@ -187,7 +187,8 @@
       "timeout": "応答がタイムアウトしました",
       "plugin_off": "所属する機能がオフです",
       "not_configured": "音声合成サービスが未設定です",
-      "start_failed": "音声モジュールの起動に失敗しました"
+      "start_failed": "音声モジュールの起動に失敗しました",
+      "breeze_model_absent": "Breeze 音声モデルがまだありません"
     },
     "reasonPrefix": {
       "notConfigured": "音声合成サービスの設定が不完全です",

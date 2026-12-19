@@ -196,6 +196,7 @@
       "syncNoAddress": "Lip sync interface has no address",
       "gsvEngineMissing": "GPT-SoVITS engine not installed",
       "breezeEngineMissing": "Breeze voice engine isn’t set up properly",
+      "breezeModelAbsent": "No Breeze voice model yet; download or import one in Features › Voice",
       "gsvNoAddress": "GPT-SoVITS interface has no address",
       "openaiNoAddress": "OpenAI-compatible interface has no address",
       "missingBase_one": "{{count}} base model file missing from the folder",
@@ -223,6 +224,7 @@
     "short": {
       "cold": "Waiting to Wake",
       "baseAbsent": "No Base Model",
+      "breezeModelAbsent": "No Model",
       "baseDownloading": "Downloading",
       "unsupported": "Not Supported",
       "startFailed": "Start Failed",

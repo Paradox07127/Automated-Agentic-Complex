@@ -12,7 +12,8 @@ export type VoiceResultCode =
   | 'start_failed'
   | 'secret_store_unavailable'
   | 'base_failed'
-  | 'plugin_off';
+  | 'plugin_off'
+  | 'breeze_model_absent';
 
 /** Why a character has no voice to speak with. */
 export type VoiceNoVoiceCode =

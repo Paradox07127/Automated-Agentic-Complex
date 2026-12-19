@@ -196,7 +196,7 @@ class BreezeTuningTest(unittest.TestCase):
         self.assertTrue(valid_breeze(EMPTY_BREEZE))
         self.assertTrue(valid_breeze(BREEZE))
         self.assertTrue(valid_breeze({**BREEZE, "emotion_strength": 1, "temperature": 2, "top_k": 1, "seed": 0,
-                                      "instructions": {"en": {"calm": "", "sad": "x" * 200}}}))
+                                      "instructions": {"en": {"happy": "", "sad": "x" * 200}}}))
         self.assertTrue(valid_breeze({**BREEZE, "emotion_strength": 3.0, "temperature": 0.1, "top_k": 100}))
 
     def test_valid_breeze_rejects_each_bad_value(self):
@@ -205,7 +205,8 @@ class BreezeTuningTest(unittest.TestCase):
                ("temperature", 2.1), ("temperature", "1"), ("top_k", 0), ("top_k", 101), ("top_k", 5.0), ("top_k", True),
                ("seed", -1), ("seed", 2**31), ("seed", 1.0), ("seed", True), ("instructions", []),
                ("instructions", {"ja": {}}), ("instructions", {"zh": []}), ("instructions", {"zh": {"joyful": "x"}}),
-               ("instructions", {"zh": {"happy": "x" * 201}}), ("instructions", {"zh": {"happy": 1}})]
+               ("instructions", {"zh": {"happy": "x" * 201}}), ("instructions", {"zh": {"happy": 1}}),
+               ("instructions", {"zh": {"calm": "平静地说"}}), ("instructions", {"en": {"calm": ""}})]
         for field, value in bad:
             with self.subTest(field=field, value=value):
                 self.assertFalse(valid_breeze({**EMPTY_BREEZE, field: value}))
@@ -377,8 +378,8 @@ class CharacterVoiceRoutesTest(RouteCase):
         status, reply = self.request("GET", "/characters/aster/voice/breeze")
         self.assertEqual((status, reply["tuning"], reply["defaults"]["emotion_strength"]), (200, BREEZE, 1.5))
         instructions = reply["defaults"]["instructions"]
-        self.assertEqual({language: set(table) for language, table in instructions.items()}, {"zh": EMOTIONS, "en": EMOTIONS})
-        self.assertEqual((instructions["zh"]["calm"], instructions["en"]["calm"]), ("", ""))
+        self.assertEqual({language: set(table) for language, table in instructions.items()},
+                         {"zh": EMOTIONS - {"calm"}, "en": EMOTIONS - {"calm"}}, "calm is cloned without one")
         self.assertEqual(VoiceTuning(self.state_dir).breeze("aster"), BREEZE)
         self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["tuning"], EMPTY)
         self.assertEqual(self.request("GET", "/characters/birch/voice/breeze")[1]["tuning"], EMPTY_BREEZE)

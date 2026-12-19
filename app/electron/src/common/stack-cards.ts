@@ -186,12 +186,12 @@ const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face',
 const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
 /** agentd's voice state wire as the card of the base model her voice engine runs from: the ask before its download, its
- *  download, or why it failed; under Breeze without a model (`engine: 'breeze'`) the ask for one, which the stack shows only
- *  while GET /voice/models has no current model; null for any other state. */
+ *  download, or why it failed; under Breeze without a model (`engine: 'breeze'`) the ask for one; null for any other state,
+ *  Breeze without its engine too. */
 export function voiceBaseCard(wire: unknown): Json | null {
   const v = typeof wire === 'object' && wire !== null
     ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown } : {};
-  if (v.reason === 'not_configured:breeze_cpp') {
+  if (v.reason === 'breeze_model_absent') {
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', engine: 'breeze',
       title: i18n.t('appCommon:cards.breeze.ask'), text: i18n.t('appCommon:cards.breeze.askText') };
   }

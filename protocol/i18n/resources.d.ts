@@ -2269,7 +2269,8 @@ export interface Resources {
         "timeout": "响应超时",
         "plugin_off": "所属功能已关闭",
         "not_configured": "未配置语音合成服务",
-        "start_failed": "语音模块启动出错"
+        "start_failed": "语音模块启动出错",
+        "breeze_model_absent": "还没有 Breeze 语音模型"
       },
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
@@ -2918,6 +2919,7 @@ export interface Resources {
         "syncNoAddress": "口型同步接口未填写地址",
         "gsvEngineMissing": "GPT-SoVITS 引擎未安装",
         "breezeEngineMissing": "Breeze 语音引擎没装好",
+        "breezeModelAbsent": "还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入",
         "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
         "openaiNoAddress": "OpenAI 兼容接口未填写地址",
         "missingBase_other": "文件夹里缺 {{count}} 个底模文件",
@@ -2943,6 +2945,7 @@ export interface Resources {
       "short": {
         "cold": "待唤醒",
         "baseAbsent": "未下载底模",
+        "breezeModelAbsent": "未下载模型",
         "baseDownloading": "下载底模",
         "unsupported": "不支持",
         "startFailed": "启动失败",

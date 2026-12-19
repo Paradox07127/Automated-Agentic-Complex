@@ -25,7 +25,7 @@ export interface BreezeVoiceProps {
 }
 
 type Lang = 'zh' | 'en';
-const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy', 'calm'] as const;
+const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
 const REFUSALS = ['too_short', 'too_long', 'no_text', 'unsupported_format'] as const;
 /** A slider or a typed field saves once it rests this long. */
 const SETTLE_MS = 400;

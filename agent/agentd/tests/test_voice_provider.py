@@ -885,13 +885,16 @@ class MakeBreezeProviderTest(unittest.TestCase):
         self.tuning.put_breeze("voiced", {**self.tuning.breeze("voiced"), "reference_id": "reference-2"})
         self.assertEqual(engine.reference("voiced", "voiced", "zh")[0].name, "reference-2.wav", "the clip she chose")
 
-    def test_breeze_without_its_server_or_a_current_model_is_not_configured(self):
-        for args, models in ((self.args(None), "given"), (self.args(), None),
-                             (self.args(), Namespace(root=self.dir / "models", state=lambda: {"current": None}))):
+    def test_breeze_without_its_server_is_not_configured_and_without_a_current_model_has_no_model(self):
+        none = Namespace(root=self.dir / "models", state=lambda: {"current": None})
+        for args, models, reason in ((self.args(None), "given", "not_configured:breeze_cpp"),
+                                     (self.args(None), none, "not_configured:breeze_cpp"),
+                                     (self.args(), None, "breeze_model_absent"),
+                                     (self.args(), none, "breeze_model_absent")):
             with self.subTest(server=args.breeze_server, models=models):
                 voice = self.provider(args=args, models=models)
                 self.assertIsInstance(voice, NoVoice)
-                self.assertEqual(voice.state().reason, "not_configured:breeze_cpp")
+                self.assertEqual(voice.state().reason, reason)
 
     def test_a_character_without_a_clip_in_her_language_has_no_reference(self):
         self.assertEqual(unsupported(self.bindings, "plain"), "unsupported:no_reference")
@@ -949,7 +952,7 @@ class MakeBreezeProviderTest(unittest.TestCase):
 
     def test_no_breeze_voice_starts_beside_generation_until_the_last_hold_ends(self):
         voice = self.provider(muted=True)
-        handoff = voice_provider.VramHandoff(lambda: voice, small_card)
+        handoff = voice_provider.VramHandoff(lambda: voice, small_card, lambda: True)
         release = handoff.hold(30)
         self.assertTrue(handoff.unloaded(), "muted, it is held off all the same")
         voice.set_muted(False)
@@ -1006,7 +1009,7 @@ class BreezeRuntimeTest(unittest.TestCase):
         voice, processes = self.voice()
         voice.warm()
         self.ready(processes)
-        handoff = voice_provider.VramHandoff(lambda: voice, small_card)
+        handoff = voice_provider.VramHandoff(lambda: voice, small_card, lambda: True)
         voice._on_engine_activity(True)  # a clause streams
         released = []
         holding = threading.Thread(target=lambda: released.append(handoff.hold(30)))
@@ -1090,7 +1093,7 @@ class VramHandoffTest(unittest.TestCase):
         def listing():
             self.listed += 1
             return [Listed(*device) for device in devices]
-        return voice_provider.VramHandoff(lambda: self.voice, listing)
+        return voice_provider.VramHandoff(lambda: self.voice, listing, lambda: True)
 
     def test_a_small_card_unloads_breeze_while_generation_holds_it(self):
         handoff = self.handoff([("CPU", "CPU", "Apple M2", 10.0, 16.0), ("iGPU", "Vulkan1", "AMD", 1.0, 2.0),
@@ -1138,6 +1141,24 @@ class VramHandoffTest(unittest.TestCase):
         with mock.patch.object(main, "MODEL_MEMORY", "mac_ram_gib"):
             self.assertIsNone(main.vram_handoff(given, Namespace(), True), "unified memory")
 
+    def test_a_hold_lists_and_unloads_nothing_while_the_voice_plug_in_is_off(self):
+        from daemon import main
+        from infra import plugins
+        from voice.providers.breeze_cpp_proc import Device as Listed
+        given = Namespace(motion_url="http://127.0.0.1:48830", motion_ssh_host=None, voice_provider="breeze_cpp",
+                          breeze_server="/opt/breeze-server", state_dir="/state")
+        voice = Namespace(unload=mock.Mock(return_value=True), load=mock.Mock())
+        listing = [Listed("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)]
+        with mock.patch.object(main, "MODEL_MEMORY", "win_vram_gib"), \
+                mock.patch.object(main, "list_devices", return_value=listing) as listed, \
+                mock.patch.dict(plugins.resolved, {"voice": False}):
+            handoff = main.vram_handoff(given, Namespace(voice=voice), True)
+            handoff.hold(30)()
+            self.assertEqual((listed.call_count, voice.unload.call_count), (0, 0))
+            plugins.resolved["voice"] = True  # turned on since: the next hold reads it
+            handoff.hold(30)()
+            self.assertEqual((listed.call_count, voice.unload.call_count, voice.load.call_count), (1, 1, 1))
+
     def test_a_failed_listing_counts_as_small_and_is_listed_again_at_the_next_hold(self):
         from voice.providers import breeze_cpp_proc
         state = tempfile.mkdtemp()
@@ -1168,6 +1189,7 @@ class VramHandoffTest(unittest.TestCase):
         handoff = voice_provider.VramHandoff(
             lambda: voice,
             lambda: [Listed("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)],
+            lambda: True,
         )
         voice.load = lambda: (lock_held_on_load.append(handoff._lock.locked()),
                               setattr(voice, "loads", voice.loads + 1))

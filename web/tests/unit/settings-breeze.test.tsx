@@ -37,7 +37,7 @@ const job = (state: WireVoiceModelJob['state'], fraction: number, reason: string
 const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
 const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
-const BREEZE_OFF = { ...WIRE_TTS.off, reason: 'not_configured:breeze_cpp' };
+const BREEZE_OFF = { ...WIRE_TTS.off, reason: 'breeze_model_absent' };
 
 let native: Native;
 let diag: WireDiagSlice | null;
@@ -145,14 +145,15 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(within(card()).getByRole('row', { name: /GPT-SoVITS 接口/ }).textContent).toContain('约 2.7 GB 显存');
   });
 
-  it('tells no model yet from a missing engine by the library\'s current model', async () => {
+  it('tells no model yet from a missing engine by agentd\'s reason', async () => {
     draw();
     await waitFor(() => expect(providerLamp('breeze')).toBe('还没有语音模型'));
     await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
     cleanup();
-    lib = installed('Q8_0', 'Q8_0');
+    // No model either: the engine is what is missing.
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, reason: 'not_configured:breeze_cpp' } } } as WireDiagSlice;
     draw();
-    await waitFor(() => expect(modelFold().textContent).toContain('标准'));
+    await waitFor(() => expect(modelFold().textContent).toContain('还没有语音模型'));
     expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎没装好');
   });
 
@@ -269,7 +270,8 @@ describe('说话 and the guide under Breeze', () => {
       expect(r.textContent).toContain('还没有语音模型');
       return r;
     });
-    await click(within(tts).getByRole('button', { name: '下载（3.6 GB）' }));
+    // agentd's reason says it at once; the offer waits for the library's read.
+    await click(await waitFor(() => within(tts).getByRole('button', { name: '下载（3.6 GB）' })));
     expect(posted('/voice/models/download')).toEqual([['POST', { id: 'Q8_0' }]]);
     expect(calls.some((c) => c[1].startsWith('/voice/base'))).toBe(false);
   });

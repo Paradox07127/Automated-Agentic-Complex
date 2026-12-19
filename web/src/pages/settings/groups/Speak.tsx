@@ -111,14 +111,12 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
           (e) => model.notify({ message: t('speak.redownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
         )
       : reconnect();
-  // Under Breeze not_configured is either no model yet or no engine; the library's current model tells which.
-  const breezeOff = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'not_configured:breeze_cpp';
+  const noModel = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'breeze_model_absent';
   const [models, setModels] = useState<WireVoiceModels | null>(null);
   useEffect(() => {
-    if (breezeOff) void readVoiceModels().then(setModels, () => setModels(null));
-  }, [breezeOff]);
-  const noModel = breezeOff && models?.current === null;
-  const offer = noModel && !jobRuns(models.job) ? defaultModel(models) : undefined;
+    if (noModel) void readVoiceModels().then(setModels, () => setModels(null));
+  }, [noModel]);
+  const offer = noModel && models && !jobRuns(models.job) ? defaultModel(models) : undefined;
   const downloadModel = (id: string) =>
     void downloadVoiceModel(id).then(setModels, (e) => model.notify({ message: t('breeze.actFailed', { what: t('breeze.download'), error: failure(e).text }), severity: 'danger', persistent: true }));
   const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice, retryLeft) : null;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type DropItem, type SayResult, type StackPayload } from '../../../bridge';
-import { AgentdCallError, call, get, readVoiceModels } from '../../../bridge/agentd';
+import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import type { NoticeVariant } from '../../../domain';
 import i18next from '../../../i18n';
@@ -152,21 +152,8 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     else noteDrop(id, i18next.t('surfaces:shared.sendFailed', { reason: sayFailure(r) }));
   };
 
-  // agentd's reason for Breeze without a model also covers a missing engine: the ask shows only with no current model.
-  const breeze = cards.some((c) => isVoice(c) && c.engine === 'breeze');
-  const [breezeModel, setBreezeModel] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    setBreezeModel(undefined);
-    if (!breeze) return;
-    let live = true;
-    readVoiceModels().then((m) => live && setBreezeModel(m.current), () => {});
-    return () => {
-      live = false;
-    };
-  }, [breeze]);
-
   const reminder = newest(cards.filter(isReminder));
-  const voice = newest(cards.filter((c): c is VoiceCard => isVoice(c) && (c.engine !== 'breeze' || breezeModel === null)));
+  const voice = newest(cards.filter(isVoice));
   const loading = newest(cards.filter(isLoading));
   const look = newest(cards.filter(isLook));
   const done = newest(cards.filter(isDone));

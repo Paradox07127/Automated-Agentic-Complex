@@ -196,6 +196,7 @@
       "syncNoAddress": "リップシンクインターフェースのアドレスが未入力",
       "gsvEngineMissing": "GPT-SoVITS エンジンが未インストール",
       "breezeEngineMissing": "Breeze 音声エンジンが正しくインストールされていません",
+      "breezeModelAbsent": "Breeze 音声モデルがまだありません。「機能 › ボイス」でダウンロードまたはインポートできます",
       "gsvNoAddress": "GPT-SoVITS インターフェースのアドレスが未入力",
       "openaiNoAddress": "OpenAI 互換インターフェースのアドレスが未入力",
       "missingBase_other": "フォルダーにベースモデルファイルが {{count}} 個足りません",
@@ -221,6 +222,7 @@
     "short": {
       "cold": "起動待ち",
       "baseAbsent": "ベースモデルなし",
+      "breezeModelAbsent": "モデルなし",
       "baseDownloading": "ダウンロード中",
       "unsupported": "非対応",
       "startFailed": "起動失敗",

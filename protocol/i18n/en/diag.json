@@ -188,7 +188,8 @@
       "timeout": "Response timed out",
       "plugin_off": "The feature it belongs to is off",
       "not_configured": "No voice synthesis service set up",
-      "start_failed": "The voice module failed to start"
+      "start_failed": "The voice module failed to start",
+      "breeze_model_absent": "No Breeze voice model yet"
     },
     "reasonPrefix": {
       "notConfigured": "Voice synthesis service not fully set up",

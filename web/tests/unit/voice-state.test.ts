@@ -87,6 +87,14 @@ describe('voiceText', () => {
     expect(voiceText('off', null, 'unsupported:language_unsupported')).toBe('不支持：Breeze 还不会说这种语言，可在服务页换 GPT-SoVITS');
     expect(voiceShort('off', 'unsupported:language_unsupported')).toBe('不支持');
   });
+
+  it('Breeze without a model says where to get one, which it does not for a missing engine', () => {
+    const absent = { state: 'off', retryAfterS: null, reason: 'breeze_model_absent' } as const;
+    expect(voiceText('off', null, 'breeze_model_absent')).toBe('还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入');
+    expect(voiceLamp(absent, null)).toEqual(['waiting', '还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入']);
+    expect(voiceShort('off', 'breeze_model_absent')).toBe('未下载模型');
+    expect(voiceLamp({ ...absent, reason: 'not_configured:breeze_cpp' }, null)).toEqual(['broken', '不支持：Breeze 语音引擎没装好']);
+  });
 });
 
 describe('voiceSource', () => {

@@ -169,7 +169,8 @@
       "timeout": "响应超时",
       "plugin_off": "所属功能已关闭",
       "not_configured": "未配置语音合成服务",
-      "start_failed": "语音模块启动出错"
+      "start_failed": "语音模块启动出错",
+      "breeze_model_absent": "还没有 Breeze 语音模型"
     },
     "reasonPrefix": {
       "notConfigured": "语音合成服务未配置完整",

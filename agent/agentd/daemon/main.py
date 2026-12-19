@@ -66,7 +66,7 @@ from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from tools import agentic_complex, install_hooks
 from motion.provider import GENERATE_TIMEOUT, HttpMotionProvider
-from voice.providers.breeze_cpp_proc import list_devices
+from voice.providers.breeze_cpp_proc import BreezeSpeed, list_devices
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.breeze_models import BreezeModels
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
@@ -363,15 +363,28 @@ def use_voice(server, args, cid):
 
 
 def follow_breeze_model(server, path):
-    """BreezeModels' on_current under breeze_cpp: a running Breeze voice runs on the new current model at path; with
-    none (path None, before its file is deleted) her voice is rebuilt text only, its server stopped, and rebuilt again
-    once a model is current."""
-    if server.voice_kind != "breeze_cpp" or server.rebuild_voice is None:
-        return
-    if path is not None and isinstance(server.voice, EngineVoice):
-        server.voice.processes.set_model(path)
-    else:
-        server.renew_voice()
+    """BreezeModels' on_current under breeze_cpp: a running Breeze voice runs on the new current model at path and its
+    state follows that model's start; with none (path None, before its file is deleted) her voice is rebuilt text only,
+    its server stopped, and rebuilt again once a model is current. Under the voice rebuild's lock, which none of
+    BreezeModels' callers holds."""
+    with server._voice_lock:
+        if server.voice_kind != "breeze_cpp" or server.rebuild_voice is None:
+            return
+        if path is not None and isinstance(server.voice, EngineVoice):
+            server.voice.processes.set_model(path)
+            server.voice.probe()
+        else:
+            server._rebuild_voice_locked()
+
+
+def voice_speed(args, state_dir):
+    """GET /capabilities' VoiceSpeed for the local engine --voice-provider names, when its program is given; else
+    None."""
+    if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base":
+        return VoiceSpeed(args.gsv_server, state_dir)
+    if args.breeze_server and args.voice_provider == "breeze_cpp":
+        return BreezeSpeed(args.breeze_server, state_dir)
+    return None
 
 
 class HandedOff:
@@ -398,7 +411,8 @@ def vram_handoff(args, server, generation):
     if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
             and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
-    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir))
+    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir),
+                       lambda: plugins.on("voice"))
 
 
 def warm_chat(agent):
@@ -745,8 +759,7 @@ def main(secret_store=None):
                               for service in SERVICES.values()}
     step(f"{server.startup_stage}.tts_credentials")
     # Read by GET /capabilities even with the plug-in off, so a slow machine can say so before voice is turned on.
-    server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
-        if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base" else None
+    server.voice_speed = voice_speed(args, state_dir)
     step(f"{server.startup_stage}.voice_speed")
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
                                         lambda: saved_value(args.privacy_config, "voice_model_source"),

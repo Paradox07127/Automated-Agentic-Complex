@@ -146,11 +146,12 @@ cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 
 
 ### 进程
 
-- 所有角色共用一个 `breeze-server`：在两个都用 Breeze 的角色之间切换时，provider 和它的进程都保留。没有当前模型、没有 `--breeze-server`，或角色没有可用参考音时，不起进程，这个角色只出文字。
+- 所有角色共用一个 `breeze-server`：在两个都用 Breeze 的角色之间切换时，provider 和它的进程都保留。没有 `--breeze-server` 时原因是 `not_configured:breeze_cpp`，有引擎但没有当前模型时是 `breeze_model_absent`（只有这个原因会让外壳提示去「功能 › 语音」下载或导入模型），角色没有可用参考音时是 `unsupported:no_reference`；这三种情况都不起进程，这个角色只出文字。
 - 每次启动选一个空闲的回环端口和一个新的随机令牌，所有路由（含 `/health`）都要带 `Authorization: Bearer <令牌>`。进程带 agentd 的 `--parent-pid`，agentd 退出时它跟着退出。`--parallel 1` 让它一次只做一个请求，`--split-chars 0` 让它把一个分句整句合成，不再自己切。输出追加到状态目录的 `breeze_cpp/logs/server.out`，超过 1 MiB 时下次启动清空。
 - `breeze-server` 自己载入模型并预热，`/health` 回 `loaded: true` 才算就绪，最多等 300 秒。进程退出后按 1 秒起、每次翻倍、最长 30 秒的间隔重启；连续崩 5 次（就绪满 60 秒后的崩溃不算连续）、300 秒内没就绪或程序起不来时停在失败，直到下次 `start()`。失败原因是 `crash_loop`、`server_not_ready` 或 `server_unavailable`，合成时以 `engine_failed:<原因>` 报出。
 - 静音时停进程，取消静音再起。角色被隐藏时：没有句子在合成就立即停，有就等它结束 30 秒后停；显示她不会起进程，隐藏后第一句要出声的话（包括一轮还在写回复时）才再起。其余时候闲置 600 秒后停。
-- 换当前模型时先停进程，原来在跑的再用新模型起（显卡装不下两个模型）。没有当前模型时，这个角色的语音重建为只出文字（`not_configured:breeze_cpp`），有了当前模型再重建。
+- 换当前模型时先停进程，原来在跑的再用新模型起（显卡装不下两个模型）。换模型后重新探测一次，状态先是启动中，再变为就绪或失败。没有当前模型时，这个角色的语音重建为只出文字（`breeze_model_absent`），有了当前模型再重建。跟随当前模型在声音重建用的同一把锁下进行。
+- 慢机判断：`GET /capabilities` 的 `voice_slow` 在 `breeze_cpp` 下也有值，由 `breeze-server --list-devices` 读一次得出，与 gsv.cpp 用同一规则（`gsv_cpp_proc.slow_card`）：跑在 CPU 上，或它用的卡不是 NVIDIA 独显也不是 Apple 芯片，就算慢。首次启动据此在慢机上关掉语音。
 
 ### 模型库
 
@@ -202,7 +203,7 @@ Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsuppor
 
 ### 与本机动作生成的显存交接
 
-Windows 上，同时满足以下条件时 `daemon/main.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型：正在合成的那句先合成完（最多等 5 秒），再停进程（原因 `unloaded`），之后来的句子等到装回，或等到过期，以 `engine_not_ready` 失败；静音时也卸载，期间取消静音或新建的 Breeze 声音都不启动。读设备失败时按小卡处理，下次 `hold` 再读。`generate` 结束或超时后装回，多个 `hold` 重叠时最后一个放开才装回；装回时恢复卸载前的样子：原来在跑、期间要过预热或有句子在等时启动并重新计时空闲停止，原来已停或期间被静音、隐藏、空闲到期时不启动。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
+Windows 上，同时满足以下条件时 `daemon/main.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：语音插件关着时（每轮第一个 hold 时读，插件可在运行中打开）不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型：正在合成的那句先合成完（最多等 5 秒），再停进程（原因 `unloaded`），之后来的句子等到装回，或等到过期，以 `engine_not_ready` 失败；静音时也卸载，期间取消静音或新建的 Breeze 声音都不启动。读设备失败时按小卡处理，下次 `hold` 再读。`generate` 结束或超时后装回，多个 `hold` 重叠时最后一个放开才装回；装回时恢复卸载前的样子：原来在跑、期间要过预热或有句子在等时启动并重新计时空闲停止，原来已停或期间被静音、隐藏、空闲到期时不启动。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
 
 ### 请求冲突
 

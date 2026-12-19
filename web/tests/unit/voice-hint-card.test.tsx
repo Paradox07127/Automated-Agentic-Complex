@@ -78,17 +78,14 @@ describe('voice base ask', () => {
     expect(act).toHaveBeenLastCalledWith({ type: 'archive', id: 'voice-base' });
   });
 
-  it('under Breeze shows only while GET /voice/models has no current model', async () => {
-    for (const [current, shown] of [[null, true], ['breeze-q8', false]] as const) {
-      const bridge = createFakeBridge({ surface: 'stack', still: true });
-      const request = vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { models: [], job: null, current } });
-      window.agenticComplex = bridge;
-      const payload: StackPayload = { now: 0, cards: [breeze], history: [] };
-      const { result, unmount } = renderHook(() => useBubbleCards(payload, false));
-      await waitFor(() => expect(request).toHaveBeenCalledWith('GET', '/voice/models', undefined));
-      await waitFor(() => expect(result.current.voice?.id ?? null).toBe(shown ? 'voice-base' : null));
-      unmount();
-    }
+  it('shows the Breeze ask, which agentd\'s reason gives only without a model, without reading /voice/models', () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    const request = vi.spyOn(bridge.agentd, 'request');
+    window.agenticComplex = bridge;
+    const payload: StackPayload = { now: 0, cards: [breeze], history: [] };
+    const { result } = renderHook(() => useBubbleCards(payload, false));
+    expect(result.current.voice?.id).toBe('voice-base');
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('shows the GPT-SoVITS ask without reading /voice/models', () => {

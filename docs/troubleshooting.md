@@ -90,7 +90,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 - `tts_token_missing`：语音服务填了地址没填令牌，在同一处填好。
 - 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的连接（ssh 转发、本机命令）记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
 - 用 Breeze 时，语音状态的原因码（`/diag/state` 的 `connections.tts.reason`，界面写成「不支持：…」或「启动失败：…」）和对应的办法：
-  - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：还没有当前模型，或这个 app 里没有 `voice.breeze` 组件。到服务页下载或导入一个模型。模型不会自己下载。
+  - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：这个 app 里没有 `voice.breeze` 组件。
+  - `breeze_model_absent`（还没有 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。
   - 模型下载失败：失败原因显示在服务页，也不是语音原因码。`download` 是没下完整，再点下载会从已下的部分接着下；`disk_space` 是磁盘剩余空间不够；`error:<异常类型>` 是其他错误，冒号后是异常的类型名。
   - `sha_mismatch`：下载完成后算一次 sha256，和目录里的不符，文件已删除。重新下载；仍不符时在设置里把下载来源 `voice_model_source` 换成另一个。导入的 `.gguf` 不做这项检查。
   - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎出错），详情看 `breeze_cpp/logs/server.out`。到服务页换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。

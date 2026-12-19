@@ -50,14 +50,19 @@ def choose_device(listing):
     return f"gpu:{-max(gpus)[2]}"
 
 
+def slow_card(kind, text):
+    """Whether a local voice engine speaks slowly on a card of kind (GPU or iGPU) that text describes: anything but a
+    discrete NVIDIA GPU or Apple silicon, so an integrated GPU and AMD's or Intel's discrete ones."""
+    return not ((kind == "GPU" and "NVIDIA" in text) or re.search(r"\bApple\b", text))
+
+
 def slow_device(listing):
-    """Whether gsv_server speaks slowly on the device choose_device picks from listing: anything but a discrete NVIDIA
-    GPU or Apple silicon, so the cpu, an integrated GPU and AMD's or Intel's discrete ones."""
+    """Whether gsv_server speaks slowly on the device choose_device picks from listing: on the cpu, or by slow_card."""
     device = choose_device(listing)
     for line in listing.splitlines():
         match = _DEVICE_LINE.match(line)
         if match and device == f"gpu:{match.group(1)}":
-            return not ((match.group(2) == "GPU" and "NVIDIA" in line) or re.search(r"\bApple\b", line))
+            return slow_card(match.group(2), line)
     return True
 
 

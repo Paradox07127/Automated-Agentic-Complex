@@ -471,7 +471,7 @@ class WiringTest(Case):
         self.current = "q8_0"
         self.server.breeze_models = SimpleNamespace(root=self.dir / "models", state=lambda: {"current": self.current})
         self.server.tts_credentials = {}
-        self.enterContext(mock.patch.object(EngineVoice, "probe"))
+        self.probe = self.enterContext(mock.patch.object(EngineVoice, "probe"))
         self.warm = self.enterContext(mock.patch.object(BreezeCppEngine, "warm"))
         self.enterContext(mock.patch.object(voice_provider, "BreezeCppProcesses", Counted))
         self.args = Namespace(tts_url=None, tts_ensure_host=None, tts_ensure_script=None, breeze_server="/opt/breeze-server",
@@ -510,13 +510,32 @@ class WiringTest(Case):
         daemon_main.follow_breeze_model(self.server, None)
         self.assertEqual(processes.stops, 1, "stopped before its file goes")
         self.assertIsInstance(self.server.voice, NoVoice)
-        self.assertEqual(self.server.voice.state().reason, "not_configured:breeze_cpp")
+        self.assertEqual(self.server.voice.state().reason, "breeze_model_absent")
         self.assertIsNone(self.server.speech)
         self.current = "imported-1"
         daemon_main.follow_breeze_model(self.server, self.dir / "models" / "imported-1" / "model.gguf")
         self.assertIsInstance(self.server.voice, EngineVoice)
         self.assertEqual(self.server.voice.processes.model_path, self.dir / "models" / "imported-1" / "model.gguf")
         self.assertIs(self.server.speech, self.server.voice.relay())
+
+    def test_a_new_current_model_probes_her_voice_again(self):
+        voice = self.start()
+        probes = self.probe.call_count
+        daemon_main.follow_breeze_model(self.server, self.dir / "models" / "f16" / "model.gguf")
+        self.assertIs(self.server.voice, voice)
+        self.assertEqual(self.probe.call_count, probes + 1, "starting, then ready or failed on the new model")
+
+    def test_a_new_current_model_waits_for_a_voice_rebuild_under_way(self):
+        voice = self.start()
+        path = self.dir / "models" / "f16" / "model.gguf"
+        follow = threading.Thread(target=daemon_main.follow_breeze_model, args=(self.server, path), daemon=True)
+        with self.server._voice_lock:
+            follow.start()
+            follow.join(0.3)
+            self.assertTrue(follow.is_alive(), "it waits for the rebuild's lock")
+            self.assertEqual(voice.processes.models, [])
+        follow.join(10)
+        self.assertEqual(voice.processes.models, [path])
 
     def test_her_first_clip_lets_her_speak_and_removing_her_last_leaves_her_text_only(self):
         self.start("plain")
@@ -548,6 +567,33 @@ class WiringTest(Case):
         self.assertTrue(self.server.set_character("voiced"))
         self.assertIsNot(self.server.voice, voice)
         self.assertEqual(self.server.voice.processes.starts, 0)
+
+
+class SpeedTest(unittest.TestCase):
+    def test_breeze_is_slow_without_a_fast_card_to_run_on_as_gsv_cpp_is(self):
+        from voice.providers import breeze_cpp_proc
+        from voice.providers.breeze_cpp_proc import Device
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, True)
+        args = Namespace(voice_provider="breeze_cpp", breeze_server="/opt/breeze-server", gsv_server=None)
+        cpu = Device("CPU", "CPU", "AMD Ryzen 7", 10.0, 32.0)
+        cases = [([cpu], True), ([], True), ([Device("iGPU", "Vulkan0", "Intel(R) UHD Graphics 770", 3.9, 3.9), cpu], True),
+                 ([Device("GPU", "Vulkan0", "AMD Radeon RX 7900 XTX", 23.5, 24.0)], True),
+                 ([Device("iGPU", "Vulkan1", "AMD Radeon(TM) Graphics", 7.6, 7.8),
+                   Device("GPU", "Vulkan0", "NVIDIA GeForce RTX 3070", 7.2, 8.0), cpu], False),
+                 ([Device("GPU", "MTL0", "Apple M2 Max", 21.3, 21.3), cpu], False)]
+        for devices, slow in cases:
+            with self.subTest(devices=devices), mock.patch.object(breeze_cpp_proc, "list_devices",
+                                                                  return_value=devices) as listing:
+                speed = daemon_main.voice_speed(args, state)
+                self.assertIsNotNone(speed, "built under breeze_cpp")
+                self.assertIsNone(speed.slow(), "not listed before an ask may list")
+                self.assertIs(speed.slow(list_now=True), slow)
+                self.assertIs(speed.slow(list_now=True), slow)
+                listing.assert_called_once_with(Path("/opt/breeze-server").absolute(), state)
+        with mock.patch.object(breeze_cpp_proc, "list_devices", side_effect=OSError):
+            self.assertIsNone(daemon_main.voice_speed(args, state).slow(list_now=True), "breeze-server cannot be run")
+        self.assertIsNone(daemon_main.voice_speed(Namespace(**{**vars(args), "breeze_server": None}), state))
 
 
 class Counted:

@@ -14,7 +14,6 @@ import threading
 from urllib.parse import urlencode
 import wave
 
-from brain.markers import EMOTIONS
 from fsutil import atomic_write_json
 from voice.reasons_generated import TIMEOUT, UNREACHABLE
 from voice.speech import auth_headers, connect, read_capped
@@ -32,7 +31,7 @@ EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE), "instru
 BREEZE_LANGUAGES = ("zh", "en")  # the languages of the emotion instruction tables
 MAX_INSTRUCTION = 200  # characters in one emotion's instruction
 EMOTION_STRENGTH = 1.5  # the emotion strength of a character with none set
-# Each language's instruction per emotion; calm's is empty, so a calm line is cloned without one.
+# Each language's instruction per emotion; calm has none, as a calm line is cloned without one.
 BREEZE_INSTRUCTIONS = json.loads(Path(__file__).with_name("breeze_instructions.json").read_text(encoding="utf-8"))
 READ_S = 10
 
@@ -61,7 +60,7 @@ def valid(tuning):
 
 def valid_breeze(tuning):
     """True for a Breeze tuning object: every key, no other, each value null or of its type and range, emotion_strength
-    in 0.1 steps; instructions holds only the entries the user changed, by language and emotion."""
+    in 0.1 steps; instructions holds only the entries the user changed, by language and an emotion that takes one."""
     if not isinstance(tuning, dict) or set(tuning) != set(EMPTY_BREEZE):
         return False
     if not (tuning["reference_id"] is None or isinstance(tuning["reference_id"], str)):
@@ -77,9 +76,9 @@ def valid_breeze(tuning):
         return False
     instructions = tuning["instructions"]
     return instructions is None or isinstance(instructions, dict) and set(instructions) <= set(BREEZE_LANGUAGES) \
-        and all(isinstance(table, dict) and set(table) <= EMOTIONS
+        and all(isinstance(table, dict) and set(table) <= set(BREEZE_INSTRUCTIONS[language])
                 and all(isinstance(text, str) and len(text) <= MAX_INSTRUCTION for text in table.values())
-                for table in instructions.values())
+                for language, table in instructions.items())
 
 
 def speech_gain(volume, loudness_db):

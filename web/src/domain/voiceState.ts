@@ -28,8 +28,8 @@ const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
-  | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'gsvNoAddress'
-  | 'openaiNoAddress';
+  | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
+  | 'gsvNoAddress' | 'openaiNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
@@ -56,6 +56,7 @@ const RESULT = {
   secret_store_unavailable: 'secretStoreUnavailable',
   base_failed: 'baseFailed',
   plugin_off: 'pluginOff',
+  breeze_model_absent: 'breezeModelAbsent',
 } as const satisfies Record<VoiceResultCode, ResultKey | 'unreachable'>;
 
 const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = { ...RESULT, ...NO_VOICE };
@@ -136,12 +137,13 @@ export function voiceInterface(provider: unknown): VoiceInterface | null {
   return null;
 }
 
-/** The synthesis' lamp: ready or cold is ok, a probe or the base model, absent or downloading, waits, anything that keeps it
- *  silent is broken. */
+/** The synthesis' lamp: ready or cold is ok, a probe, the base model, absent or downloading, or Breeze's absent model waits,
+ *  anything that keeps it silent is broken. */
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
   if (v.reason === UNLOADED) return ['waiting', i18next.t('domain:voice.unloaded')];
   if (v.state === 'cold' && v.reason === 'base_absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
   if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', i18next.t('domain:voice.baseDownloading')];
+  if (v.state === 'off' && v.reason === 'breeze_model_absent') return ['waiting', resultText('breezeModelAbsent')];
   if (v.state === 'ready' || v.state === 'cold') return ['ok', stateText(v.state)];
   if (v.state === 'unknown' || v.state === 'probing') return ['waiting', stateText('probing')];
   if (v.state === 'off' && v.reason === 'plugin_off') return ['stopped', resultText('pluginOff')];
@@ -164,6 +166,7 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
   if (reason === UNLOADED) return i18next.t('domain:voice.unloaded');
   if (state === 'off') {
     if (reason === 'plugin_off') return resultText('pluginOff');
+    if (reason === 'breeze_model_absent') return resultText('breezeModelAbsent');
     if (!reason || reason === 'not_configured') return stateText('off');
     const why = voiceUnsupported(reason);
     return why ? i18next.t('domain:voice.unsupported', { why }) : i18next.t('domain:voice.startFailed', { why: ttsText(reason) });
@@ -190,6 +193,7 @@ export function voiceShort(state: VoiceState, reason?: string | null): string {
   if (state === 'cold' && reason === 'base_absent') return i18next.t('domain:voice.short.baseAbsent');
   if (state === 'cold' && reason === 'base_downloading') return i18next.t('domain:voice.short.baseDownloading');
   if (state === 'off' && reason === 'plugin_off') return i18next.t('common:status.off');
+  if (state === 'off' && reason === 'breeze_model_absent') return i18next.t('domain:voice.short.breezeModelAbsent');
   if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return i18next.t('domain:voice.short.unsupported');
   return state === 'off' && reason && reason !== 'not_configured' ? i18next.t('domain:voice.short.startFailed') : i18next.t(SHORT[state]);
 }

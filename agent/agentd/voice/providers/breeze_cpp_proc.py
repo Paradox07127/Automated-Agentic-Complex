@@ -19,6 +19,7 @@ import time
 
 from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, plain_path,
                             track_group)
+from voice.providers.gsv_cpp_proc import VoiceSpeed, slow_card
 from voice.providers.local_proc import (FAILED, HOST, OUT_CAP, READY, STARTING, STOPPED, _cause, _Ended, _free_port,
                                         _output, _Stopped, _terminate)
 from voice.speech import auth_headers, connect
@@ -56,6 +57,28 @@ def list_devices(server, state_dir):
         if match:
             devices.append(Device(*match.group(1, 2, 3), float(match.group(4)), float(match.group(5))))
     return devices
+
+
+def run_device(devices):
+    """The device of list_devices' devices breeze-server runs on: its first GPU, else its first iGPU; None for the
+    CPU."""
+    return next((d for kind in ("GPU", "iGPU") for d in devices if d.type == kind), None)
+
+
+class BreezeSpeed(VoiceSpeed):
+    """VoiceSpeed for breeze-server: slow on the CPU, else as slow_card judges the card it runs on."""
+
+    def __init__(self, server, state_dir):
+        super().__init__(server, state_dir)
+        self.state_dir = state_dir
+
+    def _judge(self):
+        try:
+            card = run_device(list_devices(self.server_bin, self.state_dir))
+        except OSError as error:
+            logging.getLogger(__name__).warning("breeze-server --list-devices: %s", type(error).__name__)
+            return None
+        return card is None or slow_card(card.type, f"{card.name} {card.description}")
 
 
 class BreezeCppProcesses:
