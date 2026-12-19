@@ -50,3 +50,12 @@ test('refuse a malformed file, duplicate keys, type changes and out-of-catalog v
   }
   assert.throws(() => prepare('{"view.panels":false}', { 'view.panels': { y: true } }, defs, options))
 })
+
+test('javascript and typescript settings stay while sensitive words in a key segment are denied', () => {
+  const keys = ['javascript.format.enable', 'typescript.format.enable', 'auth.password', 'terminal.integrated.shell',
+    'http.proxy', 'editor.fooPassword', 'npm.scripts.enable', 'typescript.tsserver.nodePath', 'typescript.tsdk', 'typescript.npm',
+    'extensions.supportUntrustedWorkspaces', 'github.gitAuthentication']
+  const text = keys.map(key => `  "${key}": true,`).join('\n')
+  const entries = catalog(text, () => ({ defaultValue: true }), [])
+  assert.deepEqual([...entries.keys()], ['javascript.format.enable', 'typescript.format.enable'])
+})

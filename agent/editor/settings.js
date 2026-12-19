@@ -52,7 +52,9 @@ function catalog(text, inspect, extensions) {
       const choices = comments.map(c => /^\s*-\s+([\w.-]+):\s/.exec(c)?.[1]).filter(Boolean)
       if (def != null && typeof kind === 'string' && type(def) === kind && !s.restricted &&
           !s.deprecationMessage && !s.markdownDeprecationMessage &&
-          !/(password|secret|token|credential|executable|terminal|command|prelaunch|trust|security|authentication|proxy|script|autorun)/i.test(key)) {
+          !/(password|secret|token|credential|executable|terminal|command|prelaunch|trust|security|authentication|proxy|autorun)/i.test(key) &&
+          // "script" and paths only as whole key segments: javascript.* stays, script and program paths do not.
+          !key.split(/[.]|(?=[A-Z])/).some(part => /^(scripts?|path|tsdk|npm)$/i.test(part))) {
         const description = comments.join(' ').replace(/\s+/g, ' ').trim().slice(0, 320)
         const values = Array.isArray(s.enum) ? s.enum : (choices.includes(def) ? choices : [])
         entries.set(key, { key, kind, description, values, schema: s })

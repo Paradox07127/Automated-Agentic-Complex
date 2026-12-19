@@ -31,7 +31,7 @@ function activate(context) {
         !editor.selection.isEqual(original.selection) || editor.document.getText() !== original.before ||
         text(file) !== original.before) throw Error('changed')
   }
-  async function run(request) {
+  async function run(request, closed) {
     const editor = current()
     if (!editor) throw Error('changed')
     const doc = editor.document
@@ -44,6 +44,7 @@ function activate(context) {
       const config = vscode.workspace.getConfiguration()
       const entries = catalog(defaults.getText(), key => config.inspect(key), vscode.extensions.all)
       const id = nonce()
+      if (closed()) throw Error('abandoned')
       lease = { ...origin, id, entries, until: Date.now() + 90000 }
       preview = undefined
       return { id, all: doc.getText(editor.selection) === origin.before,
@@ -65,10 +66,12 @@ function activate(context) {
     lease = preview = undefined
     const range = new vscode.Range(doc.positionAt(0), doc.positionAt(origin.before.length))
     // One editor transaction. Never write a path supplied by a request or silently save intervening edits.
+    if (closed()) throw Error('abandoned')
     if (!await editor.edit(edit => edit.replace(range, changed))) throw Error('rejected')
     if (vscode.window.activeTextEditor !== editor || !vscode.window.state.focused ||
         doc.isClosed || doc.getText() !== changed || !fs.lstatSync(file).isFile()) return { edited: true }
     const disk = text(file)
+    if (closed()) throw Error('abandoned')
     if (disk !== changed && (disk !== origin.before || !await doc.save())) return { edited: true }
     const saved = text(file)
     return { edited: true, saved: !doc.isDirty && saved === doc.getText() && equal(read(saved), read(changed)) }
@@ -84,7 +87,10 @@ function activate(context) {
       const { endpoint, key } = JSON.parse(text(ticket))
       if (!validEndpoint.test(endpoint) || !/^[a-f0-9]{64}$/.test(key)) return
       const socket = net.createConnection(endpoint)
-      socket.setTimeout(6000, () => socket.destroy())
+      let closed = false
+      socket.setTimeout(4000, () => socket.destroy())
+      socket.on('timeout', () => { closed = true })
+      socket.on('close', () => { closed = true })
       socket.on('error', () => socket.destroy())
       socket.on('connect', () => socket.write(key + '\n'))
       socket.setEncoding('utf8')
@@ -96,7 +102,7 @@ function activate(context) {
         if (!data.endsWith('\n')) return
         used = true
         try {
-          const response = await run(JSON.parse(data))
+          const response = await run(JSON.parse(data), () => closed)
           socket.end(JSON.stringify(response) + '\n')
         } catch {
           socket.end('{"error":true}\n')
