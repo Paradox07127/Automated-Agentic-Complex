@@ -88,7 +88,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { hideOnClose } from './main-window.ts';
+import { hideOnClose, mainWindowOpener } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -543,6 +543,8 @@ const supervisor = config && new AgentdSupervisor({
       // Ready once the character is read, for this run only.
       const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
       void ready?.then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
+      // The main window is made hidden only after start-up and agentd's first read, so its page load takes no time from them.
+      void Promise.all([ready, shellStarted]).then(() => mainOpener.prepare());
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
       if (hotkeysInitialized) syncHotkeys();
@@ -1196,15 +1198,14 @@ const applyLanguageNow = () => {
 
 /** `activate: false` shows it without taking the front app. */
 function openMain(activate = true): void {
-  if (mainWindow) {
-    // show() leaves a minimized window in the Dock (the Windows taskbar).
-    if (activate && mainWindow.isMinimized()) mainWindow.restore();
-    if (activate) mainWindow.show();
-    else mainWindow.showInactive();
-    return;
-  }
+  mainOpener.open(activate);
+}
+
+/** The main window, hidden; `prepared`: made ahead of an open, painting nothing until shown. */
+function makeMainWindow(prepared: boolean): BrowserWindow {
   const win = new BrowserWindow({
     width: 1385, height: 770, minWidth: 900, minHeight: 600, show: false, title: 'Agentic Complex',
+    ...(prepared && { paintWhenInitiallyHidden: false }),
     ...pageWindowOptions(),
     // A glass ground while 外观 › 窗口背景 says 磨砂; the page then lays its own ground over it only in part.
     ...mainWindowGround(shellPlatform(), appearanceNow().glass),
@@ -1241,6 +1242,8 @@ function openMain(activate = true): void {
       hostLink?.sendLivePose({ active: false });
     }
     page.end();
+    // Kept hidden, it would show the dead page at the next open; that open makes it again instead.
+    if (!win.isVisible()) win.destroy();
   });
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
   hideOnClose(win, () => quitting || mocapLiveActive || win.isFullScreen());
@@ -1257,12 +1260,14 @@ function openMain(activate = true): void {
     pages.delete(id);
     mainWindow = null;
   });
-  // A test instance (another support dir) must not take the focus from the user's app.
-  win.once('ready-to-show', () => (supportDir === DEFAULT_SUPPORT_DIR && activate ? win.show() : win.showInactive()));
   void win.loadURL(serve ? `${ORIGIN}/main.html` : webMissingPage());
   mainWindow = win;
   camera?.mainWindow(win);
+  return win;
 }
+
+// A test instance (another support dir) must not take the focus from the user's app.
+const mainOpener = mainWindowOpener(() => mainWindow, makeMainWindow, supportDir === DEFAULT_SUPPORT_DIR);
 
 function trayIcon(icon: IconBitmap): NativeImage {
   const b = themedTrayIcon() ? squareIcon(icon, nativeTheme.shouldUseDarkColors) : icon;
@@ -2113,8 +2118,7 @@ void app.whenReady().then(async () => {
   protocol.handle(SCHEME, async (request) => {
     const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log);
     if (dev) return dev;
-    const r = serve ? serve(request.url) : { status: 404, headers: {}, body: Buffer.alloc(0) };
-    return new Response(new Uint8Array(r.body), { status: r.status, headers: r.headers });
+    return serve ? serve(request.url) : new Response(null, { status: 404 });
   });
   // The panels' pages load from the scheme, and their ops are the main window's test cards' target.
   startDesktop();

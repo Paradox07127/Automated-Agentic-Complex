@@ -24,7 +24,7 @@ const catalog = writeLibrary(library, [
   { id: 'yvonne', entries: { 'character.json': definition('yvonne', { head: ref('ui/head.png') }) } },
 ]);
 
-test('the scheme serves the head as it is and the portrait at most 1024 pixels on its longest side, once per character', () => {
+test('the scheme serves the head as it is and the portrait at most 1024 pixels on its longest side, once per character', async () => {
   const root = join(tmp, 'dist');
   mkdirSync(root, { recursive: true });
   const images: string[] = [];
@@ -36,14 +36,14 @@ test('the scheme serves the head as it is and the portrait at most 1024 pixels o
     };
   };
   const serve = uiServer(root, null, { bytes: (id, kind) => characterArt(catalog, id, kind), image });
-  const head = serve('agentic-complex-ui://app/characters/si/head.png');
+  const head = await serve('agentic-complex-ui://app/characters/si/head.png');
   assert.equal(head.status, 200);
-  assert.equal(head.headers['Content-Type'], 'image/png');
-  assert.equal(head.headers['Content-Security-Policy'], CSP);
-  assert.equal(head.headers['Content-Length'], '4');
-  assert.equal(head.body.toString(), 'head');
-  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), '683x1024 best');
-  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').status, 200);
+  assert.equal(head.headers.get('Content-Type'), 'image/png');
+  assert.equal(head.headers.get('Content-Security-Policy'), CSP);
+  assert.equal(head.headers.get('Content-Length'), '4');
+  assert.equal(await head.text(), 'head');
+  assert.equal(await (await serve('agentic-complex-ui://app/characters/si/portrait.png')).text(), '683x1024 best');
+  assert.equal((await serve('agentic-complex-ui://app/characters/si/portrait.png')).status, 200);
   assert.deepEqual(images, ['portrait'], 'the downscaled portrait is kept');
   for (const url of [
     'agentic-complex-ui://app/characters/yvonne/head.png',
@@ -57,21 +57,21 @@ test('the scheme serves the head as it is and the portrait at most 1024 pixels o
     'agentic-complex-ui://app/characters/%2E%2E/head.png',
     'agentic-complex-ui://other/characters/si/head.png',
   ]) {
-    const r = serve(url);
+    const r = await serve(url);
     assert.equal(r.status, 404, url);
-    assert.equal(r.body.length, 0, url);
-    assert.equal(r.headers['Content-Security-Policy'], CSP, url);
+    assert.equal((await r.arrayBuffer()).byteLength, 0, url);
+    assert.equal(r.headers.get('Content-Security-Policy'), CSP, url);
   }
   const small = uiServer(root, null, { bytes: (id, kind) => characterArt(catalog, id, kind),
     image: () => ({ isEmpty: () => false, getSize: () => ({ width: 300, height: 200 }), toPNG: () => Buffer.from('small'),
       resize: () => { throw new Error('not resized'); } }) });
-  assert.equal(small('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), 'small');
+  assert.equal(await (await small('agentic-complex-ui://app/characters/si/portrait.png')).text(), 'small');
   const broken = uiServer(root, null, { bytes: (id, kind) => characterArt(catalog, id, kind),
     image: () => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }), toPNG: () => Buffer.alloc(0), resize: () => { throw new Error('empty'); } }) });
-  assert.equal(broken('agentic-complex-ui://app/characters/si/portrait.png').status, 404, 'an unreadable image');
+  assert.equal((await broken('agentic-complex-ui://app/characters/si/portrait.png')).status, 404, 'an unreadable image');
 });
 
-test('uiServer makes a portrait again when its bytes change (a new package or an overlay file) or invalidateCharacters() is called', () => {
+test('uiServer makes a portrait again when its bytes change (a new package or an overlay file) or invalidateCharacters() is called', async () => {
   const dir = mkdtempSync(join(tmp, 'replace-'));
   const write = (bytes: string, overlay?: string) => writeLibrary(dir, [{ id: 'si',
     entries: { 'character.json': definition('si', { portrait: ref('ui/portrait.png') }), 'ui/portrait.png': bytes },
@@ -87,13 +87,13 @@ test('uiServer makes a portrait again when its bytes change (a new package or an
   const uiRoot = join(dir, 'root');
   mkdirSync(uiRoot, { recursive: true });
   const serve = uiServer(uiRoot, null, { bytes: (id, kind) => characterArt(cat, id, kind), image });
-  const portrait = () => serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString();
-  assert.equal(portrait(), 'v1-portrait#1');
-  assert.equal(portrait(), 'v1-portrait#1', 'the same bytes skip image()');
+  const portrait = async () => (await serve('agentic-complex-ui://app/characters/si/portrait.png')).text();
+  assert.equal(await portrait(), 'v1-portrait#1');
+  assert.equal(await portrait(), 'v1-portrait#1', 'the same bytes skip image()');
   serve.invalidateCharacters?.();
-  assert.equal(portrait(), 'v1-portrait#2', 'invalidateCharacters clears cache');
+  assert.equal(await portrait(), 'v1-portrait#2', 'invalidateCharacters clears cache');
   write('v2-longer-portrait');
-  assert.equal(portrait(), 'v2-longer-portrait#3', 'a replaced package');
+  assert.equal(await portrait(), 'v2-longer-portrait#3', 'a replaced package');
   write('v2-longer-portrait', 'mine');
-  assert.equal(portrait(), 'mine#4', 'the overlay\'s portrait');
+  assert.equal(await portrait(), 'mine#4', 'the overlay\'s portrait');
 });

@@ -1,12 +1,12 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
 // the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui, and
 // `characters/<id>/head.png` and `portrait.png` from the character packages.
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+import { type FileHandle, open } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import type { ArtKind } from '../common/character.ts';
 import { CSP, HOST, MIME_TYPES, SCHEME } from '../common/ui.ts';
-
-export interface UiResponse { status: number; headers: Record<string, string>; body: Buffer }
 
 /** Electron's NativeImage, as far as a portrait needs it. */
 export interface ArtImage {
@@ -24,6 +24,9 @@ export interface CharacterArt {
 }
 
 const PORTRAIT_MAX_PIXELS = 1024;
+/** For vite's `assets/`, whose names carry their content's hash, and fonts; the pages and other files are asked again. */
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const FONTS = new Set(['ttf', 'woff', 'woff2']);
 
 /** A request's path parts, or null when the answer is 404. */
 function partsOf(url: string): string[] | null {
@@ -39,27 +42,26 @@ function partsOf(url: string): string[] | null {
   return parts.length === 0 || parts.includes('..') ? null : parts;
 }
 
-interface StaticEntry { path: string; mtimeMs: number; size: number }
+interface StaticEntry { path: string; built: boolean }
 
-/** The file `rest` names under the real directory `base`, or null when the answer is 404. */
-function fileUnder(base: string, rest: string[]): StaticEntry | null {
+/** The real path `rest` names under the real directory `base`, or null when the answer is 404. */
+function pathUnder(base: string, rest: string[]): string | null {
   try {
     const file = realpathSync(join(base, ...rest));
-    if (!file.startsWith(base + sep)) return null;
-    const st = statSync(file);
-    return st.isFile() ? { path: file, mtimeMs: st.mtimeMs, size: st.size } : null;
+    return file.startsWith(base + sep) ? file : null;
   } catch {
     return null;
   }
 }
 
-/** The file under `realRoot` (`art/` under `realArt`, `game-ui/` under `realGameUi`) the parts name, or null when the answer is
- *  404. */
+/** The file under `realRoot` (`art/` under `realArt`, `game-ui/` under `realGameUi`) the parts name, `built` for the root's
+ *  `assets/`, or null when the answer is 404. */
 function fileFor(realRoot: string, realArt: string | null, realGameUi: string | null, parts: string[]): StaticEntry | null {
   if (parts[0] === 'characters') return null;
   const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)]
     : parts[0] === 'game-ui' && realGameUi !== null ? [realGameUi, parts.slice(1)] : [realRoot, parts];
-  return fileUnder(base, rest);
+  const path = pathUnder(base, rest);
+  return path === null ? null : { path, built: base === realRoot && rest[0] === 'assets' };
 }
 
 /** `dir`'s real path; null without it. */
@@ -71,10 +73,11 @@ function realDir(dir: string | null): string | null {
   }
 }
 
-export type UiServe = ((url: string) => UiResponse) & { invalidateCharacters?: () => void };
+export type UiServe = ((url: string) => Promise<Response>) & { invalidateCharacters?: () => void };
 
-/** Answers requests from `root`'s files, `art/` from `art`'s, `game-ui/` from `gameUi`'s and `characters/` from `characters`;
- *  `root` must exist, a missing `art` or `gameUi` leaves its part to `root`. Every answer carries the CSP. */
+/** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s and
+ *  `characters/` from `characters`; `root` must exist, a missing `art` or `gameUi` leaves its part to `root`. Every answer
+ *  carries the CSP. */
 export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, gameUi: string | null = null): UiServe {
   const realRoot = realpathSync(root);
   // Without one the pages go without that art.
@@ -102,33 +105,33 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     return png;
   };
 
-  const missing = (): UiResponse =>
-    ({ status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8' }, body: Buffer.alloc(0) });
-  const staticCache = new Map<string, { mtimeMs: number; size: number; body: Buffer }>();
-  const serve: UiServe = (url): UiResponse => {
+  const missing = () =>
+    new Response(null, { status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8' } });
+  const found = (mime: string, cache: string, size: number, body: BodyInit) => new Response(body, { status: 200,
+    headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache } });
+  const serve: UiServe = async (url) => {
     const parts = partsOf(url);
-    const found = parts && characterArt(parts);
-    const entry = !found && parts ? fileFor(realRoot, realArt, realGameUi, parts) : null;
-    const mime = found ? 'image/png' : entry && MIME_TYPES[extname(entry.path).slice(1).toLowerCase()];
-    if (!mime || (!found && !entry)) return missing();
-    let body: Buffer;
-    if (found) {
-      body = found;
-    } else {
-      const cached = staticCache.get(entry!.path);
-      if (cached && cached.mtimeMs === entry!.mtimeMs && cached.size === entry!.size) {
-        body = cached.body;
-      } else {
-        try {
-          body = readFileSync(entry!.path);
-        } catch {
-          // Gone or unreadable since it was found.
-          return missing();
-        }
-        staticCache.set(entry!.path, { mtimeMs: entry!.mtimeMs, size: entry!.size, body });
-      }
+    const art = parts && characterArt(parts);
+    if (art) return found('image/png', 'no-cache', art.length, new Uint8Array(art));
+    const entry = parts ? fileFor(realRoot, realArt, realGameUi, parts) : null;
+    const ext = entry ? extname(entry.path).slice(1).toLowerCase() : '';
+    const mime = MIME_TYPES[ext];
+    if (!entry || !mime) return missing();
+    let file: FileHandle;
+    try {
+      file = await open(entry.path);
+    } catch {
+      // Gone or unreadable since it was found.
+      return missing();
     }
-    return { status: 200, headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(body.length) }, body };
+    const st = await file.stat();
+    if (!st.isFile()) {
+      await file.close();
+      return missing();
+    }
+    // The stream closes the file at its end or when the page drops the request.
+    return found(mime, entry.built || FONTS.has(ext) ? IMMUTABLE : 'no-cache', st.size,
+      Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
   };
   serve.invalidateCharacters = () => portraits.clear();
   return serve;
