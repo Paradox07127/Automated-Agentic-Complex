@@ -12,7 +12,7 @@ test('这一天发生的事 lists 待处理 as rows that decide nothing; a row o
   const row = list.locator(`[data-pending-row="${A1}"]`);
   await expect(row).toContainText('rm -rf build/');
   await expect(row).toContainText('待批准');
-  await expect(row).toHaveAttribute('data-tone', 'ask');
+  await expect(row).toHaveAttribute('data-tone', 'err');
   // The brief decides nothing itself.
   await expect(list.getByRole('button', { name: /^批准/ })).toHaveCount(0);
   await row.click();
