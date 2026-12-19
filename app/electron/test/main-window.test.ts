@@ -1,5 +1,5 @@
 // The main window (src/main/main-window.ts) on a fake window: a close hides it for good and a quit closes it; one made ahead
-// is only shown at the first open, and one gone is made again.
+// is only shown at the first open, and one gone is made again; hidden a while, it draws one empty frame.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
@@ -13,8 +13,23 @@ function fakeWindow(prepared = false) {
   const win = Object.assign(new EventEmitter(), {
     prepared,
     calls,
-    webContents: new EventEmitter(),
-    hide() { calls.push('hide'); },
+    /** Resolves the page's frame that waits, if one does. */
+    frame: null as (() => void) | null,
+    webContents: Object.assign(new EventEmitter(), {
+      executeJavaScript(code: string) {
+        calls.push(code.includes('requestAnimationFrame') ? 'four frames' : code);
+        return Promise.resolve();
+      },
+      capturePage(_rect: unknown, options: { stayHidden: boolean }) {
+        calls.push(options.stayHidden ? 'frame hidden' : 'frame');
+        return new Promise<void>((resolve) => { win.frame = resolve; });
+      },
+    }),
+    setOpacity(opacity: number) { calls.push(`opacity ${opacity}`); },
+    hide() {
+      calls.push('hide');
+      win.emit('hide');
+    },
     show() {
       calls.push('show');
       win.emit('show');
@@ -132,4 +147,89 @@ test('a main window gone (the system closed it, a fullscreen close) is made agai
   assert.equal(again.prepared, false);
   again.emit('ready-to-show');
   assert.deepEqual(again.calls, ['show']);
+});
+
+const DROP = `document.body.style.contentVisibility = 'hidden'`, RESTORE = `document.body.style.contentVisibility = ''`;
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** An opener whose window was shown once. */
+function shown(t: { mock: { timers: { enable(o: { apis: ['setTimeout'] }): void } } }) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const o = opener();
+  o.prepare();
+  const win = o.made[0]!;
+  win.webContents.emit('did-stop-loading');
+  o.open(true);
+  win.calls.length = 0;
+  return { o, win };
+}
+
+test('a main window hidden for 10 s draws one frame without its content, unseen by its page, and takes the content back', async (t) => {
+  const { win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(9_999);
+  assert.deepEqual(win.calls, ['hide']);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden']);
+  win.frame!();
+  await settle();
+  assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden', RESTORE], 'the content is back, and not drawn while hidden');
+});
+
+test('a main window shown again within 10 s is left as it was', async (t) => {
+  const { o, win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(9_000);
+  o.open(true);
+  t.mock.timers.tick(60_000);
+  await settle();
+  assert.deepEqual(win.calls, ['hide', 'show']);
+});
+
+test('a main window that gave up its last frame is shown clear, and seen once its page has drawn', async (t) => {
+  const { o, win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(10_000);
+  await settle();
+  win.frame!();
+  await settle();
+  win.calls.length = 0;
+  o.open(true);
+  assert.deepEqual(win.calls, ['opacity 0', 'show', 'four frames']);
+  await settle();
+  assert.deepEqual(win.calls, ['opacity 0', 'show', 'four frames', 'frame'], 'clear until a frame drawn after the page\'s fourth');
+  win.frame!();
+  await settle();
+  assert.deepEqual(win.calls, ['opacity 0', 'show', 'four frames', 'frame', 'opacity 1']);
+  win.hide();
+  o.open(true);
+  assert.deepEqual(win.calls.slice(5), ['hide', 'show'], 'the next show is a plain one');
+});
+
+test('a page that draws no frame leaves the shown main window clear for 1 s at most', async (t) => {
+  const { o, win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(10_000);
+  await settle();
+  win.frame!();
+  await settle();
+  win.calls.length = 0;
+  o.open(true);
+  await settle();
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(win.calls, ['opacity 0', 'show', 'four frames', 'frame', 'opacity 1']);
+});
+
+test('an open while the empty frame is drawn shows the main window once its content is back', async (t) => {
+  const { o, win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(10_000);
+  await settle();
+  o.open(true);
+  assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden'], 'not shown without its content');
+  win.frame!();
+  await settle();
+  assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden', RESTORE, 'opacity 0', 'show', 'four frames', 'frame']);
 });
