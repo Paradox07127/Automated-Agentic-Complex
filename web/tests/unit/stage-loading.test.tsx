@@ -112,7 +112,7 @@ for (const [page, props] of [['character', stageProps], ['MMD', mmdProps]] as co
       await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
       await act(async () => draw(false));
       await waitFor(() => expect(screen.getAllByRole('button', { name: /^重试/ }).length).toBeGreaterThan(0));
-      expect(screen.getAllByText(/实时预览没有完成这项操作/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/实时预览未能完成该操作/).length).toBeGreaterThan(0);
       expect(portrait()).toBeNull();
       expect(bar()).toBeNull();
       act(() => screen.getAllByRole('button', { name: /^重试/ })[0]!.click());

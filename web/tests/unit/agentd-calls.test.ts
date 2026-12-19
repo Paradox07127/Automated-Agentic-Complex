@@ -120,7 +120,7 @@ describe('classify', () => {
   it('says why in words, never the code or an English detail', () => {
     expect(failText({ status: 0, body: null, error: { code: 'route_class', detail: 'host_only' } })).toBe('请求未获应用批准');
     expect(failText({ status: 500, body: null, error: { code: 'internal', detail: 'boom' } })).toBe('后台服务处理出错');
-    expect(failText({ status: 400, body: null, error: { code: 'no_history', detail: '聊天记录没有开启' } })).toBe('尚未开启对话记录，无法读取或管理历史');
+    expect(failText({ status: 400, body: null, error: { code: 'no_history', detail: '聊天记录没有开启' } })).toBe('尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启');
     expect(failText({ status: 400, body: null, error: { code: 'odd', detail: '聊天记录没有开启' } })).toBe('聊天记录没有开启');
   });
 });

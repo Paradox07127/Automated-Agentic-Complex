@@ -34,8 +34,8 @@ describe('FixCard', () => {
 
   it('shows neutral words, 复制诊断信息 and the folded code and detail for a code the table lacks', () => {
     const { container } = render(<FixCard code="bundle_mismatch" detail="Bundle hash does not match" />);
-    expect(screen.getByText('这项操作没有完成')).toBeTruthy();
-    expect(screen.getByText('查看日志里的详情')).toBeTruthy();
+    expect(screen.getByText('操作未能完成')).toBeTruthy();
+    expect(screen.getByText('请查看日志详情')).toBeTruthy();
     expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeTruthy();
     expect(container.textContent).not.toContain('bundle_mismatch');
     fireEvent.click(screen.getByRole('button', { name: '详情' }));

@@ -156,9 +156,9 @@
       "settings_unreadable": "Can’t read the settings file",
       "no_tts": "No voice synthesis set up; showing text only",
       "no_llm": "The Operator’s runtime isn’t ready",
-      "unreachable": "Can’t connect to the TTS service",
-      "bad_stream": "TTS sent a broken audio stream",
-      "empty_stream": "TTS sent no audio",
+      "unreachable": "Unable to connect to the voice synthesis service",
+      "bad_stream": "Voice synthesis service returned a corrupted audio stream",
+      "empty_stream": "Voice synthesis service returned no audio",
       "runtime_missing": "AI Engine not installed",
       "local_runtime_missing": "Local AI Engine program not found",
       "bundled_runtime_missing": "The bundled AI Engine is incomplete",
@@ -231,10 +231,12 @@
     "restarting": "Already restarting: {{names}}",
     "restartFailed": "Restart failed: {{why}}",
     "copied": "Diagnostics copied (no chat content)",
+    "copiedRaw": "Raw text copied",
     "copyFailed": "Copy failed: {{why}}"
   },
   "now": {
-    "voiceReconnectFailed": "Couldn’t reconnect the voice: {{why}}",
+    "voiceReconnected": "Voice service reconnected",
+    "voiceReconnectFailed": "Failed to reconnect voice service: {{why}}",
     "avatarDown": "Operator process not running",
     "hourFails_one": "{{count}} failed turn in the last hour",
     "hourFails_other": "{{count}} failed turns in the last hour",
@@ -268,10 +270,10 @@
     },
     "category": {
       "coding": "Coding",
-      "chat": "chatting",
-      "spreadsheet": "spreadsheets or slides",
-      "system": "system tools",
-      "video": "watching video",
+      "chat": "Chatting",
+      "spreadsheet": "Spreadsheets or slides",
+      "system": "System tools",
+      "video": "Watching video",
       "terminal": "Terminal",
       "browsing": "Browsing the web",
       "assistant": "Using an AI assistant",
@@ -374,7 +376,7 @@
     "source": {
       "label": "Running From",
       "dev": "Dev Folder",
-      "noReceipt": "No receipt",
+      "noReceipt": "No build receipt",
       "dirty": "Uncommitted changes",
       "packaged": "Packaged Build"
     }

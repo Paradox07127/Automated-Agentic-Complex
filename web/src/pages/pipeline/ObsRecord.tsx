@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { readReasonText } from '../../domain/errorText';
 import { formatClock, fromObservationDetail, type ObservationDetail, type WireObservationDetail } from '../../domain';
 import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
+import { useToast } from '../../shell/toast';
 import { ErrBar, KV, Skel } from '../../ui';
 import { modeLabel, obsReason } from './labels';
 
@@ -32,6 +34,13 @@ const at = (ms: number | null, none: string) => (ms == null ? none : <span class
 /** 一条观察请求的详情（GET /diag/observations/{id}）：摘要、字段、视觉模型的描述折叠。展开时才读，收起不留。 */
 export function ObsRecord({ id }: { id: string }) {
   const { t } = useTranslation('pipeline');
+  const toast = useToast();
+  const copyRaw = (text: string) => {
+    getBridge()
+      .clipboard.writeText(text)
+      .then(() => toast(t('raw.copied')))
+      .catch(() => toast(t('raw.copyFailed'), { severity: 'danger' }));
+  };
   const q = useQuery({
     queryKey: ['pipeline', 'observation', id],
     queryFn: async () => fromObservationDetail(await get<WireObservationDetail>(`/diag/observations/${seg(id)}`)),
@@ -42,7 +51,7 @@ export function ObsRecord({ id }: { id: string }) {
   if (q.isError) return <ErrBar message={reasonOf(q.error)} onRetry={() => void q.refetch()} />;
   if (!d) return <Skel rows={3} />;
   return (
-    <RawFold summary={summaryOf(d)} {...(d.description != null ? { raw: `${d.description}${d.truncated ? `\n${t('obsRecord.truncated')}` : ''}` } : {})} rawLabel={t('obsRecord.rawLabel')}>
+    <RawFold summary={summaryOf(d)} {...(d.description != null ? { raw: `${d.description}${d.truncated ? `\n${t('obsRecord.truncated')}` : ''}` } : {})} rawLabel={t('obsRecord.rawLabel')} onCopy={copyRaw}>
       <KV
         items={[
           { key: t('obsRecord.kv.source'), value: d.app ?? t('obsRecord.hidden') },

@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
 import i18next from '../../i18n';
-import { Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
+import { Btn, Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
 import { clockOf, LAMP, type Shape } from './data';
 import { causesOf, effectsOf, inWindow, isIn, labelOf, laneName as nameOfLane, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
@@ -41,10 +41,11 @@ export interface LaneViewProps {
   events: LaneEvent[];
   st: ChartStatus;
   now: number;
+  onRetry?: () => void;
 }
 
-export function LaneView({ events, st, now }: LaneViewProps) {
-  const { t: tr } = useTranslation('trace');
+export function LaneView({ events, st, now, onRetry }: LaneViewProps) {
+  const { t: tr } = useTranslation(['trace', 'common']);
   const [range, setRange] = useState<Range>(5);
   const [hidden, setHidden] = useState<ReadonlySet<LaneId>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
@@ -157,7 +158,11 @@ export function LaneView({ events, st, now }: LaneViewProps) {
         {st === 'loading' ? (
           <Skel rows={3} />
         ) : msg != null ? (
-          <Empty size="compact" title={msg} />
+          <Empty
+            size="compact"
+            title={msg}
+            action={st === 'error' && onRetry ? <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn> : undefined}
+          />
         ) : (
           <div className={l.scroll}>
             <div className={l.axis} aria-hidden="true">

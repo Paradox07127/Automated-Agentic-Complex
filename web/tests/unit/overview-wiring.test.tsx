@@ -115,7 +115,7 @@ describe('overview reads', () => {
   it('reads the current activity from /diag/state context and shows it in Chinese', async () => {
     const diag = (activity: string | null) => [{ method: 'GET' as const, path: '/diag/state', handler: () => ({ status: 200, body: { context: { activity: activity && { activity, confidence: 0.9, corrected: false, until: null, mode: 'rule', state: 'stable' } } } }) }];
     serve(diag('watching_video'));
-    expect((await loadOverview(null, false)).activity).toBe('看视频');
+    expect((await loadOverview(null, false)).activity).toBe('观看视频');
     vi.restoreAllMocks();
     serve(diag('juggling'));
     const s = await loadOverview(null, false);

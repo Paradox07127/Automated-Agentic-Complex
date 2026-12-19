@@ -353,5 +353,9 @@
     "live": "Live",
     "offline": "Background service not running │ Pipeline data shows the cached state from before",
     "stationDetail": "Station Details"
+  },
+  "raw": {
+    "copied": "Raw text copied",
+    "copyFailed": "Copy failed"
   }
 }

@@ -255,7 +255,7 @@ describe('character, diagnostics, kernel', () => {
     expect(fromDiagBudget({ ...WIRE_DIAG_BUDGET, model: null, screenshots: null }, WIRE_DIAG_GATE)).toMatchObject({ model: null, screenshots: null });
     expect(fromWaiting(WIRE_DIAG_GATE)).toEqual([
       { key: 'break', label: '休息提醒', waits: ['停止打字'] },
-      { key: 'comment', label: '评论', waits: ['你下次和角色说话'] },
+      { key: 'comment', label: '评论', waits: ['下次发起对话'] },
     ]);
     const now = fromTurnNow(WIRE_DIAG_TURN);
     expect(now?.phases_ms.map((p) => p.label)).toEqual(['接收输入', '组装上下文', '调用模型']);

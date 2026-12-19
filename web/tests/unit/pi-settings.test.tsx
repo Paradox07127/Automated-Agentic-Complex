@@ -187,7 +187,7 @@ describe('测试连接 result', () => {
     await settle();
     request.mockRejectedValueOnce(new AgentdCallError(400, 'auth_expired', undefined, {}, 'x'));
     await click(screen.getByRole('button', { name: '测试' }));
-    expect(row('mtest')?.textContent).toContain('未能连通：登录已过期，请重新登录');
+    expect(row('mtest')?.textContent).toContain('未能连通：登录已过期，请前往「设置 › AI 引擎」重新登录');
   });
 });
 

@@ -160,7 +160,7 @@ describe('usePackageImport', () => {
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
       '成功 0、跳过 0、失败 4；甲：角色包缺少文件，或有文件指向包外，重新导入这个角色包；乙：角色包里有链接或快捷方式，换一个不含链接的角色包再导入'
-      + '；丙：角色包内容损坏或格式不对，重新导入这个角色包；丁：导入流程没有完成这项操作（代码 quota_exceeded），查看日志里的详情', { severity: 'danger', persistent: true }));
+      + '；丙：角色包内容损坏或格式不对，重新导入这个角色包；丁：导入流程未能完成该操作（代码 quota_exceeded），请查看日志详情', { severity: 'danger', persistent: true }));
   });
 
   it('asks about a batch, then lists each failure with its reason', async () => {

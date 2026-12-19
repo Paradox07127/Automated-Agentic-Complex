@@ -1,12 +1,15 @@
 import { Trans, useTranslation } from 'react-i18next';
+import { getBridge } from '../../bridge';
 import { fromTurnNow, fromWaiting } from '../../domain/adapt';
 import { RawFold } from '../../features/trace';
+import { useToast } from '../../shell/toast';
 import { SecHead } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { GatePanel, gateHolds } from './GatePanel';
 import { sourceLabel } from './model';
 import { NowPanel } from './NowPanel';
 import { PhaseStack } from './PhaseStack';
+import { why } from './useDiagActions';
 import type { WireDiagState } from '../../domain/wire';
 import styles from './State.module.css';
 
@@ -17,6 +20,13 @@ export interface InternalStateProps {
 /** 状态: the turn in progress, the proactive speech gate and what she is doing now, the raw /diag/state folded last. */
 export function InternalState({ d }: InternalStateProps) {
   const { t } = useTranslation(['diag', 'common']);
+  const toast = useToast();
+  const copyRaw = (text: string) => {
+    getBridge()
+      .clipboard.writeText(text)
+      .then(() => toast(t('actions.copiedRaw')))
+      .catch((e: unknown) => toast(t('actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
+  };
   const turn = fromTurnNow(d.turn);
   const live = turn != null && turn.phase != null && turn.phase !== 'ended';
   const holds = gateHolds(d.gate);
@@ -59,6 +69,7 @@ export function InternalState({ d }: InternalStateProps) {
       <RawFold
         raw={raw}
         rawLabel={t('state.raw')}
+        onCopy={copyRaw}
       />
     </section>
   );

@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { readReasonText } from '../../domain/errorText';
 import { formatClock, formatMs } from '../../domain';
 import { secToMs } from '../../domain/units';
 import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
+import { useToast } from '../../shell/toast';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { lastReason, purposeKey, type WireRunDetail } from './data';
@@ -38,6 +40,13 @@ function rawOf(r: WireRunDetail): string {
 /** 生成记录：一批整理拿到了什么、提了什么、写进了什么。只在打开时读，关掉不留。 */
 export function RunSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation(['pipeline', 'common']);
+  const toast = useToast();
+  const copyRaw = (text: string) => {
+    getBridge()
+      .clipboard.writeText(text)
+      .then(() => toast(t('raw.copied')))
+      .catch(() => toast(t('raw.copyFailed'), { severity: 'danger' }));
+  };
   const q = useQuery({
     queryKey: ['pipeline', 'run-sheet', id],
     queryFn: () => get<WireRunDetail>(`/memory/runs/${seg(id ?? '')}`),
@@ -99,7 +108,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
               </section>
             </>
           )}
-          <RawFold summary={[r.detail?.request ? t('sheet.rawSummaryWithRequest', { count: r.events.length }) : t('sheet.rawSummary', { count: r.events.length })]} raw={rawOf(r)} rawLabel={t('sheet.rawLabel')} />
+          <RawFold summary={[r.detail?.request ? t('sheet.rawSummaryWithRequest', { count: r.events.length }) : t('sheet.rawSummary', { count: r.events.length })]} raw={rawOf(r)} rawLabel={t('sheet.rawLabel')} onCopy={copyRaw} />
         </div>
       )}
     </Sheet>

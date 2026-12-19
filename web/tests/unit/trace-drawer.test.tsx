@@ -59,7 +59,7 @@ describe(' 运行记录 under 1200 px', () => {
     const list = await screen.findByRole('listbox', { name: '近 24 小时的轮次' });
     fireEvent.click((await within(list).findAllByRole('option'))[0]!);
     const drawer = await screen.findByRole('dialog');
-    fireEvent.click(within(drawer).getByRole('button', { name: '收起这一轮' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: '关闭本轮详情' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -97,7 +97,7 @@ describe(' 运行记录 复制 JSON', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '复制 JSON' }));
     const [json, toast] = onCopy.mock.calls[0]! as [string, string];
-    expect(toast).toBe('已复制这一轮的事件 JSON（不含原文）');
+    expect(toast).toBe('已复制本轮事件 JSON（不含正文内容）');
     for (const gone of ['你好世界', '小纸条', '密钥过期了', 'error_message']) expect(json).not.toContain(gone);
     const out = JSON.parse(json) as Array<{ attrs: Record<string, unknown> }>;
     expect(out[0]!.attrs.text).toEqual({ len: 4, head: '' });

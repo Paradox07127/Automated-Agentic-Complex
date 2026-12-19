@@ -47,7 +47,7 @@ describe('ErrorNotice', () => {
   it('names the part a code the table lacks came from, never the renderer by default, and keeps the code', () => {
     render(<ErrorNotice failure={{ code: 'queue_full', detail: 'agentd: queue full' }} component="agentd" />);
     const box = screen.getByRole('alert');
-    expect(box.textContent).toContain('后台服务没有完成这项操作');
+    expect(box.textContent).toContain('后台服务未能完成该操作');
     expect(box.textContent).toContain('代码 queue_full');
     expect(box.textContent).not.toMatch(/角色渲染/);
   });

@@ -326,7 +326,7 @@ describe('character · availability and refetches', () => {
     // A raw error goes to the log only; the toast says it in general words.
     restart.mockRejectedValue({ code: 'invalid_args', detail: 'supervisor target' });
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
-    await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：这项操作没有完成', { severity: 'danger' }));
+    await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：操作未能完成', { severity: 'danger' }));
     expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: 'supervisor target' }));
   });
 

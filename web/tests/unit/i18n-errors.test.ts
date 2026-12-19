@@ -33,7 +33,7 @@ describe('failure words', () => {
     expect(failureWords({ code: 'host_exit' })).toMatchObject({ reason: 'The Operator renderer quit unexpectedly', logs: true });
     expect(failureLine({ code: 'bundle_mismatch' }, 'renderer')).toBe("The Operator renderer didn’t finish this action (code bundle_mismatch). Check the details in the log");
     expect(codeText('switching')).toBe('Another Operator switch hasn’t finished yet. Try again after the current switch finishes');
-    expect(codeText('timeout')).toBe('The request timed out; try again');
+    expect(codeText('timeout')).toBe('The request timed out; try again later, or test the model connection in Settings › AI Engine');
     await i18n.changeLanguage('ja');
     expect(failureWords({ code: 'superseded' })).toMatchObject({ reason: 'このリクエストは後のリクエストに置き換えられました', logs: false });
   });

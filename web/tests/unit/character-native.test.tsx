@@ -183,7 +183,7 @@ describe('import receipts', () => {
     await click(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '管理' }));
     const list = within(await screen.findByRole('region', { name: '角色管理' }));
     for (let i = 0; i < 4; i++) await click(list.getByRole('button', { name: '导入角色包…' }));
-    expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：导入流程没有完成这项操作，查看日志里的详情']);
+    expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：导入流程未能完成该操作，请查看日志详情']);
     expect(vi.mocked(pushToast).mock.calls[1]?.[1]?.severity).toBeUndefined();
   });
 });

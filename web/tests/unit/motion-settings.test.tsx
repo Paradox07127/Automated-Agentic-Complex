@@ -155,7 +155,7 @@ describe('动作编排 › 触发', () => {
     get.mockRejectedValueOnce({ code: 'invalid_args', detail: 'character of 1–64 bytes' });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await click(within(screen.getByRole('alert')).getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('读取动作设置失败：这项操作没有完成'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('读取动作设置失败：操作未能完成'));
     expect(screen.getByRole('alert').textContent).not.toContain('bytes');
   });
 

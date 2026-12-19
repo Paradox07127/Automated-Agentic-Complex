@@ -2258,9 +2258,9 @@ export interface Resources {
         "settings_unreadable": "无法读取配置文件",
         "no_tts": "未配置语音合成，当前仅展示文字",
         "no_llm": "角色运行环境未就绪",
-        "unreachable": "无法连接 TTS 服务",
-        "bad_stream": "TTS 返回的音频流损坏",
-        "empty_stream": "TTS 未返回音频",
+        "unreachable": "无法连接语音合成服务",
+        "bad_stream": "语音合成服务返回的音频流损坏",
+        "empty_stream": "语音合成服务未返回音频",
         "runtime_missing": "内核未安装",
         "local_runtime_missing": "未找到本地内核程序",
         "bundled_runtime_missing": "应用内置内核不完整",
@@ -2290,15 +2290,15 @@ export interface Resources {
         "timeout": "响应超时",
         "plugin_off": "所属功能已关闭",
         "not_configured": "未配置语音合成服务",
-        "start_failed": "语音模块启动出错",
-        "breeze_model_absent": "还没有 Breeze 语音模型"
+        "start_failed": "语音模块启动失败",
+        "breeze_model_absent": "尚未安装 Breeze 语音模型"
       },
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
         "unsupported": "当前角色不支持语音",
-        "ensure": "语音服务没能启动",
+        "ensure": "语音服务未能启动",
         "baseNotReady": "语音底模未就绪",
-        "engineFailed": "语音引擎出错",
+        "engineFailed": "语音引擎异常",
         "probe": "语音服务检测未通过",
         "baseAbsent": "语音底模未下载",
         "baseDownloading": "语音底模下载中",
@@ -2333,18 +2333,20 @@ export interface Resources {
       "restarting": "{{names}}正在重启",
       "restartFailed": "重启失败：{{why}}",
       "copied": "诊断信息已复制（不含对话内容）",
+      "copiedRaw": "已复制原文",
       "copyFailed": "复制失败：{{why}}"
     },
     "now": {
-      "voiceReconnectFailed": "没能重新连接语音：{{why}}",
+      "voiceReconnected": "语音服务已重新连接",
+      "voiceReconnectFailed": "重新连接语音失败：{{why}}",
       "avatarDown": "角色进程未运行",
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
       "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
       "live": "实时",
       "asOf": " │ 截至 <num>{{time}}</num>",
       "keys": {
-        "switchTab": "切页签",
-        "jumpTab": "直达页签"
+        "switchTab": "切换页签",
+        "jumpTab": "跳转页签"
       },
       "copyDiag": "复制诊断信息",
       "restartAll": "全部重启…",
@@ -2357,7 +2359,7 @@ export interface Resources {
         "playing_estimated": "播放中（估计）",
         "buffering": "缓冲中",
         "interrupted": "被打断",
-        "unknown": "不确定"
+        "unknown": "状态未知"
       },
       "spatial": {
         "idle": "静止待机",
@@ -2372,7 +2374,7 @@ export interface Resources {
         "chat": "聊天",
         "spreadsheet": "表格与幻灯片",
         "system": "系统工具",
-        "video": "看视频",
+        "video": "观看视频",
         "terminal": "终端",
         "browsing": "浏览网页",
         "assistant": "使用 AI 助手",
@@ -2468,7 +2470,7 @@ export interface Resources {
       "source": {
         "label": "运行来源",
         "dev": "开发目录",
-        "noReceipt": "没有收据",
+        "noReceipt": "无构建凭证",
         "dirty": "含未提交改动",
         "packaged": "正式打包"
       }
@@ -2476,7 +2478,7 @@ export interface Resources {
     "flow": {
       "section": "管道",
       "title": "轮次管道",
-      "info": "节点的次数是近 1 小时轮次走过的估算；耗时是后台服务记下的近 1 小时中位数，输入和台词不单独计时，写「—」，重启后台服务后重新累计。观察、解读、记忆提取的次数在记忆管线页。",
+      "info": "节点次数为近 1 小时轮次经过的估算值；耗时为后台服务记录的近 1 小时中位数，输入与台词不单独计时，显示为「—」，重启后台服务后重新累计。观察、解读与记忆提取次数请参见记忆管线页。",
       "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
       "liveAt": "正在「{{node}}」",
       "turnsUnreadable": "无法读取轮次：{{why}}",
@@ -2535,7 +2537,7 @@ export interface Resources {
         "station": "{{node}} │ 次数在记忆管线页",
         "count_other": "近 1 小时 {{count}} 次",
         "fails": "失败 {{n}}",
-        "none": "近 1 小时没有经过"
+        "none": "近 1 小时未经过"
       }
     },
     "gate": {
@@ -2546,10 +2548,10 @@ export interface Resources {
         "meeting": "会议中",
         "offstage": "用户不在或角色已隐藏",
         "busy": "用户正忙",
-        "focus": "专注中，只说重要提醒",
+        "focus": "专注模式中，仅播报重要提醒",
         "speaking": "用户正在语音输入",
-        "typing": "用户正在打字，只说重要提醒",
-        "fullscreen": "前台全屏，只说重要提醒",
+        "typing": "用户正在输入，仅播报重要提醒",
+        "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "quietHours": "免打扰时段中"
       },
       "cond": {
@@ -2574,7 +2576,7 @@ export interface Resources {
           "held": "语音输入中"
         }
       },
-      "waitsFor": "等{{what}}",
+      "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
       "blockedCount": "被拦 <num>{{n}}</num>",
       "quiet": {
@@ -2598,10 +2600,10 @@ export interface Resources {
       "turn": "当前轮",
       "mismatch": "回答语言错配 <num>{{mismatched}}/{{lines}}</num>",
       "ended": "上一轮已结束",
-      "noTurn": "现在没有进行中的轮次",
+      "noTurn": "当前无进行中的轮次",
       "gate": "主动发言闸门",
-      "held": "暂时不说",
-      "clear": "可以说",
+      "held": "暂缓主动发言",
+      "clear": "允许主动发言",
       "now": "现在",
       "raw": "状态原文",
       "phases": "当前轮 {{phases}}",
@@ -2649,7 +2651,7 @@ export interface Resources {
     },
     "usage": {
       "title": "模型调用",
-      "info": "按调用种类数次数；按通道数 token：实色是新输入，斜纹是缓存，灰色是输出。",
+      "info": "按调用类型统计次数；按通道统计 token：实色表示新输入，斜纹表示缓存，灰色表示输出。",
       "frame": "今天的模型调用",
       "byCall": "按调用次数",
       "byChannel": "按通道 token",
@@ -2674,8 +2676,8 @@ export interface Resources {
     },
     "chart": {
       "keys": "{{label}}；←→ 换一个决策",
-      "sleepy": "困 {{value}}",
-      "stopped": "{{time}} 断开，之后没有数据",
+      "sleepy": "困倦 {{value}}",
+      "stopped": "于 {{time}} 断开连接，此后无数据",
       "chose": "选择「<b>{{behavior}}</b>」",
       "since": "（{{time}} 起）",
       "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
@@ -2718,7 +2720,7 @@ export interface Resources {
       "stateFailed": "读取角色状态失败：{{why}}",
       "hostNotResponding": "角色渲染进程无响应",
       "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
-      "disconnectedBefore": "后台服务未运行 │ 状态与决策停于 断开前"
+      "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
     },
     "errors": {
       "title": "错误",
@@ -2730,32 +2732,32 @@ export interface Resources {
       "hour": "{{hour}} 时",
       "last24h": "近 24 小时",
       "last7d": "近 7 天",
-      "infoHour": "每小时一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
-      "infoDay": "每天一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
-      "truncated": "读数到了上限，更早的轮次没有算进来。",
+      "infoHour": "每小时对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该时段 p50 耗时。点击柱状可跳转至对应时段的对话轮次。",
+      "infoDay": "每天对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该日 p50 耗时。点击柱状可跳转至对应日期的对话轮次。",
+      "truncated": "记录已达读取上限，更早的轮次未计入统计。",
       "range": "范围",
       "days7": "7 天",
       "titleHour": "轮次 │ 小时",
       "titleDay": "轮次 │ 天",
       "bars": "轮次柱",
       "barTitle_other": "{{name}} │ {{count}} 轮 │ 失败 {{fails}}",
-      "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次里打开"
+      "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次中打开"
     }
   };
   "domain": {
     "errorText": {
       "unfinished": {
-        "any": "这项操作没有完成",
-        "renderer": "角色渲染程序没有完成这项操作",
-        "preview": "实时预览没有完成这项操作",
-        "agentd": "后台服务没有完成这项操作",
-        "provider": "模型服务没有完成这项请求",
-        "shell": "app 没有完成这项操作",
-        "helper": "系统助手没有完成这项操作",
-        "import": "导入流程没有完成这项操作",
-        "library": "角色库没有完成这项操作"
+        "any": "操作未能完成",
+        "renderer": "角色渲染程序未能完成该操作",
+        "preview": "实时预览未能完成该操作",
+        "agentd": "后台服务未能完成该操作",
+        "provider": "模型服务未能完成该请求",
+        "shell": "应用未能完成该操作",
+        "helper": "系统助手未能完成该操作",
+        "import": "导入流程未能完成该操作",
+        "library": "角色库未能完成该操作"
       },
-      "checkLogDetails": "查看日志里的详情",
+      "checkLogDetails": "请查看日志详情",
       "line": {
         "reasonNext": "{{reason}}，{{next}}",
         "reasonCode": "{{reason}}（代码 {{code}}）",
@@ -2764,14 +2766,14 @@ export interface Resources {
       "conflict": "已在其他位置更新",
       "catalogSyncWarning": "角色库变更已可见，磁盘同步尚未确认",
       "code": {
-        "auth_expired": "登录已过期，请重新登录",
-        "quota_exhausted": "模型账号余额不足或额度已用完，请充值或换个账号",
+        "auth_expired": "登录已过期，请前往「设置 › AI 引擎」重新登录",
+        "quota_exhausted": "模型账号余额不足或额度已用完，请充值或更换账号后在「设置 › AI 引擎」重新检测",
         "rate_limited": "请求过于频繁，请稍后重试",
-        "network": "连接服务失败，请稍后重试",
-        "timeout": "请求超时，请重试",
-        "refusal": "模型拒绝了这次请求，请调整请求内容",
-        "tool_failed": "工具执行失败，请检查操作后重试",
-        "usage_cap": "已达到用量上限，请稍后再试或调整用量设置",
+        "network": "无法连接网络服务，请检查网络与代理设置后重试",
+        "timeout": "请求响应超时，请稍后重试；若反复出现，请在「设置 › AI 引擎」测试模型连接",
+        "refusal": "模型拒绝了本次请求，请调整表述后重试",
+        "tool_failed": "工具执行失败，请检查相关文件或操作后重试",
+        "usage_cap": "已达到用量上限，请稍后重试或在「设置 › AI 引擎」调整用量限制",
         "native_login_required": "当前内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
         "bundled_cli_missing": "内置内核文件不完整，请重新安装应用",
         "bundled_runtime_missing": "应用未内置该内核，请在「设置 › AI 引擎」切换运行来源",
@@ -2787,7 +2789,7 @@ export interface Resources {
         "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › AI 引擎」选择",
         "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
         "runtime_version_not_verified": "内核版本未通过兼容检查，请更新后在「设置 › AI 引擎」重新检测",
-        "no_llm": "内核尚未就绪",
+        "no_llm": "AI 引擎尚未就绪，请前往「设置 › AI 引擎」登录账号或配置模型",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
         "version_conflict": "该记录已更新，请刷新后重试",
@@ -2798,7 +2800,7 @@ export interface Resources {
         "task_still_running": "角色正在执行中，请先停止当前轮次",
         "archived": "请先从归档中恢复该对话",
         "conversation_not_active": "请先选择「继续此对话」后再发送消息",
-        "no_history": "尚未开启对话记录，无法读取或管理历史",
+        "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
         "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
@@ -2813,11 +2815,11 @@ export interface Resources {
         "invalid_query": "查询参数无效，未被后台服务接受",
         "invalid_cursor": "列表分页位置已失效，请刷新",
         "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
-        "unauthorized": "后台服务拒绝访问",
+        "unauthorized": "后台服务拒绝访问，请尝试重启应用",
         "resetting": "后台服务正在重置，请稍后重试",
-        "shutting_down": "后台服务正在退出",
-        "character_runtime_unavailable": "内核尚未启动",
-        "delivery_store_unavailable": "任务交付记录暂不可用",
+        "shutting_down": "后台服务正在退出，请稍候或重启应用",
+        "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
+        "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",
         "interaction_expired": "该请求已过期，请重新发起",
         "approval_expired": "该请求已过期，请重新发起",
         "invalid_answers": "回答格式无效，请重新填写",
@@ -2833,11 +2835,11 @@ export interface Resources {
         "not_implemented": "当前平台暂不支持此操作",
         "no_cwd": "未指定工作目录，无法派发任务",
         "no_memory_dispatch": "当前处于无痕对话模式，无法派发任务：对话内容会保留在外部内核记录中",
-        "no_reminder_time": "未识别到提醒时间或内容",
+        "no_reminder_time": "未识别到提醒时间或内容，请明确说明时间与事项后重试",
         "no_commitments": "当前暂不支持创建提醒",
         "invalid_text": "内容为空或超出长度上限，请修改后重试",
         "no_pending_approval": "当前没有待批准的请求，无需拒绝",
-        "ambiguous_approval": "存在多项待批准请求，无法判断要拒绝哪一项",
+        "ambiguous_approval": "存在多项待批准请求，请在「任务」页或桌面确认卡片中分别处理",
         "no_task": "当前没有运行中的任务，无需停止",
         "ambiguous_task": "存在多个运行中的任务，请前往「每日简报」或「任务」页面停止",
         "op_not_allowed": "当前平台暂不支持此操作"
@@ -2857,12 +2859,12 @@ export interface Resources {
         "reason": {
           "no_verify_cmd": "没有设置检查命令",
           "timeout": "检查命令超时",
-          "not_started": "检查命令没能运行，请检查命令和目录",
-          "interrupted": "这一轮被中断",
-          "restart": "后台重启时中断",
+          "not_started": "检查命令未能启动，请检查命令与工作目录",
+          "interrupted": "当前轮次已中断",
+          "restart": "后台服务重启时已中断",
           "stop_task": "已被停止"
         },
-        "unfinished": "检查没有完成",
+        "unfinished": "检查未完成",
         "passed": "检查通过",
         "failed": "检查没通过"
       },
@@ -2918,7 +2920,7 @@ export interface Resources {
       "state": {
         "unknown": "未检测",
         "probing": "检测中",
-        "cold": "冷启动（第一句会慢）"
+        "cold": "冷启动（首次语音合成较慢）"
       },
       "result": {
         "connectionLost": "连接断开",
@@ -2927,23 +2929,23 @@ export interface Resources {
         "emptyStream": "未返回音频",
         "http401": "令牌无效",
         "http503": "服务暂不可用或模型未就绪",
-        "startFailed": "语音模块启动出错",
+        "startFailed": "语音模块启动失败",
         "secretStoreUnavailable": "系统凭据存储无法访问",
         "baseFailed": "底模下载失败",
-        "noModel": "当前角色没带声音模型",
-        "noVoice": "当前角色没有声线",
-        "noApiVoice": "还没指定 GPT-SoVITS 接口下的声线",
-        "noOpenaiVoice": "还没选 OpenAI 兼容接口下的音色",
-        "noReference": "这个角色还没有参考音频，可在角色页的「声线」里上传",
-        "languageUnsupported": "Breeze 还不会说这种语言，可在「功能 › 语音」换 GPT-SoVITS",
+        "noModel": "当前角色未包含声音模型",
+        "noVoice": "当前角色未配置声线",
+        "noApiVoice": "尚未指定 GPT-SoVITS 接口的声线",
+        "noOpenaiVoice": "尚未选择 OpenAI 兼容接口的音色",
+        "noReference": "当前角色缺少参考音频，请在「角色 › 声线」中上传",
+        "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
         "pluginOff": "语音已关闭",
         "syncNoAddress": "口型同步接口未填写地址",
-        "gsvEngineMissing": "GPT-SoVITS 引擎未安装",
-        "breezeEngineMissing": "Breeze 语音引擎没装好",
-        "breezeModelAbsent": "还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入",
+        "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
+        "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
+        "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
         "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
         "openaiNoAddress": "OpenAI 兼容接口未填写地址",
-        "missingBase_other": "文件夹里缺 {{count}} 个底模文件",
+        "missingBase_other": "目录缺少 {{count}} 个底模文件",
         "httpStatus": "服务返回错误 {{status}}",
         "other": "其他原因"
       },
@@ -2957,7 +2959,7 @@ export interface Resources {
       "baseAbsent": "底模未下载",
       "baseDownloading": "底模下载中",
       "unsupported": "不支持：{{why}}",
-      "unloaded": "Breeze 把显存让给了本地动作生成，生成结束后恢复说话",
+      "unloaded": "Breeze 已暂时释放显存用于本地动作生成，生成结束后将自动恢复语音",
       "startFailed": "启动失败：{{why}}",
       "unreachableBecause": "无法连接：{{why}}",
       "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
@@ -3007,28 +3009,28 @@ export interface Resources {
       }
     },
     "activity": {
-      "editing_code": "写代码",
-      "terminal": "用终端",
-      "using_assistant": "用 AI 助手",
-      "writing": "写东西",
+      "editing_code": "编写代码",
+      "terminal": "使用终端",
+      "using_assistant": "使用 AI 助手",
+      "writing": "撰写文档",
       "chatting": "聊天",
       "browsing": "浏览网页",
-      "designing": "做设计",
-      "spreadsheet": "做表格或幻灯片",
+      "designing": "进行设计",
+      "spreadsheet": "编辑表格或演示文稿",
       "managing_files": "整理文件",
-      "with_character": "在角色窗口里",
+      "with_character": "在角色窗口中",
       "build_failed": "构建失败",
       "comparing_sources": "对照资料",
-      "watching_video": "看视频",
-      "waiting_approval": "等审批",
-      "typing": "打字",
+      "watching_video": "观看视频",
+      "waiting_approval": "等待批准",
+      "typing": "输入文本",
       "reading": "阅读",
-      "meeting": "开会",
-      "gaming": "玩游戏",
-      "switching": "来回切换",
+      "meeting": "参加会议",
+      "gaming": "进行游戏",
+      "switching": "频繁切换窗口",
       "away": "离开",
-      "unreadable": "看不清",
-      "unknown": "还不确定",
+      "unreadable": "无法识别画面",
+      "unknown": "暂未识别",
       "other": "其他活动"
     },
     "reply": {
@@ -3081,7 +3083,7 @@ export interface Resources {
         "back": "回来问候",
         "break": "休息提醒",
         "water": "喝水提醒",
-        "stuck": "卡住时询问",
+        "stuck": "遇阻时询问",
         "thought": "想法",
         "session": "会话提醒",
         "task": "任务提醒",
@@ -3091,17 +3093,17 @@ export interface Resources {
         "typing_stops": "停止打字",
         "stage_normal": "不再忙碌",
         "user_speech_ends": "语音输入结束",
-        "speech_ends": "角色说完话",
+        "speech_ends": "角色播报结束",
         "meeting_ends": "会议结束",
         "fullscreen_ends": "退出全屏",
         "focus_ends": "专注结束",
         "quiet_hours_end": "免打扰时段结束",
-        "user_turn": "你下次和角色说话",
+        "user_turn": "下次发起对话",
         "subject_changes": "出现新话题",
         "scene_changes": "当前画面可以打断",
         "unmuted": "取消静音",
-        "proactive_on": "打开主动发言",
-        "companion_on": "打开陪伴模式"
+        "proactive_on": "开启主动发言",
+        "companion_on": "开启陪伴模式"
       }
     },
     "phase": {
@@ -6452,7 +6454,7 @@ export interface Resources {
       "mode": {
         "image": "截图",
         "text": "窗口文字",
-        "ocr": "识字"
+        "ocr": "文字识别"
       },
       "obsResult": {
         "ready": "成功",
@@ -6463,12 +6465,12 @@ export interface Resources {
         "cancelled": "取消"
       },
       "obsReason": {
-        "blacklisted": "按名单不读取",
+        "blacklisted": "已按排除名单跳过",
         "incognito": "隐私/无痕窗口",
         "budget": "截图额度已用尽",
         "timeout": "超时",
         "paused": "观察暂停中",
-        "secure_input": "正在输入密码",
+        "secure_input": "安全输入保护中（密码输入）",
         "capture_failed": "截图失败",
         "permission_denied": "未授予截图权限",
         "window_gone": "窗口已关闭",
@@ -6592,7 +6594,7 @@ export interface Resources {
         "pending": "正在观察中，尚无结果",
         "none": "无可用视觉描述"
       },
-      "truncated": "…（只保留前 4000 字）",
+      "truncated": "…（仅保留前 4000 字）",
       "rawLabel": "视觉描述",
       "kv": {
         "source": "来源",
@@ -6613,13 +6615,13 @@ export interface Resources {
         "guess": "推断",
         "guessLead": "推断：",
         "corrected": "已更正",
-        "unsure": "还不确定",
+        "unsure": "暂未识别",
         "correct": "更正",
-        "correctHead": "更正推断（一小时内按此理解）",
+        "correctHead": "更正推断（1 小时内按此结果生效）",
         "undoCorrect": "撤销更正",
         "task": "任务",
         "taskLead": "任务：",
-        "until": "到 {{time}}",
+        "until": "至 {{time}}",
         "noTask": "无活跃推断",
         "deny": "否认",
         "ctx": "上下文",
@@ -6644,7 +6646,7 @@ export interface Resources {
       "candidate": "待确认",
       "was": "原：{{text}}",
       "col": {
-        "what": "写了什么"
+        "what": "写入内容"
       },
       "log": "整理记录",
       "none": "尚无整理记录",
@@ -6719,11 +6721,11 @@ export interface Resources {
       "listSep": "，",
       "obsDots_other": "最近 {{count}} 次：{{list}}",
       "card": {
-        "shotQuota": "今天的截图额度",
-        "shotsRecent_other": "今天截图 │ 最近 {{count}} 次",
+        "shotQuota": "今日截图额度",
+        "shotsRecent_other": "今日截图 │ 最近 {{count}} 次",
         "noRequests": "尚无请求",
         "interpToday": "今日理解",
-        "activity": "推断当前活动：<v>{{activity}}</v>",
+        "activity": "当前活动：<v>{{activity}}</v>",
         "noGuess": "尚无推断",
         "memToday": "今日整理批次",
         "written_other": "写入 <num>{{count}}</num> 条",
@@ -6749,16 +6751,20 @@ export interface Resources {
       "review_other": "处理 {{count}} 条待确认",
       "viewProfile": "查看记忆档案",
       "keys": {
-        "station": "换工位",
-        "row": "选行",
+        "station": "切换工位",
+        "row": "选择记录",
         "open": "展开 / 打开",
-        "tabs": "切页签",
-        "home": "回主页"
+        "tabs": "切换页签",
+        "home": "返回主页"
       },
       "since": "今日 00:00 起",
       "live": "实时",
       "offline": "后台服务未运行 │ 管线数据显示断开前缓存状态",
       "stationDetail": "工位详情"
+    },
+    "raw": {
+      "copied": "已复制原文",
+      "copyFailed": "复制失败"
     }
   };
   "play": {
@@ -10720,7 +10726,7 @@ export interface Resources {
     },
     "stepRows": {
       "added": "新增：{{text}}",
-      "picked": "◀ 选了",
+      "picked": "◀ 已选中",
       "waiting": "待批准 {{ms}}",
       "firstToken": "首字 {{ms}}"
     },
@@ -10750,43 +10756,43 @@ export interface Resources {
       },
       "phase": {
         "started": "开始",
-        "cycle_end": "一圈",
+        "cycle_end": "循环结束",
         "ended": "结束",
         "expired": "到期",
-        "rejected": "拒播",
-        "prepared": "备好",
-        "running": "在播",
+        "rejected": "已拒绝",
+        "prepared": "已就绪",
+        "running": "播放中",
         "completed": "完成",
-        "blocked": "挡下",
+        "blocked": "已拦截",
         "cancelled": "取消"
       },
       "speech": {
         "speech": {
-          "requested": "要语音",
+          "requested": "请求语音",
           "first_audio": "首段音频",
-          "finished": "合成完"
+          "finished": "合成完成"
         },
         "playback": {
-          "started": "开播",
-          "ended": "播完",
-          "interrupted": "打断",
+          "started": "开始播放",
+          "ended": "播放结束",
+          "interrupted": "已中断",
           "buffering": "缓冲",
-          "resumed": "续播",
+          "resumed": "继续播放",
           "degraded": "降级"
         }
       },
       "label": {
-        "chosen": "选 {{clip}}",
+        "chosen": "选择 {{clip}}",
         "refused": "拒绝 {{what}} │ {{reason}}",
-        "dispatched": "发出 {{type}}"
+        "dispatched": "派发 {{type}}"
       },
       "status": {
         "ok": "正常",
-        "blocked": "挡下",
+        "blocked": "已拦截",
         "failed": "失败",
         "cancelled": "取消",
         "expired": "到期",
-        "unknown": "不明"
+        "unknown": "未知"
       },
       "view": {
         "readFailed": "无法读取该时段的事件",
@@ -10802,7 +10808,7 @@ export interface Resources {
         "pickHint": "请选择事件以查看关联因果",
         "fields": "字段",
         "causes": "起因",
-        "effects": "引起",
+        "effects": "后续影响",
         "noLinks": "无"
       }
     },
@@ -10828,7 +10834,7 @@ export interface Resources {
       "view": {
         "readFailed": "无法读取日志",
         "noApi": "当前版本应用宿主尚未提供日志读取接口。",
-        "hostSilent": "应用宿主无响应。",
+        "hostSilent": "应用宿主无响应，请稍后重试或重启应用。",
         "noMatch": "无包含「{{q}}」的日志行",
         "noneFiltered": "当前筛选条件下无日志",
         "clearFilters": "清除筛选",
@@ -10870,12 +10876,12 @@ export interface Resources {
       "todayLines_other": "<num>{{n}}</num>行",
       "todayErrors_other": "错误<num>{{count}}</num>",
       "keys": {
-        "tabs": "切页签",
-        "event": "换一个事件",
-        "turn": "换一轮",
+        "tabs": "切换页签",
+        "event": "切换事件",
+        "turn": "切换轮次",
         "expand": "展开一步",
         "latest": "回到最新",
-        "click": "点",
+        "click": "点击",
         "multi": "选多行"
       },
       "turnLogs": "第 {{no}} 轮日志",
@@ -10885,11 +10891,11 @@ export interface Resources {
       "copySelected": "复制所选",
       "reveal": "在 Finder 中显示",
       "turnTitle": "第 {{no}} 轮",
-      "closeTurn": "收起这一轮"
+      "closeTurn": "关闭本轮详情"
     },
     "list": {
       "readFailed": "无法读取对话轮次",
-      "agentdDown": "后台服务未运行。",
+      "agentdDown": "后台服务未运行，请在「诊断 › 总览」重启后台服务后重试。",
       "none": "近 24 小时无对话轮次",
       "toChat": "前往对话",
       "noMatch": "无符合条件的轮次",
@@ -10925,7 +10931,7 @@ export interface Resources {
       "copied": "已复制",
       "rawEvents": "原始事件",
       "rawSummary": "含各进程回执",
-      "copiedJson": "已复制这一轮的事件 JSON（不含原文）",
+      "copiedJson": "已复制本轮事件 JSON（不含正文内容）",
       "copyJson": "复制 JSON",
       "col": {
         "event": "事件",

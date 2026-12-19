@@ -71,9 +71,9 @@ describe('a failed chat turn says why and what to do next', () => {
     const net = await send(thread, '第三句', 3);
     fail(emit, 3, 'network', { code: 'network', retryable: true, public_message: '连接服务失败，请稍后重试。' });
 
-    expect(await within(auth).findByText(/登录已过期，请重新登录/)).toBeTruthy();
-    expect(within(quota).getByText(/模型账号余额不足或额度已用完，请充值或换个账号/)).toBeTruthy();
-    expect(within(net).getByText(/连接服务失败，请稍后重试/)).toBeTruthy();
+    expect(await within(auth).findByText(/登录已过期，请前往「设置 › AI 引擎」重新登录/)).toBeTruthy();
+    expect(within(quota).getByText(/模型账号余额不足或额度已用完，请充值或更换账号后在「设置 › AI 引擎」重新检测/)).toBeTruthy();
+    expect(within(net).getByText(/无法连接网络服务，请检查网络与代理设置后重试/)).toBeTruthy();
     for (const row of [auth, quota, net]) expect(within(row).queryByText(/未返回回复/)).toBeNull();
 
     expect(within(quota).queryByRole('button', { name: '前往登录' })).toBeNull();

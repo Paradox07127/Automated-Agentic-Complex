@@ -232,8 +232,8 @@ describe('diag model', () => {
 
   it('names the voice reasons agentd sends, by prefix for the ones with a tail', () => {
     expect(['not_configured', 'plugin_off', 'unsupported:no_voice', 'ensure:ssh: connect refused', 'probe:http_503', 'probe:base_not_ready', 'base_absent', 'base_failed:import_missing:3']
-      .map(capReason)).toEqual(['未配置语音合成服务', '所属功能已关闭', '当前角色不支持语音', '语音服务没能启动', '语音服务检测未通过', '语音底模未就绪', '语音底模未下载', '语音底模下载失败']);
-    expect(issuesOf({ ...CAPABILITIES, items: { voice: { state: 'degraded', reason: 'ensure:ssh: connect refused' } } })[0]?.detail).toBe('语音服务没能启动');
+      .map(capReason)).toEqual(['未配置语音合成服务', '所属功能已关闭', '当前角色不支持语音', '语音服务未能启动', '语音服务检测未通过', '语音底模未就绪', '语音底模未下载', '语音底模下载失败']);
+    expect(issuesOf({ ...CAPABILITIES, items: { voice: { state: 'degraded', reason: 'ensure:ssh: connect refused' } } })[0]?.detail).toBe('语音服务未能启动');
     expect(capReason('something_new')).toBe('其他原因');
   });
 
@@ -250,9 +250,9 @@ describe('diag model', () => {
     const gate = { ...DIAG_STATE.gate, quiet_hours: [] as [number, number][] };
     expect(gateHolds(gate)).toEqual([]);
     // agentd lets important (P1) lines through focus, typing and full screen.
-    expect(gateHolds({ ...gate, focus: true })).toEqual(['专注中，只说重要提醒']);
-    expect(gateHolds({ ...gate, typing: true, stage: 'quiet' })).toEqual(['用户正忙', '用户正在打字，只说重要提醒']);
-    expect(gateHolds({ ...gate, fullscreen: true })).toEqual(['前台全屏，只说重要提醒']);
+    expect(gateHolds({ ...gate, focus: true })).toEqual(['专注模式中，仅播报重要提醒']);
+    expect(gateHolds({ ...gate, typing: true, stage: 'quiet' })).toEqual(['用户正忙', '用户正在输入，仅播报重要提醒']);
+    expect(gateHolds({ ...gate, fullscreen: true })).toEqual(['前台处于全屏状态，仅播报重要提醒']);
     expect(gateHolds({ ...gate, stage: 'offstage' })).toEqual(['用户不在或角色已隐藏']);
     expect(gateHolds({ ...gate, quiet_now: true })).toEqual(['免打扰时段中']);
   });

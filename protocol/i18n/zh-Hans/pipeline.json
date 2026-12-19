@@ -36,7 +36,7 @@
     "mode": {
       "image": "截图",
       "text": "窗口文字",
-      "ocr": "识字"
+      "ocr": "文字识别"
     },
     "obsResult": {
       "ready": "成功",
@@ -47,12 +47,12 @@
       "cancelled": "取消"
     },
     "obsReason": {
-      "blacklisted": "按名单不读取",
+      "blacklisted": "已按排除名单跳过",
       "incognito": "隐私/无痕窗口",
       "budget": "截图额度已用尽",
       "timeout": "超时",
       "paused": "观察暂停中",
-      "secure_input": "正在输入密码",
+      "secure_input": "安全输入保护中（密码输入）",
       "capture_failed": "截图失败",
       "permission_denied": "未授予截图权限",
       "window_gone": "窗口已关闭",
@@ -176,7 +176,7 @@
       "pending": "正在观察中，尚无结果",
       "none": "无可用视觉描述"
     },
-    "truncated": "…（只保留前 4000 字）",
+    "truncated": "…（仅保留前 4000 字）",
     "rawLabel": "视觉描述",
     "kv": {
       "source": "来源",
@@ -197,13 +197,13 @@
       "guess": "推断",
       "guessLead": "推断：",
       "corrected": "已更正",
-      "unsure": "还不确定",
+      "unsure": "暂未识别",
       "correct": "更正",
-      "correctHead": "更正推断（一小时内按此理解）",
+      "correctHead": "更正推断（1 小时内按此结果生效）",
       "undoCorrect": "撤销更正",
       "task": "任务",
       "taskLead": "任务：",
-      "until": "到 {{time}}",
+      "until": "至 {{time}}",
       "noTask": "无活跃推断",
       "deny": "否认",
       "ctx": "上下文",
@@ -228,7 +228,7 @@
     "candidate": "待确认",
     "was": "原：{{text}}",
     "col": {
-      "what": "写了什么"
+      "what": "写入内容"
     },
     "log": "整理记录",
     "none": "尚无整理记录",
@@ -303,11 +303,11 @@
     "listSep": "，",
     "obsDots_other": "最近 {{count}} 次：{{list}}",
     "card": {
-      "shotQuota": "今天的截图额度",
-      "shotsRecent_other": "今天截图 │ 最近 {{count}} 次",
+      "shotQuota": "今日截图额度",
+      "shotsRecent_other": "今日截图 │ 最近 {{count}} 次",
       "noRequests": "尚无请求",
       "interpToday": "今日理解",
-      "activity": "推断当前活动：<v>{{activity}}</v>",
+      "activity": "当前活动：<v>{{activity}}</v>",
       "noGuess": "尚无推断",
       "memToday": "今日整理批次",
       "written_other": "写入 <num>{{count}}</num> 条",
@@ -333,15 +333,19 @@
     "review_other": "处理 {{count}} 条待确认",
     "viewProfile": "查看记忆档案",
     "keys": {
-      "station": "换工位",
-      "row": "选行",
+      "station": "切换工位",
+      "row": "选择记录",
       "open": "展开 / 打开",
-      "tabs": "切页签",
-      "home": "回主页"
+      "tabs": "切换页签",
+      "home": "返回主页"
     },
     "since": "今日 00:00 起",
     "live": "实时",
     "offline": "后台服务未运行 │ 管线数据显示断开前缓存状态",
     "stationDetail": "工位详情"
+  },
+  "raw": {
+    "copied": "已复制原文",
+    "copyFailed": "复制失败"
   }
 }

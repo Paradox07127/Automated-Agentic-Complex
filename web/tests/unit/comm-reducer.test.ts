@@ -141,7 +141,7 @@ describe('comm reducer', () => {
   it('an error keeps its code: the sentence for it, and the next step it offers', () => {
     const s = run(INITIAL, ev('e', '读日志'), ev('e', '', { final: true, error: 'auth_expired' }));
     expect(s.bars[0]).toMatchObject({ phase: 'error', error: 'auth_expired' });
-    expect(failOf(s.bars[0]!)).toEqual({ reason: '登录已过期，请重新登录', next: { label: '前往登录', to: { page: 'settings', group: 'kernel', item: 'kcur' } } });
+    expect(failOf(s.bars[0]!)).toEqual({ reason: '登录已过期，请前往「设置 › AI 引擎」重新登录', next: { label: '前往登录', to: { page: 'settings', group: 'kernel', item: 'kcur' } } });
     const odd = run(INITIAL, ev('k', '', { final: true, error: 'kernel_timeout' })).bars[0]!;
     expect(failOf(odd)).toEqual({ reason: '本轮回复出错，未能完整输出', next: null });
   });

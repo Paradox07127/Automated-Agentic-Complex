@@ -155,7 +155,7 @@
   },
   "stepRows": {
     "added": "新增：{{text}}",
-    "picked": "◀ 选了",
+    "picked": "◀ 已选中",
     "waiting": "待批准 {{ms}}",
     "firstToken": "首字 {{ms}}"
   },
@@ -185,43 +185,43 @@
     },
     "phase": {
       "started": "开始",
-      "cycle_end": "一圈",
+      "cycle_end": "循环结束",
       "ended": "结束",
       "expired": "到期",
-      "rejected": "拒播",
-      "prepared": "备好",
-      "running": "在播",
+      "rejected": "已拒绝",
+      "prepared": "已就绪",
+      "running": "播放中",
       "completed": "完成",
-      "blocked": "挡下",
+      "blocked": "已拦截",
       "cancelled": "取消"
     },
     "speech": {
       "speech": {
-        "requested": "要语音",
+        "requested": "请求语音",
         "first_audio": "首段音频",
-        "finished": "合成完"
+        "finished": "合成完成"
       },
       "playback": {
-        "started": "开播",
-        "ended": "播完",
-        "interrupted": "打断",
+        "started": "开始播放",
+        "ended": "播放结束",
+        "interrupted": "已中断",
         "buffering": "缓冲",
-        "resumed": "续播",
+        "resumed": "继续播放",
         "degraded": "降级"
       }
     },
     "label": {
-      "chosen": "选 {{clip}}",
+      "chosen": "选择 {{clip}}",
       "refused": "拒绝 {{what}} │ {{reason}}",
-      "dispatched": "发出 {{type}}"
+      "dispatched": "派发 {{type}}"
     },
     "status": {
       "ok": "正常",
-      "blocked": "挡下",
+      "blocked": "已拦截",
       "failed": "失败",
       "cancelled": "取消",
       "expired": "到期",
-      "unknown": "不明"
+      "unknown": "未知"
     },
     "view": {
       "readFailed": "无法读取该时段的事件",
@@ -237,7 +237,7 @@
       "pickHint": "请选择事件以查看关联因果",
       "fields": "字段",
       "causes": "起因",
-      "effects": "引起",
+      "effects": "后续影响",
       "noLinks": "无"
     }
   },
@@ -263,7 +263,7 @@
     "view": {
       "readFailed": "无法读取日志",
       "noApi": "当前版本应用宿主尚未提供日志读取接口。",
-      "hostSilent": "应用宿主无响应。",
+      "hostSilent": "应用宿主无响应，请稍后重试或重启应用。",
       "noMatch": "无包含「{{q}}」的日志行",
       "noneFiltered": "当前筛选条件下无日志",
       "clearFilters": "清除筛选",
@@ -305,12 +305,12 @@
     "todayLines_other": "<num>{{n}}</num>行",
     "todayErrors_other": "错误<num>{{count}}</num>",
     "keys": {
-      "tabs": "切页签",
-      "event": "换一个事件",
-      "turn": "换一轮",
+      "tabs": "切换页签",
+      "event": "切换事件",
+      "turn": "切换轮次",
       "expand": "展开一步",
       "latest": "回到最新",
-      "click": "点",
+      "click": "点击",
       "multi": "选多行"
     },
     "turnLogs": "第 {{no}} 轮日志",
@@ -320,11 +320,11 @@
     "copySelected": "复制所选",
     "reveal": "在 Finder 中显示",
     "turnTitle": "第 {{no}} 轮",
-    "closeTurn": "收起这一轮"
+    "closeTurn": "关闭本轮详情"
   },
   "list": {
     "readFailed": "无法读取对话轮次",
-    "agentdDown": "后台服务未运行。",
+    "agentdDown": "后台服务未运行，请在「诊断 › 总览」重启后台服务后重试。",
     "none": "近 24 小时无对话轮次",
     "toChat": "前往对话",
     "noMatch": "无符合条件的轮次",
@@ -360,7 +360,7 @@
     "copied": "已复制",
     "rawEvents": "原始事件",
     "rawSummary": "含各进程回执",
-    "copiedJson": "已复制这一轮的事件 JSON（不含原文）",
+    "copiedJson": "已复制本轮事件 JSON（不含正文内容）",
     "copyJson": "复制 JSON",
     "col": {
       "event": "事件",

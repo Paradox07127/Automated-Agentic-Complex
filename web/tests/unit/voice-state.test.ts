@@ -55,7 +55,7 @@ describe('voiceText', () => {
     ['unknown', '未检测'],
     ['probing', '检测中'],
     ['ready', '就绪'],
-    ['cold', '冷启动（第一句会慢）'],
+    ['cold', '冷启动（首次语音合成较慢）'],
     ['unreachable', '无法连接'],
     ['off', '未配置'],
   ] as const)('%s -> %s', (state, text) => {
@@ -65,35 +65,35 @@ describe('voiceText', () => {
   it('adds the seconds until a retry to an unreachable voice, rounded up', () => {
     expect(voiceText('unreachable', 41.2)).toBe('无法连接 │ 42 秒后可重试');
     expect(voiceText('unreachable', 0)).toBe('无法连接');
-    expect(voiceText('cold', 12)).toBe('冷启动（第一句会慢）');
+    expect(voiceText('cold', 12)).toBe('冷启动（首次语音合成较慢）');
   });
 
   it('an off voice that was configured says it failed to start and why; an unreachable one says what the TTS answered', () => {
     expect(voiceText('off', null, 'not_configured')).toBe('未配置');
-    expect(voiceText('off', null, 'start_failed')).toBe('启动失败：语音模块启动出错');
+    expect(voiceText('off', null, 'start_failed')).toBe('启动失败：语音模块启动失败');
     expect(voiceText('off', null, 'secret_store_unavailable')).toBe('启动失败：系统凭据存储无法访问');
     expect(voiceText('unreachable', null, 'http_401')).toBe('无法连接：令牌无效');
     expect(voiceText('unreachable', 9, 'probe:http_503')).toBe('无法连接：服务暂不可用或模型未就绪 │ 9 秒后可重试');
     expect(voiceText('unreachable', null, 'connection_lost')).toBe('无法连接：连接断开');
     expect(voiceText('unreachable', null, 'base_failed:download:gsv-ar-q8.gguf')).toBe('无法连接：底模下载失败');
-    expect(voiceText('unreachable', null, 'base_failed:import_missing:3')).toBe('无法连接：文件夹里缺 3 个底模文件');
+    expect(voiceText('unreachable', null, 'base_failed:import_missing:3')).toBe('无法连接：目录缺少 3 个底模文件');
     expect(voiceState(wire('off')).reason).toBeNull();
     expect(voiceState({ ...wire('off'), reason: 'start_failed' }).reason).toBe('start_failed');
   });
 
   it('a voice Breeze cannot give says why it is not supported', () => {
-    expect(voiceText('off', null, 'not_configured:breeze_cpp')).toBe('不支持：Breeze 语音引擎没装好');
-    expect(voiceText('off', null, 'unsupported:no_reference')).toBe('不支持：这个角色还没有参考音频，可在角色页的「声线」里上传');
-    expect(voiceText('off', null, 'unsupported:language_unsupported')).toBe('不支持：Breeze 还不会说这种语言，可在「功能 › 语音」换 GPT-SoVITS');
+    expect(voiceText('off', null, 'not_configured:breeze_cpp')).toBe('不支持：Breeze 语音引擎未安装或文件不完整');
+    expect(voiceText('off', null, 'unsupported:no_reference')).toBe('不支持：当前角色缺少参考音频，请在「角色 › 声线」中上传');
+    expect(voiceText('off', null, 'unsupported:language_unsupported')).toBe('不支持：Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS');
     expect(voiceShort('off', 'unsupported:language_unsupported')).toBe('不支持');
   });
 
   it('Breeze without a model says where to get one, which it does not for a missing engine', () => {
     const absent = { state: 'off', retryAfterS: null, reason: 'breeze_model_absent' } as const;
-    expect(voiceText('off', null, 'breeze_model_absent')).toBe('还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入');
-    expect(voiceLamp(absent, null)).toEqual(['waiting', '还没有 Breeze 语音模型，可在「功能 › 语音」里下载或导入']);
+    expect(voiceText('off', null, 'breeze_model_absent')).toBe('尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入');
+    expect(voiceLamp(absent, null)).toEqual(['waiting', '尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入']);
     expect(voiceShort('off', 'breeze_model_absent')).toBe('未下载模型');
-    expect(voiceLamp({ ...absent, reason: 'not_configured:breeze_cpp' }, null)).toEqual(['broken', '不支持：Breeze 语音引擎没装好']);
+    expect(voiceLamp({ ...absent, reason: 'not_configured:breeze_cpp' }, null)).toEqual(['broken', '不支持：Breeze 语音引擎未安装或文件不完整']);
   });
 });
 

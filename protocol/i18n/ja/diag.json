@@ -155,9 +155,9 @@
       "settings_unreadable": "設定ファイルを読み込めません",
       "no_tts": "音声合成が未設定のため、テキストのみ表示しています",
       "no_llm": "オペレーターの実行環境が準備できていません",
-      "unreachable": "TTS サービスに接続できません",
-      "bad_stream": "TTS から届いた音声ストリームが壊れています",
-      "empty_stream": "TTS から音声が届きません",
+      "unreachable": "音声合成サービスに接続できません",
+      "bad_stream": "音声合成サービスから受信した音声ストリームが破損しています",
+      "empty_stream": "音声合成サービスから音声が返されませんでした",
       "runtime_missing": "AIエンジン未インストール",
       "local_runtime_missing": "ローカルのAIエンジンが見つかりません",
       "bundled_runtime_missing": "内蔵AIエンジンが不完全です",
@@ -230,10 +230,12 @@
     "restarting": "{{names}}は再起動中です",
     "restartFailed": "再起動失敗：{{why}}",
     "copied": "診断情報をコピーしました（会話内容は含みません）",
+    "copiedRaw": "原文をコピーしました",
     "copyFailed": "コピー失敗：{{why}}"
   },
   "now": {
-    "voiceReconnectFailed": "ボイスに再接続できませんでした：{{why}}",
+    "voiceReconnected": "音声サービスに再接続しました",
+    "voiceReconnectFailed": "音声サービスへの再接続に失敗しました：{{why}}",
     "avatarDown": "オペレータープロセス停止中",
     "hourFails_other": "直近1時間で {{count}} ターン失敗",
     "linkReads": "<long>サービス</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
@@ -365,7 +367,7 @@
     "source": {
       "label": "実行元",
       "dev": "開発フォルダー",
-      "noReceipt": "レシートなし",
+      "noReceipt": "ビルド証跡なし",
       "dirty": "未コミットの変更あり",
       "packaged": "正式パッケージ"
     }

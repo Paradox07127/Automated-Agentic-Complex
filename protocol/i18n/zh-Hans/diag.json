@@ -137,9 +137,9 @@
       "settings_unreadable": "无法读取配置文件",
       "no_tts": "未配置语音合成，当前仅展示文字",
       "no_llm": "角色运行环境未就绪",
-      "unreachable": "无法连接 TTS 服务",
-      "bad_stream": "TTS 返回的音频流损坏",
-      "empty_stream": "TTS 未返回音频",
+      "unreachable": "无法连接语音合成服务",
+      "bad_stream": "语音合成服务返回的音频流损坏",
+      "empty_stream": "语音合成服务未返回音频",
       "runtime_missing": "内核未安装",
       "local_runtime_missing": "未找到本地内核程序",
       "bundled_runtime_missing": "应用内置内核不完整",
@@ -169,15 +169,15 @@
       "timeout": "响应超时",
       "plugin_off": "所属功能已关闭",
       "not_configured": "未配置语音合成服务",
-      "start_failed": "语音模块启动出错",
-      "breeze_model_absent": "还没有 Breeze 语音模型"
+      "start_failed": "语音模块启动失败",
+      "breeze_model_absent": "尚未安装 Breeze 语音模型"
     },
     "reasonPrefix": {
       "notConfigured": "语音合成服务未配置完整",
       "unsupported": "当前角色不支持语音",
-      "ensure": "语音服务没能启动",
+      "ensure": "语音服务未能启动",
       "baseNotReady": "语音底模未就绪",
-      "engineFailed": "语音引擎出错",
+      "engineFailed": "语音引擎异常",
       "probe": "语音服务检测未通过",
       "baseAbsent": "语音底模未下载",
       "baseDownloading": "语音底模下载中",
@@ -212,18 +212,20 @@
     "restarting": "{{names}}正在重启",
     "restartFailed": "重启失败：{{why}}",
     "copied": "诊断信息已复制（不含对话内容）",
+    "copiedRaw": "已复制原文",
     "copyFailed": "复制失败：{{why}}"
   },
   "now": {
-    "voiceReconnectFailed": "没能重新连接语音：{{why}}",
+    "voiceReconnected": "语音服务已重新连接",
+    "voiceReconnectFailed": "重新连接语音失败：{{why}}",
     "avatarDown": "角色进程未运行",
     "hourFails_other": "近 1 小时失败 {{count}} 轮",
     "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
     "live": "实时",
     "asOf": " │ 截至 <num>{{time}}</num>",
     "keys": {
-      "switchTab": "切页签",
-      "jumpTab": "直达页签"
+      "switchTab": "切换页签",
+      "jumpTab": "跳转页签"
     },
     "copyDiag": "复制诊断信息",
     "restartAll": "全部重启…",
@@ -236,7 +238,7 @@
       "playing_estimated": "播放中（估计）",
       "buffering": "缓冲中",
       "interrupted": "被打断",
-      "unknown": "不确定"
+      "unknown": "状态未知"
     },
     "spatial": {
       "idle": "静止待机",
@@ -251,7 +253,7 @@
       "chat": "聊天",
       "spreadsheet": "表格与幻灯片",
       "system": "系统工具",
-      "video": "看视频",
+      "video": "观看视频",
       "terminal": "终端",
       "browsing": "浏览网页",
       "assistant": "使用 AI 助手",
@@ -347,7 +349,7 @@
     "source": {
       "label": "运行来源",
       "dev": "开发目录",
-      "noReceipt": "没有收据",
+      "noReceipt": "无构建凭证",
       "dirty": "含未提交改动",
       "packaged": "正式打包"
     }
@@ -355,7 +357,7 @@
   "flow": {
     "section": "管道",
     "title": "轮次管道",
-    "info": "节点的次数是近 1 小时轮次走过的估算；耗时是后台服务记下的近 1 小时中位数，输入和台词不单独计时，写「—」，重启后台服务后重新累计。观察、解读、记忆提取的次数在记忆管线页。",
+    "info": "节点次数为近 1 小时轮次经过的估算值；耗时为后台服务记录的近 1 小时中位数，输入与台词不单独计时，显示为「—」，重启后台服务后重新累计。观察、解读与记忆提取次数请参见记忆管线页。",
     "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
     "liveAt": "正在「{{node}}」",
     "turnsUnreadable": "无法读取轮次：{{why}}",
@@ -414,7 +416,7 @@
       "station": "{{node}} │ 次数在记忆管线页",
       "count_other": "近 1 小时 {{count}} 次",
       "fails": "失败 {{n}}",
-      "none": "近 1 小时没有经过"
+      "none": "近 1 小时未经过"
     }
   },
   "gate": {
@@ -425,10 +427,10 @@
       "meeting": "会议中",
       "offstage": "用户不在或角色已隐藏",
       "busy": "用户正忙",
-      "focus": "专注中，只说重要提醒",
+      "focus": "专注模式中，仅播报重要提醒",
       "speaking": "用户正在语音输入",
-      "typing": "用户正在打字，只说重要提醒",
-      "fullscreen": "前台全屏，只说重要提醒",
+      "typing": "用户正在输入，仅播报重要提醒",
+      "fullscreen": "前台处于全屏状态，仅播报重要提醒",
       "quietHours": "免打扰时段中"
     },
     "cond": {
@@ -437,7 +439,7 @@
       "fullscreen": { "name": "前台全屏", "ok": "否", "held": "全屏中" },
       "speaking": { "name": "语音输入状态", "ok": "无", "held": "语音输入中" }
     },
-    "waitsFor": "等{{what}}",
+    "waitsFor": "等待{{what}}",
     "today": "今天主动发言",
     "blockedCount": "被拦 <num>{{n}}</num>",
     "quiet": {
@@ -461,10 +463,10 @@
     "turn": "当前轮",
     "mismatch": "回答语言错配 <num>{{mismatched}}/{{lines}}</num>",
     "ended": "上一轮已结束",
-    "noTurn": "现在没有进行中的轮次",
+    "noTurn": "当前无进行中的轮次",
     "gate": "主动发言闸门",
-    "held": "暂时不说",
-    "clear": "可以说",
+    "held": "暂缓主动发言",
+    "clear": "允许主动发言",
     "now": "现在",
     "raw": "状态原文",
     "phases": "当前轮 {{phases}}",
@@ -512,7 +514,7 @@
   },
   "usage": {
     "title": "模型调用",
-    "info": "按调用种类数次数；按通道数 token：实色是新输入，斜纹是缓存，灰色是输出。",
+    "info": "按调用类型统计次数；按通道统计 token：实色表示新输入，斜纹表示缓存，灰色表示输出。",
     "frame": "今天的模型调用",
     "byCall": "按调用次数",
     "byChannel": "按通道 token",
@@ -537,8 +539,8 @@
   },
   "chart": {
     "keys": "{{label}}；←→ 换一个决策",
-    "sleepy": "困 {{value}}",
-    "stopped": "{{time}} 断开，之后没有数据",
+    "sleepy": "困倦 {{value}}",
+    "stopped": "于 {{time}} 断开连接，此后无数据",
     "chose": "选择「<b>{{behavior}}</b>」",
     "since": "（{{time}} 起）",
     "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
@@ -581,7 +583,7 @@
     "stateFailed": "读取角色状态失败：{{why}}",
     "hostNotResponding": "角色渲染进程无响应",
     "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
-    "disconnectedBefore": "后台服务未运行 │ 状态与决策停于 断开前"
+    "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
   },
   "errors": {
     "title": "错误",
@@ -593,15 +595,15 @@
     "hour": "{{hour}} 时",
     "last24h": "近 24 小时",
     "last7d": "近 7 天",
-    "infoHour": "每小时一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
-    "infoDay": "每天一根柱：灰是成功、红是失败；黄线是那段时间的 p50 用时。点柱子去对话轮次的那段时间。",
-    "truncated": "读数到了上限，更早的轮次没有算进来。",
+    "infoHour": "每小时对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该时段 p50 耗时。点击柱状可跳转至对应时段的对话轮次。",
+    "infoDay": "每天对应一条柱状：灰色表示成功，红色表示失败；黄色折线为该日 p50 耗时。点击柱状可跳转至对应日期的对话轮次。",
+    "truncated": "记录已达读取上限，更早的轮次未计入统计。",
     "range": "范围",
     "days7": "7 天",
     "titleHour": "轮次 │ 小时",
     "titleDay": "轮次 │ 天",
     "bars": "轮次柱",
     "barTitle_other": "{{name}} │ {{count}} 轮 │ 失败 {{fails}}",
-    "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次里打开"
+    "barAria_other": "{{name}}，{{count}} 轮，失败 {{fails}}，在对话轮次中打开"
   }
 }

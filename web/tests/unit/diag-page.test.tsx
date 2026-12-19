@@ -202,7 +202,7 @@ describe('diag page', () => {
   it('an hour bar opens 对话轮次 at that hour', async () => {
     mount('tab=flow');
     await waitFor(() => expect(node('模型')).not.toBeNull());
-    const bars = screen.getAllByRole('button', { name: /轮，失败 \d+，在对话轮次里打开$/ });
+    const bars = screen.getAllByRole('button', { name: /轮，失败 \d+，在对话轮次中打开$/ });
     expect(bars).toHaveLength(24);
     fireEvent.click(bars[23]!);
     expect(window.location.hash).toMatch(/\/diag\?tab=turns&at=\d+/);

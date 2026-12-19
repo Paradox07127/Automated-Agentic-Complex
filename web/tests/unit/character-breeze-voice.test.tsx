@@ -316,7 +316,7 @@ describe('BreezeVoice parameters', () => {
 describe('BreezeVoice in Japanese', () => {
   it('shows the unsupported state and where to change the engine, with no clips read', async () => {
     draw('ja');
-    expect(await screen.findByText('Breeze 还不会说这种语言，可在「功能 › 语音」换 GPT-SoVITS')).toBeTruthy();
+    expect(await screen.findByText('Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS')).toBeTruthy();
     expect(screen.getByRole('button', { name: /功能 › 语音/ })).toBeTruthy();
     expect(screen.queryByText('角色包自带')).toBeNull();
     expect(calls).toEqual([]);
@@ -326,7 +326,7 @@ describe('BreezeVoice in Japanese', () => {
 describe('BreezeVoice without a voice', () => {
   it('says she has no voice, with no clips read', async () => {
     draw(null);
-    expect(await screen.findByText('当前角色没有声线')).toBeTruthy();
+    expect(await screen.findByText('当前角色未配置声线')).toBeTruthy();
     expect(screen.queryByText(/还不会说/)).toBeNull();
     expect(calls).toEqual([]);
   });
@@ -383,15 +383,15 @@ describe('VoicePane mounting BreezeVoice', () => {
     const { container } = open('breeze_cpp');
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
     const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    await waitFor(() => expect(within(row).getByText('不支持：这个角色还没有参考音频，可在角色页的「声线」里上传')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByText('不支持：当前角色缺少参考音频，请在「角色 › 声线」中上传')).toBeTruthy());
   });
 
   it('says she has no voice on the interface row and in the Breeze part when she has none', async () => {
     const { container } = open('breeze_cpp', null);
     await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
     const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    expect(within(row).getByText('不支持：当前角色没有声线')).toBeTruthy();
-    expect(within(container.querySelector('[data-breeze-voice]') as HTMLElement).getByText('当前角色没有声线')).toBeTruthy();
+    expect(within(row).getByText('不支持：当前角色未配置声线')).toBeTruthy();
+    expect(within(container.querySelector('[data-breeze-voice]') as HTMLElement).getByText('当前角色未配置声线')).toBeTruthy();
   });
 
   it('synthesizes a line again once her Breeze parameters changed', async () => {

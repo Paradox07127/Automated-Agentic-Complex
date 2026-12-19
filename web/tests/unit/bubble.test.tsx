@@ -782,7 +782,7 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     const open = vi.spyOn(b.bridge.window, 'openMain');
     await b.presence(presenceOf({ thought: null }));
     await b.send('line', { line_id: 'e1', text_delta: '我去读一下', final: true, error: 'auth_expired' });
-    screen.getByText('登录已过期，请重新登录');
+    screen.getByText('登录已过期，请前往「设置 › AI 引擎」重新登录');
     expect(said('本轮回复出错，未能完整输出')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '前往登录' }));
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'kcur' }));
@@ -822,7 +822,7 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     b.dock();
     await b.send('line', { line_id: 'e1', text_delta: '我去读一下', final: true, error: 'quota_exhausted' });
     const bar = () => document.querySelector('[data-subtitle]')!;
-    expect(bar().textContent).toContain('模型账号余额不足或额度已用完，请充值或换个账号');
+    expect(bar().textContent).toContain('模型账号余额不足或额度已用完，请充值或更换账号后在「设置 › AI 引擎」重新检测');
     fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: '查看用量' }));
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'capUsd' }));
     await b.send('line', { line_id: 'c1', text_delta: '说到一半' });

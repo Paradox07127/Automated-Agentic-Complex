@@ -38,7 +38,7 @@ describe('运行记录 动作线', () => {
     const refused = within(lane('决定')).getByRole('button', { name: /拒绝 user\.hover │ stage$/ });
     expect(refused.getAttribute('data-rel')).toBe('effect');
     const detail = screen.getByRole('region', { name: '所选事件' });
-    expect(within(within(detail).getByRole('list', { name: '引起' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(within(detail).getByRole('list', { name: '后续影响' })).getAllByRole('listitem')).toHaveLength(2);
     fireEvent.click(within(detail).getByRole('button', { name: /拒绝 user\.hover/ }));
     expect(refused.getAttribute('aria-pressed')).toBe('true');
     expect(hover.getAttribute('data-rel')).toBe('cause');

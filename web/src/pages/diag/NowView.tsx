@@ -9,6 +9,7 @@ import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
 import { formatClock, formatDuration, type WireDiagState, type WireVoice } from '../../domain';
+import { ttsText } from '../../domain/voiceState';
 import { HOUR, isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
@@ -144,7 +145,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     };
     setTts({ state: 'probing', retry_after_s: null });
     resetVoice().then(
-      (r) => setTts(r.tts),
+      (r) => {
+        setTts(r.tts);
+        if (r.tts.state === 'ready' || r.tts.state === 'cold') {
+          toast(t('now.voiceReconnected'), { severity: 'success' });
+        } else if (r.tts.state === 'unreachable') {
+          toast(t('now.voiceReconnectFailed', { why: r.tts.reason ? ttsText(r.tts.reason) : t('common:status.cantConnect') }), { severity: 'danger', persistent: true });
+        }
+      },
       (e: unknown) => {
         void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
         toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger', persistent: true });

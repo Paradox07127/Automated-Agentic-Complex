@@ -511,7 +511,7 @@ describe('声线 tab on each voice interface', () => {
 
   it('GPT-SoVITS 接口 with nothing named for her says it cannot read her out', async () => {
     const iface = await openCfg('gsv_api', 'voice-api-empty');
-    await waitFor(() => expect(lamp(iface)).toBe('不支持：还没指定 GPT-SoVITS 接口下的声线'));
+    await waitFor(() => expect(lamp(iface)).toBe('不支持：尚未指定 GPT-SoVITS 接口的声线'));
     expect(box('GPT 权重').value).toBe('');
   });
 

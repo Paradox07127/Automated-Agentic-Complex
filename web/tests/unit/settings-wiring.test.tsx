@@ -528,7 +528,7 @@ describe('语音状态', () => {
 
   it.each([
     ['probing', '检测中'],
-    ['cold', '冷启动（第一句会慢）'],
+    ['cold', '冷启动（首次语音合成较慢）'],
   ] as const)('shows %s as %s', (state, text) => {
     render(<Harness d={withTts(WIRE_TTS[state])}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain(text);
@@ -574,7 +574,7 @@ describe('语音状态', () => {
     request.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline' } } as never);
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
     expect(screen.getByTestId('toast').textContent).toBe('重新连接语音合成失败：后台服务未运行');
-    expect(row()?.textContent).toContain('冷启动（第一句会慢）');
+    expect(row()?.textContent).toContain('冷启动（首次语音合成较慢）');
   });
 });
 
@@ -603,11 +603,11 @@ describe('语音状态灯', () => {
     ['a probe', WIRE_TTS.probing, 'waiting', '检测中'],
     ['the base model not downloaded', WIRE_TTS_LOCAL.base_absent, 'waiting', '底模未下载'],
     ['the base model downloading', WIRE_TTS_LOCAL.base_downloading, 'waiting', '底模下载中'],
-    ['a package without a voice model', off('unsupported:no_model'), 'broken', '不支持：当前角色没带声音模型'],
-    ['a character without a voice', off('unsupported:no_voice'), 'broken', '不支持：当前角色没有声线'],
+    ['a package without a voice model', off('unsupported:no_model'), 'broken', '不支持：当前角色未包含声音模型'],
+    ['a character without a voice', off('unsupported:no_voice'), 'broken', '不支持：当前角色未配置声线'],
     ['a service without an address', WIRE_TTS.off, 'broken', '不支持：口型同步接口未填写地址'],
-    ['a GPT-SoVITS 接口 with no voice for her', off('unsupported:no_api_voice'), 'broken', '不支持：还没指定 GPT-SoVITS 接口下的声线'],
-    ['an engine not installed', off('not_configured:gsv_cpp'), 'broken', '不支持：GPT-SoVITS 引擎未安装'],
+    ['a GPT-SoVITS 接口 with no voice for her', off('unsupported:no_api_voice'), 'broken', '不支持：尚未指定 GPT-SoVITS 接口的声线'],
+    ['an engine not installed', off('not_configured:gsv_cpp'), 'broken', '不支持：GPT-SoVITS 引擎未安装或文件不完整'],
     ['an unreachable service', WIRE_TTS.unreachable, 'broken', '无法连接：连接断开'],
   ] as const)('says %s once, on 语音合成', (_what, tts, state, text) => {
     render(<Harness d={withTts(tts)}><SpeakGroup /></Harness>);

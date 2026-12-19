@@ -275,7 +275,7 @@
     "view": {
       "readFailed": "Can’t read logs",
       "noApi": "This version of the app host can’t read logs yet.",
-      "hostSilent": "The app host isn’t responding.",
+      "hostSilent": "The app host isn’t responding. Try again later or restart the app.",
       "noMatch": "No log lines contain “{{q}}”",
       "noneFiltered": "No logs match the current filters",
       "clearFilters": "Clear Filters",
@@ -342,7 +342,7 @@
   },
   "list": {
     "readFailed": "Can’t read chat turns",
-    "agentdDown": "The background service isn’t running.",
+    "agentdDown": "The background service isn’t running. Restart it in Diagnostics › Overview and try again.",
     "none": "No chat turns in the last 24 hours",
     "toChat": "Go to Chat",
     "noMatch": "No matching turns",

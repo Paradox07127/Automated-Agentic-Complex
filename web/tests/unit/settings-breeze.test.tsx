@@ -157,7 +157,7 @@ describe('服务 › 语音合成 under Breeze', () => {
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, reason: 'not_configured:breeze_cpp' } } } as WireDiagSlice;
     draw();
     await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
-    expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎没装好');
+    expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎未安装或文件不完整');
   });
 
   it('downloads the default model with progress and its source, polls while it runs, and cancels it', async () => {

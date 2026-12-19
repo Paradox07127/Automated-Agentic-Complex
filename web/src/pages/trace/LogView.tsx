@@ -94,7 +94,14 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
 
   let body: ReactNode;
   if (logs.status === 'missing' || logs.status === 'error')
-    body = <Empty size="compact" title={tr('logs.view.readFailed')} desc={logs.status === 'missing' ? tr('logs.view.noApi') : (logs.error ?? tr('logs.view.hostSilent'))} />;
+    body = (
+      <Empty
+        size="compact"
+        title={tr('logs.view.readFailed')}
+        desc={logs.status === 'missing' ? tr('logs.view.noApi') : (logs.error ?? tr('logs.view.hostSilent'))}
+        action={logs.status === 'error' ? <Btn variant="secondary" size="sm" icon="refresh" onClick={logs.retry}>{tr('common:actions.retry')}</Btn> : undefined}
+      />
+    );
   else if (logs.status === 'loading') body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} />);
   else if (lines.length === 0)
     body = (

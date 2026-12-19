@@ -336,7 +336,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
         }
       />
       {tab === 'lanes' ? (
-        <LaneView events={laneEvents} st={laneSt} now={now} />
+        <LaneView events={laneEvents} st={laneSt} now={now} onRetry={() => void lanes.refetch()} />
       ) : tab === 'turns' ? (
         <div className={t.turns}>
           <TurnList

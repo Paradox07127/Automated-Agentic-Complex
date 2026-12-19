@@ -122,7 +122,7 @@ describe('error codes in banners and toasts', () => {
     const text = failMessage(new AgentdCallError(500, 'mystery_code', undefined, null, 'mystery_code'));
     expect(text).not.toContain('mystery_code');
     expect(text).toMatch(/[一-鿿]/);
-    expect(failMessage(new AgentdCallError(503, 'character_runtime_unavailable', undefined, null, ''))).toBe('内核尚未启动');
+    expect(failMessage(new AgentdCallError(503, 'character_runtime_unavailable', undefined, null, ''))).toBe('AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务');
   });
 });
 

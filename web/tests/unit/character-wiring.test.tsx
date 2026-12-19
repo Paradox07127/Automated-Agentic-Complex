@@ -227,7 +227,7 @@ describe('motions (avatar.actions shape)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     const said = toast.mock.calls.map((c) => String(c[0]));
     expect(said[0]).toContain('角色渲染进程未确认播放');
-    expect(said[1]).toContain('角色渲染程序没有完成这项操作（代码 table_locked）');
+    expect(said[1]).toContain('角色渲染程序未能完成该操作（代码 table_locked）');
     expect(said[0]).not.toContain('queue_full');
   });
 
@@ -240,7 +240,7 @@ describe('motions (avatar.actions shape)', () => {
     fireEvent.click(nod);
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(String(toast.mock.calls[0]?.[0])).toContain('角色渲染程序没有完成这项操作（代码 host_policy_x）');
+    expect(String(toast.mock.calls[0]?.[0])).toContain('角色渲染程序未能完成该操作（代码 host_policy_x）');
   });
 
   it('a name cut by the column keeps its full text as the tooltip', () => {
@@ -336,7 +336,7 @@ describe('switching', () => {
     render(<Harness />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('app 没有完成这项操作');
+    expect(alert.textContent).toContain('应用未能完成该操作');
     expect(alert.textContent).toContain('代码 bundle_mismatch');
     expect(alert.textContent).not.toMatch(/角色渲染|Bundle hash/);
   });
@@ -353,7 +353,7 @@ describe('switching', () => {
     render(<Harness />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('后台服务没有完成这项操作');
+    expect(alert.textContent).toContain('后台服务未能完成该操作');
     expect(alert.textContent).toContain('代码 quota_exceeded');
     expect(alert.textContent).not.toContain('角色渲染进程未返回原因');
   });

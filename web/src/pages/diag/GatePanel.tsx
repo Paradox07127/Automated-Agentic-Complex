@@ -44,6 +44,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const [stats, setStats] = useState<ProactiveStats | null>(null);
   // Why the last stats read failed; shown only while no stats were read.
   const [failed, setFailed] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     if (!dev) {
@@ -68,7 +69,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       live = false;
       window.clearInterval(id);
     };
-  }, [dev]);
+  }, [dev, retryKey]);
 
   const entries = stats ? Object.entries(stats) : [];
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);
@@ -117,7 +118,12 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       {dev && stats == null && failed != null && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
-          <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: failed })}</span>
+          <div className={styles.gr}>
+            <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: failed })}</span>
+            <Btn size="sm" variant="text" icon="refresh" onClick={() => setRetryKey((k) => k + 1)}>
+              {t('common:actions.retry')}
+            </Btn>
+          </div>
         </>
       )}
       {dev && stats != null && (
