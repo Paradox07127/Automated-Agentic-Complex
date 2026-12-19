@@ -446,6 +446,7 @@
     "sharing": "正在协作",
     "dormant": "待命",
     "waking": "正在唤醒",
+    "reconnecting": "正在重新连接",
     "starting": "正在连接",
     "review": "等待确认",
     "manual": "手动处理",

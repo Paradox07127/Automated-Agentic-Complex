@@ -78,6 +78,7 @@
     "standbyHint": "Ended automatically",
     "dormant": "Standing by",
     "waking": "Waking…",
+    "reconnecting": "Reconnecting…",
     "restart": "Start again",
     "sending": "Sending…",
     "connecting": "Connecting",

@@ -751,6 +751,18 @@ test('a dormant or waking session stays on with its panel and draws no pixels', 
   assert.equal(h.frames.length, 0);
 });
 
+test('a session reconnecting its model connection stays on with its panel', async () => {
+  const panels: (string | null)[] = [], phases: string[] = [];
+  const { stream, h } = await streaming({ state: { ...ON, receiving: true }, panel: id => panels.push(id), changed: s => phases.push(s.phase) });
+  h.live({ ...ON, receiving: true, phase: 'reconnecting' });
+  assert.equal(stream.status().phase, 'reconnecting');
+  assert.equal(stream.status().on, true);
+  h.live({ ...ON, receiving: true });
+  await settle(5);
+  assert.deepEqual(panels, ['session']);
+  assert.deepEqual(phases, ['sharing', 'reconnecting', 'sharing']);
+});
+
 test('a new panel receives its view status even when a different session had identical indicators', async () => {
   const changes: string[] = [];
   const state = { ...ON, receiving: true };

@@ -3,7 +3,7 @@ export interface CollaborationState {
   on: boolean;
   scope: 'display' | 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'dormant' | 'waking' | 'paused' | 'stopped' | 'failed';
+    | 'review' | 'manual' | 'practice' | 'dormant' | 'waking' | 'reconnecting' | 'paused' | 'stopped' | 'failed';
   receiving: boolean;
   pending: 0 | 1;
   fps: 30 | 60;
@@ -13,7 +13,7 @@ export interface CollaborationState {
 }
 
 const phases: CollaborationState['phase'][] = ['review', 'manual', 'practice', 'acting', 'listening', 'transcribing', 'responding',
-  'dormant', 'waking'];
+  'dormant', 'waking', 'reconnecting'];
 const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_failed', 'connection_failed',
   'missing_api_key', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
 

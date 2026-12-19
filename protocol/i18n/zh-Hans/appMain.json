@@ -78,6 +78,7 @@
     "standbyHint": "协作已自动结束",
     "dormant": "待命",
     "waking": "唤醒中…",
+    "reconnecting": "正在重新连接…",
     "restart": "重新开始",
     "sending": "发送中…",
     "connecting": "连接中",

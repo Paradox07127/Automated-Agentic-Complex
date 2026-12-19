@@ -284,7 +284,7 @@ test('the mask covers a bar the user dragged below the work area', options, asyn
 });
 
 test('no element clips or leaves its box at rest with any zh, en or ja status string', options, async () => {
-  const special = new Set(['standby', 'dormant', 'waking', 'ready', 'review', 'manual', 'sent', 'acting', 'readingView', 'choosing',
+  const special = new Set(['standby', 'dormant', 'waking', 'reconnecting', 'ready', 'review', 'manual', 'sent', 'acting', 'readingView', 'choosing',
     'lookingUp', 'readingResult', 'retryTool', 'responding']);
   for (const [lang, dir] of [['zh-Hans', 'zh-Hans'], ['en', 'en'], ['ja', 'ja']]) {
     const labels = JSON.parse(readFileSync(new URL(`../../../protocol/i18n/${dir}/appMain.json`, import.meta.url), 'utf8')).collaboration;
@@ -298,8 +298,10 @@ test('no element clips or leaves its box at rest with any zh, en or ja status st
         `${code}: ${String(status)}`);
       assert.deepEqual(await page(OVERFLOW), [], `${lang} ${code}`);
     }
-    for (const phase of ['dormant', 'waking'] as const) {
+    for (const phase of ['dormant', 'waking', 'reconnecting'] as const) {
       await panel.send({ op: 'state', state: { phase } });
+      let seen: unknown;
+      assert.ok(await until(3, async () => (seen = await dot()) === labels[phase]), `${lang} ${phase}: ${String(seen)}`);
       assert.deepEqual(await page(OVERFLOW), [], `${lang} ${phase}`);
     }
     assert.deepEqual(await resting(lang + ' every status stays on one row'), (await frame()).frame);

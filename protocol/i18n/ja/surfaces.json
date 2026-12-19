@@ -446,6 +446,7 @@
     "sharing": "協力中",
     "dormant": "待機中",
     "waking": "再開中",
+    "reconnecting": "再接続中",
     "starting": "接続中",
     "review": "要確認",
     "manual": "手動操作",

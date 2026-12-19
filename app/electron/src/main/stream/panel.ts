@@ -113,7 +113,7 @@ export class CollaborationPanel {
   private quality = { fps: 30 as 30 | 60, video: false };
   private sharedVoice = false;
   private receiving = false;
-  private rest: 'dormant' | 'waking' | 'awake' = 'awake';
+  private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
   private scope: CollaborationState['scope'] = 'window';
   private handoff: Promise<boolean> | null = null;
   private readonly verifyFocus?: () => Promise<boolean>;
@@ -166,7 +166,7 @@ export class CollaborationPanel {
       this.dictation?.cancel();
       this.notice('interrupted');
     }
-    const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking') ? s.phase : 'awake';
+    const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking' || s.phase === 'reconnecting') ? s.phase : 'awake';
     if (rest !== this.rest) {
       this.rest = rest;
       if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, rest);

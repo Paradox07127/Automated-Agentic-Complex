@@ -269,7 +269,7 @@ export function installCollaboration() {
         headline();
         return;
       }
-      if (code === 'dormant' || code === 'waking' || code === 'awake') {
+      if (code === 'dormant' || code === 'waking' || code === 'reconnecting' || code === 'awake') {
         // Only the dot changes. The draft, the form and the status text stay as the user left them.
         resting = code === 'awake' ? '' : code;
         headline();
