@@ -31,7 +31,7 @@ import {
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
-import { readObject, readSaved } from './saved.ts';
+import { configStore } from './config-store.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
@@ -101,7 +101,7 @@ import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader } from './ops/avatar.ts';
-import { characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from './ops/character.ts';
+import { characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -112,7 +112,7 @@ import { sessionsRoute } from './ops/open.ts';
 import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
-import { runAgentdTool } from './ops/tools.ts';
+import { activeToolCount, runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
 import {
@@ -181,6 +181,9 @@ const PRELOAD = join(import.meta.dirname, 'preload.cjs');
 const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.py');
 /** The repo's app/, under which the platform helper is built. */
 const APP_DIR = resolve(import.meta.dirname, '../..');
+
+const readSaved = (path: string) => configStore.read(path);
+const readObject = (path: string) => configStore.readOrEmpty(path);
 
 /** The app bundle's `Resources`; a packaged app has `distribution.json` there (packaged.ts). */
 const RESOURCES = process.resourcesPath;
@@ -568,7 +571,11 @@ const supervisor = config && new AgentdSupervisor({
       rendererStart.agentdRunning();
       // Ready once the character is read, for this run only.
       const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
-      void ready?.then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
+      void ready?.then(() => {
+        if (agentdState !== state) return;
+        runtime.send({ kind: 'agentdReady' });
+        pushToTalk?.refreshLocale();
+      });
       // The main window is made hidden only after start-up and agentd's first read, so its page load takes no time from them.
       void Promise.all([ready, shellStarted]).then(() => mainOpener.prepare());
       void observation?.load().then(() => menus.refreshIcon());
@@ -1233,6 +1240,7 @@ const applyLanguageNow = () => {
   const language = uiLanguageNow();
   if (language === i18n.language) return;
   void i18n.changeLanguage(language);
+  pushToTalk?.refreshLocale();
   setAppMenu();
   for (const contents of webContents.getAllWebContents()) contents.send(LANGUAGE_CHANNEL, language);
 };
@@ -1250,7 +1258,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     ...pageWindowOptions(),
     // A glass ground while 外观 › 窗口背景 says 磨砂; the page then lays its own ground over it only in part.
     ...mainWindowGround(shellPlatform(), appearanceNow().glass),
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: true },
   });
   const contents = win.webContents, id = contents.id;
   insertPageChrome(contents);
@@ -1500,6 +1508,7 @@ function opsContext(surface: Surface): OpsContext {
       settingsChanges.changed(keys);
       // With the setting off the close-up polls nothing, so turning it on must start it.
       if (keys.includes('render_camera_auto_closeup')) camera?.closeup.refresh();
+      if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
       if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
     },
     openOnboarding: () => guide.begin(),
@@ -1977,23 +1986,29 @@ app.on('will-quit', (e) => {
   const controlStopped = stop('computer control', () => control?.stop());
   looks?.stop();
   devReloader?.stop();
-  stopTools();
-  // Windows refuses to delete a file a scan still running has open.
-  if (config) void stop('mmd scans', async () => dropMmdScans(mmdScanRoot(config!.supportDir)));
+  stopCharacterTools();
+  const dropMmd = () => stop('mmd scans', async () => {
+    if (config) dropMmdScans(mmdScanRoot(config.supportDir));
+  });
   // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.
   const dropClips = () => stop('generated clips', async () => {
     if (config) rmSync(generatedClipDir(config.supportDir), { recursive: true, force: true });
   });
-  if (!supervisor && !renderer && !helper && !services) {
+  if (!supervisor && !renderer && !helper && !services && activeToolCount() === 0) {
+    void dropMmd();
     void dropClips();
     return;
   }
   e.preventDefault();
   stopping = true;
+  // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
+  const toolsStopped = stop('tools', () => stopRunningTools());
   void (async () => {
     await stop('renderer', () => renderer?.stop());
     hostLink?.stop();
     await stop('agentd', () => supervisor?.stop());
+    await toolsStopped;
+    await dropMmd();
     await dropClips();
     await Promise.all([...services?.entries() ?? []].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;

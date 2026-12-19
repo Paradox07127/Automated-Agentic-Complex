@@ -1,6 +1,6 @@
 // `settings.*` over config.json. A save runs the effects agentd and the login item take, and on Windows
 // restarts the renderer; not the hot keys'. Hot keys the system refused read as none.
-import { existsSync, readdirSync, readFileSync, truncateSync, lstatSync } from 'node:fs';
+import { existsSync, readdirSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -13,7 +13,7 @@ import {
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
-import { writeAtomic } from '../files.ts';
+import { configStore, configText } from '../config-store.ts';
 import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
@@ -21,12 +21,11 @@ import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
 
+export { configText };
+
 /** config.json's top-level object; throws when the file exists but is not a JSON object. */
 export function readObject(path: string): Record<string, unknown> {
-  if (!existsSync(path)) return {};
-  const o: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (typeof o !== 'object' || o === null || Array.isArray(o)) throw new Error(`${basename(path)} is not an object`);
-  return o as Record<string, unknown>;
+  return configStore.readStrict(path);
 }
 
 /** The values that read as settings. */
@@ -34,25 +33,14 @@ function loadSettings(path: string): Record<string, SettingValue> {
   return settingValues(readObject(path));
 }
 
-const sortedKeys = (v: unknown): unknown => {
-  if (Array.isArray(v)) return v.map(sortedKeys);
-  if (typeof v !== 'object' || v === null) return v;
-  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
-};
-
-/** config.json's text: keys sorted at every level, two-space indent, no final newline. */
-export function configText(object: Record<string, unknown>): string {
-  return JSON.stringify(sortedKeys(object), null, 2);
-}
-
 /** Writes config.json, owner-only. */
 export function writeObject(path: string, object: Record<string, unknown>): void {
-  writeAtomic(path, configText(object), 0o600);
+  configStore.write(path, object);
 }
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
-  writeObject(path, withSettings(existsSync(path) ? readObject(path) : {}, values));
+  writeObject(path, withSettings(readObject(path), values));
 }
 
 /** Empties the logs and the web log (their writers hold them open); returns how many files. */

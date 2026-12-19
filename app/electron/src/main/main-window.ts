@@ -27,6 +27,7 @@ interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 're
     once(event: 'did-stop-loading', listener: () => void): unknown;
     executeJavaScript(code: string): Promise<unknown>;
     capturePage(rect: Rectangle, options: { stayHidden: boolean }): Promise<unknown>;
+    setBackgroundThrottling?(allowed: boolean): void;
   };
 }
 
@@ -52,7 +53,11 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
     // frame with no content (`stayHidden`: its document sees no visibility change) and takes the content back undrawn.
     let timer: ReturnType<typeof setTimeout> | null = null, releasing: Promise<void> | null = null, released = false;
     const page = win.webContents;
+    if (prepared) page.setBackgroundThrottling?.(true);
     win.on('hide', () => {
+      page.setBackgroundThrottling?.(true);
+      if (released || releasing !== null) return;
+      if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
         released = true;
@@ -67,7 +72,10 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
         })().catch(() => {}).then(() => { releasing = null; });
       }, RELEASE_AFTER_MS);
     });
-    win.on('closed', () => { if (timer !== null) clearTimeout(timer); });
+    win.on('closed', () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    });
     const show = (activate: boolean) => {
       if (timer !== null) clearTimeout(timer);
       timer = null;

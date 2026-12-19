@@ -278,10 +278,15 @@ export class PushToTalk {
   private startedAt = 0;
   /** Set once the key is let go after the press. */
   private releasedAt: number | null = null;
+  /** Bumped when agentd stops or locale is invalidated, so stale in-flight locale reads are ignored. */
+  private agentdEpoch = 0;
+  /** The last resolved speech locale; refreshed asynchronously on settings/language changes. */
+  private cachedLocale: string | null = null;
+  private localeRefresh: { epoch: number; promise: Promise<string> } | null = null;
   /** `ptt.typed` came while right Option recorded or started to. */
   private typedWhileHeld = false;
-  /** speech.model said ready in this helper run. */
-  private modelReady = false;
+  /** Locale for which speech.model said ready in this helper run; null when not yet confirmed. */
+  private modelReadyLocale: string | null = null;
   /** The locale and size of the model the ask shows. */
   private asked: { locale: string; bytes: number | null } | null = null;
   /** The speech.fetch session downloading the model and its cancel; null while none runs. */
@@ -325,7 +330,8 @@ export class PushToTalk {
     this.helperCapable = running && Array.isArray(ops) && NEEDED_OPS.every((op) => ops.includes(op));
     if (!running) {
       this.helperEpoch += 1;
-      this.modelReady = false;
+      this.mic = null;
+      this.modelReadyLocale = null;
       this.dropAsk();
       this.registered = null;
       if (this.share) this.dropAs = '';
@@ -339,6 +345,9 @@ export class PushToTalk {
   agentd(running: boolean): void {
     this.agentdRunning = running;
     if (!running) {
+      this.agentdEpoch += 1;
+      this.cachedLocale = null;
+      this.localeRefresh = null;
       this.dropAsk();
       // A recording of 按一下说话 or 说话 ends without /say, and before the hot key's unregistering could send it.
       if (this.phase !== 'idle') {
@@ -348,6 +357,25 @@ export class PushToTalk {
       }
     }
     this.sync();
+  }
+
+  /** Clears the cached microphone grant so the next press re-checks permissions.status. */
+  invalidatePermissions(): void {
+    this.mic = null;
+  }
+
+  /** Clears the cached reply locale so the next press (or refreshLocale) reads it again. */
+  invalidateLocale(): void {
+    this.agentdEpoch += 1;
+    this.cachedLocale = null;
+    this.localeRefresh = null;
+  }
+
+  /** Invalidates and asynchronously refreshes the cached reply locale while agentd runs. */
+  refreshLocale(): void {
+    this.invalidateLocale();
+    if (!this.agentdRunning) return;
+    void this.resolveLocale().catch(() => {});
   }
 
   /** Empty turns push-to-talk off; a name that is no hot key keeps the current one. */
@@ -429,7 +457,7 @@ export class PushToTalk {
         : i18n.t('appCommon:downloadError')));
     }
     this.ports.log('VOICE model_fetched');
-    this.modelReady = true;
+    this.modelReadyLocale = asked.locale;
     this.asked = null;
     this.emit((h) => h.downloaded());
     this.dismissLater();
@@ -552,6 +580,7 @@ export class PushToTalk {
     }
     this.phase = 'starting';
     this.bargeIn();
+    if (this.mic === 'granted') return this.record();
     const grants = await this.ports.helper.request('permissions.status');
     if (!grants.ok) return this.failed('permissions.status', grants.error.code);
     this.mic = grants.result.microphone;
@@ -598,12 +627,28 @@ export class PushToTalk {
   }
 
   private micDenied(): void {
+    this.mic = 'denied';
     this.idle();
     this.ports.log('VOICE mic_denied');
     this.cancelDismissal?.();
     this.emit((h) => h.micDenied());
     // The key was let go while the grant was read, so no release dismisses this hint.
     if (this.releasedAt !== null) this.dismissLater();
+  }
+
+  private resolveLocale(): Promise<string> {
+    const epoch = this.agentdEpoch;
+    if (this.localeRefresh !== null && this.localeRefresh.epoch === epoch) return this.localeRefresh.promise;
+    const promise = this.ports.locale().then((locale) => {
+      if (this.agentdEpoch === epoch) this.cachedLocale = locale;
+      if (this.localeRefresh?.promise === promise) this.localeRefresh = null;
+      return locale;
+    }, (err) => {
+      if (this.localeRefresh?.promise === promise) this.localeRefresh = null;
+      throw err;
+    });
+    this.localeRefresh = { epoch, promise };
+    return promise;
   }
 
   private async record(): Promise<void> {
@@ -617,9 +662,9 @@ export class PushToTalk {
     this.emit((h) => h.press(this.pressedAt));
     const session = `ptt-${++this.sessions}`;
     this.session = session;
-    const locale = await this.ports.locale();
+    const locale = this.cachedLocale ?? await this.resolveLocale();
     if (this.tapped()) return;
-    if (!this.modelReady && !(await this.modelThere(locale))) {
+    if (this.modelReadyLocale !== locale && !(await this.modelThere(locale))) {
       this.session = null;
       return;
     }
@@ -631,7 +676,7 @@ export class PushToTalk {
       this.session = null;
       if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);
       // The model went after speech.model said ready: the same ask.
-      this.modelReady = false;
+      this.modelReadyLocale = null;
       if (await this.modelThere(locale)) this.failed('mic.start', 'model_missing');
       else this.ports.log('VOICE failed mic.start model_missing');
       return;
@@ -773,7 +818,10 @@ export class PushToTalk {
       return false;
     }
     const { state, bytes, source } = reply.result;
-    if (state === 'ready') return (this.modelReady = true);
+    if (state === 'ready') {
+      this.modelReadyLocale = locale;
+      return true;
+    }
     if (state !== 'missing') {
       this.failed('speech.model', 'locale_unsupported');
       return false;

@@ -1,0 +1,136 @@
+// In-memory cache for JSON object files (config.json, state.json), invalidated on writes and when stat metadata changes.
+import { readFileSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
+import { writeAtomic } from './files.ts';
+
+export interface ConfigStoreFs {
+  statSync(path: string): { mtimeMs: number; size: number; ino: number };
+  readFileSync(path: string, encoding: 'utf8'): string;
+  writeAtomic(path: string, text: string, mode?: number): void;
+}
+
+const DEFAULT_FS: ConfigStoreFs = {
+  statSync: (path) => statSync(path),
+  readFileSync: (path, encoding) => readFileSync(path, encoding),
+  writeAtomic,
+};
+
+interface Stamp {
+  mtimeMs: number;
+  size: number;
+  ino: number;
+}
+
+type CacheEntry =
+  | { ok: true; stamp: Stamp; value: Record<string, unknown> }
+  | { ok: false; stamp: Stamp; error: Error };
+
+const sameStamp = (a: Stamp, b: Stamp): boolean => a.mtimeMs === b.mtimeMs && a.size === b.size && a.ino === b.ino;
+
+const sortedKeys = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(sortedKeys);
+  if (typeof v !== 'object' || v === null) return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
+};
+
+/** config.json's text: keys sorted at every level, two-space indent, no final newline. */
+export function configText(object: Record<string, unknown>): string {
+  return JSON.stringify(sortedKeys(object), null, 2);
+}
+
+export class ConfigStore {
+  private readonly fs: ConfigStoreFs;
+  private readonly cache = new Map<string, CacheEntry>();
+
+  constructor(fs: ConfigStoreFs = DEFAULT_FS) {
+    this.fs = fs;
+  }
+
+  /** Reads `path` as a JSON object; `{}` when missing; throws when the file exists but is unreadable or not a JSON object.
+   *  Returns a fresh clone so callers can mutate the result before writing without affecting the cache. */
+  readStrict(path: string): Record<string, unknown> {
+    const entry = this.load(path);
+    if (entry === null) return {};
+    if (!entry.ok) throw entry.error;
+    return structuredClone(entry.value);
+  }
+
+  /** Reads `path` as a JSON object; null when missing, unreadable or not a JSON object. For read-only callers. */
+  read(path: string): Record<string, unknown> | null {
+    try {
+      const entry = this.load(path);
+      return entry !== null && entry.ok ? entry.value : null;
+    } catch (e) {
+      if (e instanceof SyntaxError || (e as NodeJS.ErrnoException).code !== undefined) return null;
+      throw e;
+    }
+  }
+
+  /** Reads `path` as a JSON object; `{}` when missing, unreadable or not a JSON object. For read-only callers. */
+  readOrEmpty(path: string): Record<string, unknown> {
+    return this.read(path) ?? {};
+  }
+
+  /** Atomically writes `object` to `path` (owner-only) and refreshes the cached entry from the written file. */
+  write(path: string, object: Record<string, unknown>): void {
+    const text = configText(object);
+    this.cache.delete(path);
+    this.fs.writeAtomic(path, text, 0o600);
+    try {
+      const st = this.fs.statSync(path);
+      this.cache.set(path, {
+        ok: true,
+        stamp: { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino },
+        value: JSON.parse(text) as Record<string, unknown>,
+      });
+    } catch {
+      this.cache.delete(path);
+    }
+  }
+
+  /** Drops one path or all cached entries. */
+  invalidate(path?: string): void {
+    if (path === undefined) this.cache.clear();
+    else this.cache.delete(path);
+  }
+
+  private load(path: string): CacheEntry | null {
+    let st: Stamp;
+    try {
+      const raw = this.fs.statSync(path);
+      st = { mtimeMs: raw.mtimeMs, size: raw.size, ino: raw.ino };
+    } catch (e) {
+      this.cache.delete(path);
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    const hit = this.cache.get(path);
+    if (hit !== undefined && sameStamp(hit.stamp, st)) return hit;
+    let text: string;
+    try {
+      text = this.fs.readFileSync(path, 'utf8');
+    } catch (e) {
+      this.cache.delete(path);
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      const entry: CacheEntry = { ok: false, stamp: st, error: e instanceof Error ? e : new Error(String(e)) };
+      this.cache.set(path, entry);
+      return entry;
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      const entry: CacheEntry = { ok: false, stamp: st, error: new Error(`${basename(path)} is not an object`) };
+      this.cache.set(path, entry);
+      return entry;
+    }
+    const entry: CacheEntry = { ok: true, stamp: st, value: parsed as Record<string, unknown> };
+    this.cache.set(path, entry);
+    return entry;
+  }
+}
+
+export const configStore = new ConfigStore();

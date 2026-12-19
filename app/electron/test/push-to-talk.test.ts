@@ -1165,3 +1165,58 @@ test('voice off or agentd gone ends a 按一下说话 or 说话 recording and dr
   await before.settle(20);
   assert.ok(before.posts.some(([p]) => p === 'POST /say'));
 });
+
+test('repeated push-to-talk presses skip redundant permission, locale and model round-trips; permission errors and locale refreshes invalidate caches', async () => {
+  let localeReads = 0;
+  let currentLocale = 'zh-CN';
+  let micStartResult: HelperAnswer | null = null;
+  let micGrant: 'granted' | 'denied' = 'granted';
+  const s = setup({
+    locale: async () => {
+      localeReads += 1;
+      return currentLocale;
+    },
+    helper: {
+      'permissions.status': () => ok({ microphone: micGrant }),
+      'mic.start': (p) => micStartResult ?? ok({ session: p.session, locale: p.locale, sample_rate: 48000 }),
+    },
+  });
+  await s.up();
+  assert.equal(s.ops().filter((op) => op === 'permissions.status').length, 1, 'checked once on register');
+  assert.equal(localeReads, 0);
+
+  // First press: reuses granted mic permission, reads locale and speech.model once.
+  await s.hold(600);
+  assert.equal(s.ops().filter((op) => op === 'permissions.status').length, 1, 'no extra permissions.status on press 1');
+  assert.equal(localeReads, 1, 'locale read once on press 1');
+  assert.equal(s.ops().filter((op) => op === 'speech.model').length, 1);
+  assert.equal(s.ops().filter((op) => op === 'mic.start').length, 1);
+
+  // Subsequent presses: zero extra permissions.status, locale, or speech.model round-trips.
+  await s.hold(600);
+  await s.hold(600);
+  assert.equal(s.ops().filter((op) => op === 'permissions.status').length, 1, 'still zero redundant permissions.status');
+  assert.equal(localeReads, 1, 'still zero redundant locale reads');
+  assert.equal(s.ops().filter((op) => op === 'speech.model').length, 1, 'still zero redundant speech.model reads');
+  assert.equal(s.ops().filter((op) => op === 'mic.start').length, 3);
+
+  // Async locale refresh updates cached locale ahead of the next press.
+  currentLocale = 'ja-JP';
+  s.ptt.refreshLocale();
+  await s.settle(20);
+  assert.equal(localeReads, 2);
+  await s.hold(600);
+  assert.equal(localeReads, 2, 'next press uses the asynchronously refreshed locale with zero extra read');
+  assert.equal(s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].locale, 'ja-JP');
+
+  // An explicit permission_denied from mic.start invalidates the cached grant so the next press re-checks permissions.status.
+  micStartResult = err('permission_denied');
+  await s.hold(600);
+  assert.equal(s.ptt.voice, 'denied');
+  micStartResult = null;
+  micGrant = 'granted';
+  await s.hold(600);
+  assert.equal(s.ops().filter((op) => op === 'permissions.status').length, 2, 're-checked after permission_denied');
+  assert.equal(s.ptt.voice, 'on');
+  assert.equal(s.ops().filter((op) => op === 'mic.start').length, 6);
+});

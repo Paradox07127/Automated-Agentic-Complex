@@ -2,8 +2,8 @@
 // the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui,
 // `characters/<id>/head.png` and `portrait.png` from the character packages and `characters/<id>/looks/<look id>.png` from the
 // look pictures (renderer/look-thumbs.ts).
-import { realpathSync } from 'node:fs';
-import { type FileHandle, open } from 'node:fs/promises';
+import { realpathSync, type Stats } from 'node:fs';
+import { type FileHandle, open, readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import type { ArtKind } from '../common/character.ts';
@@ -24,7 +24,21 @@ export interface CharacterArt {
   image(bytes: Buffer): ArtImage;
 }
 
+export interface UiServerOptions {
+  /** Maximum cached image/portrait entries in each LRU cache (defaults to 64). */
+  maxCacheEntries?: number;
+  /** Optional async fs overrides for tests. */
+  fs?: {
+    realpath?: (path: string) => Promise<string>;
+    stat?: (path: string) => Promise<Stats>;
+    readFile?: (path: string) => Promise<Buffer>;
+    open?: (path: string) => Promise<FileHandle>;
+  };
+}
+
 const PORTRAIT_MAX_PIXELS = 1024;
+const DEFAULT_CACHE_MAX = 64;
+const IMAGE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
 /** For vite's `assets/`, whose names carry their content's hash, and fonts; the pages and other files are asked again. */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FONTS = new Set(['ttf', 'woff', 'woff2']);
@@ -46,9 +60,9 @@ function partsOf(url: string): string[] | null {
 interface StaticEntry { path: string; built: boolean }
 
 /** The real path `rest` names under the real directory `base`, or null when the answer is 404. */
-function pathUnder(base: string, rest: string[]): string | null {
+async function pathUnder(base: string, rest: string[], resolveReal: (path: string) => Promise<string>): Promise<string | null> {
   try {
-    const file = realpathSync(join(base, ...rest));
+    const file = await resolveReal(join(base, ...rest));
     return file.startsWith(base + sep) ? file : null;
   } catch {
     return null;
@@ -57,11 +71,12 @@ function pathUnder(base: string, rest: string[]): string | null {
 
 /** The file under `realRoot` (`art/` under `realArt`, `game-ui/` under `realGameUi`) the parts name, `built` for the root's
  *  `assets/`, or null when the answer is 404. */
-function fileFor(realRoot: string, realArt: string | null, realGameUi: string | null, parts: string[]): StaticEntry | null {
+async function fileFor(realRoot: string, realArt: string | null, realGameUi: string | null, parts: string[],
+  resolveReal: (path: string) => Promise<string>): Promise<StaticEntry | null> {
   if (parts[0] === 'characters') return null;
   const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)]
     : parts[0] === 'game-ui' && realGameUi !== null ? [realGameUi, parts.slice(1)] : [realRoot, parts];
-  const path = pathUnder(base, rest);
+  const path = await pathUnder(base, rest, resolveReal);
   return path === null ? null : { path, built: base === realRoot && rest[0] === 'assets' };
 }
 
@@ -74,18 +89,43 @@ function realDir(dir: string | null): string | null {
   }
 }
 
+function lruGet<K, V>(map: Map<K, V>, key: K): V | undefined {
+  const value = map.get(key);
+  if (value === undefined) return undefined;
+  map.delete(key);
+  map.set(key, value);
+  return value;
+}
+
+function lruSet<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
+  if (max <= 0) return;
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
 export type UiServe = ((url: string) => Promise<Response>) & { invalidateCharacters?: () => void };
 
 /** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s and
  *  `characters/` from `characters`; `root` must exist, a missing `art` or `gameUi` leaves its part to `root`. Every answer
  *  carries the CSP. */
 export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, gameUi: string | null = null,
-  looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
+  looks: ((id: string, look: string) => Buffer | null) | null = null, options?: UiServerOptions): UiServe {
   const realRoot = realpathSync(root);
   // Without one the pages go without that art.
   const realArt = realDir(art), realGameUi = realDir(gameUi);
-  /** Downscaled portraits by character id, with the bytes they were made from. */
+  const maxCache = options?.maxCacheEntries ?? DEFAULT_CACHE_MAX;
+  const fsRealpath = options?.fs?.realpath ?? realpath;
+  const fsStat = options?.fs?.stat ?? stat;
+  const fsReadFile = options?.fs?.readFile ?? readFile;
+  const fsOpen = options?.fs?.open ?? open;
+  /** Downscaled portraits by character id, with the bytes they were made from (bounded LRU). */
   const portraits = new Map<string, { source: Buffer; png: Buffer }>();
+  /** Static image responses keyed by resolved file path, validated against `(mtimeMs, size)` (bounded LRU). */
+  const images = new Map<string, { mtimeMs: number; size: number; body: Uint8Array<ArrayBuffer> }>();
 
   /** The PNG of `characters/<id>/<kind>.png`, a portrait at most PORTRAIT_MAX_PIXELS on its
    *  longest side. */
@@ -98,7 +138,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     if (characters === null || parts.length !== 3 || top !== 'characters' || (kind !== 'head' && kind !== 'portrait')) return null;
     const bytes = characters.bytes(id!, kind);
     if (bytes === null || kind !== 'portrait') return bytes;
-    const cached = portraits.get(id!);
+    const cached = lruGet(portraits, id!);
     if (cached !== undefined && cached.source.equals(bytes)) return cached.png;
     const image = characters.image(bytes);
     if (image.isEmpty()) return null;
@@ -106,7 +146,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     const scale = PORTRAIT_MAX_PIXELS / Math.max(width, height);
     const png = scale >= 1 ? image.toPNG()
       : image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' }).toPNG();
-    portraits.set(id!, { source: bytes, png });
+    lruSet(portraits, id!, { source: bytes, png }, maxCache);
     return png;
   };
 
@@ -116,15 +156,45 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' } });
   const serve: UiServe = async (url) => {
     const parts = partsOf(url);
-    const art = parts && characterArt(parts);
-    if (art) return found('image/png', 'no-cache', art.length, new Uint8Array(art));
-    const entry = parts ? fileFor(realRoot, realArt, realGameUi, parts) : null;
+    const artBytes = parts && characterArt(parts);
+    if (artBytes) return found('image/png', 'no-cache', artBytes.length, new Uint8Array(artBytes));
+    const entry = parts ? await fileFor(realRoot, realArt, realGameUi, parts, fsRealpath) : null;
     const ext = entry ? extname(entry.path).slice(1).toLowerCase() : '';
     const mime = MIME_TYPES[ext];
     if (!entry || !mime) return missing();
+    const cacheHeader = entry.built || FONTS.has(ext) ? IMMUTABLE : 'no-cache';
+    if (mime.startsWith('image/')) {
+      let st;
+      try {
+        st = await fsStat(entry.path);
+      } catch {
+        images.delete(entry.path);
+        return missing();
+      }
+      if (!st.isFile()) {
+        images.delete(entry.path);
+        return missing();
+      }
+      if (st.size <= IMAGE_CACHE_MAX_BYTES) {
+        const cached = lruGet(images, entry.path);
+        if (cached !== undefined && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+          return found(mime, cacheHeader, cached.body.byteLength, cached.body);
+        }
+        let raw: Buffer;
+        try {
+          raw = await fsReadFile(entry.path);
+        } catch {
+          images.delete(entry.path);
+          return missing();
+        }
+        const body = new Uint8Array(raw);
+        if (raw.length === st.size) lruSet(images, entry.path, { mtimeMs: st.mtimeMs, size: st.size, body }, maxCache);
+        return found(mime, cacheHeader, body.byteLength, body);
+      }
+    }
     let file: FileHandle;
     try {
-      file = await open(entry.path);
+      file = await fsOpen(entry.path);
     } catch {
       // Gone or unreadable since it was found.
       return missing();
@@ -135,7 +205,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
       return missing();
     }
     // The stream closes the file at its end or when the page drops the request.
-    return found(mime, entry.built || FONTS.has(ext) ? IMMUTABLE : 'no-cache', st.size,
+    return found(mime, cacheHeader, st.size,
       Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
   };
   serve.invalidateCharacters = () => portraits.clear();

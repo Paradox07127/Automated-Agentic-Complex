@@ -104,7 +104,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     helper.start();
     assert.ok(await until(10, () => said.length === 1), `${logs.join('\n')}\n${JSON.stringify(hints)}`);
     const ops = readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { op: string }).op);
-    assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'permissions.status', 'speech.model', 'mic.start', 'mic.stop']);
+    assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'speech.model', 'mic.start', 'mic.stop']);
     assert.deepEqual(cancels, [{ reason: 'barge_in' }]);
     assert.deepEqual(stops, [undefined, 3]);
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };

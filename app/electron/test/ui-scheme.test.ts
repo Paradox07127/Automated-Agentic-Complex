@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -164,3 +165,64 @@ test('a file that cannot be read once found answers the 404 with the CSP',
       chmodSync(join(root, 'assets/locked.js'), 0o600);
     }
   });
+
+test('static image responses use the bounded (path, mtime, size) LRU cache, invalidate on file update and preserve security headers', async () => {
+  const art = join(tmp, 'lru-art');
+  mkdirSync(art, { recursive: true });
+  const a = join(art, 'a.png'), b = join(art, 'b.png'), c = join(art, 'c.png');
+  writeFileSync(a, 'alpha-v1');
+  utimesSync(a, 1000, 1000);
+  writeFileSync(b, 'beta-v1');
+  utimesSync(b, 1000, 1000);
+  writeFileSync(c, 'gamma-v1');
+  utimesSync(c, 1000, 1000);
+  writeFileSync(join(tmp, 'escape.png'), 'secret-png');
+  symlinkSync(join(tmp, 'escape.png'), join(art, 'escape.png'));
+
+  const reads: string[] = [];
+  const cached = uiServer(root, art, null, null, null, {
+    maxCacheEntries: 2,
+    fs: {
+      readFile: async (p) => {
+        reads.push(p);
+        return readFile(p);
+      },
+    },
+  });
+
+  // First read populates cache; second read is a cache hit with zero extra readFile calls.
+  const r1 = await cached('agentic-complex-ui://app/art/a.png');
+  assert.equal(r1.status, 200);
+  assert.equal(r1.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(r1.headers.get('Content-Security-Policy'), CSP);
+  assert.equal(await r1.text(), 'alpha-v1');
+  const r2 = await cached('agentic-complex-ui://app/art/a.png');
+  assert.equal(r2.status, 200);
+  assert.equal(await r2.text(), 'alpha-v1');
+  assert.equal(reads.length, 1, 'second request hits image LRU cache');
+
+  // Updating file invalidates cached entry by mtime/size.
+  writeFileSync(a, 'alpha-v2-updated');
+  utimesSync(a, 2000, 2000);
+  const r3 = await cached('agentic-complex-ui://app/art/a.png');
+  assert.equal(await r3.text(), 'alpha-v2-updated');
+  assert.equal(reads.length, 2, 'updated file invalidates cache');
+
+  // LRU eviction with maxCacheEntries=2: load b, touch a (now MRU), load c -> evicts b, keeps a.
+  assert.equal(await (await cached('agentic-complex-ui://app/art/b.png')).text(), 'beta-v1');
+  assert.equal(reads.length, 3);
+  assert.equal(await (await cached('agentic-complex-ui://app/art/a.png')).text(), 'alpha-v2-updated');
+  assert.equal(reads.length, 3, 'a stays cached and moves to MRU');
+  assert.equal(await (await cached('agentic-complex-ui://app/art/c.png')).text(), 'gamma-v1');
+  assert.equal(reads.length, 4);
+  assert.equal(await (await cached('agentic-complex-ui://app/art/a.png')).text(), 'alpha-v2-updated');
+  assert.equal(reads.length, 4, 'a was retained over b');
+  assert.equal(await (await cached('agentic-complex-ui://app/art/b.png')).text(), 'beta-v1');
+  assert.equal(reads.length, 5, 'b was evicted and re-read');
+
+  // Symlink escape on image file is still rejected with 404, CSP and nosniff.
+  const escaped = await cached('agentic-complex-ui://app/art/escape.png');
+  assert.equal(escaped.status, 404);
+  assert.equal(escaped.headers.get('Content-Security-Policy'), CSP);
+  assert.equal(escaped.headers.get('X-Content-Type-Options'), 'nosniff');
+});

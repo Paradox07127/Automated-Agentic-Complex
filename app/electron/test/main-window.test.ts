@@ -247,3 +247,42 @@ test('an open while the empty frame is drawn shows the main window once its cont
   await settle();
   assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden', RESTORE, 'opacity 0', 'show', 'four frames', 'frame']);
 });
+
+test('a prepared or hidden main window enables background throttling and deduplicates repeated hides', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const throttled: boolean[] = [];
+  let current: (FakeWindow & { webContents: FakeWindow['webContents'] & { setBackgroundThrottling(allowed: boolean): void } }) | null = null;
+  const o = mainWindowOpener(() => current, (prepared) => {
+    const base = fakeWindow(prepared);
+    const win = Object.assign(base, {
+      webContents: Object.assign(base.webContents, {
+        setBackgroundThrottling(allowed: boolean) { throttled.push(allowed); },
+      }),
+    });
+    win.on('closed', () => { current = null; });
+    current = win;
+    return win;
+  }, true);
+  o.prepare();
+  assert.deepEqual(throttled, [true], 'prepared hidden window enables background throttling');
+  current!.webContents.emit('did-stop-loading');
+  o.open(true);
+  current!.calls.length = 0;
+  current!.hide();
+  t.mock.timers.tick(5_000);
+  current!.hide();
+  assert.deepEqual(throttled, [true, true, true]);
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.deepEqual(current!.calls, ['hide', 'hide'], 'second hide reset the timer instead of leaking a duplicate');
+  t.mock.timers.tick(5_000);
+  await settle();
+  assert.deepEqual(current!.calls, ['hide', 'hide', DROP, 'frame hidden']);
+  current!.frame!();
+  await settle();
+  // Another hide while already released does not run a redundant empty-frame pass.
+  current!.hide();
+  t.mock.timers.tick(20_000);
+  await settle();
+  assert.deepEqual(current!.calls, ['hide', 'hide', DROP, 'frame hidden', RESTORE, 'hide']);
+});

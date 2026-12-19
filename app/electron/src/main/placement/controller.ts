@@ -61,6 +61,7 @@ export class AvatarPlacer {
   private readonly clock: () => number;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private started = false;
   /** The connection's latest `window_frame`, in the placement space; null before one. */
   private frame: Rect | null = null;
   private c3Frame: Rect | null = null;
@@ -102,13 +103,24 @@ export class AvatarPlacer {
   }
 
   start(): void {
+    this.started = true;
     this.unsubscribe ??= this.o.link.on((e) => this.event(e));
-    this.timer ??= setInterval(() => this.tick(), TICK * 1000);
+    if (this.linked || this.o.link.capabilities.includes('keep_clear')) this.ensureTimer();
   }
 
   stop(): void {
+    this.started = false;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.stopTimer();
+  }
+
+  private ensureTimer(): void {
+    if (!this.started) return;
+    this.timer ??= setInterval(() => this.tick(), TICK * 1000);
+  }
+
+  private stopTimer(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
@@ -175,6 +187,7 @@ export class AvatarPlacer {
     this.o.link.sendSetPlacement({ ground: g }, (r) => {
       if (r.ok || (r.reason !== 'busy' && r.reason !== 'unsupported') || this.ground !== g || this.groundTries >= GROUND_TRIES) return;
       this.groundRetryAt = this.clock() + GROUND_RETRY;
+      this.ensureTimer();
     });
   }
 
@@ -239,12 +252,14 @@ export class AvatarPlacer {
       this.ground = character === null ? null : readGround(this.o.supportDir, character);
       this.sendGround();
       this.linked = true;
+      if (this.o.link.capabilities.includes('keep_clear') || this.groundRetryAt !== null) this.ensureTimer();
       const late = this.placeAtHello;
       this.placeAtHello = false;
       if (late) this.placeAgain();
     } else if (e.kind === 'lost') {
       this.linked = false;
       this.reset();
+      this.stopTimer();
     } else if (e.kind === 'message') {
       this.message(e.message);
     }
