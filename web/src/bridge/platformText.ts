@@ -59,6 +59,11 @@ export function hasDesktopShortcut(platform: ShellPlatform = shellPlatform()): b
   return platform === 'windows';
 }
 
+/** Windows shows no prompt for notifications: the setting is read, and changed in the system's settings only. */
+export function asksForNotifications(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform !== 'windows';
+}
+
 /** 通用's 截图时隐藏 note: capture protection on Windows; on macOS a hide on recording, naming the key that shows her again when one is set. */
 export function capHideText(hideKey: string, platform: ShellPlatform = shellPlatform()): string {
   if (platform === 'windows') return i18next.t('settingsGroups:general.capHide.windows');

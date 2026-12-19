@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type DragGrantKind, type PermissionKind } from '../../../bridge';
+import { asksForNotifications } from '../../../bridge/platformText';
 import type { VisualStateKey } from '../../../domain/states';
 import i18next from '../../../i18n';
 import { useControls } from '../controls';
@@ -162,7 +163,7 @@ function PermSection({ open: linked }: { open: boolean }) {
           {perms.map((p) => {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
-            const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind);
+            const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind) && (p.kind !== 'notifications' || asksForNotifications());
             const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], stateText(p.state)] as const;
             const tone = ok || !isKnown || needed(p) ? state : 'idle';
             const by = users(p);

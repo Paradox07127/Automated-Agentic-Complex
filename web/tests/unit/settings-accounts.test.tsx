@@ -294,6 +294,21 @@ describe('permission rows', () => {
     expect(ask).toHaveBeenCalledWith('microphone');
   });
 
+  it('offers no 请求授权 for notifications on Windows, where no system prompt exists, and keeps 打开系统设置', async () => {
+    const perms = PERMISSIONS.map((p) => (p.kind === 'notifications' ? { ...p, state: 'notDetermined' as const } : p));
+    const row = () => within(document.querySelector('[data-row="notifications"]') as HTMLElement);
+    const group = <Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>;
+    render(group);
+    await openPerms();
+    expect(row().getByRole('button', { name: '请求授权' })).toBeTruthy();
+    cleanup();
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    render(group);
+    await openPerms();
+    expect(row().queryByRole('button', { name: '请求授权' })).toBeNull();
+    expect(row().getByRole('button', { name: '打开系统设置' })).toBeTruthy();
+  });
+
   it('opens system settings when 允许 brings up no prompt, and keeps 去系统设置', async () => {
     vi.spyOn(window.agenticComplex!.permissions, 'request').mockResolvedValue('notDetermined');
     const open = vi.spyOn(window.agenticComplex!.permissions, 'openSettings');
