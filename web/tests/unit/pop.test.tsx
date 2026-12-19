@@ -86,7 +86,7 @@ describe('Pop', () => {
 describe('Dialog alarm', () => {
   it('shows the alarm strip and names it as the dialog description', () => {
     render(<Dialog open title="清除全部记忆？" alarm="这个操作不能撤销" onClose={() => {}} />);
-    const dialog = screen.getByRole('dialog', { name: '清除全部记忆？' });
+    const dialog = screen.getByRole('alertdialog', { name: '清除全部记忆？' });
     const strip = screen.getByText('这个操作不能撤销');
     expect(dialog.contains(strip)).toBe(true);
     expect(dialog.getAttribute('aria-describedby')).toBe(strip.id);

@@ -85,7 +85,7 @@ describe('角色页 · 总览', () => {
     const uninstall = list.getByRole('button', { name: '卸载 示例甲' });
     uninstall.focus();
     await click(uninstall);
-    const confirm = screen.getByRole('dialog', { name: '卸载 示例甲？' });
+    const confirm = screen.getByRole('alertdialog', { name: '卸载 示例甲？' });
     expect(confirm.querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
     expect(confirm.contains(document.activeElement)).toBe(true);
     if (dismiss === 'Escape') {
@@ -132,7 +132,7 @@ describe('角色页 · 总览', () => {
     const { roster, list, reads, manage, settle, removals } = await changedOnUninstall();
     const before = toasts(CHANGED);
     await click(manage.getByRole('button', { name: '卸载 示例甲' }));
-    await click(within(screen.getByRole('dialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    await click(within(screen.getByRole('alertdialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
     await waitFor(() => expect(list.mock.calls.length).toBe(reads + 1));
     expect(toasts(CHANGED)).toBe(before);
     expect(locked(manage.getByRole('button', { name: '卸载 示例丙' }))).toBe(true);
@@ -141,7 +141,7 @@ describe('角色页 · 总览', () => {
     const fresh = manage.getByRole('button', { name: '卸载 示例丁' });
     expect(locked(fresh)).toBe(false);
     await click(fresh);
-    expect(screen.getByRole('dialog', { name: '卸载 示例丁？' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: '卸载 示例丁？' })).toBeTruthy();
     expect(list.mock.calls.length).toBe(reads + 1);
     expect(removals()).toEqual([['voice_a', false]]);
   });
@@ -150,7 +150,7 @@ describe('角色页 · 总览', () => {
     const { manage, settle, removals } = await changedOnUninstall();
     const before = toasts(CHANGED);
     await click(manage.getByRole('button', { name: '卸载 示例甲' }));
-    await click(within(screen.getByRole('dialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
+    await click(within(screen.getByRole('alertdialog', { name: '卸载 示例甲？' })).getByRole('button', { name: '卸载' }));
     await act(async () => settle().fail({ code: 'failed', detail: 'catalog gone' }));
     expect(await screen.findByText('读取角色列表失败：角色目录不可用，以下为上次缓存的数据')).toBeTruthy();
     expect(toasts(CHANGED)).toBeLessThanOrEqual(before);
@@ -165,7 +165,7 @@ describe('角色页 · 总览', () => {
       await click(manage.getByRole('button', { name: '多选' }));
       for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
       await click(manage.getByRole('button', { name: '卸载所选' }));
-      await click(within(screen.getByRole('dialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
+      await click(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
       await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
       expect(toasts(/^已卸载 0\/2 个角色/)).toBe(before);
       expect(locked(manage.getByRole('button', { name: '卸载所选' }))).toBe(true);
@@ -184,7 +184,7 @@ describe('角色页 · 总览', () => {
     await click(manage.getByRole('button', { name: '多选' }));
     for (const name of ['示例甲', '示例丙']) await click(manage.getByRole('checkbox', { name }));
     await click(manage.getByRole('button', { name: '卸载所选' }));
-    await click(within(screen.getByRole('dialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
+    await click(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).getByRole('button', { name: '卸载 2 个' }));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     const out = list.mock.calls.length;
     // Another change to the roster (a switch, a look) reads it again while the reread is out.

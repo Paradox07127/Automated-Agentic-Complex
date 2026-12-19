@@ -38,7 +38,7 @@ const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.righ
 function previewCovered(stage: Element): boolean {
   if (document.querySelector(PREVIEW_LAYER)) return false;
   if ((document.getElementById(MODAL_ROOT_ID)?.childElementCount ?? 0) > 0) return true;
-  if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return true;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return true;
   const r = stage.getBoundingClientRect();
   return Array.from(document.querySelectorAll('[role="menu"], [role="listbox"][data-overlay], [data-stub="Toast"]')).some((el) => overlaps(r, el.getBoundingClientRect()));
 }

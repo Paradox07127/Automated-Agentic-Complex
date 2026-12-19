@@ -69,7 +69,7 @@ export function Manage(p: ManageProps) {
     // Esc leaves 多选, else goes back to 总览. A confirm open over the list takes its own Esc.
     // Taken here, so the shell's Esc does not also go home.
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('[role="dialog"]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
       if (multi) leave();
       else p.onBack();

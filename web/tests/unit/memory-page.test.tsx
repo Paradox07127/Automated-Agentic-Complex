@@ -254,7 +254,7 @@ describe('memory › 档案', () => {
     await openAsks();
     fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
-    const ask = await screen.findByRole('dialog', { name: '清空全部记忆？' });
+    const ask = await screen.findByRole('alertdialog', { name: '清空全部记忆？' });
     expect(within(ask).getByText('删除后无法恢复。')).toBeTruthy();
     const items = [...ask.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(items.some((s) => /^偏好 \d+ 条$/.test(s))).toBe(true);
@@ -335,7 +335,7 @@ describe('memory › 档案', () => {
     fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
     expect(sent('DELETE', '/memory/facts/')).toEqual([]);
-    const ask = await screen.findByRole('dialog', { name: '删除该条记忆？' });
+    const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
     fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(sent('DELETE', '/memory/facts/')).toEqual([['DELETE', `/memory/facts/${v31Id('p5')}?expected_version=1&cascade=`, undefined]]));
   });
@@ -345,7 +345,7 @@ describe('memory › 档案', () => {
     const detail = await screen.findByRole('complementary', { name: '这条记忆' });
     fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
-    const ask = await screen.findByRole('dialog', { name: '删除该条记忆？' });
+    const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
     const items = [...ask.querySelectorAll('li')].map((li) => li.textContent);
     expect(items).toContain('写代码时减少主动发言');
     expect(items).toContain('构建习惯用 swift build -c release');

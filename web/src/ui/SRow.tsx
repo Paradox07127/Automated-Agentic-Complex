@@ -105,7 +105,9 @@ export function SRowFoot() {
 }
 
 export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
-  const report = useContext(ReportCtx);
+  const scope = useContext(ReportCtx);
+  // A row marked data-keep-description keeps it in the row rather than in the foot line; a tone can come with a switch flip, so it does not.
+  const report = data['data-keep-description'] ? null : scope;
   const descId = `set-${id}-desc`;
   const note = useMemo(() => (desc != null ? { id, title, desc, tone: descTone } : null), [id, title, desc, descTone]);
 
@@ -136,7 +138,7 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
       data-sub={indent || undefined}
       data-tall={tall || undefined}
       data-sel={selected || undefined}
-      data-foot={report ? '' : undefined}
+      data-foot={scope ? '' : undefined}
       data-theme={tone}
       onMouseEnter={point}
       onMouseLeave={leave}

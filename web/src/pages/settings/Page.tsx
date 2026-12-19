@@ -61,7 +61,7 @@ const nativeRoText = () => i18next.t('settings:page.nativeRo');
 const ROW = '[data-row]';
 const STOPS = 'button, input, select, textarea, [href], [tabindex]';
 /** Fields and open lists keep ↑↓ for themselves. */
-const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="dialog"]';
+const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="dialog"], [role="alertdialog"]';
 
 /** ↑↓ on a row's control moves to the next or previous row's first control, as the game's settings cursor; ←→ stay with the control. */
 function moveRow(e: KeyboardEvent<HTMLElement>) {
@@ -103,9 +103,11 @@ function useSearchParams(features: boolean) {
     const g = p.get('group');
     const linked = p.get('item');
     const item = linked ? rowOf(linked) : null;
-    // 功能 shows the plug-in rows; a 设置 link to them (`group=perm`, or a row of theirs alone) is sent there.
-    const away = !features && (g === 'perm' || (!g && item != null && groupOf(item) === 'perm'));
-    const group = features ? 'perm' : isGroup(g) && g !== 'perm' ? g : DEFAULT_GROUP;
+    // 功能 shows the plug-in rows; a 设置 link to them (`group=perm`, or a row of theirs) is sent there.
+    // A recognised row opens the group it is in now, whatever group the link names.
+    const own = item != null ? groupOf(item) : null;
+    const away = !features && (own === 'perm' || (own == null && g === 'perm'));
+    const group = features ? 'perm' : own != null && own !== 'perm' ? own : isGroup(g) && g !== 'perm' ? g : DEFAULT_GROUP;
     return { group, item, away, q: features ? '' : (p.get('q') ?? '') };
   }, [search, features]);
 }
@@ -322,10 +324,11 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   );
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
+  const nativePending = NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending';
   let body;
   if (away) body = null;
   else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
-  else if (NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending')
+  else if (nativePending)
     body = (
       <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
         {() => null}
@@ -357,7 +360,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
           />
         )}
         <SRowFootScope>
-          {board != null && !away ? (
+          {board != null && !away && !nativePending ? (
             <div className={styles.board} onKeyDownCapture={moveRow} onFocus={focusRow}>
               {roBar}
               {board}

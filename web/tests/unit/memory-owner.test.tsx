@@ -145,7 +145,7 @@ describe('memory owner › page', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
-    const ask = await screen.findByRole('dialog', { name: '清空「示例乙」的专属记忆？' });
+    const ask = await screen.findByRole('alertdialog', { name: '清空「示例乙」的专属记忆？' });
     expect(ask.querySelector('b.num')?.textContent).toBe('2');
     fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
     fireEvent.click(within(ask).getByRole('button', { name: '清空' }));

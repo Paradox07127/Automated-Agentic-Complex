@@ -54,6 +54,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
       if (e.defaultPrevented || overlayOpen() || e.altKey || e.shiftKey || e.metaKey !== want.meta || e.ctrlKey !== want.ctrl || e.key.toLowerCase() !== want.key) return;
       e.preventDefault();
       own.current?.focus();
+      own.current?.select();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

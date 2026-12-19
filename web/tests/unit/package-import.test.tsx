@@ -386,18 +386,18 @@ describe('the character page', () => {
     const list = vi.spyOn(bridge.character, 'list');
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: `卸载 ${cur.name}` })));
-    const ask = screen.getByRole('dialog', { name: `卸载 ${cur.name}？` });
+    const ask = screen.getByRole('alertdialog', { name: `卸载 ${cur.name}？` });
     expect(ask.textContent).toContain('卸载前会先切换到其他角色');
     await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '取消' })));
     expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([]);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const reads = list.mock.calls.length;
-    await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' })));
+    await act(async () => void fireEvent.click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' })));
     expect(remove).toHaveBeenCalledWith(other.id, false);
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
-    const again = screen.getByRole('dialog', { name: `卸载 ${other.name}？` });
+    const again = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
     const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` });
     expect(forget.getAttribute('aria-checked')).toBe('false');
     await act(async () => void fireEvent.click(forget));
@@ -411,8 +411,8 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '多选' })));
     for (const name of ['示例甲', '示例丙']) await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
-    const ask = within(screen.getByRole('dialog', { name: '卸载 2 个角色？' }));
-    expect(screen.getByRole('dialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
+    const ask = within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }));
+    expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包会从本机删除');
     expect(ask.getByText(/^释放 422 MB。记忆只能一起保留或一起删除。$/)).toBeTruthy();
     expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('示例甲276 MB示例丙146 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
@@ -431,7 +431,7 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '多选' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '全选' })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
-    const ask = screen.getByRole('dialog', { name: '卸载 3 个角色？' });
+    const ask = screen.getByRole('alertdialog', { name: '卸载 3 个角色？' });
     expect(ask.textContent).toContain('这是全部角色，卸载后桌面上不再显示角色。');
     await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '卸载 3 个' })));
     const sum = await screen.findByText(/^已卸载 2\/3 个角色；示例甲：/);
@@ -447,12 +447,12 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '多选' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '全选' })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
-    const all = within(screen.getByRole('dialog', { name: '卸载 3 个角色？' }));
+    const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
     expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态' })).toBeTruthy();
     await act(async () => void fireEvent.click(all.getByRole('button', { name: '取消' })));
     await act(async () => void fireEvent.click(pane.getByRole('checkbox', { name: '示例乙' })));
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: '卸载所选' })));
-    const damaged = screen.getByRole('dialog', { name: '卸载 2 个角色？' });
+    const damaged = screen.getByRole('alertdialog', { name: '卸载 2 个角色？' });
     expect(within(damaged).queryByRole('radiogroup')).toBeNull();
   });
 
@@ -479,7 +479,7 @@ describe('the character page', () => {
     const list = vi.spyOn(bridge.character, 'list');
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: `卸载 ${other.name}` })));
-    const dialog = within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` }));
+    const dialog = within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` }));
     const reads = list.mock.calls.length;
     await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '卸载' })));
     expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
@@ -525,7 +525,7 @@ describe('the character page', () => {
     });
     const pane = await openManage();
     await act(async () => void fireEvent.click(pane.getByRole('button', { name: `卸载 ${name}` })));
-    const confirm = within(screen.getByRole('dialog', { name: `卸载 ${name}？` }));
+    const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
     await act(async () => void fireEvent.click(confirm.getByRole('switch')));
     await act(async () => void fireEvent.click(confirm.getByRole('button', { name: '卸载' })));
     expect(await screen.findByText(`已卸载 ${name}，普通记忆已清理，状态仍待清理`)).toBeTruthy();

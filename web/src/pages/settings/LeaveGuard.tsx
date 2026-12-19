@@ -9,6 +9,7 @@ import { draftNeedsAgentd } from './servicesDraft';
 /**
  * Leaving 设置 with drafts not applied asks first: 应用 applies them, 放弃改动 drops them; 留在设置, Escape and the backdrop stay
  * with everything kept. Saved rows waiting for a backend restart do not ask: the shell restarts the backend after a save.
+ * 设置 and 功能 each hold their own drafts, so going from one to the other asks too.
  */
 export function LeaveGuard() {
   const { model, agentdOff } = useSettings();
@@ -21,8 +22,8 @@ export function LeaveGuard() {
   waiting.current = drafts.length > 0;
 
   useBlocker({
-    shouldBlockFn: ({ next }) => {
-      if (!waiting.current || next.pathname.startsWith('/settings')) return false;
+    shouldBlockFn: ({ current, next }) => {
+      if (!waiting.current || next.pathname === current.pathname) return false;
       return new Promise<boolean>((resolve) => setAsk(() => resolve));
     },
     enableBeforeUnload: false,

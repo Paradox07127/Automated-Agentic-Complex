@@ -5,11 +5,22 @@ import { Banner, ContextMenu, Dialog, CountBadge, Fraction, Menu, Select, Status
 import { IconBtn } from '../../src/ui/IconBtn';
 import { InfoTip } from '../../src/ui/InfoTip';
 import { NumberField } from '../../src/ui/NumberField';
+import { SearchField } from '../../src/ui/SearchField';
 import { Sheet } from '../../src/ui/Sheet';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe('SearchField', () => {
+  it('its shortcut selects the whole query, so typing replaces it', () => {
+    render(<SearchField value="截图" label="搜索设置" shortcut="⌘F" />);
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: '搜索设置' });
+    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    expect(document.activeElement).toBe(box);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 2]);
+  });
 });
 
 describe('Select', () => {
@@ -427,6 +438,14 @@ describe('ContextMenu', () => {
 
 describe('Dialog, Sheet and InfoTip overlays', () => {
   afterEach(cleanup);
+
+  it('an irreversible confirm is announced as an alert dialog, a plain one as a dialog', () => {
+    render(<Dialog open title="删除记忆？" alarm="删除后无法恢复" onClose={() => {}} />);
+    expect(screen.getByRole('alertdialog', { name: '删除记忆？' })).toBeTruthy();
+    cleanup();
+    render(<Dialog open title="交派任务" onClose={() => {}} />);
+    expect(screen.getByRole('dialog', { name: '交派任务' })).toBeTruthy();
+  });
 
   type Overlay = 'dialog' | 'sheet';
 

@@ -158,6 +158,25 @@ describe(' states and navigation', () => {
     expect(await screen.findByRole('region', { name: '当前内核' })).toBeTruthy();
   });
 
+  it('loading: 功能\'s canvas waits for config.json too, so its plug-in settings are not shown unread', async () => {
+    await pluginsSaved();
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&state=loading'] }) });
+    render(
+      <QueryClientProvider client={client()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.querySelector('[data-stub="Region"][data-state="loading"]')).not.toBeNull());
+    expect(document.querySelector('[data-stub="Canvas"], [data-row]')).toBeNull();
+  });
+
+  it('a link naming a row\'s former group opens the group the row is in now, with the row', async () => {
+    await mount('&group=privacy&item=webAccess');
+    const nav = await screen.findByRole('tablist', { name: '设置分组' });
+    await waitFor(() => expect(within(nav).getByRole('tab', { name: /AI 引擎|AI引擎/ }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(document.querySelector('[data-row="webAccess"]')).not.toBeNull());
+  });
+
   it('opens on 通用 with every group tab shown, marks the open group and switches group from the tabs', async () => {
     await mount('');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });

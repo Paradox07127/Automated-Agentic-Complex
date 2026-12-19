@@ -7,6 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { featureRows } from '../../src/pages/settings/registry';
+import { SRow, SRowFoot, SRowFootScope } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 async function mount(search: string) {
@@ -98,6 +99,24 @@ describe('设置: the foot line', () => {
     const look = await row('hk_look');
     expect(look.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('complementary').textContent).toContain('开启后可设置');
+  });
+});
+
+describe('设置: rows that keep their description in the row', () => {
+  it('a row marked to keep it shows it in the row, not in the foot line', () => {
+    render(
+      <>
+        <SRow id="plain" title="参照" desc="参照说明" control="开" />
+        <SRowFootScope>
+          <SRow data-keep-description id="keep" title="连接" desc="保持连接说明" control="开" />
+          <SRowFoot />
+        </SRowFootScope>
+      </>,
+    );
+    const r = document.getElementById('set-keep')!;
+    expect(document.getElementById('set-keep-desc')!.className).toBe(document.getElementById('set-plain-desc')!.className);
+    fireEvent.mouseEnter(r);
+    expect(document.querySelector('[data-stub="SRowFoot"]')!.textContent).toBe('');
   });
 });
 

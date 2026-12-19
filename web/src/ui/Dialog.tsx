@@ -136,7 +136,7 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, ala
       {/* The band is white in both themes, so its content reads light-theme tokens. */}
       <div
         ref={panel}
-        role="dialog"
+        role={alarm ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={alarm ? alarmId : undefined}

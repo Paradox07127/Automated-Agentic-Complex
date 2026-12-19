@@ -19,4 +19,7 @@ export const demos: Demo[] = [
   { name: 'voice-sync', params: { demo: 'voice-sync', item: 'svc_tts' } }, // 口型同步接口已连接
   { name: 'voice-sync-light', params: { demo: 'voice-sync', item: 'svc_tts', theme: 'light' } },
   { name: 'off', params: {} }, // 默认功能：关着的卡只显示可设置项
+  { name: 'confirm-danger', params: { plugins: 'all', demo: 'confirm-danger', item: 'wintext' } }, // 关闭并删除 214 条
+  { name: 'hooks-off', params: { plugins: 'all', demo: 'hooks-off', item: 'hooks' } }, // 审批 hook 未安装：安装步骤
+  { name: 'hooks-off-light', params: { plugins: 'all', demo: 'hooks-off', item: 'hooks', theme: 'light' } },
 ];

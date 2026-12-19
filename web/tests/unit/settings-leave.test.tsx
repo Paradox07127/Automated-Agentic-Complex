@@ -51,6 +51,41 @@ describe('leaving 功能 with a saved change that waits for a backend restart', 
   });
 });
 
+describe('功能 and 设置 hold their own drafts', () => {
+  async function mountAt(entry: string) {
+    await pluginsSaved();
+    const root = createRootRoute({ component: Outlet });
+    const features = createRoute({ getParentRoute: () => root, path: '/features', component: FeaturesPage });
+    const settings = createRoute({ getParentRoute: () => root, path: '/settings', component: SettingsPage });
+    const router = createRouter({ routeTree: root.addChildren([features, settings]), history: createMemoryHistory({ initialEntries: [entry] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  it('going from 功能 with a draft to 设置 asks; moving within 功能 does not', async () => {
+    const router = await mountAt('/features?still=1&view=list&demo=draft');
+    await screen.findByRole('switch', { name: '外部智能体接入' });
+    await act(async () => void router.navigate({ to: '/features', search: { still: '1', view: 'list', demo: 'draft', item: 'tts' } }));
+    expect(dialog()).toBeNull();
+    expect(router.state.location.search).toMatchObject({ item: 'tts' });
+    await act(async () => void router.navigate({ to: '/settings', search: { still: '1', group: 'kernel' } }));
+    expect(dialog()).not.toBeNull();
+    expect(router.state.location.pathname).toBe('/features');
+  });
+
+  it('moving within 设置 with a draft does not ask', async () => {
+    const router = await mountAt('/settings?still=1&group=kernel&demo=draft');
+    await screen.findByRole('region', { name: '当前内核' });
+    await act(async () => void router.navigate({ to: '/settings', search: { still: '1', group: 'general', demo: 'draft' } }));
+    expect(dialog()).toBeNull();
+    expect(router.state.location.search).toMatchObject({ group: 'general' });
+  });
+});
+
 describe('leaving 设置 with a kernel picked that its plug-in turned away', () => {
   it('applies the pick with the plug-in, which the shell restarts the backend for', async () => {
     pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'harness_bridge'));
