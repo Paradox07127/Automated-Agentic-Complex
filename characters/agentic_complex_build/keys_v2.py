@@ -40,6 +40,7 @@ MAGIC1, MAGIC2 = b'EFKEY001', b'EFKEY002'
 KEY = np.dtype([('t', '<f4'), ('v', '<f4'), ('i', '<f4'), ('o', '<f4'), ('wi', '<f4'), ('wo', '<f4'), ('m', '<u4')])
 HEADER = struct.Struct('<8sIIffIIff')
 ENTRY = struct.Struct('<HBBB3xII')
+ENTRY_DTYPE = np.dtype([('node', '<u2'), ('attribute', 'u1'), ('component', 'u1'), ('kind', 'u1'), ('pad', 'V3'), ('count', '<u4'), ('offset', '<u4')])
 ATTRIBUTES = ('position', 'rotation', 'scale')
 CONST, UNIFORM, SPARSE, EXPLICIT = range(4)
 TANGENTS = 3
@@ -216,30 +217,39 @@ def decode(efkey002):
     else:
         payload = _lzfse_decode(efkey002[end:], raw_bytes+1)
     _need(len(payload) == raw_bytes, 'payload size disagrees with the header')
-    fr, out, size = float(rate), [MAGIC1], 0
-    for index in range(count):
-        _, _, _, kind, n, offset = ENTRY.unpack_from(efkey002, HEADER.size+ENTRY.size*index)
-        layout = kind-TANGENTS if kind > EXPLICIT else kind
-        _need(offset == size and kind <= EXPLICIT+TANGENTS and n > 0 and (kind != CONST or n == 1) and (layout != UNIFORM or n == frame_count)
-              and (kind <= EXPLICIT or n > 1), 'invalid curve table entry')
-        if layout == CONST:
-            t, v = np.zeros(1, np.float32), np.frombuffer(payload, '<f4', 1, offset)
-        elif layout == UNIFORM:
-            t, v = (np.arange(n)/fr).astype(np.float32), np.frombuffer(payload, '<f4', n, offset)
-        elif layout == SPARSE:
-            t, v = (np.frombuffer(payload, '<u2', n, offset)/fr).astype(np.float32), np.frombuffer(payload, '<f4', n, offset+2*n)
-        else:
-            t, v = np.frombuffer(payload, '<f4', n, offset), np.frombuffer(payload, '<f4', n, offset+4*n)
-        size = offset+[4, 4*n, 6*n, 8*n][layout]
-        keys = np.zeros(n, KEY)
-        keys['t'], keys['v'], keys['wi'], keys['wo'] = t, v, in_weight, out_weight
-        if n > 1:
-            s = _slopes(t, v) if kind <= EXPLICIT else np.frombuffer(payload, '<f4', n-1, size)
-            keys['i'][1:], keys['o'][:-1] = s, s
-            size += 0 if kind <= EXPLICIT else 4*(n-1)
-        out.append(keys.tobytes())
-    _need(size == raw_bytes, 'payload has bytes outside the curve table')
-    return b''.join(out)
+    table = np.frombuffer(efkey002, ENTRY_DTYPE, count, HEADER.size)
+    kind, n, offset = table['kind'].astype(np.int64), table['count'].astype(np.int64), table['offset'].astype(np.int64)
+    layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)
+    tangents = offset+np.choose(np.minimum(layout, EXPLICIT), [np.full_like(n, 4), 4*n, 6*n, 8*n])
+    size = tangents+np.where(kind > EXPLICIT, 4*(n-1), 0)
+    _need(np.all((offset == np.concatenate([[0], size[:-1]])) & (kind <= EXPLICIT+TANGENTS) & (n > 0)
+                 & ((kind != CONST) | (n == 1)) & ((layout != UNIFORM) | (n == frame_count)) & ((kind <= EXPLICIT) | (n > 1))),
+          'invalid curve table entry')
+    _need((size[-1] if count else 0) == raw_bytes, 'payload has bytes outside the curve table')
+    data = np.frombuffer(payload, np.uint8)
+
+    def at(where, dtype):
+        """The dtype values at the byte offsets where of the payload, which need not be aligned."""
+        width = np.dtype(dtype).itemsize
+        return np.ascontiguousarray(data[where[:, None]+np.arange(width)]).view(dtype).ravel()
+    first = np.concatenate([[0], np.cumsum(n)[:-1]])
+    k, curve = np.arange(n.sum())-np.repeat(first, n), np.repeat(np.arange(count), n)
+    kl, ko, kn = layout[curve], offset[curve], n[curve]
+    keys = np.zeros(len(k), KEY)
+    t = (k/float(rate)).astype(np.float32)  # CONST keys are k == 0: time 0
+    sparse, explicit = kl == SPARSE, kl == EXPLICIT
+    t[sparse] = (at(ko[sparse]+2*k[sparse], '<u2')/float(rate)).astype(np.float32)
+    t[explicit] = at(ko[explicit]+4*k[explicit], '<f4')
+    keys['t'] = t
+    keys['v'] = at(ko+np.choose(np.minimum(kl, EXPLICIT), [0, 0, 2*kn, 4*kn])+4*k, '<f4')
+    keys['wi'], keys['wo'] = in_weight, out_weight
+    seg = np.flatnonzero(k < kn-1)
+    stored = kind[curve[seg]] > EXPLICIT
+    t64, v64 = keys['t'].astype(np.float64), keys['v'].astype(np.float64)
+    slope = ((v64[seg+1]-v64[seg])/(t64[seg+1]-t64[seg])).astype(np.float32)  # _slopes of each segment
+    slope[stored] = at(tangents[curve[seg[stored]]]+4*k[seg[stored]], '<f4')
+    keys['o'][seg], keys['i'][seg+1] = slope, slope
+    return MAGIC1+keys.tobytes()
 
 
 def curve_table(efkey002, wrap):
