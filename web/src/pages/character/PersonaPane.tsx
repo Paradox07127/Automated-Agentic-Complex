@@ -46,10 +46,16 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
   const [open, setOpen] = useState<TextKey | null>(null);
 
   /** Saves `overrides` whole; none left clears the persona override. */
-  const save = (overrides: Partial<Persona>) =>
+  const save = (overrides: Partial<Persona>): Promise<boolean> =>
     put<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
-      (b) => qc.setQueryData(key, b.persona),
-      (e: unknown) => toast(t('persona.saveFailed', { reason: failure(e).text })),
+      (b) => {
+        qc.setQueryData(key, b.persona);
+        return true;
+      },
+      (e: unknown) => {
+        toast(t('persona.saveFailed', { reason: failure(e).text }));
+        return false;
+      },
     );
 
   const panel = (body: ReactNode) => (
@@ -63,8 +69,8 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
   /** `value` for `k`: an override equal to her package's text is dropped. */
   const set = (k: Key, value: Persona[Key]) => {
     const { [k]: _old, ...rest } = p.overrides;
-    if (same(value, (p.overrides[k] ?? p.defaults[k]))) return;
-    void save(same(value, p.defaults[k]) ? rest : { ...rest, [k]: value });
+    if (same(value, (p.overrides[k] ?? p.defaults[k]))) return Promise.resolve(true);
+    return save(same(value, p.defaults[k]) ? rest : { ...rest, [k]: value });
   };
   const reset = (k: Key) => {
     const { [k]: _gone, ...rest } = p.overrides;
@@ -84,7 +90,7 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
   );
 
   return panel(
-    <div className={styles.sheet} data-theme="dark" key={JSON.stringify(p.overrides)}>
+    <div className={styles.sheet} data-theme="dark" key={character}>
       <div className={styles.fields}>
         {TEXT_KEYS.map((k) => {
           const title = t(`persona.fields.${k}`);
@@ -101,7 +107,7 @@ export function PersonaPane({ character, toast }: { character: string; toast: To
                     value={value}
                     single={k === 'user_title'}
                     onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
-                    onDone={() => setOpen(null)}
+                    onDone={() => setOpen((o) => (o === k ? null : o))}
                   />
                 </span>
               ) : (
@@ -129,15 +135,14 @@ function ValueKey({ label, value, onOpen }: { label: string; value: string; onOp
   );
 }
 
-/** A text kept as typed until it is left; an empty one says so, is not saved and stays open. */
-function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => void; onDone: () => void }) {
+/** A text kept as typed until it is left and saved; an empty one says so, is not saved and stays open, as does one whose save failed. */
+function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const empty = draft.trim() === '';
   const leave = () => {
     if (empty) return;
-    onSave(draft.trim());
-    onDone();
+    void onSave(draft.trim()).then((ok) => ok && onDone());
   };
   const common = { 'aria-label': label, 'aria-invalid': empty || undefined, value: draft, autoFocus: true, onBlur: leave };
   return (
@@ -158,6 +163,12 @@ function Catchphrases({ items, tail, onSave }: { items: Catchphrase[]; tail: Tai
   const { t } = useTranslation(['character', 'common']);
   const [draft, setDraft] = useState(items);
   const [open, setOpen] = useState<number | null>(null);
+  // A saved or restored list replaces the draft only while no phrase is open.
+  const [seen, setSeen] = useState(items);
+  if (seen !== items) {
+    setSeen(items);
+    if (open == null) setDraft(items);
+  }
   const at = (i: number, c: Catchphrase) => draft.map((x, j) => (j === i ? c : x));
   const done = (list: Catchphrase[]) => onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() })));
   const cur = open == null ? undefined : draft[open];

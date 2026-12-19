@@ -184,6 +184,77 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '前辈', when: '他答应以后。' }] } } }));
   });
 
+  it('keeps a phrase open while its save returns, so its 什么时候说 can be filled in and saved', async () => {
+    await open();
+    const list = () => row('catchphrases');
+    await act(async () => void fireEvent.click(within(list()).getByRole('listitem').querySelector<HTMLElement>('[data-stub="ValueChip"]')!));
+    await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
+    await waitFor(() => expect(within(list()).getByText('已改')).toBeTruthy());
+    await edit(screen.getByRole('textbox', { name: '口头禅 1 什么时候说' }), '答应的时候。');
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '好！', when: '答应的时候。' }] } } }));
+  });
+
+  it('shows each character\'s own 口头禅 when switching back and forth between two with the same overrides', async () => {
+    const phrases: Record<string, string> = { si: '嗯！', jia: '走吧。' };
+    const routes: MockRoute[] = [
+      {
+        method: 'GET',
+        path: '/characters/:character_id/binding',
+        handler: ({ params }) => ({
+          status: 200,
+          body: {
+            character_id: params.character_id,
+            revision: 1,
+            voice: null,
+            motion: { driver: 'game', source: 'global' },
+            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: phrases[params.character_id!], when: '' }] }, source: 'package' },
+          },
+        }),
+      },
+    ];
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+    const roster = [...props.roster, { id: 'jia', name: '示例甲', en: 'JIA', active: false, voice: true, appearances: [] }];
+    const qc = createQueryClient();
+    const view = (current: string) => (
+      <QueryClientProvider client={qc}>
+        <Operator {...props} roster={roster} current={current} />
+      </QueryClientProvider>
+    );
+    const chips = () => [...row('catchphrases').querySelectorAll('[data-stub="ValueChip"]')].map((c) => c.firstElementChild?.textContent);
+    const { rerender } = render(view('si'));
+    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+    rerender(view('jia'));
+    await waitFor(() => expect(chips()).toEqual(['走吧。']));
+    rerender(view('si'));
+    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+  });
+
+  it('shows the package 口头禅 after 恢复角色包原文 on the closed list', async () => {
+    await open({ catchphrases: [{ phrase: '自设。', when: '' }] });
+    const chips = () => [...row('catchphrases').querySelectorAll('[data-stub="ValueChip"]')].map((c) => c.firstElementChild?.textContent);
+    expect(chips()).toEqual(['自设。']);
+    await restore('口头禅');
+    await waitFor(() => expect(chips()).toEqual(['嗯！']));
+  });
+
+  it('keeps a field open with the typed text when its save fails', async () => {
+    const toast = vi.fn();
+    window.agenticComplex = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: [binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }],
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} toast={toast} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(row('identity')).toBeTruthy());
+    await edit(await opened('身份'), '新的身份。');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^设定没有保存：/)));
+    expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
+  });
+
   it('puts her name and 声线 plate at the lower left of 设定', async () => {
     await open();
     const plate = document.querySelector<HTMLElement>('[data-nameplate-low]')!;
