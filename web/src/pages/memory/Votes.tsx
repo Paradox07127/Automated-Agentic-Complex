@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import type { Fact } from '../../domain';
+import { dayKey, type Fact } from '../../domain';
 import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { Btn, IconBtn, InfoTip, KV, pageKeysOff, SecHead, TextArea } from '../../ui';
@@ -178,33 +178,31 @@ export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJum
         )}
       </section>
       <BottomBarSlot>
-        <div className={styles.foot}>
-          <FootBar
-            label={t('votes.actions')}
-            hint={<Keys keys={legend} />}
-            actions={
-              <>
-                <Btn variant="secondary" disabled={!cur} disabledReason={t('votes.noneOpen')} onClick={() => cur && decide(cur, 'no')}>
-                  {t('votes.deny')}
-                </Btn>
-                <Btn variant="secondary" disabled={!changed} disabledReason={t('votes.fixNeedsEdit')} onClick={() => cur && changed && decide(cur, 'fix', text.trim())}>
-                  {t('votes.fix')}
-                </Btn>
-                <Btn
-                  variant="primary"
-                  disabled={untouched.length === 0}
-                  disabledReason={t('votes.noneOpen')}
-                  onClick={() => {
-                    for (const f of untouched) decide(f, 'keep');
-                  }}
-                >
-                  {t('votes.confirmAll')}
-                </Btn>
-                {manage}
-              </>
-            }
-          />
-        </div>
+        <FootBar
+          label={t('votes.actions')}
+          hint={<Keys keys={legend} />}
+          actions={
+            <>
+              <Btn variant="secondary" disabled={!cur} disabledReason={t('votes.noneOpen')} onClick={() => cur && decide(cur, 'no')}>
+                {t('votes.deny')}
+              </Btn>
+              <Btn variant="secondary" disabled={!changed} disabledReason={t('votes.fixNeedsEdit')} onClick={() => cur && changed && decide(cur, 'fix', text.trim())}>
+                {t('votes.fix')}
+              </Btn>
+              <Btn
+                variant="primary"
+                disabled={untouched.length === 0}
+                disabledReason={t('votes.noneOpen')}
+                onClick={() => {
+                  for (const f of untouched) decide(f, 'keep');
+                }}
+              >
+                {t('votes.confirmAll')}
+              </Btn>
+              {manage}
+            </>
+          }
+        />
       </BottomBarSlot>
     </>
   );
@@ -232,6 +230,7 @@ function Ask({ fact: f, i, now, fresh, held, selected, compact, onSelect, onKeep
       <DarkRow
         lead={<Glyph name={CAT_ICON[catOf(f)]} />}
         mark={fresh ? 'new' : 'hollow'}
+        {...(dayKey(f.recorded_at) === dayKey(now) ? { badge: 'new' as const } : {})}
         title={f.text}
         sub={
           held ? (

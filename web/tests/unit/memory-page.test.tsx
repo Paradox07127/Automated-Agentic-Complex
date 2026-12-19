@@ -131,6 +131,41 @@ describe('memory › 档案', () => {
     expect(within(inbox).getByRole('tooltip', { hidden: true }).textContent).toContain('在 3 个不同日期均稳定观察到后将自动转入正式记忆');
   });
 
+  it('a candidate recorded today carries the NEW badge; one from an earlier day does not', async () => {
+    const bridge = getBridge();
+    const inner = vi.mocked(bridge.agentd.request).getMockImplementation()!;
+    vi.mocked(bridge.agentd.request).mockImplementation((async (method: string, path: string, body?: unknown) => {
+      const r = (await inner(method as 'GET', path, body)) as { status: number; body: { facts?: Array<{ fact_id: string; recorded_at: number }> } };
+      if (method !== 'GET' || path !== '/memory' || !r.body.facts) return r;
+      // agentd's recorded_at is in seconds.
+      const facts = r.body.facts.map((f) => (f.fact_id === v31Id('c3') ? { ...f, recorded_at: f.recorded_at - 2 * 86_400 } : f));
+      return { ...r, body: { ...r.body, facts } };
+    }) as typeof bridge.agentd.request);
+    mount();
+    await openAsks();
+    const badge = (k: string) => ask(k).querySelector('[data-badge="new"]');
+    expect(badge('c1')).not.toBeNull();
+    expect(badge('c2')).not.toBeNull();
+    expect(badge('c3')).toBeNull();
+  });
+
+  it('新增 opens as the game pop: Esc closes it, 保存 sends the text and the picked category', async () => {
+    mount();
+    await openAsks();
+    await openAll();
+    fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
+    const pop = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    expect(pop.closest('[data-stub="Pop"]')).not.toBeNull();
+    fireEvent.keyDown(pop, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增一条记忆' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
+    const again = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    fireEvent.change(within(again).getByRole('textbox', { name: '内容' }), { target: { value: '周五下午不安排会议' } });
+    fireEvent.click(within(again).getByRole('radio', { name: '约定' }));
+    fireEvent.click(within(again).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(sent('POST', '/memory/facts')).toEqual([['POST', '/memory/facts', expect.objectContaining({ text: '周五下午不安排会议', kind: 'agreement' })]]));
+  });
+
   it('a row opens its detail; an observed one names what she saw', async () => {
     mount();
     await openAsks();

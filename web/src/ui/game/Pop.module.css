@@ -9,6 +9,8 @@
   justify-content: center;
   padding: var(--ef-sp-48) var(--ef-space-page);
   background: var(--ef-scrim-popup);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   animation: fade calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
 }
 

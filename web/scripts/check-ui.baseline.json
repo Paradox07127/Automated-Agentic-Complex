@@ -273,8 +273,8 @@
     "space": 1
   },
   "src/pages/memory/Papers.module.css": {
-    "fontPx": 4,
-    "space": 11
+    "fontPx": 3,
+    "space": 4
   },
   "src/pages/memory/Side.module.css": {
     "fontPx": 4,

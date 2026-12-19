@@ -1,15 +1,4 @@
-/* 新增用游戏深色弹层，白细框描边；删除和清空用共用 Dialog，这里只排它白带里的正文。 */
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--ef-z-modal);
-  display: grid;
-  place-items: center;
-  background: var(--ef-scrim-popup);
-  backdrop-filter: blur(3px);
-}
-
-/* Inside the shared Dialog's white band: the quoted fact, the notes and what goes. */
+/* Inside the shared Dialog's white band and the 新增 pop's body: the quoted fact, the form, the notes and what goes. */
 .paper {
   display: grid;
   gap: var(--ef-sp-12);
@@ -42,34 +31,4 @@
   quotes: none;
   background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
   overflow-wrap: anywhere;
-}
-
-.pop {
-  position: relative;
-  display: grid;
-  width: min(520px, calc(100% - 32px));
-  color: var(--ef-text-1);
-  outline: none;
-  background: linear-gradient(180deg, var(--ef-surface-2), var(--ef-plate));
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ef-text-1) 70%, transparent), var(--ef-shadow-popup);
-}
-
-.pb {
-  display: grid;
-  gap: 14px;
-  padding: 16px 18px;
-}
-
-.pb p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ef-text-2);
-}
-
-.pf {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
-  padding: 8px 14px 14px;
-  border-top: 1px solid var(--ef-rule);
 }
