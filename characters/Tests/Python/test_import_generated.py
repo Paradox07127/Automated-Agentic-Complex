@@ -329,6 +329,30 @@ class GeneratedImportTests(unittest.TestCase):
             self.assertLess(np.linalg.norm(after[:,c,:3,3]-before[:,c,:3,3],axis=-1).max(),1e-3)
             np.testing.assert_allclose(self.rig.rotations(after[:,c]),self.rig.rotations(before[:,c]),atol=1e-6)
             for j in (a,b):self.assertLess(steps(Q[:,j]).max(),10)
+    def testAnElbowSwivellingIntoTheSwivelBackWindowTurnsTheArmSmoothly(self):
+        # A 90 degree source bend whose hinge turns about the upper arm from 160 to 110 degrees off the rig's hinge,
+        # 5 degrees a frame: the swivel back's share rises from 0 to 1 within those frames.
+        frames=30;xyz,rot,contacts=self.still(frames);si=self.si;ids=self.rig.ids
+        u=self.neutral[si['RightForeArm']]-self.neutral[si['RightArm']];u/=np.linalg.norm(u);h=self.hinge_axis('RightArm','RightForeArm',False)
+        roll=np.radians(np.clip(160-5*(np.arange(frames)-10),110,160))
+        for f in range(frames):
+            R=rotvec_matrix(u*roll[f])@rotvec_matrix(h*math.radians(90))
+            for name in ['RightForeArm','RightHand','RightHandThumbEnd','RightHandMiddleEnd']:rot[f,si[name]]=R
+        Q,_,_=SomaToRig(self.rig,self.sk).bake(xyz,rot,contacts)
+        for name in ['Bip001_R_UpperArm','Bip001_R_Hand']:self.assertLess(steps(Q[:,ids[name]]).max(),20,name)
+    def testANearlyFullyFoldedElbowSwingingAboutTheUpperArmTurnsTheArmSmoothly(self):
+        # A 177 degree bend whose forearm swings 90 degrees about the upper arm, 30 degrees a frame: on the hinge only the
+        # upper arm's roll can follow it, with the wrist a few centimetres from the shoulder.
+        frames=30;xyz,rot,contacts=self.still(frames);si=self.si;ids=self.rig.ids;convert=SomaToRig(self.rig,self.sk)
+        u=self.neutral[si['RightForeArm']]-self.neutral[si['RightArm']];u/=np.linalg.norm(u);h=self.hinge_axis('RightArm','RightForeArm',False)
+        swing=np.radians(np.clip(30*(np.arange(frames)-10),0,90))
+        for f in range(frames):
+            R=rotvec_matrix(u*swing[f])@rotvec_matrix(h*math.radians(177))
+            for name in ['RightForeArm','RightHand','RightHandThumbEnd','RightHandMiddleEnd']:rot[f,si[name]]=R
+        before=convert.ret.frames(xyz,rot,xyz[0,si['Hips']])[2]
+        Q,T,_=convert.bake(xyz,rot,contacts);hand=ids['Bip001_R_Hand']
+        self.assertLess(steps(Q[:,ids['Bip001_R_UpperArm']]).max(),20)
+        self.assertLess(np.linalg.norm(self.rig.fk(Q,T)[:,hand,:3,3]-before[:,hand,:3,3],axis=-1).max(),.01)
     def testAHingeWithinFiveDegreesOfALocalAxisIsThatAxis(self):
         # An arm hanging down -y with its forearm bent 30 degrees toward forward +z: the geometric hinge is -x.
         rest=np.repeat(np.eye(4)[None],3,0);rest[:,:3,3]=[[0,1,0],[0,.5,0],[0,.5-.5*math.cos(math.radians(30)),.5*math.sin(math.radians(30))]]
@@ -644,6 +668,19 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertLessEqual(steps(S._arm_speed_limit(shape,Q,30)[:,arms]).max(),cap)
         out=S.anime_shape(self.rig,Q,T,(self.rig.q0[None],self.rig.t0[None]),30)
         self.assertLessEqual(steps(out[:,arms]).max(),cap)
+    def testAPushOutOfAHandSweptPastItsShoulderTurnsTheArmSmoothly(self):
+        # The left arm folded 178 degrees, the palm at the shoulder inside the chest capsule, swept over frames 15-19 from
+        # 60 degrees out and 40 down to straight ahead and 40 up: the push direction swings across the held contact.
+        S,Q,T,shape=self.shaping(40);lat,fwd=(v[0] for v in shape.axes(shape.world(Q,T)[0]));up=np.array([0,1.,0]);_,ua,la,ha,_=shape.arms['L']
+        yaw,pitch=(np.radians(np.interp(np.arange(len(Q)),[15,19],ends))[:,None] for ends in ((60,0),(-40,40)))
+        d=(np.cos(yaw)*fwd-np.sin(yaw)*lat)*np.cos(pitch)+np.sin(pitch)*up;side=np.cross(d,up);side/=np.linalg.norm(side,axis=-1,keepdims=True)
+        for name,a,b,want in [('leftUpperArm',ua,la,d),('leftLowerArm',la,ha,d*math.cos(math.radians(178))+np.cross(side,d)*math.sin(math.radians(178)))]:
+            W=shape.world(Q,T)[0];now=W[:,b,:3,3]-W[:,a,:3,3];now/=np.linalg.norm(now,axis=-1,keepdims=True);axis=np.cross(now,want)
+            angle=np.arctan2(np.linalg.norm(axis,axis=-1),(now*want).sum(-1))
+            Q=self.turned(S,shape,Q,T,name,axis/np.maximum(np.linalg.norm(axis,axis=-1,keepdims=True),1e-12)*angle[:,None])
+        out=S._arm_push_out(shape,Q.copy(),T,30)
+        self.assertGreater(rotation_angles(out[:,ua],Q[:,ua]).max(),30)
+        self.assertLess(steps(out[:,ua]).max(),steps(Q[:,ua]).max()+10)
 
 
 if __name__=='__main__':unittest.main()

@@ -23,6 +23,9 @@ HINGE_BEND_DEG = (20.0, 60.0)
 HINGE_BACK_DEG = (120.0, 160.0)
 # A lower node's local axis this close to the geometric hinge (degrees) is the hinge: game rigs turn the joint about it.
 HINGE_SNAP_DEG = 5.0
+# Fastest a change of the HINGE_BACK_DEG share turns a hinged limb about its start-end axis, and fastest a steady hinge
+# turn changes (deg/s): two thirds of style_retarget.ARM_SPEED_CAP_DEG_S, leaving the rest of that cap to the source's own turn.
+HINGE_SWIVEL_SPEED_DEG_S = 360.0
 
 
 def read_skeleton(path):
@@ -117,11 +120,42 @@ def hinge(rig, chain, forward, back):
     return local, float(np.arctan2(np.cross(u, w)@h, u@w-uh*wh)), (uh*wh, float(np.sqrt((1-uh*uh)*(1-wh*wh))))
 
 
-def hinge_limbs(rig, Q, T, hinges):
+def swivel_back(bend, swivel):
+    """The swivel back (F,) radians of a limb bent by bend (F,) degrees, its joint off its place before by swivel (F,)
+    radians: the HINGE_BEND_DEG share times the HINGE_BACK_DEG share, the latter changed by at most
+    HINGE_SWIVEL_SPEED_DEG_S of swivel per frame, the lesser of that limit run forward and backward, so it rises late and
+    falls early and stays off where the joint is nearly opposite; the swivel unwrapped over each run of frames whose share
+    is above 0."""
+    target = style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0]))
+    step = np.radians(HINGE_SWIVEL_SPEED_DEG_S/FPS)/np.maximum(np.maximum(abs(swivel[1:]), abs(swivel[:-1])), 1e-9)
+    forward, backward = target.copy(), target.copy()
+    for f in range(1, len(target)): forward[f] = np.clip(target[f], forward[f-1]-step[f-1], forward[f-1]+step[f-1])
+    for f in range(len(target)-2, -1, -1): backward[f] = np.clip(target[f], backward[f+1]-step[f], backward[f+1]+step[f])
+    share = style_retarget.smoothstep((bend-HINGE_BEND_DEG[0])/(HINGE_BEND_DEG[1]-HINGE_BEND_DEG[0]))*np.minimum(forward, backward)
+    swivel = swivel.copy()
+    for f in range(1, len(swivel)):
+        if share[f-1] > 0 and share[f] > 0: swivel[f] = swivel[f-1]+(swivel[f]-swivel[f-1]+np.pi) % (2*np.pi)-np.pi
+    return share*swivel
+
+
+def steady_turns(turn, step):
+    """turn (F,3,3) with each frame's change from the frame before at most step radians: halfway between that limit run
+    forward and run backward."""
+    runs = []
+    for seq in (rotation.from_matrix(turn), rotation.from_matrix(turn[::-1])):
+        for f in range(1, len(seq)):
+            change = rotation.as_rotvec(rotation.compose(seq[f], rotation.inv(seq[f-1]))); size = np.linalg.norm(change)
+            if size > step: seq[f] = rotation.compose(rotation.from_rotvec(change*step/size), seq[f-1])
+        runs.append(seq)
+    return rotation.as_matrix(rotation.slerp_quat(runs[0], runs[1][::-1], .5))
+
+
+def hinge_limbs(rig, Q, T, hinges, steady=False):
     """Q (F,N,4) in place, per hinges entry (chain, hinge(...)): the lower node turns from rest only about its axis, forward,
     by the angle that keeps the joint's bend; the upper node turns about the limb's start so the end node keeps its world
-    position, swivelling the joint toward its place before by the HINGE_BEND_DEG and HINGE_BACK_DEG shares; the end node
-    keeps its world rotation."""
+    position, swivelling the joint toward its place before by swivel_back; the end node keeps its world rotation. steady:
+    that turn of the upper node changes by at most HINGE_SWIVEL_SPEED_DEG_S, the end node leaving its place where it
+    would change faster; near a full fold, where a small move of the end swings the start-end axis far, it moves little."""
     for (a, b, c), (axis, rest_bend, (c0, c1)) in hinges:
         w = rig.fk(Q, T, [c]); S, E, W = (w[:, j, :3, 3] for j in (a, b, c)); upper, end = rig.rotations(w[:, [a, c]]).swapaxes(0, 1)
         l1, l2 = np.linalg.norm(E-S, axis=-1), np.linalg.norm(W-E, axis=-1)
@@ -131,9 +165,8 @@ def hinge_limbs(rig, Q, T, hinges):
         turn = swings(rig.fk(Q, T, [c])[:, c, :3, 3]-S, W-S); v = units(W-S)
         now, was = (p-np.sum(p*v, -1, keepdims=True)*v for p in (np.einsum('fij,fj->fi', turn, E-S), E-S))
         swivel = np.arctan2(np.sum(np.cross(now, was)*v, -1), np.sum(now*was, -1))
-        share = (style_retarget.smoothstep((np.degrees(np.arccos(cos_bend))-HINGE_BEND_DEG[0])/(HINGE_BEND_DEG[1]-HINGE_BEND_DEG[0]))
-                 *style_retarget.smoothstep((HINGE_BACK_DEG[1]-np.degrees(abs(swivel)))/(HINGE_BACK_DEG[1]-HINGE_BACK_DEG[0])))
-        turn = rotation.as_matrix(rotation.from_rotvec(v*(share*swivel)[:, None]))@turn
+        turn = rotation.as_matrix(rotation.from_rotvec(v*swivel_back(np.degrees(np.arccos(cos_bend)), swivel)[:, None]))@turn
+        if steady: turn = steady_turns(turn, np.radians(HINGE_SWIVEL_SPEED_DEG_S/FPS))
         par = rig.parent[a]; Q[:, a] = rotation.from_matrix(np.linalg.inv(w[:, par, :3, :3])@turn@upper)
         par = rig.parent[c]; Q[:, c] = rotation.from_matrix(np.linalg.inv(rig.fk(Q, T, [par])[:, par, :3, :3])@end)
 
@@ -221,7 +254,10 @@ class SomaToRig:
         intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
         free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
         overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
-        hinge_limbs(r, Q, T, self.hinges)
+        # The ankles hold their contacts and the floor; a wrist may leave the source's path where its arm swings too fast.
+        legs = (self.leg['L'][:3], self.leg['R'][:3])
+        hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] in legs])
+        hinge_limbs(r, Q, T, [h for h in self.hinges if h[0] not in legs], steady=True)
         if ground:
             # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
             # lifted knees back onto their hinges and leaves the hinged ones as they are.

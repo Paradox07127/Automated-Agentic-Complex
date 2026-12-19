@@ -584,8 +584,11 @@ def _arm_push_out(shape, Q, T, fps):
             turn = np.zeros((len(Q), 3)); a, b = lever[hit], lever[hit]+push[hit]
             axis = np.cross(a, b); ang = np.arctan2(np.linalg.norm(axis, axis=-1), np.sum(a*b, -1))
             turn[hit] = units(axis)*ang[:, None]
-            size = _gaussian(_running_max(np.linalg.norm(turn, axis=-1), int(round(CLEARANCE_SMOOTH_S*fps))), CLEARANCE_SMOOTH_S*fps/3)
-            turn = units(_gaussian(turn, CLEARANCE_SMOOTH_S*fps/3))*size[:, None]
+            # Each frame holds the largest turn within CLEARANCE_SMOOTH_S, direction and all: a held size laid on the
+            # smoothed direction flips with it where the push swings round and the smoothed turn passes near zero.
+            n = int(round(CLEARANCE_SMOOTH_S*fps)); size = np.pad(np.linalg.norm(turn, axis=-1), n, mode='edge')
+            held = np.clip(np.argmax(np.stack([size[i:i+len(Q)] for i in range(2*n+1)]), 0)+np.arange(len(Q))-n, 0, len(Q)-1)
+            turn = _gaussian(turn[held], CLEARANCE_SMOOTH_S*fps/3); size = np.linalg.norm(turn, axis=-1)
             frames = np.flatnonzero(size > 1e-4)
             Q[frames, ua] = _turn(R[frames, rig.parent[ua]], turn[frames], Q[frames, ua]); moved = True
         if not moved: break
