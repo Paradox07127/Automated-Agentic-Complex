@@ -121,6 +121,32 @@ describe('useGameClip', () => {
     expect(live.size).toBe(0);
   });
 
+  it('holds an entry clip that starts in a hidden document until the document shows', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    render(<WatchSampleForTest clip={gameClips.watchIn} />);
+    await settle();
+    const entry = [...live];
+    expect(entry.length).toBeGreaterThan(0);
+    expect(entry.every((a) => a.playState === 'paused' && a.currentTime === 0)).toBe(true);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(entry.every((a) => a.playState === 'running')).toBe(true);
+    // Hiding it again leaves a clip that has started alone.
+    hidden.mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(entry.every((a) => a.playState === 'running')).toBe(true);
+    hidden.mockRestore();
+  });
+
+  it('ends an entry clip at once in still mode even in a hidden document', async () => {
+    document.documentElement.classList.add('still');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    render(<WatchSampleForTest clip={gameClips.watchIn} />);
+    await settle();
+    expect([...live].every((a) => a.playState === 'finished')).toBe(true);
+    hidden.mockRestore();
+  });
+
   it('pauses a loop while the document is hidden', async () => {
     render(<WatchSampleForTest clip={gameClips.watchLoop} />);
     await settle();

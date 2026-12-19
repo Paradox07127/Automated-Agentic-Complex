@@ -50,7 +50,8 @@ function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
 
 /**
  * Plays a game clip (gameClips.generated.ts) with Web Animations on the `[data-g="<key>"]` elements under root.
- * Still shots and reduced motion jump to the end frame (loops stay at rest); a loop pauses while the document is hidden.
+ * Still shots and reduced motion jump to the end frame (loops stay at rest); a loop pauses while the document is hidden,
+ * and an autoplayed entry clip waits for a hidden document to show.
  */
 export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, opts: GameClipOptions = {}): GameClipControls {
   const anims = useRef<Animation[]>([]);
@@ -107,12 +108,25 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
   }, [clip, rootRef]);
 
   useEffect(() => {
+    // The shell loads the main window before its first open: an entry clip that ran in the hidden document would be over
+    // before anyone saw it, so it holds its first frame until the document shows.
+    const wait = opts.autoplay && !clip.loop && document.hidden && !fxCalm();
     if (opts.autoplay) void controls.play();
+    const shown = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', shown);
+      if (!held.current) for (const a of anims.current) if (a.playState === 'paused') a.play();
+    };
+    if (wait) {
+      for (const a of anims.current) a.pause();
+      document.addEventListener('visibilitychange', shown);
+    }
     return () => {
+      document.removeEventListener('visibilitychange', shown);
       for (const a of anims.current) a.cancel();
       anims.current = [];
     };
-  }, [controls, opts.autoplay]);
+  }, [controls, clip.loop, opts.autoplay]);
 
   useEffect(() => {
     if (!clip.loop) return;
