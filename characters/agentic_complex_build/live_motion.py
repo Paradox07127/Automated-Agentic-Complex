@@ -35,11 +35,12 @@ def window_seated_fraction(joints):
     return float(np.mean(np.all(-thighs[:, :, 1] < max_down, axis=1)))
 
 
-def skin_quality(model, rig_doc, q, t):
+def skin_quality(model, rig_doc, q, t, loop=False):
     """skin_offset_ratio: the largest distance of a secondary model bone's local position t (F, N, 3) from rest over
     1.5 times its farthest in the character's own clips plus 1 cm, 1 or less within what they show; skin_step_deg: the
-    largest turn of any node's local rotation q (F, N, 4) between consecutive frames, degrees; skin_node: the node worst
-    on either, its step taken over 60 degrees."""
+    largest turn of any node's local rotation q (F, N, 4) between consecutive frames, degrees, for a loop also from its
+    last frame back to its first; skin_node: the node worst on either, its step taken over 60 degrees."""
+    if loop: q = np.concatenate([q, q[:1]])
     names = secondary_fit.node_names(rig_doc)
     rest = np.array([n['position'] for n in rig_doc['nodes']], float)
     ratio = np.zeros(len(names))
@@ -240,7 +241,7 @@ class LiveRetarget:
                           secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
                                        pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm,
-                                       **skin_quality(self.secondary, self.rig_doc, q, t)),
+                                       **skin_quality(self.secondary, self.rig_doc, q, t, loop=kind in ('window_loop', 'sit_loop'))),
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,
                           seat_anchor=None if seat is None else seat.tolist(), lean_ik_overshoot_m=lean_overshoot)
