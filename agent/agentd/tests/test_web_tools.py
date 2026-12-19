@@ -552,17 +552,17 @@ class ConversationWebTests(integration.IntegrationFixture):
 
 
 class ImportWarningTests(unittest.TestCase):
-    def check(self, module):
+    def check(self, statement):
         # A fresh interpreter: this process may have imported trafilatura already.
         code = ('import sys, warnings; from urllib3.exceptions import DependencyWarning; sys.path.insert(0, sys.argv[1]); '
-                'warnings.simplefilter("error", DependencyWarning); import ' + module + '\n'
+                'warnings.simplefilter("error", DependencyWarning); ' + statement + '\n'
                 'try: warnings.warn("other", DependencyWarning)\nexcept DependencyWarning: pass\nelse: sys.exit("filters changed")')
         return subprocess.run([sys.executable, '-I', '-c', code, str(AGENTD)], capture_output=True, text=True,
                               encoding='utf-8', timeout=120)
 
     def test_importing_trafilatura_silences_only_the_socks_warning(self):
-        self.assertNotEqual(self.check('trafilatura').returncode, 0)
-        done = self.check('tool_gateway.web')
+        self.assertNotEqual(self.check('import trafilatura').returncode, 0)
+        done = self.check('import tool_gateway.web; tool_gateway.web._trafilatura()')
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
 
 

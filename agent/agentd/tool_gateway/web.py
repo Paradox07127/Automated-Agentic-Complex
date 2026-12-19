@@ -20,10 +20,15 @@ from tool_gateway import net_guard
 from tool_gateway.policy import POLICY
 from tool_gateway.registry import tool_error
 
-with warnings.catch_warnings():
-    # trafilatura imports urllib3's SOCKS support, which warns that PySocks is missing; no fetch here uses a SOCKS proxy.
-    warnings.filterwarnings("ignore", message="SOCKS support in urllib3", category=DependencyWarning)
-    import trafilatura
+
+def _trafilatura():
+    """The trafilatura module. Not imported at module level: it and what it imports slow agentd's start."""
+    with warnings.catch_warnings():
+        # trafilatura imports urllib3's SOCKS support, which warns that PySocks is missing; no fetch here uses a SOCKS proxy.
+        warnings.filterwarnings("ignore", message="SOCKS support in urllib3", category=DependencyWarning)
+        import trafilatura
+    return trafilatura
+
 
 PROVIDERS = ("brave", "tavily", "searxng", "exa")
 ENDPOINTS = {"brave": "https://api.search.brave.com/res/v1/web/search", "tavily": "https://api.tavily.com/search",
@@ -212,6 +217,7 @@ def fetch_page(url, *, fetch=net_guard.fetch):
     if result.status >= 400:
         raise WebError("http_status", status=result.status)
     if result.content_type in HTML_TYPES:
+        trafilatura = _trafilatura()
         metadata = trafilatura.extract_metadata(result.body)
         title = metadata.title if metadata else None
         text = trafilatura.extract(result.body, url=result.url, output_format="markdown", include_comments=False) or ""

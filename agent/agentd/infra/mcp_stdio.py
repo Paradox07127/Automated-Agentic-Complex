@@ -2,8 +2,6 @@
 import json
 import logging
 
-from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
-
 LOG = logging.getLogger(__name__)
 
 
@@ -15,6 +13,8 @@ class RpcError(Exception):
 
 def negotiated_version(params):
     """The MCP initialize answer: the client's version when supported, else the newest one this server speaks."""
+    # Not at module level: mcp_types imports pydantic, which slows agentd's start.
+    from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
     requested = params.get("protocolVersion")
     return requested if requested in HANDSHAKE_PROTOCOL_VERSIONS else LATEST_HANDSHAKE_VERSION
 

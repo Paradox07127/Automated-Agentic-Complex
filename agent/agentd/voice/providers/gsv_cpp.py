@@ -20,12 +20,9 @@ import time
 from urllib.parse import quote, urlsplit
 import wave
 
-import numpy as np
-
 from character_library import PackageError
 from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
-from voice import postprocess
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
 from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
@@ -360,6 +357,9 @@ class _Stream(ClauseStream):
         """Queues the held segment after the TTS service's `fix`: its tail trimmed too when last."""
         held, self._held = self._held, None
         if held is not None:
+            # Not at module level: numpy slows agentd's start; main() imports it ahead once a voice is on.
+            import numpy as np
+            from voice import postprocess
             self._queue(postprocess.segment(np.frombuffer(held, "<i2"), SAMPLE_RATE, last).astype("<i2").tobytes())
 
     def _queue(self, pcm):

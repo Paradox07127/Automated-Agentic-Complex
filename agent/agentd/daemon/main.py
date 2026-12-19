@@ -356,6 +356,8 @@ def use_voice(server, args, cid):
         server.voice = NoVoice(START_FAILED)  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
     if isinstance(server.voice, EngineVoice):
+        # The first line's audio goes through numpy; import it before that line, off the start path.
+        threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()
 
 

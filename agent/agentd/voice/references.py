@@ -11,8 +11,6 @@ import shutil
 import struct
 import wave
 
-import numpy as np
-
 from character_library import Library, PackageError
 from voice.providers.gsv_cpp import reference_id
 
@@ -66,6 +64,8 @@ def _read_wav(path):
         if frames > LONGEST_S * rate:
             raise Refused("too_long")
         raw = stream.read(frames * align)
+    # Not at module level: numpy slows agentd's start.
+    import numpy as np
     kind = SAMPLES[tag, bits]
     if kind is None:
         b = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(np.int32)
@@ -82,6 +82,7 @@ def _resample(x, rate):
     """x at rate as RATE: its spectrum cut at the lower of the two Nyquist frequencies, so nothing above folds back."""
     if rate == RATE:
         return x
+    import numpy as np
     length = round(len(x) * RATE / rate)
     spectrum = np.fft.rfft(x)[:length // 2 + 1]
     return np.fft.irfft(spectrum, length) * (length / len(x))
@@ -174,6 +175,7 @@ class References:
         if not text:
             raise Refused("no_text")
         samples, rate = _read_wav(path)
+        import numpy as np
         pcm = np.clip(np.round(_resample(samples, rate) * 32767), -32768, 32767).astype("<i2")
         ref_id = "user-" + secrets.token_hex(4)
         folder = self._folder(cid)

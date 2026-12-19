@@ -10,20 +10,12 @@ from pathlib import Path
 import threading
 import zipfile
 
-import docx
-from docx.table import Table
-from lxml import etree
-import openpyxl
-import pypdfium2
-import pypdfium2.raw as pdfium_c
-
 MAX_BYTES = 50 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 MAX_CHARS = 100_000
 FORMATS = {'.pdf': 'pdf', '.docx': 'docx', '.xlsx': 'xlsx', '.pptx': 'pptx'}
 # PDFium is not thread-safe.
 _PDFIUM = threading.Lock()
-_XML = etree.XMLParser(resolve_entities=False, no_network=True)
 _NS = {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
        'a': 'http://schemas.openxmlformats.org/drawingml/2006/main',
        'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
@@ -103,6 +95,9 @@ def _result(kind, title, unit, count, sections, max_chars):
 
 
 def _pdf(data, pages, max_chars):
+    # Not at module level, nor the other parsers below: they slow agentd's start.
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
     try:
         pdf = pypdfium2.PdfDocument(data)
     except pypdfium2.PdfiumError as error:
@@ -124,6 +119,8 @@ def _pdf(data, pages, max_chars):
 
 
 def _docx(stream, pages, max_chars):
+    import docx
+    from docx.table import Table
     document = docx.Document(stream)
 
     def blocks():
@@ -138,6 +135,7 @@ def _docx(stream, pages, max_chars):
 
 
 def _xlsx(stream, pages, max_chars):
+    import openpyxl
     workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
     try:
         sheets = workbook.worksheets
@@ -155,8 +153,10 @@ def _xlsx(stream, pages, max_chars):
 
 
 def _pptx(stream, pages, max_chars):
+    from lxml import etree
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
     with zipfile.ZipFile(stream) as archive:
-        xml = lambda name: etree.fromstring(archive.read(name), _XML)
+        xml = lambda name: etree.fromstring(archive.read(name), parser)
         targets = {rel.get('Id'): rel.get('Target') for rel in xml('ppt/_rels/presentation.xml.rels').iterfind('rel:Relationship', _NS)}
         slides = [targets[slide.get(f'{{{_NS["r"]}}}id')] for slide in xml('ppt/presentation.xml').iterfind('p:sldIdLst/p:sldId', _NS)]
         names = set(archive.namelist())
