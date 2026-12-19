@@ -1,10 +1,10 @@
 """breeze-server with our patches: --list-devices, --token on every route, --parent-pid, the progress bar kept out of a
-log file, and one plain clone line (instruction="") on Metal.
+log file, and one plain clone line (instruction="") on Metal or Vulkan.
 
-breeze-server is what voice/breeze/build_mac.sh builds from the current lock.json, kept in .local/cache/breeze-build/
-under the sha256 of lock.json and build_mac.sh (built on first use). The model is BREEZE_MODEL, else the Q8_0 GGUF of
-the local Breeze runtime; the reference clip is BREEZE_REFERENCE, else the local shipped reference. Both are read in
-place. macOS only; the tests that need the model or the
+breeze-server is what voice/breeze/build_mac.sh (macOS) or build_windows.py (Windows) builds from the current
+lock.json, kept in .local/cache/breeze-build/ under the sha256 of lock.json and that script (built on first use). The
+model is BREEZE_MODEL, else the Q8_0 GGUF of the local Breeze runtime; the reference clip is BREEZE_REFERENCE, else the
+local shipped reference. Both are read in place. macOS and Windows only; the tests that need the model or the
 clip skip without them.
 """
 from array import array
@@ -32,20 +32,25 @@ REFERENCE = Path(os.environ.get('BREEZE_REFERENCE')
 REFERENCE_TEXT = '嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。'
 # One line of --list-devices: type, name, description, free/total memory.
 DEVICE_LINE = re.compile(r'^(CPU|GPU|iGPU|ACCEL|META)\s+\S+\s+.*\([\d.]+/[\d.]+ GiB free\)$')
+# Per platform: the build script, what runs it (its output directory last), the cache's platform and the program's name.
+BUILDS = {'darwin': ('build_mac.sh', ['bash'], 'macos-arm64', 'breeze-server'),
+          'win32': ('build_windows.py', [sys.executable, '-I'], 'windows-x64', 'breeze-server.exe')}
+NOT_BUILT = 'breeze-server is built by build_mac.sh on macOS and build_windows.py on Windows only'
 
 
 def server_binary():
-    """breeze-server as build_mac.sh builds it, kept in CACHE under the sha256 of lock.json (which pins every patch) and
-    of build_mac.sh: it builds again only when one of them changes."""
-    key = hashlib.sha256(b''.join(hashlib.sha256((HERE / name).read_bytes()).digest()
-                                  for name in ('lock.json', 'build_mac.sh'))).hexdigest()
-    built = CACHE / ('macos-arm64-' + key[:16]) / 'breeze-server'
+    """breeze-server as this platform's build script builds it, kept in CACHE under the sha256 of lock.json (which pins
+    every patch) and of the script: it builds again only when one of them changes."""
+    script, command, platform, name = BUILDS[sys.platform]
+    key = hashlib.sha256(b''.join(hashlib.sha256((HERE / source).read_bytes()).digest()
+                                  for source in ('lock.json', script))).hexdigest()
+    built = CACHE / (platform + '-' + key[:16]) / name
     if not built.is_file():
         CACHE.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.build-', dir=CACHE) as temporary:
-            subprocess.run(['bash', str(HERE / 'build_mac.sh'), temporary], check=True)
+            subprocess.run([*command, str(HERE / script), temporary], check=True)
             built.parent.mkdir(exist_ok=True)
-            os.replace(Path(temporary) / 'breeze-server', built)
+            os.replace(Path(temporary) / name, built)
     return built
 
 
@@ -121,7 +126,7 @@ class Server:
                 self.proc.wait(15)
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'breeze-server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
 class ListDevicesTest(unittest.TestCase):
     def test_lists_each_device_on_its_own_line_and_exits_0(self):
         done = subprocess.run([str(server_binary()), '--list-devices'], stdin=subprocess.DEVNULL, capture_output=True,
@@ -133,7 +138,7 @@ class ListDevicesTest(unittest.TestCase):
         for line in lines: self.assertRegex(line, DEVICE_LINE)
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'breeze-server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -176,10 +181,11 @@ class ServerTest(unittest.TestCase):
         # One summary per request ("\r100%|...|" then "N frames in M flushes"), no bar per chunk.
         requests = len(re.findall(r'^ +\d+ frames in \d+ flushes', out, re.M))
         self.assertGreater(requests, 0, out[-3000:])
-        self.assertEqual(out.count('\r'), requests, out[-3000:])
+        # Windows' C runtime writes each \n to the file as \r\n; a bar's \r has no \n after it.
+        self.assertEqual(len(re.findall('\r(?!\n)', out)), requests, out[-3000:])
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'breeze-server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
 class ParentExitTest(unittest.TestCase):
     def test_exits_once_its_parent_is_gone(self):
         if not MODEL.is_file(): self.skipTest(f'no model at {MODEL}')
