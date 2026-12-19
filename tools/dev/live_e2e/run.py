@@ -42,10 +42,13 @@ FIXTURE_BUNDLE, FIXTURE_TITLE, STEPS = 'local.live-e2e.fixture', 'Live E2E Fixtu
 RING_AFTER = 20
 BUDGET = 60
 # Model requests a scenario's repeat may take at most, checked against what is left of BUDGET before it starts.
-COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'yield': 24, 'dormant-wake': 4}
+COST = {'open': 0, 'ask': 3, 'act-one': 4, 'act-many': 24, 'stop': 10, 'ask-while-acting': 24, 'yield': 24,
+        'dormant-wake': 4}
 SCENARIOS = list(COST)
 PROMPTS = {'ask': '这个窗口里有几个按钮？', 'act-one': '点击 Next', 'act-many': f'一直点击 Next，直到显示 Step {STEPS} of {STEPS}',
-           'stop': '等等', 'wake': '现在显示第几步？'}
+           'stop': '等等', 'ask-while-acting': '现在到第几步了？', 'wake': '现在显示第几步？'}
+# Seconds a request's playback receipt may come after the bar showed its reply, while agentd may voice replies.
+PLAYBACK_WAIT = 10
 LABELS = json.loads((ROOT / 'protocol/i18n/zh-Hans/appMain.json').read_text(encoding='utf-8'))
 BAR, ENTRY = LABELS['collaboration'], LABELS['liveEntry']
 # The bar's fixed texts that end a request: the others show it still at work (collaboration.ts notify), as does free
@@ -67,7 +70,10 @@ NAMES = {
     'idle_to_dormant_s': '空闲 → 待命 s', 'dormant_logged': '记了待命', 'frames_while_dormant': '待命时收到帧',
     'stream_starts_while_dormant': '待命时开流次数', 'key_to_awake_ms': '按键 → 醒来 ms', 'key_to_accepted_ms': '按键 → 请求受理 ms',
     'woke_by_key': '按键唤醒', 'poke_to_resume_ms': '用户点击 → 她恢复点击 ms', 'presses_while_yielding': '让开期间点击数',
-    'extra_presses': '多点次数',
+    'extra_presses': '多点次数', 'route_by': '去向由谁定', 'route_ms': '去向耗时 ms', 'send_to_first_token': '发出请求 → 首 token ms',
+    'submit_to_playback': '提交 → 开始播放 ms', 'presses_after_ask': '提问后点击数',
+    'ask_to_last_press_ms': '提问回车 → 最后一次点击 ms', 'ask_to_answer_ms': '提问回车 → 栏里出现回答 ms',
+    'answer_after_acting': '回答在操作结束之后', 'not_interrupted': '操作没被打断',
     'requests': '模型请求', 'input_tokens': '输入 token', 'output_tokens': '输出 token', 'image_tokens': '图像 token',
 }
 
@@ -148,6 +154,8 @@ class Harness:
         self.totals = {}
         self.problems = []
         self.session_usage = None
+        # agentd's mouth_voice block of /diag/state, read when a session opens.
+        self.speech = None
         self.notes = []
         # What happened in the bar during the current repeat that its notes must show: cards answered, input that missed.
         self.events = []
@@ -374,6 +382,17 @@ class Harness:
 
     def key_ready(self):
         """Raises NotRun when collaboration cannot start for want of its model key; the dev console's has one."""
+
+    def read_speech(self):
+        """Whether agentd may voice a reply, from the mouth_voice block of /diag/state; only read, never changed."""
+        token = self.ui_token()
+        status, body = http_json(AGENTD_PORT, 'GET', '/diag/state', token=token) if token else (0, None)
+        block = (body or {}).get('mouth_voice') if status == 200 else None
+        self.speech = {k: block.get(k) for k in ('voice', 'muted', 'character_voice', 'avatar_visible', 'speech_failed')} \
+            if block else None
+
+    def voiced(self):
+        return evidence.voiced(self.speech) is True
 
     def usage(self):
         state = self.live_state() or {}
@@ -658,6 +677,7 @@ class Harness:
                          '已让它回到前台（用户此时要自己点一下目标窗口）')
             self.bring_fixture_front()
         self.session_usage = self.usage()
+        self.read_speech()
         return metrics, notes, before
 
     def ready(self):
@@ -704,6 +724,12 @@ class Harness:
     def finish(self, name, enter, done, usage, extra_wait=1.0):
         time.sleep(extra_wait)
         requests, audio = self.journal(enter - 1)
+        if self.voiced() and not any(evidence.playback_ms(t) is not None for t in requests):
+            # Her first clause can start playing after the bar shows the whole reply.
+            def played():
+                read = self.journal(enter - 1)
+                return read if any(evidence.playback_ms(t) is not None for t in read[0]) else None
+            requests, audio = wait(played, PLAYBACK_WAIT, 0.5) or (requests, audio)
         record = evidence.status_after(self.record(), enter)
         ledger = self.ledger()
         tree = self.fixture_tree()
@@ -716,7 +742,7 @@ class Harness:
             'enter_to_first_text_ms': evidence.first_status(record, enter, lambda r: r['text'] not in fixed and r['text'] != ''),
             'enter_to_first_audio_ms': evidence.ms(enter, next((a for a in audio if a >= enter), None)),
             'submit_to_first_frame': timings.get('submit_to_first_frame'),
-            'request_to_first_token': timings.get('request_to_first_token'),
+            **evidence.request_timings(mine[0] if mine else None),
             'requests': delta.get('requests'), 'input_tokens': delta.get('input_tokens'),
             'output_tokens': delta.get('output_tokens'), 'image_tokens': delta.get('image_tokens'),
             **{k: v for k, v in evidence.journal_counts(mine).items() if k in ('unknown_results', 'malformed_lines', 'ignored_lines')},
@@ -747,12 +773,9 @@ class Harness:
         texts = [r for r in record if r['text'] and r['text'] not in fixed]
         first_press = presses[0]['t'] if presses else None
         announce = next((r for r in texts if first_press is None or r['t'] <= first_press), None)
-        timings = mine[0]['timings_ms'] if mine else {}
         step = evidence.step_of(tree)
         metrics.update(enter_to_announce_ms=evidence.ms(enter, announce and announce['t']),
-                       submit_to_first_action=timings.get('submit_to_first_action'),
                        enter_to_first_press_ms=evidence.ms(enter, first_press),
-                       submit_to_verified=timings.get('submit_to_verified'),
                        enter_to_result_ms=evidence.ms(enter, result_time(record)),
                        step_after=step and step[0], presses=len(presses), review_shown=any(r['review'] for r in record))
         notes = [f'栏里依次出现：{" → ".join(r["text"] for r in record if r["text"])}']
@@ -808,9 +831,50 @@ class Harness:
         metrics.update(enter_to_last_press_ms=evidence.ms(stop, after[-1]['t']) if after else 0, presses_after_stop=len(after),
                        presses_after_settle=len(evidence.presses_between(ledger, settled)), session_on_after=state.get('on') is True,
                        step_after=step and step[0],
-                       enter_to_accepted_ms=self.accepted_ms(record, stop))
+                       enter_to_accepted_ms=self.accepted_ms(record, stop),
+                       # Who decided what 「等等」 means, and the intervals of that request.
+                       **evidence.request_timings(evidence.request_at(mine, stop)))
         notes = [f'「等等」时已点 {len(evidence.presses_between(ledger, enter, stop))} 次；栏里依次出现：'
                  f'{" → ".join(r["text"] for r in evidence.status_after(record, stop) if r["text"])}']
+        return metrics, notes, detail
+
+    def scenario_ask_while_acting(self, i):
+        """The many-step task, then a question typed after the target's third press; whether her work went on."""
+        self.ready()
+        self.reset_fixture()
+        if not self.bring_fixture_front():
+            raise NotRun('目标窗口不在前台')
+        usage = self.usage()
+        enter = self.submit(PROMPTS['act-many'])
+
+        def third():
+            if len(evidence.presses_between(self.ledger(), enter, button='Next')) >= 3:
+                return True
+            if (self.live_state() or {}).get('phase') in evidence.CARDS:
+                self.answer_card(True)
+            return False
+        if not wait(third, 180, 0.05):
+            self.finish(f'ask-while-acting-{i}', enter, time.time(), usage)
+            raise NotRun('180 s 内没点到第三步，无法测操作中提问')
+        ask = self.submit(PROMPTS['ask-while-acting'])
+        if not self.settle(ask, 420, True):
+            self.events.append('420 s 内提问和操作没结束')
+        settled = time.time()
+        time.sleep(2)
+        metrics, detail, record, mine, ledger, tree = self.finish(f'ask-while-acting-{i}', enter, settled, usage)
+        state = self.live_state() or {}
+        step = evidence.step_of(tree)
+        metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results',
+                                           'malformed_lines', 'ignored_lines')}
+        metrics.update(evidence.asked_while_acting(ledger, record, enter, ask, step and step[0], STEPS),
+                       step_after=step and step[0], session_on_after=state.get('on') is True,
+                       enter_to_accepted_ms=self.accepted_ms(record, ask),
+                       # The question's own request: who routed it and where its time went.
+                       **evidence.request_timings(evidence.request_at(mine, ask)))
+        notes = [f'提问时已点 {len(evidence.presses_between(ledger, enter, ask))} 次；栏里依次出现：'
+                 f'{" → ".join(r["text"] for r in evidence.status_after(record, ask) if r["text"])}']
+        if step and step[0] != STEPS:
+            notes.append(f'停在 Step {step[0]} of {step[1]}')
         return metrics, notes, detail
 
     def poke(self):
@@ -848,7 +912,8 @@ class Harness:
         step = evidence.step_of(tree)
         metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results',
                                            'malformed_lines', 'ignored_lines')}
-        metrics.update(evidence.yielded(ledger, enter, poked, STEPS), step_after=step and step[0])
+        metrics.update(evidence.yielded(ledger, enter, poked, STEPS), step_after=step and step[0],
+                       **evidence.request_timings(mine[0] if mine else None))
         notes = [f'栏里依次出现：{" → ".join(r["text"] for r in evidence.status_after(record, poked) if r["text"])}']
         if step and step[0] != STEPS:
             notes.append(f'停在 Step {step[0]} of {step[1]}')
@@ -895,7 +960,8 @@ class Harness:
         shell = evidence.log_lines(texts['shell'])
         logged = evidence.first(agentd, 'live session dormant')
         accepted = metrics['enter_to_accepted_ms']
-        metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results')}
+        metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results')} | \
+            {k: metrics.get(k) for k in evidence.TIMING_KEYS}
         # A click that woke it is the user's presence, not the key: the key times stay empty.
         metrics.update(idle_to_dormant_s=round((logged or dormant_at) - idle_from, 1), dormant_logged=logged is not None,
                        frames_while_dormant=held_after.get('frames_received', 0) - held.get('frames_received', 0),
@@ -1293,6 +1359,7 @@ def main(argv=None):
 
         def write_report():
             report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
+            report['speech'] = h.speech
             (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
             (args.out / 'report.md').write_text(evidence.render(report, NAMES), encoding='utf-8')
             log(f'report in {args.out}')

@@ -263,6 +263,13 @@ class MainTest(Case):
         self.fake.scenario_ask = lambda i: ({}, [], {})
         self.assertIn('agentd: stream slow', self.main('ask')['problems'])
 
+    def test_the_voice_block_reaches_the_report(self):
+        self.fake.speech = {'voice': None, 'character_voice': False, 'muted': False}
+        self.fake.scenario_ask = lambda i: ({'submit_to_playback': None}, [], {})
+        report = self.main('ask')
+        self.assertEqual(report['speech'], self.fake.speech)
+        self.assertIn('- 语音输出：关', (self.dir / 'out/report.md').read_text(encoding='utf-8'))
+
 
 class SettingsTest(Case):
     def test_without_the_consoles_config_the_run_does_not_start(self):
@@ -354,6 +361,61 @@ class SettleTest(Case):
         self.h.scenario_stop(1)
         self.assertIn('120 s 内「等等」没结束', self.h.events)
 
+    def test_the_stops_route_is_the_one_of_its_wait(self):
+        self.stop_scenario()
+        mine = [{'started': 100.0, 'steps': [{'stage': 'route', 'by': 'local'}], 'timings_ms': {}},
+                {'started': 105.0, 'steps': [{'stage': 'route', 'by': 'model', 'route_ms': 380}], 'timings_ms': {}}]
+        metrics = dict.fromkeys(('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results',
+                                 'malformed_lines', 'ignored_lines', 'enter_to_accepted_ms'), 0)
+        self.h.finish = lambda *a, **k: (metrics, {}, [], mine, self.h.ledger(), fixture_tree(4))
+        got = self.h.scenario_stop(1)[0]
+        self.assertEqual((got['route_by'], got['route_ms']), ('model', 380))
+
+
+class AskWhileActingTest(Case):
+    def scenario(self, after_ask, step):
+        times = iter([100.0, 103.5])
+        typed = []
+        self.h.ready = self.h.reset_fixture = lambda: None
+        self.h.bring_fixture_front = lambda: True
+        self.h.usage = lambda: {}
+        self.h.submit = lambda text: typed.append(text) or next(times)
+        ledger = [{'t': 101 + n, 'event': 'press', 'button': 'Next'} for n in range(3)]
+        ledger += [{'t': 104 + n, 'event': 'press', 'button': 'Next'} for n in range(after_ask)]
+        self.h.ledger = lambda: ledger
+        self.h.live_state = lambda: dict(SHARING)
+        self.h.settle = lambda *a: dict(SHARING)
+        record = [status(103.7, BAR['sending'], progress=True), status(105.0, '现在是第 4 步。', reply=True)]
+        mine = [{'started': 100.0, 'steps': [{'stage': 'route', 'by': 'local'}], 'timings_ms': {}},
+                {'started': 103.5, 'steps': [{'stage': 'route', 'by': 'model', 'route_ms': 420}],
+                 'timings_ms': {'send_to_first_token': 300.0}}]
+        metrics = dict.fromkeys(('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results',
+                                 'malformed_lines', 'ignored_lines', 'enter_to_accepted_ms'), 0)
+        self.h.finish = lambda *a, **k: ({**metrics, 'requests': 5}, {}, record, mine, ledger, fixture_tree(step))
+        metrics, notes, _ = self.h.scenario_ask_while_acting(1)
+        return metrics, notes, typed
+
+    def test_it_is_one_of_all(self):
+        self.assertIn('ask-while-acting', run.SCENARIOS)
+        self.assertIn('ask-while-acting', run.COST)
+
+    def test_a_question_that_cancels_her_work_is_recorded_as_interrupted(self):
+        metrics, notes, typed = self.scenario(0, 4)
+        self.assertEqual(typed, [run.PROMPTS['act-many'], '现在到第几步了？'])
+        self.assertIs(metrics['not_interrupted'], False)
+        self.assertEqual((metrics['presses_after_ask'], metrics['ask_to_answer_ms'], metrics['step_after']), (0, 1500, 4))
+        self.assertIs(metrics['answer_after_acting'], True)
+        self.assertIs(metrics['session_on_after'], True)
+        self.assertEqual(metrics['requests'], 5)
+        self.assertEqual((metrics['route_by'], metrics['route_ms'], metrics['send_to_first_token']), ('model', 420, 300.0))
+        self.assertTrue(any('提问时已点 3 次' in note for note in notes), notes)
+
+    def test_a_question_she_answers_while_going_on(self):
+        metrics = self.scenario(8, 12)[0]
+        self.assertIs(metrics['not_interrupted'], True)
+        self.assertEqual((metrics['presses_after_ask'], metrics['ask_to_last_press_ms']), (8, 7500))
+        self.assertIs(metrics['answer_after_acting'], False)
+
 
 class FakeBar:
     def __init__(self):
@@ -436,6 +498,61 @@ class MetricsTest(Case):
         metrics = self.finish([status(10.1, BAR['sending'], progress=True), status(10.5, BAR['failed'])])
         self.assertIsNone(metrics['enter_to_accepted_ms'])
         self.assertIn('提交失败', self.h.events)
+
+    def journal_with(self, playback_after_reads):
+        """A journal of one routed request whose playback receipt comes on the given read of it (None: never)."""
+        reads = [0]
+
+        def journal(since):
+            reads[0] += 1
+            steps = [{'stage': 'route', 'by': 'fallback', 'route_ms': 1200}]
+            if playback_after_reads is not None and reads[0] >= playback_after_reads:
+                steps.append({'stage': 'playback', 'status': 'ok', 'ms': 1900})
+            return [{'started': 10.0, 'steps': steps, 'counts': {}, 'end': None, 'command_failures': [], 'ignored': [],
+                     'receipts_unverified': 0,
+                     'timings_ms': {'send_to_first_token': 610.0, 'request_to_first_token': 700.5,
+                                    'submit_to_first_action': 800.0, 'submit_to_verified': 950.0}}], []
+        self.h.journal = journal
+        self.h.record = lambda: [status(10.5, BAR['responding'], progress=True)]
+        self.h.ledger = lambda: []
+        self.h.fixture_tree = lambda: fixture_tree()
+        self.h.usage = lambda: {}
+        self.h.shot = lambda name: None
+        return reads
+
+    def test_every_request_gets_its_route_and_agentds_intervals(self):
+        self.journal_with(None)
+        metrics = self.h.finish('ask-1', 10.0, 20.0, {}, extra_wait=0)[0]
+        self.assertEqual({k: metrics[k] for k in run.evidence.TIMING_KEYS},
+                         {'route_by': 'fallback', 'route_ms': 1200, 'send_to_first_token': 610.0,
+                          'request_to_first_token': 700.5, 'submit_to_first_action': 800.0, 'submit_to_verified': 950.0,
+                          'submit_to_playback': None})
+        for key in run.evidence.TIMING_KEYS:
+            self.assertIn(key, run.NAMES)
+
+    def test_a_voiced_reply_waits_for_its_playback_receipt(self):
+        reads = self.journal_with(3)
+        self.h.speech = {'voice': 'idle', 'character_voice': True, 'muted': False}
+        self.assertEqual(self.h.finish('ask-1', 10.0, 20.0, {}, extra_wait=0)[0]['submit_to_playback'], 1900)
+        self.assertEqual(reads[0], 3)
+
+    def test_without_a_voice_the_journal_is_read_once(self):
+        reads = self.journal_with(2)
+        self.h.speech = {'voice': None, 'character_voice': True, 'muted': False}
+        self.assertIsNone(self.h.finish('ask-1', 10.0, 20.0, {}, extra_wait=0)[0]['submit_to_playback'])
+        self.assertEqual(reads[0], 1)
+
+    def test_the_voice_block_is_read_from_diag_state(self):
+        block = {'mouth': 'idle', 'voice': 'idle', 'muted': True, 'character_voice': True, 'avatar_visible': True,
+                 'speech_failed': None, 'updated_at': 'x'}
+        self.h.ui_token = lambda: 'token'
+        calls = []
+        with mock.patch.object(run, 'http_json', lambda port, method, path, token=None, **k:
+                               calls.append((port, method, path, token)) or (200, {'mouth_voice': block})):
+            self.h.read_speech()
+        self.assertEqual(calls, [(run.AGENTD_PORT, 'GET', '/diag/state', 'token')])
+        self.assertEqual(self.h.speech, {'voice': 'idle', 'muted': True, 'character_voice': True, 'avatar_visible': True,
+                                         'speech_failed': None})
 
     def test_the_first_status_after_sending_is_accepted(self):
         metrics = self.finish([status(10.1, BAR['sending'], progress=True), status(10.5, BAR['responding'], progress=True)])

@@ -7,7 +7,7 @@ bash tools/platform/gpu-lock.sh live-e2e \
   python3 -I tools/dev/live_e2e/run.py --scenario all --repeats 3 --out <输出目录> [--work <临时目录>]
 ```
 
-`--scenario` 取 `open`、`ask`、`act-one`、`act-many`、`stop`、`dormant-wake` 或 `all`。它会自己起、停开发控制台，所以开发控制台不能已经在跑（端口 `48780`、`48790` 和调试端口 `48797` 都要空着）。要在 gpu 锁下跑，并且后台运行；构建外壳和渲染器的那段时间另外持有 `private-build` 锁。
+`--scenario` 取 `open`、`ask`、`act-one`、`act-many`、`stop`、`ask-while-acting`、`dormant-wake` 或 `all`。它会自己起、停开发控制台，所以开发控制台不能已经在跑（端口 `48780`、`48790` 和调试端口 `48797` 都要空着）。要在 gpu 锁下跑，并且后台运行；构建外壳和渲染器的那段时间另外持有 `private-build` 锁。
 
 ## 它启动什么、改什么
 
@@ -23,7 +23,8 @@ bash tools/platform/gpu-lock.sh live-e2e \
 | ask | 栏里输入「这个窗口里有几个按钮？」回车 | 到受理、第一句可见文字、出声；回答是否与读回的按钮数（3，不含标题栏圆钮）一致 |
 | act-one | 「点击 Next」 | 宣布行、首次派发、目标收到点击、核实、结果行；读回步数；有没有确认卡 |
 | act-many | 「一直点击 Next，直到显示 Step 12 of 12」 | 核实步数、目标收到点击数、进度行数和时间、总用时、模型坏行与忽略行、最后读回步数 |
-| stop | 同上，目标收到第三次点击后输入「等等」 | 「等等」回车到最后一次点击；之后又点了几次；会话是否仍开着 |
+| stop | 同上，目标收到第三次点击后输入「等等」 | 「等等」回车到最后一次点击；之后又点了几次；会话是否仍开着；「等等」这一句的去向由谁定、耗时 |
+| ask-while-acting | 同 act-many，目标收到第三次点击后输入「现在到第几步了？」回车 | 提问后目标又收到几次点击；最后读回的步数；提问回车到最后一次点击、到栏里出现回答（第一条点出步数的回答）的毫秒数；回答是否在操作结束（最后一次点击）之后；会话是否仍开着；这段时间的模型请求数；提问这一句的去向和分段。「操作没被打断」= 最后读回到第 12 步且提问后点击数 > 0。提问会取消操作时这里如实记「否」，不算工具出错 |
 | dormant-wake | 先点一下输入框（它保持焦点），空闲到会话待命，再等 10 s，然后在栏里按一次 Shift，再输入一句；10 s 内没醒就记下焦点和状态，改为点一下输入框 | 空闲到待命的秒数、待命时收到的帧和开流次数、按键唤醒与否、按键到醒来、到请求受理 |
 
 一个请求算结束，要同时满足：`/live/state` 的 `phase` 是 `sharing`、`waiting` 或 `dormant`（agentd 的 `live/session.py` `_state`：没有请求在跑，也没有进度提示或卡片），并且栏里在回车之后出现了回答或结果（不是空、「发送中…」、进度行或卡片）。agentd 已空闲而栏里 10 s 都没有回答，也算结束，并记进备注。`phase` 是 `review` 或 `manual` 时栏里有卡片、输入框藏起来：本工具像提问的用户那样点卡片的按钮（代操作场景里点测试窗口的确认卡按「执行」，别的确认卡按「取消」，代填卡按「关闭」），记下卡片文字和按了什么，再接着等。
@@ -61,5 +62,7 @@ python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出
 输出目录里有 `report.json`（每次重复的指标、栏里每次状态变化、journal 每一步、目标账本、读回树，以及各场景中位数）、`report.md`（开头写哪些是真的、哪些绕过了，每个场景一张表，最后列日志里的警告和错误）、`shots/`（每次结束时目标窗口的截图）和 `console.log`（开发控制台的输出）。
 
 - 「回车 → …」的时间是本工具按下回车到协作栏页面里文字变化（页面时钟）或目标窗口账本的时间，同一台机器的墙钟；「提交 → …」取自 agentd 自己的计时（journal 结束步的 `timings_ms`）。
+- 每个请求场景的表都有 agentd 自己的分段（`report.json` 每次重复的 `metrics` 里同名，`median` 里有各场景中位数）：「去向由谁定」是 journal `route` 步的 `by`（`local` 本地规则、`model` 路由模型、`fallback` 路由模型没给答案时用本地规则），「去向耗时 ms」是它的 `route_ms`（只有问过路由模型才有，否则「—」），中位数一栏写各取值的次数；「发出请求 → 首 token」是 `send_to_first_token`（发给模型到第一个 token），「提交 → 首 token」是 `request_to_first_token`（含取帧和排队），「提交 → 首次派发」「提交 → 核实」「提交 → 开始播放」是 `submit_to_first_action`、`submit_to_verified`、`submit_to_playback`。没有的记「—」。`stop` 和 `ask-while-acting` 的这些列取后一句（「等等」、提问）自己的请求。
+- 「提交 → 开始播放」先取结束步的 `submit_to_playback`，没有时取 journal 在播放晚于请求结束时补写的 `playback` 步。「回车 → 开始出声」是回车之后 agentd 收到的第一个渲染器 `playback.started` 事件。开会话时本工具只读一次 agentd 的 `/diag/state` 的 `mouth_voice`（`voice`、`character_voice`、`muted`），写进 `report.json` 的 `speech`；agentd 能出声（有语音中继、角色有声线、没静音）时，每次结束后最多再等 10 s 播放回执。`report.md` 的「真实与绕过」有一行「语音输出」：开或关、依据，以及多少次请求有播放回执。本工具不改语音设置；关着时这两列都是「—」。底模还没下载好时 `mouth_voice` 看起来是开的，但回复只显示不出声，表现为「开」而 0 次播放回执。
 - 协作栏的状态每 50–100 ms 轮询一次进度，开窗类的毫秒数有这个粒度。
 - `sessions` 是 agentd 的 `live session summary` 和外壳的 `collaboration ended` 行，可以和各场景的用量差对账。

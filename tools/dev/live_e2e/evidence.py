@@ -94,6 +94,36 @@ def turns(rows):
     return out
 
 
+# Where a request's time went by agentd's own journal: its route step's `by` (local rules, the router model, or the
+# fallback when the router gave no answer) and `route_ms`, then intervals of its end step's timings_ms (live/metrics.py).
+TIMING_KEYS = ('route_by', 'route_ms', 'send_to_first_token', 'request_to_first_token', 'submit_to_first_action',
+               'submit_to_verified', 'submit_to_playback')
+
+
+def playback_ms(turn):
+    """ms from a request's submit to the start of her first voiced clause: timings_ms's submit_to_playback, or the
+    journal's playback step that agentd writes when playback starts after the request's end; None when neither."""
+    played = (turn['timings_ms'] or {}).get('submit_to_playback')
+    if played is None:
+        played = next((s['ms'] for s in turn['steps'] if s['stage'] == 'playback' and s.get('status') == 'ok'), None)
+    return played
+
+
+def request_timings(turn):
+    """{TIMING_KEYS: value} of a request of turns(); None where it has none, all None for no request."""
+    if turn is None:
+        return dict.fromkeys(TIMING_KEYS)
+    route = next((s for s in turn['steps'] if s['stage'] == 'route'), {})
+    timings = turn['timings_ms'] or {}
+    return {'route_by': route.get('by'), 'route_ms': route.get('route_ms'),
+            **{k: timings.get(k) for k in TIMING_KEYS[2:-1]}, 'submit_to_playback': playback_ms(turn)}
+
+
+def request_at(requests, typed):
+    """The first request of turns() that started at or after the Enter at `typed` (less a second of clock slack)."""
+    return next((t for t in requests if t['started'] is not None and t['started'] >= typed - 1), None)
+
+
 def journal_counts(requests):
     """What a scenario reports of its requests' journal: unknown results, refusals and malformed model lines."""
     unknown = sum(1 for t in requests if t['end'] and t['end']['status'] == 'unknown')
@@ -172,6 +202,27 @@ def yielded(ledger, enter, poke, steps, still=1.5):
             'extra_presses': max(0, len(presses_between(ledger, enter, button='Next')) - (steps - 1))}
 
 
+def step_named(text):
+    """The step a reply names (第 4 步, 第十二步, Step 5 of 12); None when it names none."""
+    match = re.search(r'第\s*(\d+|[一二两三四五六七八九十]+)\s*步|Step\s*(\d+)', text or '')
+    if not match:
+        return None
+    number = match.group(1) or match.group(2)
+    return int(number) if number.isdigit() else chinese_number(number)
+
+
+def asked_while_acting(ledger, record, enter, ask, step, steps):
+    """The ask-while-acting read-back: the task typed at `enter`, the question at `ask`; its answer is the bar's first
+    reply after `ask` that names a step. Not interrupted: the read-back `step` is the last one and presses came after."""
+    after = presses_between(ledger, ask)
+    acting = presses_between(ledger, enter)
+    answer = next((r for r in status_after(record, ask) if r.get('reply') and step_named(r['text']) is not None), None)
+    return {'presses_after_ask': len(after), 'ask_to_last_press_ms': ms(ask, after[-1]['t']) if after else None,
+            'ask_to_answer_ms': ms(ask, answer and answer['t']),
+            'answer_after_acting': None if answer is None else not acting or answer['t'] > acting[-1]['t'],
+            'not_interrupted': step == steps and len(after) > 0}
+
+
 def step_of(tree):
     """The step `Step N of M` the fixture's accessibility tree shows, (N, M); None when no text holds one."""
     for window in tree.get('windows', []):
@@ -245,18 +296,45 @@ def rate(values):
 
 
 def summarize(repeats):
-    """{metric: median or k/n} over the repeats that ran, for every numeric or boolean metric any of them has."""
+    """{metric: median, k/n or 'name count, …'} over the repeats that ran, for every numeric, boolean or named metric any
+    of them has."""
     ran = [r for r in repeats if r.get('status') != 'not run']
     keys = []
     for r in ran:
         for key, value in r.get('metrics', {}).items():
-            if key not in keys and isinstance(value, (int, float)):
+            if key not in keys and isinstance(value, (int, float, str)):
                 keys.append(key)
     out = {}
     for key in keys:
         values = [r['metrics'].get(key) for r in ran]
-        out[key] = rate(values) if any(isinstance(v, bool) for v in values) else median(values)
+        if any(isinstance(v, str) for v in values):
+            names = [v for v in values if isinstance(v, str)]
+            out[key] = ', '.join(f'{name} {names.count(name)}' for name in dict.fromkeys(names))
+        else:
+            out[key] = rate(values) if any(isinstance(v, bool) for v in values) else median(values)
     return out
+
+
+def voiced(speech):
+    """Whether agentd may voice a reply typed in the bar, by /diag/state's mouth_voice block (agentd_server.py's live
+    `voice`: a speech relay, the character's voice, not muted); None when the block was not read."""
+    if not speech:
+        return None
+    return speech.get('voice') is not None and speech.get('character_voice') is True and speech.get('muted') is False
+
+
+def speech_line(report):
+    """The report's line on whether this run had voice output and how many requests got a playback receipt."""
+    played = [r['metrics']['submit_to_playback'] for scenario in report['scenarios'].values()
+              for r in scenario.get('repeats', []) if 'submit_to_playback' in r.get('metrics', {})]
+    heard = (f'{sum(v is not None for v in played)}/{len(played)} 次请求有播放回执'
+             '（journal 结束步的 submit_to_playback 或其后的 playback 步）')
+    speech = report.get('speech')
+    on = voiced(speech)
+    if on is None:
+        return f'语音输出：不明（没读到 agentd /diag/state 的 mouth_voice）；{heard}'
+    return (f'语音输出：{"开" if on else "关"}（agentd /diag/state 的 mouth_voice：voice={speech.get("voice")}，'
+            f'character_voice={speech.get("character_voice")}，muted={speech.get("muted")}）；{heard}')
 
 
 def table(rows, header):
@@ -275,6 +353,7 @@ def render(report, names):
     out += ['## 真实与绕过', '']
     out += [f'- 真实：{item}' for item in report['real']]
     out += [f'- 绕过：{item}' for item in report['bypassed']]
+    out += [f'- {speech_line(report)}']
     totals = report['totals']
     router = (f'（其中路由 {totals["router_requests"]} 次，输入 token {totals.get("router_input_tokens", 0)}，'
               f'输出 token {totals.get("router_output_tokens", 0)}）' if 'router_requests' in totals else '')

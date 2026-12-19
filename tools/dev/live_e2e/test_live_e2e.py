@@ -86,6 +86,30 @@ class JournalTest(unittest.TestCase):
         self.assertIsNone(out[0]['end'])
         self.assertEqual(out[0]['timings_ms'], {})
 
+    def test_request_timings_name_the_route_and_agentds_intervals(self):
+        timings = {'send_to_first_token': 300.5, 'request_to_first_token': 410.2, 'submit_to_first_action': 520.0,
+                   'submit_to_verified': 700.1, 'submit_to_first_frame': 0.5}
+        routed = evidence.turns([step('a', 0, 'input'), step('a', 420, 'route', mode='act', by='model', route_ms=412),
+                                 step('a', 900, 'end', timings_ms=timings),
+                                 step('a', 1500, 'playback')])[0]
+        self.assertEqual(evidence.request_timings(routed),
+                         {'route_by': 'model', 'route_ms': 412, 'send_to_first_token': 300.5, 'request_to_first_token': 410.2,
+                          'submit_to_first_action': 520.0, 'submit_to_verified': 700.1, 'submit_to_playback': 1500})
+        local = evidence.turns([step('b', 0, 'input'), step('b', 5, 'route', mode='ask', by='local'),
+                                step('b', 800, 'end', timings_ms={'submit_to_playback': 650.3}),
+                                step('b', 900, 'playback', 'failed')])[0]
+        self.assertEqual((evidence.request_timings(local)['route_by'], evidence.request_timings(local)['route_ms']), ('local', None))
+        self.assertEqual(evidence.request_timings(local)['submit_to_playback'], 650.3)
+        silent = evidence.turns([step('c', 0, 'input'), step('c', 800, 'end'), step('c', 900, 'playback', 'failed')])[0]
+        self.assertEqual(evidence.request_timings(silent), dict.fromkeys(evidence.TIMING_KEYS))
+        self.assertEqual(evidence.request_timings(None), dict.fromkeys(evidence.TIMING_KEYS))
+
+    def test_the_request_typed_at_a_time(self):
+        out = evidence.turns([step('a', 0, 'input'), step('b', 0, 'input')])
+        out[1]['started'] = out[0]['started'] + 4
+        self.assertIs(evidence.request_at(out, out[0]['started'] + 3.5), out[1])
+        self.assertIsNone(evidence.request_at(out, out[0]['started'] + 9))
+
 
 class ReadBackTest(unittest.TestCase):
     TREE = {'windows': [{'title': 'Live E2E Fixture', 'controls': [
@@ -119,6 +143,30 @@ class ReadBackTest(unittest.TestCase):
     def test_chinese_numerals_read_as_a_whole_number(self):
         self.assertFalse(evidence.answer_matches('有十三个按钮', 3))
         self.assertTrue(evidence.answer_matches('有十三个按钮', 13))
+
+    def test_the_step_a_reply_names(self):
+        self.assertEqual(evidence.step_named('现在是第 4 步。'), 4)
+        self.assertEqual(evidence.step_named('现在到第十二步了'), 12)
+        self.assertEqual(evidence.step_named('窗口显示 Step 5 of 12'), 5)
+        self.assertIsNone(evidence.step_named('我没动手。'))
+
+    def asked(self, after_ask, reply_at, step):
+        ledger = [{'t': 101 + n, 'event': 'press', 'button': 'Next'} for n in range(3)]
+        ledger += [{'t': 104 + n, 'event': 'press', 'button': 'Next'} for n in range(after_ask)]
+        record = [{'t': 103.6, 'text': '已收到', 'reply': False}, {'t': 103.8, 'text': '我来一直点 Next', 'reply': True},
+                  {'t': reply_at, 'text': '现在是第 4 步。', 'reply': True}]
+        return evidence.asked_while_acting(ledger, record, 100, 103.5, step, 12)
+
+    def test_a_question_while_acting_that_lets_her_go_on(self):
+        self.assertEqual(self.asked(8, 105.5, 12),
+                         {'presses_after_ask': 8, 'ask_to_last_press_ms': 7500, 'ask_to_answer_ms': 2000,
+                          'answer_after_acting': False, 'not_interrupted': True})
+
+    def test_a_question_while_acting_that_stops_her(self):
+        self.assertEqual(self.asked(0, 105.0, 4),
+                         {'presses_after_ask': 0, 'ask_to_last_press_ms': None, 'ask_to_answer_ms': 1500,
+                          'answer_after_acting': True, 'not_interrupted': False})
+        self.assertIsNone(self.asked(0, 99, 4)['answer_after_acting'])
 
     def test_presses_between(self):
         ledger = [{'t': 1, 'event': 'reset'}, {'t': 2, 'event': 'press', 'button': 'Next'},
@@ -179,6 +227,24 @@ class ReportTest(unittest.TestCase):
         repeats = [{'status': 'ran', 'metrics': {'x_ms': 100, 'ok': True}}, {'status': 'ran', 'metrics': {'x_ms': 300, 'ok': False}},
                    {'status': 'ran', 'metrics': {'x_ms': 200, 'ok': True}}, {'status': 'not run', 'metrics': {'x_ms': 1}}]
         self.assertEqual(evidence.summarize(repeats), {'x_ms': 200, 'ok': '2/3'})
+
+    def test_a_named_metric_summarizes_as_counts(self):
+        repeats = [{'status': 'ran', 'metrics': {'route_by': by}} for by in ('local', 'model', 'local', None)]
+        self.assertEqual(evidence.summarize(repeats), {'route_by': 'local 2, model 1'})
+
+    def speech_report(self, speech, played):
+        repeats = [{'status': 'ran', 'metrics': {'submit_to_playback': value}} for value in played]
+        return evidence.render({'started': 'now', 'commit': 'abc', 'real': [], 'bypassed': [], 'totals': {}, 'problems': [],
+                                'speech': speech, 'scenarios': {'ask': {'repeats': repeats, 'median': {}}}}, {})
+
+    def test_render_says_whether_she_had_a_voice(self):
+        off = self.speech_report({'voice': None, 'character_voice': False, 'muted': False}, [None, None])
+        self.assertIn('- 语音输出：关（agentd /diag/state 的 mouth_voice：voice=None，character_voice=False，muted=False）；'
+                      '0/2 次请求有播放回执', off)
+        on = self.speech_report({'voice': 'idle', 'character_voice': True, 'muted': False}, [None, 812.4])
+        self.assertIn('- 语音输出：开（', on)
+        self.assertIn('1/2 次请求有播放回执', on)
+        self.assertIn('- 语音输出：不明（没读到', self.speech_report(None, []))
 
     def test_render(self):
         report = {'started': 'now', 'commit': 'abc', 'model': 'mini', 'scope': 'window', 'real': ['外壳'], 'bypassed': ['键盘'],
