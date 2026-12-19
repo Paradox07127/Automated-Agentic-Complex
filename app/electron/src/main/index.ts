@@ -2281,7 +2281,7 @@ void app.whenReady().then(async () => {
       props: propsFile,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
-      log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });
+      log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line), notify: (text) => desktop?.notice(text) });
     store?.subscribe(table.feed);
     store?.onReload(() => void table.reload());
   }

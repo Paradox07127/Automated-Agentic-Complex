@@ -4,6 +4,7 @@
 import { statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
+import { i18n } from '../../common/i18n.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
@@ -100,6 +101,8 @@ export interface CardTableOptions {
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
   /** The companion log. */
   log(line: string): void;
+  /** A short line to the user on the desktop. */
+  notify(text: string): void;
   /** The wait before a close the renderer refused as busy is sent again. */
   retryMs?: number;
 }
@@ -165,6 +168,7 @@ export class CardTable {
     const refuse = (reason: string) => {
       this.end();
       answer({ ok: false, reason });
+      this.o.notify(i18n.t('appMain:desktop.tableNotOpened'));
     };
     if (c.open !== TABLE_ROOM) return refuse('unknown_room');
     if (this.o.character() === null) return refuse('the card table cannot open: she has no character');

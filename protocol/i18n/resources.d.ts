@@ -402,7 +402,8 @@ export interface Resources {
     },
     "desktop": {
       "nothingPending": "当前没有待处理事项",
-      "notReady": "桌面悬浮层尚未就绪"
+      "notReady": "桌面悬浮层尚未就绪",
+      "tableNotOpened": "牌桌没能打开"
     },
     "drop": {
       "motionImported": "已导入动作：{{title}}",

@@ -64,10 +64,11 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
  *  the props package file `propsFile` there unless `props` is false. */
 async function withTable(capabilities: string[], body: (t: {
   a: FakeAvatar; propsFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  notified: string[];
   pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
   addScreen(s: ScreenInfo): void; setFigure(f: Rect | null): void;
 }) => Promise<void>, props = true): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [];
+  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
@@ -88,7 +89,7 @@ async function withTable(capabilities: string[], body: (t: {
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
     props: () => (props ? propsFile : null),
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
-    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), retryMs: 20 });
+    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t), retryMs: 20 });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -97,7 +98,7 @@ async function withTable(capabilities: string[], body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, propsFile, table, overlay, posted, log, calls, pushed,
+    await body({ a, propsFile, table, overlay, posted, log, calls, notified, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setVisible: (v) => { main = { ...main, visibleFrame: v }; },
       setGame: (g) => { game = g; },
@@ -119,7 +120,7 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
 }
 
 test('start: C3 room open with a dir in the props package ending in cardtable, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(['room_switch'], async ({ a, propsFile, table, overlay, posted, calls, pushed, subscribe }) => {
+  await withTable(['room_switch'], async ({ a, propsFile, table, overlay, posted, calls, notified, pushed, subscribe }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
@@ -144,6 +145,7 @@ test('start: C3 room open with a dir in the props package ending in cardtable, t
     assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
     assert.equal(overlay.open, false);
     assert.equal(calls.at(-1), 'destroy');
+    assert.deepEqual(notified, [], 'an open that went through tells the user nothing');
   });
 });
 
@@ -172,8 +174,8 @@ test('a room other than the card table is refused as unknown_room; a refused ope
   });
 });
 
-test('without the props package: no C3 room, and the receipt says the table cannot open', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, log }) => {
+test('without the props package: no C3 room, the receipt says the table cannot open, and the user is told once', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, log, notified }) => {
     table.feed(event(OPEN));
     assert.ok(await until(2, () => posted.length === 1));
     const reason = 'the card table cannot open: the app has no card table props package (cardtable.acchar)';
@@ -181,6 +183,7 @@ test('without the props package: no C3 room, and the receipt says the table cann
     assert.ok(await until(2, () => log.some((l) => l.includes(reason))), log.join('\n'));
     assert.ok(!a.types().includes('room'));
     assert.equal(overlay.open, false);
+    assert.deepEqual(notified, ['牌桌没能打开']);
   }, false);
 });
 
