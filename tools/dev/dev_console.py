@@ -17,6 +17,7 @@ A start that fails before the shell runs and agentd answers (a step, or a config
 line and exits 1."""
 from contextlib import closing
 from datetime import datetime
+import functools
 import http.client
 import hashlib
 import http.server
@@ -26,6 +27,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import re
 import socket
 import sqlite3
 import subprocess
@@ -33,6 +35,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
@@ -60,6 +63,15 @@ CONFIG = SUPPORT_DIR / 'config.json'
 VOICE_ENGINE = RUN / 'voice-engine'
 # Where tools/platform/gpu-lock.sh keeps the gpu lock.
 LOCK_DIR = fifo_lock.lock_dir()
+# The gate's records in the main checkout's .local that the Gate page reads.
+GATE_STATUS = MAIN / '.local/gate-daemon/status.json'
+GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
+LAND_LOGS = MAIN / '.local/gate-logs'
+RECEIPTS = MAIN / '.local/gate-receipts'
+# The locks tools/platform/fifo_lock.py queues the gate's runs on.
+GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-mac', 'runner-win', 'pack')
+# Lines of one failure, and failures of one suite, the Gate page shows.
+FAILURE_LINES, FAILURE_BLOCKS = 40, 20
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 SHELL_ARGS = ['--no-push-to-talk', '--no-attention']
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.
@@ -526,6 +538,112 @@ def stop_all():
         COMPONENTS[name].stop()
 
 
+# The first line of one failure in the formats the gate's suite logs use: unittest, node:test TAP, Playwright, vitest.
+FAILURE_START = re.compile(r'(?:FAIL|ERROR): |\s*not ok |\s+\d+\) \[| FAIL  ')
+# What ends a failure when no other one follows: unittest's count, TAP's closing line, Playwright's and vitest's totals.
+FAILURE_END = re.compile(r'Ran \d+ tests? |={20,}$|  \.\.\.$|\s+\d+ (?:failed|passed|flaky|skipped)\b|⎯| Test Files ')
+LAND_RUN = re.compile(r'== run (\d+): (\w+) on main (\w+)')
+
+
+def failure_blocks(text):
+    """The lines of each failure in a suite log, each cut to FAILURE_LINES."""
+    blocks, block = [], None
+    for line in text.splitlines():
+        if FAILURE_START.match(line):
+            block = [line]
+            blocks.append(block)
+        elif block is not None and FAILURE_END.match(line):
+            block = None
+        elif block is not None and len(block) < FAILURE_LINES:
+            block.append(line)
+    return blocks
+
+
+def failure_excerpt(path):
+    """The failing parts of a suite's log; for a directory of module logs, each log that has some, under its name. A log
+    with no failure line gives its last FAILURE_LINES lines."""
+    logs = sorted(path.glob('*.log')) if path.is_dir() else [path]
+    found = []
+    for log in logs:
+        blocks = failure_blocks(log.read_text(encoding='utf-8', errors='replace'))
+        found += [(log.name if path.is_dir() else None, block) for block in blocks]
+    if not found and not path.is_dir():
+        return '\n'.join(path.read_text(encoding='utf-8', errors='replace').splitlines()[-FAILURE_LINES:])
+    parts = [([f'── {name}'] if name else []) + block for name, block in found[:FAILURE_BLOCKS]]
+    if len(found) > FAILURE_BLOCKS:
+        parts.append([f'… {len(found) - FAILURE_BLOCKS} more failures'])
+    return '\n\n'.join('\n'.join(part) for part in parts)
+
+
+def gate_log_allowed(path):
+    """Whether path is where gate.py keeps logs: under the gate daemon's logs, or in a host-gate.* directory of the temp dir."""
+    real, temp = Path(os.path.realpath(path)), Path(os.path.realpath(tempfile.gettempdir()))
+    return inside(real, GATE_DAEMON_LOGS) or any(p.parent == temp and p.name.startswith('host-gate.') for p in (real, *real.parents))
+
+
+def read_json(path):
+    """The JSON in path; None when the file is missing or half written."""
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+@functools.lru_cache(maxsize=256)
+def commits_since(base, sha):
+    """[{sha, subject}] of the commits sha has and base has not, newest first; empty when git does not know them."""
+    out = subprocess.run(['git', '-C', str(MAIN), 'log', '--format=%h %s', f'{base}..{sha}'], capture_output=True, text=True,
+                         encoding='utf-8').stdout
+    return [dict(zip(('sha', 'subject'), line.split(' ', 1))) for line in out.splitlines()]
+
+
+def gate_suites(receipt, logs):
+    """The suites of a gate receipt; each suite's log is its `log` under `logs`, None where the run kept no logs."""
+    return [{'id': s['id'], 'status': s['status'], 'seconds': s['seconds'], 'tests': s['tests'], 'failures': s['failures'],
+             'cached': bool(s['cached']), 'lines': s['lines'], 'log': str(logs / s['log']) if logs and s['log'] else None}
+            for s in (read_json(receipt) or {}).get('suites', [])]
+
+
+def land_batch():
+    """The newest log of land.py as its gate runs; None without one. A run without a result is still running."""
+    logs = sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime)
+    if not logs:
+        return None
+    runs = []
+    for line in logs[-1].read_text(encoding='utf-8', errors='replace').splitlines():
+        if head := LAND_RUN.fullmatch(line):
+            runs.append({'n': int(head[1]), 'sha': head[2], 'main': head[3], 'result': None, 'logs': None, 'receipt': None})
+        elif runs and line.startswith('logs: '):
+            runs[-1]['logs'] = Path(line.removeprefix('logs: '))
+        elif runs and line.startswith('receipt: '):
+            runs[-1]['receipt'] = Path(line.removeprefix('receipt: '))
+        elif runs and line in ('GATE PASS', 'GATE FAIL'):
+            runs[-1]['result'] = line.removeprefix('GATE ')
+    return {'log': str(logs[-1]), 'updated': logs[-1].stat().st_mtime, 'runs': [
+        {'n': r['n'], 'sha': r['sha'], 'main': r['main'], 'result': r['result'], 'commits': commits_since(r['main'], r['sha']),
+         # The receipt's directory is the main checkout's: the batch worktree links it.
+         'suites': gate_suites(RECEIPTS / r['receipt'].parent.name / r['receipt'].name, r['logs']) if r['receipt'] else []}
+        for r in runs]}
+
+
+def gate_state():
+    """Everything the Gate page shows: main, the gate daemon's verdicts, the locks, the land batch and the daemon's runs."""
+    status = read_json(GATE_STATUS) or {}
+    locks = []
+    for name in GATE_LOCKS:
+        tickets = fifo_lock.queue(name, LOCK_DIR)
+        holders = [{'label': t['label'], 'since': t['since'], 'pid': t['pid']} for t in tickets if t['holding']]
+        locks.append({'name': name, 'holders': holders, 'waiting': len(tickets) - len(holders)})
+    sha, _, subject = subprocess.run(['git', '-C', str(MAIN), 'log', '-1', '--format=%H %s', 'main'], capture_output=True,
+                                     text=True, encoding='utf-8').stdout.strip().partition(' ')
+    daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key].get('result', 'FAIL'),
+                    'suites': gate_suites(Path(status[key]['receipt']), Path(status[key]['receipt']).parent)}
+                   for key in ('last', 'last_red') if status.get(key, {}).get('receipt')]
+    keys = ('current', 'current_mac', 'current_win', 'verified', 'mac_verified', 'win_verified', 'last', 'last_mac', 'last_win')
+    return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
+            'flaky': status.get('flaky', [])[-5:], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -586,6 +704,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if len(data) > LOG_TAIL:
                     # From the first whole line.
                     data = data[-LOG_TAIL:].partition(b'\n')[2]
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif path == '/api/gate':
+            self._json(200, gate_state())
+        elif path == '/api/gate/failure':
+            log = Path(urllib.parse.parse_qs(query).get('log', [''])[0])
+            if not gate_log_allowed(log):
+                return self._json(403, {'error': 'forbidden_path'})
+            if not log.exists():
+                return self._json(404, {'error': 'log_gone'})
+            data = failure_excerpt(log).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'text/plain; charset=utf-8')
             self.send_header('Content-Length', str(len(data)))

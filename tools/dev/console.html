@@ -131,6 +131,33 @@
   }
   #toast.note { border-left-color: var(--accent); }
 
+  header .tabs { margin-left: 4px; }
+  main[hidden] { display: none; }
+  #gate { overflow: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .card { display: grid; grid-template-columns: 4px minmax(0, 1fr); min-height: 52px; background: var(--plate); border: 1px solid var(--line); }
+  .card .body { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; min-width: 0; }
+  .card .name { font: 600 12px/1.2 var(--mono); color: var(--text-2); }
+  .tabs button[data-tone="ok"] { color: var(--ok); } .tabs button[data-tone="bad"] { color: var(--bad); }
+  .tabs button[data-tone="wait"] { color: var(--wait); }
+  .tabs button[aria-pressed="true"][data-tone] { color: var(--on-accent); }
+  .commits { margin: 0 0 12px; font: 12px/1.6 var(--mono); color: var(--text-2); }
+  .commits b { margin-right: 8px; font-weight: 400; color: var(--text-3); }
+  .suites { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .tile { display: grid; grid-template-columns: 4px minmax(0, 1fr); height: auto; padding: 0; border-radius: 0; text-align: left;
+          white-space: normal; background: var(--plate); border: 1px solid var(--line); }
+  .tile .body { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; min-width: 0; }
+  .tile .name { font: 600 12px/1.2 var(--mono); overflow-wrap: anywhere; }
+  div.tile { cursor: default; }
+  .tile[aria-pressed="true"] { border-color: var(--accent); }
+  #gate .logs { flex: none; min-height: 0; }
+  #gate .viewer { flex: none; height: 380px; }
+  #failure {
+    position: absolute; inset: 0; margin: 0; padding: 8px 12px; overflow: auto; background: #0F0F0F; border: 1px solid var(--line);
+    font: 12px/1.5 var(--mono); color: #CFCFCF; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #failure .e { color: var(--bad); }
+
   @media (max-width: 900px) {
     .row { grid-template-columns: 4px 1fr; padding: 0 12px 8px 0; }
     .row > :not(.stripe) { grid-column: 2; }
@@ -144,9 +171,10 @@
 <body>
 <header>
   <div class="brand"><div><small>AGENTIC COMPLEX</small><h1>开发控制台</h1></div></div>
+  <div class="tabs" id="pages" role="group" aria-label="页面"></div>
   <div class="facts" id="facts"></div>
 </header>
-<main>
+<main id="dev">
   <section>
     <h2>组件</h2>
     <div id="rows"></div>
@@ -164,6 +192,29 @@
       <div id="log" role="log" aria-label="log"></div>
       <button class="primary" id="latest">↓ 最新</button>
     </div>
+  </section>
+</main>
+<main id="gate" hidden>
+  <section>
+    <h2>状态与锁</h2>
+    <div class="cards" id="verdicts"></div>
+    <div class="detail" id="flaky"></div>
+    <div class="cards" id="locks"></div>
+  </section>
+  <section>
+    <h2>合入批次</h2>
+    <div class="bar">
+      <div class="tabs" id="runs" role="group" aria-label="门禁轮次"></div>
+      <span class="count" id="batch"></span>
+      <span class="path" id="batch-path" data-copy title="点击复制路径"></span>
+    </div>
+    <div class="commits" id="commits"></div>
+  </section>
+  <section class="logs">
+    <h2>套件</h2>
+    <div class="suites" id="suites"></div>
+    <div class="bar"><span class="count" id="failure-lines"></span><span class="path" id="failure-path" data-copy title="点击复制路径"></span></div>
+    <div class="viewer"><pre id="failure" aria-label="失败摘录"></pre></div>
   </section>
 </main>
 <div id="toast" role="alert"></div>
@@ -318,7 +369,7 @@ function paint() {
   if (s.gpu_lock) facts.push(['GPU 锁', s.gpu_lock, null, !s.gpu_lock.startsWith('devconsole:')]);
   $('facts').innerHTML = facts.map(([k, v, copy, warn]) =>
     `<span class="fact${warn ? ' warn' : ''}" title="${esc(copy ?? String(v))}"${copy ? ` data-copy="${esc(copy)}"` : ''}><b>${k}</b>${esc(String(v))}</span>`).join('');
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-pressed', String(b.textContent === shown));
+  for (const b of document.querySelectorAll('#tabs button, #records button')) b.setAttribute('aria-pressed', String(b.textContent === shown));
   // LRMs keep the path's slashes in place inside the right-to-left box that ellipsizes its start.
   $('path').textContent = `\u200e${s.logs?.[shown] ?? ''}\u200e`;
   $('path').dataset.copy = s.logs?.[shown] ?? '';
@@ -414,6 +465,134 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-copy]');
   if (el?.dataset.copy) navigator.clipboard.writeText(el.dataset.copy).then(() => toast(`已复制 ${el.dataset.copy}`, true));
 });
+
+// The pages: the components with their logs, and the gate's records.
+const PAGES = [['dev', '开发'], ['gate', '门禁']];
+let page = 'dev', gate = null, pickedRun = null, pickedSuite = null, failureKey = '';
+for (const [name, label] of PAGES) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.setAttribute('aria-pressed', String(name === page));
+  b.onclick = () => {
+    page = name;
+    $('dev').hidden = name !== 'dev';
+    $('gate').hidden = name !== 'gate';
+    for (const x of $('pages').children) x.setAttribute('aria-pressed', String(x === b));
+    if (name === 'gate') refreshGate();
+  };
+  $('pages').append(b);
+}
+
+const TONES = { PASS: 'ok', FAIL: 'bad' };
+const FAILURE_LINE = /^(FAIL|ERROR): |^\s*not ok |^\s+\d+\) \[|^ FAIL  |Error\b/;
+const clock = (iso) => new Date(iso).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' });
+const ago = (seconds) => {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
+  return m >= 60 ? `${Math.floor(m / 60)} 小时 ${m % 60} 分钟` : `${m} 分钟`;
+};
+const card = (tone, name, pill, detail) =>
+  `<div class="card ${tone}"><span class="stripe"></span><div class="body"><span class="name">${esc(name)}</span><span class="pill">${esc(pill)}</span><span class="detail">${esc(detail)}</span></div></div>`;
+
+// [key, label, tone, run] of every run the page can show: the land batch's, then the gate daemon's.
+function gateRuns(g) {
+  const land = (g.land?.runs ?? []).map((r) => [`land ${r.n}`, `#${r.n} ${r.result === 'PASS' ? '通过' : r.result === 'FAIL' ? '红' : '运行中'}`, TONES[r.result] ?? 'wait', r]);
+  const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, r.key === 'last' ? '守护·验证' : '守护·最近红', TONES[r.result] ?? 'off', r]);
+  return [...land, ...daemon];
+}
+
+function paintGate() {
+  const g = gate, d = g.daemon;
+  $('verdicts').innerHTML = card('off', 'main', short(g.main.sha), g.main.subject) + [
+    ['提交档', 'verified', 'current', 'last'], ['mac 档', 'mac_verified', 'current_mac', 'last_mac'], ['win 档', 'win_verified', 'current_win', 'last_win'],
+  ].map(([name, verified, current, last]) => {
+    const cur = d[current], l = d[last];
+    if (cur) return card('wait', name, `验证中 ${short(cur.sha)}`, `${cur.kind ?? ''} 自 ${clock(cur.started_at)}`);
+    if (d[verified] === g.main.sha) return card('ok', name, `绿 ${short(g.main.sha)}`, '就是 main');
+    if (l?.result === 'FAIL') return card('bad', name, `红 ${short(l.sha)}`, (l.red ?? []).join(', '));
+    return card('off', name, `绿停在 ${short(d[verified])}`, 'main 在它前面');
+  }).join('');
+  $('flaky').textContent = g.flaky.length ? `最近 flaky: ${g.flaky.map((f) => `${short(f.sha)} ${f.suites.join('+')}`).join(' · ')}` : '';
+  $('locks').innerHTML = g.locks.map((l) => card(l.waiting ? 'wait' : l.holders.length ? 'ok' : 'off', l.name,
+    l.holders.length ? `持有 ${l.holders.length}${l.waiting ? ` · 等 ${l.waiting}` : ''}` : '空闲',
+    l.holders.map((h) => `${h.label} ${clock(h.since)}`).join(' | '))).join('');
+
+  const runs = gateRuns(g);
+  if (!runs.some(([key]) => key === pickedRun)) {
+    // The land batch's newest run with a verdict, else its newest run, else the gate daemon's.
+    const batch = runs.filter(([key]) => key.startsWith('land '));
+    pickedRun = (batch.filter(([, , , r]) => r.result).at(-1) ?? batch.at(-1) ?? runs[0])?.[0] ?? null;
+    pickedSuite = null;
+  }
+  $('runs').replaceChildren(...runs.map(([key, label, tone]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.dataset.tone = tone;
+    b.setAttribute('aria-pressed', String(key === pickedRun));
+    b.onclick = () => { pickedRun = key; pickedSuite = null; paintGate(); };
+    return b;
+  }));
+  const land = g.land, leader = g.locks.find((l) => l.name === 'land');
+  $('batch').textContent = land
+    ? `${leader.holders[0]?.label ?? '没有领头'} · ${leader.waiting} 个在等 · 日志 ${ago(land.updated)}前更新` : '没有合入批次日志';
+  $('batch-path').textContent = `\u200e${land?.log ?? ''}\u200e`;
+  $('batch-path').dataset.copy = land?.log ?? '';
+
+  const run = runs.find(([key]) => key === pickedRun)?.[3];
+  $('commits').innerHTML = (run?.commits ?? []).map((c) => `<div><b>${esc(c.sha)}</b>${esc(c.subject)}</div>`).join('')
+    || (run && !run.commits ? `<div><b>${esc(short(run.sha))}</b></div>` : '');
+  const suites = run?.suites ?? [];
+  if (!suites.some((s) => s.id === pickedSuite)) pickedSuite = suites.find((s) => s.status === 'FAIL')?.id ?? null;
+  $('suites').innerHTML = suites.length ? suites.map((s) => {
+    const tone = s.cached ? 'off' : TONES[s.status] ?? 'wait';
+    const detail = [s.cached ? '缓存' : s.status, s.seconds != null && `${Math.round(s.seconds)} s`,
+      s.tests != null && `${s.tests} 条`, s.failures && `${s.failures} 失败`].filter(Boolean).join(' · ');
+    const body = `<span class="stripe"></span><span class="body"><span class="name">${esc(s.id)}</span><span class="detail">${esc(detail)}</span></span>`;
+    return s.status === 'FAIL'
+      ? `<button class="tile ${tone}" data-suite="${esc(s.id)}" aria-pressed="${s.id === pickedSuite}">${body}</button>`
+      : `<div class="tile ${tone}">${body}</div>`;
+  }).join('') : '<span class="detail">这一轮还没有套件结束;结果在它跑完后出现</span>';
+  for (const b of $('suites').querySelectorAll('button')) b.onclick = () => { pickedSuite = b.dataset.suite; paintGate(); };
+  paintFailure(suites.find((s) => s.id === pickedSuite));
+}
+
+async function paintFailure(suite) {
+  const key = `${pickedRun}|${suite?.id}|${suite?.log}`;
+  if (key === failureKey) return;
+  failureKey = key;
+  const pre = $('failure');
+  $('failure-lines').textContent = suite ? suite.lines.join(' · ') : '';
+  $('failure-path').textContent = `\u200e${suite?.log ?? ''}\u200e`;
+  $('failure-path').dataset.copy = suite?.log ?? '';
+  if (!suite) { pre.textContent = '没有红的套件'; return; }
+  if (!suite.log) { pre.textContent = '这一轮没有保留日志'; return; }
+  pre.textContent = '读取中…';
+  let res;
+  try {
+    res = await fetch('/api/gate/failure?log=' + encodeURIComponent(suite.log));
+  } catch {
+    failureKey = '';
+    return;
+  }
+  if (failureKey !== key) return;
+  const text = res.ok ? await res.text() : res.status === 404 ? '日志已清理' : `读不了: ${res.status}`;
+  pre.innerHTML = (text || '没有找到失败行').split('\n').map((line) => FAILURE_LINE.test(line) ? `<span class="e">${esc(line)}</span>` : esc(line)).join('\n');
+}
+
+// The page repaints only when the records changed, so a selection or a click is not lost to the refresh.
+let gateKey = '';
+async function refreshGate() {
+  let text;
+  try {
+    text = await (await fetch('/api/gate')).text();
+  } catch {
+    return;
+  }
+  if (text === gateKey) return;
+  gateKey = text;
+  gate = JSON.parse(text);
+  paintGate();
+}
+setInterval(() => { if (page === 'gate') refreshGate(); }, 5000);
 
 (async function loop() {
   await Promise.all([refresh(), refreshLog()]);

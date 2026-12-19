@@ -670,5 +670,268 @@ class CheckTest(Paths):
         fakes['shell'].start.assert_not_called()
 
 
+UNITTEST_LOG = """\
+..F.
+======================================================================
+FAIL: test_a_held_back_report (test_daemon_audit_fixes.HeldReportTest.test_a_held_back_report)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/w/agent/agentd/tests/test_daemon_audit_fixes.py", line 106, in test_a_held_back_report
+    self.assertEqual(len(produced), 1)
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 6 tests in 3.534s
+
+FAILED (failures=1)
+"""
+
+TAP_LOG = """\
+TAP version 13
+# Subtest: the shell starts in the display language config.json names
+not ok 1 - the shell starts in the display language config.json names
+  ---
+  duration_ms: 30017.02
+  error: 'no config error in /tmp/e2e-language/logs/companion.log'
+  code: 'ERR_ASSERTION'
+  ...
+# Subtest: agentd starts as the configured character
+ok 2 - agentd starts as the configured character
+  ---
+  duration_ms: 2302.67
+  ...
+"""
+
+PLAYWRIGHT_LOG = """\
+  ✓  317 [chromium] › tests/e2e/today.spec.ts:1:1 › a passing test that says failed in its name (1.1s)
+  ✘  318 [chromium] › tests/e2e/today.spec.ts:7:1 › a row opens the tasks page (5.9s)
+
+
+  1) [chromium] › tests/e2e/today.spec.ts:7:1 › a row opens the tasks page
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Expected: "ask"
+    Received: "err"
+
+  1 failed
+    [chromium] › tests/e2e/today.spec.ts:7:1 › a row opens the tasks page
+  329 passed (2.0m)
+"""
+
+VITEST_LOG = """\
+ ✓ tests/unit/a.test.tsx (3 tests)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/home.test.tsx > home tiles > names the keys by the registry
+AssertionError: expected 9 to be 10
+
+ ❯ tests/unit/home.test.tsx:41:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/onboarding-page.test.tsx > onboarding page > walks the four steps
+Error: timed out
+
+ Test Files  2 failed | 315 passed (317)
+"""
+
+
+class FailureExcerptTest(unittest.TestCase):
+    """The failing parts of a suite's log, in the formats the gate's suites write."""
+
+    def excerpt(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp, 'suite.log')
+            log.write_text(text, encoding='utf-8')
+            return dc.failure_excerpt(log)
+
+    def test_unittest_keeps_the_failure_through_its_assertion_and_not_the_count(self):
+        out = self.excerpt(UNITTEST_LOG)
+        self.assertIn('FAIL: test_a_held_back_report', out)
+        self.assertIn('AssertionError: 2 != 1', out)
+        self.assertNotIn('Ran 6 tests', out)
+
+    def test_tap_keeps_the_not_ok_block_and_not_the_passing_one(self):
+        out = self.excerpt(TAP_LOG)
+        self.assertIn('no config error in /tmp/e2e-language/logs/companion.log', out)
+        self.assertNotIn('agentd starts as the configured character', out)
+
+    def test_playwright_keeps_the_numbered_failure_and_not_a_passing_line_that_says_failed(self):
+        out = self.excerpt(PLAYWRIGHT_LOG)
+        self.assertIn('Received: "err"', out)
+        self.assertNotIn('a passing test that says failed', out)
+        self.assertNotIn('329 passed', out)
+
+    def test_vitest_keeps_each_failed_test_and_stops_at_the_totals(self):
+        out = self.excerpt(VITEST_LOG)
+        self.assertIn('expected 9 to be 10', out)
+        self.assertIn('Error: timed out', out)
+        self.assertNotIn('Test Files', out)
+
+    def test_a_log_without_a_failure_line_shows_its_last_lines(self):
+        text = ''.join(f'violation {n}\n' for n in range(100))
+        out = self.excerpt(text).splitlines()
+        self.assertEqual((out[0], out[-1], len(out)), ('violation 60', 'violation 99', dc.FAILURE_LINES))
+
+    def test_a_long_block_is_cut_and_many_blocks_are_counted(self):
+        out = self.excerpt('FAIL: a\n' + ''.join(f'line {n}\n' for n in range(500))).splitlines()
+        self.assertEqual(len(out), dc.FAILURE_LINES)
+        many = ''.join(f'FAIL: test_{n}\ntrace {n}\n' for n in range(dc.FAILURE_BLOCKS + 5))
+        out = self.excerpt(many)
+        self.assertIn(f'FAIL: test_{dc.FAILURE_BLOCKS - 1}', out)
+        self.assertNotIn(f'FAIL: test_{dc.FAILURE_BLOCKS}\n', out)
+        self.assertIn('5 more', out)
+
+    def test_a_directory_shows_each_module_log_that_failed_under_its_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'test_a.py.log').write_text('....\nOK\n', encoding='utf-8')
+            (Path(tmp) / 'test_b.py.log').write_text(UNITTEST_LOG, encoding='utf-8')
+            out = dc.failure_excerpt(Path(tmp))
+        self.assertIn('test_b.py.log', out)
+        self.assertIn('AssertionError: 2 != 1', out)
+        self.assertNotIn('test_a.py.log', out)
+
+
+LAND_LOG = """\
+== run 1: {a} on main {m}
+gate-daemon: linked inputs and agent/.venv into /w/land-batch
+SELECT: 23 of 48 suites for 50 changed files since main
+WEB-VISUAL 329 passed 1 failed
+logs: {logs}
+receipt: /w/land-batch/.local/gate-receipts/dev/r1.json
+GATE FAIL
+== run 2: {b} on main {m}
+gate-daemon: linked inputs and agent/.venv into /w/land-batch
+receipt: /w/land-batch/.local/gate-receipts/dev/r2.json
+GATE PASS
+== run 3: {c} on main {m}
+gate-daemon: linked inputs and agent/.venv into /w/land-batch
+"""
+
+
+class GateTest(Paths):
+    """What the console's gate page reads from the gate's records in the main checkout."""
+
+    def setUp(self):
+        super().setUp()
+        self.main = Path(self.tmp.name, 'main')
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(self.main)], check=True)
+        self.shas = []
+        for n in range(3):
+            subprocess.run(['git', '-C', str(self.main), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q',
+                            '--allow-empty', '-m', f'commit {n}'], check=True)
+            self.shas.append(subprocess.check_output(['git', '-C', str(self.main), 'rev-parse', 'HEAD'], text=True).strip())
+        for name, value in {'MAIN': self.main, 'GATE_STATUS': self.main / '.local/gate-daemon/status.json',
+                            'GATE_DAEMON_LOGS': self.main / '.local/gate-daemon/logs',
+                            'LAND_LOGS': self.main / '.local/gate-logs', 'RECEIPTS': self.main / '.local/gate-receipts',
+                            'LOCK_DIR': Path(self.tmp.name, 'locks')}.items():
+            p = mock.patch.object(dc, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        dc.commits_since.cache_clear()
+        # gate.py keeps a failed run's logs in a host-gate.* directory of the temp dir.
+        self.gate_logs = Path(tempfile.mkdtemp(prefix='host-gate.'))
+        self.addCleanup(shutil.rmtree, self.gate_logs, ignore_errors=True)
+        (self.gate_logs / 'web-visual.log').write_text(PLAYWRIGHT_LOG, encoding='utf-8')
+        dc.LAND_LOGS.mkdir(parents=True)
+        self.land_log = dc.LAND_LOGS / 'land-a-1.log'
+
+    def receipt(self, name, suites):
+        path = dc.RECEIPTS / 'dev' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'suites': suites}), encoding='utf-8')
+
+    def land(self, **extra):
+        shas = dict(a=self.shas[1], b=self.shas[2], c=self.shas[2], m=self.shas[0], logs=self.gate_logs)
+        self.land_log.write_text(LAND_LOG.format(**shas), encoding='utf-8')
+        self.receipt('r1.json', [
+            {'id': 'web-visual', 'status': 'FAIL', 'seconds': 120.5, 'tests': None, 'failures': 1, 'cached': None,
+             'lines': ['WEB-VISUAL 329 passed 1 failed'], 'log': 'web-visual.log'},
+            {'id': 'web-unit', 'status': 'PASS', 'seconds': 40.0, 'tests': 3943, 'failures': 0, 'cached': 'abc',
+             'lines': [], 'log': 'web-unit.log'}])
+        self.receipt('r2.json', [])
+
+    def test_a_land_batch_is_its_runs_with_commits_result_and_suites(self):
+        self.land()
+        runs = dc.gate_state()['land']['runs']
+        self.assertEqual([(r['n'], r['result']) for r in runs], [(1, 'FAIL'), (2, 'PASS'), (3, None)])
+        self.assertEqual([c['subject'] for c in runs[0]['commits']], ['commit 1'])
+        self.assertEqual([c['subject'] for c in runs[1]['commits']], ['commit 2', 'commit 1'])
+        red, green = runs[0]['suites']
+        self.assertEqual((red['id'], red['status'], red['log']), ('web-visual', 'FAIL', str(self.gate_logs / 'web-visual.log')))
+        self.assertEqual((green['status'], green['cached']), ('PASS', True))
+        self.assertEqual(runs[2]['suites'], [])
+
+    def test_the_newest_land_log_is_the_batch(self):
+        self.land()
+        older = dc.LAND_LOGS / 'land-old.log'
+        older.write_text('== run 1: x on main y\nGATE PASS\n', encoding='utf-8')
+        os.utime(older, (1, 1))
+        self.assertEqual(dc.gate_state()['land']['log'], str(self.land_log))
+
+    def test_no_gate_records_is_an_empty_state_not_an_error(self):
+        shutil.rmtree(dc.LAND_LOGS)
+        state = dc.gate_state()
+        self.assertEqual((state['land'], state['daemon']), (None, {}))
+        self.assertEqual(state['main']['subject'], 'commit 2')
+
+    def test_the_daemon_runs_come_from_its_receipts(self):
+        folder = dc.GATE_DAEMON_LOGS / 'abc-rerun'
+        folder.mkdir(parents=True)
+        (folder / 'gate-receipt.json').write_text(json.dumps({'suites': [
+            {'id': 'agentd-unit', 'status': 'FAIL', 'seconds': 9, 'tests': 5, 'failures': 1, 'cached': None, 'lines': [],
+             'log': 'agentd-unit/'}]}), encoding='utf-8')
+        dc.GATE_STATUS.parent.mkdir(parents=True, exist_ok=True)
+        dc.GATE_STATUS.write_text(json.dumps({
+            'verified': self.shas[2], 'current': {'sha': self.shas[2], 'kind': 'verify', 'started_at': 'now'},
+            'last_red': {'sha': self.shas[1], 'suites': ['agentd-unit'], 'receipt': str(folder / 'gate-receipt.json')}}),
+            encoding='utf-8')
+        state = dc.gate_state()
+        self.assertEqual(state['daemon']['verified'], self.shas[2])
+        self.assertEqual(state['daemon']['current']['kind'], 'verify')
+        [run] = state['daemon_runs']
+        self.assertEqual((run['sha'], run['suites'][0]['log']), (self.shas[1], str(folder / 'agentd-unit')))
+
+    def test_locks_list_each_holder_and_how_many_wait(self):
+        tickets = [dict(label='gate dev x', pid=1, since='t', holding=True), dict(label='gate dev y', pid=2, since='t', holding=False)]
+        with mock.patch.object(dc.fifo_lock, 'queue', lambda name, directory=None: tickets if name == 'gate' else []):
+            locks = {lock['name']: lock for lock in dc.gate_state()['locks']}
+        self.assertEqual((locks['gate']['holders'], locks['gate']['waiting']), ([{'label': 'gate dev x', 'since': 't', 'pid': 1}], 1))
+        self.assertEqual((locks['land']['holders'], locks['land']['waiting']), ([], 0))
+
+    def test_only_a_gate_log_dir_or_a_daemon_receipt_dir_is_served(self):
+        dc.GATE_DAEMON_LOGS.mkdir(parents=True)
+        inside = dc.GATE_DAEMON_LOGS / 'x.log'
+        inside.write_text('FAIL: a\n', encoding='utf-8')
+        self.assertTrue(dc.gate_log_allowed(inside))
+        self.assertTrue(dc.gate_log_allowed(self.gate_logs / 'web-visual.log'))
+        for refused in ('/etc/passwd', str(dc.GATE_DAEMON_LOGS / '..' / '..' / '..' / '.git/config'),
+                        str(self.gate_logs / '..' / 'other' / 'x.log'), str(self.gate_logs / '..' / '..' / '..' / 'etc/passwd')):
+            self.assertFalse(dc.gate_log_allowed(refused), refused)
+
+    def test_the_failure_route_serves_an_allowed_log_and_says_gone_for_a_deleted_one(self):
+        server = dc.http.server.ThreadingHTTPServer(('127.0.0.1', 0), dc.Handler)
+        dc.threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def get(path):
+            connection = dc.http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
+            connection.request('GET', path, headers={'Host': f'127.0.0.1:{dc.PORT}'})
+            response = connection.getresponse()
+            return response.status, response.read()
+        log = dc.GATE_DAEMON_LOGS / 'x.log'
+        log.parent.mkdir(parents=True)
+        log.write_text(UNITTEST_LOG, encoding='utf-8')
+        quoted = dc.urllib.parse.quote(str(log))
+        status, body = get('/api/gate/failure?log=' + quoted)
+        self.assertEqual(status, 200)
+        self.assertIn(b'AssertionError: 2 != 1', body)
+        log.unlink()
+        self.assertEqual(get('/api/gate/failure?log=' + quoted)[0], 404)
+        self.assertEqual(get('/api/gate/failure?log=' + dc.urllib.parse.quote('/etc/passwd'))[0], 403)
+
+
 if __name__ == '__main__':
     unittest.main()
