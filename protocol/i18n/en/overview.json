@@ -487,7 +487,7 @@
       "none": "No record",
       "atComputer": "You at the computer {{time}}",
       "scrOff": "Screen Awareness is off; nothing recorded",
-      "said": "She Spoke",
+      "said": "Character Spoke",
       "saidNote": "Started {{self}} │ replied {{reply}}",
       "done": "Things Done",
       "toDone": "View completed tasks",
@@ -507,7 +507,7 @@
     },
     "side": {
       "label": "Right column",
-      "her": "Her",
+      "her": "Character",
       "clips": "Motions",
       "apps": "Apps",
       "day": "This Day",
@@ -515,19 +515,19 @@
       "range30": "30-Day Total"
     },
     "her": {
-      "noStates": "No record yet of her standing, sitting or walking.",
+      "noStates": "No record yet of the character standing, sitting or walking.",
       "self": "Spoke First",
       "reply": "Replied",
       "voice": "Voice {{time}}",
-      "touch": "You Touched Her",
+      "touch": "Touches",
       "giveWay": "Made Way",
-      "giveWayNote": "When the front window covered her",
-      "band": "Her stance by hour",
+      "giveWayNote": "When the front window covered the character",
+      "band": "Character stance by hour",
       "state": "Stance"
     },
     "state": {
       "sit": "Sitting",
-      "sit_window": "On a Window",
+      "sit_window": "On Window",
       "stand": "Standing",
       "walk": "Walking"
     },
@@ -605,7 +605,7 @@
     },
     "cal": {
       "title": "Talk Calendar │ {{from}} – {{to}}",
-      "tip": "Talk {{count}}× │ she started {{self}} │ replies {{reply}}",
+      "tip": "Talk {{count}}× │ character started {{self}} │ replies {{reply}}",
       "none": "No record",
       "mean": "Daily avg. {{value}}",
       "peak": "Most: {{date}} {{value}}",
@@ -627,12 +627,12 @@
       },
       "ask": {
         "approval": "Approve",
-        "question": "She asks",
+        "question": "Question",
         "review": "Review"
       },
       "rem": "Reminder",
       "talk": "Chat",
-      "her": "She",
+      "her": "Character",
       "you": "You"
     },
     "note": {

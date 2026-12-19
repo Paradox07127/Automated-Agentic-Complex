@@ -170,7 +170,9 @@ function EventRow({ e, go }: { e: DayEvent; go: Go }) {
       {e.open && <button type="button" aria-label={tt('stats.events.open', { who: e.who, title: e.title, note: e.note })} onClick={() => e.open && go(e.open)} />}
       <span className={`${s.evT} num`}>{formatClock(e.at)}</span>
       <i className={s.evMark} data-kind={e.kind} aria-hidden="true" />
-      <span className={s.evWho}>{e.who}</span>
+      <span className={s.evWho} title={e.who}>
+        {e.who}
+      </span>
       <span className={s.evTitle} title={e.title}>
         {e.title}
       </span>

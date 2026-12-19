@@ -25,7 +25,11 @@ export function NumBlock({ label, value, unit, note, warn, badge }: NumBlockProp
         {value}
         {unit && <small>{unit}</small>}
       </b>
-      {note != null && <span className={styles.note}>{note}</span>}
+      {note != null && (
+        <span className={styles.note} title={typeof note === 'string' ? note : undefined}>
+          {note}
+        </span>
+      )}
       {badge != null && <span className={styles.badge}>{badge}</span>}
     </div>
   );

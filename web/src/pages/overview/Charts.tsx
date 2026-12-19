@@ -180,7 +180,9 @@ export function CalScale() {
 export function Tally({ name, frac, tone, value, note, title }: { name: string; frac?: number; tone?: string; value: ReactNode; note?: string; title?: string }) {
   return (
     <div className={s.tally} title={title}>
-      <span className={s.tName}>{name}</span>
+      <span className={s.tName} title={name}>
+        {name}
+      </span>
       {frac != null ? (
         <span className={s.tBar}>
           <i data-tone={tone} style={{ width: `${Math.max(0, Math.min(1, frac)) * 100}%` }} />
