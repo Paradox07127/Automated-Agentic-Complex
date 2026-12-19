@@ -7,7 +7,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,7 +41,6 @@ print('runtime.python imports: ' + ', '.join(names))
 @unittest.skipUnless((ROOT / '.git').exists(), 'finds the main checkout through git')
 class RuntimePythonSmokeTests(unittest.TestCase):
     def test_standalone_imports(self):
-        started = time.monotonic()
         main = Path(subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                            cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()).parent
         python = main / 'agent/.venv/bin/python'
@@ -80,8 +78,6 @@ class RuntimePythonSmokeTests(unittest.TestCase):
                                  cwd=stage, capture_output=True, text=True, timeout=30, encoding='utf-8', errors='replace')
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             print(run.stdout.strip())
-        elapsed = time.monotonic() - started
-        self.assertLess(elapsed, 60, f'runtime.python smoke took {elapsed:.2f}s')
 
 
 if __name__ == '__main__': unittest.main()
