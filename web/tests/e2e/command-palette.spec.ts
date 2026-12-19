@@ -50,6 +50,16 @@ test('⌘K 「内核」 re-checks the kernel and lands on the settings kernel ro
   expect(errors).toEqual([]);
 });
 
+test('⌘K\'s veil does not blur while the shell reduces transparency', async ({ page }) => {
+  const errors = collectErrors(page);
+  await palette(page, '内核');
+  const veil = page.locator('[data-part="veil"]');
+  await expect(veil).not.toHaveCSS('backdrop-filter', 'none');
+  await page.evaluate(() => document.documentElement.setAttribute('data-reduce-transparency', ''));
+  await expect(veil).toHaveCSS('backdrop-filter', 'none');
+  expect(errors).toEqual([]);
+});
+
 test('⌘1–3 switch pages and ⌘, opens settings in the web layer', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');

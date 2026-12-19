@@ -7,7 +7,7 @@ import { fxCalm, Icon, IconBtn, isTyping, Menu, pageKeysOff, useGameClip, type M
 import { RoundKey } from '../ui/game';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
-import { routeOff } from './switches';
+import { offReason, routeOff } from './switches';
 import type { PageRoute } from './types';
 import styles from './CommandBar.module.css';
 import more from './CommandBar.more.module.css';
@@ -80,8 +80,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...(r.id === activeId ? { current: true } : {}),
     onSelect: () => navigate({ page: r.id as PageId }),
   });
-  // 舞蹈 is a pane of 角色, listed after it.
-  const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', desc: t('commandBar.use.dance'), onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
+  // 舞蹈 is a pane of 角色, listed after it; while its plug-in is off it opens the pane, which says so.
+  const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', desc: t('commandBar.use.dance'), ...(plugins.dance ? {} : { off: offReason('dance') }), onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
   const search: MenuItem = { kind: 'item', label: t('commandBar.searchAll'), icon: 'search', desc: t('commandBar.use.search'), hint: keyText('⌘K'), onSelect: onSearch };
   const home = route('home');
   const settings = route('settings');

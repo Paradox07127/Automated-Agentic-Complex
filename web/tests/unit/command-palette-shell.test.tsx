@@ -12,6 +12,7 @@ import { pick, TASKS, WIRE_FACTS } from '../../src/mock/fixtures';
 import { T1, T3 } from '../../src/mock/fixtures/ids';
 import { toast as pushToast } from '../../src/shell/toast';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
+import { CommandBar } from '../../src/shell/CommandBar';
 import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data';
 import { look as runLook, openQuickInput as runQuickInput, resetDesktopOff } from '../../src/shell/desktopOps';
 import { visibleRoutes } from '../../src/shell/registry';
@@ -236,6 +237,38 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     expect(opts?.action).toBeUndefined();
   });
 
+  describe('turning 语音 on', () => {
+    afterEach(() => void (window.location.hash = ''));
+
+    /** agentd answers `voice_slow` with `slow`; 语音 is saved off. */
+    const machine = (slow: boolean) => {
+      const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+      vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+        path.startsWith('/capabilities') ? { status: 200, body: { voice_slow: slow } } : dispatch(method, path, body),
+      );
+      savedAs({ [pluginKey('voice')]: false });
+      return saves();
+    };
+
+    it('on a slow machine saves nothing and opens the 语音 card, which asks first', async () => {
+      const save = machine(true);
+      mount();
+      search('语音');
+      await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 语音/ })));
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/features\?(.*&)?item=plugins\.voice(&|$)/));
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('on a machine fast enough saves it at once', async () => {
+      const save = machine(false);
+      mount();
+      search('语音');
+      await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^开启 语音/ })));
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('voice')]: true }));
+      expect(window.location.hash).toBe('');
+    });
+  });
+
   it('a refused save says the shell refused it, not the shell\'s raw error', async () => {
     serve();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -282,6 +315,55 @@ describe('⌘K index reads only what each page reads', () => {
     setPlugins({ [pluginKey('coding_sessions')]: true });
     const index = await loadPaletteIndex();
     expect(index.tasks.map((t) => t.id)).toEqual([own.session_id]);
+  });
+
+  it('a sessions read that fails is named as the 智能体会话 plug-in in the missing line', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      path === '/sessions' ? { status: 500, body: null, error: { code: 'internal', detail: 'internal' } } : dispatch(method, path, body),
+    );
+    setPlugins({ [pluginKey('coding_sessions')]: true });
+    mount();
+    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '周报' } });
+    expect((await screen.findByText(/^部分数据源暂未加载/)).textContent).toBe('部分数据源暂未加载（智能体会话），相应分类未纳入搜索');
+  });
+});
+
+describe('舞蹈 while its plug-in is off', () => {
+  afterEach(() => void (window.location.hash = ''));
+
+  const danceRow = () => within(screen.getByRole('listbox')).getAllByRole('option').find((o) => o.textContent?.startsWith('舞蹈'))!;
+  const barDance = () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <CommandBar routes={visibleRoutes(false)} activeId="overview" title="每日简报" tabsRef={() => {}} rightRef={() => {}} actionRef={() => {}} onSearch={() => {}} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '每日简报' }));
+    return within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === '舞蹈')!;
+  };
+
+  it('the palette closes its place with the reason; the top bar marks its entry off and still opens the pane', () => {
+    setPlugins({ [pluginKey('dance')]: false });
+    serve();
+    mount();
+    const row = danceRow();
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.textContent).toContain('已关闭：请在「功能」开启「舞蹈」');
+    cleanup();
+    const item = barDance();
+    expect(item.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「舞蹈」');
+    fireEvent.click(item);
+    expect(window.location.hash).toMatch(/^#\/character\?(.*&)?pane=mmd/);
+  });
+
+  it('with dance on both open as they do for any page', () => {
+    serve();
+    mount();
+    const row = danceRow();
+    expect(row.getAttribute('aria-disabled')).toBeNull();
+    cleanup();
+    expect(barDance().hasAttribute('aria-description')).toBe(false);
   });
 });
 

@@ -180,7 +180,7 @@ describe('设置 without the plug-ins\' own rows', () => {
 describe('places of a switched-off plug-in', () => {
   it('lists ⌘K\'s 档案 greyed with where to turn on 「AI 对话」', () => {
     const off = { ...DEFAULT_PLUGINS, light_ai: false } as Record<PluginId, boolean>;
-    const facts = paletteItems('档案', visibleRoutes(false), undefined, {}, {}, off).find((i) => i.key === 'page-facts');
+    const facts = paletteItems('档案', visibleRoutes(false), undefined, {}, {}, off).find((i) => i.key === 'place-facts');
     expect(facts?.run.kind).toBe('off');
     expect(facts?.hint).toContain('AI 对话');
   });

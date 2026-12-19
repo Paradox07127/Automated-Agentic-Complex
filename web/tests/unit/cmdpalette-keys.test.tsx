@@ -6,6 +6,8 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CmdPalette } from '../../src/shell/CmdPalette';
+import { paletteItems } from '../../src/shell/CmdPalette.data';
+import { getPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -109,6 +111,14 @@ describe('⌘K keyboard selection', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.mouseDown(panel.parentElement!.querySelector('[data-part="veil"]')!);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('⌘K row keys', () => {
+  it('a place and a page that open the same page in 开发者模式 keep keys of their own', () => {
+    const hits = paletteItems('diag', visibleRoutes(true), undefined, {}, {}, getPlugins(), { dev: true });
+    expect(hits.length).toBeGreaterThan(1);
+    expect(new Set(hits.map((h) => h.key)).size).toBe(hits.length);
   });
 });
 

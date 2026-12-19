@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../src/shell/plugins';
-import { pageLoads, prefetchIdle } from '../../src/shell/prefetch';
+import { pageLoads, prefetchIdle, prefetchPage } from '../../src/shell/prefetch';
 import type { PageRoute } from '../../src/shell/types';
 
 afterEach(() => vi.restoreAllMocks());
@@ -29,6 +29,18 @@ it('loads each open page in order, not the page it starts on, and passes over a 
   for (const r of routes) preload(r).mockImplementation(() => (order.push(r.id), Promise.resolve()));
   await prefetchIdle(pageLoads(routes, 'home', () => on(['personal_agent', 'coding_sessions'])));
   expect(order).toEqual(['character', 'chat']);
+});
+
+it('a chunk that fails to load does not stop the loads after it', async () => {
+  const next = vi.fn(() => Promise.resolve());
+  await expect(prefetchIdle([() => Promise.reject(new Error('chunk')), next])).resolves.toBeUndefined();
+  expect(next).toHaveBeenCalledOnce();
+});
+
+it('a hover load of a chunk that fails settles without a rejection', async () => {
+  const r = page('chat');
+  preload(r).mockImplementation(() => Promise.reject(new Error('chunk')));
+  await expect(prefetchPage(r)).resolves.toBeUndefined();
 });
 
 it('reads the switches when each page comes up, so one turned off meanwhile is passed over', async () => {

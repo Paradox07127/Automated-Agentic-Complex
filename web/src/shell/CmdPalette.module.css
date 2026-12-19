@@ -17,6 +17,18 @@
   backdrop-filter: blur(6px);
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .veil {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+:global([data-reduce-transparency]) .veil {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .panel {
   position: relative;
   display: flex;

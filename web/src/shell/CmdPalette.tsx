@@ -23,7 +23,8 @@ import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
 import { pluginState, usePlugins, type PluginId } from './plugins';
-import { pluginSaveChanges } from './switches';
+import { pluginSaveChanges, switchRoute } from './switches';
+import type { WireCapabilities } from '../pages/diag/wire';
 import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
@@ -67,11 +68,18 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
 }
 
 /** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice
- *  unless the host restarts it on its own. */
+ *  unless the host restarts it on its own. 语音 where agentd says it would be slow goes to its card instead, which asks first. */
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
   try {
+    if (on && [id, ...withIds].includes('voice')) {
+      const slow = await get<WireCapabilities>('/capabilities?voice_speed=1').then((c) => c.voice_slow === true, () => false);
+      if (slow) {
+        navigate(switchRoute('voice'));
+        return;
+      }
+    }
     const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
     if (r.error) {
       toast(i18next.t('shell:palette.plugin.fail', { name, reason: saveRefused(r.error) }), { severity: 'danger' });
@@ -127,6 +135,7 @@ function missingLabel(path: string): string {
   if (path === '/agent/tasks') return i18next.t('shell:palette.missingSource.agentTasks');
   if (path === '/tasks') return i18next.t('shell:palette.missingSource.operatorTasks');
   if (path === '/memory') return i18next.t('common:nav.memory');
+  if (path === '/sessions') return i18next.t('plugins:coding_sessions');
   return i18next.t('shell:palette.missingSource.other');
 }
 
@@ -263,7 +272,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
               onMouseEnter={() => setSelKey(h.key)}
               onClick={() => run(h)}
             >
-              {h.key.startsWith('page-') && (
+              {(h.key.startsWith('page-') || h.key.startsWith('place-')) && (
                 <span className={styles.icon} aria-hidden="true">
                   {h.icon && <Icon name={h.icon} size={16} />}
                 </span>

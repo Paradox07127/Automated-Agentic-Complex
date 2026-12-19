@@ -10,7 +10,7 @@ const idle = (): Promise<void> => new Promise((done) => (typeof requestIdleCallb
 export const prefetchable = (r: PageRoute, plugins: PluginState): boolean => r.nav !== false && routeOff(r, plugins) === undefined;
 
 /** Loads a page's chunk without rendering it. */
-export const prefetchPage = (r: PageRoute): Promise<void> => r.component.preload?.() ?? Promise.resolve();
+export const prefetchPage = (r: PageRoute): Promise<void> => (r.component.preload?.() ?? Promise.resolve()).catch(() => undefined);
 
 /** A load for each page but `skip`; a page whose plug-in is off when its turn comes is passed over. */
 export const pageLoads = (routes: readonly PageRoute[], skip: string, plugins: () => PluginState): Array<() => Promise<void>> =>
@@ -23,6 +23,6 @@ export async function prefetchIdle(loads: ReadonlyArray<() => Promise<unknown>>)
   await Promise.all(playing.map((a) => a.finished.catch(() => undefined)));
   for (const load of loads) {
     await idle();
-    await load();
+    await load().catch(() => undefined);
   }
 }
