@@ -44,7 +44,7 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       aria-label={t('confirm.label', { title: v.title })}
     >
       <div className={styles.win} data-depth="">
-        <span className={styles.close}>
+        <span className={styles.close} data-region="">
           <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
         </span>
         {v.dangerous && <p className={styles.alarm}>{dangerRuleText(v.dangerRule ?? '')}</p>}

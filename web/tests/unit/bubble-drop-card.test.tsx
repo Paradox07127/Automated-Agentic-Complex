@@ -216,6 +216,25 @@ describe('the drop card', () => {
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
   });
 
+  it.each([
+    ['with choices', scope(1, 0)],
+    ['with none', scope(1, 0, [REPORT.kind === 'file' ? REPORT.path : ''])],
+  ])('✕ while agentd still scopes the drop keeps it away once the scope comes back %s', async (_, scoped) => {
+    const b = mount();
+    let answer: (r: AgentdResponse<unknown>) => void = () => {};
+    b.request.mockImplementation((method, path) => `${method} ${path}` === 'POST /agent/scopes'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve({ status: 404, body: null }));
+    await b.drop(REPORT);
+    await press('关闭');
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
+    await flush(async () => answer({ status: 201, body: scoped }));
+    await flush(async () => {});
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
+    expect(b.action).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+  });
+
   it('a drop a newer one displaced is offered again once the newer one is put away', async () => {
     const b = mount();
     const older = { id: 'drop-a', at: SAMPLED * 1000, items: [REPORT] };

@@ -118,6 +118,15 @@ describe('the bubble approval card', () => {
     await b.cards([plain]);
     expect(screen.getByRole('alertdialog', { name: /^待批准：/ }).hasAttribute('data-danger')).toBe(false);
   });
+
+  it('its ✕, half over the card\'s corner, takes clicks over its whole key, not only where it overlaps the card', async () => {
+    const b = mountBubble();
+    await b.cards([approvalCard()]);
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    const region = within(card).getByRole('button', { name: '折起' }).closest('[data-region]');
+    expect(region).not.toBe(card);
+    expect(card.contains(region)).toBe(true);
+  });
 });
 
 describe('the bubble approval card docked under the menu bar', () => {

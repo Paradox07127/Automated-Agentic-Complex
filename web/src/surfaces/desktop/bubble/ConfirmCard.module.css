@@ -35,7 +35,7 @@
   color: var(--ef-text-1);
 }
 
-/* A dangerous call: the red alarm strip over the band, the rule it hit in one line. */
+/* A dangerous call: the red alarm strip over the band, the rule it hit in full. */
 .alarm {
   flex: none;
   margin: 0;
@@ -45,8 +45,7 @@
   background: var(--ef-danger-vivid);
   color: var(--ef-on-danger-vivid);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 18px var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* The yellow band: 待批准, how many more wait, and the time left at its right end; it moves the panel. */

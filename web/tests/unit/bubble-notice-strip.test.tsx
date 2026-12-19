@@ -100,6 +100,14 @@ describe('system events show in the notice strip', () => {
     screen.getByRole('button', { name: '查看详情' });
     expect(strip()?.textContent).toContain('构建替换测试包：缺少 import');
   });
+
+  it('a strip\'s ✕, half over its corner, takes clicks over its whole key, not only where it overlaps the strip', async () => {
+    const b = mountBubble();
+    await b.cards([DONE]);
+    const region = screen.getByRole('button', { name: '关闭' }).closest('[data-region]');
+    expect(region).not.toBe(strip());
+    expect(strip()?.contains(region)).toBe(true);
+  });
 });
 
 describe('states without text draw nothing', () => {

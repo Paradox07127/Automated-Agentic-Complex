@@ -115,13 +115,13 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     setOffer(waitingOffer(drop, agentOn.current));
     void offerOf(drop, agentOn.current)
       .then(({ scope, choices }) => {
-        if (latestDrop.current !== drop.id) return;
+        if (latestDrop.current !== drop.id || asked.current.has(drop.id)) return;
         if (choices) return setOffer({ card: drop, scope, ...choices, busy: null, note: null });
         setOffer(null);
         return askAbout(drop, scope).then(() => putDrop(drop.id));
       })
       .catch((e: unknown) => {
-        if (latestDrop.current !== drop.id) return;
+        if (latestDrop.current !== drop.id || asked.current.has(drop.id)) return;
         setOffer(null);
         setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
       });

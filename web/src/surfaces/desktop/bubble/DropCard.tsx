@@ -80,7 +80,7 @@ export function DropCard({ kind, items, truncated, acts, tail = null, busy, wait
   return (
     <div className={paper.card} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
       <Paper priority={1}>
-      <p className={`${paper.tag} ${styles.tag}`}>
+      <p className={styles.tag}>
         <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
         <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
       </p>
@@ -112,7 +112,7 @@ export function DropCard({ kind, items, truncated, acts, tail = null, busy, wait
       </div>
       </Paper>
       {tail && (
-        <svg className={paper.tail} viewBox="0 0 12 10" aria-hidden="true">
+        <svg className={styles.tail} viewBox="0 0 12 10" aria-hidden="true">
           <path d="M0 0h12L2 10z" />
         </svg>
       )}

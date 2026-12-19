@@ -1,6 +1,19 @@
 /* 拖给角色 on ConfirmCard's paper: the dropped items, one row each, icon then the name in full (it wraps, never cut). */
-[data-drop] .tag {
+/* No taller than the card: the items scroll, the tag and the choices stay. */
+[data-drop] > [data-stub='Paper'] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tag {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  margin: 0;
   color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 18px var(--ef-font-sans);
 }
 
 .items {
@@ -87,6 +100,29 @@
 }
 
 /* ✕: the game close key at the tag row's right end. */
-[data-drop] .tag > [data-stub='CloseKey'] {
+.tag > [data-stub='CloseKey'] {
   margin-left: auto;
+}
+
+/* Under the paper's bottom edge, in the paper's own white. */
+.tail {
+  position: absolute;
+  bottom: -9px;
+  width: 12px;
+  height: 10px;
+  overflow: visible;
+  fill: var(--ef-raised);
+}
+
+[data-drop][data-tail='right'] .tail {
+  right: 14px;
+  transform: scaleX(-1);
+}
+
+[data-drop][data-tail='left'] .tail {
+  left: 14px;
+}
+
+[data-drop][data-tail='bottom'] .tail {
+  left: calc(50% - 6px);
 }
