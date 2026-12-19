@@ -26,7 +26,7 @@ export function TaskColumn({ view, demo, livePlan, onClose, ...p }: Pick<Drawer,
         planSource={livePlan ? 'live' : 'snapshot'}
         rejecting={demo === 'reject'}
         canReveal={getBridge().capabilities.revealInFinder}
-        onOpenTask={() => navigate({ page: 'overview', sel: task.id })}
+        onOpenTask={() => navigate({ page: 'tasks', sel: task.id })}
       />
       {task.run_id && (
         <>

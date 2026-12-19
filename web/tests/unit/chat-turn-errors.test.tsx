@@ -132,6 +132,39 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
+  it('a stored cause stays on screen while a newly failed turn has the error log read again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1 };
+    const first = { ...turn, turn_id: 'line-old', user_text: '早上好', reply: '', state: 'failed' };
+    const second = { ...turn, id: 2, event_id: 'e2', turn_id: 'line-new', user_text: '再试一次', reply: '', state: 'failed' };
+    let stored = [first];
+    const route: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: stored } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [route] });
+    const cause = 'xiaomi/mimo-v2.6-flash via https://api.xiaomimimo.com/v1: 401: {"error":"Invalid API Key"}';
+    const record = { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1 };
+    let reads = 0;
+    const errors = () => (++reads === 1 ? Promise.resolve({ records: [{ ...record, at: NOW - 60_000, code: 'credentials_rejected', detail: cause, turn_id: 'line-old' }] }) : new Promise<never>(() => {}));
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    expect(await within(thread).findByText(cause)).toBeTruthy();
+
+    stored = [first, second];
+    act(() => onEvent?.({ event: 'line', id: null, data: JSON.stringify({ line_id: 'line-new', text_delta: '', final: true, conversation_id: C1, error: 'model_error', cancelled: false }) }));
+    await within(thread).findByText('再试一次');
+    await waitFor(() => expect(reads).toBe(2));
+    expect(within(thread).getByText(cause)).toBeTruthy();
+  });
+
   it('a kernel code from the line has its own sentence', async () => {
     const emit = bridge();
     const thread = await mount();

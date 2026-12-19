@@ -130,8 +130,8 @@ function TopicCard({ c, on, now, working, unread, editing, onOpen, onDone }: {
       )}
       <span className={styles.cname}>{editing ? <TitleBox c={c} onDone={onDone} /> : c.title}</span>
       <span className={styles.pv}>{c.preview}</span>
-      <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
-        {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
+      <span className={styles.chip} data-tone={live ? 'live' : c.pinned ? 'pin' : undefined}>
+        {live ? t('common:status.working') : c.pinned ? t('topics.pinned') : whenOf(c.updated_at, now)}
       </span>
       {unread > 0 && (
         <span className={styles.dot} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>

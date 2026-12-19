@@ -16,18 +16,19 @@ export interface MessageMenuProps {
 export function useMessageMenu(text: string, turn: string | undefined, p: MessageMenuProps, used: TiMem[] = []) {
   const { t } = useTranslation(['chat', 'common']);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const items: MenuItem[] = [
-    { kind: 'item', label: t('common:actions.copy'), onSelect: () => void getBridge().clipboard.writeText(text) },
-    ...(p.onQuote ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),
+  const head: MenuItem[] = [
+    ...(text !== '' ? [{ kind: 'item' as const, label: t('common:actions.copy'), onSelect: () => void getBridge().clipboard.writeText(text) }] : []),
+    ...(p.onQuote && text !== '' ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),
     ...(used.length > 0 ? [{ kind: 'item' as const, label: t('menu.used', { count: used.length }), onSelect: () => navigate({ page: 'memory', view: 'about', sel: used[0]?.id ?? '' }) }] : []),
-    ...(p.onOpenTrace && turn ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('menu.trace'), onSelect: () => p.onOpenTrace?.(turn) }] : []),
   ];
+  const items: MenuItem[] = [...head, ...(p.onOpenTrace && turn ? [...(head.length > 0 ? [{ kind: 'sep' as const }] : []), { kind: 'item' as const, label: t('menu.trace'), onSelect: () => p.onOpenTrace?.(turn) }] : [])];
   const onContextMenu = (e: MouseEvent) => {
+    if (items.length === 0) return;
     e.preventDefault();
     setAt({ x: e.clientX, y: e.clientY });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+    if (items.length === 0 || (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey))) return;
     e.preventDefault();
     const box = e.currentTarget.getBoundingClientRect();
     setAt({ x: box.left, y: box.bottom });

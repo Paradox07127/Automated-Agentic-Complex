@@ -69,6 +69,15 @@ describe('her contact line and the topic rows', () => {
     expect(rows.filter((row) => row.textContent?.includes('默认'))).toEqual([]);
   });
 
+  it('a pinned topic with a running turn says 执行中; a pinned idle one says 置顶', () => {
+    const chip = (id: string) => document.querySelector<HTMLElement>(`[data-topic="${id}"] [data-tone]`);
+    render(<ConvList {...props({ busy: true, conversations: [conv('a', '周报整理', { active: true, pinned: true }), conv('b', '十月开销', { pinned: true })] })} />);
+    expect(chip('a')?.dataset.tone).toBe('live');
+    expect(chip('a')?.textContent).toBe('执行中');
+    expect(chip('b')?.dataset.tone).toBe('pin');
+    expect(chip('b')?.textContent).toBe('置顶');
+  });
+
   it('a topic\'s menu has no 设为默认: opening the topic is that', () => {
     const acts = { restore: () => {}, pin: () => {}, archive: () => {}, rename: () => {}, remove: () => {} };
     const labels = (c: Conversation, busy = false) => manageItems(c, busy, acts).flatMap((i) => (i.kind === 'item' ? [i.label] : []));

@@ -52,6 +52,16 @@ describe('the top bar heads', () => {
     expect(picked).toEqual(['jia', 'jia']);
   });
 
+  it('chat: arrow keys on the add slot pick no character; on a head they move to the next', () => {
+    const picked: string[] = [];
+    render(<CharTabs chars={[{ id: 'si', name: '示例乙' }, { id: 'jia', name: '示例甲' }]} selected="si" present="si" onPick={(id) => picked.push(id)} menuFor={() => []} />);
+    const bar = screen.getByRole('tablist', { name: '角色' });
+    fireEvent.keyDown(within(bar).getByRole('button', { name: '导入角色' }), { key: 'ArrowRight' });
+    expect(picked).toEqual([]);
+    fireEvent.keyDown(within(bar).getByRole('tab', { name: '示例乙，在桌面' }), { key: 'ArrowRight' });
+    expect(picked).toEqual(['jia']);
+  });
+
   it('character: draws no names and marks only the current one with the formation mark', () => {
     const roster = [
       { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },

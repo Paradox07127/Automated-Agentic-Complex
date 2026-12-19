@@ -70,7 +70,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             ) : r.side ? (
               <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} />
             ) : (
-              !thinking && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} {...menu} />
+              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} {...menu} />
             )}
             {thinking && <Thinking roleName={roleName} headUrl={headUrl} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}

@@ -146,7 +146,15 @@ export function ChatPage() {
   const rowOf = (turnId: string | null | undefined) => (turnId ? (traceRows.data?.get(turnId) ?? null) : null);
   // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
   const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
-  const errorLog = useQuery({ queryKey: ['diag', 'errors', failedTurns.join()], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0 });
+  const errorLog = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0, placeholderData: (p) => p });
+  // The log is read again when the failed turns change; the causes already read stay meanwhile.
+  const failedKey = failedTurns.join();
+  const readFor = useRef(failedKey);
+  useEffect(() => {
+    if (readFor.current === failedKey) return;
+    readFor.current = failedKey;
+    if (failedKey !== '') void qc.invalidateQueries({ queryKey: ['diag', 'errors'], exact: true });
+  }, [failedKey]);
   const failureOf = (turnId: string) => {
     const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
     return f ? { reason: f.reason, detail: f.detail, next: NEXT[f.code] ?? null } : null;

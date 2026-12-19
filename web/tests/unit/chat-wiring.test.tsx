@@ -16,6 +16,7 @@ import { ChatPage } from '../../src/pages/chat/Page';
 import type { ChatTasks } from '../../src/pages/chat/useChatData';
 import { useChatReceipts } from '../../src/pages/chat/useChatTaskView';
 import { chatStream } from '../../src/pages/chat/stream';
+import { navRoute } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -116,8 +117,8 @@ describe('chat reads', () => {
     await mount();
     const nav = topics();
     expect(await within(nav).findByText('周报整理')).toBeTruthy();
-    // A pinned topic's capsule says 置顶 where the others have their last time.
-    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*置顶$/);
+    // The pinned topic's capsule, where the others have their last time, says 执行中 while its turn runs.
+    expect(rowOf('周报整理').textContent).toMatch(/^周报整理初步看是 10-27 那组.*执行中$/);
     expect(rowOf('HostLink 断线排查').textContent).toMatch(/^HostLink 断线排查日志里 11:38 心跳连续 3 次超时，之后重连成功。.*11:40$/);
     expect(within(nav).getByRole('button', { name: '已归档 3' })).toBeTruthy();
     const thread = screen.getByRole('region', { name: '消息' });
@@ -182,6 +183,15 @@ describe('chat reads', () => {
     expect(within(drawer).getByRole('heading', { name: '较早的文稿校对' })).toBeTruthy();
     expect(within(drawer).queryByRole('heading', { name: active.title })).toBeNull();
     expect(b.of('GET', '/agent/runs/run-old-qa/items').length).toBeGreaterThan(0);
+  });
+
+  it('在任务中打开 in the task column opens the tasks page on that task', async () => {
+    const old = { ...WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!, canonical_task_id: 'character-old-qa', title: '较早的文稿校对', run_id: 'run-old-qa', state: 'succeeded', delivery: null };
+    bridge([{ method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: [old], next_cursor: null } }) }]);
+    const thread = await mount();
+    fireEvent.click(await within(thread).findByRole('button', { name: /任务 较早的文稿校对/ }));
+    fireEvent.click(within(await screen.findByRole('complementary', { name: '任务' })).getByRole('button', { name: '在任务中打开' }));
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'tasks', sel: 'character-old-qa' })}`);
   });
 
   it('refreshes tasks after background lifecycle updates and turns after unowned final notices', async () => {
@@ -518,6 +528,12 @@ describe('chat actions', () => {
     expect(b.of('POST', `/agent/tasks/${T1}/accept`)[0]!.body).toEqual(deliveryBody);
     expect(b.of('POST', `/agent/tasks/${T1}/reject`)[0]!.body).toEqual(deliveryBody);
     expect(b.of('POST', `/agent/jobs/${t1.job_id}/resume`)[0]!.body).toEqual({ text: '加上外部会话', use_current_backend: true });
+  });
+
+  it('a superseded delivery\'s 查看最新 opens the tasks page on the task', async () => {
+    const { a } = await actionsWith();
+    await a.onDrawer({ kind: 'open_latest' });
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'tasks', sel: T1 })}`);
   });
 
   it('queues a side answer as POST /agent/jobs {title, text}', async () => {

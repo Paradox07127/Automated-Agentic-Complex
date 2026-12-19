@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { Message } from '../../src/domain';
+import { LiveTail } from '../../src/pages/chat/LiveTail';
 import { MessageList, type MessageListProps } from '../../src/pages/chat/MessageList';
+import type { LiveReply } from '../../src/pages/chat/useChatFeed';
 
 let bridge: AgenticComplexBridge;
 
@@ -85,6 +87,33 @@ describe('chat message menu', () => {
     rerender(<MessageList {...base} messages={[...older, ...MESSAGES]} />);
     fireEvent.click(screen.getByRole('menuitem', { name: '复制' }));
     expect(write).toHaveBeenCalledWith('在呢。');
+  });
+
+  it('a message with no text offers neither 复制 nor 引用回复; its other items stay', () => {
+    const write = vi.spyOn(bridge.clipboard, 'writeText');
+    const failed: Message[] = [{ kind: 'ai', at: T + 1, text: '', turn_ms: 1, state: 'failed', turn_id: 'line-8' }];
+    const { container } = render(<MessageList {...base} messages={failed} onQuote={() => {}} onOpenTrace={() => {}} />);
+    fireEvent.contextMenu(container.querySelector('[data-kind="ai"] [tabindex="0"]')!, { clientX: 40, clientY: 50 });
+    expect(items()).toEqual(['在诊断中查看此轮']);
+    expect(screen.queryAllByRole('separator')).toHaveLength(0);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('a message with no text and nothing else to offer opens no menu', () => {
+    const failed: Message[] = [{ kind: 'ai', at: T + 1, text: '', turn_ms: 1, state: 'failed', turn_id: 'line-8' }];
+    const { container } = render(<MessageList {...base} messages={failed} onQuote={() => {}} />);
+    fireEvent.contextMenu(container.querySelector('[data-kind="ai"] [tabindex="0"]')!, { clientX: 40, clientY: 50 });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('a final live reply with no text draws no bubble of hers; one still coming in does', () => {
+    const reply: LiveReply = { line_id: 'line-9', conversation_id: 'c', run_id: 'run-9', generation: 1, said: '你好', options: { look: false, no_memory: false }, at: T, side: false, text: '', items: '', final: true, error: null, cancelled: true };
+    const tail = (r: LiveReply) => <LiveTail replies={[r]} roleName="示例乙" frontTitle={null} incomplete={false} runEnd={null} onFront={() => {}} onQueue={() => {}} onRetry={() => {}} onQuote={() => {}} />;
+    const { container, rerender } = render(tail(reply));
+    expect(container.querySelector('[data-kind="me"]')).not.toBeNull();
+    expect(container.querySelector('[data-kind="ai"]')).toBeNull();
+    rerender(tail({ ...reply, final: false, cancelled: false, failure: { code: 'network', public_message: null, retryable: true, detail: null } }));
+    expect(container.querySelector('[data-kind="ai"]')).not.toBeNull();
   });
 
   it('marks the reply of the selected turn', () => {

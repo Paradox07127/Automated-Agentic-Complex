@@ -315,7 +315,7 @@ export function createChatActions(d: ChatDeps) {
           navigate({ page: 'settings', group: a.group, ...(a.item ? { item: a.item } : {}) });
           return;
         default:
-          if (task) navigate({ page: 'overview', sel: task.id });
+          if (task) navigate({ page: 'tasks', sel: task.id });
       }
     },
   };
