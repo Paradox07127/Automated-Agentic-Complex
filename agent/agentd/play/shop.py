@@ -6,9 +6,12 @@ a random slot any relic. The game publishes neither its weights and odds nor its
 every good equally likely, a good discounted by DISCOUNT gold with chance DISCOUNT_P, a shelf never offers a relic its
 seat owns or shows twice, refreshes cost 0, 1, 2 … in a visit (the game was seen at 0 then 1), and locks end with the
 visit."""
+import itertools
+
 SHOP_S = 90  # the shop's time; then everyone still shopping is done
 SUITS = ("spades", "hearts", "diamonds", "clubs")
 ENHANCES = ("colorful", "gold", "rewind", "kingdom")
+KINGDOM_CAP = 3  # a drawn kingdom card raises this round's cap by this much
 RELIC_SLOTS = 4  # relics a seat may own besides the slotless ones
 SLOTLESS = frozenset({"R95", "R96", "R98", "R99"})  # the extra relics, which take no relic slot
 RELIC_PRICE, FIRST_RELIC_PRICE = 6, 3  # a visit's first relic bought costs FIRST_RELIC_PRICE
@@ -44,16 +47,18 @@ CHANGES = {name: [option for option in OPTIONS if option.startswith(prefix)]
 CHANGE_CARDS = 7  # deck cards a change shows
 FREE_OPTIONS = 4  # options of FreeCardChange, drawn from all of its own
 GOODS_IDS = {"pack": tuple(PACKS), "change": tuple(CHANGES)}
+_UIDS = itertools.count()  # each card made gets the next
 
 
 def card(rank, suit, enh=None, temp=False):
-    """A card of a seat's deck; temp: it leaves at the round's end."""
-    return {"rank": rank, "suit": suit, "enh": enh, "temp": temp}
+    """A card of a seat's deck; temp: it leaves at the round's end; uid: no other card has it, whatever changes it, and a
+    card made later has a larger one."""
+    return {"rank": rank, "suit": suit, "enh": enh, "temp": temp, "uid": next(_UIDS)}
 
 
 def shown(c):
     """The card as the snapshot shows it."""
-    return {"rank": c["rank"], "suit": c["suit"], "face_up": True, "enh": c["enh"], "temp": c["temp"]}
+    return {"rank": c["rank"], "suit": c["suit"], "face_up": True, "enh": c["enh"], "temp": c["temp"], "uid": c["uid"]}
 
 
 def slots_used(owned):

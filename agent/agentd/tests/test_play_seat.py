@@ -235,19 +235,22 @@ class SeatRouteTest(unittest.TestCase):
         start = self.cards()
         self.assertEqual(len(start), 3)  # the round's start and each side's forced card
         self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
-        drawn = [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]  # every draw of the game, in order
+        # Every draw and discard of the game, in order: each sends one table.
+        drawn = [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
         while game["phase"] != "game_over":
             game = self.summary_ends() if game["phase"] == "round_over" else self.step(*next_step(game))
-            drawn += [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]
+            drawn += [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
         sent = self.cards()
         for item in sent:
             self.assertEqual(c1.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
             self.assertIsNone(item["deal"])
-        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw, and each round's start and end
+        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw or discard, and each round's start and end
         tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck_her", "deck_user"})
-        for side, card in drawn:  # each draw's table has the card at its side's place
+        for kind, side, card in drawn:  # each draw's table has the card at its side's place
             places = {row["id"]: row["place"] for row in next(tables)["cards"]}
+            if kind == "discard":
+                continue
             if side == "character":
                 self.assertEqual(places[card["suit"][0] + str(card["rank"])], "hand_her")
             else:

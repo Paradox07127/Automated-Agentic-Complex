@@ -375,6 +375,15 @@ class SuitGenreTest(unittest.TestCase):
         self.assertEqual(fired(hit(game), 'R77'), [[{'type': 'extra', 'value': 1}, {'type': 'gold', 'value': 1}]])
         self.assertEqual(fired(hit(game), 'R77'), [])
 
+    def test_R71_never_turns_a_colorful_card_which_is_already_every_suit(self):
+        game = new()
+        stack(game, USER, (2, 'spades', 'colorful'))
+        game._seats[USER].hand = []
+        give(game, USER, 'R71')
+        game.shop('pick', choice='hearts')
+        [effects] = fired(game.snapshot()['events'], 'R71')
+        self.assertEqual((kinds(effects), [c['suit'] for c in owned(game)]), (['cap'], ['spades']))
+
 
 class ColorGenreTest(unittest.TestCase):
     def test_R81_each_suit_in_hand_at_the_settle_adds_1_extra_and_each_shop_gives_a_card_colorful(self):
@@ -408,6 +417,17 @@ class ColorGenreTest(unittest.TestCase):
             self.assertEqual(kinds(effects), kind, relic)
         self.assertEqual(effects[0]['value']['rank'], 1)
         self.assertEqual(effects[0]['value']['enh'], 'colorful')
+
+
+class SpecialRelicTest(unittest.TestCase):
+    def test_R96_leaves_the_points_over_the_cap_whatever_the_aces_count(self):
+        for hand, left in (((1, 10, 6, 10), 3), ((1, 1, 10, 6, 10), 4), ((10, 7, 10), 3)):
+            game = new()
+            give(game, USER, 'R96')  # cap 24
+            game._seats[USER].hand = cards(*hand)
+            game._step()
+            game._check(USER)
+            self.assertEqual((side(game)['points'], side(game)['busted']), (left, False), hand)
 
 
 if __name__ == '__main__':

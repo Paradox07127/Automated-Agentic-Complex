@@ -152,7 +152,9 @@ class DeckTest(unittest.TestCase):
         self.assertEqual([(c['rank'], c['suit']) for c in snap['deck']],
                          [(1, 'spades'), (5, 'spades'), (7, 'hearts'), (2, 'clubs')])
         self.assertEqual(snap['deck_backs'], ['rewind', None, 'gold'])
-        self.assertEqual(snap['hand'], [{'rank': 5, 'suit': 'spades', 'face_up': True, 'enh': None, 'temp': False}])
+        self.assertEqual(snap['deck_uids'], [c['uid'] for c in reversed(game._seats[USER].deck)])
+        self.assertEqual(snap['hand'], [{'rank': 5, 'suit': 'spades', 'face_up': True, 'enh': None, 'temp': False,
+                                         'uid': game._seats[USER].hand[0]['uid']}])
 
 
 class RoundTest(unittest.TestCase):
@@ -389,10 +391,11 @@ class EnhancementTest(unittest.TestCase):
     def test_a_rewind_card_asks_to_keep_or_discard_before_the_cap_is_checked(self):
         game = bj.Game(Rigged([10], [10]))
         stack(game, USER, (5, 'hearts', 'rewind'), 2)
+        uid = game._seats[USER].deck[0]['uid']
         game.act(HIT)
         snap = game.snapshot()
         self.assertEqual(snap['pending'], {'kind': 'rewind', 'card': {'rank': 5, 'suit': 'hearts', 'face_up': True,
-                                                                     'enh': 'rewind', 'temp': False}})
+                                                                     'enh': 'rewind', 'temp': False, 'uid': uid}})
         self.assertEqual((snap['to_move'], snap['legal_actions'], snap['sides'][USER]['busted']), (USER, [], False))
         with self.assertRaises(bj.IllegalAction):
             game.act(STAND)
@@ -402,10 +405,11 @@ class EnhancementTest(unittest.TestCase):
         snap = game.snapshot()
         self.assertEqual(snap['events'][0], {'type': 'discard', 'side': USER, 'at': 1,
                                              'card': {'rank': 5, 'suit': 'hearts', 'face_up': True, 'enh': 'rewind',
-                                                      'temp': False}})
+                                                      'temp': False, 'uid': uid}})
         self.assertEqual((ranks(snap['sides'][USER]['hand']), snap['sides'][USER]['points'], snap['pending']), ([10], 10, None))
         self.assertEqual(snap['sides'][USER]['deck_count'] + len(snap['sides'][USER]['hand']), 2)
         self.assertEqual(len(snap['sides'][USER]['deck']), 3)  # the discard is still the seat's
+        self.assertEqual(snap['sides'][USER]['discards'], [snap['events'][0]['card']])
         self.assertEqual(snap['legal_actions'], [HIT, STAND])
 
     def test_a_rewind_kept_or_timed_out_stays_and_counts(self):
@@ -430,6 +434,13 @@ class EnhancementTest(unittest.TestCase):
         game.act(HIT)
         game.shop('pick', choice='keep')
         self.assertTrue(game.snapshot()['sides'][USER]['busted'])
+
+    def test_her_rewind_card_that_makes_21_is_checked_once(self):
+        game = bj.Game(Rigged([10], [10]))
+        game._seats[CHARACTER].hand = cards(10, 5)
+        game._step()
+        game._take(CHARACTER, card(6, 'hearts', 'rewind'), False)
+        self.assertEqual(types(game.snapshot()['events']), ['draw', 'twenty_one'])
 
 
 class GameEndTest(unittest.TestCase):
@@ -527,12 +538,19 @@ def play_out(game, limit=2000):
 class WholeGameTest(unittest.TestCase):
     def test_same_seed_same_game(self):
         def log(seed):
+            base = card(1, 'spades')['uid'] + 1  # the uid of the game's first card
             game, steps = bj.Game(random.Random(seed)), []
             while not steps or steps[-1]['phase'] != 'game_over':
                 steps.append(game.snapshot())
                 if steps[-1]['phase'] != 'game_over':
                     play_one(game, steps[-1])
-            return steps
+            return rebased(steps, base)
+
+        def rebased(x, base):
+            if isinstance(x, dict):
+                return {k: v - base if k == 'uid' else [u - base for u in v] if k == 'deck_uids' else rebased(v, base)
+                        for k, v in x.items()}
+            return [rebased(v, base) for v in x] if isinstance(x, list) else x
 
         self.assertEqual(log(42), log(42))
         self.assertNotEqual(log(42), log(43))

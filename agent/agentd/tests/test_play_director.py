@@ -2,6 +2,7 @@
 command traced; nobody deals, she raises a hand at her draws and stands, and every table goes out with a null deal and
 each card's enhancement; a newer step drops what an older one still had to play."""
 import random
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -9,10 +10,13 @@ import support
 import c1
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
+from play import blackjack as bj
 from play.blackjack import CHARACTER, USER
 from play.director import ACTIONS, BEAT, DECK, RAISE_HAND, USER_CARD, Director, beats, table
 from play.table import Table
+from test_blackjack import Rigged
 from test_plugin_routes import request
+from test_relics import give
 from traces.trace_format import KINDS
 
 
@@ -65,14 +69,21 @@ def draw(side, c, forced=False):
     return {"type": "draw", "side": side, "card": c, "forced": forced}
 
 
-def game(events, busted=False, her=(), user=(), her_pile=None, user_pile=None, gone=0):
+def game(events, busted=False, her=(), user=(), her_pile=None, user_pile=None, her_gone=(), user_gone=()):
     """A step's snapshot: each seat holds ten cards unless its pile (the enhancements of its backs from the bottom) says
-    otherwise; gone: the user's cards discarded this round."""
-    sides = {}
-    for side, hand, backs, extra in ((CHARACTER, list(her), her_pile, 0), (USER, list(user), user_pile, gone)):
-        backs = [None] * (10 - len(hand) - extra) if backs is None else list(backs)
-        sides[side] = {"busted": busted and side == CHARACTER, "hand": hand, "deck_backs": backs,
-                       "deck": hand + [card(2, "clubs")] * (len(backs) + extra)}
+    otherwise; her_gone, user_gone: each seat's cards discarded this round. The cards' uids run over her pile from its
+    bottom, her discards and hand, then the user's pile, discards and hand from its last card, so the backs number in
+    that order."""
+    sides, uid = {}, 0
+    for side, hand, backs, gone in ((CHARACTER, list(her), her_pile, list(her_gone)),
+                                    (USER, list(user), user_pile, list(user_gone))):
+        backs = [None] * (10 - len(hand) - len(gone)) if backs is None else list(backs)
+        uids = list(range(uid, uid + len(backs)))
+        uid += len(backs)
+        for c in gone + (hand if side == CHARACTER else hand[::-1]):
+            c["uid"], uid = uid, uid + 1
+        sides[side] = {"busted": busted and side == CHARACTER, "hand": hand, "deck_backs": backs, "deck_uids": uids,
+                       "discards": gone, "deck": hand + gone + [card(2, "clubs")] * len(backs)}
     return {"events": events, "sides": sides}
 
 
@@ -121,8 +132,8 @@ class DirectorTest(unittest.TestCase):
         self.assertEqual(ACTIONS, (RAISE_HAND,))
 
     def test_a_step_plays_its_first_beat_now_and_the_rest_beat_apart(self):
-        step = game([draw(CHARACTER, card(9, "hearts")), {"type": "bust", "side": CHARACTER, "points": 25}],
-                    her=[card(10, "spades"), card(6, "clubs"), card(9, "hearts")])
+        her = [card(10, "spades"), card(6, "clubs"), card(9, "hearts")]
+        step = game([draw(CHARACTER, her[2]), {"type": "bust", "side": CHARACTER, "points": 25}], her=her)
         self.director.step(step, lambda: True)
         self.assertEqual((self.faces(), self.looks(), self.performed), (["think"], [{"kind": "own_hand"}], [RAISE_HAND]))
         self.assertEqual([t.interval for t in self.timers.made], [BEAT, 2 * BEAT])
@@ -134,9 +145,10 @@ class DirectorTest(unittest.TestCase):
             self.assertEqual(data["turn_generation"], 4)
 
     def test_she_raises_a_hand_at_each_of_her_draws_and_stands_and_never_deals(self):
-        step = game([draw(USER, card(3, "clubs")), draw(CHARACTER, card(9, "hearts")),
+        her, user = [card(9, "hearts")], [card(3, "clubs")]
+        step = game([draw(USER, user[0]), draw(CHARACTER, her[0]),
                      {"type": "stand", "side": USER, "timeout": False},
-                     {"type": "stand", "side": CHARACTER, "timeout": False}], her=[card(9, "hearts")], user=[card(3, "clubs")])
+                     {"type": "stand", "side": CHARACTER, "timeout": False}], her=her, user=user)
         self.director.step(step, lambda: True)
         self.timers.run()
         self.assertEqual(self.performed, [RAISE_HAND, RAISE_HAND])
@@ -164,7 +176,8 @@ class DirectorTest(unittest.TestCase):
 
     def test_each_draw_flies_a_card_from_the_drawer_s_own_deck_with_a_null_deal(self):
         her = [card(7, "hearts"), card(12, "spades")]
-        step = game([draw(CHARACTER, her[1]), draw(USER, card(3, "clubs"))], her=her, user=[card(2, "diamonds")] * 5)
+        user = [card(2, "diamonds") for _ in range(4)] + [card(3, "clubs")]
+        step = game([draw(CHARACTER, her[1]), draw(USER, user[4])], her=her, user=user)
         self.director.step(step, lambda: True)
         self.timers.run()
         first, second = self.cards()
@@ -232,7 +245,7 @@ class DirectorTest(unittest.TestCase):
         her_pile = ["gold"] + [None] * 10 + ["rewind"]  # twelve cards: she gained two in the shop
         drawn = card(4, "spades", "rewind")
         step = game([draw(USER, drawn), {"type": "discard", "side": USER, "card": drawn, "at": 2}],
-                    her=her, user=user, her_pile=her_pile, user_pile=[None] * 7, gone=1)
+                    her=her, user=user, her_pile=her_pile, user_pile=[None] * 7, user_gone=[drawn])
         first = table(step, 0)
         rows = {row["id"]: row for row in first["cards"]}
         self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **first, "turn_generation": 1, "trace_id": "t"}), [])
@@ -259,9 +272,67 @@ class DirectorTest(unittest.TestCase):
         for point, deck in ((DECK, (-0.69, 0.97, 0.77)), (USER_CARD, (0.702, 0.97, -0.88))):
             self.assertLess(max(abs(a - b) for a, b in zip(room(point), deck)), 0.02, (point, deck))
 
+    def test_her_discard_sends_the_table_without_the_discarded_card(self):
+        her = [card(2, "spades"), card(3, "hearts"), card(4, "clubs"), card(5, "diamonds")]
+        step = game([draw(CHARACTER, her[3]), {"type": "discard", "side": CHARACTER, "card": her[0], "at": 0}],
+                    her=her[1:], her_gone=her[:1])
+        self.director.step(step, lambda: True)
+        self.timers.run()
+        self.assertEqual([[row["id"] for row in data["cards"] if row["place"] == "hand_her"] for data in self.cards()],
+                         [["s2", "h3", "c4", "d5"], ["h3", "c4", "d5"]])
+
+    def test_a_discarded_card_keeps_its_enhancement_back_on_the_deck_at_the_round_s_end(self):
+        rewound = card(4, "spades", "rewind")
+        step = game([{"type": "discard", "side": USER, "card": rewound, "at": 1},
+                     {"type": "round_end", "winner": CHARACTER}], user=[card(9, "clubs")], user_gone=[rewound])
+        deck = {row["id"]: row["enh"] for row in table(step, 1)["cards"] if row["place"] == "deck_user"}
+        self.assertEqual((len(deck), deck["u18"]), (10, "rewind"))
+
+    def test_a_draw_s_table_does_not_show_the_card_a_later_relic_of_the_step_gains(self):
+        her = [card(9, "clubs")]
+        step = game([draw(CHARACTER, her[0]), {"type": "relic", "side": CHARACTER, "relic": "R24", "effects": [
+            {"type": "gain", "value": card(3, "hearts", "gold")}]}], her=her, her_pile=[None] * 4 + ["gold"] + [None] * 5)
+        step["events"][1]["effects"][0]["value"]["uid"] = step["sides"][CHARACTER]["deck_uids"][4]
+        deck = [row["enh"] for row in table(step, 0)["cards"] if row["place"] == "deck_her"]
+        self.assertEqual(deck, [None] * 9)
+
+    def test_the_user_s_cards_keep_their_ids_when_she_gains_a_card(self):
+        played = bj.Game(Rigged([10], [2]))
+        first = played.snapshot()
+        give(played, CHARACTER, "R24")
+        played.act(bj.HIT)
+        second = played.snapshot()
+        self.assertIn("R24", [e.get("relic") for e in second["events"]])
+        users = lambda data: {row["id"] for row in data["cards"] if row["place"] in ("deck_user", "hand_user")}
+        last = max(n for n, e in enumerate(first["events"]) if e["type"] == "draw")
+        self.assertEqual(users(table(first, last)), users(table(second, 0)))
+
+    def test_an_older_step_s_beat_is_never_published_after_a_newer_step_s(self):
+        traces, sent = iter(("older", "newer")), []
+        newer = game([{"type": "stand", "side": CHARACTER, "timeout": False}])
+        racing = []
+
+        def publish(event, data):
+            if data["trace_id"] == "older" and data.get("tag") == "confident" and not racing:
+                # a newer step comes in while the older one's later beat publishes
+                racing.append(threading.Thread(target=director.step, args=(newer, lambda: False)))
+                racing[0].start()
+                racing[0].join(0.3)
+            sent.append(data["trace_id"])
+
+        director = Director(publish, lambda kind, trace_id, attrs: None, lambda action, trace_id: None, lambda: 4,
+                            lambda: next(traces), lambda: False, self.timers)
+        her = [card(3, "clubs")]
+        director.step(game([draw(CHARACTER, her[0]), {"type": "stand", "side": CHARACTER, "timeout": False}], her=her),
+                      lambda: False)
+        self.timers.made[0].fn(*self.timers.made[0].args)
+        racing[0].join()
+        self.assertEqual(sent, sorted(sent, key=("older", "newer").index))
+        self.assertEqual(sent[-1], "newer")
+
     def test_a_newer_step_drops_the_older_beats_and_body_off_keeps_the_actions(self):
-        self.director.step(game([draw(USER, card(2, "clubs")), draw(CHARACTER, card(3, "clubs"))],
-                                her=[card(3, "clubs")], user=[card(2, "clubs")]), lambda: False)
+        her, user = [card(3, "clubs")], [card(2, "clubs")]
+        self.director.step(game([draw(USER, user[0]), draw(CHARACTER, her[0])], her=her, user=user), lambda: False)
         self.director.step(game([{"type": "stand", "side": CHARACTER, "timeout": False}]), lambda: False)
         self.timers.run()
         self.assertEqual((self.faces(), self.performed), (["puzzled", "confident"], []))

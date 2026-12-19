@@ -148,13 +148,14 @@ class DrawTest(unittest.TestCase):
         game = bj.Game(Rigged([2], [10]))
         give(game, USER, 'R95')
         stack(game, USER, 3, 4, 5, 6)
+        first = game._seats[USER].hand[0]['uid']
         game.act(HIT)
         game.act(HIT)
         self.assertEqual(fired(game.snapshot()['events'], 'R95'), [])
         game.act(HIT)
         events = game.snapshot()['events']
         self.assertEqual(fired(events, 'R95'), [[{'type': 'discard', 'value': {
-            'rank': 2, 'suit': 'spades', 'face_up': True, 'enh': None, 'temp': False}}]])
+            'rank': 2, 'suit': 'spades', 'face_up': True, 'enh': None, 'temp': False, 'uid': first}}]])
         self.assertIn('discard', [e['type'] for e in events])
         self.assertEqual(([c['rank'] for c in side(game)['hand']], side(game)['points']), ([3, 4, 5], 12))
         self.assertEqual(game.snapshot()['legal_actions'], [HIT, STAND])
@@ -227,6 +228,7 @@ class RoundStartTest(unittest.TestCase):
         game = bj.Game(Rigged([2], [10, 8]))
         self.assertEqual(fired(give(game, USER, 'R34'), 'R34'), [[{'type': 'cap', 'value': 3}]])
         stack(game, USER, 7, 13, (9, 'hearts', 'gold'), 1)
+        uid = game._seats[USER].deck[2]['uid']
         nines = lambda: sum((c['rank'], c['suit'], c['enh']) == (9, 'hearts', 'gold') for c in side(game, CHARACTER)['deck'])
         finish_round(game)
         before = nines()
@@ -235,7 +237,7 @@ class RoundStartTest(unittest.TestCase):
         events = game.snapshot()['events']
         [effects] = fired(events, 'R34')
         self.assertEqual(effects, [{'type': 'copy', 'value': {'rank': 9, 'suit': 'hearts', 'face_up': True, 'enh': 'gold',
-                                                             'temp': False}}])
+                                                             'temp': False, 'uid': uid}}])
         self.assertEqual(nines(), before + 1)
         self.assertEqual(len(side(game)['deck']), 5)
 

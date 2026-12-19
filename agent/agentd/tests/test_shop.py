@@ -144,6 +144,13 @@ class BuyTest(unittest.TestCase):
         game.end_summary()
         self.assertFalse(any(s['locked'] for s in shelf(game)))
 
+    def test_a_locked_slot_bought_is_restocked_by_the_next_refresh(self):
+        game = at_shop(seed=1, gold=10)
+        game.shop('lock', slot=0)
+        game.shop('buy', slot=0)
+        game.shop('refresh')
+        self.assertEqual((shelf(game)[0]['sold'], shelf(game)[0]['locked']), (False, False))
+
 
 class PackTest(unittest.TestCase):
     def test_each_pack_shows_three_different_cards_of_its_kind(self):

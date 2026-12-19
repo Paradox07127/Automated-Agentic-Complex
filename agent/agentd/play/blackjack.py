@@ -21,8 +21,8 @@ Pure logic: the caller injects a random.Random, so the same seed plays the same 
 (CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s(); a settled
 round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
 from play import character_policy, relics
-from play.shop import (ENHANCES, RELIC_SLOTS, SHOP_S, SUITS, Visit, card, change_offer, changed, full, option_view,
-                       pack_offer, shown)
+from play.shop import (ENHANCES, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SUITS, Visit, card, change_offer, changed, full,
+                       option_view, pack_offer, shown)
 
 USER, CHARACTER = "user", "character"
 SEATS = (USER, CHARACTER)  # round the table: the order of the deal and of a turn's reveal from the dealer
@@ -39,7 +39,7 @@ TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's c
 # rows, the HP, SETTLE_ANI_WAIT_TIME 1.0), then it counts FINISH_RANK_PHASE_WAIT_TIME down to the shop or the game's result.
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
 HAND_CAP = 15
-GOLD_CARD, KINGDOM_CAP = 5, 3
+GOLD_CARD = 5
 # CardGameBlackjackRoundSettleTable for two seats: (from round, HP every seat but the first loses, gold of the first,
 # of the second, of a bust seat)
 SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7, 3, 9, 8, 6), (8, 3, 10, 9, 7))
@@ -369,7 +369,8 @@ class Game:
             seat.round_cap += KINGDOM_CAP
         self._fire(name, "draw", card=c)
         held = any(other is c for other in seat.hand)
-        if c["enh"] == "rewind" and held and self._ask(name, {"kind": "rewind", "card": c}):
+        if c["enh"] == "rewind" and held:
+            self._ask(name, {"kind": "rewind", "card": c})  # its answer checks the cap
             return
         self._check(name)
 
@@ -580,7 +581,7 @@ class Game:
         if action == BUY:
             goods = visit.slots[slot]
             self._gold(name, -visit.price(slot), "buy")
-            goods["sold"] = True
+            goods["sold"], goods["locked"] = True, False
             self._emit({"type": "buy", "side": name, "slot": slot, "id": goods["id"]})
             self._fire(name, "purchase")
             if goods["kind"] == "relic":
@@ -649,6 +650,8 @@ class Game:
             "hp_lost": seat.lost,
             "deck_count": len(seat.deck),
             "deck_backs": [c["enh"] for c in reversed(seat.deck)],  # the draw pile's backs from its bottom
+            "deck_uids": [c["uid"] for c in reversed(seat.deck)],  # and their cards' uids
+            "discards": [shown(c) for c in seat.discards],
             "deck": [shown(c) for c in sorted(seat.deck + seat.hand + seat.discards, key=_deck_order)],
             "bust_pct": seat.bust_pct(),
             "pick_tip": seat.pick_tip(),

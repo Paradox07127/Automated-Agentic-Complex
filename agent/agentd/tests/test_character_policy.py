@@ -65,8 +65,8 @@ class ObservedDecisionTest(unittest.TestCase):
 
 class DrawRuleTest(unittest.TestCase):
     def test_the_bust_chance_counts_an_ace_1_and_faces_10(self):
-        self.assertEqual(policy.bust_p(20, 21, pile(1, 1, 13, 2)), 0.5)
-        self.assertEqual(policy.bust_p(5, 21, []), 1.0)
+        self.assertEqual(policy.bust_p(20, 21, pile(1, 1, 13, 2), view(0, 21, ())["side"]), 0.5)
+        self.assertEqual(policy.bust_p(5, 21, [], view(0, 21, ())["side"]), 1.0)
 
     def test_she_stands_at_half_or_more(self):
         self.assertEqual(policy.draw_or_stand(view(16, 21, (10, 10, 2, 3))), STAND)
@@ -77,8 +77,9 @@ class DrawRuleTest(unittest.TestCase):
                   view(5, 30, (), owned=("R96",))):
             self.assertEqual(policy.draw_or_stand(v), STAND)
 
-    def test_R55_unused_draws_and_R22_raises_the_next_cap(self):
-        self.assertEqual(policy.draw_or_stand(view(19, 21, (10, 10), owned=("R55",))), HIT)
+    def test_R55_unused_draws_only_where_a_card_left_keeps_her_at_24_or_less_and_R22_raises_the_next_cap(self):
+        self.assertEqual(policy.draw_or_stand(view(19, 21, (10, 10), owned=("R55",))), STAND)
+        self.assertEqual(policy.draw_or_stand(view(14, 21, (6, 10, 10), owned=("R55",))), HIT)
         self.assertEqual(policy.next_cap(30, ("R22",)), 32)
         self.assertEqual(policy.next_cap(30, ("R35", "R22")), 27)
 
@@ -136,6 +137,16 @@ class AnswerTest(unittest.TestCase):
         v = view(15, 21, ())
         self.assertEqual(policy.answer(v, {"kind": "peek", "offer": pile(9, 5, 2)}), 1)
         self.assertEqual(policy.answer(v, {"kind": "peek", "offer": pile(9, 8, 10)}), 1)
+
+    def test_a_peek_counts_the_points_and_cap_her_relics_add_to_a_card(self):
+        offer = {"kind": "peek", "offer": pile(6, 13)}
+        self.assertEqual(policy.answer(view(12, 21, (), owned=("R32",)), offer), 1)  # 6 + 10 is 28; K is 22
+        self.assertEqual(policy.answer(view(12, 21, ()), offer), 0)
+        self.assertEqual(policy.answer(view(12, 21, (), owned=("R36",)), {"kind": "peek", "offer": pile(6, 10)}), 1)
+
+    def test_the_bust_chance_counts_what_her_relics_add_to_a_card(self):
+        self.assertEqual(policy.bust_p(12, 21, pile(6, 13, 1), view(0, 21, (), owned=("R32",))["side"]), 2 / 3)
+        self.assertEqual(policy.bust_p(12, 21, pile(10, 13), view(0, 21, (), owned=("R36",))["side"]), 0.5)
 
     def test_a_rewind_card_that_busts_her_is_discarded(self):
         self.assertEqual(policy.answer(view(24, 21, ()), {"kind": "rewind", "card": card(9, "clubs")}), "discard")

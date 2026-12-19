@@ -47,10 +47,6 @@ class Effects:
         return self.seat.deck + self.seat.discards
 
     @property
-    def cap_now(self):
-        return self.seat.cap
-
-    @property
     def over(self):
         """How far the points are over the cap; 0 or less when they are not."""
         return self.seat.points - self.seat.cap
@@ -134,12 +130,12 @@ class Effects:
         self._log("copy", shop.shown(c))
         for other in self.game._order():
             if other != self.name:
-                self.game._gain_card(other, dict(c, temp=False))
+                self.game._gain_card(other, shop.card(c["rank"], c["suit"], c["enh"]))
 
     def clone(self, c):
         """A copy of c into this seat's own deck."""
         self._log("copy", shop.shown(c))
-        self.game._gain_card(self.name, dict(c))
+        self.game._gain_card(self.name, shop.card(c["rank"], c["suit"], c["enh"], c["temp"]))
 
     def enhance(self, c, enh):
         c["enh"] = enh
@@ -412,7 +408,7 @@ def _r66_settle(fx):
 
 def _r71(fx):
     suit = fx.suit_chosen
-    for card in fx.pick([card for card in fx.unheld if card["suit"] != suit]):
+    for card in fx.pick([card for card in fx.unheld if not suited(card, suit)]):
         fx.suit(card, suit)
     fx.cap(1)
 
@@ -497,7 +493,7 @@ def _r95_draw(fx, card):
 
 def _r96_bust(fx):
     if fx.over > 0 and fx.once_per_round():
-        fx.points(-fx.cap_now)  # the points over the cap become the points
+        fx.set_points(fx.over)  # the points over the cap become the points
         fx.save()
 
 

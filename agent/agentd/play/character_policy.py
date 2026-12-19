@@ -5,11 +5,12 @@ then build on one family of relics), quick as the game's AI players are.
 
 view: the seat's snapshot side ("side"), its draw pile ("pile", cards), the relics already used this round ("used"),
 "hand_cap", its shelf ("shop", as the snapshot's) and its choice waiting ("pending", as the snapshot's)."""
-from play.shop import PACKS, RELIC_SLOTS, SLOTLESS, SUITS
+from play.relics import number_card
+from play.shop import KINGDOM_CAP, PACKS, RELIC_SLOTS, SLOTLESS, SUITS
 
 HIT, STAND = "hit", "stand"
 STAND_BUST_P = 0.5
-SAVERS = ("R96", "R55")  # relics that save one bust a round: she draws while one is unused
+SAVERS = ("R96", "R55")  # relics that save one bust a round: she draws while one is unused and can save the draw
 STEP_S = (0.8, 1.5)  # seconds before each shop step
 READY_S = (2.0, 6.0)  # seconds from the shop's opening to her being ready
 TIER_A = ("R35", "R32", "R99", "R96", "R91", "R92", "R31", "R36")  # cap and extra points first
@@ -34,11 +35,19 @@ def points(card):
     return min(card["rank"], 10)
 
 
-def bust_p(now, cap_after, pile):
-    """The chance that the next draw from pile takes now points over cap_after."""
+def drawn(card, side):
+    """(points, cap raise) the card brings side when drawn: R32 adds 10 to a number card, R36 raises the cap by 4 at a
+    number card of 8 or more, a kingdom card by KINGDOM_CAP."""
+    number, owned = number_card(card), side["relics"]
+    return (points(card) + 10 * (number and "R32" in owned),
+            4 * (number and card["rank"] >= 8 and "R36" in owned) + KINGDOM_CAP * (card["enh"] == "kingdom"))
+
+
+def bust_p(now, cap_after, pile, side):
+    """The chance that the next draw from pile takes now points over cap_after, as drawn() counts each card for side."""
     if not pile:
         return 1.0
-    return sum(now + points(card) > cap_after for card in pile) / len(pile)
+    return sum(now + gain > cap_after + raised for gain, raised in (drawn(card, side) for card in pile)) / len(pile)
 
 
 def next_cap(cap, owned):
@@ -50,9 +59,11 @@ def draw_or_stand(view):
     side = view["side"]
     if side["points"] >= side["score_cap"] or len(side["hand"]) >= view["hand_cap"] or not view["pile"]:
         return STAND
-    if any(relic in side["relics"] and relic not in view["used"] for relic in SAVERS):
+    unused = [relic for relic in SAVERS if relic in side["relics"] and relic not in view["used"]]
+    # R55 saves only a bust at 24 or less
+    if "R96" in unused or "R55" in unused and any(side["points"] + drawn(c, side)[0] <= 24 for c in view["pile"]):
         return HIT
-    risk = bust_p(side["points"], next_cap(side["score_cap"], side["relics"]), view["pile"])
+    risk = bust_p(side["points"], next_cap(side["score_cap"], side["relics"]), view["pile"], side)
     return STAND if risk >= STAND_BUST_P else HIT
 
 
@@ -144,10 +155,11 @@ def answer(view, pending):
     """Her answer to the choice waiting, in the shape POST /play/blackjack/shop's pick takes."""
     side, kind = view["side"], pending["kind"]
     if kind == "peek":
-        fit = [k for k, card in enumerate(pending["offer"]) if side["points"] + points(card) <= side["score_cap"]]
+        brought = [drawn(card, side) for card in pending["offer"]]
+        fit = [k for k, (gain, raised) in enumerate(brought) if side["points"] + gain <= side["score_cap"] + raised]
         if fit:
-            return max(fit, key=lambda k: points(pending["offer"][k]))
-        return min(range(len(pending["offer"])), key=lambda k: points(pending["offer"][k]))
+            return max(fit, key=lambda k: brought[k][0])
+        return min(range(len(brought)), key=lambda k: brought[k][0])
     if kind == "rewind":
         return "discard" if side["points"] > side["score_cap"] else "keep"
     if kind == "suit":
@@ -176,7 +188,7 @@ def _pack_pick(view, offer):
         if fits is not None and fits(card):
             return k
     cap = side["base_cap"]
-    now = bust_p(cap - PACK_GAP, cap, side["deck"])
-    after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card]), points(card), k) for k, card in enumerate(offer)]
+    now = bust_p(cap - PACK_GAP, cap, side["deck"], side)
+    after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card], side), points(card), k) for k, card in enumerate(offer)]
     risk, _, k = min(after)
     return k if risk < now else None
