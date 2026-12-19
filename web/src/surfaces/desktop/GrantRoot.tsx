@@ -52,9 +52,13 @@ export function GrantRoot() {
   const [state, setState] = useState<GrantGuideState | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [lifted, setLifted] = useState(false);
+  const [dragError, setDragError] = useState(false);
   const flown = useRef<'none' | 'in' | 'back'>('none');
 
-  useEffect(() => getBridge().grant.onState(setState), []);
+  useEffect(() => getBridge().grant.onState((s) => {
+    setState(s);
+    if (s.phase !== 'wait') setDragError(false);
+  }), []);
   useRegions(root);
   useLayoutEffect(() => {
     const el = card.current;
@@ -122,8 +126,12 @@ export function GrantRoot() {
             draggable={drop && !granted}
             onDragStart={(e) => {
               e.preventDefault();
+              setDragError(false);
               setLifted(true);
-              void getBridge().grant.drag();
+              void getBridge().grant.drag().catch(() => {
+                setLifted(false);
+                setDragError(true);
+              });
             }}
           />
           <i className={styles.ring} aria-hidden />
@@ -134,10 +142,11 @@ export function GrantRoot() {
         <div className={styles.words}>
           <b>{granted ? t('grant.granted', { name }) : t(drop ? 'grant.drag' : 'grant.add', { app: state.app })}</b>
           {!granted && drop && <span>{t('grant.listed')}</span>}
+          {!granted && dragError && <span className={panel.err} role="alert">{t('grant.dragFailed')}</span>}
         </div>
         {!granted && (
           <div className={styles.close}>
-            <CloseAct onClose={() => void getBridge().grant.close()} />
+            <CloseAct onClose={() => void getBridge().grant.close().catch(() => {})} />
           </div>
         )}
       </section>

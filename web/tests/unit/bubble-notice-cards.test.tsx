@@ -147,7 +147,7 @@ describe('the notice strip draws native voice and loading cards', () => {
     expect(within(card).queryByRole('meter')).toBeNull();
     await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
     expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['POST', '/voice/base/retry']]);
-    fireEvent.click(within(card).getByRole('button', { name: '以后再说' }));
+    fireEvent.click(within(card).getByRole('button', { name: '稍后再说' }));
     expect(collapse).toHaveBeenCalledWith('voice-base');
   });
 
@@ -198,7 +198,7 @@ describe('the notice strip draws native voice and loading cards', () => {
     await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
     expect(decide).toHaveBeenCalledWith('voice-hint', { kind: 'download' });
     expect(request).not.toHaveBeenCalled();
-    fireEvent.click(within(card).getByRole('button', { name: '以后再说' }));
+    fireEvent.click(within(card).getByRole('button', { name: '稍后再说' }));
     expect(collapse).toHaveBeenCalledWith('voice-hint');
   });
 

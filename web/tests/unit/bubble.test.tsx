@@ -404,7 +404,7 @@ describe('the bubble', () => {
     const collapse = vi.spyOn(b.bridge.stack, 'collapse');
     await b.cards([PDF_AND_FOLDER]);
     await flush(() => new Promise((r) => setTimeout(r, 0)));
-    expect(screen.getByRole('alert').textContent).toBe('快速输入没有打开：窗口不可用');
+    expect(screen.getByRole('alert').textContent).toBe('无法打开快速输入：窗口不可用');
     expect(collapse).not.toHaveBeenCalled();
     await b.cards([{ ...PDF_AND_FOLDER, id: 'drop-retry', at: PDF_AND_FOLDER.at + 1 }]);
     await flush(() => new Promise((r) => setTimeout(r, 0)));
@@ -463,7 +463,7 @@ describe('the bubble', () => {
   it('⏎ with nothing typed sends 看看这些 with the drop’s scope', async () => {
     const { send } = await dropped(PDF_AND_FOLDER, FOLDER_SCOPE([]), true);
     const sent = await send('');
-    expect(sent.text).toBe('看看这些');
+    expect(sent.text).toBe('请查看这些内容');
     expect(sent.scopeId).toBe('s2');
   });
 });
@@ -771,10 +771,10 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     await b.presence(presenceOf({ thought: null }));
     await b.send('line', { line_id: 'l1', text_delta: '我看看' });
     await b.send('reset');
-    screen.getByText('后台已重启，这一轮没有完成');
+    screen.getByText('后台服务已重启，本轮回复未完成');
     await b.accepted('u2');
     await b.send('gap');
-    screen.getByText('后台已重启，这一轮没有完成');
+    screen.getByText('后台服务已重启，本轮回复未完成');
   });
 
   it('an error says why and offers its next step, which opens the main window there', async () => {

@@ -148,7 +148,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       {err && (
         <div className={styles.err} data-theme="dark">
           {err.reason === 'agentd' && (
-            <ErrBar message={t('agentd.notRunning')} detail={t('quickInput.kept')}
+            <ErrBar message={t('agentd.notRunning')} detail={err.detail ?? t('quickInput.kept')}
               actions={<Btn variant="ghost" size="sm" onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
           )}
           {err.reason === 'kernel' && (

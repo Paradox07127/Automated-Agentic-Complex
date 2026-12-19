@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } 
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AvatarStats } from '../../bridge/avatar';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import { navRoute } from '../../shell/nav';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
@@ -159,13 +160,21 @@ export function ChipRoot() {
 
   const bridge = getBridge();
   const doing = doingOf(presence).text;
-  const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(() => {});
+  const failReason = (e: unknown) => {
+    const f = bridgeFailure(e);
+    return f.code === 'plugin_off' ? t('quickInput.pluginOff') : failureText({ status: 0, ...f }).text;
+  };
+  const failNotice = (e: unknown) => bridge.desktop.notice(t('chip.actionFailed', { reason: failReason(e) }));
+  const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(failNotice);
   const liveTip = live ? liveLabel(live) : t('live.waiting');
   const primary = (m: PrimaryMark): Item => {
-    const openStack = () => void bridge.desktop.action('openStack').catch(() => {});
+    const openStack = () => void bridge.desktop.action('openStack').catch(failNotice);
     switch (m.kind) {
       case 'offline':
-        return { key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => {}) };
+        return {
+          key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'),
+          onClick: () => void bridge.supervisor.restart('agentd').catch((e: unknown) => bridge.desktop.notice(t('chip.restartFailed', { reason: failReason(e) }))),
+        };
       case 'review':
         return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
       case 'waiting':
@@ -183,24 +192,27 @@ export function ChipRoot() {
       case 'unread':
         return {
           key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),
-          count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(() => {}),
+          count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(failNotice),
         };
       case 'ritual': {
         const kind = m.ritual ?? undefined;
         const r = isRitual(kind) ? { shape: kind, label: t(`chip.ritual.${kind}`) } : { shape: 'report' as const, label: t('chip.ritual.other') };
         const at = unclaimed;
-        return { key: m.kind, shape: r.shape, label: r.label, tip: r.label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(at), () => {}) };
+        return { key: m.kind, shape: r.shape, label: r.label, tip: r.label, onClick: () => void bridge.desktop.action('claimRitual').then(() => setClaimed(at), failNotice) };
       }
     }
   };
   const ambient = (m: AmbientMark): Item => {
     const tasks = () => bridge.window.openMain('/tasks');
     switch (m.kind) {
-      case 'quiet':
+      case 'quiet': {
+        const label = held.quiet ? t('chip.quiet') : held.meeting ? t('chip.meeting') : t('chip.observePaused');
+        const tip = held.quiet ? t('chip.quietTip') : held.meeting ? t('chip.meetingTip') : t('chip.observePausedTip');
         return {
-          key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
+          key: m.kind, shape: 'quiet', label, tip,
           onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, { bridge, state, now: Date.now }).then((o) => o.kind === 'receipt' && bridge.desktop.notice(o.text)),
         };
+      }
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';

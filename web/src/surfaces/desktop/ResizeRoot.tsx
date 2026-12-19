@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type Region } from '../../bridge';
-import type { ResizeOverlayState } from '../../bridge/resize';
+import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn, Slider } from '../../ui';
 import { DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
@@ -12,6 +13,7 @@ import styles from './ResizeRoot.module.css';
 /** The bracket's arms. */
 const BRACKET_ARM = 7;
 const PERCENT_MIN = 50;
+const NOTE_MS = 2500;
 
 function bracketStyle(c: Corner, f: Region) {
   return {
@@ -35,21 +37,36 @@ export function ResizeRoot() {
   const [state, setState] = useState<ResizeOverlayState | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [guide, setGuide] = useState({ hover: false, focus: false });
+  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // The last input on the 大小 slider was a key: keys step by 1 % and do not snap.
   const keyed = useRef(false);
   // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
   // the slider away from the pointer.
   const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
   useEffect(() => getBridge().resize.onState(setState), []);
+  useEffect(() => {
+    if (note?.kind !== 'ok') return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const fail = (e: unknown) => setNote({ kind: 'err', text: t('resize.actionFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+  const act = (a: ResizeAction) => {
+    setNote(null);
+    void getBridge()
+      .resize.act(a)
+      .then(() => {
+        if (a === 'restoreDefault') setNote({ kind: 'ok', text: t('resize.restored') });
+      }, fail);
+  };
   // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        void getBridge().resize.act('cancel');
+        act('cancel');
       } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
         e.preventDefault();
-        void getBridge().resize.act('done');
+        act('done');
       }
     };
     window.addEventListener('keydown', key);
@@ -70,8 +87,14 @@ export function ResizeRoot() {
   const at = placed.current ?? panelBeside(frame, page, size);
   const percent = Math.round(state.scale * 100);
   const top = groundMax(page.height);
-  const scaleTo = (p: number) => void resize.set(p / 100).catch(() => {});
-  const groundTo = (px: number) => void resize.setGround(px).catch(() => {});
+  const scaleTo = (p: number) => {
+    setNote(null);
+    void resize.set(p / 100).catch(fail);
+  };
+  const groundTo = (px: number) => {
+    setNote(null);
+    void resize.setGround(px).catch(fail);
+  };
   const sizeLabel = t('resize.size'), groundLabel = t('resize.ground');
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
@@ -109,14 +132,19 @@ export function ResizeRoot() {
         >
           <Slider label={groundLabel} min={-top} max={top} value={ground} unit="px" onChange={groundTo} />
         </DeskRow>
+        {note && (
+          <p className={note.kind === 'err' ? panel.err : panel.note} role={note.kind === 'err' ? 'alert' : 'status'}>
+            {note.text}
+          </p>
+        )}
         <div className={panel.foot}>
-          <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
+          <Btn size="sm" variant="secondary" onClick={() => act('restoreDefault')}>
             {t('common:actions.resetToDefault')}
           </Btn>
-          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void resize.act('cancel')}>
+          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => act('cancel')}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn size="sm" variant="primary" onClick={() => void resize.act('done')}>
+          <Btn size="sm" variant="primary" onClick={() => act('done')}>
             {t('common:actions.finish')}
           </Btn>
         </div>

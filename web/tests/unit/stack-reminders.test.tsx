@@ -40,7 +40,7 @@ describe('reminder replies from agentd', () => {
     const h = reminderHook();
     await flush(async () => h.act({ type: 'complete', id: reminder.id, commitment }));
     expect(h.texts()).toHaveLength(1);
-    expect(h.texts()[0]).toMatch(/^没能完成提醒/);
+    expect(h.texts()[0]).toMatch(/^未能完成提醒/);
     expect(h.texts()[0]).not.toMatch(/[a-z_]{3,}/);
   });
 
@@ -56,7 +56,7 @@ describe('reminder replies from agentd', () => {
     const h = reminderHook();
     await flush(async () => h.act({ type: 'snooze', id: reminder.id, commitment, minutes: 15 }));
     expect(h.texts()).toHaveLength(1);
-    expect(h.texts()[0]).toMatch(/^没能延后提醒/);
+    expect(h.texts()[0]).toMatch(/^未能延后提醒/);
     expect(h.texts()[0]).not.toMatch(/[a-z_]{3,}/);
   });
 });

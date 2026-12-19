@@ -37,7 +37,7 @@ function mount(state: DesktopState = STATE, still = true) {
   return { action, openMain, state: (s: DesktopState) => flush(async () => push?.(s)) };
 }
 
-const group = () => screen.getByRole('group', { name: '角色的按钮' });
+const group = () => screen.getByRole('group', { name: '快捷操作栏' });
 const row = (name: RegExp) => within(group()).getByRole('button', { name });
 
 describe('her hover buttons', () => {
@@ -49,7 +49,7 @@ describe('her hover buttons', () => {
     expect(group().querySelector('kbd')).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).not.toBeNull();
     await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
-    expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '快捷操作栏' })).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).toBeNull();
   });
 
@@ -61,9 +61,9 @@ describe('her hover buttons', () => {
     expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-leaving')).toBe(true);
     expect(within(group()).getAllByRole('button').map((b) => (b as HTMLElement).style.getPropertyValue('--o'))).toEqual(['2', '1', '0']);
     await flush(async () => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole('group', { name: '角色的按钮' })).not.toBeNull();
+    expect(screen.queryByRole('group', { name: '快捷操作栏' })).not.toBeNull();
     await flush(async () => vi.advanceTimersByTime(1000));
-    expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '快捷操作栏' })).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).toBeNull();
   });
 
@@ -83,7 +83,7 @@ describe('her hover buttons', () => {
       const d = mount(STATE, false);
       await flush(async () => {});
       await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
-      expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
+      expect(screen.queryByRole('group', { name: '快捷操作栏' })).toBeNull();
     } finally {
       media.set('(prefers-reduced-motion: reduce)', false);
     }
@@ -93,7 +93,7 @@ describe('her hover buttons', () => {
     col: c.getAttribute('data-col'),
     side: c.querySelector('[data-stub="OptionStack"]')?.getAttribute('data-side'),
     rows: [...c.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')),
-    note: c.textContent?.includes('免打扰到') ?? false,
+    note: c.textContent?.includes('免打扰至') ?? false,
   }));
 
   it('split, flank her: 快速输入 and 语音输入 on her left with their caps toward her, the others and the quiet note on her right', async () => {
@@ -153,13 +153,13 @@ describe('her hover buttons', () => {
     };
     const d = mount({ ...STATE, live });
     await flush(async () => {});
-    await flush(async () => fireEvent.click(row(/^说给聊天$/)));
+    await flush(async () => fireEvent.click(row(/^对话语音$/)));
     const shared = { ...live, voice: true };
     await d.state({ ...STATE, live: shared, dock: { ...STATE.dock!, talking: true } });
     expect(d.action.mock.calls).toEqual([['talk', 'start']]);
     await flush(async () => fireEvent.click(row(/^录音中/)));
     await d.state({ ...STATE, live: shared });
-    await flush(async () => fireEvent.click(row(/^说给协作$/)));
+    await flush(async () => fireEvent.click(row(/^协作语音$/)));
     expect(row(/^听写中.*预览/)).toBeTruthy();
     await d.state({ ...STATE, live: shared, dock: { ...STATE.dock!, talking: true } });
     await d.state({ ...STATE, live: shared });
@@ -303,5 +303,15 @@ describe('her hover buttons', () => {
     expect(row(/^屏幕识读$/).getAttribute('aria-disabled')).toBeNull();
     await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
     expect(d.action).toHaveBeenCalledWith('look', undefined);
+  });
+
+  it('resets recording and notifies when a dock action fails', async () => {
+    const d = mount();
+    await flush(async () => {});
+    const notice = vi.spyOn(window.agenticComplex!.desktop, 'notice');
+    d.action.mockRejectedValueOnce({ code: 'plugin_off' });
+    await flush(async () => fireEvent.click(row(/^语音输入$/)));
+    expect(within(group()).getByRole('button', { name: '语音输入' })).toBeTruthy();
+    expect(notice).toHaveBeenCalledWith('操作未完成：所需功能已关闭，请在「功能」开启后重试');
   });
 });

@@ -41,14 +41,15 @@ describe('PhotoRoot', () => {
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['拍照', '关闭esc']);
   });
 
-  it('takes a transparent capture with the shutter, says 已保存 and offers 拷贝 and the file manager for it', async () => {
+  it('takes a transparent capture with the shutter, says 已保存 and offers 复制 and the file manager for it', async () => {
     const v = mount({ capture: true });
     const shutter = screen.getByRole('button', { name: '拍照' });
     expect(shutter.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(shutter);
     expect(v.calls.capture).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('已保存')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '拷贝' }));
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    expect(await screen.findByText('已复制')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '在 Finder 中显示' }));
     expect([v.calls.copy.mock.calls, v.calls.reveal.mock.calls]).toEqual([[[]], [[]]]);
     expect(screen.getByText('已保存').getAttribute('title')).toBe('Agentic Complex-voice_a-20261116-120000.png');
@@ -65,7 +66,7 @@ describe('PhotoRoot', () => {
     const v = mount({ capture: false });
     const shutter = screen.getByRole('button', { name: '拍照' });
     expect(shutter.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText('当前渲染器未提供截图能力')).toBeTruthy();
+    expect(screen.getByText('当前画面暂不支持截图')).toBeTruthy();
     fireEvent.click(shutter);
     expect(v.calls.capture).not.toHaveBeenCalled();
   });
@@ -87,5 +88,17 @@ describe('PhotoRoot', () => {
     await screen.findByText('已保存');
     v.show({ anchor: ANCHOR, capture: true });
     expect(screen.queryByText('已保存')).toBeNull();
+  });
+
+  it('surfaces copy and reveal failures inline instead of swallowing them', async () => {
+    const v = mount({ capture: true });
+    v.calls.copy.mockRejectedValueOnce({ code: 'failed', detail: '剪贴板不可用' });
+    v.calls.reveal.mockRejectedValueOnce({ code: 'failed', detail: '文件已移动' });
+    fireEvent.click(screen.getByRole('button', { name: '拍照' }));
+    await screen.findByText('已保存');
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('复制失败：剪贴板不可用');
+    fireEvent.click(screen.getByRole('button', { name: '在 Finder 中显示' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('无法打开文件位置：文件已移动');
   });
 });

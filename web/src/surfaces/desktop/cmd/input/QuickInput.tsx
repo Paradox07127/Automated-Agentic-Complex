@@ -111,7 +111,18 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const talk = () => {
     const next = !talking;
     setTalking(next);
-    bridge.desktop.action('talk', next ? 'start' : 'stop').catch(() => setTalking(false));
+    setError(null);
+    void bridge.desktop.action('talk', next ? 'start' : 'stop').catch((e: unknown) => {
+      setTalking(false);
+      const f = bridgeFailure(e);
+      const detail =
+        f.code === 'plugin_off'
+          ? t('quickInput.pluginOff')
+          : f.code === 'mic_denied'
+            ? t('quickInput.micDenied')
+            : t('quickInput.voiceFailed', { reason: failureText({ status: 0, ...f }).text });
+      setError({ ok: false, reason: 'rejected', detail });
+    });
   };
 
   useEffect(() => {
@@ -155,7 +166,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const restartBackend = () =>
     void bridge.supervisor.restart('agentd').then(
       () => setError(null),
-      () => setError({ ok: false, reason: 'agentd' }),
+      (e: unknown) => setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) }),
     );
   const settings = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));

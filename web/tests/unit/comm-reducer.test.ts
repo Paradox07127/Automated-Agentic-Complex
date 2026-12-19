@@ -151,7 +151,7 @@ describe('comm reducer', () => {
     s = commReducer(s, { type: 'lost' });
     expect(s.run).toBeNull();
     expect(s.bars.map((b) => [b.id, b.phase, b.error])).toEqual([['r', 'error', LOST], ['d', 'linger', null]]);
-    expect(failOf(s.bars[0]!).reason).toBe('后台已重启，这一轮没有完成');
+    expect(failOf(s.bars[0]!).reason).toBe('后台服务已重启，本轮回复未完成');
     s = run(s, ev('r', '后半句', { lane: 'agent' }));
     expect(s.bars[0]).toMatchObject({ phase: 'error', text: '跑测试' });
     const thinking = commReducer(accept(INITIAL, 't'), { type: 'lost' });
@@ -190,7 +190,7 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
     expect(s.bars[0]).toMatchObject({ phase: 'thinking', text: '' });
     s = tick(s, 2);
     expect(s.bars[0]).toMatchObject({ id: 't', phase: 'error', error: NO_REPLY, left: ERROR_MS });
-    expect(failOf(s.bars[0]!)).toEqual({ reason: '后台服务没有响应', next: null });
+    expect(failOf(s.bars[0]!)).toEqual({ reason: '后台服务无响应', next: null });
     s = tick(s, ERROR_MS);
     expect(s.bars[0]?.phase).toBe('fading');
     s = tick(s, FADE_MS);

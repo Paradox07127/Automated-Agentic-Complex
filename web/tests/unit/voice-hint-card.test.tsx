@@ -72,9 +72,9 @@ describe('voice base ask', () => {
     render(<VoiceHintStackCard card={breeze} act={act} />);
     expect(screen.getByText('在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '从文件夹导入' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '去下载' }));
+    fireEvent.click(screen.getByRole('button', { name: '前往下载' }));
     expect(act).toHaveBeenCalledWith({ type: 'open', to: { page: 'features', item: 'tts' }, message: '已在主窗口打开：功能 › 语音' });
-    fireEvent.click(screen.getByRole('button', { name: '以后再说' }));
+    fireEvent.click(screen.getByRole('button', { name: '稍后再说' }));
     expect(act).toHaveBeenLastCalledWith({ type: 'archive', id: 'voice-base' });
   });
 

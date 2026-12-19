@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import { ViewCube } from '../../features/character/ViewCube';
 import { Btn, Slider } from '../../ui';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';
@@ -8,6 +9,8 @@ import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
 import { panelBeside } from './resizeLayout';
 import styles from './CameraRoot.module.css';
+
+const NOTE_MS = 2500;
 
 /** AvatarCameraModel.pointsPerScrollLine. */
 const POINTS_PER_LINE = 10;
@@ -34,16 +37,31 @@ export function CameraRoot() {
   const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<CameraOverlayState | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   useEffect(() => getBridge().camera.onState(setState), []);
+  useEffect(() => {
+    if (note?.kind !== 'ok') return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const fail = (e: unknown) => setNote({ kind: 'err', text: t('camera.actionFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+  const act = (a: CameraAction) => {
+    setNote(null);
+    void getBridge()
+      .camera.act(a)
+      .then(() => {
+        if (a === 'reset') setNote({ kind: 'ok', text: t('camera.resetDone') });
+      }, fail);
+  };
   // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        void getBridge().camera.act('cancel');
+        act('cancel');
       } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
         e.preventDefault();
-        void getBridge().camera.act('commit');
+        act('commit');
       }
     };
     window.addEventListener('keydown', key);
@@ -60,21 +78,21 @@ export function CameraRoot() {
     if (e.button !== 0) return;
     let last = { x: e.clientX, y: e.clientY };
     const move = (m: globalThis.MouseEvent) => {
-      void camera.drag(m.clientX - last.x, m.clientY - last.y);
+      void camera.drag(m.clientX - last.x, m.clientY - last.y).catch(fail);
       last = { x: m.clientX, y: m.clientY };
     };
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
-      void camera.endDrag();
+      void camera.endDrag().catch(() => {});
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
   // Chromium reports a trackpad pinch as a wheel with ctrlKey. In bust both move the camera nearer her face.
   const wheel = (e: WheelEvent) => {
-    if (e.ctrlKey) void camera.magnify(-e.deltaY / 100);
-    else void camera.scroll(-e.deltaY * (e.deltaMode === 1 ? POINTS_PER_LINE : 1));
+    if (e.ctrlKey) void camera.magnify(-e.deltaY / 100).catch(fail);
+    else void camera.scroll(-e.deltaY * (e.deltaMode === 1 ? POINTS_PER_LINE : 1)).catch(fail);
   };
 
   if (!state) return <div ref={ref} className={styles.root} />;
@@ -82,7 +100,10 @@ export function CameraRoot() {
   const bust = framing === 'bust';
   const pitchMax = PITCH_MAX[framing];
   const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, size);
-  const set = (v: Partial<CameraValue>) => void camera.set(v).catch(() => {});
+  const set = (v: Partial<CameraValue>) => {
+    setNote(null);
+    void camera.set(v).catch(fail);
+  };
   const view = cubeView(value);
   const zoom = Math.round((value.zoom ?? 1) * 100);
   // 全身 and 近景 frame her one way or the other; 半身 has neither.
@@ -118,16 +139,16 @@ export function CameraRoot() {
             turn={view.turn}
             tilt={view.tilt}
             aim={(turn, tilt) => set(fromCube(turn, tilt, framing))}
-            spin={(dx, dy) => void camera.drag(dx, dy)}
-            spinEnd={() => void camera.endDrag()}
+            spin={(dx, dy) => void camera.drag(dx, dy).catch(fail)}
+            spinEnd={() => void camera.endDrag().catch(() => {})}
           />
           <div className={styles.presets} role="group" aria-label={t('camera.presets')}>
             {framings.map((f) => (
-              <Btn key={f.value} variant="text" size="sm" disabled={f.disabled} onClick={() => void camera.act(f.value)}>
+              <Btn key={f.value} variant="text" size="sm" disabled={f.disabled} onClick={() => act(f.value)}>
                 {f.label}
               </Btn>
             ))}
-            <Btn variant="text" size="sm" disabled={!editing} onClick={() => void camera.act('reset')}>
+            <Btn variant="text" size="sm" disabled={!editing} onClick={() => act('reset')}>
               {t('camera.reset')}
             </Btn>
           </div>
@@ -152,11 +173,16 @@ export function CameraRoot() {
             <Slider label={zoomLabel} min={100} max={400} step={5} value={zoom} defaultValue={100} unit="%" onChange={(p) => set({ zoom: p / 100 })} />
           </DeskRow>
         )}
+        {note && (
+          <p className={note.kind === 'err' ? panel.err : panel.note} role={note.kind === 'err' ? 'alert' : 'status'}>
+            {note.text}
+          </p>
+        )}
         <div className={panel.foot}>
-          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
+          <Btn size="sm" variant="secondary" kbd="esc" onClick={() => act('cancel')}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn size="sm" variant="primary" disabled={!editing} onClick={() => void camera.act('commit')}>
+          <Btn size="sm" variant="primary" disabled={!editing} onClick={() => act('commit')}>
             {t('common:actions.finish')}
           </Btn>
         </div>

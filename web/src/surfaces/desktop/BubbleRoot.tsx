@@ -28,6 +28,7 @@ import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
 import { Thought } from './bubble/Thought';
+import { why } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
@@ -130,6 +131,12 @@ export function BubbleRoot() {
   const seen = useRef(new Set<string>());
   const reported = useRef(new Set<string>());
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!actionError) return;
+    const timer = setTimeout(() => setActionError(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [actionError]);
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
   const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
@@ -170,8 +177,16 @@ export function BubbleRoot() {
     const speaking = b.utterance != null && state?.playback?.[b.utterance] === 'playing';
     if (!turn && !speaking) return null;
     return () => {
-      if (turn) void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id });
-      if (speaking) void bridge.avatar.stopSpeech().catch(() => {});
+      if (turn) {
+        void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).catch((e: unknown) => {
+          setActionError(t('bubble.stopFailed', { reason: why(e) }));
+        });
+      }
+      if (speaking) {
+        void bridge.avatar.stopSpeech().catch((e: unknown) => {
+          setActionError(t('bubble.stopFailed', { reason: why(e) }));
+        });
+      }
     };
   };
   const feedback = (id: string, value: Vote | 'dismissed') => bridge.agentd.request('POST', '/feedback', { line_id: id, value });
@@ -305,7 +320,13 @@ export function BubbleRoot() {
     time = formatAgo(Date.now() - due.at);
     card = due.id;
     // A failed complete keeps the card up, so 关闭 can be pressed again.
-    onClose = () => void Promise.all(dueIds.map(completeReminder)).then(() => putCard(due.id), () => {});
+    onClose = () => void Promise.all(dueIds.map(completeReminder)).then(
+      () => {
+        setActionError(null);
+        putCard(due.id);
+      },
+      (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
+    );
     away = { key: pick, text, ms: lingerMs(text) };
   } else if (cards.failed && pick === `card:${cards.failed.id}`) {
     const f = cards.failed;
@@ -378,7 +399,7 @@ export function BubbleRoot() {
     replyTo = { kind: 'line', id: bar.id };
     if (asksFeedback(bar.reason)) vote = voteOn(bar.id);
     onClose = () => {
-      if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed');
+      if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(() => {});
       dispatch({ type: 'close', id: bar.id });
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
@@ -389,7 +410,7 @@ export function BubbleRoot() {
     replyTo = { kind: 'thought', id: thought.id };
     vote = voteOn(thought.id);
     onClose = () => {
-      void feedback(thought.id, 'dismissed');
+      void feedback(thought.id, 'dismissed').catch(() => {});
       setGoneThoughts((s) => new Set(s).add(thought.id));
     };
     away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
@@ -472,7 +493,7 @@ export function BubbleRoot() {
     if (showingThought != null) keepShownThought(showingThought);
     if (was != null && was !== showingThought) setGoneThoughts((g) => new Set(g).add(was));
   }, [showingThought]);
-  const extra = notice != null || cards.dropError != null || input.error != null || (replyTo?.id != null && feedbackError === replyTo.id);
+  const extra = notice != null || cards.dropError != null || input.error != null || actionError != null || (replyTo?.id != null && feedbackError === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
@@ -537,6 +558,7 @@ export function BubbleRoot() {
         )}
         {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed')}</p>}
         {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
+        {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
       </>
     );
@@ -646,7 +668,7 @@ export function BubbleRoot() {
               bar.phase !== 'thinking' && (
                 <CloseAct
                   onClose={() => {
-                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed');
+                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(() => {});
                     dispatch({ type: 'close', id: bar.id });
                   }}
                 />

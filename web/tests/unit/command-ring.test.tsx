@@ -127,7 +127,7 @@ describe('the action table', () => {
     expect(viewItems({ ...STATE, framing: 'bust' })[0]).toMatchObject({ id: 'framing', on: true });
     expect(placeItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['resize', '调整大小', false], ['home', '重置位置', false], ['roam', '自由活动', false]]);
     expect(placeItems({ ...STATE, framing: 'full', freeRoam: true })[2]).toMatchObject({ id: 'roam', on: true });
-    expect(viewItems({ ...STATE, framing: 'bust' })[1]).toMatchObject({ id: 'adjustCamera', label: '调整半身', desc: '镜头、头部高低、大小和离底边高度' });
+    expect(viewItems({ ...STATE, framing: 'bust' })[1]).toMatchObject({ id: 'adjustCamera', label: '调整半身', desc: '调整镜头、头部高度、大小与距底边高度' });
     expect(wheelItems(STATE)[4]).toMatchObject({ id: 'place', deeper: true });
     expect(wheelItems({ ...STATE, framing: 'bust' })[4]).toMatchObject({ id: 'home', label: '重置位置' });
     expect(wheelItems({ ...STATE, framing: 'bust' })[4]).not.toHaveProperty('deeper');
@@ -176,13 +176,13 @@ describe('the action table', () => {
   });
 
   it('播放歌单 is off while her setlist holds no dance she has', () => {
-    for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在舞蹈页加入舞蹈' });
+    for (const setlist of [[], ['mmd_gone']]) expect(actionItems(STATE, setlist, DANCES)[1]).toMatchObject({ id: 'playlist', off: '演出列表为空，请先在舞蹈页添加舞蹈' });
   });
 
   it('a dance her renderer cannot play is neither in 舞蹈 nor counted for 播放歌单, and the rest keep their place in the saved list', () => {
     const lost: AvatarAction = { ...dance('mmd_lost', '缺失舞'), missing: true, playable: false };
     const actions = [lost, ...DANCES.slice(0, 3)];
-    expect(actionItems(STATE, ['mmd_lost'], actions)[1]).toMatchObject({ id: 'playlist', off: '演出列表是空的，先在舞蹈页加入舞蹈' });
+    expect(actionItems(STATE, ['mmd_lost'], actions)[1]).toMatchObject({ id: 'playlist', off: '演出列表为空，请先在舞蹈页添加舞蹈' });
     const level = danceItems(STATE, ['mmd_lost', 'mmd_jile'], actions);
     expect(level.map((i) => i?.label ?? null)).toEqual(['极乐净土', '恋爱循环（完整版）', null, null, null, null, null, '打开舞蹈页']);
     expect(level[0]).toMatchObject({ id: 'dance', start: 1 });
@@ -209,20 +209,20 @@ describe('the action table', () => {
     expect(level[5]).toMatchObject({ id: 'pose', off: '这个角色没有这个姿态的原作动作' });
     expect(poseItems({ ...STATE, poses: { ...POSES, current: null } })[0]?.on).toBe(true);
     // A renderer without `poses` (Windows today) sends none.
-    for (const s of [STATE, { ...STATE, poses: null }]) expect(actionItems(s, [], DANCES)[2]).toMatchObject({ id: 'poses', off: '当前版本角色不支持姿态设置' });
+    for (const s of [STATE, { ...STATE, poses: null }]) expect(actionItems(s, [], DANCES)[2]).toMatchObject({ id: 'poses', off: '当前版本不支持姿态设置' });
   });
 
   it('05 opens 位置与大小, whose first slot is 调整大小; 02 follows quiet and 开会', () => {
     const now = 1_800_000_000_000;
     expect(wheelItems(STATE, now)[4]).toMatchObject({ id: 'place', label: '位置与大小', icon: 'tune', deeper: true });
-    expect(placeItems(STATE)[0]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动或输入比例，调整大小和地面高度' });
+    expect(placeItems(STATE)[0]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动或输入比例，调整大小与地面高度' });
     expect(wheelItems({ ...STATE, quietUntil: now + 60_000 }, now)[1]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
     expect(wheelItems({ ...STATE, meeting: true }, now)[1]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
     expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[1]).toMatchObject({ id: 'quiet', label: '免打扰', deeper: true });
   });
   it('免打扰\'s level: 30 分钟, 1 小时, 到明早 7 点, 自定义时长, 开会 and 暂停观察 1 小时, greyed with why while 屏幕感知 is off', () => {
     const level = quietItems({ ...STATE, plugins: ['screen_awareness'] }, NOW);
-    expect(level.map((i) => i.label)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '自定义时长', '开会', '暂停观察']);
+    expect(level.map((i) => i.label)).toEqual(['30 分钟', '1 小时', '至明早 7 点', '自定义时长', '开会', '暂停观察']);
     expect(level.map((i) => i.minutes)).toEqual([30, 60, null, undefined, undefined, undefined]);
     expect(level.map((i) => i.desc ?? '')).toEqual(['15:02 恢复', '15:32 恢复', '07:00 恢复', '', '直至手动结束', '15:32 恢复']);
     expect(level[5]?.off).toBeUndefined();
@@ -237,7 +237,7 @@ describe('the action table', () => {
     expect(level[2]).toMatchObject({ id: 'view', icon: 'g-image' });
     expect(viewItems(STATE).at(-1)).toMatchObject({ id: 'photo', label: '拍照', icon: 'eye', desc: '拍摄透明背景的角色图像' });
     expect(viewItems({ ...STATE, capture: true }).at(-1)?.off).toBeUndefined();
-    expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前渲染器未提供截图能力' });
+    expect(viewItems({ ...STATE, framing: 'bust', capture: false }).at(-1)).toMatchObject({ id: 'photo', off: '当前画面暂不支持截图' });
   });
 
   it('打开对话 leaves its slot empty while neither AI 对话 nor the other kernels\' bridge runs', () => {
@@ -307,7 +307,7 @@ describe('the wheel', () => {
     let wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     fireEvent.keyDown(wheel, { key: '3' });
     expect(onRun).not.toHaveBeenCalled();
-    expect(wheel.textContent).toContain('当前渲染器未提供截图能力');
+    expect(wheel.textContent).toContain('当前画面暂不支持截图');
     view.unmount();
     render(<CommandRing items={wheelItems(STATE)} center={center} onRun={onRun} onClose={onClose} />);
     wheel = screen.getByRole('menu', { name: '角色的轮盘' });
@@ -548,7 +548,7 @@ describe('wheel actions', () => {
     expect(await runCmdAction(runs(half), ctx(bridge, STATE, NOW))).toMatchObject({ text: '免打扰已开启 │ 15:02 恢复' });
     expect(await runCmdAction(runs(morning), ctx(bridge, STATE, NOW))).toMatchObject({ text: '免打扰已开启 │ 07:00 恢复' });
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/quiet', { until: new Date(2026, 9, 30, 7).getTime() / 1000 });
-    expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会，直至手动结束' });
+    expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会中，直至手动结束' });
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/meeting', { on: true });
     expect(action).not.toHaveBeenCalled();
   });
@@ -627,7 +627,7 @@ describe('wheel actions', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
       path === '/observation/meeting' ? Promise.resolve({ status: 200, body: { meeting: true } as never }) : request(method, path, body));
     const s = { ...STATE, meeting: true };
-    expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请再试一次' });
+    expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请重试' });
   });
 
   it('暂停观察 holds 02 as 结束免打扰, which resumes observation through native too; with the pause alone it says so', async () => {
@@ -635,7 +635,7 @@ describe('wheel actions', () => {
     const request = vi.spyOn(bridge.agentd, 'request');
     const action = vi.spyOn(bridge.desktop, 'action');
     const paused = { ...STATE, plugins: ['screen_awareness'], pausedUntil: NOW + 60_000 } satisfies DesktopState;
-    expect(wheelItems(paused, NOW)[1]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', desc: '恢复观察', on: true });
+    expect(wheelItems(paused, NOW)[1]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', desc: '恢复桌面观察', on: true });
     expect(wheelItems({ ...paused, pausedUntil: NOW - 1000 }, NOW)[1]).toMatchObject({ id: 'quiet', deeper: true });
     expect(wheelItems({ ...paused, plugins: [] }, NOW)[1]).toMatchObject({ id: 'quiet', deeper: true });
     expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '已恢复观察' });
@@ -653,7 +653,7 @@ describe('wheel actions', () => {
     const bridge = stackBridge();
     vi.spyOn(bridge.desktop, 'action').mockRejectedValue({ code: 'unconfirmed', detail: 'paused_until' });
     const paused = { ...STATE, plugins: ['screen_awareness'], pausedUntil: NOW + 60_000 } satisfies DesktopState;
-    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请再试一次' });
+    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请重试' });
   });
 
   it('a refused 开会 reads as agentd\'s status, not as a request never sent', async () => {
@@ -686,7 +686,7 @@ describe('wheel actions', () => {
     await flush(async () => {});
     const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
     await flush(async () => fireEvent.keyDown(wheel, { key: '2' }));
-    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 30 分钟', '2 1 小时', '3 到明早 7 点', '4 自定义时长', '5 开会', '6 暂停观察']);
+    expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 30 分钟', '2 1 小时', '3 至明早 7 点', '4 自定义时长', '5 开会', '6 暂停观察']);
     expect(wheel.textContent).toContain('免打扰');
     await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
     expect(within(wheel).getByRole('menuitem', { name: '2 免打扰' })).toBeTruthy();

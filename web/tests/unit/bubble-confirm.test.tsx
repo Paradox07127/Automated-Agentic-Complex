@@ -123,7 +123,7 @@ describe('the bubble approval card', () => {
     const b = mountBubble();
     await b.cards([approvalCard()]);
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    const region = within(card).getByRole('button', { name: '折起' }).closest('[data-region]');
+    const region = within(card).getByRole('button', { name: '收起' }).closest('[data-region]');
     expect(region).not.toBe(card);
     expect(card.contains(region)).toBe(true);
   });

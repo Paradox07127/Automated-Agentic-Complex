@@ -90,7 +90,7 @@ describe('stack error', () => {
         <Card />
       </StackErrorBoundary>,
     );
-    expect(screen.getByText('浮窗出错，已记到日志')).toBeTruthy();
+    expect(screen.getByText('浮窗发生错误，已写入日志')).toBeTruthy();
     expect(container.textContent).not.toMatch(/kaboom/);
     expect(errors.mock.calls.map((c) => c.map(String).join(' ')).join('\n')).toContain('kaboom in stack');
     state.fail = false;

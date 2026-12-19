@@ -118,7 +118,17 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       role="dialog" aria-label={t('console.label')}>
       <header className={styles.head}>
         {asking ? (
-          <QuitAsk cancel={cancelQuit} quit={() => void bridge.desktop.action('quit')} />
+          <QuitAsk
+            cancel={cancelQuit}
+            quit={() => {
+              setNote(null);
+              void bridge.desktop.action('quit').catch((e) => {
+                console.error('console quit failed', e);
+                setAsking(false);
+                setNote(t('console.quitFailed'));
+              });
+            }}
+          />
         ) : (
           <>
             <span className={styles.ttl}>
@@ -156,8 +166,11 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               <div data-sec="waiting">
                 <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => {
                   if (state?.live?.on && state.live.pending) {
-                    close();
-                    void bridge.desktop.action('collaborate', 'focus').catch((e) => console.error('collaborate focus failed', e));
+                    setNote(null);
+                    void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
+                      console.error('collaborate focus failed', e);
+                      setNote(t('console.openMessageFailed'));
+                    });
                   } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
                 }}
                   end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />

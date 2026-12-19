@@ -61,7 +61,8 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
   const t = i18next.t;
   const held = quietHeld(s, now);
   const off = !plugins.includes('screen_live') ? offReason('screen_live')
-    : s?.hidden || held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
+    : s?.hidden ? t('surfaces:ring.shareHidden')
+    : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
   return [
     ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
     ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),

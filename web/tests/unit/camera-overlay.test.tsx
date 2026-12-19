@@ -174,20 +174,30 @@ describe('the camera overlay page', () => {
     expect(calls.set.mock.calls).toEqual([[{ yaw: 12, pitch: -30 }], [{ fov: 52 }], [{ fov: 60 }]]);
   });
 
-  it('半身 places her in her box and the box on the screen: 头部高低, 半身大小 and 抬高, in percent, sent as shares; 全身 has none', () => {
+  it('半身 places her in her box and the box on the screen: 头部高度, 半身大小 and 抬高, in percent, sent as shares; 全身 has none', () => {
     const { calls, show } = mount();
     show(BUST);
-    const rows = [['头部高低', '40', '75', '62'], ['半身大小', '50', '200', '100'], ['抬高', '0', '70', '0']] as const;
+    const rows = [['头部高度', '40', '75', '62'], ['半身大小', '50', '200', '100'], ['抬高', '0', '70', '0']] as const;
     for (const [name, min, max, value] of rows) {
       const slider = screen.getByRole('slider', { name });
       expect([slider.getAttribute('min'), slider.getAttribute('max'), (slider as HTMLInputElement).value]).toEqual([min, max, value]);
     }
-    fireEvent.change(screen.getByRole('slider', { name: '头部高低' }), { target: { value: '50' } });
+    fireEvent.change(screen.getByRole('slider', { name: '头部高度' }), { target: { value: '50' } });
     fireEvent.change(screen.getByRole('slider', { name: '半身大小' }), { target: { value: '140' } });
     type(box('抬高'), '25');
     fireEvent.blur(box('抬高'));
     expect(calls.set.mock.calls).toEqual([[{ head: 0.5 }], [{ size: 1.4 }], [{ rise: 0.25 }]]);
     show(STATE);
     for (const [name] of rows) expect(screen.queryByRole('slider', { name })).toBeNull();
+  });
+
+  it('confirms camera reset and reports adjustment errors inline', async () => {
+    const { calls, show } = mount();
+    show(STATE);
+    fireEvent.click(key('复位'));
+    expect((await screen.findByRole('status')).textContent).toBe('镜头已复位');
+    calls.act.mockRejectedValueOnce({ code: 'failed', detail: '角色画面忙' });
+    fireEvent.click(key('全身'));
+    expect((await screen.findByRole('alert')).textContent).toBe('镜头调整失败：角色画面忙');
   });
 });

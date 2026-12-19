@@ -2,7 +2,7 @@
   "shared": {
     "quickInput": "Quick Input",
     "voiceInput": "Voice Input",
-    "noCapture": "The current renderer can't take screenshots",
+    "noCapture": "Screenshots aren't supported in the current view",
     "auto": "Auto",
     "sendFailed": "Couldn't send: {{reason}}"
   },
@@ -26,7 +26,7 @@
     "talkMeta": "{{time}} │ {{count}} lines",
     "expandPast": "Show full text: {{text}}",
     "reply": "Reply",
-    "feedbackFailed": "Couldn't send feedback. You can try again.",
+    "feedbackFailed": "Couldn't send feedback. Please try again.",
     "vote": {
       "useful": "Helpful",
       "less": "Show fewer like this",
@@ -39,21 +39,22 @@
     "expand": "Show All",
     "notAccepted": "The background service didn't accept the request",
     "sentToOperator": "Sent to the Operator",
-    "dropFailed": "Quick Input didn't open: {{reason}}",
+    "dropFailed": "Couldn't open Quick Input: {{reason}}",
+    "stopFailed": "Couldn't stop: {{reason}}",
     "drop": {
       "tag": "Handed to Operator",
       "ask": "Ask the Operator…",
-      "read": "Read",
-      "analyze": "Analyze",
-      "readFolder": "Read",
-      "analyzeFolder": "Analyze",
-      "readPage": "Read page",
+      "read": "Read File",
+      "analyze": "Analyze File",
+      "readFolder": "Read Folder",
+      "analyzeFolder": "Analyze Folder",
+      "readPage": "Read Page",
       "say": {
-        "read": "Read the files I gave you and tell me what they're about",
-        "analyze": "Analyze the files I gave you and hand me a summary file",
-        "readFolder": "Read the folder I gave you and tell me what's in it",
-        "analyzeFolder": "Analyze the folder I gave you and hand me a summary file",
-        "readPage": "Read this page and tell me what it's about: {{url}}"
+        "read": "Read the dropped files and summarize their contents",
+        "analyze": "Analyze the dropped files and create a summary file",
+        "readFolder": "Read the dropped folder and summarize its contents",
+        "analyzeFolder": "Analyze the dropped folder and create a summary file",
+        "readPage": "Read this page and summarize its contents: {{url}}"
       }
     }
   },
@@ -61,7 +62,7 @@
     "label": "Awaiting approval: {{title}}",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
-    "fold": "Fold"
+    "fold": "Collapse"
   },
   "chip": {
     "ritual": {
@@ -86,11 +87,17 @@
     "load": "High GPU load",
     "quiet": "Do Not Disturb",
     "quietTip": "Click to end Do Not Disturb",
+    "meeting": "In a Meeting",
+    "meetingTip": "Click to end meeting Do Not Disturb",
+    "observePaused": "Observing Paused",
+    "observePausedTip": "Click to resume desktop observation",
     "muted": "Muted",
     "mutedTip": "Muted: click to turn on Operator Voice Output in Features",
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
-    "loadSettings": "Picture quality is too much for the GPU; lower it in Settings › Graphics",
-    "moodDoing": "{{mood}}: {{doing}}"
+    "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
+    "moodDoing": "{{mood}}: {{doing}}",
+    "actionFailed": "Action failed: {{reason}}",
+    "restartFailed": "Couldn't restart background service: {{reason}}"
   },
   "dock": {
     "talkHold": "Recording… release to send",
@@ -99,12 +106,13 @@
     "voiceOff": "Disabled: this device doesn't support Hold to Talk",
     "lookOff": "Off: turn on Read My Screen in Features",
     "quietUntil": "Do Not Disturb until {{time}}",
-    "label": "Operator's buttons",
-    "chatVoice": "Talk to chat",
-    "collabVoice": "Talk to collaboration",
+    "label": "Operator Quick Actions",
+    "chatVoice": "Voice to Chat",
+    "collabVoice": "Voice to Collaboration",
     "openPanel": "Collaboration bar",
-    "talkHoldDraft": "Release to review",
-    "talkTapDraft": "Click to review"
+    "talkHoldDraft": "Dictating… release to review",
+    "talkTapDraft": "Dictating… click again to review",
+    "actionFailed": "Action failed: {{reason}}"
   },
   "camera": {
     "area": "Camera",
@@ -115,6 +123,8 @@
     "size": "Size",
     "rise": "Raise",
     "reset": "Reset Camera",
+    "resetDone": "Camera reset",
+    "actionFailed": "Couldn't adjust view: {{reason}}",
     "title": "Adjust View",
     "presets": "Presets",
     "yaw": "Yaw",
@@ -122,13 +132,18 @@
     "zoom": "Zoom"
   },
   "annotate": {
-    "close": "Close this mark"
+    "close": "Close annotation",
+    "dismissFailed": "Couldn't close annotation: {{reason}}"
   },
   "photo": {
     "saved": "Saved",
+    "capturing": "Taking photo…",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy: {{reason}}",
+    "revealFailed": "Couldn't reveal file: {{reason}}",
     "failed": "Couldn't take the photo: {{reason}}",
     "unsupported": "Not supported in this version",
-    "noResponse": "The Operator's renderer isn't responding",
+    "noResponse": "The Operator's display isn't responding",
     "title": "Take Photo",
     "copy": "Copy",
     "reveal": "Show in Finder"
@@ -136,25 +151,29 @@
   "grant": {
     "drag": "Drag {{app}} into the list above",
     "add": "Click + under the list and choose {{app}}",
-    "listed": "Already in the list? Turn on its switch",
+    "listed": "Already in the list? Turn on its switch.",
     "granted": "{{name}} allowed",
-    "dragLabel": "Drag {{app}}"
+    "dragLabel": "Drag {{app}}",
+    "dragFailed": "Couldn't start dragging. Click + under the list to add it manually."
   },
   "resize": {
     "size": "Size",
     "title": "Resize",
     "ground": "Ground",
-    "groundHint": "How high above the bottom of the screen the Operator stands"
+    "groundHint": "How high above the bottom of the screen the Operator stands",
+    "restored": "Restored to default",
+    "actionFailed": "Adjustment failed: {{reason}}"
   },
   "console": {
     "label": "Agentic Complex Menu",
     "closeMenu": "Close Menu",
     "show": "Show",
-    "showFailed": "Couldn't bring the Operator back to the desktop. Please try again.",
+    "showFailed": "Couldn't show the Operator. Please try again.",
     "hide": "Hide",
     "hideFailed": "Couldn't hide the Operator. Please try again.",
     "openMessageFailed": "Couldn't open this message. Please try again.",
     "markReadFailed": "Couldn't mark as read. Please try again.",
+    "quitFailed": "Couldn't quit the app. Please try again.",
     "configError": "Settings error",
     "configReadFailed": "Couldn't read the settings",
     "openSettings": "Open Settings",
@@ -191,16 +210,16 @@
   "ring": {
     "label": "Operator's Quick Wheel",
     "standby": "Standing By",
-    "noPoses": "This Operator version doesn't support poses",
+    "noPoses": "This version doesn't support poses",
     "noGift": "This Operator's gift motion from the original game isn't imported yet",
     "goChat": "Open Chat",
     "goChatDesc": "Opens Chat in the main window",
     "play": "Play",
     "resize": "Resize",
-    "resizeDesc": "Drag or type a scale to set the size and the ground height",
+    "resizeDesc": "Drag or type a scale to set the size and ground height",
     "quietEnd": "End DND",
     "quietEndDesc": "Ends Do Not Disturb and resumes Proactive Interaction",
-    "observeResumeDesc": "Resumes observing",
+    "observeResumeDesc": "Resumes desktop observation",
     "quiet": "DND",
     "halfHour": "30 min",
     "hour": "1 hour",
@@ -226,19 +245,19 @@
     "framing": "Upper Body",
     "adjustCamera": "Adjust View",
     "adjustBust": "Adjust Upper Body",
-    "adjustBustDesc": "Camera, head height, size and height above the edge",
+    "adjustBustDesc": "Adjust camera, head height, size, and height above the edge",
     "roam": "Free Roam",
     "roamOn": "On: the Operator moves freely around the screen",
     "roamOff": "Let the Operator move freely around the screen",
     "poses": "Poses",
     "gift": "Give Gift",
-    "giftDesc": "See the Operator's motion for receiving a gift",
+    "giftDesc": "Play the Operator's gift-receiving motion",
     "receipt": {
       "quietOn": "Do Not Disturb on │ Ends at {{time}}",
       "meetingOn": "Do Not Disturb on │ In a meeting, until you end it",
       "observePaused": "Observing paused │ Resumes at {{time}}",
       "quietEnd": "Do Not Disturb ended",
-      "quietEndUnconfirmed": "Do Not Disturb didn't end │ Try again",
+      "quietEndUnconfirmed": "Do Not Disturb didn't end │ Please try again",
       "observeResumed": "Observing resumed",
       "roamOff": "Free Roam off",
       "roamOn": "Free Roam on",
@@ -253,22 +272,23 @@
     "dances": "Dances",
     "playlist": "Play Setlist",
     "playlistDesc": "Plays the setlist from the start",
-    "emptySetlist": "The setlist is empty: add dances on the Dance page first",
+    "emptySetlist": "The setlist is empty. Add dances on the Dance page first.",
     "goGenerate": "Motion Generation",
     "goGenerateDesc": "Make a new motion from one sentence on the Operator page",
     "goMocap": "Video Motion Capture",
     "goMocapDesc": "Take a motion from a video on the Dance page",
     "goPlay": "Cards",
-    "goPlayDesc": "Play twenty-one with the character",
+    "goPlayDesc": "Play twenty-one with the Operator",
     "moreFeatures": "More Features",
-    "moreFeaturesDesc": "Turn on or open any feature on Features",
+    "moreFeaturesDesc": "Turn on or manage features on Features",
     "goMmd": "Open Dance",
     "goMmdDesc": "Manage dances and the setlist",
     "collaborate": "Collaborate",
     "setupShare": "Settings",
     "stopShare": "Stop collaborating",
-    "shareHint": "Uses the saved scope │ API fees",
-    "sharePaused": "Resume screen access first"
+    "shareHint": "Uses saved scope │ Billed separately",
+    "sharePaused": "End Do Not Disturb, meeting, or pause first",
+    "shareHidden": "Show the desktop Operator first"
   },
   "comm": {
     "lost": "The background service restarted; this reply didn't finish",
@@ -280,7 +300,7 @@
       "compacting": "Tidying Context",
       "subagent": "Assigning Subtasks",
       "background": "Working in Background",
-      "stale": "May Be Waiting",
+      "stale": "Waiting for Response",
       "unknown": "Unknown State"
     },
     "backgroundTask": "Background Task"
@@ -300,14 +320,14 @@
     "overflow": "The attachment is over the length limit; only the beginning will be sent",
     "readWindow": "Read this window: {{window}}",
     "readWindowBare": "Read this window",
-    "skipWindow": "Don't Read This Window",
+    "skipWindow": "Don't Attach This Window",
     "chars_one": "{{count}} character",
     "chars_other": "{{count}} characters",
     "truncated": "Too long; cut to the first 2000 characters",
     "skipText": "Don't Attach This Text",
     "remindWhen": "When to Remind",
     "sending": "Sending",
-    "withText": "With This Text",
+    "withText": "Text Actions",
     "sendTo": "Send to the Operator",
     "sendToNoMemory": "Send to the Operator │ Incognito Chat (this turn isn't remembered)",
     "sendToRemember": "Send to the Operator │ Saved to Memory",
@@ -340,11 +360,11 @@
     "notSentKept": "Nothing was sent; your text is kept in the box",
     "noModelTitle": "No Model Set Up",
     "youSaid": "You: ",
-    "lookWindow": "Take a look at this window",
-    "lookThese": "Take a look at these",
+    "lookWindow": "Please check this window",
+    "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",
-    "placeholder": "Chat with me for a while",
+    "placeholder": "Type a message…",
     "fieldLabel": "What to say to {{name}}",
     "title": "Say to {{name}}",
     "openChat": "Open Chat",
@@ -358,6 +378,9 @@
     "end": "End",
     "noMemory": "Incognito Chat",
     "voiceLive": "Recording, click to send",
+    "voiceFailed": "Voice input failed: {{reason}}",
+    "micDenied": "No microphone permission. Turn it on in Settings › Privacy & Data › System Permissions.",
+    "restartFailed": "Couldn't restart the background service: {{reason}}",
     "typeFirst": "Type a message first",
     "sendMessage": "Send Message",
     "say": {
@@ -387,7 +410,7 @@
         "download": "Download failed: {{reason}}",
         "retry": "Retry failed: {{reason}}",
         "import": "Import failed: {{reason}}",
-        "cancel": "Couldn’t cancel the download: {{reason}}"
+        "cancel": "Couldn't cancel the download: {{reason}}"
       },
       "importFolder": "Import from Folder",
       "label": "Voice: {{title}}",
@@ -443,6 +466,6 @@
     "practice": "Your turn",
     "paused": "Paused",
     "error": "Check collaboration settings",
-    "focus": "Open sharing panel"
+    "focus": "Open collaboration bar"
   }
 }

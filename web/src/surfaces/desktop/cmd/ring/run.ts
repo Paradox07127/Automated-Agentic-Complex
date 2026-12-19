@@ -135,7 +135,8 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
     }
   } catch (e) {
     // 免打扰 and 开会 are agentd's own replies; the rest went through native.
-    const reason = failureText(e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) }).text;
+    const f = e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) };
+    const reason = f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : failureText(f).text;
     return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason }), 'danger');
   }
 }

@@ -154,8 +154,8 @@ describe('the resize overlay page', () => {
   it('地面高度: box and slider from 0 to a third of the page, the dashed line at her standing line while it is edited', () => {
     const { calls, show } = mount();
     show(STATE);
-    expect(screen.getByRole('group', { name: '地面高度' }).getAttribute('aria-description')).toBe('角色站立的水平线离屏幕底边的高度');
-    expect(screen.queryByText('角色站立的水平线离屏幕底边的高度')).toBeNull();
+    expect(screen.getByRole('group', { name: '地面高度' }).getAttribute('aria-description')).toBe('角色站立水平线距屏幕底边的高度');
+    expect(screen.queryByText('角色站立水平线距屏幕底边的高度')).toBeNull();
     const top = Math.floor(window.innerHeight / 3);
     const slider = screen.getByRole('slider', { name: '地面高度' });
     expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual([String(-top), String(top)]);
@@ -191,5 +191,15 @@ describe('the resize overlay page', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     fireEvent.keyDown(window, { key: 'a' });
     expect(calls.act.mock.calls).toEqual([['cancel'], ['cancel']]);
+  });
+
+  it('confirms 恢复默认 and surfaces resize failures inline', async () => {
+    const { calls, show } = mount();
+    show(STATE);
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    expect((await screen.findByRole('status')).textContent).toBe('已恢复默认');
+    calls.set.mockRejectedValueOnce({ code: 'failed', detail: '画面未连接' });
+    fireEvent.change(screen.getByRole('slider', { name: '大小' }), { target: { value: '120' } });
+    expect((await screen.findByRole('alert')).textContent).toBe('调整失败：画面未连接');
   });
 });

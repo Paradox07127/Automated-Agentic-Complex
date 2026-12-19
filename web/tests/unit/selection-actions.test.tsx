@@ -143,7 +143,7 @@ describe('selection actions', () => {
     expect(quoted.say).toHaveBeenCalledWith(expect.objectContaining({ quote: { text: SELECTION.text, app: null } }));
     cleanup();
     const dropped = await openInput(SELECTION);
-    fireEvent.click(within(dropped.dialog).getByRole('button', { name: '不带这段文字' }));
+    fireEvent.click(within(dropped.dialog).getByRole('button', { name: '不附带此段文字' }));
     const again = within(dropped.dialog).getByRole('textbox');
     fireEvent.change(again, { target: { value: '你好' } });
     await flush(async () => fireEvent.keyDown(again, { key: 'Enter' }));
@@ -152,7 +152,7 @@ describe('selection actions', () => {
 
   it('✕ discards the selection and nothing is sent', async () => {
     const { say, request, dialog } = await openInput(SELECTION);
-    fireEvent.click(within(dialog).getByRole('button', { name: '不带这段文字' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '不附带此段文字' }));
     expect(attached(dialog)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: '翻译' })).toBeNull();
     expect(say).not.toHaveBeenCalled();

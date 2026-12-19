@@ -315,7 +315,7 @@ describe('画质与性能\'s live load', () => {
   it('says in the desktop chip\'s words when her own picture settings overload the GPU', async () => {
     feed({ fps: 41, gpuMs: 21.4, gpuLoad: 'settings' });
     view('render');
-    expect(await within(await loaded()).findByText('画质超出显卡负担，可在设置 › 画面调低')).toBeTruthy();
+    expect(await within(await loaded()).findByText('当前画质超出显卡负载，可在「设置 › 画面」调低')).toBeTruthy();
     expect(within(load()).getByRole('meter').getAttribute('aria-valuenow')).toBe('100');
   });
 

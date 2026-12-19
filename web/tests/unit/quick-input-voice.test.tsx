@@ -106,6 +106,14 @@ describe('快速输入 controls', () => {
     expect(action).toHaveBeenLastCalledWith('talk', 'stop');
   });
 
+  it('surfaces voice start failure inline instead of silently resetting', async () => {
+    const dialog = await mount({});
+    vi.spyOn(window.agenticComplex!.desktop, 'action').mockRejectedValueOnce({ code: 'mic_denied' });
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('缺少麦克风权限');
+    expect(within(dialog).getByRole('button', { name: '语音输入' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('opens the chat page from the head', async () => {
     const dialog = await mount({});
     const open = vi.spyOn(window.agenticComplex!.window, 'openMain');

@@ -212,12 +212,14 @@ describe('the status column page', () => {
     await c.push(presenceOf(), { quietUntil: NOW + 60 * 60_000 });
     expect(items()).toEqual(['mood', 'quiet']);
     expect(screen.getByRole('button', { name: '免打扰中' }).querySelector('svg')?.getAttribute('data-shape')).toBe('quiet');
-    expect(tip('quiet')).toBe('点一下结束免打扰');
+    expect(tip('quiet')).toBe('点击结束免打扰');
     await flush(async () => void press('quiet'));
     expect(request.mock.calls.map((r) => [r[0], r[1], r[2]])).toEqual([['PUT', '/observation/quiet', { until: null }], ['PUT', '/observation/meeting', { on: false }]]);
     expect(notice.mock.calls).toEqual([['免打扰已结束']]);
     await c.push(presenceOf(), { meeting: true });
     expect(items()).toEqual(['mood', 'quiet']);
+    expect(screen.getByRole('button', { name: '开会中' })).not.toBeNull();
+    expect(tip('quiet')).toBe('点击结束开会免打扰');
   });
 
   it('her voice muted shows in the state row; a click opens the setting that turns it back on', async () => {
@@ -227,7 +229,7 @@ describe('the status column page', () => {
     await c.push(presenceOf({ voice: { state: 'idle', muted: true } }), { quietUntil: NOW + 60 * 60_000 });
     expect(items()).toEqual(['mood', 'quiet', 'muted']);
     expect(screen.getByRole('button', { name: '已静音' }).querySelector('svg')?.getAttribute('data-shape')).toBe('muted');
-    expect(tip('muted')).toBe('已静音：点一下前往「功能」打开「角色语音输出」');
+    expect(tip('muted')).toBe('已静音：点击前往「功能」开启「角色语音输出」');
     press('muted');
     expect(c.openMain).toHaveBeenLastCalledWith(navRoute({ page: 'settings', group: 'perm', item: 'mute' }));
   });
@@ -320,7 +322,7 @@ describe('the status column page', () => {
     const c = mountChip();
     await c.push(presenceOf({ role: role('idle', { background_runs: 2 }), focus: { until: SAMPLED + 18 * 60, minutes: 25 } }));
     expect(items()).toEqual(['mood', 'focus', 'background']);
-    expect(screen.getByRole('img', { name: '专注 还剩 18 分钟' }).textContent).toBe('18');
+    expect(screen.getByRole('img', { name: '专注 剩余 18 分钟' }).textContent).toBe('18');
     expect(screen.getByRole('img', { name: '后台任务 2 个' }).textContent).toBe('2');
   });
 

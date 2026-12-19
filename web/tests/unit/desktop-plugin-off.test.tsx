@@ -54,7 +54,7 @@ describe('屏幕识读 off', () => {
 
   it('the open hover buttons show 给角色看 disabled', async () => {
     mount('#/dock?still=1', { ...STATE, dock: { open: true, side: 'right', compact: false } });
-    const group = await screen.findByRole('group', { name: '角色的按钮' });
+    const group = await screen.findByRole('group', { name: '快捷操作栏' });
     expect(within(group).getByRole('button', { name: '屏幕识读' }).getAttribute('aria-disabled')).toBe('true');
     expect(within(group).getAllByRole('button')).toHaveLength(3);
   });

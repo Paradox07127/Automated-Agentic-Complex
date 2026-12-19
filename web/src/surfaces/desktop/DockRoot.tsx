@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../domain';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { navRoute } from '../../shell/nav';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
@@ -76,7 +77,16 @@ export function DockRoot() {
   useMountedLog('dock');
 
   const bridge = getBridge();
-  const act = (name: 'quickInput' | 'look' | 'talk', arg?: string) => void bridge.desktop.action(name, arg).catch(() => {});
+  const reportFailure = (e: unknown) => {
+    const f = bridgeFailure(e);
+    const reason = f.code === 'plugin_off' ? t('quickInput.pluginOff') : failureText({ status: 0, ...f }).text;
+    bridge.desktop.notice(t('dock.actionFailed', { reason }));
+  };
+  const act = (name: 'quickInput' | 'look' | 'talk', arg?: string) =>
+    void bridge.desktop.action(name, arg).catch((e: unknown) => {
+      if (name === 'talk') setTalk(null);
+      reportFailure(e);
+    });
   const recording = !!state?.dock?.talking;
   const previous = useRef(recording);
   useEffect(() => {
@@ -123,7 +133,7 @@ export function DockRoot() {
     }
     if (id === 'quickInput') act('quickInput');
     else if (id === 'look') act('look');
-    else if (id === 'focus') void bridge.desktop.action('collaborate', 'focus').catch(() => {});
+    else if (id === 'focus') void bridge.desktop.action('collaborate', 'focus').catch(reportFailure);
   };
   // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
   const pickOff = (id: string) => {

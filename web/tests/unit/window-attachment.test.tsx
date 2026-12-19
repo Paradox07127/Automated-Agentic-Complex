@@ -55,16 +55,16 @@ describe('window attachment', () => {
   it('Attached shows the app and title, without the title when there is none, and ✕ drops it', () => {
     const onDrop = vi.fn();
     render(<Attached attachment={WINDOW} sending={false} onDrop={onDrop} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读这个窗口：预览 — a.pdf');
-    fireEvent.click(screen.getByRole('button', { name: '不读这个窗口' }));
+    expect(document.body.textContent).toContain('读取当前窗口：预览 — a.pdf');
+    fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
     expect(onDrop).toHaveBeenCalled();
     cleanup();
     render(<Attached attachment={{ ...WINDOW, title: null }} sending={false} onDrop={() => {}} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读这个窗口：预览');
+    expect(document.body.textContent).toContain('读取当前窗口：预览');
     expect(document.body.textContent).not.toContain(' — ');
     cleanup();
     render(<Attached attachment={{ ...WINDOW, app: null, title: null }} sending={false} onDrop={() => {}} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读这个窗口');
+    expect(document.body.textContent).toContain('读取当前窗口');
     expect(document.body.textContent).not.toContain('：');
     cleanup();
     render(<Attached attachment={{ ...WINDOW, title: 'x'.repeat(41) }} sending={false} onDrop={() => {}} onSend={() => {}} />);
@@ -77,7 +77,7 @@ describe('window attachment', () => {
     render(<QuickInput role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: '附上当前窗口' })).toBeNull();
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
-    expect(say).toHaveBeenCalledWith({ text: '看看这个窗口', attachWindow: false, noMemory: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, noMemory: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
   });
 
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
@@ -98,7 +98,7 @@ describe('window attachment', () => {
 
     it('without the window ✕ took off', async () => {
       const say = await failOnce();
-      fireEvent.click(screen.getByRole('button', { name: '不读这个窗口' }));
+      fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
       await recheck();
       expect(say).toHaveBeenCalledTimes(2);
       expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
@@ -122,7 +122,7 @@ describe('window attachment', () => {
           ? new Promise((resolve) => probes.push(() => resolve(request(method, path, body))))
           : request(method, path, body));
       await recheck();
-      fireEvent.click(screen.getByRole('button', { name: '不读这个窗口' }));
+      fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
       await flush(async () => probes.shift()!());
       expect(say).toHaveBeenCalledTimes(1);
       await recheck();

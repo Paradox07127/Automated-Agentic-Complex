@@ -110,26 +110,26 @@ describe('the drop card', () => {
     await b.drop(REPORT);
     expect(card().querySelector('[data-stub="Paper"]')).not.toBeNull();
     within(card()).getByText('季度报告.pdf');
-    expect(within(card()).getByRole('button', { name: '读文件' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(card()).getByRole('button', { name: '读取文件' }).getAttribute('aria-disabled')).toBe('true');
     await flush(async () => answer({ status: 201, body: scoped }));
-    expect(within(card()).getByRole('button', { name: '读文件' }).getAttribute('aria-disabled')).toBeNull();
+    expect(within(card()).getByRole('button', { name: '读取文件' }).getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('a file shows its name and offers 问角色… 分析文件 读文件, without opening 快速输入', async () => {
+  it('a file shows its name and offers 问角色… 分析文件 读取文件, without opening 快速输入', async () => {
     const b = mount();
     await b.drop(REPORT);
     within(card()).getByText('季度报告.pdf');
     expect(within(card()).getByText('季度报告.pdf').closest('[title]')?.getAttribute('title')).toBe(REPORT.kind === 'file' ? REPORT.path : '');
-    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件', '读文件']);
+    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件', '读取文件']);
     expect(b.action).not.toHaveBeenCalled();
     expect(b.request).toHaveBeenCalledWith('POST', '/agent/scopes', { files: [{ handle: `H:${REPORT.kind === 'file' ? REPORT.path : ''}` }] });
   });
 
-  it('读文件 sends her a line to read it with its scope, and the card goes', async () => {
+  it('读取文件 sends her a line to read it with its scope, and the card goes', async () => {
     const b = mount();
     await b.drop(REPORT);
-    await press('读文件');
-    expect(b.say).toHaveBeenCalledWith({ text: '读一下我拖给你的文件，告诉我讲了什么', attachWindow: false, noMemory: false, scopeId: 's1' });
+    await press('读取文件');
+    expect(b.say).toHaveBeenCalledWith({ text: '请读取我拖入的文件，概括主要内容', attachWindow: false, noMemory: false, scopeId: 's1' });
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
     expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
   });
@@ -138,28 +138,28 @@ describe('the drop card', () => {
     const b = mount();
     await b.drop(REPORT);
     await press('分析文件');
-    expect(b.say).toHaveBeenCalledWith({ text: '分析我拖给你的文件，把结果写成一份摘要文件交给我', attachWindow: false, noMemory: false, scopeId: 's1' });
+    expect(b.say).toHaveBeenCalledWith({ text: '请分析我拖入的文件，并生成一份摘要文件', attachWindow: false, noMemory: false, scopeId: 's1' });
   });
 
-  it('a folder offers 读文件夹 and 分析文件夹 over the folder', async () => {
+  it('a folder offers 读取文件夹 and 分析文件夹 over the folder', async () => {
     const b = mount({ scoped: scope(0, 1) });
     await b.drop(FOLDER);
     within(card()).getByText('工业区物流规划');
-    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件夹', '读文件夹']);
-    await press('读文件夹');
-    expect(b.say).toHaveBeenCalledWith({ text: '读一下我拖给你的文件夹，告诉我里面有什么', attachWindow: false, noMemory: false, scopeId: 's1' });
+    expect(buttons()).toEqual(['关闭', '问角色…', '分析文件夹', '读取文件夹']);
+    await press('读取文件夹');
+    expect(b.say).toHaveBeenCalledWith({ text: '请读取我拖入的文件夹，概括其中的内容', attachWindow: false, noMemory: false, scopeId: 's1' });
   });
 
-  it('a link shows its host over its path, the whole address on hover, and 读网页 sends it as the page she may read', async () => {
+  it('a link shows its host over its path, the whole address on hover, and 读取网页 sends it as the page she may read', async () => {
     const b = mount();
     await b.drop(LINK);
     within(card()).getByText('www.example-news.com');
     within(card()).getByText('/2026/12/07/technology/desktop-agents');
     expect(within(card()).getByText('www.example-news.com').closest('[title]')?.getAttribute('title')).toBe(LINK.kind === 'url' ? LINK.url : '');
-    expect(buttons()).toEqual(['关闭', '问角色…', '读网页']);
-    await press('读网页');
+    expect(buttons()).toEqual(['关闭', '问角色…', '读取网页']);
+    await press('读取网页');
     const url = LINK.kind === 'url' ? LINK.url : '';
-    expect(b.say).toHaveBeenCalledWith({ text: `读一下这个网页，告诉我讲了什么：${url}`, attachWindow: false, noMemory: false, readUrl: url });
+    expect(b.say).toHaveBeenCalledWith({ text: `请读取该网页并概括主要内容：${url}`, attachWindow: false, noMemory: false, readUrl: url });
   });
 
   it('with web access off a link offers only 问角色…', async () => {
@@ -256,7 +256,7 @@ describe('the drop card', () => {
     const b = mount();
     b.say.mockResolvedValue({ ok: false, reason: 'agentd' });
     await b.drop(REPORT);
-    await press('读文件');
+    await press('读取文件');
     expect(within(card()).getByRole('alert').textContent).toBe('发送失败：后台服务未运行');
     expect(b.collapse).not.toHaveBeenCalled();
   });

@@ -12,6 +12,7 @@ type Offer = 'idle' | 'busy' | 'sent' | { failed: string };
 export function sayFailure(r: Extract<SayResult, { ok: false }>): string {
   if (r.reason === 'agentd') return i18next.t('surfaces:agentd.notRunning');
   if (r.reason === 'kernel') return i18next.t('surfaces:agentd.kernelNotReady');
+  if (r.code === 'plugin_off') return i18next.t('surfaces:quickInput.pluginOff');
   return r.detail ?? i18next.t('surfaces:bubble.notAccepted');
 }
 

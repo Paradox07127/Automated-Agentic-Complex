@@ -143,6 +143,19 @@
   margin-right: auto;
 }
 
+.note,
+.err {
+  margin: 0;
+  padding: var(--ef-sp-2) var(--ef-sp-8);
+  font: var(--ef-t-meta);
+  white-space: normal;
+  color: var(--ef-text-2);
+}
+
+.err {
+  color: var(--ef-danger-vivid);
+}
+
 /* The shutter: a round yellow key in a paper ring, its word under it. */
 .shut {
   position: relative;

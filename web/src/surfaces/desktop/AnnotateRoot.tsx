@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AnnotateOverlayState, PageAnnotation, Rect } from '../../bridge/protocol';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
@@ -675,7 +676,17 @@ function CloseMark({ id, at }: { id: string; at?: CSSProperties }) {
   const { t } = useTranslation('surfaces');
   return (
     <span className={styles.close} style={at} data-region>
-      <IconBtn icon="close" shape="round" label={t('annotate.close')} onClick={() => void getBridge().annotate.dismiss(id).catch(() => {})} />
+      <IconBtn
+        icon="close"
+        shape="round"
+        label={t('annotate.close')}
+        onClick={() => {
+          const bridge = getBridge();
+          void bridge.annotate.dismiss(id).catch((e: unknown) => {
+            bridge.desktop.notice(t('annotate.dismissFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }));
+          });
+        }}
+      />
     </span>
   );
 }
