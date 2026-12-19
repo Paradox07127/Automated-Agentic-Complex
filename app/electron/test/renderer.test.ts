@@ -1101,6 +1101,7 @@ test('HostLink.setSuspended pauses watchdog ticks during sleep and resets watchd
   });
   link.on((e) => events.push(e));
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link, { replies: true });
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack'] });
