@@ -8,8 +8,9 @@ import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs } from '
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setNote, setPool, withEdit, type GraphDraft } from './draft';
 import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
-import { ghosts, junctions } from './joints';
-import { stanceWord, triggerName, triggerWhen, type GraphRef } from './layout';
+import { endName } from './GraphNodes';
+import { ghosts, junctions, type Junction } from './joints';
+import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
 import { isDance } from './library';
 import { asWeight, candidates as poolCandidates, packEntries, type Pool } from './pools';
 import { secText } from './timing';
@@ -120,7 +121,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
       </div>
       {!pool.locked && (
         <Select
-          label={t('pool.addLabel', { key: pool.key })}
+          label={t('pool.addLabel', { name: triggerName(pool, c.groupTitle) })}
           value=""
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
           options={more.map((k) => ({ value: k, label: c.labelOf(k) }))}
@@ -385,8 +386,38 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
   );
 }
 
-export function GraphInspector({ c, sel }: { c: GraphCtx; sel: GraphRef | null }) {
+/** A joint picked by its wire: its two ends, their poses, how far apart they are, and what passes between. */
+function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Junction; hard: boolean }) {
   const { t } = useTranslation('motions');
+  const via = j.where === 'exit' && c.ix.bridges.has(j.to) ? j.to : null;
+  return (
+    <div data-inspector="wire">
+      <Head
+        tags={
+          <>
+            <Pill tone="paper">{t('graph.joint')}</Pill>
+            <Pill tone={hard ? 'warn' : 'success'}>{hard ? t('graph.sev.hard') : t('graph.legend.joined')}</Pill>
+          </>
+        }
+        title={`${endName(j.from, c)} → ${endName(j.to, c)}`}
+        sub={c.labelOf(chain)}
+      />
+      <KV
+        look="row"
+        items={[
+          { key: t('graph.poses'), value: `${stanceWord(c.ix.clips.get(j.from)?.stance?.end)} › ${stanceWord(c.ix.clips.get(j.to)?.stance?.start)}` },
+          { key: t('graph.wire.gap'), value: <Gap gap={j.gap} /> },
+          { key: t('graph.blendIn'), value: j.blend != null ? secText(j.blend) : null },
+          { key: t('graph.wire.via'), value: via ? c.nameOf(via) : hard ? t('graph.wire.noViaHard') : t('graph.wire.noVia') },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | null; wire: GraphWire | null }) {
+  const { t } = useTranslation('motions');
+  if (wire?.junction && wire.chain) return <WirePane c={c} chain={wire.chain} j={wire.junction} hard={wire.state === 'hard'} />;
   if (!sel) return <p className={styles.hint}>{t('graph.pickHint')}</p>;
   if (sel.kind === 'trigger') return <TriggerPane key={sel.pool.key} c={c} pool={sel.pool} />;
   if (sel.kind === 'seg') return <SegPane key={`${sel.chain}:${sel.index}`} c={c} {...sel} />;

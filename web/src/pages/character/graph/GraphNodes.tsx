@@ -119,15 +119,28 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   };
 }
 
+/** A joint end's name: a base clip's stance, else the clip's. */
+export const endName = (c: string, x: Pick<NodeText, 'ix' | 'nameOf'>) => {
+  const b = x.ix.bases.get(c);
+  return b ? baseLabel(b) : x.nameOf(c);
+};
+
 /** The canvas's nodes, wires and chain frames for one laid-out view. */
 export function canvasOf(l: GraphLayout, x: NodeText) {
   const nodes = l.nodes.map((n) => spec(n, x));
-  const wires: CanvasWire[] = l.wires.map((w) => ({
-    from: w.from,
-    to: w.to,
-    state: w.state,
-    ...(w.gap !== undefined && w.state !== 'missing' ? { slot: w.hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : cm(w.gap) } : {}),
-  }));
+  const wires: CanvasWire[] = l.wires.map((w) => {
+    const hard = w.state === 'hard';
+    const j = w.junction;
+    const ends = j ? { from: endName(j.from, x), to: endName(j.to, x) } : null;
+    return {
+      from: w.from,
+      to: w.to,
+      state: w.state,
+      ...(w.tone ? { tone: w.tone } : {}),
+      ...(ends ? { label: i18next.t(hard ? 'motions:graph.wire.hardLabel' : 'motions:graph.wire.label', ends) } : {}),
+      ...(w.gap !== undefined && w.state !== 'missing' ? { slot: hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : cm(w.gap) } : {}),
+    };
+  });
   const groups: CanvasGroupProps[] = l.frames.map((f) => ({ id: f.id, members: f.members, title: x.labelOf(f.chain), count: i18next.t('motions:graph.segs', { count: f.segs }), dashed: true }));
   return { nodes, wires, groups };
 }

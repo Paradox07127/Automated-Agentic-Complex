@@ -1,7 +1,7 @@
 // 动作编排: the current character's motion graph over the whole window. Triggers, stances and chains on a node canvas,
 // the clip library on the left, the selection's settings on the right; 保存 sends the override set through
 // avatar.motionOverrides and the structure edits through avatar.motionChain.
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
@@ -20,6 +20,7 @@ import { chainGroups, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
 import { canvasOf } from './GraphNodes';
+import { GraphTimeline } from './GraphTimeline';
 import { clipName, layoutView, triggerName, viewsOf, type GraphNode, type GraphRef } from './layout';
 import { libraryItems, type LibraryItem } from './library';
 import { packEntries, poolsOf, type Pool } from './pools';
@@ -89,6 +90,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   const firstView = pools.find((x) => x.kind === 'tier')?.group ?? views[0]?.id ?? '';
   const [view, setView] = useState(firstView);
   const [sel, setSel] = useState<string | null>(null);
+  /** The selected wire, `from>to`. */
+  const [wire, setWire] = useState<string | null>(null);
   const [side, setSide] = useState<'inspect' | 'check'>('inspect');
   const [cam, setCam] = useState<CanvasView>(HOME_VIEW);
   const [positions, setPositions] = useState<Record<string, Record<string, CanvasPoint>>>({});
@@ -131,6 +134,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   }, [laid, placed, labels]);
   const home = () => Object.fromEntries(laid.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
   const picked = laid.nodes.find((n) => n.id === sel) ?? null;
+  const pickedWire = laid.wires.find((w) => `${w.from}>${w.to}` === wire) ?? null;
   const checked = useMemo(() => checkGraph(g, ix, draft.edits), [g, ix, draft.edits]);
   const problems: GraphProblem[] = [...refusals(edit.refused, draft.edits), ...checked.problems];
 
@@ -144,6 +148,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
       setCam(revealView(from, box, { w: cvRef.current.clientWidth, h: cvRef.current.clientHeight }));
     } else setCam(from);
     setSel(target?.id ?? null);
+    setWire(null);
   };
   const viewOfChain = (chain: string) => ix.clips.get(chain)?.group ?? view;
   const chainView = (chain: string) => (laid.nodes.some((n) => n.ref.kind === 'seg' && n.ref.chain === chain) ? view : viewOfChain(chain));
@@ -184,26 +189,24 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     toast(t('graph.pickTarget'), { severity: 'warning' });
   };
 
-  const drop = (e: DragEvent<HTMLDivElement>) => {
-    const itemId = e.dataTransfer.getData(DRAG_TYPE);
-    const item = library.find((x) => x.id === itemId);
+  /** A library item dropped at world point `p`: onto the node drawn there, if any. */
+  const drop = (p: CanvasPoint, data: DataTransfer) => {
+    const item = library.find((x) => x.id === data.getData(DRAG_TYPE));
     if (!item) return;
-    e.preventDefault();
-    const nodeId = (e.target as Element).closest<HTMLElement>('[data-node]')?.dataset.node;
-    const target = laid.nodes.find((n) => n.id === nodeId)?.ref ?? null;
-    place(item, target);
+    const under = drawn.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h);
+    place(item, laid.nodes.find((n) => n.id === under?.id)?.ref ?? null);
   };
 
   const library = useMemo(() => libraryItems(g, ix, pools, groupTitle), [g, ix, pools]);
 
-  /** The chain the selection belongs to, for 在桌面上试播. */
+  /** The chain the selection belongs to, for 在桌面上试播 and the timeline. */
   const chainOfSel = picked
     ? picked.ref.kind === 'seg' || picked.ref.kind === 'gap' || picked.ref.kind === 'back'
       ? picked.ref.chain
       : picked.ref.kind === 'trigger'
         ? (entriesOf(picked.ref.pool).find((e) => g.chains[e.clip])?.clip ?? null)
         : null
-    : null;
+    : (pickedWire?.chain ?? null);
   const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chainOfSel == null ? t('graph.playPick') : null;
   const play = () => {
     if (!chainOfSel) return;
@@ -224,14 +227,14 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     if (edit.n === 0) return go({ pane: 'motion' });
     ask({ title: t('graph.leave.title'), note: t('graph.leave.note', { count: edit.n }), danger: true, confirmLabel: t('graph.leave.confirm'), onConfirm: () => go({ pane: 'motion' }) });
   };
-  // The window's top bar is hidden while the editor is open, so Esc going up a level is the editor's.
-  const leaveRef = useRef(leave);
-  leaveRef.current = leave;
+  // The window's top bar is hidden while the editor is open, so Esc going up a level is the editor's; a picked wire lets go first.
+  const escRef = useRef(leave);
+  escRef.current = pickedWire ? () => setWire(null) : leave;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || pageKeysOff(e)) return;
       e.preventDefault();
-      leaveRef.current();
+      escRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -262,8 +265,9 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     { mark: 'blue', label: t('loop.stance.stand') },
     { mark: 'green', label: t('loop.stance.sit') },
     { mark: 'violet', label: t('loop.stance.floor') },
-    { mark: 'lit', label: t('graph.legend.joined') },
-    { mark: 'off', label: t('graph.legend.hard') },
+    { mark: 'off', label: t('graph.trigger') },
+    { mark: 'lit', tone: 'blue', label: t('graph.legend.joined') },
+    { mark: 'hard', label: t('graph.legend.hard') },
     { mark: 'missing', label: t('graph.gap') },
   ];
   const gaps = problems.filter((x) => x.kind === 'gap').length;
@@ -297,6 +301,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             onChange={(v) => {
               setView(v);
               setSel(null);
+              setWire(null);
               setCam(HOME_VIEW);
             }}
           />
@@ -333,7 +338,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
         />
       </div>
       <GraphLibrary items={library} onPick={(x) => place(x, picked?.ref ?? null)} />
-      <div ref={cvRef} className={styles.cv} onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()} onDrop={drop}>
+      <div ref={cvRef} className={styles.cv}>
         <Canvas
           label={t('graph.canvas')}
           nodes={drawn.nodes}
@@ -344,14 +349,28 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           selected={sel}
           onSelect={(x) => {
             setSel(x);
-            if (x) setSide('inspect');
+            if (x) {
+              setWire(null);
+              setSide('inspect');
+            }
           }}
+          selectedWire={pickedWire ? wire : null}
+          onSelectWire={(w) => {
+            setWire(w);
+            if (w) {
+              setSel(null);
+              setSide('inspect');
+            }
+          }}
+          focusWires
+          onDropItem={drop}
           onMove={(m) => setPositions((s) => ({ ...s, [view]: { ...(s[view] ?? {}), ...m } }))}
           arrange={home}
           legend={legend}
           ground="dots"
         />
       </div>
+      <GraphTimeline g={g} ix={ix} edits={draft.edits} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} labelOf={labelOf} />
       <aside className={styles.ins} aria-label={t('graph.inspector')}>
         {groupsError != null && <ErrBar message={t('settings.readGroupsFailed', { reason: failure(groupsError).text })} onRetry={onRetryGroups} />}
         {side === 'check' ? (
@@ -378,7 +397,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             <p className={styles.ok}>{t('graph.fine', { count: checked.fine })}</p>
           </div>
         ) : (
-          <GraphInspector c={ctx} sel={picked?.ref ?? null} />
+          <GraphInspector c={ctx} sel={picked?.ref ?? null} wire={pickedWire} />
         )}
       </aside>
     </section>

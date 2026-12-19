@@ -92,7 +92,7 @@ export const MOTION_GRAPH = {
     },
     {
       name: SIT_DOWN, group: 'seat', length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' },
-      uses: [{ type: 'event', key: 'seat.window', group: 'seat', via: 'events', weight: 1, active: true }], chains: [SIT_DOWN],
+      uses: [{ type: 'event', key: 'seat', group: 'seat', via: 'events', weight: 1, active: true }], chains: [SIT_DOWN],
     },
     {
       name: HEART, group: 'seat', length_s: 3.2, loop: false, origin: 'imported', stance: STAND,
@@ -121,7 +121,8 @@ export const MOTION_GRAPH = {
     edge(IDLE, WAVE, 'start', 9, 0.26),
     edge(WAVE, IDLE, 'end', 7),
     edge(IDLE, FIDGET, 'start', 3),
-    edge(FIDGET, IDLE, 'end', 4),
+    // Back to the stance too far to blend: a hard cut.
+    edge(FIDGET, IDLE, 'end', 46),
     edge(IDLE, SIT_DOWN, 'start', 5),
     edge(SIT_DOWN, SIT, 'next', 2),
     edge(SIT, HEART, 'next', null),

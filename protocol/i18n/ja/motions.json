@@ -96,7 +96,7 @@
   "pool": {
     "adjusted": "前回の保存で反映されませんでした：{{reason}}",
     "weight": "「{{name}}」の重み",
-    "addLabel": "{{key}} にチェーンを追加",
+    "addLabel": "「{{name}}」にチェーンを追加",
     "noCandidates": "同じ姿勢で使えるチェーン開始項目がありません",
     "add": "同じ姿勢のチェーン開始項目を追加…",
     "locked": {
@@ -104,6 +104,57 @@
       "intent": "会話意図のモーションプールはここでは変更できません",
       "speech": "会話ジェスチャーのモーションプールはここでは変更できません",
       "other": "このモーションプールは変更できません"
+    },
+    "event": {
+      "character": {
+        "enter": "登場"
+      },
+      "click": {
+        "cheek": "頬をタップ",
+        "chest": "胸元をタップ",
+        "face": "顔をタップ",
+        "hand": "手をタップ",
+        "head": "頭をタップ",
+        "repeat": "連続タップ",
+        "single": "タップ",
+        "waist": "腰をタップ"
+      },
+      "drag": {
+        "land": "下ろされた",
+        "lift": "持ち上げられた"
+      },
+      "look": {
+        "left": "左を見る",
+        "right": "右を見る"
+      },
+      "pat": {
+        "head": "頭をなでる"
+      },
+      "pinch": {
+        "annoyed": "つまみすぎ",
+        "cheek": "頬をつまむ"
+      },
+      "present": {
+        "snap": "何かを見せられた"
+      },
+      "rest": {
+        "sleep": "眠る"
+      },
+      "session": {
+        "approval": "承認待ち",
+        "background": "バックグラウンド作業",
+        "done": "タスク完了",
+        "error": "タスク失敗",
+        "input": "返事待ち",
+        "stale": "タスク停滞",
+        "subagent": "サブタスクを任せる",
+        "thinking": "考え中",
+        "tool": "ツール使用中"
+      },
+      "user": {
+        "greet": "あいさつ",
+        "hover": "ポインターが重なる"
+      }
     }
   },
   "groups": {
@@ -245,7 +296,7 @@
     "segs_other": "{{count}} 段",
     "legend": {
       "joined": "つながる",
-      "hard": "急な切替・トリガー"
+      "hard": "急な切替"
     },
     "sev": {
       "gap": "不足",
@@ -264,6 +315,16 @@
     },
     "rebuild": {
       "title": "保存してキャラクターパックを再構築"
+    },
+    "timeline": "タイムライン",
+    "unknownTime": "不明",
+    "wire": {
+      "label": "{{from}} から {{to}}",
+      "hardLabel": "{{from}} から {{to}}、急な切替",
+      "gap": "両端の差",
+      "via": "つなぎのクリップ",
+      "noVia": "不要",
+      "noViaHard": "なし（跳びます）"
     }
   }
 }

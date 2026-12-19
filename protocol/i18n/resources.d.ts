@@ -5042,7 +5042,7 @@ export interface Resources {
     "pool": {
       "adjusted": "上次保存未生效：{{reason}}",
       "weight": "「{{name}}」的权重",
-      "addLabel": "往 {{key}} 加链",
+      "addLabel": "往「{{name}}」加链",
       "noCandidates": "无可用的同姿态动作链起始项",
       "add": "添加同姿态动作链起始项…",
       "locked": {
@@ -5050,6 +5050,57 @@ export interface Resources {
         "intent": "对话意图动作池不可在此修改",
         "speech": "对话手势动作池不可在此修改",
         "other": "该动作池不可修改"
+      },
+      "event": {
+        "character": {
+          "enter": "登场"
+        },
+        "click": {
+          "cheek": "点脸颊",
+          "chest": "点胸口",
+          "face": "点脸",
+          "hand": "点手",
+          "head": "点头顶",
+          "repeat": "连着点",
+          "single": "被点一下",
+          "waist": "点腰"
+        },
+        "drag": {
+          "land": "拖完放下",
+          "lift": "被拖起来"
+        },
+        "look": {
+          "left": "往左看",
+          "right": "往右看"
+        },
+        "pat": {
+          "head": "摸头"
+        },
+        "pinch": {
+          "annoyed": "捏烦了",
+          "cheek": "捏脸"
+        },
+        "present": {
+          "snap": "给角色看东西"
+        },
+        "rest": {
+          "sleep": "睡着"
+        },
+        "session": {
+          "approval": "待批准",
+          "background": "后台干活",
+          "done": "任务做完",
+          "error": "任务出错",
+          "input": "等待回应",
+          "stale": "任务卡住",
+          "subagent": "分出子任务",
+          "thinking": "思考中",
+          "tool": "在用工具"
+        },
+        "user": {
+          "greet": "跟你打招呼",
+          "hover": "鼠标停在身上"
+        }
       }
     },
     "groups": {
@@ -5191,7 +5242,7 @@ export interface Resources {
       "segs_other": "{{count}} 段",
       "legend": {
         "joined": "接得上",
-        "hard": "会硬切或触发"
+        "hard": "会硬切"
       },
       "sev": {
         "gap": "缺过渡",
@@ -5210,6 +5261,16 @@ export interface Resources {
       },
       "rebuild": {
         "title": "保存并重建角色包"
+      },
+      "timeline": "时间轴",
+      "unknownTime": "未知",
+      "wire": {
+        "label": "{{from}} 接 {{to}}",
+        "hardLabel": "{{from}} 接 {{to}}，会硬切",
+        "gap": "两头差",
+        "via": "过渡片段",
+        "noVia": "不需要",
+        "noViaHard": "没有，直接跳过去"
       }
     }
   };

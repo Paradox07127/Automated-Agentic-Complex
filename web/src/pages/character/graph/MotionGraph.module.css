@@ -6,6 +6,7 @@
   grid-template:
     'top top top' auto
     'lib cv ins' minmax(0, 1fr)
+    'lib tl ins' auto
     / 220px minmax(0, 1fr) 300px;
   background: var(--ef-canvas);
   color: var(--ef-text-1);
@@ -196,9 +197,101 @@
   overflow: hidden;
 }
 
-/* The shared canvas keeps 600 px at least; here the window's height bounds it. */
-.cv > [data-stub='Canvas'] {
-  min-height: 0;
+/* Timeline: the selected chain's clips in play order, each as wide as it plays. */
+.tl {
+  grid-area: tl;
+  display: grid;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12) var(--ef-sp-12);
+  background: var(--ef-surface-1);
+  box-shadow: inset 0 var(--ef-lw-hair) 0 var(--ef-line-strong);
+}
+
+.tlNone {
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.tlHead {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.tlPath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tlPath em {
+  margin: 0 var(--ef-sp-6);
+  font-style: normal;
+  color: var(--ef-text-3);
+}
+
+.tlTotal {
+  flex: none;
+  font: var(--ef-t-num);
+  font-size: var(--ef-fs-caption);
+}
+
+.tlLane {
+  display: flex;
+  gap: var(--ef-sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tlStep {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: var(--ef-sp-2) var(--ef-sp-8);
+  overflow: hidden;
+  background: var(--ef-surface-3);
+  box-shadow: inset 0 2px 0 var(--ef-g-state-closed);
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tlStep b {
+  margin-right: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-4);
+  background: var(--ef-slab);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.tlStep small {
+  display: block;
+  font: inherit;
+  line-height: 16px;
+  color: var(--ef-text-2);
+}
+
+.tlStep[data-on] {
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-accent), inset 0 2px 0 var(--ef-accent);
+}
+
+.tlStep[data-unknown] small {
+  color: var(--ef-text-3);
+}
+
+.tlStep[data-step='gap'] {
+  background: color-mix(in srgb, var(--ef-danger-vivid) 9%, var(--ef-canvas));
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-danger-vivid);
+  color: var(--ef-danger-vivid);
 }
 
 .trig {

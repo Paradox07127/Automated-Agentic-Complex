@@ -99,7 +99,7 @@
   "pool": {
     "adjusted": "Not applied at the last save: {{reason}}",
     "weight": "Weight of “{{name}}”",
-    "addLabel": "Add a chain to {{key}}",
+    "addLabel": "Add a chain to “{{name}}”",
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start…",
     "locked": {
@@ -107,6 +107,57 @@
       "intent": "Chat intent motion pools can’t be changed here",
       "speech": "Chat gesture motion pools can’t be changed here",
       "other": "This motion pool can’t be changed"
+    },
+    "event": {
+      "character": {
+        "enter": "Enters"
+      },
+      "click": {
+        "cheek": "Cheek tapped",
+        "chest": "Chest tapped",
+        "face": "Face tapped",
+        "hand": "Hand tapped",
+        "head": "Head tapped",
+        "repeat": "Tapped again and again",
+        "single": "Tapped",
+        "waist": "Waist tapped"
+      },
+      "drag": {
+        "land": "Put down",
+        "lift": "Picked up"
+      },
+      "look": {
+        "left": "Looks left",
+        "right": "Looks right"
+      },
+      "pat": {
+        "head": "Head patted"
+      },
+      "pinch": {
+        "annoyed": "Pinched too much",
+        "cheek": "Cheek pinched"
+      },
+      "present": {
+        "snap": "Shown something"
+      },
+      "rest": {
+        "sleep": "Falls asleep"
+      },
+      "session": {
+        "approval": "Waits for your approval",
+        "background": "Works in the background",
+        "done": "Task done",
+        "error": "Task failed",
+        "input": "Waits for your reply",
+        "stale": "Task stuck",
+        "subagent": "Hands off a subtask",
+        "thinking": "Thinking",
+        "tool": "Using a tool"
+      },
+      "user": {
+        "greet": "Greets you",
+        "hover": "Pointer rests on her"
+      }
     }
   },
   "groups": {
@@ -252,7 +303,7 @@
     "segs_one": "{{count}} part",
     "legend": {
       "joined": "Joins",
-      "hard": "Hard cut or trigger"
+      "hard": "Hard cut"
     },
     "sev": {
       "gap": "Missing",
@@ -273,6 +324,16 @@
     },
     "rebuild": {
       "title": "Save and rebuild the character pack"
+    },
+    "timeline": "Timeline",
+    "unknownTime": "Unknown",
+    "wire": {
+      "label": "{{from}} into {{to}}",
+      "hardLabel": "{{from}} into {{to}}, hard cut",
+      "gap": "Apart by",
+      "via": "Transition clip",
+      "noVia": "Not needed",
+      "noViaHard": "None: it jumps"
     }
   }
 }

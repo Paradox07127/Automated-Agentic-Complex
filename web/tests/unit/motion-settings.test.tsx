@@ -79,7 +79,7 @@ describe('动作编排 › 触发', () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await pick(tier());
-    await click(within(inspector()).getByRole('button', { name: '往 idle.t1 加链' }));
+    await click(within(inspector()).getByRole('button', { name: '往「T1 站姿待机」加链' }));
     const offered = screen.getAllByRole('option').map((o) => o.textContent);
     expect(offered).toContain('挥手');
     expect(offered).not.toContain(FIDGET);

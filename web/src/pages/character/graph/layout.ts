@@ -35,9 +35,13 @@ export interface GraphWire {
   from: string;
   to: string;
   state: CanvasWireState;
+  /** The pose it carries, on joined wires. */
+  tone?: CanvasTone;
   /** The joint's measured gap, on pose wires; undefined on trigger wires. */
   gap?: number | null;
-  hard?: boolean;
+  /** The chain and the joint a pose wire stands for. */
+  chain?: string;
+  junction?: Junction;
 }
 
 export interface GraphLayout {
@@ -59,6 +63,8 @@ const ROW = 124;
 const TOP = 40;
 const X_BASE = 188;
 const X_CHAIN = 376;
+/** Extra room before the end of a hard wire, whose slot names the jump. */
+const HARD_ROOM = 96;
 /** Pose ports sit level on every clip; the trigger port near the top. */
 const POSE_Y = 44;
 const SIGNAL_Y = 11;
@@ -79,11 +85,48 @@ const STANDBY: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'bo
 const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
 export const tierName = (key: string) => `T${/^idle\.t(\d+)$/.exec(key)?.[1] ?? '?'}`;
 
-/** A trigger's name: an idle tier's number and stance, an event pool's group title when it is the group's own pool. */
+/** The event pools agentd draws from (protocol/C3-host-ipc/event-pools.json), without their posture suffix. */
+const EVENT: Record<string, string> = labelTable(
+  [
+    'character.enter',
+    'click.cheek',
+    'click.chest',
+    'click.face',
+    'click.hand',
+    'click.head',
+    'click.repeat',
+    'click.single',
+    'click.waist',
+    'drag.land',
+    'drag.lift',
+    'look.left',
+    'look.right',
+    'pat.head',
+    'pinch.annoyed',
+    'pinch.cheek',
+    'present.snap',
+    'rest.sleep',
+    'session.approval',
+    'session.background',
+    'session.done',
+    'session.error',
+    'session.input',
+    'session.stale',
+    'session.subagent',
+    'session.thinking',
+    'session.tool',
+    'user.greet',
+    'user.hover',
+  ] as const,
+  (id) => i18next.t(`motions:pool.event.${id}`),
+);
+
+/** A trigger's name: an idle tier's number and stance, an event pool's group title when it is the group's own pool, else what sets it off. */
 export function triggerName(p: Pool, groupTitle: (id: string) => string): string {
   if (p.kind === 'tier') return `${tierName(p.key)} ${STANDBY[p.posture] ?? i18next.t('motions:settings.standby.other', { stance: stanceWord(p.posture) })}`;
   const base = p.key.split('@')[0]!;
-  return base === p.group ? groupTitle(p.group) : p.key;
+  if (base === p.group) return groupTitle(p.group);
+  return (p.kind === 'event' ? EVENT[base] : undefined) ?? p.key;
 }
 
 /** When a trigger draws: an idle tier's first draw and later draws, an event pool's posture; null when the pack names neither. */
@@ -152,23 +195,26 @@ export function layoutView(
     const inner = js.filter((j) => j.where === 'inner');
     const exit = js.find((j) => j.where === 'exit');
     const broken = (j: Junction | undefined) => !!j && j.flags.includes(postureBreaksText());
+    const hardAt = (j: Junction | undefined) => !!j && j.gap != null && j.flags.length > 0 && !broken(j);
     let x = X_CHAIN;
     // The end the next wire leaves from, and the joint it carries.
     let tail: string | null = null;
     const link = (to: string, j: Junction | undefined) => {
       if (!tail) return;
-      const hard = !!j && j.gap != null && j.flags.length > 0 && !broken(j);
-      wires.push({ from: tail, to, state: hard ? 'off' : 'lit', gap: j?.gap ?? null, ...(hard ? { hard } : {}) });
+      const hard = hardAt(j);
+      const [id, port] = tail.split(':');
+      const tone = nodes.find((n) => n.id === id)?.ports.out.find((p) => p.id === port)?.tone;
+      wires.push({ from: tail, to, state: hard ? 'hard' : 'lit', ...(!hard && tone ? { tone } : {}), gap: j?.gap ?? null, chain: key, ...(j ? { junction: j } : {}) });
     };
     const gap = (j: Junction, index: number) => {
       const id = `c${r}g${index}`;
       nodes.push({ id, x, y, ...SIZE.gap, ports: { in: [pose('i', stanceOf(j.from)?.end)], out: [pose('o', stanceOf(j.to)?.start)] }, ref: { kind: 'gap', chain: key, junction: j, index } });
-      if (tail) wires.push({ from: tail, to: `${id}:i`, state: 'missing' });
+      if (tail) wires.push({ from: tail, to: `${id}:i`, state: 'missing', chain: key });
       tail = `${id}:o`;
       x += COL;
     };
     const missing = (to: string) => {
-      wires.push({ from: tail!, to, state: 'missing' });
+      wires.push({ from: tail!, to, state: 'missing', chain: key });
     };
 
     if (path.entry[0] && entry) {
@@ -189,6 +235,7 @@ export function layoutView(
       if (broken(j)) gap(j!, i);
       const id = `c${r}s${i}`;
       const st = stanceOf(s.seg.clip);
+      if (tail && hardAt(j)) x += HARD_ROOM;
       nodes.push({ id, x, y, ...SIZE.seg, ports: segPorts(i === 0, st?.start, st?.end), ref: { kind: 'seg', chain: key, index: i, count: path.segs.length, seg: s.seg, role: s.role } });
       if (tail?.startsWith(`c${r}g`)) missing(`${id}:i`);
       else link(`${id}:i`, j);
@@ -199,6 +246,7 @@ export function layoutView(
     });
     if (broken(exit)) gap(exit!, path.segs.length);
     const backId = `c${r}r`;
+    if (tail && path.back[0] && hardAt(exit)) x += HARD_ROOM;
     nodes.push({ id: backId, x, y: y + POSE_Y - SIZE.back.h / 2, ...SIZE.back, ports: { in: [pose('i', stanceOf(path.back[0]?.base.clip ?? '')?.start, SIZE.back.h / 2)], out: [] }, ref: { kind: 'back', chain: key, back: path.back[0] ?? null } });
     if (path.back[0]) {
       if (tail?.startsWith(`c${r}g`)) missing(`${backId}:i`);

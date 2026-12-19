@@ -76,7 +76,7 @@ describe('an empty-pack pool on 动作编排', () => {
     await mount();
     await toView('点击与进场');
     const cheek = await waitFor(() => {
-      const t = trigger('click.cheek');
+      const t = trigger('点脸颊');
       expect(t).toBeTruthy();
       return t;
     });

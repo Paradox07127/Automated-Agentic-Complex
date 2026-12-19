@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { MotionGraph } from '../../src/pages/character/graph/MotionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
@@ -26,7 +27,8 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 const canvas = () => screen.getByRole('group', { name: '动作图' });
 const nodes = () => [...canvas().querySelectorAll<HTMLElement>('[data-node]')];
 const node = (label: RegExp) => nodes().find((n) => label.test(n.getAttribute('aria-label') ?? ''))!;
-const wires = () => canvas().querySelectorAll('path[data-wire]');
+const wires = () => canvas().querySelectorAll('path[data-wire]:not([data-hit])');
+const wire = (id: string) => canvas().querySelector<SVGPathElement>(`path[data-wire="${id}"]:not([data-hit])`)!;
 const inspector = () => screen.getByRole('complementary', { name: '检视' });
 const library = () => screen.getByRole('complementary', { name: '片段库' });
 const libItems = () => [...library().querySelectorAll<HTMLElement>('[data-lib-item]')].map((x) => x.dataset.libItem);
@@ -80,6 +82,121 @@ describe('动作编排 · 画布', () => {
     const gap = nodes().find((n) => n.dataset.shape === 'gap')!;
     expect(gap.getAttribute('aria-label')).toContain('缺过渡');
     expect(canvas().querySelectorAll('path[data-wire][data-state="missing"]')).toHaveLength(2);
+  });
+
+  it('colours a joined wire by the pose it carries, and draws a jump with no transition between as hard', async () => {
+    await mount();
+    // fidget_a comes back to 对话站姿 46 cm away.
+    expect(wire('c0s0:o>c0r:i').dataset.state).toBe('hard');
+    expect(wire('b0:o>c0s0:i').dataset.state).toBe('lit');
+    expect(wire('b0:o>c0s0:i').dataset.tone).toBe('blue');
+    await toView('坐到窗边');
+    // sit_down_a ends seated.
+    expect(wire('c0s0:o>c0s1:i').dataset.tone).toBe('green');
+  });
+});
+
+describe('动作编排 · 选中连线', () => {
+  it('selects a joint by its wire: the inspector shows its two ends, their poses, the gap and that it cuts hard; Esc lets go', async () => {
+    await mount();
+    const hit = canvas().querySelector<SVGElement>('[data-hit][data-wire="c0s0:o>c0r:i"]')!;
+    await act(async () => {
+      fireEvent.pointerDown(hit, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(hit, { pointerId: 1, clientX: 10, clientY: 10 });
+    });
+    expect(wire('c0s0:o>c0r:i').hasAttribute('data-picked')).toBe(true);
+    const pane = inspector().querySelector<HTMLElement>('[data-inspector="wire"]')!;
+    expect(within(pane).getByRole('heading', { level: 2 }).textContent).toBe(`${FIDGET} → 对话站姿`);
+    expect(pane.textContent).toContain('站 › 站');
+    expect(pane.textContent).toContain('46 cm');
+    expect(pane.textContent).toContain('会硬切');
+    await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
+    expect(wire('c0s0:o>c0r:i').hasAttribute('data-picked')).toBe(false);
+    expect(inspector().querySelector('[data-inspector="wire"]')).toBeNull();
+    expect(canvas()).toBeTruthy();
+  });
+});
+
+describe('动作编排 · 拖进画布', () => {
+  /** Drops library item `id` on the canvas over node `el`, as the browser does: at a client point, the item in the data. */
+  const dropOn = async (id: string, el: HTMLElement) => {
+    const [x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(el.style.transform)!.slice(1).map(Number) as [number, number];
+    const data = { types: ['application/x-motion-clip'], getData: (t: string) => (t === 'application/x-motion-clip' ? id : '') } as unknown as DataTransfer;
+    // The canvas sits at the client origin in jsdom; the world is moved by the view.
+    const world = canvas().querySelector<HTMLElement>('[data-world]')!.style.transform;
+    const [vx, vy, z] = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(world)!.slice(1).map(Number) as [number, number, number];
+    const at = { clientX: vx + (x + 10) * z, clientY: vy + (y + 10) * z };
+    for (const type of ['dragover', 'drop']) {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, ...at });
+      Object.defineProperty(e, 'dataTransfer', { value: data });
+      await act(async () => void canvas().dispatchEvent(e));
+    }
+  };
+
+  it('puts a generated clip and an imported one into the chain where they land', async () => {
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
+    await mount();
+    await toView('思考');
+    // On where ponder_start comes back: after its last segment.
+    await dropOn('pat_a', nodes().find((n) => n.dataset.node === 'c1r')!);
+    expect(unsaved()).toContain('未保存 1 处');
+    expect(node(/^pat_a，/)).toBeTruthy();
+    // On a segment: before it.
+    await dropOn('spin_gen_a', node(/^ponder_end，/));
+    expect(unsaved()).toContain('未保存 2 处');
+    expect(node(/^spin_gen_a，/)).toBeTruthy();
+    await click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          edits: [
+            { op: 'insert', chain: 'ponder_start', index: 3, clip: 'pat_a' },
+            { op: 'insert', chain: 'ponder_start', index: 2, clip: 'spin_gen_a' },
+          ],
+        }),
+      ),
+    );
+    expect(toast).not.toHaveBeenCalledWith('先选中图里的缺过渡、片段或触发，再点片段', expect.anything());
+  });
+});
+
+describe('动作编排 · 时间轴', () => {
+  const timeline = () => screen.getByRole('region', { name: '时间轴' });
+  const steps = () => [...timeline().querySelectorAll('li')].map((li) => li.textContent);
+
+  it('lists the selected chain’s clips in play order with how long each plays, and the whole', async () => {
+    await mount();
+    await toView('思考');
+    expect(timeline().textContent).toContain('先在图里选一条链');
+    await click(node(/^ponder_loop，/));
+    expect(steps()).toEqual(['起ponder_start1.5 s', '循环ponder_loop2 s', '收ponder_end1.1 s']);
+    expect(timeline().textContent).toContain('对话站姿›ponder_start›对话站姿');
+    expect(timeline().textContent).toContain('4.6 s');
+  });
+
+  it('says a clip without a length is unknown rather than giving it a number', async () => {
+    const seg = MOTION_GRAPH.chains.ponder_start[2]! as { length_s?: number | null };
+    const was = seg.length_s;
+    seg.length_s = null;
+    try {
+      await mount();
+      await toView('思考');
+      await click(node(/^ponder_end，/));
+      expect(steps()[2]).toBe('收ponder_end未知');
+      expect(timeline().textContent).not.toContain('4.6 s');
+    } finally {
+      seg.length_s = was;
+    }
+  });
+});
+
+describe('动作编排 · 触发的名字', () => {
+  it('names an event trigger in words, not by its key', async () => {
+    await mount();
+    await toView('点击与进场');
+    expect(nodes().some((n) => n.getAttribute('aria-label') === '触发：点头顶')).toBe(true);
+    expect(canvas().textContent).not.toContain('click.head');
+    expect(library().textContent).not.toContain('click.head');
   });
 });
 
