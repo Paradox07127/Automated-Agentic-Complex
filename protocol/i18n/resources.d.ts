@@ -2720,6 +2720,7 @@ export interface Resources {
         "renderer": "角色渲染程序没有完成这项操作",
         "preview": "实时预览没有完成这项操作",
         "agentd": "后台服务没有完成这项操作",
+        "provider": "模型服务没有完成这项请求",
         "shell": "app 没有完成这项操作",
         "helper": "系统助手没有完成这项操作",
         "import": "导入流程没有完成这项操作",
@@ -3001,6 +3002,7 @@ export interface Resources {
     },
     "reply": {
       "signIn": "前往登录",
+      "checkKey": "检查 API Key",
       "viewUsage": "查看用量",
       "noReply": "未返回回复"
     },
@@ -3350,6 +3352,14 @@ export interface Resources {
     "auth_expired": {
       "reason": "对话用的模型账号登录已过期",
       "next": "在设置的「AI 引擎」页重新登录后再试"
+    },
+    "credentials_rejected": {
+      "reason": "模型服务不接受当前的 API Key",
+      "next": "在设置的「AI 引擎」页检查或重新填写 API Key 后再试"
+    },
+    "model_list_unavailable": {
+      "reason": "这个模型服务没有提供可用的模型列表",
+      "next": "在设置的「AI 引擎」页直接填写模型 ID"
     },
     "rate_limited": {
       "reason": "向模型发得太频繁，被暂时限制了",
@@ -6912,7 +6922,28 @@ export interface Resources {
         "acp_installer_missing": "本机没有 npm 或 uv",
         "runtime_unavailable": "内核暂不可用",
         "auth_required": "内核尚未登录",
-        "models_unavailable": "内核没有提供模型列表"
+        "models_unavailable": "内核没有提供模型列表",
+        "account_mismatch": "登录的账号和这个登录配置不是同一个账号",
+        "auth_unavailable": "暂时连不上登录服务",
+        "invalid_api_key": "API Key 的格式不对或太长",
+        "invalid_context_window": "上下文长度要在 1024 到 10000000 之间",
+        "invalid_identity": "登录服务返回的账号信息读不出来",
+        "invalid_model": "模型 ID 的格式不对或太长",
+        "invalid_pi_provider": "Pi 目录提供方的名称只能用字母、数字、- 和 _",
+        "invalid_provider": "不认识这个模型服务",
+        "invalid_reasoning": "「思考」只能是开或关",
+        "invalid_reasoning_effort": "不认识这个思考强度",
+        "invalid_registration": "登录服务返回的注册信息读不出来",
+        "invalid_revocation_endpoint": "登录服务给出的退出地址不能用",
+        "invalid_supports_images": "「图像输入」只能是开或关",
+        "invalid_token_response": "登录服务返回的凭据读不出来",
+        "llm_ensure_failed": "自建模型接口没能启动",
+        "llm_service_off": "还没有填写自建模型接口（兼容 API）的地址",
+        "sign_in_denied": "登录被拒绝了",
+        "sign_in_expired": "登录等待太久已失效，请重新登录",
+        "unknown_profile": "找不到这个登录配置",
+        "model_list_unavailable": "这个模型服务没有提供可用的模型列表，请直接填写模型 ID",
+        "semantic_incomplete": "模型没有给出完整的回答"
       },
       "noNative": "原生设置服务没有响应",
       "offline": "后台服务未运行",

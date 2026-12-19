@@ -23,6 +23,7 @@ def _backends_read(agent, saved):
 class SettingsMixin:
     def _models_post(self, path, body):
         from models.model_auth import ModelError
+        from character_agent.harness.transport import failure_detail
         import httpx
         models = self.server.models
         if models is None:
@@ -58,20 +59,22 @@ class SettingsMixin:
                 result = models.auth.logout(body.get("profile_id"))
             return self._json(200, result)
         except (ModelError, ValueError) as error:
-            return self._json(400, {"error": str(error)})
-        except httpx.HTTPError:
-            return self._json(502, {"error": "provider_unreachable"})
-        except Exception:
-            # Provider exceptions may embed credentials or request bodies. Keep them out of HTTP and logs.
-            return self._json(502, {"error": "provider_request_failed"})
+            detail = getattr(error, "detail", None)
+            return self._json(400, {"error": str(error), **({"detail": detail} if detail else {})})
+        except Exception as error:
+            # Its class and first line, credentials removed: these requests carry no prompt.
+            detail = failure_detail(f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}")
+            return self._json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
+                                    "detail": detail})
 
     def _model_test(self):
         """One call on the main kernel with its model and effort, the ones the settings page shows; it needs no character."""
         import time
         import uuid
         from types import SimpleNamespace
-        from character_agent.harness.transport import HarnessError
+        from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
+        from models.model_auth import ModelError
         from character_agent.services.settings import RuntimeSettings
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
@@ -89,9 +92,11 @@ class SettingsMixin:
                 if event.get("type") == "result":
                     result = event
                 elif event.get("type") == "error":
-                    raise ValueError(failure_code(event, event.get("code", "provider_request_failed")))
+                    raise ModelError(failure_code(event, event.get("code", "provider_request_failed")),
+                                     (event.get("failure") or {}).get("detail") or failure_detail(event.get("message")))
         except HarnessError as failure:
-            raise ValueError(failure_code({"failure": failure.failure}, failure.code)) from None
+            raise ModelError(failure_code({"failure": failure.failure}, failure.code),
+                             (failure.failure or {}).get("detail") or failure_detail(str(failure))) from None
         finally:
             session.close()
         model = result.get("model") or agent._model(config)
@@ -103,7 +108,8 @@ class SettingsMixin:
                          channel=kernel + "_" + config["auth_source"], cost_usd=result.get("cost_usd"),
                          cost_source="sdk_estimate" if result.get("cost_usd") is not None else None)
         if not result.get("success"):
-            raise ValueError(failure_code(result, result.get("error") or "semantic_incomplete"))
+            raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
+                             (result.get("failure") or {}).get("detail"))
         return {"ok": True, "kernel": kernel, "provider": provider, "model": model,
                 "elapsed_ms": round((time.monotonic() - started) * 1000),
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd")}

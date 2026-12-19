@@ -88,6 +88,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                   </Btn>
                 )}
                 {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
+                {failed.detail && <span className={styles.cause}>{failed.detail}</span>}
               </p>
             )}
           </div>

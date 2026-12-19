@@ -6,6 +6,7 @@ import time
 
 from character.proactive import WANT_COMMENT
 from daemon.error_record import failure
+from infra.errors_generated import ERRORS
 from traces.trace_format import ENDS, HEAD_MAX
 from traces.trace_store import DECISION_KINDS, DECISION_PREFIXES, new_span_id, new_trace_id
 from infra.localtime import ms_since, wall
@@ -137,16 +138,17 @@ class TracingMixin:
             self._step(trace, "tool.settled", span, duration_ms=ms_since(started),
                        attrs={**attrs, "outcome": outcome, "error_code": trace_error(error)})
 
-    def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None):
+    def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None):
         """error: the exception or code the turn failed with (see error_record.failure); message: what it was, when
-        error is already a code."""
+        error is already a code; detail: the provider's own text for it, without credentials."""
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"
         code, text = failure(error) if error is not None else (None, None)
         message = message or text
         # Before the trace writes: a refused trace write must not lose the failed turn's record.
         if status == "failed":
-            self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}",
-                               turn_id=trace["turn_id"], trace_id=trace["trace_id"])
+            self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}", detail=detail,
+                               turn_id=trace["turn_id"], trace_id=trace["trace_id"],
+                               component=ERRORS.get(code, {}).get("component", "agentd"))
         for ident, (span, called, name) in trace.pop("tools", {}).items():
             self._step(trace, "tool.settled", span, duration_ms=ms_since(called),
                        attrs={"tool": name, "call_id": ident[:128], "outcome": "waiting_user" if state == "waiting_user" else "failed",

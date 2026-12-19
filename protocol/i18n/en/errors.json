@@ -263,6 +263,14 @@
     "reason": "The sign-in of the model account used for chat has expired",
     "next": "Sign in again in Settings › AI Engine, then try again"
   },
+  "credentials_rejected": {
+    "reason": "The model service doesn’t accept the current API Key",
+    "next": "Check or re-enter the API Key in Settings › AI Engine, then try again"
+  },
+  "model_list_unavailable": {
+    "reason": "This model service gave no usable model list",
+    "next": "Enter the model ID yourself in Settings › AI Engine"
+  },
   "rate_limited": {
     "reason": "Too many messages were sent to the model; it’s limited for now",
     "next": "Wait a moment, then send again"

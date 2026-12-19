@@ -87,7 +87,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     let live = true;
     readCatalog().then(
       (r) => live && took(r),
-      (e: unknown) => live && setCatalogFailed(failure(e).text),
+      (e: unknown) => live && setCatalogFailed(failure(e).reason),
     );
     return () => {
       live = false;

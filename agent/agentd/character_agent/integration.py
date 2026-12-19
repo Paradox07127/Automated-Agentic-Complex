@@ -352,7 +352,8 @@ class CharacterAgentController:
         finally:
             run = self.store.get(job['run_id'])
             state = run['state'] if run and run['state'] != 'running' else 'cancelled' if cancel.is_set() else 'failed'
-            server._turn_settled(trace, state, started, error, result.get('job_state'))
+            server._turn_settled(trace, state, started, error, result.get('job_state'),
+                                 detail=((run or {}).get('result') or {}).get('failure', {}).get('detail'))
             TURN_TRACE.reset(traced)
 
     def _run_job(self, job, cancel, trace):

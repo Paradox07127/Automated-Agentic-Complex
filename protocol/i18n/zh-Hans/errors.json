@@ -263,6 +263,14 @@
     "reason": "对话用的模型账号登录已过期",
     "next": "在设置的「AI 引擎」页重新登录后再试"
   },
+  "credentials_rejected": {
+    "reason": "模型服务不接受当前的 API Key",
+    "next": "在设置的「AI 引擎」页检查或重新填写 API Key 后再试"
+  },
+  "model_list_unavailable": {
+    "reason": "这个模型服务没有提供可用的模型列表",
+    "next": "在设置的「AI 引擎」页直接填写模型 ID"
+  },
   "rate_limited": {
     "reason": "向模型发得太频繁，被暂时限制了",
     "next": "等一会儿再发"

@@ -157,6 +157,7 @@ export function TaskDetail({ task, desk, who, convTitle, onGoChat, note, onNote,
             <Warn />
             <span>
               <b>{failure.reason}</b>
+              {failure.detail && <span className={styles.cause}>{failure.detail}</span>}
             </span>
             {failure.fix && (
               <Btn size="sm" variant="ghost" onClick={() => actions.onTask(task)({ kind: 'open_settings', group: 'perm', item: 'scope' })}>

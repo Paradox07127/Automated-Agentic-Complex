@@ -423,7 +423,7 @@ class TurnsMixin:
 
     def _settle_line_trace(self, trace, state, started, error=None, outcome=None, message=None):
         try:
-            self._turn_settled(trace, state, started, error, outcome, message)
+            self._turn_settled(trace, state, started, error, outcome, message, trace.get("line_detail"))
         except sqlite3.Error as exc:
             LOG.error("turn settlement trace failed: %s", type(exc).__name__)
 
@@ -712,6 +712,7 @@ class TurnsMixin:
                     show(seen)
             except Exception as e:  # the line ends either way; the error name goes to the client
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
+                trace["line_detail"] = (getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None)
             finally:
                 close = getattr(stream, "close", None)
                 if close is not None:
@@ -897,6 +898,7 @@ class TurnsMixin:
                                            "speak": self.speech is not None and not trace.get("held") and not self._text_only(source),
                                            "utterance_id": trace.get("utterance_id"),
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,
+                                           **({"detail": trace["line_detail"]} if error and trace.get("line_detail") else {}),
                                            "generation": generation, "reason": reason,
                                            "remembered": bool(trace["remember"] and self.history is not None),
                                            "run_id": run_id,

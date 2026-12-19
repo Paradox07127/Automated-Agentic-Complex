@@ -9,6 +9,7 @@ import logging
 import os
 from pathlib import Path
 import queue
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -176,7 +177,8 @@ FAILURE_STATUS = {401: 'auth_expired', 402: 'quota_exhausted', 403: 'access_deni
                   408: 'timeout', 413: 'context_too_long', 400: 'request_rejected', 422: 'request_rejected',
                   429: 'rate_limited', 503: 'provider_overloaded', 529: 'provider_overloaded', 504: 'timeout'}
 FAILURE_MESSAGES = {
-    'auth_expired': '登录已过期，请重新登录。', 'quota_exhausted': '模型账号余额不足或额度已用完，请充值或换个账号。',
+    'auth_expired': '登录已过期，请重新登录。', 'credentials_rejected': '模型服务不接受当前的 API Key，请检查或重新填写。',
+    'quota_exhausted': '模型账号余额不足或额度已用完，请充值或换个账号。',
     'access_denied': '当前账号没有权限用这个模型，或所在地区不受支持。', 'rate_limited': '请求过于频繁，请稍后重试。',
     'provider_overloaded': '模型服务现在太忙，请稍后再试。', 'provider_error': '模型服务出错，这次请求没有完成，请重试。',
     'context_too_long': '内容太长，超出了模型能读的上限，请开个新对话再试。', 'model_unavailable': '找不到当前选的模型，请重新选择模型。',
@@ -186,7 +188,27 @@ FAILURE_MESSAGES = {
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
 
 
-def classify_failure(reason=None, errors=None, status=None, codex_info=None):
+# Credentials a provider or gateway may echo in its error text: bearer tokens, `key=value` pairs and keys by their
+# well-known prefixes.
+SECRET_TEXT = re.compile(r"(?i)\bbearer\s+\S+|\b(?:api[_-]?key|access[_-]?token|token|secret|password)\b[\"']?\s*[:=]\s*[\"']?[^\s\"',}]+"
+                         r"|\b(?:sk|tp|pk|rk|gsk|xai)-[A-Za-z0-9_-]{8,}|\bAIza[A-Za-z0-9_-]{20,}")
+
+
+def failure_detail(text, secrets=()):
+    """`text` as one line of at most DETAIL_MAX characters, each of `secrets` and every credential SECRET_TEXT finds
+    replaced by [redacted]; None for no text."""
+    from infra.errors_generated import DETAIL_MAX
+    text = " ".join(str(text or "").split())
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    text = SECRET_TEXT.sub("[redacted]", text)
+    return text[:DETAIL_MAX] or None
+
+
+def classify_failure(reason=None, errors=None, status=None, codex_info=None, auth_source=None):
+    """{code, retryable, public_message, detail?}: detail is `errors` as failure_detail gives it. A rejected
+    credential is auth_expired on a sign-in and credentials_rejected on an API key (auth_source "api_key")."""
     info = codex_info
     if isinstance(info, dict):
         info, details = next(iter(info.items()), (None, {}))
@@ -197,7 +219,11 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None):
         code = None
     code = code or next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
-    return {'code': code, 'retryable': code in RETRYABLE, 'public_message': FAILURE_MESSAGES[code]}
+    if code == 'auth_expired' and auth_source == 'api_key':
+        code = 'credentials_rejected'
+    detail = failure_detail(' '.join(str(value) for value in errors or [] if value))
+    return {'code': code, 'retryable': code in RETRYABLE, 'public_message': FAILURE_MESSAGES[code],
+            **({'detail': detail} if detail else {})}
 
 
 class HarnessError(RuntimeError):

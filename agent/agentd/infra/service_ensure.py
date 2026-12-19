@@ -24,6 +24,7 @@ class ServiceEnsurer:
         self._ready = False  # the latest ensure's outcome
         self._ready_at = None  # clock time of the latest success
         self._failed_at = None  # clock time of the latest failure
+        self.why = None  # the latest failed ensure's answer (`fail <why>`, `exit <n>`, `timeout`, an OSError's class)
         self._owners = set()  # who asked for the running ensure (request's owner)
         self._withdrawn = False  # every owner of the running ensure cancelled it, which stopped the service
         # callable(event, why, retry_after): ensure_started, then ensure_ready or ensure_failed, whose
@@ -98,6 +99,8 @@ class ServiceEnsurer:
                 # Its stop ran: an answer of ready describes a service that is gone.
                 ready = ready and not self._withdrawn
                 self._ready = ready
+                if not self._withdrawn:
+                    self.why = None if ready else why
                 if ready:
                     self._ready_at, self._failed_at = self.clock(), None
                 elif not self._withdrawn:

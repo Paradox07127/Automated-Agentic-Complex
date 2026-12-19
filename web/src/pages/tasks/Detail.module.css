@@ -155,3 +155,13 @@
     padding-top: 10px;
   }
 }
+
+/* A failed run's cause as the model service wrote it, on its own line under the reason, selectable to copy. */
+.cause {
+  display: block;
+  color: var(--ef-text-3);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}

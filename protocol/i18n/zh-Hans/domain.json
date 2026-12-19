@@ -5,6 +5,7 @@
       "renderer": "角色渲染程序没有完成这项操作",
       "preview": "实时预览没有完成这项操作",
       "agentd": "后台服务没有完成这项操作",
+      "provider": "模型服务没有完成这项请求",
       "shell": "app 没有完成这项操作",
       "helper": "系统助手没有完成这项操作",
       "import": "导入流程没有完成这项操作",
@@ -286,6 +287,7 @@
   },
   "reply": {
     "signIn": "前往登录",
+    "checkKey": "检查 API Key",
     "viewUsage": "查看用量",
     "noReply": "未返回回复"
   },

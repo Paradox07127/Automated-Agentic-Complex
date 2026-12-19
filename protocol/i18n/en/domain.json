@@ -5,6 +5,7 @@
       "renderer": "The Operator renderer didn’t finish this action",
       "preview": "The live preview didn’t finish this action",
       "agentd": "The background service didn’t finish this action",
+      "provider": "The model service didn’t finish this request",
       "shell": "The app didn’t finish this action",
       "helper": "The system helper didn’t finish this action",
       "import": "The import didn’t finish this action",
@@ -290,6 +291,7 @@
   },
   "reply": {
     "signIn": "Sign In",
+    "checkKey": "Check the API Key",
     "viewUsage": "View Usage",
     "noReply": "No reply was returned"
   },

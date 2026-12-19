@@ -90,7 +90,9 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
   useGameClip(gameClips.toastIn, root, { autoplay: !sys });
   const out = useGameClip(gameClips.toastOut, root);
   const sysLeave = useSystemClip(root, sys);
-  const long = persistent || (severity === 'danger' && action != null);
+  // A message with a second line carries a service's own error text: it stays until read and shows whole.
+  const cause = message.includes('\n');
+  const long = persistent || cause || (severity === 'danger' && action != null);
   const hold = long ? HOLD_LONG : action ? HOLD_ACTION : HOLD;
   const latest = useRef(onClose);
   latest.current = onClose;
@@ -144,6 +146,7 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
       data-severity={severity}
       data-icon={icon}
       data-persistent={long || undefined}
+      data-cause={cause || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}
       data-g={sys ? 'sysToast' : 'toast'}

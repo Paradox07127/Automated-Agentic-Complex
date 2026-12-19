@@ -99,7 +99,7 @@ class ManagedPiSession(ManagedRunnerSession):
             self._stream_lock.release()
 
     def _queue(self, event, events, proc):
-        # The model's own error text is classified here and goes no further: it may quote request content.
+        # The provider's error text is classified here and goes on as the failure's detail, without credentials.
         if event.get("type") == "result" and "error_message" in event:
             event = dict(event)
             text = event.pop("error_message")
@@ -112,8 +112,14 @@ class ManagedPiSession(ManagedRunnerSession):
             elif event.get("subtype") != "cancelled":
                 # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
                 status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
+                if self.config.api_key:
+                    text = text.replace(self.config.api_key, "[redacted]")
+                # Which service answered: the gateway's address tells its own error from the model's.
+                where = self.config.base_url or "Pi catalog"
+                text = f"{self.config.provider}/{self.config.model} via {where}: {text}"
                 event.update(error=event.get("subtype"), failure=classify_failure(
-                    event.get("subtype"), errors=[text], status=int(status.group(1)) if status else None))
+                    event.get("subtype"), errors=[text], status=int(status.group(1)) if status else None,
+                    auth_source=self.config.auth_source))
         super()._queue(event, events, proc)
 
     def stream(self, prompt, *, cancelled=None, run_id=None, timeout=None, **options):

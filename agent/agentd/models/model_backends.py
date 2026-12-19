@@ -12,7 +12,7 @@ from models.model_auth import ChatGPTAuth, ModelError, RESOURCE, read_json
 import re
 
 from character_agent.harness.pi_config import THINKING_LEVELS
-from character_agent.harness.transport import classify_failure
+from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
 from infra.secrets import setting_secret
@@ -39,19 +39,24 @@ LISTS_OWN_MODELS = ("compatible", "chatgpt")
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
 
-def check_response(response):
+def check_response(response, key):
+    """A failed model list as a ModelError: a rejected key or account, a spent quota, a rate or load limit, else
+    model_list_unavailable; its detail is the request, the HTTP status and the service's own text."""
     if response.is_success:
         return
+    detail = failure_detail(f"GET {response.request.url} -> HTTP {response.status_code}: {response.text}", (key,))
     code = None
     try:
         code = response.json().get("error", {}).get("code")
     except (ValueError, AttributeError):
         pass
     if code in LIMITS:
-        raise ModelError(code)
+        raise ModelError(code, detail)
     found = classify_failure(response.text, status=response.status_code)["code"]
-    raise ModelError({"auth_expired": "credentials_rejected", "access_denied": "model_access_denied",
-                      "unknown": "provider_http_" + str(response.status_code)}.get(found, found))
+    if found in ("quota_exhausted", "rate_limited", "provider_overloaded"):
+        raise ModelError(found, detail)
+    raise ModelError({"auth_expired": "credentials_rejected", "access_denied": "model_access_denied"}.get(
+        found, "model_list_unavailable"), detail)
 
 
 class ModelSettings:
@@ -261,14 +266,26 @@ class ModelSettings:
             if self.llm_url is None:
                 raise ModelError("llm_service_off")
             if not self.llm_ready():
-                raise ModelError("llm_ensure_failed")
-        url = self.llm_url if provider == "compatible" else config["base_url"]
+                ensurer = self.llm_ensurer
+                raise ModelError("llm_ensure_failed", failure_detail(f"{ensurer.script} ensure on {ensurer.host}: {ensurer.why or 'no answer'}"))
+        url = (self.llm_url if provider == "compatible" else config["base_url"]) + "/models"
         headers = {"Authorization": "Bearer " + key} if key else {}
-        response = httpx.get(url + "/models", headers=headers, timeout=20)
-        check_response(response)
-        body = response.json()
-        rows = body.get("models", []) if provider == "chatgpt" else body.get("data", [])
+        try:
+            response = httpx.get(url, headers=headers, timeout=20)
+        except httpx.HTTPError as error:
+            raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
+        check_response(response, key)
+        # An OpenAI-style {"data": [{"id"}]}, ChatGPT's {"models": [{"slug"}]}, or a bare list; rows without an id are left out.
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        rows = body.get("models" if provider == "chatgpt" else "data") if isinstance(body, dict) else body
+        if not isinstance(rows, list):
+            raise ModelError("model_list_unavailable", failure_detail(
+                f"GET {url} -> HTTP {response.status_code} without a model list: {response.text}", (key,)))
+        ident = "slug" if provider == "chatgpt" else "id"
         unknown = dict.fromkeys(("context_window", "max_tokens", "input", "reasoning", "thinking_levels", "priced"))
-        return {"providers": [], "models": [{"id": m["slug"] if provider == "chatgpt" else m["id"],
-                                             "name": m.get("display_name", m.get("id", m.get("slug", ""))), **unknown}
-                                            for m in rows if provider != "chatgpt" or m.get("visibility") == "list"]}
+        return {"providers": [], "models": [{"id": m[ident], "name": m.get("display_name") or m[ident], **unknown}
+                                            for m in rows if isinstance(m, dict) and isinstance(m.get(ident), str) and m[ident]
+                                            and (provider != "chatgpt" or m.get("visibility") == "list")]}

@@ -7,7 +7,12 @@ LOG = logging.getLogger(__name__)
 
 
 class ModelError(RuntimeError):
-    """Only stable, non-secret error codes cross the UI boundary."""
+    """A stable error code; str() is the code. detail: the cause as the provider or the network reported it, with
+    credentials removed (transport.failure_detail), or None."""
+
+    def __init__(self, code, detail=None):
+        super().__init__(code)
+        self.detail = detail
 
 
 class MemorySecrets:

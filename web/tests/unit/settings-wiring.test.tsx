@@ -888,7 +888,17 @@ describe('资料范围 with picked handles', () => {
 describe('errors', () => {
   it('reads offline as disconnected and a conflict code as changed elsewhere, never raw codes', () => {
     expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'x')).text).toBe('后台服务未运行');
-    expect(failure(new AgentdCallError(409, 'version_conflict', undefined, {}, 'x'))).toEqual({ text: '已在其他位置更新', conflict: true });
+    expect(failure(new AgentdCallError(409, 'version_conflict', undefined, {}, 'x'))).toEqual({ text: '已在其他位置更新', reason: '已在其他位置更新', conflict: true });
     expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台没有接受这次修改');
+  });
+
+  it('puts the service own cause, untranslated, on the line after the reason', () => {
+    const cause = 'GET http://127.0.0.1:3425/v1/models -> HTTP 502: {"error":"upstream models route failed"}';
+    expect(failure(new AgentdCallError(400, 'model_list_unavailable', cause, {}, 'x'))).toEqual({
+      text: `这个模型服务没有提供可用的模型列表，请直接填写模型 ID\n${cause}`,
+      reason: '这个模型服务没有提供可用的模型列表，请直接填写模型 ID',
+      conflict: false,
+    });
+    expect(failure(new AgentdCallError(400, 'llm_service_off', undefined, {}, 'x')).text).toBe('还没有填写自建模型接口（兼容 API）的地址');
   });
 });

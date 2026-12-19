@@ -290,13 +290,13 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.turn(error=error)
                 self.assert_failure(result, code, retryable)
                 self.assertEqual(result['error'], 'failed')
+                self.assertEqual(result['failure'].get('detail'), error.get('message'))
 
     def assert_failure(self, result, code, retryable):
         failure = result.get('failure', {})
         self.assertEqual(failure.get('code'), code)
         self.assertIs(failure['retryable'], retryable)
         self.assertTrue(any('\u4e00' <= c <= '\u9fff' for c in failure['public_message']))
-        self.assertNotIn('private', json.dumps(failure))
 
 
 if __name__ == '__main__': unittest.main()

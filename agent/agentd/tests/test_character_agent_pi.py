@@ -706,15 +706,20 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(list(stream)[-1]['subtype'], 'cancelled')
         self.assertEqual(model.requests, [])
 
-    def test_model_error_text_becomes_a_failure_code_and_stays_out_of_the_frame(self):
-        cases = ((429, 'The ChatGPT user has reached their Subscription Sharing usage limit.', 'quota_exhausted'),
-                 (401, 'Incorrect API key provided.', 'auth_expired'))
-        for status, message, code in cases:
-            with self.subTest(status=status):
+    def test_model_error_text_becomes_a_failure_code_and_its_detail_without_the_key(self):
+        cases = ((429, 'The ChatGPT user has reached their Subscription Sharing usage limit.', 'quota_exhausted', {}),
+                 (401, 'Incorrect API key provided.', 'auth_expired', {}),
+                 (401, 'Incorrect API key provided: fixture-secret-key.', 'credentials_rejected',
+                  {'auth_source': 'api_key', 'api_key': 'fixture-secret-key'}))
+        for status, message, code, changes in cases:
+            with self.subTest(status=status, code=code):
                 model = self.model(status=status, error_message=message)
-                result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]
+                result = self.run_session(self.session(model, runner_path=self.quick_retry_runner(), **changes))[-1]
                 self.assertEqual((result['success'], result['error'], result['failure']['code']), (False, 'model_error', code))
-                self.assertNotIn(message, json.dumps(result))
+                detail = result['failure']['detail']
+                self.assertIn(f'{status}', detail)
+                self.assertIn(message.replace('fixture-secret-key', '[redacted]'), detail)
+                self.assertNotIn('fixture-secret-key', json.dumps(result))
 
     def test_long_context_keeps_the_full_output_limit(self):
         model = self.model()

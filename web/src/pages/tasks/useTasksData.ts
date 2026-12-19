@@ -83,7 +83,7 @@ export interface TaskExtras {
   /** Latest plan item of the task's runs. */
   plan: Plan | null;
   runs: RunOutcome[];
-  failure: { reason: string; fix?: string } | null;
+  failure: { reason: string; fix?: string; detail?: string } | null;
   stepsFailed: boolean;
   /** `/steps` has a next page. */
   moreSteps: boolean;

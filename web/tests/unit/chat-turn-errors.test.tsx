@@ -55,7 +55,7 @@ async function send(thread: HTMLElement, text: string, n: number) {
 }
 
 /** The run's failed `agent_run` (classify_failure() fields), then the line's final with its error. */
-function fail(emit: ReturnType<typeof bridge>, n: number, error: string, failure: { code: string; retryable: boolean; public_message: string }) {
+function fail(emit: ReturnType<typeof bridge>, n: number, error: string, failure: { code: string; retryable: boolean; public_message: string; detail?: string }) {
   emit('agent_run', { run_id: `run-${n}`, phase: 'failed', conversation_id: C1, work_kind: 'foreground', error, ...failure });
   emit('line', { line_id: `line-${n}`, text_delta: '', final: true, conversation_id: C1, run_id: `run-${n}`, error, cancelled: false });
 }
@@ -83,6 +83,19 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('/settings?group=kernel');
     fireEvent.click(within(quota).getByRole('button', { name: '查看用量' }));
     expect(window.location.hash).toContain('/settings?group=kernel&item=capUsd');
+  });
+
+  it('a rejected API key says so, offers the key row and shows the service text as it came', async () => {
+    const emit = bridge();
+    const thread = await mount();
+    const row = await send(thread, '你好', 1);
+    const cause = 'xiaomi/mimo-v2.6-flash via https://api.xiaomimimo.com/v1: 401: {"error":"Invalid API Key"}';
+    fail(emit, 1, 'model_error', { code: 'credentials_rejected', retryable: false, public_message: '-', detail: cause });
+    expect(await within(row).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
+    expect(within(row).getByText(cause)).toBeTruthy();
+    expect(within(row).queryByText(/登录已过期/)).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: '检查 API Key' }));
+    expect(window.location.hash).toContain('item=apikey');
   });
 
   it('a kernel code from the line has its own sentence', async () => {

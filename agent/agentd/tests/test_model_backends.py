@@ -316,7 +316,8 @@ class ModelsTest(unittest.TestCase):
         calls = []
         for ready in (True, False):
             with self.subTest(ready=ready):
-                self.settings.llm_ensurer = NS(request=lambda: calls.append("request"),
+                self.settings.llm_ensurer = NS(request=lambda: calls.append("request"), script="llm-ensure", host="ws",
+                                               why="fail out of memory",
                                                wait_ready=lambda timeout, ready=ready: calls.append(timeout) or ready)
                 with patch("httpx.get", side_effect=lambda *a, **k: calls.append("get") or httpx.Response(200, json={"data": []})):
                     if ready:
@@ -324,9 +325,28 @@ class ModelsTest(unittest.TestCase):
                         self.assertEqual(calls, ["request", 0.1, "get"])
                     else:
                         calls.clear()
-                        with self.assertRaisesRegex(ModelError, "llm_ensure_failed"):
+                        with self.assertRaisesRegex(ModelError, "llm_ensure_failed") as raised:
                             self.settings.catalog(self.no_pi)
                         self.assertEqual(calls, ["request", 0.1])
+                        self.assertEqual(raised.exception.detail, "llm-ensure ensure on ws: fail out of memory")
+
+    def test_a_compatible_api_list_reads_any_list_shape_and_says_why_it_has_none(self):
+        self.settings.llm_url = "http://127.0.0.1:3425/v1"
+        self.config("compatible", api_key="gateway-key")
+        rows = [{"id": "auto/deepseek-v4.1-flash", "object": "model", "owned_by": "magpie", "extra": 1}, {"object": "model"}, "stray"]
+        for body in ({"object": "list", "data": rows}, rows):
+            with self.subTest(shape=type(body).__name__), patch("httpx.get", return_value=httpx.Response(200, json=body)):
+                self.assertEqual([(m["id"], m["name"]) for m in self.settings.catalog(self.no_pi)["models"]],
+                                 [("auto/deepseek-v4.1-flash", "auto/deepseek-v4.1-flash")])
+        for text in ('{"models": "none"}', "<html>gateway</html>"):
+            with self.subTest(text=text), patch("httpx.get", return_value=httpx.Response(200, text=text)):
+                with self.assertRaisesRegex(ModelError, "model_list_unavailable") as raised:
+                    self.settings.catalog(self.no_pi)
+                self.assertIn("GET http://127.0.0.1:3425/v1/models -> HTTP 200 without a model list: " + text, raised.exception.detail)
+        with patch("httpx.get", side_effect=httpx.ConnectError("[Errno 61] Connection refused")):
+            with self.assertRaisesRegex(ModelError, "provider_unreachable") as raised:
+                self.settings.catalog(self.no_pi)
+            self.assertEqual(raised.exception.detail, "GET http://127.0.0.1:3425/v1/models: ConnectError: [Errno 61] Connection refused")
 
     def test_chatgpt_models_are_account_catalog_and_oauth_required(self):
         self.config("chatgpt")
@@ -543,8 +563,10 @@ class ModelEndpointsTest(unittest.TestCase):
                                  {"backend": "codex", "model": "kernel-model", "_turn_effort": "high"})
                 with patch.object(server.character_agent, "route_error", lambda config: "product_login_required"):
                     self.assertEqual(call("POST", "/model/test", "ui", {}), (400, {"error": "product_login_required"}))
-                with patch.object(server.character_agent, "_session_factory", side_effect=RuntimeError("private request body")):
-                    self.assertEqual(call("POST", "/model/test", "ui", {}), (502, {"error": "provider_request_failed"}))
+                with patch.object(server.character_agent, "_session_factory",
+                                  side_effect=RuntimeError("refused: Authorization: Bearer sk-fixture0123456789")):
+                    self.assertEqual(call("POST", "/model/test", "ui", {}),
+                                     (502, {"error": "provider_request_failed", "detail": "RuntimeError: refused: Authorization: [redacted]"}))
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
 
@@ -650,12 +672,19 @@ class ModelEndpointsTest(unittest.TestCase):
                  (503, {"error": {"message": "Service Unavailable"}}, "provider_overloaded"),
                  (401, {"error": {"message": "Incorrect API key provided"}}, "credentials_rejected"),
                  (403, {"error": {"message": "Forbidden"}}, "model_access_denied"),
-                 (418, {}, "provider_http_418")]
+                 (502, {"error": {"message": "upstream models route failed"}}, "model_list_unavailable"),
+                 (404, {"error": {"message": "Not Found"}}, "model_list_unavailable"),
+                 (418, {}, "model_list_unavailable")]
+        request = httpx.Request("GET", "http://127.0.0.1:3425/v1/models")
         for status, body, code in cases:
             with self.subTest(status=status, code=code):
                 with self.assertRaises(ModelError) as raised:
-                    check_response(httpx.Response(status, json=body))
+                    check_response(httpx.Response(status, json={**body, "echo": "Bearer fixture-key"}, request=request), "fixture-key")
                 self.assertEqual(str(raised.exception), code)
+                detail = raised.exception.detail
+                self.assertTrue(detail.startswith(f"GET http://127.0.0.1:3425/v1/models -> HTTP {status}: "), detail)
+                self.assertIn(body.get("error", {}).get("message", ""), detail)
+                self.assertNotIn("fixture-key", detail)
 
     def test_a_pi_test_the_provider_refuses_reports_its_class(self):
         from character_agent.harness.transport import HarnessError
@@ -683,7 +712,7 @@ class ModelEndpointsTest(unittest.TestCase):
                 connection.close()
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
-        self.assertEqual((status, data), (400, {"error": "quota_exhausted"}))
+        self.assertEqual((status, data), (400, {"error": "quota_exhausted", "detail": "402 Insufficient Balance"}))
 
 
 if __name__ == "__main__":

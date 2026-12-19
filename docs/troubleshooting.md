@@ -182,19 +182,21 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「隐私与数据」页改正这条规则，出错的是哪一条写在错误详情里 | 打开排除名单 |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「隐私与数据」页重新保存排除名单 | 打开排除名单 |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |
-| `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | 打开 AI 引擎设置、重新测试模型连接 |
-| `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
-| `network` | agentd | 连不上需要的网络服务 | 检查网络和系统的代理设置后重试 | 重新测试模型连接 |
+| `auth_expired` | provider | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | 打开 AI 引擎设置、重新测试模型连接 |
+| `credentials_rejected` | provider | 模型服务不接受当前的 API Key | 在设置的「AI 引擎」页检查或重新填写 API Key 后再试 | 打开 AI 引擎设置、重新测试模型连接 |
+| `model_list_unavailable` | provider | 这个模型服务没有提供可用的模型列表 | 在设置的「AI 引擎」页直接填写模型 ID | 打开 AI 引擎设置 |
+| `rate_limited` | provider | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
+| `network` | provider | 连不上需要的网络服务 | 检查网络和系统的代理设置后重试 | 重新测试模型连接 |
 | `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「AI 引擎」页重新检测 | 打开 AI 引擎设置、打开日志目录 |
-| `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | 打开 AI 引擎设置 |
-| `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
+| `quota_exhausted` | provider | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | 打开 AI 引擎设置 |
+| `refusal` | provider | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
-| `provider_overloaded` | agentd | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | — |
-| `provider_error` | agentd | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | 重新测试模型连接 |
-| `access_denied` | agentd | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | 打开 AI 引擎设置 |
-| `context_too_long` | agentd | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | — |
-| `model_unavailable` | agentd | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | 打开 AI 引擎设置 |
-| `request_rejected` | agentd | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
+| `provider_overloaded` | provider | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | — |
+| `provider_error` | provider | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | 重新测试模型连接 |
+| `access_denied` | provider | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | 打开 AI 引擎设置 |
+| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | — |
+| `model_unavailable` | provider | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | 打开 AI 引擎设置 |
+| `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「AI 引擎」页登录账号或配置模型后再试 | 打开 AI 引擎设置、重新测试模型连接 |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「AI 引擎」页选好模型后再试 | 打开 AI 引擎设置 |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |

@@ -2,7 +2,7 @@
 import unittest
 
 import support  # noqa: F401
-from character_agent.harness.transport import classify_failure
+from character_agent.harness.transport import classify_failure, failure_detail
 from infra.errors_generated import ERRORS
 
 # (reason, error texts, HTTP status, codex_info) -> code. Texts follow each provider's error-code page.
@@ -78,6 +78,23 @@ class FailureClassTests(unittest.TestCase):
         for code in {c for _, c in CASES}:
             with self.subTest(code=code):
                 self.assertIn(code, ERRORS)
+
+    def test_a_rejected_key_is_not_an_expired_sign_in(self):
+        self.assertEqual([classify_failure('model_error', ['401: Incorrect API key provided'], 401, auth_source=source)['code']
+                          for source in ('api_key', 'existing_login', None)], ['credentials_rejected', 'auth_expired', 'auth_expired'])
+        self.assertIn('credentials_rejected', ERRORS)
+
+    def test_the_detail_is_the_provider_text_without_credentials(self):
+        failure = classify_failure('model_error', ['401: {"error":"Incorrect API key provided: sk-abcdefgh12345678"}'], 401)
+        self.assertEqual(failure['detail'], '401: {"error":"Incorrect API key provided: [redacted]"}')
+        for text, shown in (('Authorization: Bearer abc.def', 'Authorization: [redacted]'),
+                            ('url?api_key=xyz123 failed', 'url?[redacted] failed'),
+                            ('quota of tp-cn12345678abcdef', 'quota of [redacted]'),
+                            ('saved key in text', 'saved [redacted] in text')):
+            with self.subTest(text=text):
+                self.assertEqual(failure_detail(text, secrets=('key',) if 'saved' in text else ()), shown)
+        self.assertEqual(len(failure_detail('x' * 900)), 500)
+        self.assertNotIn('detail', classify_failure('model_error', [], 500))
 
 
 if __name__ == '__main__':

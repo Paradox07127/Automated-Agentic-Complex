@@ -132,6 +132,16 @@
   animation: cell-fade var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) 83ms both;
 }
 
+/* A failed reply's cause as the model service wrote it: its own full-width line under the reason, selectable to copy. */
+.cause {
+  flex: 1 0 100%;
+  order: 100;
+  color: var(--ef-text-3);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .note::before,
 .note::after {
   content: '';

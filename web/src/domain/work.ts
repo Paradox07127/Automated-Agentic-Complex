@@ -69,7 +69,7 @@ export interface Task {
   /** Total steps only when the backend reports it. */
   steps_total: number | null;
   summary?: string;
-  failure?: { reason: string; fix?: string };
+  failure?: { reason: string; fix?: string; detail?: string };
   /** A coding task's verify result (`/tasks` result). */
   verify?: TaskVerify;
   /** A coding task's delivery id from its `/tasks` result; its 验收 is recorded against it. */

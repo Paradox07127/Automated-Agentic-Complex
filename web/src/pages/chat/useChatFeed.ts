@@ -28,7 +28,9 @@ export interface LiveReply {
   final: boolean;
   error: string | null;
   /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
-  failure?: { code: string | null; public_message: string | null; retryable: boolean };
+  failure?: { code: string | null; public_message: string | null; retryable: boolean; detail: string | null };
+  /** The line's failure as the model service reported it, credentials removed; null when agentd sent none. */
+  detail?: string | null;
   provider?: string | null;
   account_label?: string | null;
   cancelled: boolean;
@@ -99,7 +101,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
         case 'line': {
           const id = str(d.line_id);
           const delta = str(d.text_delta) ?? '';
-          const finish = d.final === true ? { final: true, error: str(d.error), provider: str(d.provider), account_label: str(d.account_label), cancelled: d.cancelled === true } : {};
+          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), provider: str(d.provider), account_label: str(d.account_label), cancelled: d.cancelled === true } : {};
           if (id) {
             if (pendingSends.current.size > 0) {
               const previous = early.current.get(id) ?? { text: '', final: false, error: null, cancelled: false };
@@ -121,7 +123,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
           const phase = str(d.phase);
           const run = str(d.run_id);
           if (phase === 'failed' && run) {
-            const failure = { code: str(d.code), public_message: str(d.public_message), retryable: d.retryable === true };
+            const failure = { code: str(d.code), public_message: str(d.public_message), retryable: d.retryable === true, detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
           if (!phase || !run || d.work_kind === 'semantic') return;

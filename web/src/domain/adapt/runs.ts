@@ -36,19 +36,21 @@ function runError(code: string): { reason: string; fix?: string } | null {
 
 const record = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' ? (v as Record<string, unknown>) : null);
 
-/** Why a failed run failed: a known code in words, else the backend's public message; null unless the run failed. */
-export function runFailure(w: WireRun | undefined): { reason: string; fix?: string } | null {
+/** Why a failed run failed: a known code in words, else the backend's public message, with the model service's own
+ *  text for it when agentd kept one; null unless the run failed. */
+export function runFailure(w: WireRun | undefined): { reason: string; fix?: string; detail?: string } | null {
   const result = record(w?.result);
   if (!w || w.state !== 'failed' || !result) return null;
   const code = typeof result.error === 'string' ? result.error : '';
   const failure = record(result.failure);
   const message = failure?.public_message;
+  const detail = typeof failure?.detail === 'string' && failure.detail ? { detail: failure.detail } : {};
   const known = runError(code);
-  if (known) return known;
+  if (known) return { ...known, ...detail };
   const classified = codeText(typeof failure?.code === 'string' ? failure.code : null);
-  if (classified) return { reason: classified };
-  if (code === 'api_error') return { reason: codeText(code)! };
-  return { reason: typeof message === 'string' ? message : code || i18next.t('domain:run.failed') };
+  if (classified) return { reason: classified, ...detail };
+  if (code === 'api_error') return { reason: codeText(code)!, ...detail };
+  return { reason: typeof message === 'string' ? message : code || i18next.t('domain:run.failed'), ...detail };
 }
 
 const RUN_PHASE: Readonly<Record<string, RunPhase>> = {

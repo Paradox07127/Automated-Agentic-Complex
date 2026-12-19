@@ -43,7 +43,7 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
       round.keys.add(k);
       readKernelModels(...split(k)).then(
         (r) => asked.current === round && setLists((l) => ({ ...l, [k]: r.models })),
-        (e) => asked.current === round && setFailed((f) => ({ ...f, [k]: failure(e).text })),
+        (e) => asked.current === round && setFailed((f) => ({ ...f, [k]: failure(e).reason })),
       );
     }
   }, [wanted, stamp]);
