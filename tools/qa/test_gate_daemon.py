@@ -419,6 +419,150 @@ class GateDaemonTest(unittest.TestCase):
             self.assertEqual([(c['head'], c['argv'][1]) for c in self.calls()[before:]], [(c3, 'mac')])
             self.assertEqual(len(self.events('mac-skip')), 1)
 
+    def win_tick(self, busy):
+        """win_tick with win_gpu_busy() returning busy; the shas win_run was called with."""
+        runs = []
+        with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: busy), \
+                mock.patch.object(self.daemon, 'win_run', runs.append):
+            self.daemon.win_tick()
+        return runs
+
+    def test_the_win_tier_runs_nothing_without_winhost(self):
+        self.daemon.tick()
+        asked = []
+        with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: asked.append(root) or 0), \
+                mock.patch.object(self.daemon, 'win_run', asked.append):
+            self.daemon.win_tick()
+        self.assertEqual(asked, [])
+        self.assertEqual(self.events('win-offline'), [])
+
+    def test_an_unreachable_host_is_one_win_offline_event_until_it_answers_again(self):
+        self.write('private/remote/winhost.py', '')
+        self.daemon.tick()
+        for busy in (None, None, None, 90, None):
+            self.assertEqual(self.win_tick(busy), [])
+        self.assertEqual([e['sha'] for e in self.events('win-offline')], [self.c0, self.c0])
+        self.assertIsNone(self.daemon.load().get('win_verified'))
+
+    def test_the_win_tier_waits_while_the_host_gpu_is_busy_and_runs_each_green_once(self):
+        self.write('private/remote/winhost.py', '')
+        self.daemon.tick()
+        self.assertEqual(self.win_tick(gate_daemon.WIN_BUSY_GPU), [])
+        self.assertEqual(self.win_tick(gate_daemon.WIN_BUSY_GPU - 1), [self.c0])
+        self.assertEqual(self.win_tick(0), [self.c0])
+        self.daemon.update(win_verified=self.c0)
+        self.assertEqual(self.win_tick(0), [])
+        self.assertEqual(self.events('win-offline'), [])
+
+    WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
+        {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
+
+    def win_run(self, sync=0, tests=()):
+        """win_run on c0 with Daemon.winhost replaced: sync exits sync, each test exits 1 with a receipt whose red suites
+        are the next of tests, or 0 when none; returns the calls as (args, timeout, log)."""
+        import gate
+        calls, tests = [], list(tests)
+        store = self.daemon.gw / '.local/gate-receipts/win'
+
+        def winhost(log, timeout, *args):
+            calls.append((args, timeout, log))
+            if args[0] == 'sync':
+                return sync
+            if args[0] != 'test':
+                return 0
+            red = tests.pop(0)
+            store.mkdir(parents=True, exist_ok=True)
+            (store / f'20261218T0000{len(calls):02d}Z-runner-win-win-ci.json').write_text(json.dumps(dict(
+                result='FAIL' if red else 'PASS',
+                suites=[dict(id=s, status='FAIL') for s in red] + [dict(id='protocol-win', status='PASS')])))
+            return 1 if red else 0
+        # A receipt of an earlier run is not this run's.
+        (self.repo / '.local/gate-receipts/win').mkdir(parents=True, exist_ok=True)
+        (self.repo / '.local/gate-receipts/win/20200101T000000Z-runner-win-win-ci.json').write_text(json.dumps(dict(
+            result='FAIL', suites=[dict(id='stale', status='FAIL')])))
+        with mock.patch.object(self.daemon, 'winhost', winhost), \
+                mock.patch.object(gate, 'load_suites', return_value=self.WIN_DOC) as load:
+            self.daemon.win_run(self.c0)
+        if calls[1:]:
+            load.assert_called_once_with(self.daemon.gw / 'tools/qa/suites.json', self.daemon.gw / 'private/suites.json')
+        self.assertIsNone(self.status()['current_win'])
+        return calls
+
+    def win_green(self):
+        return gate_daemon.rev(self.repo, 'refs/endfield/green-win')
+
+    def test_a_passing_win_run_syncs_tests_every_win_ci_suite_and_moves_green_win(self):
+        calls = self.win_run(tests=[[]])
+        gw = str(self.daemon.gw)
+        logs = self.repo / f'.local/gate-daemon/logs/{self.c0[:12]}-win'
+        self.assertEqual([(args, timeout) for args, timeout, _ in calls], [
+            (('sync', '--checkout', gw, '--task', 'runner-win'), 1800),
+            (('test', '--checkout', gw, '--task', 'runner-win', '--timeout', '3600', 'win-sync', 'protocol-win', 'helper-win',
+              'electron-e2e-win'), 5400)])
+        self.assertEqual([Path(log).parent for _, _, log in calls], [logs, logs])
+        self.assertEqual(subprocess.run(['git', '-C', gw, 'rev-parse', 'HEAD'], capture_output=True,
+                                        text=True).stdout.strip(), self.c0)
+        self.assertEqual(self.win_green(), self.c0)
+        [green] = self.events('green-win')
+        self.assertEqual((green['sha'], Path(green['receipt']).name),
+                         (self.c0, '20261218T000002Z-runner-win-win-ci.json'))
+        status = self.status()
+        self.assertEqual((status['win_verified'], status['last_win']['result'], status['last_win']['red']),
+                         (self.c0, 'PASS', []))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertIn(f'green-win: {self.c0}', out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gate_daemon.status(self.daemon, True)
+        doc = json.loads(out.getvalue())
+        self.assertEqual((doc['green_win'], doc['current_win'], doc['last_win']['sha']), (self.c0, None, self.c0))
+        self.assertEqual(self.notes, [])
+
+    def test_a_win_run_red_then_green_is_flaky_and_moves_green_win(self):
+        calls = self.win_run(tests=[['agentd-unit-win'], []])
+        self.assertEqual([args[0] for args, _, _ in calls], ['sync', 'test', 'test'])
+        self.assertEqual(calls[1][0], calls[2][0])
+        self.assertNotEqual(calls[1][2], calls[2][2])
+        [flaky] = self.status()['flaky']
+        self.assertEqual((flaky['sha'], flaky['suites']), (self.c0, ['agentd-unit-win']))
+        self.assertEqual(self.win_green(), self.c0)
+        self.assertEqual(self.events('red-win'), [])
+
+    def test_a_win_run_red_twice_names_its_red_suites_fetches_the_host_logs_and_keeps_green_win(self):
+        calls = self.win_run(tests=[['helper-win'], ['helper-win', 'electron-e2e-win']])
+        self.assertEqual([args[0] for args, _, _ in calls], ['sync', 'test', 'test', 'fetch'])
+        fetch = calls[3][0]
+        self.assertEqual(fetch[:3], ('fetch', '--task', 'runner-win'))
+        out = Path(fetch[fetch.index('--out') + 1])
+        self.assertEqual(out.parent, self.repo / f'.local/gate-daemon/logs/{self.c0[:12]}-win')
+        self.assertEqual(fetch[fetch.index('--checkout') + 1], str(self.daemon.gw))
+        self.assertIsNone(self.win_green())
+        [red] = self.events('red-win')
+        self.assertEqual((red['sha'], red['suites'], red['log']), (self.c0, ['helper-win', 'electron-e2e-win'],
+                                                                   str(calls[2][2])))
+        self.assertEqual(Path(red['receipt']).name, '20261218T000003Z-runner-win-win-ci.json')
+        self.assertEqual(self.notes[-1][0], 'Endfield 门禁红')
+        status = self.status()
+        self.assertEqual((status['win_verified'], status['last_win']['result'], status['last_win']['red']),
+                         (self.c0, 'FAIL', ['helper-win', 'electron-e2e-win']))
+        self.assertEqual(status.get('flaky', []), [])
+
+    def test_a_failed_win_sync_is_an_error_and_leaves_the_green_unjudged(self):
+        calls = self.win_run(sync=69)
+        self.assertEqual([args[0] for args, _, _ in calls], ['sync'])
+        [error] = self.events('error')
+        self.assertEqual((error['tier'], error['sha']), ('win', self.c0))
+        status = self.status()
+        self.assertEqual((status.get('win_verified'), status.get('last_win')), (None, None))
+        self.assertIsNone(self.win_green())
+        # The same green is not tried again at once.
+        self.write('private/remote/winhost.py', '')
+        self.daemon.tick()
+        self.assertEqual(self.win_tick(0), [])
+        self.daemon.win_retry_at = 0.0
+        self.assertEqual(self.win_tick(0), [self.c0])
+
     SERVE = ('import sys\n'
              'sys.path.insert(0, sys.argv[1])\n'
              'import gate_daemon\n'

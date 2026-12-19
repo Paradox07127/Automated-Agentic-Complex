@@ -7,7 +7,7 @@ link    gives a session's worktree the runner's links to the main checkout's ign
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  installs the git reference-transaction hook of tools/qa/main_moved.py and starts serve in the background unless
         it runs; serve runs from the runner checkout, not the caller's tree.
-serve   runs two tiers on two threads; each wakes every POLL_S s, and at once when main moves (tools/qa/main_moved.py
+serve   runs three tiers on three threads; each wakes every POLL_S s, and at once when main moves (tools/qa/main_moved.py
         rewrites a trigger file). The commit tier does one job in this order:
         1. a new refs/heads/main runs `gate.py --profile commit` in <root>/.claude/worktrees/gr; PASS moves
            refs/endfield/green. A FAIL reruns once on the same commit (a second PASS is recorded as flaky), unless
@@ -21,12 +21,20 @@ serve   runs two tiers on two threads; each wakes every POLL_S s, and at once wh
         rerun and red as in 1 and 2; PASS moves refs/endfield/green-mac. When the last mac verdict was red and gate.py's
         selection reaches none of its red suites from the files changed since that verdict's commit, a mac-skip event
         replaces the run.
-        gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`;
+        The win tier, beside both and in the way of neither, when private/remote/winhost.py exists: while the Windows
+        host's GPU is under WIN_BUSY_GPU percent busy (nvidia-smi over winhost's ssh: a game there keeps it above), a
+        green not yet run on it checks out in <root>/.claude/worktrees/gw, runs `winhost.py sync` and then `winhost.py test` with every
+        suite of the win-ci profile, as task runner-win; a FAIL reruns the test once (a second PASS is recorded as flaky),
+        PASS moves refs/endfield/green-win, a red-win event names the red suites, and `winhost.py fetch` brings the host's
+        logs into the run's log directory. An unreachable host is a win-offline event when it stops answering; a failed
+        sync leaves the green for a poll WIN_RETRY_S later.
+        gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`, gw
+        only under `runner-win`;
         a commit-tier gate.py run takes its own `gate` slot, ahead of the session runs waiting for one; a mac run holds
         its slot under `fifo_lock.py run --yield`, queued behind them, and gives it up (gate.py stopped, rerun once it
         holds a slot again) whenever another gate run waits for one. Receipts go to the main
-        checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac run, lets a running one
-        finish (a restart-wait event names it), then runs the new one.
+        checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac or win run, lets a running
+        one finish (a restart-wait event names it), then runs the new one.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
         it only with a PASS commit or release receipt for that commit. The app ships no characters.
         --local signs without notarizing: an app for this Mac only.
@@ -78,11 +86,24 @@ FULL_EVERY = datetime.timedelta(hours=24)
 KEEP_LOGS = 10
 GREEN = 'refs/endfield/green'
 GREEN_MAC = 'refs/endfield/green-mac'
+GREEN_WIN = 'refs/endfield/green-win'
 MAIN = 'refs/heads/main'
 # Seconds without keyboard or mouse input before the mac profile, which takes the GPU and opens windows, may run.
 IDLE_S = 300
 # The fifo_lock locks status lists.
-LOCKS = ['runner', 'runner-mac', 'gate', 'gpu', 'private-build', 'pack']
+LOCKS = ['runner', 'runner-mac', 'runner-win', 'gate', 'gpu', 'private-build', 'pack']
+WINHOST = 'private/remote/winhost.py'
+# winhost.py's default host config, whose ssh field names the host.
+WIN_HOST_CONFIG = 'private/windows/host.json'
+WIN_TASK = 'runner-win'
+# Seconds before the win tier's probe, winhost.py sync (and fetch) and winhost.py test are killed as failed; the host
+# ends the suites itself WIN_SUITES_S after they start.
+PROBE_S, SYNC_S, TEST_S, WIN_SUITES_S = 20, 30 * 60, 90 * 60, 60 * 60
+# Percent of GPU use on the Windows host from which the win tier starts no run. quser reports no idle time for a console
+# session, so the host's input cannot tell whether somebody uses it.
+WIN_BUSY_GPU = 20
+# Seconds before the win tier tries a green again whose sync failed.
+WIN_RETRY_S = 30 * 60
 # Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE and BREEZE_CACHE,
 # voice/gsv/stage_frontend.py's); link makes them in the main checkout first.
 SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server']
@@ -135,6 +156,20 @@ def idle_seconds():
     return int(found.group(1)) / 1e9 if found else None
 
 
+def win_gpu_busy(root):
+    """Percent of the Windows host's GPU in use, the busiest when it has several, 0 without nvidia-smi; None when ssh
+    does not reach the host."""
+    host = json.loads((Path(root) / WIN_HOST_CONFIG).read_text(encoding='utf-8'))
+    try:
+        done = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host['ssh'],
+                               'nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits'],
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=PROBE_S)
+    except subprocess.TimeoutExpired:
+        return None
+    # ssh exits 255 when it reaches no host.
+    return None if done.returncode == 255 else max((int(n) for n in re.findall(r'^\s*(\d+)\s*$', done.stdout, re.M)), default=0)
+
+
 def read_jsonl(path):
     """The complete lines of an append-only JSON-lines file; a line still being written is left out."""
     return [json.loads(line) for line in path.read_text().split('\n')[:-1] if line] if path.is_file() else []
@@ -160,16 +195,21 @@ class Daemon:
         self.logs = self.state / 'logs'
         self.gr = self.root / '.claude/worktrees/gr'
         self.gm = self.root / '.claude/worktrees/gm'
+        self.gw = self.root / '.claude/worktrees/gw'
         self.pk = self.root / '.claude/worktrees/pk'
         self.locks = self.root / '.local/cache'
         self.daemon_lock = self.locks / 'gate-daemon.flock'
         self.self_hash = sha256(__file__)
         self.trigger = self.state / main_moved.TRIGGER
-        # The two tiers' threads share status.json, events.jsonl and the log directory.
+        # The tiers' threads share status.json, events.jsonl and the log directory.
         self.mutex = threading.RLock()
         self.busy = set()
-        # The pids of the gate.py runs going on now, each the leader of its own session.
+        # The pids of the gate.py and winhost.py runs going on now, each the leader of its own session.
         self.children = set()
+        # Whether the Windows host answered at the win tier's last look.
+        self.win_online = True
+        # time.monotonic() before which the win tier starts no run: a sync failed.
+        self.win_retry_at = 0.0
 
     def running_pid(self):
         try:
@@ -460,6 +500,98 @@ class Daemon:
             return
         self.mac_run(green)
 
+    def winhost(self, log, timeout, *args):
+        """Runs gw's winhost.py with args, its output appended to log; returns its exit code, 124 when it was killed
+        after timeout s."""
+        command = [sys.executable, '-I', str(self.gw / WINHOST), *args]
+        print(' '.join(command), flush=True)
+        with open(log, 'a', encoding='utf-8') as out:
+            child = subprocess.Popen(command, cwd=self.gw, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                     start_new_session=True)
+            self.children.add(child.pid)
+            try:
+                return child.wait(timeout)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+                out.write(f'\ngate-daemon: killed after {timeout} s\n')
+                return 124
+            finally:
+                self.children.discard(child.pid)
+
+    def win_test(self, log, suites):
+        """winhost.py test of suites in gw; returns (passed, red suite ids, receipt path)."""
+        store = self.gw / RECEIPTS / 'win'
+        pattern = f'*-{WIN_TASK}-*.json'
+        before = set(store.glob(pattern))
+        code = self.winhost(log, TEST_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
+                            '--timeout', str(WIN_SUITES_S), *suites)
+        # The store is every checkout's; a receipt that was there before this run is not its own.
+        new = sorted(set(store.glob(pattern)) - before)
+        receipt = str(new[-1]) if new else None
+        red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', [])
+               if s.get('status') == 'FAIL'] if receipt else []
+        return code == 0, red, receipt
+
+    def win_run(self, sha):
+        """Runs every suite of the win-ci profile on green sha on the Windows host: winhost.py sync, then test, rerun once
+        on a FAIL."""
+        name = f'{sha[:12]}-win'
+        logs = self.logs / name
+        self.update(current_win=dict(sha=sha, kind='win', started_at=utc()))
+        self.busy.add(name)
+        try:
+            with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
+                self.checkout(self.gw, sha)
+                logs.mkdir(parents=True, exist_ok=True)
+                code = self.winhost(logs / 'sync.log', SYNC_S, 'sync', '--checkout', str(self.gw), '--task', WIN_TASK)
+                if code:
+                    self.event('error', tier='win', sha=sha, error=f'winhost.py sync exited {code}',
+                               log=str(logs / 'sync.log'))
+                    self.win_retry_at = time.monotonic() + WIN_RETRY_S
+                    return
+                import gate
+                doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/suites.json')
+                suites = [sid for phase in doc['profiles']['win-ci']['phases'] for lane in phase['lanes'] for item in lane
+                          for sid in (item['suites'] if isinstance(item, dict) else [item])]
+                log = logs / 'test.log'
+                passed, red, receipt = self.win_test(log, suites)
+                if not passed:
+                    self.event('rerun', sha=sha, suites=red, profile='win-ci')
+                    first, log = red, logs / 'test-rerun.log'
+                    passed, red, receipt = self.win_test(log, suites)
+                    if passed:
+                        with self.mutex:
+                            self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=first, at=utc())])
+                if passed:
+                    git(self.root, 'update-ref', GREEN_WIN, sha)
+                    self.event('green-win', sha=sha, receipt=receipt)
+                else:
+                    self.event('red-win', sha=sha, suites=red, receipt=receipt, log=str(log), host_logs=str(logs / 'host'))
+                    notify('Endfield 门禁红', f'{sha[:8]} Windows 红: {", ".join(red) or "见日志"}')
+                    self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
+                                 '--checkout', str(self.gw))
+                self.update(win_verified=sha, last_win=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
+                                                            finished_at=utc()))
+        finally:
+            self.busy.discard(name)
+            self.update(current_win=None)
+            prune(self.logs, set(self.busy))
+
+    def win_tick(self):
+        """One poll of the win tier: runs win-ci on the Windows host on a green it has not judged, while the host's GPU
+        is not busy."""
+        green = rev(self.root, GREEN)
+        if (not green or self.load().get('win_verified') == green or not (self.root / WINHOST).is_file()
+                or time.monotonic() < self.win_retry_at):
+            return
+        busy = win_gpu_busy(self.root)
+        if busy is None and self.win_online:
+            self.event('win-offline', sha=green)
+        self.win_online = busy is not None
+        if busy is None or busy >= WIN_BUSY_GPU:
+            return
+        self.win_run(green)
 
 def mac_serve(daemon, reloading):
     """The mac tier's loop; once a reload is pending it starts no run and ends."""
@@ -470,6 +602,18 @@ def mac_serve(daemon, reloading):
         except Exception:
             traceback.print_exc()
             daemon.event('error', tier='mac', error=traceback.format_exc().splitlines()[-1])
+        daemon.sleep(POLL_S, seen, reloading.is_set)
+
+
+def win_serve(daemon, reloading):
+    """The win tier's loop; once a reload is pending it starts no run and ends."""
+    while not reloading.is_set():
+        seen = daemon.moved()
+        try:
+            daemon.win_tick()
+        except Exception:
+            traceback.print_exc()
+            daemon.event('error', tier='win', error=traceback.format_exc().splitlines()[-1])
         daemon.sleep(POLL_S, seen, reloading.is_set)
 
 
@@ -495,30 +639,35 @@ def serve(daemon):
                     os.killpg(pid, signal.SIGTERM)
             os._exit(128 + signum)
         signal.signal(signal.SIGTERM, stopped)
-        daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_mac=None)
+        daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_mac=None, current_win=None)
         daemon.event('serve', pid=os.getpid())
         reloading = threading.Event()
         mac = threading.Thread(target=mac_serve, args=(daemon, reloading), name='mac-tier', daemon=True)
         mac.start()
+        win = threading.Thread(target=win_serve, args=(daemon, reloading), name='win-tier', daemon=True)
+        win.start()
+        tiers_done = lambda: not mac.is_alive() and not win.is_alive()
         while True:
             seen = daemon.moved()
             try:
                 if daemon.tick() and not reloading.is_set():
                     reloading.set()
-                    if running := daemon.load().get('current_mac'):
-                        daemon.event('restart-wait', mac=running)
+                    status = daemon.load()
+                    running = {tier: status[f'current_{tier}'] for tier in ('mac', 'win') if status.get(f'current_{tier}')}
+                    if running:
+                        daemon.event('restart-wait', **running)
             except Exception:
                 traceback.print_exc()
                 daemon.event('error', error=traceback.format_exc().splitlines()[-1])
-            # The commit tier goes on with this code while a mac run finishes.
-            if reloading.is_set() and not mac.is_alive():
+            # The commit tier goes on with this code while a mac or win run finishes.
+            if reloading.is_set() and tiers_done():
                 daemon.event('restart')
                 script = str(daemon.gr / 'tools/qa/gate_daemon.py')
                 # Keep ownership while the new interpreter starts.
                 os.set_inheritable(lock.fileno(), True)
                 os.execve(sys.executable, [sys.executable, '-I', script, 'serve'],
                           dict(os.environ, _GATE_DAEMON_LOCK_FD=str(lock.fileno())))
-            daemon.sleep(POLL_S, seen, lambda: reloading.is_set() and not mac.is_alive())
+            daemon.sleep(POLL_S, seen, lambda: reloading.is_set() and tiers_done())
 
 
 def stop_orphans(gr):
@@ -579,15 +728,16 @@ def status(daemon, as_json):
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     doc = dict(running=running, pid=pid, current=st.get('current') if running else None,
                current_mac=st.get('current_mac') if running else None,
+               current_win=st.get('current_win') if running else None,
                main=main, green=green, ahead=ahead, last=st.get('last'), last_red=st.get('last_red'),
                flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
-               last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'),
-               locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
+               last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'), green_win=rev(daemon.root, GREEN_WIN),
+               last_win=st.get('last_win'), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
     print(f'daemon: {"running, pid " + str(pid) if running else "not running (start: gate_daemon.py ensure)"}')
-    for current in (doc['current'], doc['current_mac']):
+    for current in (doc['current'], doc['current_mac'], doc['current_win']):
         if current:
             print(f'checking: {current["sha"][:12]} ({current["kind"]}) since {current["started_at"]}')
     print(f'main:  {main}')
@@ -616,6 +766,12 @@ def status(daemon, as_json):
         print(f'last mac red: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
         for suite, log in red.get('logs', {}).items():
             print(f'  {suite}: {log}')
+    if doc['green_win']:
+        print(f'green-win: {doc["green_win"]}')
+    if doc['last_win']:
+        win = doc['last_win']
+        print(f'last win: {win["sha"][:12]} {win["result"]} at {win["finished_at"]}'
+              + (f': {", ".join(win["red"])}' if win['red'] else ''))
     for name, tickets in doc['locks'].items():
         named = lambda t: f'{t["label"]} since {t["since"]} (pid {t["pid"]}{", first" if t.get("first") else ""})'
         holds = ', '.join(named(t) for t in tickets if t['holding'])
