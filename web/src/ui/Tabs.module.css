@@ -5,24 +5,6 @@
   isolation: isolate;
 }
 
-.key {
-  display: inline-flex;
-  margin: 0 var(--ef-sp-6);
-}
-
-/* Q / E at the game's size: an 18 px dark key, a darker 1.5 px gap and a thin light ring round it; the game rounds the key 3 px. */
-.key > kbd[data-size] {
-  --bg: var(--ef-g-wiki-sel);
-  min-width: 21px;
-  height: 21px;
-  border-radius: calc(var(--ef-r-card) / 2);
-  border: 1.5px solid color-mix(in srgb, var(--ef-g-state-ink) 30%, transparent);
-  outline: 1.5px solid color-mix(in srgb, var(--ef-g-btn-hover) 45%, transparent);
-  background-clip: padding-box;
-  color: var(--ef-g-btn-hover);
-  font-size: var(--ef-fs-caption);
-}
-
 .tab {
   position: relative;
   display: inline-flex;
@@ -307,6 +289,14 @@
 :global(html[data-art]) .tab[aria-selected='true'] > .slc {
   border-radius: 0;
   background: url('/art/common/tab-pc-selected.png') center / calc(100% + 2px) 58px no-repeat;
+}
+
+/* With the game's sprites: tab_slc_pc_03, the yellow block with its contour lines, 3 px past each side. */
+:global(html[data-kit]) .tab[aria-selected='true'] > .slc {
+  right: -3px;
+  left: -3px;
+  border-radius: 0;
+  background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
 
 .ic {

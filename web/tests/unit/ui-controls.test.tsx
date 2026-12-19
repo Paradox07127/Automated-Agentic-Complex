@@ -315,12 +315,15 @@ describe('Tabs', () => {
     expect(container.querySelector('kbd')).toBeNull();
   });
 
-  it('always shows Q before the first tab and E after the last', () => {
-    render(<Tabs tabs={tabs} value="p" />);
-    const list = screen.getByRole('tablist');
-    expect(list.firstElementChild?.textContent).toBe('Q');
-    expect(list.lastElementChild?.textContent).toBe('E');
-    expect(list.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+  it('draws no Q / E caps, and Q / E still switch tabs', () => {
+    const onChange = vi.fn();
+    const { container } = render(<Tabs tabs={tabs} value="p" onChange={onChange} />);
+    expect(container.querySelector('kbd')).toBeNull();
+    expect(screen.getByRole('tablist').firstElementChild?.getAttribute('role')).toBe('tab');
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(onChange).toHaveBeenLastCalledWith('g');
   });
 });
 

@@ -23,6 +23,8 @@ export interface SearchFieldProps {
   shortcut?: string;
   /** 最多可输入的字数 */
   maxLength?: number;
+  /** capsule：游戏的输入胶囊，高 30、无描边、浅底、正下方的影；默认直角描边框 */
+  look?: 'default' | 'capsule';
 }
 
 /** '⌘F' / 'Ctrl+F' / '⌃F': which of ⌘ and Ctrl, and the key. */
@@ -31,7 +33,7 @@ function chord(shortcut: string) {
   return { meta: !ctrl && /⌘|cmd/i.test(shortcut), ctrl, key: shortcut.slice(-1).toLowerCase() };
 }
 
-export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength }: SearchFieldProps) {
+export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength, look }: SearchFieldProps) {
   const { t } = useTranslation('ui');
   const [q, setQ] = useControlled(value, onChange);
   const own = useRef<HTMLInputElement | null>(null);
@@ -57,8 +59,10 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
   }, [shortcut]);
 
   return (
-    <span className={styles.field} data-stub="SearchField">
-      <Icon name="search" size={14} />
+    <span className={styles.field} data-stub="SearchField" data-look={look} data-depth={look === 'capsule' ? '' : undefined}>
+      <span className={styles.mag}>
+        <Icon name="search" size={14} />
+      </span>
       <input
         ref={attach}
         className={styles.input}

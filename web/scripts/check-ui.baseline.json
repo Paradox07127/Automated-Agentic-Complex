@@ -719,7 +719,7 @@
     "radius": 2
   },
   "src/ui/Btn.module.css": {
-    "color": 3,
+    "color": 1,
     "space": 4,
     "radius": 1
   },
@@ -814,7 +814,8 @@
     "radius": 3
   },
   "src/ui/SearchField.module.css": {
-    "space": 1
+    "space": 1,
+    "radius": 1
   },
   "src/ui/SearchField.tsx": {
     "btn": 1
@@ -824,7 +825,7 @@
   },
   "src/ui/Select.module.css": {
     "color": 1,
-    "space": 1,
+    "space": 2,
     "radius": 9
   },
   "src/ui/Select.tsx": {
@@ -836,7 +837,7 @@
   },
   "src/ui/Slider.module.css": {
     "space": 1,
-    "radius": 3
+    "radius": 1
   },
   "src/ui/Spinner.module.css": {
     "color": 2
@@ -845,9 +846,7 @@
     "space": 4
   },
   "src/ui/Switch.module.css": {
-    "color": 1,
-    "space": 1,
-    "radius": 4
+    "radius": 2
   },
   "src/ui/Switch.tsx": {
     "btn": 1
@@ -924,7 +923,7 @@
   "src/ui/game/GameSeg.module.css": {
     "fontPx": 2,
     "color": 16,
-    "space": 4,
+    "space": 5,
     "radius": 6
   },
   "src/ui/game/GameSeg.tsx": {
@@ -959,7 +958,7 @@
   },
   "src/ui/game/LoadBar.module.css": {
     "fontPx": 1,
-    "space": 3
+    "space": 5
   },
   "src/ui/game/Marks.module.css": {
     "fontPx": 1,

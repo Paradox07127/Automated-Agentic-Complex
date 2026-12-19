@@ -13,8 +13,10 @@ export interface IconBtnProps {
   label: string;
   /** 50×32 / 36×24（close 为 32 / 24 圆），默认 md；sm 放在 24 高的行里 */
   size?: 'md' | 'sm';
-  /** round：24 px 圆形徽标，不看 size */
-  shape?: 'pill' | 'round';
+  /** round：24 px 圆形徽标，不看 size；disc：27 px 圆形图标键（深底白图标、细浅边），不看 size */
+  shape?: 'pill' | 'round' | 'disc';
+  /** light：浅底深图标、正下方的影（深色底上的浅色键），默认深色 */
+  tone?: 'dark' | 'light';
   /** 切换类按钮的按下态 */
   pressed?: boolean;
   /** 快捷键（如 '⌘,'）：写在 tooltip 的名称后面，也写进 aria-keyshortcuts */
@@ -38,7 +40,7 @@ const KEY_NAME: Record<string, string> = { '⌘': 'Meta', '⌃': 'Control', '⌥
 /** '⌘,' → 'Meta+,', 'Ctrl+,' → 'Control+,'. */
 const ariaKeys = (s: string) => (s.includes('+') ? s.replace(/^Ctrl\b/, 'Control') : [...s].map((c) => KEY_NAME[c] ?? c).join('+'));
 
-export function IconBtn({ icon, label, size = 'md', shape, pressed, shortcut, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
+export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, shortcut, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
   const [tip, setTip] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tipEl = useRef<HTMLSpanElement>(null);
@@ -63,6 +65,7 @@ export function IconBtn({ icon, label, size = 'md', shape, pressed, shortcut, ex
         data-icon={icon}
         data-size={size}
         data-shape={shape}
+        data-tone={tone}
         aria-label={label}
         {...aria}
         title={why ? undefined : shortcut ? `${label} ${shortcut}` : label}
@@ -79,7 +82,7 @@ export function IconBtn({ icon, label, size = 'md', shape, pressed, shortcut, ex
         onBlur={why ? () => setTip(false) : undefined}
         onKeyDown={why ? (e) => e.key === 'Escape' && setTip(false) : undefined}
       >
-        <Icon name={icon} size={size === 'sm' ? 12 : shape === 'round' ? 14 : 16} />
+        <Icon name={icon} size={size === 'sm' && shape !== 'disc' ? 12 : shape === 'round' || shape === 'disc' ? 14 : 16} />
       </button>
       {why && (shown ? createPortal(whyEl, document.body) : whyEl)}
     </>

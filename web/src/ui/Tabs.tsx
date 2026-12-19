@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { Icon, type IconName } from './Icon';
-import { Kbd } from './Kbd';
 import { pageKeysOff } from './overlay';
 import { playClip } from './ToggleClip';
 import { useControlled } from './useControlled';
@@ -10,7 +9,7 @@ import styles from './Tabs.module.css';
 import stepStyles from './TabsSteps.module.css';
 
 /**
- * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；计数写成「待处理 [3]」；Q / E 键帽常显在页签条两端，←→ Home End 切换。
+ * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；计数写成「待处理 [3]」；Q / E 换页签（两端不画键帽），←→ Home End 切换。
  * 给了 icon 的页签和 steps 变体都是顶栏的图标格：格 50 高，选中黄块 76×56 下垂 6 px。
  */
 export interface TabsProps {
@@ -42,7 +41,7 @@ export interface TabsProps {
   value: string;
   /** 读屏名称 */
   label?: string;
-  /** 显示并响应 Q/E 键帽，默认 true */
+  /** 响应 Q/E 换页签，默认 true */
   keys?: boolean;
   /** Q / E 到两端时绕回另一端，默认 true；false 时停在两端 */
   loop?: boolean;
@@ -126,11 +125,6 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
 
   return (
     <div ref={root} role="tablist" className={variant === 'steps' ? `${styles.tabs} ${stepStyles.steps}` : styles.tabs} data-stub="Tabs" data-variant={variant} aria-label={label} onKeyDown={onKeyDown}>
-      {keys && (
-        <span className={styles.key} aria-hidden="true">
-          <Kbd size="lg">Q</Kbd>
-        </span>
-      )}
       {tabs.map((t, i) => {
         // The tab's own title stays the bare name: the command bar writes it after the page's name.
         const cell = t.icon != null || variant != null;
@@ -187,11 +181,6 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
           </button>
         );
       })}
-      {keys && (
-        <span className={styles.key} aria-hidden="true">
-          <Kbd size="lg">E</Kbd>
-        </span>
-      )}
     </div>
   );
 }

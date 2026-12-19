@@ -89,6 +89,34 @@
   border-radius: 50%;
 }
 
+/* Disc (the game's small round icon key): 27 px at any size, a near-black face with a faint light edge. */
+.btn[data-shape='disc'] {
+  --plate: var(--ef-g-state-ink);
+  width: 27px;
+  height: 27px;
+  color: var(--ef-g-btn-hover);
+}
+
+.btn[data-shape='disc']::before,
+.btn[data-shape='disc']::after {
+  inset: 0;
+  border-radius: 50%;
+}
+
+.btn[data-shape='disc']::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-g-btn-hover) 25%, transparent);
+}
+
+/* Light tone: a light face and dark glyph, the key shadow straight below. */
+.btn[data-tone='light'] {
+  --plate: var(--ef-btn-light);
+  color: var(--ef-btn-light-text);
+}
+
+.btn[data-tone='light']::before {
+  box-shadow: var(--ef-shadow-key);
+}
+
 .btn[aria-pressed='true'] {
   --plate: var(--ef-btn-light);
   color: var(--ef-btn-light-text);

@@ -29,9 +29,9 @@
 .bar {
   display: flex;
   flex: 1;
-  gap: var(--ef-sp-4);
+  gap: var(--ef-sp-2);
   min-width: 0;
-  height: 50px;
+  height: 40px;
 }
 
 /* Each tab at least its content's width, the bar's spare width shared out; a tab never squeezes its label. */
@@ -44,7 +44,7 @@
   border: 0;
   background: var(--gt-hatch), var(--gt-cell);
   color: var(--gt-ink);
-  font: 600 16px / 1 var(--ef-font-sans);
+  font: var(--ef-fw-medium) 16px / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
   backdrop-filter: blur(8px);
@@ -242,7 +242,7 @@
 .tab[aria-selected='true'] {
   background: transparent;
   color: #fff;
-  box-shadow: none;
+  box-shadow: var(--ef-shadow-key);
 }
 
 .tab[aria-selected='true'] .n {
@@ -258,24 +258,11 @@
   --gt-line: var(--gt-plate);
 }
 
-/* The rule under the bar, stopping short of a small yellow square at its right end. */
+/* The rule under the bar, its last 4 px yellow. */
 .line {
-  position: relative;
   height: 3px;
   margin-top: var(--ef-sp-6);
-  margin-right: var(--ef-sp-12);
-  background: var(--gt-line);
-}
-
-.line::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: calc(-1 * var(--ef-sp-12));
-  width: 6px;
-  height: 6px;
-  background: var(--ef-accent);
-  translate: 0 -50%;
+  background: linear-gradient(90deg, var(--gt-line) calc(100% - 4px), var(--ef-accent) 0);
 }
 
 @container (max-width: 560px) {

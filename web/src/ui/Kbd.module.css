@@ -1,3 +1,4 @@
+/* The game's key cap: 18 high, a dark key with a light 1 px edge, rounded 3 px, light letters. */
 .kbd {
   --bg: var(--ef-chip);
   display: inline-flex;
@@ -6,11 +7,11 @@
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
-  border: 0;
-  border-radius: 0;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--ef-text-2) 75%, transparent);
+  border-radius: calc(var(--ef-r-card) / 2);
   background: var(--bg);
-  color: var(--ef-text-2);
+  color: var(--ef-text-1);
   font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 1 var(--ef-font-ui);
   font-stretch: var(--ef-wide);
   font-variant-numeric: tabular-nums;

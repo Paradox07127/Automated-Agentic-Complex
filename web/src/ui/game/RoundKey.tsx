@@ -1,7 +1,7 @@
 import { Icon } from '../Icon';
 import styles from './RoundKey.module.css';
 
-/** 圆键：深底白圈里的返回或关闭键，放在文档流里；悬停放大，按下沉到影子上。有游戏贴图时返回键用贴图。 */
+/** 圆键：深底白圈里的返回或关闭键，放在文档流里；悬停放大，按下沉到影子上。有游戏贴图时返回键和关闭键都用贴图。 */
 export interface RoundKeyProps {
   /** 返回或关闭 */
   kind: 'back' | 'close';

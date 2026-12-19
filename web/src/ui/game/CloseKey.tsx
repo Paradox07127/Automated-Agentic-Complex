@@ -23,7 +23,7 @@ export function CloseKey({ box, label: given, onClick = () => window.close(), ic
   const label = given ?? t('closeKey.label');
   return (
     <span className={styles.closeNode} {...placeAt(box)} data-stub="CloseKey">
-      <button type="button" className={styles.close} aria-label={label} title={label} data-danger={danger || undefined} onClick={onClick}>
+      <button type="button" className={styles.close} aria-label={label} title={label} data-icon={icon} data-danger={danger || undefined} onClick={onClick}>
         <Icon name={icon} size={14} />
       </button>
     </span>

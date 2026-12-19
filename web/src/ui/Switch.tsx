@@ -4,7 +4,7 @@ import { useToggleClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Switch.module.css';
 
-/** 布尔开关：设置行的圆角灰槽，开 | 关 两半，白旋钮停在选中的一半；role=switch，空格或回车切换。 */
+/** 布尔开关：与 GameSeg setting 同一套画法的圆角灰槽，开 | 关 两半，白旋钮停在选中的一半；role=switch，空格或回车切换。 */
 export interface SwitchProps {
   /** 是否打开 */
   checked: boolean;
@@ -14,8 +14,8 @@ export interface SwitchProps {
   disabled?: boolean;
   /** 禁用原因，悬停和读屏都能看到 */
   disabledReason?: string;
-  /** normal：设置行的 200×34；compact：表单和卡片里的 120×28 */
-  size?: 'normal' | 'compact';
+  /** normal：设置行的 200×34；compact：表单和卡片里的 120×28；row：行内的 120×25（GameSeg 的 row 档） */
+  size?: 'normal' | 'compact' | 'row';
   /** 切换 */
   onChange?: (checked: boolean) => void;
 }

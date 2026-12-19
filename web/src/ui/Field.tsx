@@ -25,16 +25,19 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   suffix?: ReactNode;
   /** 等宽字（地址、路径、令牌、模型名） */
   mono?: boolean;
+  /** capsule：游戏的输入胶囊，高 30（sm 仍 24）、无描边、浅底、正下方的影；默认带细边的白框 */
+  look?: 'default' | 'capsule';
   /** 输入框引用 */
   inputRef?: Ref<HTMLInputElement>;
 }
 
-export function Field({ label, value, onChange, size = 'md', disabled, disabledReason, invalid, error, prefix, suffix, mono, inputRef, ...rest }: FieldProps) {
+export function Field({ label, value, onChange, size = 'md', disabled, disabledReason, invalid, error, prefix, suffix, mono, look, inputRef, ...rest }: FieldProps) {
   const { aria, note } = useFieldNote({ disabled, disabledReason, invalid, error });
   const [text, setText] = useControlled(value ?? '', onChange);
+  const capsule = look === 'capsule' || undefined;
   return (
-    <span className={styles.field} data-stub="Field" data-size={size} data-invalid={invalid || undefined} data-disabled={disabled || undefined} data-mono={mono || undefined}>
-      <span className={styles.box}>
+    <span className={styles.field} data-stub="Field" data-size={size} data-look={look} data-invalid={invalid || undefined} data-disabled={disabled || undefined} data-mono={mono || undefined}>
+      <span className={styles.box} data-depth={capsule && ''}>
         <Slot>{prefix}</Slot>
         <input
           {...rest}

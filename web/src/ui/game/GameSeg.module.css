@@ -210,8 +210,22 @@
   animation: none;
 }
 
-/* Settings row (ToggleSetting): a grey 34 high pill track up to --cw wide, the chosen option under a white pill knob
-   sliding 200 ms; the other options' text at .78. No caption dots, no yellow foot. */
+/* The setting skin, the one drawing of the white segmented switch (GameSeg setting and row, Switch): a grey pill track
+   with a dark hairline, a white pill knob casting straight down. */
+.skinTrack {
+  border-radius: 999px;
+  background: var(--ef-seg-track);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
+}
+
+.skinKnob {
+  border-radius: 999px;
+  background: var(--ef-seg-knob);
+  box-shadow: var(--ef-shadow-knob);
+}
+
+/* Settings row (ToggleSetting): a 34 high track up to --cw wide, the chosen option under the knob sliding 200 ms; the
+   other options' text at .78. No caption dots, no yellow foot. */
 .seg[data-variant='setting'] {
   display: grid;
   justify-items: stretch;
@@ -223,9 +237,6 @@
 .seg[data-variant='setting'] .track {
   height: 34px;
   padding: 3px;
-  border-radius: 999px;
-  background: var(--ef-seg-track);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
   clip-path: none;
 }
 
@@ -238,9 +249,6 @@
   bottom: 3px;
   left: calc(3px + var(--i) * (100% - 6px) / var(--n));
   width: calc((100% - 6px) / var(--n));
-  border-radius: 999px;
-  background: var(--ef-seg-knob);
-  box-shadow: var(--ef-shadow-btn);
   clip-path: none;
 }
 
@@ -301,4 +309,29 @@
 .seg[data-variant='setting'][data-size='compact'] .knob {
   left: calc(3px + var(--i) * (100% - 6px) / var(--n));
   width: calc((100% - 6px) / var(--n));
+}
+
+/* Row: the setting skin inline in a row, 25 high and at least 120 wide, every option as wide as the widest; the knob
+   fills its option. */
+.seg[data-size='row'] {
+  display: inline-grid;
+  justify-items: start;
+  width: auto;
+}
+
+.seg[data-size='row'] .track {
+  min-width: 120px;
+  height: 25px;
+  padding: 0;
+}
+
+.seg[data-size='row'] .knob {
+  top: 0;
+  bottom: 0;
+  left: calc(var(--i) * 100% / var(--n));
+  width: calc(100% / var(--n));
+}
+
+.seg[data-size='row'] .opt {
+  padding: 0 10px;
 }

@@ -8,10 +8,10 @@
 }
 
 .btn {
-  /* Shadow: the game's capsule shadow, below and a little right. */
-  --btn-shadow: var(--ef-shadow-btn);
-  /* Pressed mask #000@0.357, shown while pressed. */
-  --btn-press: rgba(0, 0, 0, 0.357);
+  /* Shadow: the game's capsule shadow, straight below. */
+  --btn-shadow: var(--ef-shadow-key);
+  /* Pressed shade, shown while pressed. */
+  --btn-press: var(--ef-btn-press-shade);
   --btn-fill: var(--ef-btn-light);
   --btn-fg: var(--ef-btn-light-text);
   --btn-ring: var(--btn-fill);
@@ -20,8 +20,6 @@
   /* Contour ink #121212 on light fills (dark fills take #EEEEEE), 0.6 on long capsules, 0.2 on short ones. */
   --btn-contour-ink: #121212;
   --btn-contour-alpha: 20%;
-  /* white_btn01 text when pressed or disabled. */
-  --btn-light-ink: #4a4a4a;
   /* Colour transition time, inherited by the parts: 100 ms back to Normal and into Pressed, 83 ms into Highlighted, 0 into Disabled. */
   --btn-dur: var(--ef-dur-g-btn);
   /* Fill rect inside the box: outer ring box inset 2 / 3 / 4 / 3, ring 1.5 + gap 1. */
@@ -266,59 +264,60 @@
   font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-num);
 }
 
-/* The game's button controllers swap colours instead of washing: ghost = white_btn01, primary = yellow_btn, secondary = gray_btn_01. */
-:is(.ghost, .primary, .secondary, .dark)::after {
+/* With the game's sprites: the suffix discs icon_suffix_confirm (✓), _cancel (✕) and _interactive (go to), white discs
+   with the glyph cut out, tinted the text colour; the go mark becomes the interactive disc. */
+:global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx {
+  background: var(--btn-fg);
+}
+
+:global(html[data-kit]) .btn:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx > svg {
+  visibility: hidden;
+}
+
+:global(html[data-kit]) .sm:is([data-tail='check'], [data-tail='close'], [data-tail='chev']) .sfx {
+  width: 14px;
+  height: 14px;
+}
+
+:global(html[data-kit]) .btn[data-tail='check'] .sfx {
+  -webkit-mask: url('/game-ui/kit/icon_suffix_confirm.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/icon_suffix_confirm.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .btn[data-tail='close'] .sfx {
+  -webkit-mask: url('/game-ui/kit/icon_suffix_cancel.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/icon_suffix_cancel.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .btn[data-tail='chev'] .sfx {
+  -webkit-mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .go {
+  width: 16px;
+  height: 16px;
+  font-size: 0;
+  background: var(--btn-fg);
+  -webkit-mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
+}
+
+/* Capsules: hover lays an 8% white wash over the fill, press sinks the capsule 2.5 px under a shade.
+   The dark entry swaps colours instead (the profile capsule's controller). */
+.dark::after {
   display: none;
 }
 
-:is(.ghost, .primary, .secondary, .dark):hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > :is(.ghost, .primary, .secondary, .dark) {
+.dark:hover:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='hover']) > .dark {
   --btn-dur: var(--ef-dur-g-btn-hover);
-}
-
-/* White: contour #121212@0.2 to #FFFFFF@0.4, ornament line to full alpha. */
-.ghost:hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > .ghost {
-  --btn-fill: var(--ef-g-btn-light-hover);
-  --btn-fg: var(--ef-g-btn-hover);
-  --btn-contour-ink: var(--ef-g-btn-hover);
-  --btn-contour-alpha: 40%;
-  --btn-dash-alpha: 1;
-}
-
-/* Yellow: both ornament layers drop to 0.275 on hover, 0.2 when pressed. */
-.primary:hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > .primary {
-  --btn-fill: var(--ef-g-btn-accent-hover);
-  --btn-fg: var(--ef-g-btn-accent-hover-text);
-  --btn-deco: 0.275;
-}
-
-:is(.secondary, .dark):hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > :is(.secondary, .dark) {
   --btn-fill: var(--ef-g-btn-dark-hover);
 }
 
-:is(.ghost, .primary, .secondary, .dark):active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > :is(.ghost, .primary, .secondary, .dark) {
+.dark:active:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='press']) > .dark {
   --btn-dur: var(--ef-dur-g-btn);
-}
-
-.ghost:active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > .ghost {
-  --btn-fill: var(--ef-g-btn-light-press);
-  --btn-fg: var(--btn-light-ink);
-}
-
-.primary:active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > .primary {
-  --btn-fill: var(--ef-g-btn-accent-press);
-  --btn-fg: var(--ef-g-btn-accent-press-text);
-  --btn-deco: 0.2;
-}
-
-:is(.secondary, .dark):active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > :is(.secondary, .dark) {
   --btn-fill: var(--ef-g-btn-dark-press);
 }
 
@@ -346,8 +345,8 @@
 }
 
 /* Pressed moves the root's layers down 5 g. */
-.danger:active:not([aria-disabled='true']):not([aria-busy='true']),
-:global([data-force='press']) > .danger {
+:is(.primary, .secondary, .ghost, .danger):active:not([aria-disabled='true']):not([aria-busy='true']),
+:global([data-force='press']) > :is(.primary, .secondary, .ghost, .danger) {
   --btn-sink: 2.5px;
 }
 
@@ -411,11 +410,6 @@
 
 .btn[aria-disabled='true'] .contour {
   display: none;
-}
-
-.ghost[aria-disabled='true'] {
-  --btn-fill: var(--ef-g-btn-light-off);
-  --btn-fg: var(--ef-on-accent);
 }
 
 :is(.text, .link)[aria-disabled='true'] {

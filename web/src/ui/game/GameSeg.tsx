@@ -13,11 +13,11 @@ export interface GameSegProps {
   value: string;
   /** 默认值：那段下面一个小点 */
   defaultValue?: string;
-  /** compact：矮一号、窄一号（925 档）；setting 变体下是 200 宽的短槽 */
-  size?: 'normal' | 'compact';
+  /** compact：矮一号、窄一号（925 档）；setting 变体下是 200 宽的短槽；row：行内档，setting 的样子、高 25、宽按选项（至少 120），不看 variant */
+  size?: 'normal' | 'compact' | 'row';
   /** 读屏名称 */
   label: string;
-  /** plain：速度、播放方式；setting：设置行（ToggleSetting），34 高圆角槽，宽到 --cw（默认 330） */
+  /** plain：速度、播放方式；setting：设置行（ToggleSetting），34 高圆角灰槽白旋钮（与 Switch 同一套画法），宽到 --cw（默认 330） */
   variant?: 'plain' | 'setting';
   /** 槽上方的说明（中文）和它的微型英文 */
   caption?: string;
@@ -57,16 +57,18 @@ export function GameSeg({ options, value, defaultValue, size = 'normal', label, 
   };
 
   const place = { '--n': options.length, '--i': Math.max(0, sel) } as CSSProperties;
+  const look = size === 'row' ? 'setting' : variant;
+  const skin = (base?: string, part?: string) => (look === 'setting' ? `${base} ${part}` : base);
   return (
-    <div className={styles.seg} data-stub="GameSeg" data-variant={variant} data-size={size} aria-disabled={disabled || undefined}>
+    <div className={styles.seg} data-stub="GameSeg" data-variant={look} data-size={size} aria-disabled={disabled || undefined}>
       {caption && (
         <span className={styles.cap} aria-hidden="true">
           {caption}
           {micro && <MicroLabel>{micro}</MicroLabel>}
         </span>
       )}
-      <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={styles.track} style={place} onKeyDown={onKeyDown}>
-        {sel >= 0 && <i className={styles.knob} data-g="knob" aria-hidden="true" />}
+      <div ref={track} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={skin(styles.track, styles.skinTrack)} style={place} onKeyDown={onKeyDown}>
+        {sel >= 0 && <i className={skin(styles.knob, styles.skinKnob)} data-g="knob" aria-hidden="true" />}
         {options.map((o, i) => (
           <button
             key={o.value}

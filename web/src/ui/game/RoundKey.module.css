@@ -12,7 +12,7 @@
   background: var(--ef-g-watch-map);
   color: var(--ef-g-icon);
   cursor: pointer;
-  box-shadow: var(--ef-shadow-btn);
+  box-shadow: var(--ef-shadow-key);
   transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
@@ -83,5 +83,17 @@
 }
 
 :global(html[data-kit]) .key[data-kind='back'] > * {
+  display: none;
+}
+
+/* With the game's sprites: the ✕ key is close_btn_bg itself (white disc, dark ✕, its own soft shadow). */
+:global(html[data-kit]) .key[data-kind='close'] {
+  border: 0;
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+}
+
+:global(html[data-kit]) .key[data-kind='close']::before,
+:global(html[data-kit]) .key[data-kind='close'] > * {
   display: none;
 }

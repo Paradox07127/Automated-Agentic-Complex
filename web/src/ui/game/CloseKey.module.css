@@ -23,7 +23,8 @@
   background: var(--ef-g-watch-map);
   color: var(--ef-g-icon);
   cursor: pointer;
-  box-shadow: var(--ef-shadow-btn);
+  box-shadow: var(--ef-shadow-key);
+  transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .close::before {
@@ -69,4 +70,25 @@
 
 .close[data-danger]:hover::before {
   background: color-mix(in srgb, var(--ef-on-danger-vivid) 18%, transparent);
+}
+
+/* With the game's sprites: the ✕ key is close_btn_bg itself (its white disc, dark ✕ and soft shadow are in the picture);
+   hovered it grows 10%. The danger key keeps its red drawing. */
+:global(html[data-kit]) .close[data-icon='close']:not([data-danger]) {
+  border: 0;
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+}
+
+:global(html[data-kit]) .close[data-icon='close']:not([data-danger])::before,
+:global(html[data-kit]) .close[data-icon='close']:not([data-danger]) > * {
+  display: none;
+}
+
+:global(html[data-kit]) .close[data-icon='close']:not([data-danger]):hover {
+  scale: 1.1;
+}
+
+:global(html[data-kit]) .close[data-icon='close']:not([data-danger]):active {
+  scale: 1;
 }

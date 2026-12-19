@@ -42,6 +42,63 @@
   color: var(--ef-text-3);
 }
 
+.mag {
+  display: inline-flex;
+  flex: none;
+}
+
+/* With the game's sprites: wiki_magnifying_glass, tinted the icon colour. */
+:global(html[data-kit]) .mag {
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/wiki_magnifying_glass.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/wiki_magnifying_glass.png') center / contain no-repeat;
+}
+
+:global(html[data-kit]) .mag > svg {
+  display: none;
+}
+
+/* Capsule look (the game's input capsule): 30 high, round, no rim, a light face, the key shadow straight below. */
+.field[data-look='capsule'],
+.field[data-look='capsule']:hover {
+  height: 30px;
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-16);
+  border: 0;
+  border-radius: 999px;
+  background: var(--ef-btn-light);
+  color: var(--ef-paper-text-2);
+  box-shadow: var(--ef-shadow-key);
+}
+
+.field[data-look='capsule']:focus-within {
+  padding-top: 0;
+  border: 0;
+  box-shadow:
+    0 0 0 2px var(--ef-focus),
+    var(--ef-shadow-key);
+}
+
+.field[data-look='capsule'] .input {
+  color: var(--ef-field-text);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+}
+
+.field[data-look='capsule'] .input::placeholder {
+  color: var(--ef-paper-text-2);
+}
+
+.field[data-look='capsule'] .clear {
+  border-radius: 50%;
+  color: var(--ef-paper-text-2);
+}
+
+.field[data-look='capsule'] .clear:hover {
+  background: var(--ef-dropdown-field);
+  color: var(--ef-field-text);
+}
+
 .keys {
   display: inline-flex;
   flex: none;

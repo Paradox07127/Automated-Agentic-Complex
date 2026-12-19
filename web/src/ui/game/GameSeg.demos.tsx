@@ -67,5 +67,19 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
       ],
     },
   },
+  { name: 'row', props: { label: '使用电池供电时降低帧率', size: 'row', value: 'on', options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
+  {
+    name: 'row-three',
+    props: {
+      label: '画质总档',
+      size: 'row',
+      value: 'mid',
+      options: [
+        { value: 'low', label: '流畅' },
+        { value: 'mid', label: '均衡' },
+        { value: 'high', label: '高清（默认）' },
+      ],
+    },
+  },
   { name: 'setting-short', props: { label: '主动开口', variant: 'setting', size: 'compact', value: 'on', options: [{ value: 'on', label: '开' }, { value: 'off', label: '关' }] } },
 ];

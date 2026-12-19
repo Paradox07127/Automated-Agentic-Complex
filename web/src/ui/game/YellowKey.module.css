@@ -25,7 +25,7 @@
   --yk-rim: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
   --yk-seam: color-mix(in srgb, var(--ef-popup-text) 28%, transparent);
   --yk-gap: color-mix(in srgb, var(--yk-ink) 85%, transparent);
-  --yk-cast: var(--ef-shadow-btn);
+  --yk-cast: var(--ef-shadow-key);
   --yk-mul: 1;
   --yk-top: color-mix(in srgb, var(--yk-face-top) calc(var(--yk-mul) * 100%), #000);
   --yk-mid: color-mix(in srgb, var(--ef-accent) calc(var(--yk-mul) * 100%), #000);

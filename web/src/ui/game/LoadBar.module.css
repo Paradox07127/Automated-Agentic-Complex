@@ -210,6 +210,7 @@
 }
 
 .portFill {
+  position: relative;
   display: block;
   height: 100%;
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-g-tick) 35%, transparent) 0 2px, transparent 2px 5px) 0 0 / 7px 100%;
@@ -243,4 +244,36 @@
 
 .port[data-tone='dark'] .threshold {
   background: color-mix(in srgb, var(--ef-g-tick) 72%, transparent);
+}
+
+/* With the game's sprites: the meter sits on bg_common_deco_baseplate (a faint plate between two bracket ends, nine-sliced
+   1 / 78 / 1 / 78 at half size), tinted the meter's ink; the fill runs inside the brackets. */
+:global(html[data-kit]) .port {
+  height: 11px;
+  margin: 0;
+  padding: 2px 7px;
+  background: none;
+}
+
+:global(html[data-kit]) .port::before {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: var(--ef-text-1);
+  -webkit-mask-box-image: url('/game-ui/kit/bg_common_deco_baseplate.png') 1 78 1 78 fill / 0.5px 39px 0.5px 39px;
+  mask-border: url('/game-ui/kit/bg_common_deco_baseplate.png') 1 78 1 78 fill / 0.5px 39px 0.5px 39px;
+}
+
+:global(html[data-kit]) .port[data-tone='dark']::before {
+  background: var(--ef-g-tick);
+}
+
+:global(html[data-kit]) .port::after {
+  content: none;
+}
+
+:global(html[data-kit]) .port .threshold {
+  top: 0;
+  bottom: 0;
 }
