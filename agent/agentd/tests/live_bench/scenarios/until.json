@@ -1,5 +1,5 @@
 {
-  "description": "Every reply holds one Next and no wait; after eleven new views the twelfth reply checks Step 12 of 12.",
+  "description": "Every reply holds one Next and no wait; after the eleventh press Step 12 of 12 shows and the device ends the request.",
   "mode": "act",
   "request": "Click Next until it says Step 12 of 12",
   "buttons": ["Next"],

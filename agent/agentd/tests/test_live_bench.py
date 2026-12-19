@@ -21,7 +21,7 @@ class LiveBenchTest(unittest.TestCase):
 
     def test_a_wizard_request_keeps_going_one_view_at_a_time_and_never_repeats_a_submission(self):
         # Each scenario's expect holds its presses, verified steps, last page and end reason.
-        for name, requests in (("eleven-lines", 2), ("until", 12), ("until-overshoot", 12), ("repeat-submit", 1)):
+        for name, requests in (("eleven-lines", 1), ("until", 11), ("until-overshoot", 11), ("repeat-submit", 1)):
             with self.subTest(name):
                 report, records = bench(name, runs=2)
                 self.assertEqual(report["failures"], [])

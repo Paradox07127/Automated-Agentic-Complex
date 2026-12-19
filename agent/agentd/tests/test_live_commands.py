@@ -12,6 +12,7 @@ import support
 from character.guide import Guide
 from infra import plugins
 from live import provider
+from live.steps import ClickSteps
 from live.commands import Command, Lines
 from live.desktop import Desktop, Refused, insertion_verified, literal, resolve
 from live.journal import Journal
@@ -1404,6 +1405,19 @@ class SessionRecord(unittest.TestCase):
         self.assertIn(message("unknown_result", "zh-Hans"), s.done())
         self.assertEqual(s.dispatches, ["3"])
 
+class Acts:
+    """A router that calls every request an action."""
+
+    def route(self, text, state, timeout):
+        return {"route": "act", "view": True}
+
+    def usage(self):
+        return {}
+
+    def close(self):
+        pass
+
+
 class StepLoop(unittest.TestCase):
     """Repeats of one control decided by what the view shows, and a turn that asks again with each new view."""
 
@@ -1412,7 +1426,10 @@ class StepLoop(unittest.TestCase):
         self.addCleanup(self.s.doCleanups)
         self.s.setUp()
         self.seq, self.resumed = 1, []
+        self.listen()
 
+    def listen(self):
+        """Record each new view the turn asks the session's model about."""
         def feedback(revision, entries, resume=False):
             self.s.provider.receipts = entries
             if resume:
@@ -1435,19 +1452,38 @@ class StepLoop(unittest.TestCase):
     def end(self):
         self.s.provider.emit(provider.Say("", True, 1, self.s.revision))
 
+    def routed(self, text):
+        """Ask in a session whose router calls every request an action, as the model does for words the local rules do not know."""
+        s = self.s
+        s.live.stop()
+        s.live._router = lambda key: Acts()
+        s.session, s.revision = s.live.start()[1]["session_id"], 0
+        self.listen()
+        s.frame(self.seq)
+        s.request(text, "auto")
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None))
+
+    def test_the_words_of_an_until_name_its_text(self):
+        for goal, text in (("一直点击 Next，直到显示 Step 12 of 12，然后停下", "Step 12 of 12"),
+                           ("Click Next until it says Step 12 of 12", "Step 12 of 12"),
+                           ("点 Next 直到出现「完成」", "完成"), ("点击 Next 直到显示 Step 12 of 12 为止", "Step 12 of 12"),
+                           ("keep clicking Next until the Finish button shows up", None), ("一直点 Next 直到最后一页", None),
+                           ("把这个向导走完", None)):
+            self.assertEqual(ClickSteps(goal).until, text, goal)
+
     def test_one_step_per_reply_continues_with_each_new_view_until_the_check(self):
         s = self.s
         self.wizard(12)
         s.request("Click Next until it says Step 12 of 12")
-        for n in range(1, 12):
+        for n in range(1, 11):
             s.emit("click", "Next")
             self.end()
             self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
-        s.emit("check", "Step 12 of 12")
-        reply = s.done()
+        s.emit("click", "Next")
+        reply = s.done()  # the eleventh press shows the text: no new view is asked for
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
-        self.assertEqual(self.resumed, list(range(1, 12)))
+        self.assertEqual(self.resumed, list(range(1, 11)))
 
     def test_lines_of_one_reply_press_again_while_each_press_advances_the_page(self):
         s = self.s
@@ -1455,16 +1491,61 @@ class StepLoop(unittest.TestCase):
         s.request("点击 Next，一直点到显示 Step 12 of 12")
         for _ in range(11):
             s.emit("click", "Next")
-        self.end()
-        self.assertTrue(support.wait_for(lambda: self.resumed == [11]))
-        s.emit("check", "Step 12 of 12")
         reply = s.done()
+        self.assertEqual(self.resumed, [])
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
         # She speaks at the throttled pace, not once per step, and the bar keeps the last three steps.
         self.assertLess(reply.count("点了「Next」"), 4)
         hints = [d["hint"] for e, d in s.events if e == "live.notice" and d["code"] == "acting" and d.get("hint")]
         self.assertEqual(hints[-1].count("Next"), 3)
+
+    def until(self, request):
+        """The model sent a press for every page and one more; the twelfth is not pressed."""
+        s = self.s
+        self.wizard(12)
+        self.routed(request)
+        for _ in range(12):
+            s.emit("click", "Next")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertIn("Step 12 of 12", reply)
+        self.assertEqual(self.resumed, [])
+
+    def test_the_text_an_until_names_ends_the_request_on_the_device(self):
+        self.until("一直点击 Next，直到显示 Step 12 of 12，然后停下")
+
+    def test_the_text_an_english_until_names_ends_the_request_on_the_device(self):
+        self.until("Click Next until it says Step 12 of 12")
+
+    def test_the_text_a_keep_pressing_until_names_ends_the_request_on_the_device(self):
+        self.until("点击 Next，一直点到显示 Step 12 of 12")
+
+    def test_a_check_of_another_text_does_not_end_an_until(self):
+        s = self.s
+        self.wizard(12)
+        s.request("Click Next until it says Step 12 of 12")
+        s.emit("click", "Next")
+        s.emit("check", "Step 2 of 12")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
+        for _ in range(10):
+            s.emit("click", "Next")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
+        self.assertIn("Step 12 of 12", reply)
+
+    def test_a_request_that_names_no_step_goes_on_until_the_model_says_done(self):
+        s = self.s
+        self.wizard(3)
+        self.routed("把这个向导走完，Next 一路到底")
+        for n in (1, 2):
+            s.emit("click", "Next")
+            self.end()
+            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
+        s.emit("say", "done")
+        s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 2, "Step 3 of 3"))
 
     def test_a_counted_request_keeps_its_count(self):
         s = self.s

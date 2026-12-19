@@ -242,6 +242,12 @@ def visible(view, expected):
                not c.value and c.label.strip() == expected) for c in controls(view))
 
 
+def shows(view, text):
+    """A static text or heading shows `text`, alone or as whole words of a longer line; never a button title."""
+    found = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, text.split())) + r"(?!\w)", re.I)
+    return any(c.role in ("AXStaticText", "AXHeading") and found.search(c.value or c.label) for c in controls(view))
+
+
 @dataclass(frozen=True)
 class Action:
     params: dict

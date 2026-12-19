@@ -8,14 +8,29 @@ from live.language import NAVIGATION, click_words
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
                    r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
 # Only count repetitions attached to a button instruction. Do not infer a grant from a number in a title.
-_COUNT = r"(?:[二两三四五六七八九十2-9]\s*[下次回]|\b(?:twice|three times|[2-9] times)\b)"
+_COUNT = r"(?:(?:[二两三四五六七八九十]{1,3}|[2-9]|[1-9]\d)\s*[下次回]|\b(?:twice|three times|(?:[2-9]|[1-9]\d) times)\b)"
 _CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)", re.I)
 _CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下)?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
                     rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
 _JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
-_COUNTS = dict(zip("二两三四五六七八九十", [2, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
+_DIGITS = dict(zip("一二两三四五六七八九", [1, 2, 2, 3, 4, 5, 6, 7, 8, 9]))
+
+
+def _count(words):
+    """How many presses a count says: 3 次, 十一次, 11 times, twice."""
+    number = re.match(r"\d+|[一二两三四五六七八九十]+", words)
+    if not number:
+        return 2 if words.casefold() == "twice" else 3
+    if number[0].isdigit():
+        return int(number[0])
+    tens, ten, ones = number[0].partition("十")
+    return (_DIGITS.get(tens, 1) * 10 if ten else 0) + _DIGITS.get(ones if ten else tens, 0)
 # "Until X" leaves the number of presses to the view: the counted steps never end such a request.
 _UNTIL = re.compile(r"直到|一直|为止|まで|\buntil\b", re.I)
+# The text an "until" waits for, when the words name one: 直到显示 X, until it says X.
+_UNTIL_TEXT = re.compile(
+    r"(?:直到|一直(?:点击?|按)?到|\buntil\b)[^，,。；;\n]*?(?:显示|出现|看到|变成|\b(?:says?|shows?(?! up)|reads?|displays?|see)\b)\s*"
+    r"[「“‘\"']?(?P<text>[^「」“”‘’\"'，,。；;\n]+?)[」”’\"']?\s*(?:$|[，,。；;\n]|为止|然后|\bthen\b)", re.I)
 
 
 def _steps(text):
@@ -35,11 +50,7 @@ def _steps(text):
         if not key or "…" in key:
             continue
         previous = key
-        n = 1
-        if count:
-            c = count[0]
-            n = int(c) if c.isdigit() else _COUNTS.get(c, 2 if count.casefold() == "twice" else 3)
-        yield from (key,) * n
+        yield from (key,) * (_count(count) if count else 1)
 
 
 _POINT_FIRST = re.compile(
@@ -121,6 +132,8 @@ class ClickSteps:
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
         self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
+        match = _UNTIL_TEXT.search(goal or "")
+        self.until = match["text"].strip() if match else None  # the text that ends an "until", None when not named
         self.completed = 0
         self.previous = {}
         self.matched = False
@@ -129,8 +142,9 @@ class ClickSteps:
         return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
 
     def done(self):
-        """The user's words alone say the request is complete."""
-        return not self.open_ended and self.completed >= len(self.requested)
+        """The user's words alone say the request is complete: every step they named is done. Words that name no step
+        leave it to the model to say so."""
+        return bool(self.requested) and not self.open_ended and self.completed >= len(self.requested)
 
     def _again(self, action, view, prior):
         """Another press of a control the user did not count, once the view shows the last press took effect."""

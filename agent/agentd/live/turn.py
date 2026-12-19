@@ -16,7 +16,7 @@ from live import editor, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
                           edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
-                          same_document_after_edit, same_edit, same_review, same_selection, switch_verified, toggle_verified, visible, window_title)
+                          same_document_after_edit, same_edit, same_review, same_selection, shows, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
 from live.guidance import Practice, announcement, done, narrated, progress
@@ -778,7 +778,17 @@ class Turn:
                     return "save_sent"
         return "sent"
 
-    def _check(self, expected):
+    def _reached(self):
+        """The text the user's "until" names shows after a verified write: the request is complete, whatever the model
+        still sends."""
+        until = self.clicks.until if self.clicks else None
+        if not until or self.result == "verified" or not self.desktop or not self.receipts or \
+                not self.receipts[-1].get("verified") or not shows(self.desktop.view, until):
+            return False
+        self._check(until, shows)
+        return True
+
+    def _check(self, expected, visible=visible):
         if self.clicks and self.clicks.missing():
             raise Refused("missing_steps")
         if self.result == "already":
@@ -837,6 +847,11 @@ class Turn:
                                  r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", args[0], re.I):
                     self._answer = args[0]
         elif op == "check":
+            if self.clicks and self.clicks.until:
+                # The device ends an "until" by the text the user named; a check of a page on the way is not the end.
+                if canonical(args[0]) == canonical(self.clicks.until):
+                    self._check(self.clicks.until, shows)
+                return
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
             self._check(args[0])
@@ -1375,6 +1390,8 @@ class Turn:
                     if not isinstance(end, Say) or not end.final:
                         raise Refused("invalid")
                     return lookup.run(self)
+                if self._reached():
+                    return
                 steps = self.effects.before(event) if self.effects else (event,)
                 for step in steps:
                     n = len(self.receipts)
@@ -1387,6 +1404,8 @@ class Turn:
                 continue
             if self._mouse or self._pen:
                 raise Refused("invalid")
+            if self._reached():
+                return
             if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
                     self._resume():
                 lines, start, last = 0, len(self.receipts), None
