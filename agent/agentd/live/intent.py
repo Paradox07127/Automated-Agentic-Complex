@@ -4,8 +4,9 @@ import re
 from urllib.parse import urlencode, urlsplit
 
 from brain.parser import parse_command
+from live import editor
 from live.desktop import background_request, permits, title_transfer
-from live.language import outside, read_only, wants_help
+from live.language import forbids_action, outside, read_only, wants_help
 
 _ALIASES = {
     "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),
@@ -17,13 +18,16 @@ _ALIASES = {
 }
 _PREFIX = r"(?:(?:请|麻烦|帮我|替我|给我|直接|你来|一下|please\b|for me\b|help me\b|could you\b|can you\b|would you\b|I (?:want|need) (?:you )?to\b)\s*)*"
 _OPEN = re.compile(_PREFIX + r"(?:打开|启动|访问|前往|open\b|launch\b|visit\b|go to\b)\s*(?:一下)?\s*(.+)", re.I)
-_SEARCH = re.compile(_PREFIX + r"(?:上网搜|搜索|搜一下|搜一搜|查找网页|search (?:the web )?for\b|google\b)\s*(.+)", re.I)
+_SEARCH = re.compile(_PREFIX + r"(?:上网搜|搜索|搜一下|搜一搜|查找网页|search (?:the web )?for\b|"
+                     r"google\s+(?!chrome\b|drive\b|docs\b|maps\b|meet\b|sheets\b))\s*(.+)", re.I)
 _ACTION = re.compile(_PREFIX + r"(?:把|将|在|对|给|用|先|修改|编辑|调整|设为|设置为|点|按|运行|执行|输入|填|写入|插入|改|替换|打开|关闭|勾选|加粗|居中|斜体|"
                      r"对齐|保存|选|滚|拖|翻页|向[上下]|发送|提交|删除|取消|移除|"
                      r"(?:set|modify|edit|change|configure|update|adjust|make|click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|"
                      r"underline|align|center|scroll|drag|check|uncheck|enable|disable|turn|send|submit|delete)\b)", re.I)
 _OFFICIAL = re.compile(r"(?:的?官网|的?官方网站|公式サイト|official (?:website|site)|website)$", re.I)
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I)
+# Some of these are also top-level domains: a bare name with one is a file, not a website.
+_FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg)$", re.I)
 
 
 @dataclass(frozen=True)
@@ -72,8 +76,15 @@ def destination(text):
     value = (search or opened)[1].strip()
     if not value or "\n" in text:
         return None
-    if opened and not value.endswith(("?", "？")):
+    if search:
+        # Only the words around the query can forbid it: the query itself may be a question.
+        if value.startswith(".") or forbids_action(text[:search.start(1)] + text[search.end(1):]):
+            return None
+        return search_for(value)
+    if not value.endswith(("?", "？")):
         url = web_url(value)
+        if url and not re.match(r"https://|www\.", value, re.I) and _FILE.search(value):
+            return None
         if url:
             return Destination("website", url)
     if read_only(text):
@@ -87,7 +98,10 @@ def destination(text):
                 return None
             if re.search(r"[/\\:@?#]|^[.-]|[。；，,;]|然后|并且|再点|当前|页面|这个|那个|按钮|链接|菜单|文件|窗口|选项|标签页", value):
                 return None
-            return Destination("app", value)
+            if editor.eligible(text):
+                return None
+            name = re.sub(r"^the\s+|\s+please$", "", value, flags=re.I)
+            return Destination("app", re.sub(r"\s+app(?:lication)?$", "", name, flags=re.I))
     return search_for(value)
 
 
@@ -120,15 +134,17 @@ def classify(text):
 
 # Unquoted user words determine the initial evidence. A screen sentence, a generated answer or a
 # recent picture must never acquire another view. Ambiguous conversation stays text-only.
+_SEE = r"(?:look(?:ing)? at|read|use|view|capture|share|access|see|check|take|send|upload|record)(?:ing)?"
+_OF = r"(?:(?:a|an|any|anything|of|on|my|the|this|current|visible|computer|shared)\s+){0,6}"
 _NO_VIEW = re.compile(
     r"(?:(?<![识分区辨级类特])别|不要|不许|不准|不允许|不用|无需|不必|不想|禁止|避免|不需要|不)"
     r"(?:再|先|去|给我|让你|你|对|自动|主动|直接|任何|我的?|这[个张页]?|电脑上?的?|当前|的|\s|"
-    r"分享|查看|读取|获取|读|看|截取|截|使用|用|共享|访问|打开|采集|捕获|上传|发送){0,10}"
+    r"分享|查看|读取|获取|读|看|截取|截|使用|用|共享|访问|打开|采集|捕获|上传|发送|或|和|、){0,10}"
     r"(?:屏幕|画面|窗口|桌面|截图|截屏|页面|界面|屏|这页)|"
     r"(?:只|仅)(?:用|看|根据)?(?:文字|文本)|"
-    r"\b(?:(?:do not|don['’]?t|never|without|avoid|no)\s+(?:(?:look(?:ing)? at|read|use|view|capture|"
-    r"share|access|see|check|take|send|upload|record)(?:ing)?\s+|(?:using|taking|capturing|sharing)\s+)?|ignore\s+)"
-    r"(?:(?:a|an|any|anything|of|on|my|the|this|current|visible|computer|shared)\s+){0,6}"
+    r"\b(?:(?:do not|don['’]?t|never|without|avoid|no)\s+(?:" + _SEE + r"(?:\s+(?:or|and|nor)\s+" + _SEE + r")*\s+|"
+    r"(?:using|taking|capturing|sharing)\s+)?|ignore\s+)" + _OF +
+    r"(?:(?:pictures?|images?|screenshots?)\s+of\s+" + _OF + r")?"
     r"(?:screen|display|desktop|window|page|screenshots?)\b|\btext[ -]only\b|"
     r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)(?:を|は)?"
     r"(?:見ない|見ず|使わず|使わない|読まない|読み取らず|共有しない|撮らず|撮らない|とらない)|テキスト(?:のみ|だけ)", re.I)

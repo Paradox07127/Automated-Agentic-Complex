@@ -1,6 +1,7 @@
 """Read-only information requests. A model may choose a source, never a URL, program path or new query."""
 import datetime
 import json
+import logging
 import queue
 import re
 import secrets
@@ -18,12 +19,15 @@ from live.provider import Say
 from live.sites import clean_title
 from tool_gateway.web import WebError, search
 
+LOG = logging.getLogger(__name__)
 _FRESH = re.compile(
     r"天气|气温|会下雨|降雨|空气质量|最新消息|最新新闻|实时(?:汇率|价格|路况)|今天.{0,8}(?:汇率|油价|股价)|"
     r"\b(?:weather|forecast for (?:today|tomorrow)|temperature (?:in|outside)|will it rain|latest news|"
     r"current (?:price|rate|traffic)|exchange rate today)\b|天気|気温|降水確率|最新ニュース", re.I)
 _EXCLUDE = re.compile(
     r"不要|不许|禁止|别查|不用|不联网|离线|怎么(?!样)|如何(?:查|搜|看|打开)|教学|教我|怎么用|翻译|解释|举例|写一|画一|标注|圈出|页面|屏幕|截图|窗口|按钮|显示|第几步|"
+    r"别联网|不要联网|不上网|别上网|别搜|不要搜|\bno (?:internet|web|online|network|search(?:ing)?|browsing)\b|ネット(?:を)?使わ|"
+    r"\bhow (?:do|can|should) i\b|\bwhat (?:is|are) an? \b|\b(?:this|the) page\b|\bon (?:my|the) screen\b|このページ|这个页面|屏幕上|"
     r"しないで|とは|画面|翻訳|オフライン|ウィンドウ|ボタン|\b(?:don't|do not|never|offline|without|how to|explain|translate|"
     r"screen|screenshot|draw|write|highlight|window|button)s?\b", re.I)
 
@@ -43,8 +47,9 @@ def _backend(turn):
     if c and hasattr(c, "web_search") and c.settings.snapshot().get("web_access") in ("search", "search_and_fetch"):
         try:
             return c.web_search.backend()
-        except (ModelError, ValueError, OSError):
-            return None
+        except (ModelError, ValueError, OSError) as error:
+            LOG.warning("configured web search cannot be used: %s", type(error).__name__)
+            raise Refused("search_unavailable") from None
     return None
 
 
@@ -185,8 +190,9 @@ language using exactly ["say","answer"]. If stale, unrelated, still loading,
 missing the requested location or otherwise insufficient, return only ["uncertain"]. No tools or actions."""
 
 
-_CLOCK = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3])[:：][0-5]\d(?!\d)")
-_TEMPERATURE = re.compile(r"(?<![\d.])([−-]?\d+(?:\.\d+)?)\s*(?:°\s*[CF]|℃|℉|摄氏度|華氏)", re.I)
+_CLOCK = re.compile(r"(?<!\d)((?:[01]?\d|2[0-3])[:：][0-5]\d)(?!\d)(?:\s*([ap]\.?m\.?)(?![a-z]))?", re.I)
+_TEMPERATURE = re.compile(r"(?<![\d.])([−-]?\d+(?:\.\d+)?)\s*(°\s*[CF]|℃|℉|摄氏度|華氏)", re.I)
+_UNIT = {"℃": "°C", "摄氏度": "°C", "℉": "°F", "華氏": "°F"}
 
 
 def _readback(turn, seq):
@@ -224,10 +230,10 @@ def _readback(turn, seq):
 def checked_answer(answer, evidence):
     """Do not repeat a precise clock reading without independent text. Never substitute another city's time."""
     def clocks(text):
-        return set(_CLOCK.findall(text.replace("：", ":")))
+        return {(t, half.replace(".", "").lower()) for t, half in _CLOCK.findall(text.replace("：", ":"))}
 
     def temperatures(text):
-        return set(_TEMPERATURE.findall(text.replace("−", "-")))
+        return {(n, _UNIT.get(unit, "".join(unit.split()).upper())) for n, unit in _TEMPERATURE.findall(text.replace("−", "-"))}
 
     observed = temperatures(evidence)
     if observed and not temperatures(answer).issubset(observed):

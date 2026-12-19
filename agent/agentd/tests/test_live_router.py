@@ -132,6 +132,65 @@ class RouterTest(unittest.TestCase):
         worker.join(2)
         self.assertEqual(answers, [None])
 
+    def test_a_connection_ready_only_after_the_budget_sends_no_billable_request(self):
+        skew, go = [0], threading.Event()
+        sockets = []
+
+        def connect(key, model):
+            go.wait(5)
+            skew[0] = 10  # the budget ran out while connecting
+            sockets.append(FakeSocket(lambda event: [done('{"route": "ask", "view": true}')]))
+            return sockets[-1]
+
+        clock = Mock(monotonic=lambda: time.monotonic() + skew[0])
+        with patch.object(router, "time", clock):
+            made = router.Router("key", connect=connect)
+            self.addCleanup(made.close)
+            answers = []
+            worker = threading.Thread(target=lambda: answers.append(made.route("继续", "idle", timeout=1)))
+            worker.start()
+            self.assertTrue(support.wait_for(lambda: made.last is not None))
+            go.set()
+            worker.join(3)
+        self.assertEqual(answers, [None])
+        self.assertEqual([e["type"] for e in sockets[0].sent if e["type"] == "response.create"], [])
+
+
+class IntentTest(unittest.TestCase):
+    def test_a_coordinated_or_pictured_screen_prohibition_takes_no_view(self):
+        from live.intent import needs_view, no_view
+        for text in ("Don't read or capture the screen", "Do not send any pictures of my screen", "不要读取或上传屏幕"):
+            self.assertTrue(no_view(text), text)
+            self.assertFalse(needs_view(text, "ask"), text)
+        self.assertTrue(needs_view("What's on my screen?", "ask"))
+
+    def test_a_file_name_is_not_a_website_and_editor_settings_are_not_an_app(self):
+        from live.intent import destination
+        for text in ("Open settings.json", "Open data.csv", "Open readme.md"):
+            target = destination(text)
+            self.assertFalse(target and target.kind == "website", (text, target))
+        self.assertEqual(destination("Open example.com").kind, "website")
+        self.assertIsNone(destination("Open VS Code settings"))
+
+    def test_a_question_inside_the_search_query_is_still_searched(self):
+        from live.intent import destination, search_for
+        self.assertEqual(destination("Search for why is the sky blue?"), search_for("why is the sky blue?"))
+        self.assertEqual(destination("Search for how to cook rice"), search_for("how to cook rice"))
+        self.assertIsNone(destination("Don't search for cats"))
+
+    def test_google_products_and_the_domain_are_not_searches(self):
+        from live.intent import destination, search_for
+        for text in ("Google Chrome", "google.com"):
+            target = destination(text)
+            self.assertFalse(target and target.kind == "search", (text, target))
+        self.assertEqual(destination("Google cats"), search_for("cats"))
+
+    def test_an_app_name_keeps_only_the_name(self):
+        from live.intent import destination
+        for text, name in (("Open the Calculator", "Calculator"), ("Open Chrome please", "Chrome"),
+                           ("Open the Weather app", "Weather")):
+            self.assertEqual((destination(text).kind, destination(text).value), ("app", name), text)
+
 
 class ProhibitionTest(unittest.TestCase):
     def test_forbids_action_is_an_explicit_negation_and_not_a_closing_stop(self):

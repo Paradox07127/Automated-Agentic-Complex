@@ -143,7 +143,7 @@ class Router:
                 self._state.wait_for(lambda: self._ws is not None or not self._opening or self._closed,
                                      max(0, deadline - time.monotonic()))
                 ws = None if self._closed else self._ws
-            if ws is None:
+            if ws is None or time.monotonic() >= deadline:
                 return None
             try:
                 return self._ask(ws, text, state, deadline)

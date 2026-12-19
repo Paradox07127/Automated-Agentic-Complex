@@ -20,8 +20,10 @@ class Timings:
         self.clock = clock
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
-        self._turn = self._frame = None
+        self._turn = self._frame = self._begun = None
         self._durations, self._counts = {}, {}
+        # Speech is counted before its turn begins. Only the newest revision not yet begun is kept.
+        self._early = (None, {})
         self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
                        "image_tokens": 0, "audio_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
@@ -35,6 +37,10 @@ class Timings:
             self._durations = {}
             self._counts = dict.fromkeys(self._usage, 0)
             self._counts.update(retries=0, stale=0)
+            if self._early[0] == turn:
+                for key, value in self._early[1].items():
+                    self._counts[key] += value
+            self._begun, self._early = turn, (None, {})
             if frame is not None:
                 for sample in self._samples:
                     if sample["seq"] == frame and sample["name"] in ("video_queue_to_send", "capture_to_upload"):
@@ -61,6 +67,13 @@ class Timings:
                 self._usage[key] += value
                 if turn is not None and turn == self._turn and key in self._counts:
                     self._counts[key] += value
+            if turn is None or turn == self._turn or self._begun is not None and turn <= self._begun:
+                return
+            if self._early[0] is None or turn > self._early[0]:
+                self._early = (turn, {})
+            if turn == self._early[0]:
+                for key, value in items.items():
+                    self._early[1][key] = self._early[1].get(key, 0) + value
 
     def charge(self, usage, transcription=False, turn=None):
         with self._lock:

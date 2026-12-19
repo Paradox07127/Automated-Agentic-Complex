@@ -110,6 +110,55 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(checked_answer("更新时间为13:40。", evidence), "更新时间为13:40。")
         self.assertFalse(checked_answer("气温39°C。", evidence))
 
+    def test_a_request_that_refuses_the_internet_or_needs_a_guide_or_the_page_is_not_looked_up(self):
+        from live.lookup import requested
+        for text in ("What's the weather today? no internet", "今天天气怎么样，别联网", "weather now, no web search",
+                     "How do I check the weather?", "What is a weather station?", "What is the weather on this page?"):
+            self.assertFalse(requested(text), text)
+        self.assertTrue(requested("What's the weather in Paris today?"))
+
+    def test_a_reading_must_match_its_unit_and_half_of_the_day(self):
+        from live.lookup import checked_answer
+        self.assertFalse(checked_answer("It is 32°F.", "Paris 32°C"))
+        self.assertEqual(checked_answer("It is 32°C.", "Paris 32 ℃"), "It is 32°C.")
+        self.assertFalse(checked_answer("It is 3:00 PM.", "Local time 3:00 AM"))
+        self.assertEqual(checked_answer("It is 3:00 PM.", "Local time 3:00 p.m."), "It is 3:00 PM.")
+
+    def test_an_uncertain_with_arguments_is_invalid_arguments(self):
+        from live.commands import Lines
+        command, = Lines(1, 1, 1000, 1000, read_only=True).feed('["uncertain",1]\n', final=True)
+        self.assertEqual((command.op, command.failure), ("invalid", "invalid_arguments"))
+
+    def test_audio_counted_before_its_turn_begins_is_in_that_turns_trace(self):
+        from live.metrics import Timings
+        timings = Timings()
+        timings.count(turn=5, audio_samples=3)
+        timings.count(turn=4, audio_samples=7)
+        timings.begin(5, 1)
+        self.assertEqual(timings.summary(5)["counts"]["audio_samples"], 3)
+        timings.count(turn=6, audio_samples=2)
+        timings.count(turn=7, audio_samples=1)
+        timings.begin(7, 2)
+        self.assertEqual(timings.summary(7)["counts"]["audio_samples"], 1)
+        self.assertEqual(timings.usage()["audio_samples"], 13)
+
+    @patch.dict(plugins.resolved, computer_use=False)
+    def test_a_configured_search_that_cannot_be_read_is_unavailable_not_disabled(self):
+        from types import SimpleNamespace
+        from infra.secrets import ModelError
+        from live.turn import _MESSAGES
+
+        def backend():
+            raise ModelError("secret_unavailable")
+        self.live._controller = lambda: SimpleNamespace(
+            settings=SimpleNamespace(snapshot=lambda: dict(web_access="search")),
+            web_search=SimpleNamespace(backend=backend))
+        self.begin()
+        self.request("text", "auto", text="Do I need an umbrella in Seattle today?", request_id="rain")
+        self.choose("start", '["lookup"]')
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
+        self.assertEqual(self.panel()["label"], _MESSAGES["search_unavailable"][0])
+
     def choose(self, ident, line):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["type"] for i in request["input"]], ["message"])

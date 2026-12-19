@@ -12,10 +12,12 @@ SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highl
 MAX_LINES = 64
 MAX_LINE = 8192
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,40}")
-GAME_TEXT = """Draw with ["box" or "ring" or "label" or "hand",id,x,y,width,height,"optional text"], ["line" or "arrow",id,x1,y1,x2,y2],
+GAME_TEXT = """Draw with ["box" or "ring",id,x,y,width,height,"optional text"], ["label" or "hand",id,x,y,width,height,"text"],
+["line" or "arrow",id,x1,y1,x2,y2],
 ["arc",id,x,y,width,height,startDegrees,endDegrees], ["path" or "ink" or "highlight",id,speed,[[x,y],[x,y],...]].
 For a sticky note beside a target use ["note",id,x,y,width,height,"title\\nreminder"] (up to 160 characters, four lines)."""
-PAGE_TEXT = """Draw shapes with ["box" or "ring" or "hand",id,x,y,width,height,"optional text"], ["line" or "arrow",id,x1,y1,x2,y2],
+PAGE_TEXT = """Draw shapes with ["box" or "ring",id,x,y,width,height,"optional text"], ["hand",id,x,y,width,height,"text"],
+["line" or "arrow",id,x1,y1,x2,y2],
 ["arc",id,x,y,width,height,startDegrees,endDegrees], ["path" or "ink" or "highlight",id,speed,[[x,y],[x,y],...]].
 For any written explanation, label or note draw directly in free space with this flat JSON array:
 ["inline","id",x,y,"text","family",size,weight,"#foreground","#background"]
@@ -326,7 +328,7 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "tool", "lookup", "settings", "table", "check", "wait", "up", "release", "lift",
+                                "say", "site", "tool", "uncertain", "lookup", "settings", "table", "check", "wait", "up", "release", "lift",
                                 "handoff", "pen", "stroke", "down", "look", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):
