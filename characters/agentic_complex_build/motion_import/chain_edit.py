@@ -38,8 +38,9 @@ def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def apply(edit, entries, blends, clips, returns, keys):
-    """Applies one edit to the intent-motion-map clips and blend-times clips; raises PackageError with its reason."""
+def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
+    """Applies one edit to the intent-motion-map clips and blend-times clips; raises PackageError with its reason. game_clips keep
+    the game's hold and blend."""
     op = edit.get('op') if isinstance(edit, dict) else None
     need(op in FIELDS and FIELDS[op] <= set(edit) <= FIELDS[op] | {'op'} | (set(SET_FIELDS) if op == 'set' else set()), 'bad_edit')
     need(op != 'set' or set(edit) & set(SET_FIELDS), 'bad_edit')
@@ -49,6 +50,7 @@ def apply(edit, entries, blends, clips, returns, keys):
             if edit.get(key) is not None:
                 need(isinstance(edit[key], str), 'bad_edit'); need(edit[key] in clips, 'unknown_clip:' + edit[key])
         need(edit.get('next') is None or clip not in returns, 'source_return:' + clip)
+        need(edit.get('hold') is None or clip not in game_clips, 'game_clip:' + clip)
         hold = edit.get('hold')
         need(hold is None or number(hold) and hold >= 0 and clips[clip]['loop'], 'bad_hold')
         entry = entries.setdefault(clip, {})
@@ -57,6 +59,7 @@ def apply(edit, entries, blends, clips, returns, keys):
                 if edit[key] is None: entry.pop(field, None)
                 else: entry[field] = edit[key]
     elif op == 'blend':
+        need(clip not in game_clips, 'game_clip:' + clip)
         need(number(edit['seconds']) and 0 <= edit['seconds'] <= MAX_BLEND_S, 'bad_blend')
         blends.setdefault(clip, {}).update(blend_in_s=edit['seconds'], source='motion chain edit')
     else:
@@ -66,6 +69,7 @@ def apply(edit, entries, blends, clips, returns, keys):
         segments = policy_chain(chain, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
         after = index + (op == 'replace')
         need(1 <= index < len(segments) + (op == 'insert'), 'bad_index')
+        need(clip not in segments[:index] + segments[after:], 'cycle:' + clip)
         before, following = segments[index - 1], segments[after] if after < len(segments) else None
         need(before not in returns, 'source_return:' + before)
         need(returns.get(clip, following) == following, 'source_return:' + clip)
@@ -132,9 +136,10 @@ def plan(package, proposal):
     graph_of = lambda m, b: pack_graph(package.id, pack_path, archive_path, {'intent-motion-map.json': m}, {'blend-times.json': b}, previous=previous)
     old = graph_of(mapping, blending)
     edited, blends = copy.deepcopy(mapping), copy.deepcopy(blending)
+    game_clips = {c['name'] for c in old.get('clips', []) if c.get('origin') == 'game'}
     problems = []
     for i, edit in enumerate(proposal['edits']):
-        try: apply(edit, edited['clips'], blends['clips'], clips, returns, old['chains'])
+        try: apply(edit, edited['clips'], blends['clips'], clips, returns, old['chains'], game_clips=game_clips)
         except PackageError as error: problems.append(dict(edit=i, reason=str(error)))
     if problems: return dict(problems=problems, graph_changes=NO_CHANGES, documents={}, graph=None)
     new = graph_of(edited, blends)

@@ -1,7 +1,12 @@
 """motion_graph.graph on an authored pack without frames: the edges it writes are the moves the runtime makes."""
+import json
 from pathlib import Path
+import shutil
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from agentic_complex_build.motion_graph import graph  # noqa: E402
@@ -62,6 +67,56 @@ class ChainEditExitTest(unittest.TestCase):
                 apply({"op": "set", "clip": "nod", key: "fly_loop"}, entries, {}, clips, {}, set())
                 found = problems_of({"clips": entries}, before, metadata, None, [], {}, clips, ({"chains": {}}, {"chains": {}}))
                 self.assertIn("stance_breaks:nod>fly_loop", found)
+
+
+class ChainProposalTest(unittest.TestCase):
+    """chain_edit.chain_package on a package of three standing clips, a→b→c, and two loops: game_loop the game's, own_loop imported."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        names = ["a", "b", "c", "game_loop", "own_loop"]
+        documents = {
+            "presentation.json": {"animation": {"data": [], "palette_contract": {"file": "animation/palette-contract.json"}}},
+            "actor/manifest.json": {"clips": [{"name": n, "length": 1.0, "loop": n.endswith("_loop")} for n in names]},
+            "animation/palette-contract.json": {"clips": [{"name": n} for n in names]},
+            "animation/intent-motion-map.json": {"clips": {"a": {"next": "b"}, "b": {"next": "c"}}},
+            "interaction/blend-times.json": {"clips": {}},
+            "interaction/motion-metadata.json": {"clips": {n: {"stance_start": "stand", "stance_end": "stand"} for n in names}},
+            "animation/actions.json": {"actions": []},
+            "interaction/actions.json": {"actions": []},
+        }
+        for name, document in documents.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(json.dumps(document), encoding="utf-8")
+        self.graph = dict(chains={n: {} for n in names},
+                          clips=[{"name": n, "origin": "imported" if n == "own_loop" else "game"} for n in names])
+
+    def chain(self, *edits):
+        from agentic_complex_build.motion_import import chain_edit
+        package = SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, native_entry={
+            "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}})
+        stage = self.root / "stage"
+        proposal = dict(schema=chain_edit.SCHEMA, character="demo", package_key="k", edits=list(edits))
+        with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: self.graph):
+            try:
+                chain_edit.chain_package(package, stage, proposal)
+            except chain_edit.Refused as error:
+                self.assertFalse(stage.exists())
+                return [p["reason"] for p in error.problems]
+        return sorted(str(p.relative_to(stage)) for p in stage.rglob("*.json"))
+
+    def test_a_game_clip_keeps_the_game_s_hold_and_blend(self):
+        self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": 3.0}), ["game_clip:game_loop"])
+        self.assertEqual(self.chain({"op": "blend", "clip": "game_loop", "seconds": 0.5}), ["game_clip:game_loop"])
+        self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": None}), ["animation/intent-motion-map.json"])
+
+    def test_an_imported_clip_takes_a_new_hold_and_blend(self):
+        self.assertEqual(self.chain({"op": "set", "clip": "own_loop", "hold": 3.0}, {"op": "blend", "clip": "own_loop", "seconds": 0.5}),
+                         ["animation/intent-motion-map.json", "interaction/blend-times.json"])
+
+    def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
+        self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
 
 
 if __name__ == "__main__":

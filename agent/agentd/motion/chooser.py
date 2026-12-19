@@ -381,6 +381,8 @@ class Pack:
         self.edges = {}
         for e in (graph or {}).get("edges") or []:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
+        # the game's clips, which keep the game's blend in
+        self.game_clips = {c["name"] for c in (graph or {}).get("clips") or [] if c.get("origin") == "game"}
         self.tier_postures = [t.stance or self._held_posture(t) for t in self.tiers or []]
         self.root = root
         try:
@@ -787,6 +789,8 @@ class MotionChooser:
         for clip, seconds in sorted(blend_in.items()):
             if clip not in p.rules:
                 adjusted.append({"kind": "blend_in", "key": clip, "reason": "unknown_clip"})
+            elif clip in p.game_clips:
+                adjusted.append({"kind": "blend_in", "key": clip, "reason": "game_clip"})
             else:
                 blends[clip] = f32(seconds)
         p.blend_in, p.blend_override = {**p.pack_blend_in, **blends}, blends

@@ -1139,6 +1139,18 @@ class MotionSettingsTest(unittest.TestCase):
         self.assertEqual(chooser.send({"kind": "event", "key": "user.greet"})[0]["clip"], "wave")
         self.assertAlmostEqual(chooser.playhead()[2], 0.2, places=6)
 
+    def test_a_game_clip_keeps_the_pack_s_blend_in(self):
+        path = self.pack / "animation" / "motion-graph.json"
+        graph = json.loads(path.read_text(encoding="utf-8"))
+        graph["clips"] = [{"name": "wave", "origin": "game"}, {"name": "nod", "origin": "imported"}]
+        path.write_text(json.dumps(graph), encoding="utf-8")
+        chooser = MotionChooser(self.pack)
+        self.assertEqual(chooser.set_motion_overrides({}, {}, {"wave": 1.5, "nod": 0.7}),
+                         [{"kind": "blend_in", "key": "wave", "reason": "game_clip"}])
+        self.assertEqual(chooser.send({"kind": "event", "key": "user.greet"})[0]["clip"], "wave")
+        self.assertAlmostEqual(chooser.playhead()[2], 0.2, places=6)
+        self.assertEqual(chooser.pack.blend_in["nod"], f32(0.7))
+
     def test_bust_framing_keeps_standing_gestures_but_not_floor_poses(self):
         self.assertIn("crouch", self.clips(MotionChooser(self.pack)))
         chooser = MotionChooser(self.pack)
