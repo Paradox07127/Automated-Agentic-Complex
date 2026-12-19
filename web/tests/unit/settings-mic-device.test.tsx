@@ -82,7 +82,20 @@ describe('功能 › 语音 › 麦克风', () => {
     expect(window.location.hash).toBe('#/settings?group=privacy&item=microphone&focus=set-microphone');
   });
 
-  it('is found by search', () => {
+  it('without the microphone grant the way to the grant stays on screen and in the tab order, on the page whose descriptions go to the foot line', async () => {
+    vi.spyOn(window.agenticComplex!.permissions, 'status').mockResolvedValue({ microphone: 'denied' });
+    const { row } = await mount();
+    const go = await waitFor(() => within(row).getByRole('button', { name: '没有麦克风权限，先去开启' }));
+    expect(row.hasAttribute('data-foot')).toBe(true);
+    // The foot scope hides the row's own description; its copy in the foot line is aria-hidden.
+    const desc = row.getAttribute('aria-describedby');
+    expect(desc !== null && document.getElementById(desc)?.contains(go)).toBeFalsy();
+    act(() => go.focus());
+    expect(document.activeElement).toBe(go);
+  });
+
+  it('is found by search'
+, () => {
     expect(searchSettings('麦克风').map((r) => r.id)).toContain('micDevice');
   });
 });

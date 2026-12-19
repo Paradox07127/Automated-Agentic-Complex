@@ -845,6 +845,7 @@
       "group": "GPT-SoVITS base model",
       "current": "Current version",
       "failed": "Failed",
+      "verifying": "Checking",
       "replace": "Replace",
       "more": "More",
       "old": "Old versions",
@@ -867,7 +868,7 @@
     "sep": " │ ",
     "imported": "Imported",
     "plain": {
-      "Q8_0": "Standard",
+      "q8_0": "Standard",
       "q4_k": "Compact",
       "f16": "Full"
     },
@@ -883,6 +884,7 @@
       "downloading": "Downloading from {{source}}",
       "connecting": "Choosing a download source",
       "importing": "Importing the local file",
+      "imported": "Imported model",
       "verifying": "Checking the file"
     },
     "source": {

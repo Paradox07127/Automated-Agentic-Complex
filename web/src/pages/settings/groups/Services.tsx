@@ -338,8 +338,10 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   };
   const label = VOICE_INTERFACES.find((i) => i.value === picked)?.label ?? '';
   const engine = components?.rows.find((r) => r.id === VOICE_ENGINE);
+  // GPT-SoVITS runs built in when picked so (picking it goes there while its service has no 接法); its estimate is the built-in engine's.
+  const gsvBuiltin = picked === 'gsv' ? builtin : cards.tts_api.draft.mode === 'off';
   const estimate = (i: VoiceInterface): string | null => {
-    const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && shellPlatform() === 'windows' ? GSV_SPEAKING_GIB : null;
+    const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && gsvBuiltin && shellPlatform() === 'windows' ? GSV_SPEAKING_GIB : null;
     return gib === null ? null : memoryText(gib);
   };
   const baseFailed = builtin && diag.voice?.reason?.startsWith('base_failed') === true;

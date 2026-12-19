@@ -840,6 +840,7 @@
       "group": "GPT-SoVITS ベースモデル",
       "current": "現在のバージョン",
       "failed": "失敗",
+      "verifying": "確認中",
       "replace": "置き換え",
       "more": "その他",
       "old": "旧バージョン",
@@ -862,7 +863,7 @@
     "sep": " │ ",
     "imported": "ローカルから取り込み",
     "plain": {
-      "Q8_0": "標準",
+      "q8_0": "標準",
       "q4_k": "軽量",
       "f16": "フル"
     },
@@ -878,6 +879,7 @@
       "downloading": "{{source}} からダウンロード中",
       "connecting": "ダウンロード元を選んでいます",
       "importing": "ローカルファイルを取り込み中",
+      "imported": "取り込んだモデル",
       "verifying": "ファイルを確認中"
     },
     "source": {

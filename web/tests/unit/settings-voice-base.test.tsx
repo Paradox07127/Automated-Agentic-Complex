@@ -24,9 +24,9 @@ const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '
 const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
 const LIB: WireVoiceModels = {
-  models: [{ id: 'Q8_0', name: 'Q8_0', precision: 'Q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: true, current: true, source: 'huggingface@e4fae64' }],
+  models: [{ id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: true, current: true, source: 'huggingface@e4fae64' }],
   job: null,
-  current: 'Q8_0',
+  current: 'q8_0',
 };
 const READY: WireVoiceBaseModel = {
   state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: false, old: [],
@@ -252,7 +252,33 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     expect(within(current).queryByText('使用中')).toBeNull();
   });
 
-  it('says why a download failed and offers it again', async () => {
+  it('says the base model is being checked while agentd verifies it', async () => {
+    base = { ...READY, state: 'verifying' };
+    await draw('gsv_cpp');
+    const current = await openPanel();
+    expect(within(current).queryByText('核对中')).not.toBeNull();
+  });
+
+  it('still lists the Breeze models when the base model cannot be read, and reads it again on 重试', async () => {
+    const request = vi.mocked(window.agenticComplex!.agentd.request);
+    const stubbed = request.getMockImplementation()!;
+    let fail = true;
+    request.mockImplementation(((method: string, path: string, body?: unknown) => {
+      if (fail && path === '/voice/base') return Promise.reject(new Error('agentd went away'));
+      return stubbed(method as 'GET', path, body);
+    }) as typeof stubbed);
+    await draw('breeze_cpp');
+    await click(await waitFor(foldKey));
+    await waitFor(() => row('标准', panel()));
+    const unread = row('当前版本', panel());
+    expect(unread.textContent).toContain('未读取');
+    fail = false;
+    await click(within(unread).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(row('当前版本', panel()).textContent).toContain('gsv-v5-9bee803'));
+  });
+
+  it('says why a download failed and offers it again'
+, async () => {
     base = { ...ABSENT, state: 'failed', reason: 'import_missing:3' };
     await draw('breeze_cpp');
     const current = await openPanel();

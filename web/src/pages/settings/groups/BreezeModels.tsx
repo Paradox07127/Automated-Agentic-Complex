@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
@@ -39,30 +40,32 @@ export function breezeEstimate(m: WireVoiceModels | null): number | null {
 export const modelName = (m: WireVoiceModel): string =>
   m.precision ? i18next.t(`settingsGroups:breeze.plain.${m.precision}`, { defaultValue: m.name }) : m.name;
 
-/** GET /voice/models, read on mount and every second while a download or import runs, until none does or the card closes. */
+const MODELS_KEY = ['voice', 'models'] as const;
+
+/** GET /voice/models, one cache entry for the voice card and 说话's row: read while on, and every second while the last answer had
+ *  a download or import running. A failed read keeps the last answer and sets failed. */
 export function useBreezeModels(on: boolean) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
-  const [models, setModels] = useState<WireVoiceModels | null>(null);
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: MODELS_KEY,
+    queryFn: readVoiceModels,
+    enabled: on,
+    refetchInterval: (query) => (jobRuns(query.state.data?.job ?? null) ? POLL_MS : false),
+  });
+  const models = on ? (q.data ?? null) : null;
+  const failed = on && q.isError;
   const notify = useRef(model.notify);
   notify.current = model.notify;
-  const read = useCallback(() => readVoiceModels().then(setModels, () => setModels(null)), []);
-  useEffect(() => {
-    if (on) void read();
-  }, [on, read]);
-  const running = jobRuns(models?.job ?? null);
-  useEffect(() => {
-    if (!on || !running) return;
-    const timer = setInterval(() => void read(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [on, running, read]);
+  const read = useCallback(() => void qc.invalidateQueries({ queryKey: MODELS_KEY }), [qc]);
   /** Runs a write and takes the library it answers, or reads it again after one that answers with something else. */
   const act = (call: () => Promise<unknown>, failText: string) =>
     call().then(
-      (r) => (r && typeof r === 'object' && 'models' in r ? setModels(r as WireVoiceModels) : void read()),
+      (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
       (e) => notify.current({ message: t('breeze.actFailed', { what: failText, error: failure(e).text }), severity: 'danger', persistent: true }),
     );
-  return { models, read, act };
+  return { models, failed, read, act };
 }
 
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
@@ -75,7 +78,19 @@ export function useVoiceBase(on: boolean) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
   const [base, setBase] = useState<WireVoiceBaseModel | null>(null);
-  const read = useCallback(() => readVoiceBase().then(setBase, () => setBase(null)), []);
+  // A failed read keeps the last answer, so a running download keeps its row and its poll.
+  const [readFailed, setReadFailed] = useState(false);
+  const read = useCallback(
+    () =>
+      readVoiceBase().then(
+        (b) => {
+          setBase(b);
+          setReadFailed(false);
+        },
+        () => setReadFailed(true),
+      ),
+    [],
+  );
   useEffect(() => {
     if (on) void read();
   }, [on, read]);
@@ -87,6 +102,7 @@ export function useVoiceBase(on: boolean) {
   }, [on, running, read]);
   const took = (b: WireVoiceBaseModel) => {
     setBase(b);
+    setReadFailed(false);
     reload('diag');
   };
   const failed = (key: 'services.baseDownloadFailed' | 'services.baseCancelFailed' | 'services.baseImportFailed' | 'services.baseModel.deleteFailed') => (e: unknown) =>
@@ -134,7 +150,7 @@ export function useVoiceBase(on: boolean) {
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => deleteOldVoiceBase(o.version).then(took, failed('services.baseModel.deleteFailed')),
     });
-  return { base, retry, cancel, importFolder, remove, replace, removeOld };
+  return { base, failed: readFailed, read, retry, cancel, importFolder, remove, replace, removeOld };
 }
 
 export type VoiceBase = ReturnType<typeof useVoiceBase>;
@@ -168,7 +184,9 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
           </span>
         }
         state={
-          BASE_RUNS.has(x.state) ? null : x.in_use && x.state === 'ready' ? (
+          x.state === 'verifying' ? (
+            <StatusTag state="waiting" label={t('services.baseModel.verifying')} />
+          ) : x.state === 'downloading' ? null : x.in_use && x.state === 'ready' ? (
             <StatusTag state="ok" label={t('breeze.inUse')} />
           ) : (
             <StatusTag state={tone} label={label} />
@@ -242,7 +260,7 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
  *  then 句中声音 under Breeze. voiceOn: the voice feature runs; while it is off nothing is read and there is no fold, only a row saying so. */
 export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model } = useSettings();
+  const { model, sel } = useSettings();
   const c = useControls();
   const m = b.models;
   const current = m?.models.find((x) => x.id === m.current) ?? null;
@@ -276,7 +294,7 @@ export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b
 
   const jobName = (j: WireVoiceModelJob) => {
     const x = m?.models.find((y) => y.id === j.id);
-    return x ? modelName(x) : j.id;
+    return x ? modelName(x) : t('breeze.job.imported');
   };
   const jobText = (j: WireVoiceModelJob) =>
     j.state === 'importing' ? t('breeze.job.importing')
@@ -287,23 +305,45 @@ export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b
   const retryable = job ? m?.models.find((x) => x.id === job.id && x.precision !== null) : undefined;
 
   const offer = breeze && m && !current && !job && fallback && (
-    <Btn disabled={disabled} disabledReason={off} onClick={() => download(fallback)}>
-      {t('breeze.downloadSize', { size: downloadSize(fallback.bytes) })}
-    </Btn>
+    fallback.installed ? (
+      <Btn disabled={disabled} disabledReason={off} onClick={() => activate(fallback)}>
+        {t('breeze.activate')}
+      </Btn>
+    ) : (
+      <Btn disabled={disabled} disabledReason={off} onClick={() => download(fallback)}>
+        {t('breeze.downloadSize', { size: downloadSize(fallback.bytes) })}
+      </Btn>
+    )
+  );
+  const unread = (id: string, title: string, retry: () => void) => (
+    <SetRow
+      id={id}
+      title={title}
+      desc={t('shared.unread')}
+      indent
+      control={
+        <Btn size="sm" onClick={retry}>
+          {t('common:actions.retry')}
+        </Btn>
+      }
+    />
   );
 
   return (
     <div className={styles.library} data-breeze-models="">
-      {voiceOn && m && v.base ? (
+      {/* Each part draws from its own read once both have answered. */}
+      {voiceOn && (m || b.failed) && (v.base || v.failed) ? (
         <Fold
           label={t('breeze.model')}
           info={t('breeze.estimateInfo')}
-          summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep')) : t('breeze.noModel')}
+          summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep')) : m ? t('breeze.noModel') : t('shared.unread')}
           right={offer || undefined}
+          autoOpen={sel === 'voiceModelSource'}
         >
           <div className={styles.models} role="region" aria-label={t('breeze.model')}>
             <SecHead title={t('services.baseModel.groupBreeze')} />
-            {m.models.map((x) => {
+            {!m && unread('voiceModelUnread', t('breeze.model'), b.read)}
+            {m?.models.map((x) => {
               const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryText(x.estimate_gib)].join(t('breeze.sep'));
               return (
                 <SetRow
@@ -357,7 +397,14 @@ export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b
                 {t('breeze.licenceLink')}
               </a>
             </p>
-            <BaseRows v={v} base={v.base} estimate={gsvEstimate} disabled={disabled} />
+            {v.base ? (
+              <BaseRows v={v} base={v.base} estimate={gsvEstimate} disabled={disabled} />
+            ) : (
+              <>
+                <SecHead title={t('services.baseModel.group')} />
+                {unread('voiceBaseModel', t('services.baseModel.current'), () => void v.read())}
+              </>
+            )}
             <SetRow
               id="voiceModelSource"
               title={labelOf('voiceModelSource')}

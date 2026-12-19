@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type MicDevice } from '../../../bridge';
-import { downloadVoiceModel, readVoiceModels, resetVoice, retryVoiceBase } from '../../../bridge/agentd';
+import { activateVoiceModel, downloadVoiceModel, resetVoice, retryVoiceBase } from '../../../bridge/agentd';
 import { downloadSize, voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
-import type { WireVoiceModels } from '../../../domain/wire';
 import { failure } from '../api';
 import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
@@ -12,6 +11,7 @@ import type { DiagView } from '../diag';
 import { Btn, StatusTag, Switch, useCountdown } from '../../../ui';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
+import { useBreezeModels } from './BreezeModels';
 import { defaultModel, jobRuns } from './breezeLibrary';
 import { QuietHoursRow, useProactiveSettings } from './SpeakCompanion';
 import { SpeakWhenRow } from './SpeakWhen';
@@ -63,7 +63,9 @@ function MicDeviceRow() {
     <SetRow
       id="micDevice"
       title={labelOf('micDevice')}
-      desc={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : t('micDevice.desc')}
+      // The subtitle stays in view where the page moves descriptions to its foot line.
+      subtitle={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : undefined}
+      desc={denied ? undefined : t('micDevice.desc')}
       info={t('micDevice.info')}
       indent
       disabled={denied}
@@ -112,13 +114,11 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
         )
       : reconnect();
   const noModel = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'breeze_model_absent';
-  const [models, setModels] = useState<WireVoiceModels | null>(null);
-  useEffect(() => {
-    if (noModel) void readVoiceModels().then(setModels, () => setModels(null));
-  }, [noModel]);
-  const offer = noModel && models && !jobRuns(models.job) ? defaultModel(models) : undefined;
-  const downloadModel = (id: string) =>
-    void downloadVoiceModel(id).then(setModels, (e) => model.notify({ message: t('breeze.actFailed', { what: t('breeze.download'), error: failure(e).text }), severity: 'danger', persistent: true }));
+  const library = useBreezeModels(noModel);
+  const models = library.models;
+  const offer = noModel && models && !models.current && !jobRuns(models.job) ? defaultModel(models) : undefined;
+  const downloadModel = (id: string) => void library.act(() => downloadVoiceModel(id), t('breeze.download'));
+  const activateModel = (id: string) => void library.act(() => activateVoiceModel(id), t('breeze.activate'));
   const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
@@ -155,11 +155,16 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
         indent
         control={
           <>
-            {offer && (
-              <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => downloadModel(offer.id)}>
-                {t('breeze.downloadSize', { size: downloadSize(offer.bytes) })}
-              </Btn>
-            )}
+            {offer &&
+              (offer.installed ? (
+                <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => activateModel(offer.id)}>
+                  {t('breeze.activate')}
+                </Btn>
+              ) : (
+                <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => downloadModel(offer.id)}>
+                  {t('breeze.downloadSize', { size: downloadSize(offer.bytes) })}
+                </Btn>
+              ))}
             {local && down ? (
               <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={retryLocal}>
                 {t('common:actions.retry')}

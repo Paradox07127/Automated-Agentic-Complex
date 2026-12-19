@@ -17,10 +17,12 @@ export function jobFailure(reason: string | null): string {
 export function breezeBase(m: WireVoiceModels): WireVoiceBase {
   const bytes = (id: string | null) => m.models.find((x) => x.id === id)?.bytes ?? 0;
   const job = m.job;
+  // A job's bytes are those on disk so far; its total is its model's size.
+  const total = (j: WireVoiceModelJob) => m.models.find((x) => x.id === j.id)?.bytes ?? j.bytes;
   if (job && jobRuns(job)) {
-    return { state: job.state === 'verifying' ? 'verifying' : 'downloading', fraction: job.fraction, bytes_done: Math.round(job.fraction * job.bytes), bytes_total: job.bytes, reason: null };
+    return { state: job.state === 'verifying' ? 'verifying' : 'downloading', fraction: job.fraction, bytes_done: job.bytes, bytes_total: total(job), reason: null };
   }
   if (m.current) return { state: 'ready', fraction: null, bytes_done: null, bytes_total: bytes(m.current), reason: null };
-  if (job) return { state: 'failed', fraction: null, bytes_done: null, bytes_total: job.bytes, reason: job.reason };
+  if (job) return { state: 'failed', fraction: null, bytes_done: null, bytes_total: total(job), reason: job.reason };
   return { state: 'absent', fraction: null, bytes_done: null, bytes_total: defaultModel(m)?.bytes ?? 0, reason: null };
 }

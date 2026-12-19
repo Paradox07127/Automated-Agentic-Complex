@@ -9001,6 +9001,7 @@ export interface Resources {
         "group": "GPT-SoVITS 底模",
         "current": "当前版本",
         "failed": "失败",
+        "verifying": "核对中",
         "replace": "替换",
         "more": "更多",
         "old": "旧版本",
@@ -9023,7 +9024,7 @@ export interface Resources {
       "sep": " │ ",
       "imported": "本地导入",
       "plain": {
-        "Q8_0": "标准",
+        "q8_0": "标准",
         "q4_k": "精简",
         "f16": "完整"
       },
@@ -9039,6 +9040,7 @@ export interface Resources {
         "downloading": "正在从 {{source}} 下载",
         "connecting": "正在选择下载来源",
         "importing": "正在导入本地文件",
+        "imported": "导入的模型",
         "verifying": "正在核对文件"
       },
       "source": {
