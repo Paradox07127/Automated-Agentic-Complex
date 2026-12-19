@@ -224,6 +224,21 @@ class GeneratedImportTests(unittest.TestCase):
         q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.outer(angle,[1,1,0])/math.sqrt(2)))
         np.testing.assert_allclose(t[-1,j],t[0,j],rtol=0,atol=1e-6)
         self.assertLess(rotation_angles(q[-1,j],q[0,j]),1e-3)
+    def testSecondaryBonesCrossFromOneSideToTheOtherAsTheirDriverTurnsThroughAHalfTurn(self):
+        # Samples of the forearm turned up to 2.6 rad either way about x; the twist bone turns 0.4 times that about z, so
+        # its poses at the two ends lie 119 degrees apart.
+        theta=np.linspace(-2.6,2.6,261);x=np.stack([theta,0*theta,0*theta],1)
+        turn=secondary_fit.qexp(np.stack([0*theta,0*theta,.4*theta],1))[:,None]
+        model=dict(groups=[dict(drivers=['Bip001_R_Forearm'],bones=['Bip001_R_ForeTwist'],x=x,low=x.min(0),high=x.max(0),
+                                t=np.zeros((len(x),1,3)),r=turn)],fingers=dict(default={}))
+        j=self.rig.ids['Bip001_R_ForeTwist'];rest=np.array(self.doc['nodes'][j]['rotation'],float)
+        # The forearm turns from 2 to 4.4 rad about x, 0.01 rad per frame: past the half turn it is 1.88 rad about -x.
+        angle=np.arange(2,4.4001,.01)
+        q,_=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.outer(angle,[1,0,0])))
+        ends=rotation_angles(turn[0,0],turn[-1,0])
+        self.assertLess(steps(q[:,j]).max(),ends/4)
+        want=secondary_fit.qmul(rest,secondary_fit.qexp(np.array([0,0,.4*(angle[-1]-2*np.pi)])))
+        self.assertLess(rotation_angles(q[-1,j],want),1)
     def testTurnsAroundAHalfTurnBlendToAHalfTurn(self):
         # 179 and 181 degrees about x; stored with w >= 0 they point opposite ways and an unaligned mean cancels to rest.
         half=np.radians([179,181])/2

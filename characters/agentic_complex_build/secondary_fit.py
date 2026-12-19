@@ -341,8 +341,9 @@ def weights(x, query, low, high):
 def _blend(w, t, r):
     """(positions (F, B, 3), unit turns (F, B, 4)): the w-weighted means of the samples' t (S, B, 3) and r (S, B, 4)."""
     # Each sample on the hemisphere of the query's heaviest one: turns near a half turn otherwise cancel.
-    side = np.where(np.einsum('sbc,fbc->fsb', r, r[w.argmax(1)]) < 0, -1., 1.)
-    out = np.einsum('fsb,sbc->fbc', w[:, :, None]*side, r)
+    ref, out = r[w.argmax(1)], np.empty((len(w),)+r.shape[1:])
+    for b in range(r.shape[1]):
+        out[:, b] = (w*np.where(ref[:, b]@r[:, b].T < 0, -1., 1.))@r[:, b]
     return (w@t.reshape(len(t), -1)).reshape(len(w), -1, 3), out/np.linalg.norm(out, axis=-1, keepdims=True)
 
 
@@ -367,7 +368,17 @@ def _kmeans(x, k, rng, restarts=8, iterations=100):
 
 def fit_fingers(names, pose, fingers):
     """fingers: roles' finger joint names per side."""
-    out = dict(default={}, clusters={})
+    out = dict(default={})
+    for side in 'LR':
+        cols = [k for k, n in enumerate(names) if n in fingers[side]]
+        if cols:
+            out['default'].update({names[k]: m.tolist() for k, m in zip(cols, qmean(pose[:, cols, 3:7]))})
+    return out
+
+
+def finger_clusters(names, pose, fingers):
+    """{side: k-means hand poses with their shares}, the report's upper bound for the fingers."""
+    out = {}
     rng = np.random.default_rng(0)
     for side in 'LR':
         cols = [k for k, n in enumerate(names) if n in fingers[side]]
@@ -377,10 +388,9 @@ def fit_fingers(names, pose, fingers):
         mean = qmean(q)
         q = np.where(np.sum(q*mean, -1, keepdims=True) < 0, -q, q)
         label = _kmeans(q.reshape(len(q), -1), min(CLUSTERS, len(q)), rng)
-        out['default'].update({names[k]: m.tolist() for k, m in zip(cols, mean)})
-        out['clusters'][side] = [dict(share=float(np.mean(label == c)),
-                                      pose={names[k]: m.tolist() for k, m in zip(cols, qmean(q[label == c]))})
-                                 for c in range(label.max()+1)]
+        out[side] = [dict(share=float(np.mean(label == c)),
+                          pose={names[k]: m.tolist() for k, m in zip(cols, qmean(q[label == c]))})
+                     for c in range(label.max()+1)]
     return out
 
 
@@ -444,20 +454,62 @@ def apply(model, rig_doc, q, t):
     q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
     for group in model['groups']:
         low, high = np.asarray(group['low'], float), np.asarray(group['high'], float)
-        query = []
-        for k, d in enumerate(group['drivers']):
-            principal = qlog(qmul(qconj(q0[index[d]]), q[:, index[d]]))
-            turned = unwrap(principal)
-            # Whole turns out of the samples' reach and back within it: the principal vector, as the samples are.
-            reach = np.linalg.norm(np.maximum(np.abs(low[3*k:3*k+3]), np.abs(high[3*k:3*k+3])))
-            back = (np.linalg.norm(turned, axis=-1) > reach) & (np.linalg.norm(principal, axis=-1) <= reach)
-            query.append(np.where(back[:, None], principal, turned))
-        query = np.concatenate(query, 1)
+        # Each driver's rotation has two rotation vectors near the samples: the principal one and the one a whole turn
+        # the other way about the same axis.
+        principal = np.stack([qlog(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
+        angle = np.linalg.norm(principal, axis=-1, keepdims=True)
+        axis = np.where(angle > 1e-12, principal/np.maximum(angle, 1e-12), [1., 0, 0])
+        candidate = np.stack([principal, principal-2*np.pi*axis], 2)
+        # Squared distance of each candidate outside the samples' box (F, drivers, 2).
+        box = low.reshape(-1, 3)[:, None], high.reshape(-1, 3)[:, None]
+        outside = ((candidate-np.clip(candidate, *box))**2).sum(-1)
+        first = outside.argmin(-1)
+        # The other candidate's extra distance outside on the kernel's scale, widened as the nearer one lies outside.
+        nearer = np.take_along_axis(outside, first[..., None], 2)[..., 0]
+        penalty = (outside.max(-1)-nearer)/(2*np.maximum(BANDWIDTH**2, nearer))
         x, samples_t, samples_r = (np.asarray(group[name], float) for name in ('x', 't', 'r'))
         position, turn = np.zeros((len(q), len(group['bones']), 3)), np.zeros((len(q), len(group['bones']), 4))
+
+        def kernel(frames, swap):
+            """Kernel weights at the frames with the drivers in swap taking their other candidate, and the clamped
+            query's squared distance to its nearest sample."""
+            pick = first[frames] ^ swap
+            query = np.take_along_axis(candidate[frames], pick[..., None, None], 2)[:, :, 0].reshape(len(frames), -1)
+            clamped = np.clip(query, low, high)
+            near = np.maximum((clamped*clamped).sum(1)[:, None]+(x*x).sum(1)[None]-2*clamped@x.T, 0).min(1)
+            return weights(x, query, low, high), near, penalty[frames][:, swap].sum(1)
         for s in range(0, len(q), FRAME_BLOCK):
-            position[s:s+FRAME_BLOCK], turn[s:s+FRAME_BLOCK] = _blend(
-                weights(x, query[s:s+FRAME_BLOCK], low, high), samples_t, samples_r)
+            block = np.arange(s, min(s+FRAME_BLOCK, len(q)))
+            w, near, _ = kernel(block, np.zeros(len(group['drivers']), bool))
+            # A combination of candidates mixes in by exp(-its penalties - its nearest sample's extra squared distance
+            # on the kernel's widened scale); a driver's other candidate counts where that can exceed exp(-25).
+            ambiguous = penalty[block] <= (25+near/(2*BANDWIDTH**2))[:, None]
+            # Every combination of other candidates over the drivers some frame keeps.
+            combos = set()
+            for row in np.unique(ambiguous, axis=0):
+                subsets = [()]
+                for k in np.flatnonzero(row):
+                    subsets += [c+(k,) for c in subsets]
+                combos.update(subsets)
+            mixed = []
+            for combo in sorted(combos-{()}):
+                swap = np.zeros(len(group['drivers']), bool)
+                swap[list(combo)] = True
+                rows = np.flatnonzero(np.all(ambiguous[:, swap], 1))
+                mixed.append((rows,)+kernel(block[rows], swap))
+            if mixed:
+                least = near.copy()
+                for rows, _, d, _ in mixed:
+                    np.minimum.at(least, rows, d)
+                scale = 2*np.maximum(BANDWIDTH**2, least)
+                share = np.exp(-(near-least)/scale)
+                w = w*share[:, None]
+                for rows, wc, d, p in mixed:
+                    m = np.exp(-p-(d-least[rows])/scale[rows])
+                    w[rows] += m[:, None]*wc
+                    share[rows] += m
+                w /= share[:, None]
+            position[block], turn[block] = _blend(w, samples_t, samples_r)
         for b, name in enumerate(group['bones']):
             if name in index:
                 j = index[name]
@@ -598,7 +650,7 @@ def evaluate(data):
             tau = roll(qmul(truth[:, s, 3:7], qconj(rest[s, 3:7])), u)
             rule = qmul(qexp(axis*(share*tau)[:, None]), np.broadcast_to(rest[k, 3:7], (len(tau), 4)))
             add(cls, 'share_rule', name, pos(rest[k, :3]), angle_between_deg(rule, truth[:, k, 3:7]))
-    for side, clusters in model['fingers']['clusters'].items():
+    for side, clusters in finger_clusters(names, pose[~test], data['fingers']).items():
         fingers = list(clusters[0]['pose'])
         cols = [column[n] for n in fingers]
         real = truth[:, cols, 3:7]
