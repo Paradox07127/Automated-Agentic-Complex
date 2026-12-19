@@ -1,0 +1,93 @@
+/* Node plate: a light ring and a shadow straight down; lit adds a yellow left bar, lock sinks into the ground. */
+.node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  padding: 0 var(--ef-sp-8);
+  border: 0;
+  background: linear-gradient(180deg, var(--ef-surface-3), var(--ef-surface-2));
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim),
+    var(--ef-shadow-node);
+  color: var(--ef-text-1);
+  font: var(--ef-t-table);
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.node:hover {
+  filter: brightness(1.12);
+}
+
+.node:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.node[data-state='lit'] {
+  box-shadow:
+    inset 3px 0 0 var(--ef-accent),
+    inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-accent) 45%, transparent),
+    var(--ef-shadow-node);
+}
+
+.node[data-state='lock'] {
+  background: var(--ef-row);
+  color: var(--ef-text-3);
+}
+
+.node[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-focus) var(--ef-text-1),
+    0 0 0 3px var(--ef-slab),
+    var(--ef-shadow-node);
+}
+
+.node[data-state='lit'][aria-pressed='true'] {
+  box-shadow:
+    inset 3px 0 0 var(--ef-accent),
+    inset 0 0 0 var(--ef-lw-focus) var(--ef-text-1),
+    0 0 0 3px var(--ef-slab),
+    var(--ef-shadow-node);
+}
+
+/* Ports: a ring on the edge; a toned port is a filled diamond (a pose colour). */
+.port {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  translate: 0 -50%;
+  border: 1.5px solid var(--ef-g-state-closed);
+  border-radius: 50%;
+  background: var(--ef-row);
+}
+
+.port[data-side='in'] {
+  left: -5px;
+}
+
+.port[data-side='out'] {
+  right: -5px;
+}
+
+.node[data-state='lit'] .port[data-side='out'] {
+  border-color: var(--ef-accent);
+  background: var(--ef-accent);
+}
+
+.port[data-tone] {
+  border: 0;
+  border-radius: 0;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--ef-canvas);
+  transform: rotate(45deg);
+}
+
+.port[data-link] {
+  cursor: crosshair;
+}

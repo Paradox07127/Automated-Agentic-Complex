@@ -3,6 +3,13 @@
   "readFailed": "読み込み失敗：{{reason}}",
   "clickToType": "{{label}}：{{value}}、クリックして入力",
   "range": "{{label}}（{{min}}–{{max}}）",
+  "canvas": {
+    "zoom": "ズーム",
+    "zoomOut": "縮小",
+    "zoomIn": "拡大",
+    "arrange": "整列",
+    "fitAll": "全体を表示"
+  },
   "btn": {
     "mouseOnly": "マウスクリックのみ"
   },

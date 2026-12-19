@@ -10144,6 +10144,13 @@ export interface Resources {
     "readFailed": "读取失败：{{reason}}",
     "clickToType": "{{label}}：{{value}}，点击输入",
     "range": "{{label}}（{{min}}–{{max}}）",
+    "canvas": {
+      "zoom": "缩放",
+      "zoomOut": "缩小",
+      "zoomIn": "放大",
+      "arrange": "整理",
+      "fitAll": "看全部"
+    },
     "btn": {
       "mouseOnly": "仅限鼠标点击"
     },

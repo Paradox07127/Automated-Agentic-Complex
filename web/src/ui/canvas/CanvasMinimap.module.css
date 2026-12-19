@@ -1,0 +1,26 @@
+.map {
+  position: relative;
+  overflow: hidden;
+  background: var(--ef-hud-plate);
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint),
+    var(--ef-shadow-node);
+}
+
+.item {
+  position: absolute;
+  background: var(--ef-hud-ink-rail);
+}
+
+.item[data-state='lit'] {
+  background: var(--ef-accent);
+}
+
+.item[data-state='lock'] {
+  background: var(--ef-g-reddot);
+}
+
+.seen {
+  position: absolute;
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-text-1);
+}

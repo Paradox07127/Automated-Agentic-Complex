@@ -44,7 +44,7 @@ function featureModule(path: string): Record<string, unknown> {
 }
 
 // Demos in `X.demos.tsx` beside ui, game and chart components pair with their barrel's components, as feature demos do.
-const uiDemoModules = import.meta.glob<Record<string, unknown>>(['../../../src/ui/*.demos.tsx', '../../../src/ui/fx/*.demos.tsx'], { eager: true });
+const uiDemoModules = import.meta.glob<Record<string, unknown>>(['../../../src/ui/*.demos.tsx', '../../../src/ui/fx/*.demos.tsx', '../../../src/ui/canvas/*.demos.tsx'], { eager: true });
 const gameDemoModules = import.meta.glob<Record<string, unknown>>('../../../src/ui/game/*.demos.tsx', { eager: true });
 const chartDemoModules = import.meta.glob<Record<string, unknown>>('../../../src/charts/*.demos.tsx', { eager: true });
 

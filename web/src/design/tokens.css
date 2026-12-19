@@ -89,6 +89,7 @@
   --ef-shadow-key: 0 3px 6px -1px rgba(0,0,0,.42);
   --ef-shadow-knob: 0 2px 3px rgba(0,0,0,.3);
   --ef-btn-press-shade: rgba(0,0,0,.14);
+  --ef-shadow-node: 0 4px 6px -2px rgba(0,0,0,.6);
   --ef-bg-canvas: #161616;
   --ef-bg-base: #191919;
   --ef-band: #141414;
@@ -237,6 +238,7 @@
   --ef-g-btn-dark-hover: #525252;
   --ef-g-btn-dark-press: #2F2F2F;
   --ef-g-mission-green: #C7FF00;
+  --ef-g-violet: #B79CFF;
   --ef-g-complete-line: #FFD800;
   --ef-g-wiki-sel: #3F3F3F;
   --ef-g-wiki-normal: rgba(178,178,178,.749);
@@ -379,6 +381,7 @@
   --ef-shadow-key: 0 3px 6px -1px rgba(0,0,0,.26);
   --ef-shadow-knob: 0 2px 3px rgba(0,0,0,.2);
   --ef-btn-press-shade: rgba(0,0,0,.14);
+  --ef-shadow-node: 0 4px 6px -2px rgba(0,0,0,.3);
   --ef-bg-canvas: #ECECE9;
   --ef-bg-base: #F4F4F2;
   --ef-band: #E1E0DC;
@@ -527,6 +530,7 @@
   --ef-g-btn-dark-hover: #525252;
   --ef-g-btn-dark-press: #2F2F2F;
   --ef-g-mission-green: #C7FF00;
+  --ef-g-violet: #B79CFF;
   --ef-g-complete-line: #FFD800;
   --ef-g-wiki-sel: #3F3F3F;
   --ef-g-wiki-normal: rgba(178,178,178,.749);

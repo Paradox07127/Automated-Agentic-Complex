@@ -857,6 +857,9 @@
     "color": 4,
     "space": 8
   },
+  "src/ui/canvas/CanvasNode.tsx": {
+    "btn": 1
+  },
   "src/ui/fieldParts.tsx": {
     "btn": 1
   },

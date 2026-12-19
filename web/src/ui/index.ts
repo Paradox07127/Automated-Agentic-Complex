@@ -52,3 +52,4 @@ export * from './Toast';
 export * from './useCountdown';
 export * from './useRegion';
 export * from './fx';
+export * from './canvas';

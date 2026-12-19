@@ -1,0 +1,100 @@
+/* Viewport: clips, never scrolls (a focused node off screen must not scroll it); the world is moved by one transform. */
+.root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 600px;
+  overflow: clip;
+  background: var(--ef-canvas);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.root[data-panning] {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+/* With a node selected, the wires that do not touch it step back. */
+.world[data-dim] [data-wire]:not([data-hot]) {
+  opacity: 0.28;
+}
+
+.link {
+  fill: none;
+  stroke: var(--ef-text-1);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.dock {
+  position: absolute;
+  right: var(--ef-sp-16);
+  bottom: var(--ef-sp-16);
+  display: grid;
+  justify-items: end;
+  gap: var(--ef-sp-12);
+  cursor: default;
+}
+
+.legend {
+  position: absolute;
+  left: var(--ef-sp-16);
+  bottom: var(--ef-sp-16);
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-16);
+  height: var(--ef-h-md);
+  padding: 0 var(--ef-sp-12);
+  border-radius: calc(var(--ef-h-md) / 2);
+  background: var(--ef-hud-plate);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+}
+
+.mark {
+  width: 22px;
+  height: 0;
+  border-top: 2px dashed var(--ef-g-state-closed);
+}
+
+.mark[data-mark='lit'] {
+  border-top: 2px solid var(--ef-accent);
+}
+
+.mark[data-mark='missing'] {
+  border-top-color: var(--ef-danger-vivid);
+}
+
+.mark[data-mark='join'] {
+  width: 9px;
+  height: 9px;
+  margin: 0 var(--ef-sp-2);
+  border: 1.5px solid var(--ef-g-state-closed);
+  transform: rotate(45deg);
+}
+
+.mark[data-mark='tone'] {
+  width: 8px;
+  height: 8px;
+  margin: 0 var(--ef-sp-2);
+  border: 0;
+  background: var(--tone);
+  transform: rotate(45deg);
+}

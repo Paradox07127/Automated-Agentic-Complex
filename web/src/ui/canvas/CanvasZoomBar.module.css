@@ -1,0 +1,25 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-2);
+  height: var(--ef-h-md);
+  padding: 0 var(--ef-sp-8);
+  border-radius: calc(var(--ef-h-md) / 2);
+  background: var(--ef-hud-plate);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-hud-ink-faint);
+  color: var(--ef-text-1);
+}
+
+.pct {
+  min-width: 40px;
+  color: var(--ef-text-1);
+  font: var(--ef-t-num);
+  text-align: center;
+}
+
+.rule {
+  width: var(--ef-lw-hair);
+  height: 14px;
+  margin: 0 var(--ef-sp-4);
+  background: var(--ef-hud-ink-rail);
+}

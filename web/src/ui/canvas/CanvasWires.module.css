@@ -1,0 +1,93 @@
+.svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* off: grey dashes; lit: solid yellow; missing: red dashes that march toward the gap. */
+.wire {
+  fill: none;
+  stroke: var(--ef-g-state-closed);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.wire[data-state='lit'] {
+  stroke: var(--ef-accent);
+  stroke-dasharray: none;
+}
+
+.wire[data-state='missing'] {
+  stroke: var(--ef-danger-vivid);
+  animation: march 0.8s linear infinite;
+}
+
+.wire[data-hot] {
+  stroke-width: 2.6;
+}
+
+@keyframes march {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.arrow path {
+  fill: var(--ef-g-state-closed);
+}
+
+.arrow[data-state='lit'] path {
+  fill: var(--ef-accent);
+}
+
+.arrow[data-state='missing'] path {
+  fill: var(--ef-danger-vivid);
+}
+
+/* Slot on a wire: a capsule label; on a missing wire, an empty red dashed box to fill. */
+.slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  height: 20px;
+  padding: 0 var(--ef-sp-6);
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: var(--ef-canvas);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-line-strong);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.slot[data-state='lit'] {
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-accent) 70%, transparent);
+  color: var(--ef-accent-text);
+}
+
+.slot[data-state='missing'] {
+  height: auto;
+  padding: var(--ef-sp-6) var(--ef-sp-12);
+  border: 1.5px dashed var(--ef-danger-vivid);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ef-danger-vivid) 9%, var(--ef-canvas));
+  box-shadow: none;
+  color: var(--ef-text-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire[data-state='missing'] {
+    animation: none;
+  }
+}
+
+:global(.still) .wire[data-state='missing'] {
+  animation: none;
+}

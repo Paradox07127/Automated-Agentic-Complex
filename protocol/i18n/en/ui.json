@@ -3,6 +3,13 @@
   "readFailed": "Couldn't read: {{reason}}",
   "clickToType": "{{label}}: {{value}}, click to type",
   "range": "{{label}} ({{min}}–{{max}})",
+  "canvas": {
+    "zoom": "Zoom",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "arrange": "Tidy up",
+    "fitAll": "Show all"
+  },
   "btn": {
     "mouseOnly": "Mouse click only"
   },
