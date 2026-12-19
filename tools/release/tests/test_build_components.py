@@ -111,8 +111,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.prepared = prepared_fixture(self.root / 'prepared')
         self.pins = python_pins()
         site = self.prepared / 'python-site'
-        self.add_files(site, 'pydantic', {'pydantic/__init__.py': 'locked pydantic',
-                                        'shared/dependency.py': 'shared dependency'})
+        self.add_files(site, 'pydantic', {'pydantic/__init__.py': "'locked pydantic'",
+                                        'shared/dependency.py': "'shared dependency'"})
         self.web = self.root / 'web'; (self.web / 'assets').mkdir(parents=True)
         for name in ('main.html', 'stack.html', 'assets/main.js'):
             (self.web / name).write_text('web ' + name)
@@ -188,8 +188,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertTrue(wrapper.stat().st_mode & 0o111)
         self.assertEqual((runtime / 'licenses/numpy/LICENSE.txt').read_text(), 'synthetic numpy notice')
         runtime_site = runtime / 'lib/python3.12/site-packages'
-        self.assertEqual((runtime_site / 'pydantic/__init__.py').read_text(), 'locked pydantic')
-        self.assertEqual((runtime_site / 'shared/dependency.py').read_text(), 'shared dependency')
+        self.assertEqual((runtime_site / 'pydantic/__init__.py').read_text(), "'locked pydantic'")
+        self.assertEqual((runtime_site / 'shared/dependency.py').read_text(), "'shared dependency'")
         self.assertFalse((runtime_site / 'inherited.py').exists())
         self.assertEqual(list(runtime_site.rglob('obsolete.py')), [])
         actual = {normalized(dist.metadata['Name']): dist.version for dist in metadata.distributions(path=[str(runtime_site)])}
@@ -211,7 +211,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((service / 'agentd_launcher.py').read_bytes(), (ROOT / 'app/Resources/agentd_launcher.py').read_bytes())
         self.assertTrue((service / 'content/mmd/rotation.py').is_file())
         self.assertFalse((service / 'agentd/tests').exists())
-        self.assertFalse(list((service / 'agentd').rglob('__pycache__')))
+        self.assertFalse([path for path in (service / 'agentd').rglob('*.pyc') if str(ROOT).encode() in path.read_bytes()])
         ui = self.stage / 'web-ui/payload'
         self.assertEqual((ui / 'ui/main.html').read_bytes(), (self.web / 'main.html').read_bytes())
         self.assertEqual((ui / 'ui/art/brand/AppIcon.icns').read_bytes(), b'icon')
@@ -405,9 +405,19 @@ class BuildComponentsTests(unittest.TestCase):
         build_components.stage_runtime_python(self.stage, python=self.python,
                                               prepared_site=self.prepared / 'python-site', pins=self.pins)
         runtime = self.stage / 'runtime.python/payload'
-        self.assertEqual(list(runtime.rglob('*.pyc')), [])
+        self.assertFalse((runtime / 'lib/python3.12/__pycache__').exists())
+        self.assertFalse([path for path in runtime.rglob('*.pyc') if str(self.root).encode() in path.read_bytes()])
         self.assertEqual((runtime / 'lib/python3.12/_sysconfigdata__darwin_darwin.py').read_text(),
                          "build_time_vars = {'BINDIR': '/install/bin', 'CC': 'clang'}\n")
+
+    def test_site_and_agentd_ship_the_bytecode_a_read_only_runtime_imports_without_compiling(self):
+        self.stage_components()
+        for root, relative in ((self.stage / 'runtime.python/payload/lib/python3.12/site-packages', 'shared/dependency.py'),
+                               (self.stage / 'agentd/payload/agentd', 'daemon/main.py')):
+            pyc = Path(importlib.util.cache_from_source(str(root / relative))).read_bytes()
+            self.assertEqual(pyc[:4], importlib.util.MAGIC_NUMBER)
+            self.assertEqual(int.from_bytes(pyc[4:8], 'little'), 1)  # hash-based, never checked against the source
+            self.assertEqual(marshal.loads(pyc[16:]).co_filename, relative)
 
     def write_stdlib(self, stdlib):
         """A standard library with a package, the modules kept out of the zip, an extension module and a data file."""

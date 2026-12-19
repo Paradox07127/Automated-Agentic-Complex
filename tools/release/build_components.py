@@ -120,6 +120,13 @@ COMPILE_STDLIB = ('import pathlib, py_compile, sys\n'
                   'for source in root.rglob("*.py"):\n'
                   '    py_compile.compile(str(source), str(source.with_suffix(".pyc")), source.relative_to(root).as_posix(),\n'
                   '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
+# The runtime runs with -B and cannot write __pycache__ into the signed app, so without these every start compiles agentd
+# and its site again. Unchecked hash: the build's file dates do not survive signing and installing.
+COMPILE_TREE = ('import importlib.util, pathlib, py_compile, sys\n'
+                'root = pathlib.Path(sys.argv[1])\n'
+                'for source in root.rglob("*.py"):\n'
+                '    py_compile.compile(str(source), importlib.util.cache_from_source(str(source)), source.relative_to(root).as_posix(),\n'
+                '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
 # Dist-info files neither an import nor importlib.metadata reads.
 DIST_INFO_UNUSED = ('RECORD', 'INSTALLER', 'REQUESTED', 'WHEEL')
 
@@ -142,6 +149,10 @@ def zip_stdlib(python, stdlib, archive):
                     packed.writestr(zipfile.ZipInfo(name.as_posix()), (temporary / name).read_bytes(), zipfile.ZIP_DEFLATED)
     for directory in sorted((path for path in stdlib.rglob('*') if path.is_dir()), reverse=True):
         if not any(directory.iterdir()): directory.rmdir()
+
+
+def compile_tree(python, root):
+    subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_TREE, str(root)])
 
 
 def strip_python_site(site):
@@ -172,6 +183,7 @@ def stage_runtime_python(stage, *, python, prepared_site, pins):
     runtime_site = runtime / 'lib/python3.12/site-packages'
     copy_python_site(prepared_site, runtime_site)
     strip_python_site(runtime_site)
+    compile_tree(python / 'bin/python3', runtime_site)
     wrapper = runtime / 'bin/agentic-complex-python'
     wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n'); wrapper.chmod(0o755)
     shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
@@ -201,6 +213,7 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
     runtime_site = runtime / 'Lib/site-packages'
     copy_python_site(prepared_site, runtime_site)
     strip_python_site(runtime_site)
+    compile_tree(python / 'python.exe', runtime_site)
     # pywin32's Pythonwin IDE and help file: nothing in the runtime loads them.
     shutil.rmtree(runtime_site / 'pythonwin')
     (runtime_site / 'PyWin32.chm').unlink()
@@ -391,6 +404,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                            provides={}, requires={}))
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
+    compile_tree(stage / 'runtime.python/payload' / component['entrypoints']['python'], service / 'agentd')
     (service / 'browser').mkdir()
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
