@@ -386,6 +386,18 @@ test('image request: the window as JPEG, our own capture marked while it runs, p
   assert.equal(s.c.ownCaptureRecent(), false);
 });
 
+test('image request: a secure-input reading that is not false counts as secure input, nothing is captured or sent', async () => {
+  for (const reading of [{}, { secure_input: 'no' }, { secure_input: false }]) {
+    const s = await running({ policy: ALL_ON });
+    s.helper['attention.sample'] = (p) => p.signals_only === true ? ok({ ts: 0, locked: false, ...reading })
+      : ok({ ts: 0, locked: false, secure_input: false, front: TEXTEDIT_FRONT });
+    await s.request('image');
+    const captured = reading.secure_input === false;
+    assert.equal(s.ops().includes('capture.window'), captured, JSON.stringify(reading));
+    assert.equal(imagePosts(s.posts).some((b) => 'jpeg_base64' in b), captured, JSON.stringify(reading));
+  }
+});
+
 test('image request: screenshots off reports permission_denied without capturing', async () => {
   const s = await running({ policy: TEXT_ON });
   await s.request('image');

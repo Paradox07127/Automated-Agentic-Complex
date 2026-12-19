@@ -1,7 +1,7 @@
 // A launch from the app bundle: distribution.json,
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
@@ -120,17 +120,38 @@ test('a config.json that is no JSON object is moved to config.json.unreadable; t
   const library = readJSON(configPath).character_catalog;
   // An update keeps the library the user's characters were imported into.
   app.edit((d) => { d.buildVersion = '20261201.1'; });
-  for (const broken of ['{"mute": true,', '[]']) {
+  for (const [broken, aside] of [['{"mute": true,', `${configPath}.unreadable`], ['[]', `${configPath}.unreadable-2`]]) {
     write(configPath, broken);
     const launch = (await preparePackaged(app.options, tools.ports))!;
-    assert.equal(launch.configSetAside, `${configPath}.unreadable`, broken);
-    assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), broken);
+    assert.equal(launch.configSetAside, aside, broken);
+    assert.equal(readFileSync(aside, 'utf8'), broken);
     const fresh = readJSON(configPath);
     assert.equal(fresh.mute, false, broken);
     assert.equal(fresh.character_catalog, library, broken);
   }
+  // A second unreadable config keeps the first one set aside.
+  assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), '{"mute": true,');
   assert.equal(tools.calls.length, 1);
   assert.equal((await preparePackaged(app.options, tools.ports))!.configSetAside, null);
+});
+
+test('a launch that fails after finding config.json no JSON object leaves it in place; the next launch sets it aside and keeps the library', async (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
+  const library = readJSON(configPath).character_catalog;
+  app.edit((d) => { d.buildVersion = '20261201.1'; });
+  write(configPath, '{"mute": tru');
+  const webUI = join(app.bundle, 'web-ui'), away = join(root, 'web-ui');
+  renameSync(webUI, away);
+  await assert.rejects(() => preparePackaged(app.options, tools.ports), ConfigError);
+  assert.equal(readFileSync(configPath, 'utf8'), '{"mute": tru');
+  assert.equal(existsSync(`${configPath}.unreadable`), false);
+  renameSync(away, webUI);
+  const launch = (await preparePackaged(app.options, tools.ports))!;
+  assert.equal(launch.configSetAside, `${configPath}.unreadable`);
+  assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), '{"mute": tru');
+  assert.equal(readJSON(configPath).character_catalog, library);
+  assert.equal(tools.calls.length, 1);
 });
 
 test('an existing config keeps the user settings, and a gone catalog is reseeded', async (t) => {
@@ -182,10 +203,12 @@ test('a library of the old package format is deleted and a new one seeded; one o
   assert.equal(existsSync(join(own, 'current.json')), true);
 });
 
-test('a config.json that is not JSON and cannot be moved aside stops the launch with its path and is left as it is', async (t) => {
-  const app = packagedApp(temp(t)), path = join(app.support, 'config.json');
+test('a config.json that is not JSON and cannot be copied aside stops the launch with its path and is left as it is',
+  { skip: process.platform === 'win32' ? 'symlinks need a privilege on Windows' : false }, async (t) => {
+  const root = temp(t), app = packagedApp(root), path = join(app.support, 'config.json');
   write(path, '{"mute": tru');
-  write(join(app.support, 'config.json.unreadable', 'held'), '');
+  // A dangling link: no file there, yet nothing can be created at its name.
+  symlinkSync(join(root, 'nowhere'), join(app.support, 'config.json.unreadable'));
   await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
     (e) => e instanceof ConfigError && e.message === `配置文件不是有效的 JSON，未改动：${path}`);
   assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');

@@ -66,6 +66,18 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
 });
 
+test('a saved scope that cannot be read reports the connection and leaves the next start free', async () => {
+  const { entry, calls, s } = setup();
+  const read = s.scope;
+  let broken = true;
+  const scope = () => { if (broken) throw new Error('config.json is no JSON'); return read; };
+  Object.defineProperty(s, 'scope', { get: scope });
+  await entry('start').catch(() => {});
+  broken = false;
+  await entry('start');
+  assert.deepEqual(calls, ['connection', ['/live/start', { scope: 'display', fps: 30, video: false }]]);
+});
+
 test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {
   const { entry, calls, s } = setup({ consented: false, accept: false });
   await entry('start');

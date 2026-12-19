@@ -2,7 +2,7 @@
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
 import {
-  chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync,
+  chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
@@ -11,7 +11,7 @@ import { asObject } from '../common/json.ts';
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
-import { renameRetrying, writeAtomic } from './files.ts';
+import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './ops/settings.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
@@ -104,7 +104,7 @@ export interface PackagedLaunch {
   composition: Composition;
   /** The web-ui payload's `ui/` (its `art/` inside). */
   webRoot: string;
-  /** `config.json.unreadable` when this launch found config.json no JSON object and moved it there; else null. */
+  /** `config.json.unreadable` (`-2`, `-3` … beside earlier ones) when this launch found config.json no JSON object and copied it there; else null. */
   configSetAside: string | null;
 }
 
@@ -181,15 +181,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (existing !== null) {
     config = existing;
   } else {
-    if (original !== null) {
-      configSetAside = `${configPath}.unreadable`;
-      try {
-        renameRetrying(configPath, configSetAside);
-      } catch {
-        throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
-      }
-      appendLog(support, 'companion', 'ERROR config.json is no JSON object: moved to config.json.unreadable, the defaults take its place');
-    }
+    // Copied aside just before the new config replaces it, so a launch that fails leaves it in place.
+    if (original !== null) configSetAside = freePath(support, 'config.json.unreadable');
     config = {
       agentd_port: manifest.port, characters: [],
       // Not control+space: macOS switches the input source on it.
@@ -299,6 +292,14 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   // Validate the complete prospective config before changing the old one.
   parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
   if (original !== text) {
+    if (configSetAside !== null) {
+      try {
+        copyFileSync(configPath, configSetAside, constants.COPYFILE_EXCL);
+      } catch {
+        throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
+      }
+      appendLog(support, 'companion', `ERROR config.json is no JSON object: copied to ${basename(configSetAside)}, the defaults take its place`);
+    }
     writeAtomic(configPath, text, 0o600);
   }
   const catalog = config.character_catalog;

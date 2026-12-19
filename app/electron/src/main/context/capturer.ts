@@ -314,10 +314,10 @@ export class ContextCapturer {
     return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
   }
 
-  /** IsSecureEventInputEnabled through `attention.sample`; a helper that does not answer counts as secure input. */
+  /** IsSecureEventInputEnabled through `attention.sample`; a helper that does not answer `false` counts as secure input. */
   private async secureInputNow(): Promise<boolean> {
     const r = await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false });
-    return !r.ok || r.result.secure_input === true;
+    return !r.ok || r.result.secure_input !== false;
   }
 
   /** AXIsProcessTrusted: `permissions.status`'s accessibility (Windows has none to grant). */

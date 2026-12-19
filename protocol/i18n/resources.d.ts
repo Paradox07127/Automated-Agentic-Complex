@@ -425,7 +425,7 @@ export interface Resources {
     },
     "configReset": {
       "title": "设置文件损坏，已恢复默认设置",
-      "detail": "快捷键、开关等设置回到了初始状态，角色和聊天记录不受影响。原来的文件已改名为 config.json.unreadable。",
+      "detail": "快捷键、开关等设置回到了初始状态，角色和聊天记录不受影响。原来的文件另存了一份，「打开所在文件夹」会选中它。",
       "show": "打开所在文件夹"
     },
     "picker": {

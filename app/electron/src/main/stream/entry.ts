@@ -51,7 +51,7 @@ export function collaborationEntry(p: Ports) {
       return;
     }
     if (request) return;
-    const ticket = request = {}, scope = p.scope();
+    const ticket = request = {};
     const check = () => {
       if (ticket !== request || (resume && !resume.current())) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
@@ -59,6 +59,7 @@ export function collaborationEntry(p: Ports) {
       return true;
     };
     try {
+      const scope = p.scope();
       if (!check()) return;
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;

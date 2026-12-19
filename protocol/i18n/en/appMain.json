@@ -176,7 +176,7 @@
   },
   "configReset": {
     "title": "The settings file was damaged, so the default settings are back",
-    "detail": "Shortcuts, switches and other settings are back to how they started. Your characters and chat history are unaffected. The old file was renamed config.json.unreadable.",
+    "detail": "Shortcuts, switches and other settings are back to how they started. Your characters and chat history are unaffected. A copy of the old file was kept; Open containing folder selects it.",
     "show": "Open containing folder"
   },
   "picker": {
