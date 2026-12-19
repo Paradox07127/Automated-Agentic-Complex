@@ -24,6 +24,8 @@ for (const id of routeIds)
       test.setTimeout(300_000);
       const errors = collectErrors(page);
       await page.goto('main.html');
+      // src/i18n.ts awaits the display language at top level, so the route list can be set after the load event.
+      await page.waitForFunction(() => window.__EF_ROUTES__ !== undefined);
       const manifest = await page.evaluate(() => window.__EF_ROUTES__ ?? []);
       const route = manifest.find((r) => r.id === id);
       expect(route, `route ${id} is registered`).toBeTruthy();
