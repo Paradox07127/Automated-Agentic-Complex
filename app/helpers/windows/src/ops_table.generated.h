@@ -80,7 +80,7 @@ inline const std::vector<Op>& ops() {
         {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}, {"lifetime_ms", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"previous", "str+"}, {"selection_range", "bool"}}, {}},
         {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}, {"to_x", "num"}, {"to_y", "num"}, {"key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"}, {"modifiers", "arr<enum(cmd|ctrl|alt|shift)>"}, {"streaming", "bool"}, {"action_id", "str+"}, {"start", "uint"}, {"length", "uint"}}, {}},
         {"control.read", Platforms::both, {{"snapshot_id", "str+"}, {"element_id", "str+"}}, {}, {}},
-        {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {}, {}},
+        {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {{"token", "str+"}}, {}},
         {"control.respond", Platforms::both, {{"conn", "int+"}, {"response", "obj"}}, {}, {}},
         {"permissions.status", Platforms::both, {}, {}, {}},
         {"permissions.request", Platforms::both, {{"kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)"}}, {}, {}},

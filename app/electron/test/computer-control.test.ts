@@ -5,7 +5,7 @@ import spec from '../../../protocol/C12-platform-helper/ops.json' with { type: '
 import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
   ACTIONS, actParams, chooseApp, computerUseState, ControlError, type ControlReadState, controlRefusal, controlScreen, ControlSnapshots,
-  type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse,
+  type ControlTarget, controlTokenPath, decodeApps, decodeRequest, errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse,
   requestedInteger, type RunningApp, sameFrame, KEYS, MODIFIERS, POINT_ACTIONS, sameTarget, scrollDelta, SNAPSHOT, validSession,
 } from '../src/common/computer-control.ts';
 
@@ -250,4 +250,18 @@ test('computerUseState: the scopes the plug-ins give and whether a session is at
   assert.deepEqual(computerUseState(s, { read: true, act: true }), { granted: ['observation', 'text', 'image', 'control'], active: true });
   assert.deepEqual(computerUseState(s, { read: true, act: false }), { granted: ['observation', 'text', 'image'], active: true });
   assert.deepEqual(computerUseState({ ...s, phase: 'paused' }, { read: false, act: false }), { granted: [], active: false });
+});
+
+test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir for Windows named pipes', () => {
+  assert.equal(controlTokenPath('/Users/me/run/computer-control.sock'), '/Users/me/run/computer-control.token');
+  assert.equal(controlTokenPath('/tmp/agentic-complex-501-abcd/computer-control.sock'), '/tmp/agentic-complex-501-abcd/computer-control.token');
+  assert.equal(controlTokenPath('/tmp/cc/control'), '/tmp/cc/control.token');
+  assert.equal(
+    controlTokenPath('\\\\.\\pipe\\agentic-complex-0123456789abcdef-computer-control', 'C:\\Users\\me\\AppData\\Local\\'),
+    'C:\\Users\\me\\AppData\\Local\\Agentic Complex\\run\\agentic-complex-0123456789abcdef-computer-control.token',
+  );
+  assert.equal(
+    controlTokenPath('\\\\.\\PIPE\\cc-test', 'C:\\Users\\me\\AppData\\Local'),
+    'C:\\Users\\me\\AppData\\Local\\Agentic Complex\\run\\cc-test.token',
+  );
 });

@@ -967,6 +967,40 @@ def control_checks(exe, checks):
     problem = win.validate.check(helper.transcript, win.SPEC)
     checks.expect(problem is None, 'control listen session validate.check', problem)
 
+    # Token-authenticated control.listen: rejects empty token param, rejects missing/wrong client token, strips valid token.
+    bad_helper = Helper(exe)
+    bad_helper.request(win.HELLO)
+    token = 'a' * 64
+    auth_ep = f'{run}/control-auth.sock'
+    got = bad_helper.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': auth_ep, 'token': ''}}) or {}
+    checks.expect(code(got) == 'bad_request', 'control.listen with empty token answers bad_request', f'answer {got!r:.200}')
+    checks.expect(bad_helper.exit_code() == 0, 'control empty-token helper exit', '')
+
+    auth_helper = Helper(exe)
+    auth_helper.request(win.HELLO)
+    got = auth_helper.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': auth_ep, 'token': token}}) or {}
+    if checks.expect(got.get('result') == {'endpoint': auth_ep}, 'control.listen with token answers its endpoint', f'answer {got!r:.200}'):
+        for bad_req, label in [(request, 'missing token'), (dict(request, token='wrong'), 'wrong token')]:
+            ans = reply(connect(auth_ep, line(bad_req)))
+            parsed = json.loads(ans) if ans else {}
+            checks.expect(parsed.get('id') == 'r1' and parsed.get('error', {}).get('code') == 'unauthorized'
+                          and auth_helper.events_named('control.request', 0.2) == [],
+                          f'control.listen with token rejects {label} with unauthorized', f'reply {ans!r:.200}')
+        authed_client = connect(auth_ep, line(dict(request, token=token)))
+        events = auth_helper.events_named('control.request', 2)
+        if checks.expect(len(events) == 1 and events[0]['request'] == request and 'token' not in events[0]['request'],
+                         'control.listen with valid token forwards stripped request', f'{events!r:.200}'):
+            response = {'id': 'r1', 'result': {'enabled': True}}
+            got = auth_helper.request({'v': PROTOCOL, 'id': 4, 'op': 'control.respond',
+                                       'params': {'conn': events[0]['conn'], 'response': response}}) or {}
+            ans = reply(authed_client)
+            checks.expect(got.get('result') == {'sent': True} and ans and json.loads(ans) == response,
+                          'control.respond answers authenticated client', f'answer {got!r:.100}, reply {ans!r:.100}')
+    checks.expect(auth_helper.exit_code() == 0, 'control auth session exit', '')
+    checks.expect(not os.path.exists(auth_ep), 'auth exit removes the endpoint', '')
+    problem = win.validate.check(auth_helper.transcript, win.SPEC)
+    checks.expect(problem is None, 'control auth session validate.check', problem)
+
 
 def window_checks(exe, checks, trusted):
     """control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that

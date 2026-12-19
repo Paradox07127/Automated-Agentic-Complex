@@ -18,7 +18,8 @@ import socket
 import sys
 import time
 
-from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint
+from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint, user_app_dir
+from infra.tokens import TokenError, read_token
 
 SERVER_NAME = "agentic_complex_desktop"
 MAX_REQUEST = 32768
@@ -248,6 +249,30 @@ def endpoint_path(value):
     return value if value[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX else str(Path(value).expanduser().resolve())
 
 
+def control_token_path(socket_path, *, local_app_dir=None):
+    r"""Path of the 0600 per-launch auth token file for socket_path: beside a Unix socket (<base>.token),
+    or under %LOCALAPPDATA%\Agentic Complex\run\<pipe_name>.token for a Windows named pipe."""
+    if socket_path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX:
+        pipe_name = socket_path[len(PIPE_PREFIX):]
+        base = Path(local_app_dir) if local_app_dir is not None else user_app_dir(
+            "~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
+        return base / "run" / f"{pipe_name}.token"
+    return Path(socket_path[:-5] + ".token" if socket_path.endswith(".sock") else socket_path + ".token")
+
+
+def _load_token(socket_path):
+    """Read the per-launch 0600 control token beside socket_path; None when absent.
+    Refuses symlinked, non-regular, foreign-owned or group/world-readable token files."""
+    path = control_token_path(socket_path)
+    try:
+        token = read_token(path)
+    except FileNotFoundError:
+        return None
+    except (TokenError, OSError):
+        raise ComputerUseError("bridge_unavailable", "Desktop control token file is invalid or unreadable") from None
+    return token or None
+
+
 @dataclass(frozen=True)
 class ComputerControlConfig:
     socket_path: str
@@ -307,6 +332,7 @@ class ComputerControlClient:
         # (snapshot_id, target) of this session's last read of a window, the one the shell diffs that window's next read
         # against; an act does not end it
         self.last_read = None
+        self._token = None
 
     def snapshot(self, snapshot_id):
         """snapshot_id's entry while the shell still takes it, else None: gone from the table (consumed by an act),
@@ -385,19 +411,36 @@ class ComputerControlClient:
         return result
 
     def _exchange(self, method, params, timeout):
-        """One request on a new connection and its result."""
+        """One request on a new connection and its result; reloads the token once on unauthorized."""
         socket_path = getattr(self.config, "socket_path", None)
         if not socket_path:
             raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable")
+        if self._token is None:
+            self._token = _load_token(socket_path)
+        try:
+            return self._send_once(socket_path, method, params, timeout, self._token)
+        except ComputerUseError as error:
+            if error.code != "unauthorized":
+                raise
+            fresh = _load_token(socket_path)
+            if not fresh or fresh == self._token:
+                self._token = fresh
+                raise
+            self._token = fresh
+            return self._send_once(socket_path, method, params, timeout, self._token)
+
+    def _send_once(self, socket_path, method, params, timeout, token):
         try:
             check_endpoint(socket_path)
             request_id = secrets.token_hex(12)
             request = {"id": request_id, "method": method, "params": params, "session_id": self.session_id}
+            if token is not None:
+                request["token"] = token
             payload = json.dumps(request, allow_nan=False).encode() + b"\n"
             if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
             deadline = time.monotonic() + timeout
-            with closing(connect_ipc_until(self.config.socket_path, deadline)) as connection:
+            with closing(connect_ipc_until(socket_path, deadline)) as connection:
                 connection.send(payload)
                 data = bytearray()
                 while b"\n" not in data:

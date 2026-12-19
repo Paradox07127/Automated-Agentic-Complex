@@ -135,6 +135,19 @@ export function displayState(s: ComputerUseActivity): ComputerUseActivity {
 
 // ---- The socket's requests and answers (docs/architecture/tool-gateway.md)
 
+const PIPE_PREFIX = '\\\\.\\pipe\\';
+
+/** Path of the 0600 per-launch auth token file for `endpoint`: beside a Unix socket (`<base>.token`),
+ *  or under `<localAppData>\Agentic Complex\run\<pipeName>.token` for a Windows named pipe. */
+export function controlTokenPath(endpoint: string, localAppData?: string): string {
+  if (endpoint.slice(0, PIPE_PREFIX.length).toLowerCase() === PIPE_PREFIX) {
+    const pipeName = endpoint.slice(PIPE_PREFIX.length);
+    const base = (localAppData ?? '').replace(/[\\/]+$/, '');
+    return `${base}\\Agentic Complex\\run\\${pipeName}.token`;
+  }
+  return endpoint.endsWith('.sock') ? `${endpoint.slice(0, -5)}.token` : `${endpoint}.token`;
+}
+
 /** A `control.request` event's request (the helper took its token off): the fields the host reads. */
 export interface ControlRequest {
   id: unknown;

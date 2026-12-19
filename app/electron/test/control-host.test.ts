@@ -2,20 +2,22 @@
 // platform helper that hands agentd's requests to the host as `control.request` events and returns the host's
 // `control.respond` answers in agentd's place, and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
+import { controlTokenPath } from '../src/common/computer-control.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { ControlHost } from '../src/main/control/host.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
+import { shellPlatform } from '../src/main/platform/index.ts';
 import { settle, until } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -174,7 +176,9 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
 test('start: control.listen on the endpoint; the first read of a session that may act starts the input watch', async () => {
   const h = await setup();
   try {
-    assert.deepEqual(h.sent('control.listen')[0][1], { endpoint: h.endpoint });
+    const listen = h.sent('control.listen')[0][1];
+    assert.equal(listen.endpoint, h.endpoint);
+    assert.match(listen.token as string, /^[0-9a-f]{64}$/);
     assert.deepEqual(h.sent('input.watch'), []);
     await h.observe();
     await h.observe();
@@ -1896,4 +1900,64 @@ test('per-session cancel controllers are cleaned up once session calls finish no
     await Promise.all([a, b]);
     assert.equal(cancels.size, 0);
   } finally { h.cleanup(); }
+});
+
+test('control.listen sends a 64-hex token, writes a 0600 token file, rotates on helper restart and unlinks on stop', async () => {
+  const h = await setup();
+  try {
+    const tokenFile = controlTokenPath(h.endpoint);
+    const first = h.sent('control.listen')[0][1].token as string;
+    assert.match(first, /^[0-9a-f]{64}$/);
+    assert.equal(readFileSync(tokenFile, 'utf8'), first);
+    if (shellPlatform() === 'mac') {
+      assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
+      assert.equal(statSync(dirname(tokenFile)).mode & 0o777, 0o700);
+    }
+
+    // Helper exits: stale token file is unlinked immediately.
+    h.host.helper(false);
+    assert.equal(existsSync(tokenFile), false);
+
+    // Helper restarts: fresh rotated token is sent and written at 0600.
+    h.host.helper(true);
+    await h.advance(0);
+    const second = h.sent('control.listen')[1][1].token as string;
+    assert.match(second, /^[0-9a-f]{64}$/);
+    assert.notEqual(second, first);
+    assert.equal(readFileSync(tokenFile, 'utf8'), second);
+    if (shellPlatform() === 'mac') assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
+
+    // Host stops: token file is unlinked cleanly.
+    await h.host.stop();
+    assert.equal(existsSync(tokenFile), false);
+  } finally { h.cleanup(); }
+});
+
+test('failed control.listen does not overwrite or unlink another running instance token file', async () => {
+  const support = mkdtempSync(join(tmpdir(), 'cc-fail-'));
+  const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
+  const tokenFile = controlTokenPath(endpoint);
+  mkdirSync(dirname(tokenFile), { recursive: true, mode: 0o700 });
+  writeFileSync(tokenFile, 'existing-instance-token', { mode: 0o600 });
+  const host = new ControlHost({
+    helper: { request: async (op) => (op === 'control.listen' ? err('already_running') : ok({})) },
+    endpoint,
+    enabled: () => ({ read: true, act: true }),
+    blacklist: () => NO_RULES,
+    ownPids: () => [OWN],
+    panelFocused: () => false,
+    now: () => 1_763_539_200_000,
+    sleep: async () => {},
+    newId: () => 'id-1',
+    log: () => {},
+  });
+  try {
+    host.helper(true);
+    await settle(40);
+    assert.equal(readFileSync(tokenFile, 'utf8'), 'existing-instance-token');
+    await host.stop();
+    assert.equal(readFileSync(tokenFile, 'utf8'), 'existing-instance-token');
+  } finally {
+    rmSync(support, { recursive: true, force: true });
+  }
 });

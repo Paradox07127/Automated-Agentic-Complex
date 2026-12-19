@@ -40,6 +40,7 @@ std::atomic<bool> g_live{false};  // control.request events go out
 std::mutex g_lock;
 bool g_taken = false;  // a control.listen succeeded or is past its first check
 std::wstring g_name;
+std::string g_token;
 std::vector<BYTE> g_user;                  // this process's TOKEN_USER
 PSECURITY_DESCRIPTOR g_security = nullptr;  // this user only; kept for every pipe instance
 HANDLE g_first = nullptr;                   // control.listen's instance until the accept thread takes it
@@ -161,6 +162,43 @@ bool same_user(HANDLE pipe, const std::vector<BYTE>& user) {
     return !theirs.empty() && EqualSid(sid_of(theirs), sid_of(user));
 }
 
+// Constant-time comparison of two byte strings (avoids early exit on first mismatch).
+bool constant_time_equal(const std::string& expected, const std::string& actual) {
+    volatile unsigned char diff =
+        expected.size() == actual.size() ? static_cast<unsigned char>(0) : static_cast<unsigned char>(1);
+    const size_t expected_len = expected.size();
+    const size_t actual_len = actual.size();
+    for (size_t i = 0; i < expected_len; ++i) {
+        unsigned char a = static_cast<unsigned char>(expected[i]);
+        unsigned char b = i < actual_len ? static_cast<unsigned char>(actual[i]) : static_cast<unsigned char>(0);
+        diff = static_cast<unsigned char>(diff | static_cast<unsigned char>(a ^ b));
+    }
+    return diff == 0;
+}
+
+// Extracts the last value of key (matching json::Value::get) and removes every occurrence of key from obj.
+bool take_field(json::Value& obj, const std::string& key, json::Value& out) {
+    bool found = false;
+    size_t write = 0;
+    for (size_t read = 0; read < obj.keys.size(); ++read) {
+        if (obj.keys[read] == key) {
+            out = std::move(obj.values[read]);
+            found = true;
+        } else {
+            if (write != read) {
+                obj.keys[write] = std::move(obj.keys[read]);
+                obj.values[write] = std::move(obj.values[read]);
+            }
+            ++write;
+        }
+    }
+    if (found) {
+        obj.keys.resize(write);
+        obj.values.resize(write);
+    }
+    return found;
+}
+
 void stop_reading(HANDLE pipe, HANDLE event) {
     CloseHandle(pipe);
     CloseHandle(event);
@@ -202,9 +240,11 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
 
 void serve(HANDLE pipe) {
     std::vector<BYTE> user;
+    std::string expected_token;
     {
         std::lock_guard<std::mutex> hold(g_lock);
         user = g_user;
+        expected_token = g_token;
     }
     HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!event) {
@@ -218,6 +258,22 @@ void serve(HANDLE pipe) {
     if (!same_user(pipe, user) || !read_line(pipe, event, line) || !json::parse(line, request) ||
         request.type != json::Type::Obj) {
         return stop_reading(pipe, event);
+    }
+    json::Value provided;
+    bool has_token = take_field(request, "token", provided);
+    if (!expected_token.empty()) {
+        if (!has_token || provided.type != json::Type::Str || !constant_time_equal(expected_token, provided.s)) {
+            json::Value err = json::object();
+            err.set("code", json::str("unauthorized"));
+            err.set("message", json::str("Desktop control authentication failed"));
+            err.set("retryable", json::boolean(false));
+            json::Value reply = json::object();
+            const json::Value* req_id = request.get("id");
+            reply.set("id", req_id ? *req_id : json::null());
+            reply.set("error", std::move(err));
+            write_all(pipe, event, json::dump(reply) + "\n", GetTickCount64() + kIoMs);
+            return stop_reading(pipe, event);
+        }
     }
     HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     int64_t conn = 0;
@@ -315,7 +371,7 @@ void start_accepting() {
     }
 }
 
-Outcome listen(const std::wstring& name) {
+Outcome listen(const std::wstring& name, std::string token) {
     if (!pipe_name(name)) return unavailable("the endpoint is not a name \\\\.\\pipe\\<name>");
     std::vector<BYTE> user = token_user(GetCurrentProcess());
     PSECURITY_DESCRIPTOR security = user.empty() ? nullptr : only_user(user);
@@ -339,6 +395,7 @@ Outcome listen(const std::wstring& name) {
     }
     std::lock_guard<std::mutex> hold(g_lock);
     g_name = name;
+    g_token = std::move(token);
     g_user = std::move(user);
     g_security = security;
     g_first = pipe;
@@ -349,13 +406,20 @@ Outcome listen(const std::wstring& name) {
 }  // namespace
 
 Outcome control_listen(const json::Value& params) {
+    std::string token;
+    if (const json::Value* raw_token = params.get("token")) {
+        if (raw_token->type != json::Type::Str || raw_token->s.empty()) {
+            return failure("bad_request", "token must be a non-empty string");
+        }
+        token = raw_token->s;
+    }
     {
         std::lock_guard<std::mutex> hold(g_lock);
         if (g_taken) return failure("already_running", "this helper listens already");
         g_taken = true;
     }
     const std::string& endpoint = params.get("endpoint")->s;
-    Outcome out = listen(wide(endpoint));
+    Outcome out = listen(wide(endpoint), std::move(token));
     if (!out.ok) {
         std::lock_guard<std::mutex> hold(g_lock);
         g_taken = false;
@@ -392,5 +456,6 @@ Outcome control_respond(const json::Value& params) {
 void control_stop() {
     std::lock_guard<std::mutex> hold(g_lock);
     g_live = false;
+    g_token.clear();
     if (g_stop) SetEvent(g_stop);
 }

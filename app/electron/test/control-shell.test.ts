@@ -88,14 +88,19 @@ test("each helper hello asks control.listen for this platform's endpoint of the 
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle(30);
-    const endpoint = { endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) };
-    assert.deepEqual(h.sent('control.listen'), [endpoint]);
+    const endpoint = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
+    assert.equal(h.sent('control.listen').length, 1);
+    assert.equal(h.sent('control.listen')[0]?.endpoint, endpoint);
+    assert.match(h.sent('control.listen')[0]?.token as string, /^[0-9a-f]{64}$/);
     assert.deepEqual(h.sent('input.watch'), []);
     // A restarted helper has no endpoint (the supervisor does not replay control.listen).
     h.control!.helper(false);
     h.control!.helper(true);
     await settle(30);
-    assert.deepEqual(h.sent('control.listen'), [endpoint, endpoint]);
+    assert.equal(h.sent('control.listen').length, 2);
+    assert.equal(h.sent('control.listen')[1]?.endpoint, endpoint);
+    assert.match(h.sent('control.listen')[1]?.token as string, /^[0-9a-f]{64}$/);
+    assert.notEqual(h.sent('control.listen')[1]?.token, h.sent('control.listen')[0]?.token);
   } finally { h.done(); }
 });
 
@@ -172,7 +177,9 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle(30);
-    assert.deepEqual(h.sent('control.listen'), [{ endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) }]);
+    assert.equal(h.sent('control.listen').length, 1);
+    assert.equal(h.sent('control.listen')[0]?.endpoint, controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0));
+    assert.match(h.sent('control.listen')[0]?.token as string, /^[0-9a-f]{64}$/);
     // No input is watched before an act.
     assert.deepEqual(h.sent('input.watch'), []);
     assert.equal(await h.status(1), false);

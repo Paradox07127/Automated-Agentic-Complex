@@ -391,6 +391,7 @@
     "control.listen": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 3000,
       "params": {"endpoint": "str+"},
+      "params_optional": {"token": "str+"},
       "limits": {"line_bytes": 65536},
       "result": {"endpoint": "str+"},
       "errors": ["already_running", "endpoint_unavailable"],

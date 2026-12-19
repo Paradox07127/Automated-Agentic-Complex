@@ -1024,6 +1024,102 @@ final class ControlTests: XCTestCase {
         XCTAssertNil(ControlListen.peerUID(-1))
     }
 
+    func testConstantTimeEqual() {
+        let a = Array("0123456789abcdef".utf8)
+        let same = Array("0123456789abcdef".utf8)
+        let diffLast = Array("0123456789abcdee".utf8)
+        let diffFirst = Array("1123456789abcdef".utf8)
+        let shorter = Array("0123456789abcde".utf8)
+        let longer = Array("0123456789abcdef0".utf8)
+        XCTAssertTrue(ControlListen.constantTimeEqual(a, same))
+        XCTAssertFalse(ControlListen.constantTimeEqual(a, diffLast))
+        XCTAssertFalse(ControlListen.constantTimeEqual(a, diffFirst))
+        XCTAssertFalse(ControlListen.constantTimeEqual(a, shorter))
+        XCTAssertFalse(ControlListen.constantTimeEqual(a, longer))
+        XCTAssertFalse(ControlListen.constantTimeEqual(a, []))
+        XCTAssertTrue(ControlListen.constantTimeEqual([], []))
+    }
+
+    func testListenRejectsInvalidTokenParam() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("c12-badtok-\(getpid())").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        for bad in ["", 123, NSNull()] as [Any] {
+            guard case let .failure(code, _, _) = ControlListen.listen(["endpoint": "\(dir)/cc.sock", "token": bad], liveRequest) else {
+                ControlListen.stop()
+                return XCTFail("control.listen accepted invalid token \(bad)")
+            }
+            XCTAssertEqual(code, "bad_request")
+        }
+    }
+
+    func testListenTokenAuthAcceptsAndStripsValidTokenAndRejectsMissingOrWrongToken() throws {
+        let dir = "/tmp/c12-auth-\(getpid())-\(Int.random(in: 1000...9999))"
+        let endpoint = "\(dir)/cc.sock"
+        defer {
+            ControlListen.stop()
+            try? FileManager.default.removeItem(atPath: dir)
+        }
+        let secret = String(repeating: "ab", count: 32)
+        guard case .success = ControlListen.listen(["endpoint": endpoint, "token": secret], liveRequest) else {
+            return XCTFail("control.listen with token failed")
+        }
+        let lock = NSLock()
+        var forwarded: [[String: Any]] = []
+        Events.connect { name, data, live in
+            guard name == "control.request", live(),
+                  let conn = JSON.int(data["conn"]),
+                  let req = data["request"] as? [String: Any] else { return }
+            lock.withLock { forwarded.append(req) }
+            let reply: [String: Any] = ["id": req["id"] ?? NSNull(), "result": ["accepted": true]]
+            _ = ControlListen.respond(["conn": conn, "response": reply])
+        }
+        ControlListen.answered([:])
+
+        func exchange(_ body: [String: Any]) throws -> [String: Any] {
+            var addr = try XCTUnwrap(ControlListen.address(endpoint))
+            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+            XCTAssertGreaterThanOrEqual(fd, 0)
+            defer { close(fd) }
+            let connected = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0
+                }
+            }
+            XCTAssertTrue(connected)
+            var payload = try XCTUnwrap(JSON.dump(body))
+            payload.append(0x0A)
+            XCTAssertTrue(ControlListen.writeAll(fd, Array(payload)))
+            let line = try XCTUnwrap(ControlListen.readLine(fd, most: C12Ops.Limits.controlListenLineBytes))
+            return try XCTUnwrap(JSON.parse(line) as? [String: Any])
+        }
+
+        // Missing token is rejected with unauthorized before reaching the host.
+        let missing = try exchange(["id": "r-missing", "method": "desktop_status", "session_id": "s1", "params": [:]])
+        XCTAssertEqual(missing["id"] as? String, "r-missing")
+        XCTAssertEqual((missing["error"] as? [String: Any])?["code"] as? String, "unauthorized")
+
+        // Wrong token (same length, different length, and non-string) is rejected with unauthorized.
+        let wrongSameLen = try exchange(["id": "r-wrong1", "method": "desktop_status", "session_id": "s1", "params": [:],
+                                         "token": String(repeating: "ab", count: 31) + "ac"])
+        XCTAssertEqual((wrongSameLen["error"] as? [String: Any])?["code"] as? String, "unauthorized")
+        let wrongShort = try exchange(["id": "r-wrong2", "method": "desktop_status", "session_id": "s1", "params": [:],
+                                       "token": "short"])
+        XCTAssertEqual((wrongShort["error"] as? [String: Any])?["code"] as? String, "unauthorized")
+        let wrongType = try exchange(["id": "r-wrong3", "method": "desktop_status", "session_id": "s1", "params": [:],
+                                      "token": 42])
+        XCTAssertEqual((wrongType["error"] as? [String: Any])?["code"] as? String, "unauthorized")
+        XCTAssertEqual(lock.withLock { forwarded.count }, 0, "unauthorized requests must never be forwarded")
+
+        // Valid token is accepted, stripped from the forwarded request, and answered normally.
+        let ok = try exchange(["id": "r-ok", "method": "desktop_status", "session_id": "s1", "params": [:], "token": secret])
+        XCTAssertEqual(ok["id"] as? String, "r-ok")
+        XCTAssertEqual((ok["result"] as? [String: Any])?["accepted"] as? Bool, true)
+        let seen = lock.withLock { forwarded }
+        XCTAssertEqual(seen.count, 1)
+        XCTAssertNil(seen[0]["token"], "helper must strip token before forwarding to Electron")
+        XCTAssertEqual(seen[0]["method"] as? String, "desktop_status")
+    }
+
     func testAWatchHoldsItsEventsUntilItsAnswerIsOut() {
         let lock = NSLock()
         var sent: [String] = []

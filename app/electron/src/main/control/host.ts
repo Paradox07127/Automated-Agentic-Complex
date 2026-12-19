@@ -1,12 +1,15 @@
 // Computer control over the platform helper: agentd's desktop tools come in
 // as `control.request` events from the endpoint `control.listen` made, the plug-ins and refusals are checked here
 // (src/common/computer-control.ts), and only then does the helper observe, act or read. One request runs at a time; a Stop, a cancel or the user's own input interrupts at once and is cleaned up after it.
+import { randomBytes } from 'node:crypto';
+import { chmodSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
 import {
   ACTIONS, actEffect, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
-  controlScreen, ControlSnapshots, type ControlTarget,
+  controlScreen, ControlSnapshots, type ControlTarget, controlTokenPath,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
   SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
@@ -15,6 +18,8 @@ import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
+import { writeAtomic } from '../files.ts';
+import { shellPlatform, windowsFolders } from '../platform/index.ts';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
@@ -103,6 +108,8 @@ export class ControlHost {
   private tail: Promise<unknown> = Promise.resolve();
   /** Bumped when the helper goes: a request of an earlier helper is never answered, its `conn` is the new helper's. */
   private helperGeneration = 0;
+  /** Whether this host wrote the current token file (so we never unlink another running instance's). */
+  private wroteToken = false;
   /** The act at hand, at the helper or while its window settles, and its session; every interruption aborts it with its own
    *  refusal. */
   private acting: { session: string; abort: AbortController } | null = null;
@@ -136,6 +143,7 @@ export class ControlHost {
     this.watching.clear();
     this.writer = null;
     this.helperGeneration += 1;
+    this.unlinkToken();
     void this.enqueue(() => this.dropObservations());
   }
 
@@ -178,6 +186,7 @@ export class ControlHost {
   /** The shell quits: nothing is published after. */
   stop(): Promise<void> {
     this.closed = true;
+    this.unlinkToken();
     if (this.acted.size > 0 || this.watching.size > 0) void this.watchInput(false);
     for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'userStopped'));
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.closed);
@@ -828,9 +837,43 @@ export class ControlHost {
     if (ask === this.inputAsk) this.inputMonitorAvailable = on && r.ok;
   }
 
+  private tokenPath(): string {
+    const localAppData = shellPlatform() === 'windows' ? windowsFolders(process.env).localAppData : undefined;
+    return controlTokenPath(this.ports.endpoint, localAppData);
+  }
+
+  private writeToken(token: string): void {
+    const path = this.tokenPath();
+    try {
+      const dir = dirname(path);
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (shellPlatform() === 'mac') chmodSync(dir, 0o700);
+      writeAtomic(path, token, 0o600);
+      this.wroteToken = true;
+    } catch (e) {
+      this.ports.log(`computer control: token file not written: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private unlinkToken(): void {
+    if (!this.wroteToken) return;
+    this.wroteToken = false;
+    try {
+      rmSync(this.tokenPath(), { force: true });
+    } catch {
+      // Best-effort cleanup on exit or helper restart.
+    }
+  }
+
   private async listen(): Promise<void> {
-    const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
-    if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
+    const generation = this.helperGeneration;
+    const token = randomBytes(32).toString('hex');
+    const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint, token });
+    if (!r.ok) {
+      this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
+    } else if (!this.closed && generation === this.helperGeneration) {
+      this.writeToken(token);
+    }
     // No input is watched before a session reads.
     await this.systemPermissions();
   }

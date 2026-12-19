@@ -14,12 +14,14 @@ enum ControlListen {
         let fd: Int32
         let source: DispatchSourceRead
         let endpoint: String
+        let token: [UInt8]?
         var accepting = false
 
-        init(fd: Int32, source: DispatchSourceRead, endpoint: String) {
+        init(fd: Int32, source: DispatchSourceRead, endpoint: String, token: [UInt8]?) {
             self.fd = fd
             self.source = source
             self.endpoint = endpoint
+            self.token = token
         }
     }
 
@@ -48,8 +50,29 @@ enum ControlListen {
         return nil
     }
 
+    /// Constant-time comparison of two UTF-8 byte sequences (avoids early exit on first mismatch).
+    static func constantTimeEqual(_ expected: [UInt8], _ actual: [UInt8]) -> Bool {
+        guard !expected.isEmpty else { return actual.isEmpty }
+        var diff: UInt8 = expected.count == actual.count ? 0 : 1
+        let actualCount = actual.count
+        for i in 0..<expected.count {
+            let actualByte: UInt8 = i < actualCount ? actual[i] : 0
+            diff |= expected[i] ^ actualByte
+        }
+        return diff == 0
+    }
+
     static func listen(_ params: [String: Any], _ request: Request) -> Outcome {
         let endpoint = params["endpoint"] as! String
+        let tokenBytes: [UInt8]?
+        if let rawToken = params["token"] {
+            guard let tokenString = rawToken as? String, !tokenString.isEmpty else {
+                return .failure(code: "bad_request", message: "token must be a non-empty string")
+            }
+            tokenBytes = Array(tokenString.utf8)
+        } else {
+            tokenBytes = nil
+        }
         let first = lock.withLock { () -> Bool in
             guard listener == nil, !starting else { return false }
             starting = true
@@ -92,7 +115,7 @@ enum ControlListen {
             return unavailable("the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        let made = Listener(fd: fd, source: source, endpoint: endpoint)
+        let made = Listener(fd: fd, source: source, endpoint: endpoint, token: tokenBytes)
         source.setEventHandler { acceptAll(made) }
         source.setCancelHandler { close(fd) }
         guard request.commit() else {
@@ -197,7 +220,23 @@ enum ControlListen {
         var timeout = timeval(tv_sec: ioSeconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes), let request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
+        guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes),
+              var request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
+        let providedToken = request.removeValue(forKey: "token")
+        if let expectedToken = from.token {
+            guard let tokenString = providedToken as? String,
+                  constantTimeEqual(expectedToken, Array(tokenString.utf8)) else {
+                let reply: [String: Any] = [
+                    "id": request["id"] ?? NSNull(),
+                    "error": ["code": "unauthorized", "message": "Desktop control authentication failed", "retryable": false],
+                ]
+                if var payload = JSON.dump(reply) {
+                    payload.append(0x0A)
+                    _ = writeAll(fd, Array(payload))
+                }
+                return closed(fd)
+            }
+        }
         // The slot is for reading: the main process bounds the requests it runs and lets desktop_cancel past them.
         lock.withLock { open -= 1 }
         let hangUp = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)

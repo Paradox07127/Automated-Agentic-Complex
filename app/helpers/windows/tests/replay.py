@@ -4337,6 +4337,42 @@ def control_endpoint(exe, checks):
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'control session validate.check', problem)
 
+    # Token-authenticated control.listen on Windows named pipe.
+    auth_name = rf'\\.\pipe\c12-replay-{os.getpid()}-control-auth'
+    token = 'a' * 64
+    bad_helper = Helper(exe)
+    bad_helper.request(HELLO)
+    got = bad_helper.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': auth_name, 'token': ''}}) or {}
+    checks.expect(got.get('error', {}).get('code') == 'bad_request', 'control.listen with empty token answers bad_request',
+                  f'answer {got!r:.300}')
+    checks.expect(bad_helper.exit_code() == 0, 'control empty-token helper exit', '')
+
+    auth_helper = Helper(exe)
+    auth_helper.request(HELLO)
+    got = auth_helper.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': auth_name, 'token': token}}) or {}
+    if checks.expect(got.get('result') == {'endpoint': auth_name}, 'control.listen with token answers its endpoint',
+                     f'answer {got!r:.300}'):
+        for bad_req, label in [(request, 'missing token'), (dict(request, token='wrong'), 'wrong token')]:
+            thread, rep = control_client(auth_name, line(bad_req))
+            thread.join(10)
+            parsed = json.loads(rep['data']) if rep.get('data') else {}
+            checks.expect(parsed.get('id') == 'r1' and parsed.get('error', {}).get('code') == 'unauthorized',
+                          f'control.listen with token rejects {label} with unauthorized', f'got {rep!r:.300}')
+        thread, rep = control_client(auth_name, line(dict(request, token=token)))
+        event = auth_helper.wait_event(lambda e: e['event'] == 'control.request', 10) or {}
+        data = event.get('data', {})
+        checks.expect(data.get('request') == request and 'token' not in (data.get('request') or {}),
+                      'control.listen with valid token forwards stripped request', f'event {event!r:.300}')
+        got = auth_helper.request({'v': PROTOCOL, 'id': 4, 'op': 'control.respond',
+                                   'params': {'conn': data.get('conn', 1), 'response': response}}) or {}
+        thread.join(10)
+        checks.expect(got.get('result') == {'sent': True} and rep.get('data', b'').endswith(b'\n')
+                      and json.loads(rep['data']) == response,
+                      'control.respond answers authenticated client', f'answer {got!r:.300}, got {rep!r:.300}')
+    checks.expect(auth_helper.exit_code() == 0, 'control auth session exit', '')
+    problem = validate.check(auth_helper.transcript, SPEC)
+    checks.expect(problem is None, 'control auth session validate.check', problem)
+
 
 def replay_ok(exe, checks, target, window):
     for path in sorted((C12 / 'examples').glob('ok-*.ndjson')):
