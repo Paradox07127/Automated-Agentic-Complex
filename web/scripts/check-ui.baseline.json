@@ -127,9 +127,6 @@
     "fontPx": 1,
     "space": 3
   },
-  "src/pages/chat/ConvList.module.css": {
-    "space": 1
-  },
   "src/pages/chat/MessagesPart1.css": {
     "space": 4
   },
