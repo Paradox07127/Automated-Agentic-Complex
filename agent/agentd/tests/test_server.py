@@ -1019,6 +1019,7 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((args.motion_url, args.llm_url), ("http://10.0.0.2:48830", "http://127.0.0.1:11434/v1"))
         self.assertEqual(parse_args(["--llm-url", "http://192.168.1.5:11434/v1"]).llm_url, "http://192.168.1.5:11434/v1")
         for flag, url in (("--motion-url", "ftp://host/"), ("--motion-url", "http://user:pw@host/"),
+                          ("--motion-url", "http://remote.example:48830"), ("--mocap-url", "http://remote.example:48831"),
                           ("--llm-url", "http://remote.example/v1"), ("--llm-url", "https://api.example/v1?key=x")):
             with self.subTest(flag=flag, url=url), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 parse_args([flag, url])

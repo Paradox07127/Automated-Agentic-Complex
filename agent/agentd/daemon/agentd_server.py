@@ -99,6 +99,33 @@ class StateView:
 
 
 _DEFAULT_CHARACTER = object()
+_REPORTED_TASKS_CAP = 2048
+
+
+class _BoundedSet:
+    """FIFO-bounded set-like container: evicts the oldest entry past maxsize."""
+
+    def __init__(self, maxsize=_REPORTED_TASKS_CAP):
+        self._items = OrderedDict()
+        self._maxsize = maxsize
+
+    def __contains__(self, item):
+        return item in self._items
+
+    def __len__(self):
+        return len(self._items)
+
+    def add(self, item):
+        self._items[item] = None
+        self._items.move_to_end(item)
+        while len(self._items) > self._maxsize:
+            self._items.popitem(last=False)
+
+    def discard(self, item):
+        self._items.pop(item, None)
+
+    def clear(self):
+        self._items.clear()
 
 
 class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
@@ -188,7 +215,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level), oldest first (see announce)
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()
-        self._reported_tasks = set()
+        self._reported_tasks = _BoundedSet(_REPORTED_TASKS_CAP)
         self.gate = gate or Gate(interaction_preset=self.interaction.name)
         self.gate.enabled = self.gate.enabled and self.interaction.proactive_speech
         self.focus = Focus(clock=lambda: self.clock())  # main() gives it its state-dir file
@@ -355,6 +382,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.card_table = Table()  # the game of twenty-one the /play routes serve while card_game is on
         self.live = LiveSessions(self.guide, self.feed.publish, trace=self._trace, enabled=lambda: plugins.on("screen_live"),
                                  paused=self.screen_paused, user_turn=self.user_now.user_turn,
+                                 secure_input=lambda: (self.attention is not None and self.attention.secure_input())
+                                 or (self.capture is not None and self.capture.readable(None) == "secure_input"),
+                                 window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
+                                 or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
                                  allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
                                  and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
                                  allow_browser=lambda: bool(self.attention and self.attention.browser_capture_allowed()),

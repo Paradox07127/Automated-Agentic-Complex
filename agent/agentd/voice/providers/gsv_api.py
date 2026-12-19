@@ -12,7 +12,7 @@ from infra.platform import interrupt_socket
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
 from voice.providers.gsv_cpp import TUNING, WAV_HEADER
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CUT_POLL, auth_headers, connect
+from voice.speech import CUT_POLL, auth_headers, connect, read_capped
 
 STREAM_S = 120  # seconds without a byte from the service before its stream counts as lost; a weights switch loads models
 HEALTH_S = 3.0
@@ -46,7 +46,7 @@ def pcm_chunks(response, rate):
 def _status(conn, base, token, path):
     conn.request("GET", f"{base}{path}", headers=auth_headers(token))
     response = conn.getresponse()
-    response.read()
+    read_capped(response)
     return response.status
 
 
@@ -217,7 +217,7 @@ class _Stream(HttpStream):
                 response = self._send("GET", f"/set_{kind}_weights?weights_path={quote(weights, safe='')}")
                 if response is None:
                     return iter(())
-                response.read()
+                read_capped(response)
                 if response.status != 200:
                     raise EngineError(f"http_{response.status}")
                 engine.weights[kind] = weights

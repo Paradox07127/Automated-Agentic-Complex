@@ -108,6 +108,11 @@ class IndexTest(unittest.TestCase):
     def test_revoked_and_other_platform_entries_are_not_installable(self):
         index = self.index(listing([entry(revoked="crashes on start"), entry("runtime.node", platform="windows-x64")]))
         self.assertEqual(index.status()["state"], "ready")
+
+    def test_oversized_index_fails_as_fetch(self):
+        from components.index import MAX_INDEX_BYTES
+        index = self.index({INDEX_URL: b"{" + b" " * MAX_INDEX_BYTES})
+        self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", "fetch"))
         self.assertFalse(index.installable(index.entry("engine.gsv", "1.0.0")))
         self.assertFalse(index.installable(index.entry("runtime.node", "1.0.0")))
 
@@ -132,6 +137,11 @@ class IndexTest(unittest.TestCase):
         gate.set()
         thread.join(5)
         self.assertEqual(index.status()["state"], "ready")
+
+    def test_oversized_index_fails_as_fetch(self):
+        from components.index import MAX_INDEX_BYTES
+        index = self.index({INDEX_URL: b"{" + b" " * MAX_INDEX_BYTES})
+        self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", "fetch"))
 
 
 if __name__ == "__main__":

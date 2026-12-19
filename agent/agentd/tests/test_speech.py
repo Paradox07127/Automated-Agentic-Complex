@@ -582,6 +582,24 @@ class ReceiptTest(unittest.TestCase):
         relay.receipt(speech_id, "interrupted", 4800, 48000, "barge_in")
         self.assertNotEqual(relay.heard(speech_id)[0], speech.text)
 
+    def test_heard_preserves_prefix_on_mid_synthesis_barge_in(self):
+        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: mock.Mock())
+        speech = speech_module._Speech("line-1", "s1", 1, "一二三四五六七八九十" * 2, enqueued=0.0)
+        speech.total_samples = None
+        speech.sent_samples = 96000  # 2.0 s synthesized so far
+        relay._speeches["s1"] = speech
+        relay.receipt("s1", "interrupted", 48000, 48000, "barge_in")  # 1.0 s already heard
+        heard, whole = relay.heard("s1")
+        self.assertEqual(whole, speech.text)
+        self.assertTrue(heard and whole.startswith(heard), (heard, whole))
+        self.assertLess(len(heard), len(whole))
+        # When nothing was played yet, mid-synthesis barge-in reports empty heard text.
+        speech2 = speech_module._Speech("line-2", "s2", 1, "Hello world from speech", enqueued=0.0)
+        speech2.total_samples, speech2.sent_samples = None, 24000
+        relay._speeches["s2"] = speech2
+        relay.receipt("s2", "interrupted", 0, 48000, "barge_in")
+        self.assertEqual(relay.heard("s2"), ("", "Hello world from speech"))
+
 
 TRACE = "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f"
 

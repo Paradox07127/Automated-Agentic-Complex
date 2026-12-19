@@ -91,6 +91,31 @@ class UserStoreMigrationsTest(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(user_version(self.path), store.USER_VERSION + 1)
 
+    def test_open_derived_recovers_from_corrupt_file_and_caps_wal(self):
+        derived = Path(self.tmp.name) / "timeline.sqlite"
+        derived.write_bytes(b"not a sqlite database at all" * 100)
+        Path(str(derived) + "-wal").write_bytes(b"stale wal")
+        Path(str(derived) + "-shm").write_bytes(b"stale shm")
+        with closing(store.open_derived(derived, 3)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA journal_size_limit").fetchone()[0], 67108864)
+            db.execute("CREATE TABLE probe (x INTEGER)")
+            db.execute("INSERT INTO probe VALUES (42)")
+            db.commit()
+            self.assertEqual(db.execute("SELECT x FROM probe").fetchone()[0], 42)
+
+    def test_idle_checkpoint_handles_sqlite_full_without_raising(self):
+        from unittest import mock
+        with closing(open_store(self.path)) as db:
+            db._written_at = 0.0
+            db._checkpoint_at = None
+            err = sqlite3.OperationalError("database or disk is full")
+            err.sqlite_errorcode = sqlite3.SQLITE_FULL
+            with mock.patch.object(db, "_checkpoint_wal", side_effect=err), \
+                    mock.patch.object(db, "_schedule_checkpoint") as sched:
+                db._idle_checkpoint()
+                sched.assert_called_once_with(300)
+
 
 if __name__ == "__main__":
     unittest.main()

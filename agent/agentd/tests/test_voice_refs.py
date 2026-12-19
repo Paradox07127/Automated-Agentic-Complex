@@ -139,6 +139,17 @@ class UploadTest(Case):
                 self.assertEqual(caught.exception.reason, reason)
         self.assertFalse((self.library.imports_dir("fixture") / "voice-refs").exists())
 
+    def test_oversized_chunk_and_extreme_sample_rate_are_refused(self):
+        # Craft a WAV with an absurd fmt chunk size and one with a 1 MHz sample rate.
+        huge_fmt = b"RIFF" + struct.pack("<I", 40) + b"WAVE" + b"fmt " + struct.pack("<I", 0x7fffffff) + b"\x00" * 20
+        high_rate_fmt = struct.pack("<HHIIHH", 1, 1, 1_000_000, 2_000_000, 2, 16)
+        high_rate = (b"RIFF" + struct.pack("<I", 4 + 8 + len(high_rate_fmt) + 8 + 4) + b"WAVE"
+                     + b"fmt " + struct.pack("<I", len(high_rate_fmt)) + high_rate_fmt + b"data" + struct.pack("<I", 4) + b"\x00" * 4)
+        for name, data in (("hugefmt.wav", huge_fmt), ("fast.wav", high_rate)):
+            with self.subTest(name=name), self.assertRaises(Refused) as caught:
+                self.refs.add("fixture", self.clip(name, data), "测试", "zh")
+            self.assertEqual(caught.exception.reason, "unsupported_format")
+
     def test_removing_the_chosen_clip_clears_the_choice(self):
         entry = self.upload()
         other = self.upload()

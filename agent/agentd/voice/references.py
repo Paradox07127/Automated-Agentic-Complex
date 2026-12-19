@@ -17,6 +17,10 @@ from voice.providers.gsv_cpp import reference_id
 PROVIDER = "breeze_cpp"
 RATE = 24000
 SHORTEST_S, LONGEST_S = 2, 30
+MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_CHUNK_BYTES = 64 * 1024
+MAX_SAMPLE_RATE = 384_000
+MAX_CHANNELS = 8
 USER_ID = re.compile(r"user-[0-9a-f]{8}")
 # (format tag, bits per sample) -> the numpy type of a sample; 24-bit PCM is unpacked by hand.
 SAMPLES = {(1, 16): "<i2", (1, 24): None, (1, 32): "<i4", (3, 32): "<f4", (3, 64): "<f8"}
@@ -34,6 +38,9 @@ class Refused(ValueError):
 def _read_wav(path):
     """(mono samples in -1..1, rate) of the WAV file at path; Refused unless it is PCM 16/24/32-bit or float of 2-30 s."""
     with open(path, "rb") as stream:
+        file_size = os.fstat(stream.fileno()).st_size
+        if file_size > MAX_FILE_BYTES:
+            raise Refused("too_long")
         head = stream.read(12)
         if len(head) < 12 or head[:4] != b"RIFF" or head[8:] != b"WAVE":
             raise Refused("unsupported_format")
@@ -46,19 +53,25 @@ def _read_wav(path):
             if name == b"data":
                 break
             if name == b"fmt ":
+                if size > MAX_CHUNK_BYTES or size > file_size - stream.tell():
+                    raise Refused("unsupported_format")
                 fmt = stream.read(size)
                 stream.seek(size % 2, os.SEEK_CUR)
             else:
-                stream.seek(size + size % 2, os.SEEK_CUR)
+                skip = size + size % 2
+                if skip > file_size - stream.tell():
+                    raise Refused("unsupported_format")
+                stream.seek(skip, os.SEEK_CUR)
         if fmt is None or len(fmt) < 16:
             raise Refused("unsupported_format")
         tag, channels, rate, _, align, bits = struct.unpack("<HHIIHH", fmt[:16])
         if tag == EXTENSIBLE and len(fmt) >= 26:
             tag = struct.unpack("<H", fmt[24:26])[0]
-        if (tag, bits) not in SAMPLES or not channels or not rate or align != channels * bits // 8:
+        if (tag, bits) not in SAMPLES or not 1 <= channels <= MAX_CHANNELS \
+                or not 1 <= rate <= MAX_SAMPLE_RATE or align != channels * bits // 8:
             raise Refused("unsupported_format")
         # A streaming writer leaves the data size unset; the file's end bounds it.
-        frames = min(size, os.fstat(stream.fileno()).st_size - stream.tell()) // align
+        frames = min(size, max(0, file_size - stream.tell())) // align
         if frames < SHORTEST_S * rate:
             raise Refused("too_short")
         if frames > LONGEST_S * rate:
@@ -188,7 +201,16 @@ class References:
                 clip.setsampwidth(2)
                 clip.setframerate(RATE)
                 clip.writeframes(pcm.tobytes())
-            shutil.copyfile(path, stage / ("original" + (Path(path).suffix.lower() or ".wav")))
+            with open(path, "rb") as src, open(stage / ("original" + (Path(path).suffix.lower() or ".wav")), "wb") as dst:
+                copied = 0
+                while True:
+                    block = src.read(65536)
+                    if not block:
+                        break
+                    copied += len(block)
+                    if copied > MAX_FILE_BYTES:
+                        raise Refused("too_long")
+                    dst.write(block)
             ref = {"text": text, "language": language, "name": Path(path).stem,
                    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="microseconds"),
                    "duration_s": round(len(pcm) / RATE, 3)}

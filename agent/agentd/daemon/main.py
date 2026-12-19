@@ -211,12 +211,17 @@ def parse_args(argv=None):
         problem = api_url_problem(getattr(args, flag))
         if problem == "malformed":
             parser.error(f"--{flag.replace('_', '-')}: expected an http:// or https:// URL without user information")
-        if flag == "llm_url" and problem == "insecure":
-            parser.error("--llm-url: http:// only to a local address; use https://")  # a model API key travels in the clear
+        if problem == "insecure":
+            parser.error(f"--{flag.replace('_', '-')}: http:// only to a local address; use https://")  # bearer tokens travel in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
     for option in ("--tts-url", "--tts_api-url", "--tts_openai-url"):
         url = getattr(args, option[2:].replace("-", "_"))
-        if url is not None and api_url_problem(url) == "insecure":
+        if url is None:
+            continue
+        problem = api_url_problem(url)
+        if problem == "malformed":
+            parser.error(f"{option}: expected an http:// or https:// URL without user information")
+        if problem == "insecure":
             parser.error(f"{option}: http:// only to a local address; use https://")  # a voice service key travels in the clear
     if args.component_index is not None:
         problem = api_url_problem(args.component_index)

@@ -43,13 +43,22 @@ class BlacklistTest(unittest.TestCase):
     def test_defaults_hide_the_same_apps_on_windows_by_the_helpers_app_id(self):
         blacklist = self.denying()
         for app_id, name in (("1password.exe", "1Password"), ("bitwarden.exe", "Bitwarden"), ("keepassxc.exe", "KeePassXC"),
-                             ("keepass.exe", "KeePass"), ("wechat.exe", "WeChat"), ("weixin.exe", "Weixin"), ("qq.exe", "QQ"),
+                             ("keepass.exe", "KeePass"), ("dashlane.exe", "Dashlane"), ("lastpass.exe", "LastPass"),
+                             ("protonpass.exe", "Proton Pass"), ("enpass.exe", "Enpass"), ("nordpass.exe", "NordPass"),
+                             ("credentialuibroker.exe", "Windows Security"), ("consent.exe", "UAC"),
+                             ("wechat.exe", "WeChat"), ("weixin.exe", "Weixin"), ("qq.exe", "QQ"),
                              ("telegram.exe", "Telegram Desktop"), ("whatsapp.exe", "WhatsApp"),
                              ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"),
                              ("line.exe", "LINE")):
             with self.subTest(app_id=app_id):
                 self.assertTrue(blacklist.hides({"app": name, "bundle_id": app_id, "title": "chat"}))
                 self.assertEqual(blacklist.scrub({"app": name, "bundle_id": app_id, "pid": 4}), HIDDEN)
+        for bundle_id in ("org.keepassxc.keepassxc", "com.keepassium.macos", "com.hicknhacksoftware.MacPass",
+                          "com.strongboxsafe.Strongbox", "com.dashlane.Dashlane", "com.lastpass.LastPass",
+                          "me.proton.pass.electron", "in.sinew.Enpass-Desktop", "com.nordpass.macos.NordPass",
+                          "com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent", "com.apple.CoreAuthUI"):
+            with self.subTest(bundle_id=bundle_id):
+                self.assertTrue(blacklist.hides({"app": "Auth", "bundle_id": bundle_id, "title": "prompt"}))
         for app_id, name in (("slack.exe", "Slack"), ("discord.exe", "Discord"),
                              ("endfield.exe", "Arknights: Endfield Game"), ("notepad.exe", "记事本")):
             with self.subTest(allowed=app_id):

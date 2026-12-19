@@ -12,6 +12,9 @@ from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHAB
 from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
                           request_stream)
 
+MAX_LINE_BYTES = 16 * 1024 * 1024
+MAX_PCM_BYTES = 32 * 1024 * 1024
+
 
 def check(url, token, character, language, timeout=30, text=None, fields=None, chunks=None):
     """text: what to say, a short test sentence by default; fields: more speech_stream body fields; chunks: a list
@@ -45,7 +48,12 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
             result["reason"] = f"http_{response.status}"
             return result
         first, samples = True, 0
-        for raw in response:
+        while True:
+            raw = response.readline(MAX_LINE_BYTES + 1)
+            if not raw:
+                break
+            if len(raw) > MAX_LINE_BYTES:
+                raise ValueError
             line = json.loads(raw)
             if not isinstance(line, dict):
                 raise ValueError
@@ -60,6 +68,8 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
             elif event == "audio":
                 if type(line.get("start_sample")) is not int or line["start_sample"] != samples \
                         or type(line.get("samples")) is not int or line["samples"] < 0:
+                    raise ValueError
+                if (samples + line["samples"]) * 2 > MAX_PCM_BYTES:
                     raise ValueError
                 pcm = line.get("pcm_base64")
                 if not isinstance(pcm, str) or not pcm:
@@ -98,11 +108,16 @@ def synthesized(engine, request, chunks=None):
     started = time.monotonic()
     stream = engine.synthesize_clause(request)
     try:
+        pcm_bytes = 0
         for item in c2_items(stream, request, engine):
             event = item.line.get("event")
             if event == "audio":
                 if chunks is not None:
-                    chunks.append(base64.b64decode(item.line["pcm_base64"], validate=True))
+                    pcm = base64.b64decode(item.line["pcm_base64"], validate=True)
+                    pcm_bytes += len(pcm)
+                    if pcm_bytes > MAX_PCM_BYTES:
+                        raise ValueError
+                    chunks.append(pcm)
                 if result["first_audio_ms"] is None:
                     result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
             elif event == "complete":

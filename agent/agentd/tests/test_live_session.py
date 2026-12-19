@@ -1128,6 +1128,33 @@ class LiveSessionTest(unittest.TestCase):
             self.assertTrue(live.reactor.draw(Command("look", (1597, 270), 1, live.revision), live.frames[1]))
         self.assertEqual([m["kind"] for m in self.shown()], ["pointer"])
 
+    def test_frame_refuses_secure_input_and_blacklisted_windows_server_side(self):
+        import tempfile
+        from observation.blacklist import Blacklist
+        with tempfile.TemporaryDirectory() as tmp:
+            bl = Blacklist(Path(tmp) / "blacklist.json")
+            self.live.blacklist = bl
+            # Blacklisted window metadata is refused without reaching the VLM session.
+            status, body = self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1765800001.0, 0.5,
+                                           window={"app": "1Password", "bundle_id": "com.1password.1password"})
+            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
+            self.assertEqual(self.session.frames, [])
+            # Window-level blocker callback (e.g. from attention/capture) refuses the frame.
+            self.live._window_blocked = lambda wid: "blacklisted" if wid == 99 else None
+            status, body = self.live.frame(2, "anBlZw==", 640, 400, 99, BOUNDS, 1765800002.0, 0.5)
+            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
+            self.assertEqual(self.session.frames, [])
+            # Secure input refuses frames regardless of window_id.
+            self.live._secure_input = lambda: True
+            status, body = self.live.frame(3, "anBlZw==", 640, 400, 7, BOUNDS, 1765800003.0, 0.5)
+            self.assertEqual((status, body), (200, {"taken": False, "reason": "secure_input"}))
+            self.assertEqual(self.session.frames, [])
+            # Once clear, a normal frame is accepted.
+            self.live._secure_input = lambda: False
+            status, body = self.live.frame(4, "anBlZw==", 640, 400, 7, BOUNDS, 1765800004.0, 0.5)
+            self.assertEqual((status, body), (200, {"taken": True, "reason": None}))
+            self.assertEqual(self.session.frames, [4])
+
 
 def provider_message(code):
     from live.turn import message

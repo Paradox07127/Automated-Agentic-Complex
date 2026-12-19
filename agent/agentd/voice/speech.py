@@ -453,13 +453,22 @@ class SpeechRelay:
             return self._heard_locked(self._speeches[speech_id])
 
     @staticmethod
+    def _estimated_samples(text):
+        """Approximate spoken duration in C2 samples when synthesis was cut before `complete`."""
+        return sum(int(SAMPLE_RATE * (0.07 if ord(ch) < 128 else 0.22)) for ch in text)
+
+    @staticmethod
     def _heard_locked(speech):
         text = unsounded(speech.text)
         if not speech.interrupted:
             return text, text
-        if speech.total_samples is None:  # cut while synthesizing: which part of the text was voiced is unknown
-            return "", text
-        share = min(1.0, speech.played_samples / speech.total_samples) if speech.total_samples else 0.0
+        if speech.total_samples is None:  # cut while synthesizing: estimate against sent audio and spoken-rate baseline
+            if speech.played_samples <= 0 or not text:
+                return "", text
+            total = max(speech.sent_samples, SpeechRelay._estimated_samples(text))
+            share = min(1.0, max(0.0, speech.played_samples / total)) if total > 0 else 0.0
+            return Unsounded().feed(speech.text[:round(len(speech.text) * share)]), text
+        share = min(1.0, max(0.0, speech.played_samples / speech.total_samples)) if speech.total_samples else 0.0
         return Unsounded().feed(speech.text[:round(len(speech.text) * share)]), text  # without a sound cut in two
 
     def _expire(self, speech):

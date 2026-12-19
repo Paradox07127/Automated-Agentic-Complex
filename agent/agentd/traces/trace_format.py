@@ -70,8 +70,11 @@ def _list(v):
 
 
 def _text(v):
-    return isinstance(v, dict) and set(v) == {"len", "head"} and _int(v["len"]) and isinstance(v["head"], str) \
-        and len(v["head"]) <= min(HEAD_MAX, v["len"])
+    if not isinstance(v, dict) or not _int(v.get("len")):
+        return False
+    if set(v) == {"len"}:
+        return True
+    return set(v) == {"len", "head"} and isinstance(v["head"], str) and len(v["head"]) <= min(HEAD_MAX, v["len"])
 
 
 def _opt_text(v):
@@ -313,7 +316,7 @@ def validate_event(e):
         else:
             for key, full in e["text"].items():
                 value = e["attrs"].get(key)
-                if not _text(value):
+                if not _text(value) or "head" not in value:
                     errors.append(f"text.{key} has no {{len, head}} in attrs")
                 elif not isinstance(full, str) or len(full) > TEXT_MAX or not full.startswith(value["head"]):
                     errors.append(f"bad text.{key}")

@@ -108,10 +108,12 @@ class TraceStoreTest(unittest.TestCase):
         self.trace.emit("speech.requested", trace_id, turn_id="t1", turn_generation=1,
                         attrs={"speech_id": "s1", "clause_id": None, "line_id": "l1"}, texts={"text": long})
         plain, full = self.trace.turn(trace_id)["events"], self.trace.turn(trace_id, with_text=True)["events"]
-        self.assertEqual(plain[0]["attrs"]["text"], {"len": 12, "head": "你看我这段代码哪"})
+        self.assertEqual(plain[0]["attrs"]["text"], {"len": 12})
         self.assertNotIn("text", plain[0])
+        self.assertEqual(full[0]["attrs"]["text"], {"len": 12, "head": "你看我这段代码哪"})
         self.assertEqual(full[0]["text"], {"text": "你看我这段代码哪里有问题"})
-        self.assertEqual(plain[1]["attrs"]["text"], {"len": 4100, "head": "长" * 8})
+        self.assertEqual(plain[1]["attrs"]["text"], {"len": 4100})
+        self.assertEqual(full[1]["attrs"]["text"], {"len": 4100, "head": "长" * 8})
         self.assertEqual(full[1]["text"]["text"], "长" * 4000)
         stored = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchone()
         self.assertNotIn("你看我这段代码哪里", stored[0])
@@ -121,6 +123,19 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(plain[0]["producer_epoch"], 3)
         self.assertEqual(plain[0]["t_mono_ms"], 100000)
         self.assertAlmostEqual(epoch(plain[0]["t_wall"]), self.now, places=3)
+
+    def test_turn_without_text_strips_head_snippets(self):
+        trace_id = self.input(text="秘密口令不该泄露")
+        self.trace.emit("dispatch.proposed", trace_id, turn_id="t1", turn_generation=1,
+                        attrs={"request_id": "r1", "detail": {"text": {"len": 4, "head": "秘密口令"}}})
+        plain = self.trace.turn(trace_id, with_text=False)
+        dumped = json.dumps(plain, ensure_ascii=False)
+        self.assertNotIn('"head"', dumped)
+        self.assertNotIn("秘密口令", dumped)
+        self.assertEqual(plain["events"][0]["attrs"]["text"], {"len": 8})
+        self.assertEqual(plain["events"][1]["attrs"]["detail"], {"text": {"len": 4}})
+        full = self.trace.turn(trace_id, with_text=True)
+        self.assertEqual(full["events"][0]["attrs"]["text"]["head"], "秘密口令不该泄露")
 
     def test_emit_rejects_an_invalid_event(self):
         with self.assertRaises(ValueError):

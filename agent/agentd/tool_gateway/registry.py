@@ -60,7 +60,7 @@ BUILTIN = {
     **_family("orchestration", ("actions",), _FOREGROUND, [
         ("desktop_live", "write", "native_panel", False),
         ("schedule_propose", "write", "run_actions", False), ("schedules_list", "read", "none", False),
-        ("schedule_update", "write", "card", False), ("settings_read", "read", "none", False), ("settings_update", "write", "card", False),
+        ("schedule_update", "write", "card", False), ("settings_read", "read", "none", False), ("settings_update", "write", "run_actions", False),
         ("dispatch_session", "external_write", "card", False), ("dispatch_status", "read", "none", False),
         ("reminders_list", "read", "none", False), ("reminder_create", "write", "run_actions", False),
         ("reminder_update", "write", "run_actions", False), ("goals_list", "read", "none", False),

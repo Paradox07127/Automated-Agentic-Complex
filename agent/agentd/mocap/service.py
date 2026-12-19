@@ -23,6 +23,7 @@ ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
 HEALTH_ENSURE = 30.0  # the settings page's test waits this long for a cold start, as the motion service's does
 MAX_CLIP_BYTES = 64 * 1024 * 1024
+MAX_HEALTH_BYTES = 64 * 1024
 MAX_FRAME_BYTES = 1024 * 1024
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
 MAX_LIVE_IMAGE_BYTES = 2 * 1024 * 1024
@@ -99,6 +100,20 @@ def _json_object(raw):
     return doc
 
 
+def _origin(url):
+    parts = urlsplit(url)
+    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+    return parts.scheme, parts.hostname, port
+
+
+class _MocapRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None and _origin(req.full_url) != _origin(newurl):
+            redirected.remove_header("Authorization")
+        return redirected
+
+
 class MocapClient:
     """urllib HTTP client for external mocap server: GET /v1/health and POST /v1/analyze."""
 
@@ -106,6 +121,7 @@ class MocapClient:
         self._conn_lock = threading.Lock()
         self._conn = None
         self._conn_key = None
+        self._opener = urllib.request.build_opener(_MocapRedirect())
 
     def health(self, url, token, timeout=HEALTH_TIMEOUT):
         if urlsplit(url).scheme not in ("http", "https"):
@@ -115,8 +131,10 @@ class MocapClient:
             headers["Authorization"] = f"Bearer {token}"
         req = urllib.request.Request(url.rstrip("/") + "/v1/health", headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
+            with self._opener.open(req, timeout=timeout) as resp:
+                raw = resp.read(MAX_HEALTH_BYTES + 1)
+                if len(raw) > MAX_HEALTH_BYTES:
+                    raise ServiceError("mocap_response_too_large")
         except urllib.error.HTTPError as err:
             raise ServiceError(f"http_{err.code}") from err
         except TimeoutError as err:
@@ -146,7 +164,7 @@ class MocapClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with self._opener.open(req, timeout=timeout) as resp:
                 raw = resp.read(MAX_CLIP_BYTES + 1)
                 if len(raw) > MAX_CLIP_BYTES:
                     raise ServiceError("mocap_response_too_large")

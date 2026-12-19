@@ -58,6 +58,16 @@ class ErrorLogTest(unittest.TestCase):
         [record] = records(self.lines)
         self.assertEqual((len(record["message"]), len(record["detail"])), (300, 500))
 
+    def test_exception_detail_redacts_secrets(self):
+        from daemon.error_record import exception_detail
+        try:
+            raise RuntimeError("failed with Authorization: Bearer sk-ant-secret12345678901234567890 for user@example.com")
+        except RuntimeError as exc:
+            detail = exception_detail(exc)
+        self.assertNotIn("sk-ant-secret", detail)
+        self.assertNotIn("user@example.com", detail)
+        self.assertIn("[已遮蔽:密钥]", detail)
+
 
 class FailureCodeTest(unittest.TestCase):
     def test_exceptions_become_kernel_codes_with_their_class_as_message(self):

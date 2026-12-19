@@ -129,7 +129,10 @@ def _answers_500(method):
                 raise
             self.server.handle_error(self.request, self.client_address)
             route = self._route_name()
+            from brain.egress import redact
             first = str(error).splitlines()[0] if str(error) else ""
+            if first:
+                first = redact(first)[0]
             self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route)
             self._error_recorded = True
             self._json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})

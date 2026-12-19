@@ -23,6 +23,7 @@ from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
 from live.router import BUDGET
+from observation.blacklist import HIDDEN
 
 LOG = logging.getLogger(__name__)
 PLUGIN = "screen_live"
@@ -103,7 +104,7 @@ class LiveSessions:
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, allow_text=lambda: False,
                  allow_browser=lambda: False, allow_page=lambda: False, user_turn=lambda active: None,
-                 router=lambda key: None):
+                 router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None):
         self._router = router
         self._user_turn = user_turn
         self.allow_browser, self.allow_page = allow_browser, allow_page
@@ -113,6 +114,8 @@ class LiveSessions:
         self._wake_voice = wake_voice
         self.enabled = enabled
         self.blacklist = None
+        self._secure_input = secure_input
+        self._window_blocked = window_blocked
         self._api_key, self._character = api_key, character
         self._controller = controller
         self._opening = None
@@ -403,7 +406,8 @@ class LiveSessions:
             return True
 
     def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio, pid=None, session_id=None,
-              screens=None, focus=None, views=None, left=None, capture_ms=None, regions=None, gap=False, moved_from=None, capture_id=None):
+              screens=None, focus=None, views=None, left=None, capture_ms=None, regions=None, gap=False, moved_from=None,
+              capture_id=None, window=None, secure_input=False):
         """A filtered desktop composite or an isolated window. Only the focused target may be acted on."""
         with self._lock:
             live = self._live
@@ -414,7 +418,7 @@ class LiveSessions:
             if live.single_view or live.dormant or live.backlog is not None or \
                     (capture_id is not None and capture_id != live.capture_id):
                 return 200, {"taken": False, "reason": "stale_capture"}
-            reason = self._refused(live, seq)
+            reason = self._refused(live, seq, window_id=window_id, window=window, secure_input=secure_input)
             if reason is not None:
                 return 200, {"taken": False, "reason": reason}
             live.high_water = seq
@@ -1084,10 +1088,21 @@ class LiveSessions:
         if journal is not None:
             self._user_turn(lambda: not journal.ended)
 
-    def _refused(self, live, seq):
+    def _refused(self, live, seq, window_id=None, window=None, secure_input=False):
         """Under _lock: why a frame is not sent on, None when it is."""
         if self._paused() or not self.enabled():
             return "paused"
+        if secure_input or self._secure_input():
+            return "secure_input"
+        if self.blacklist is not None:
+            if self.blacklist._load().get("all"):
+                return "blacklisted"
+            if isinstance(window, dict) and (window.get("app") == HIDDEN["app"] or self.blacklist.hides(window)):
+                return "blacklisted"
+        if window_id:
+            blocked = self._window_blocked(window_id)
+            if blocked:
+                return blocked
         if seq <= live.high_water:
             return "out_of_order"
         return None

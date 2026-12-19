@@ -3,6 +3,7 @@
 Only one caller owns a stream. A separate reader handles tool requests and a
 separate write lock lets interrupt bypass a tool waiting for native consent.
 """
+from collections import OrderedDict
 import contextvars
 import json
 import logging
@@ -25,6 +26,7 @@ from .profile_cleanup import lock_runner_actor, release_runner_actor, remove_run
 PROTOCOL_VERSION = 1
 # Native image replies must fit the 32 MiB authorized capture payload plus IPC framing.
 MAX_FRAME = 40 * 1024 * 1024
+MAX_SEEN_IDS = 4096
 # Every ready frame carries all of these keys, each with one of the listed values.
 CAPABILITIES = {
     "cancel": ("native", "process_kill"),
@@ -313,8 +315,8 @@ class ManagedRunnerSession:
         self._ready = None
         self._idle_timer = None
         self._tool_slots = threading.BoundedSemaphore(8)
-        self._seen_tools = set()
-        self._seen_permissions = set()
+        self._seen_tools = OrderedDict()
+        self._seen_permissions = OrderedDict()
         # steer_id -> [event set when the runner answers, its steer_result frame].
         self._steers = {}
         self.session_id = None
@@ -402,6 +404,13 @@ class ManagedRunnerSession:
                 if self._proc is proc and self._active is None and self._ready is not None:
                     self.close()
 
+    @staticmethod
+    def _remember_seen(seen, key):
+        seen[key] = None
+        seen.move_to_end(key)
+        while len(seen) > MAX_SEEN_IDS:
+            seen.popitem(last=False)
+
     def _dispatch_tool(self, proc, generation, events, message):
         call_id, run_id = message.get("tool_call_id"), message.get("run_id")
         with self._state_lock:
@@ -410,7 +419,7 @@ class ManagedRunnerSession:
             key = (run_id, call_id)
             if not isinstance(call_id, str) or not call_id or key in self._seen_tools:
                 valid = False
-            self._seen_tools.add(key)
+            self._remember_seen(self._seen_tools, key)
         if not valid or not self._tool_slots.acquire(blocking=False):
             self._tool_result(proc, call_id, run_id, {"error": "run_cancelled_or_busy"}, True)
             return
@@ -470,7 +479,7 @@ class ManagedRunnerSession:
             key = (run_id, request_id)
             if not isinstance(request_id, str) or not request_id or key in self._seen_permissions:
                 valid = False
-            self._seen_permissions.add(key)
+            self._remember_seen(self._seen_permissions, key)
         if not valid or cancelled_now(active["cancel_signal"]):
             self._permission_result(proc, request_id, run_id, None)
             return
@@ -538,8 +547,8 @@ class ManagedRunnerSession:
             generation = self._generation
             # The reader keeps its own runner's queue: a closed runner's last events cannot reach the next runner's.
             events = self._events = queue.Queue(maxsize=512)
-            self._seen_tools = set()
-            self._seen_permissions = set()
+            self._seen_tools = OrderedDict()
+            self._seen_permissions = OrderedDict()
             proc = None
             try:
                 env = self._environment()

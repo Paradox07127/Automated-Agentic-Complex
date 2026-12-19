@@ -271,8 +271,18 @@ class ModelSettings:
                 raise ModelError("llm_ensure_failed", failure_detail(f"{ensurer.script} ensure on {ensurer.host}: {ensurer.why or 'no answer'}"))
         url = (self.llm_url if provider == "compatible" else config["base_url"]) + "/models"
         headers = {"Authorization": "Bearer " + key} if key else {}
+        max_bytes = 4 * 1024 * 1024
         try:
-            response = httpx.get(url, headers=headers, timeout=20)
+            with httpx.stream("GET", url, headers=headers, timeout=20) as raw:
+                chunks, total = [], 0
+                for chunk in raw.iter_bytes():
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ModelError("model_list_unavailable", failure_detail(
+                            f"GET {url} -> HTTP {raw.status_code} response too large", (key,)))
+                    chunks.append(chunk)
+                response = httpx.Response(raw.status_code, headers=raw.headers, content=b"".join(chunks),
+                                          request=getattr(raw, "_request", None))
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
         check_response(response, key, provider == "chatgpt")

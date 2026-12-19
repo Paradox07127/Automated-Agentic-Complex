@@ -76,7 +76,10 @@ def failure(error):
 
 def exception_detail(error):
     """`<class>: <first line> at <file>:<line> <function> < ...`, the innermost frame first, cut to DETAIL_MAX."""
+    from brain.egress import redact
     first = str(error).splitlines()[0] if str(error) else ""
+    if first:
+        first = redact(first)[0]
     frames = " < ".join(f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
                         for frame in reversed(traceback.extract_tb(error.__traceback__)))
     return f"{type(error).__name__}: {first} at {frames}"[:DETAIL_MAX]

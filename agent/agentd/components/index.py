@@ -10,6 +10,7 @@ import urllib.request
 
 SCHEMA = "endfield-component-index/v1"
 TIMEOUT_S = 30
+MAX_INDEX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")  # protocol/C11-components/validate.py
 INTERFACE = re.compile(r"[A-Z][A-Za-z0-9.-]{0,63}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
@@ -121,7 +122,10 @@ class Index:
 
     def _get(self, url):
         with self._opener.open(urllib.request.Request(url), timeout=TIMEOUT_S) as response:
-            return response.read()
+            raw = response.read(MAX_INDEX_BYTES + 1)
+            if len(raw) > MAX_INDEX_BYTES:
+                raise http.client.HTTPException("index_too_large")
+            return raw
 
     def _set(self, state, reason):
         with self._state_lock:

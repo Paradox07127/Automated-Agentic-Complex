@@ -635,6 +635,28 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual([request['title'] for request in asked], ['write: plan.md'])
         self.assertIn('Two guests.', json.dumps(model.requests[1]['messages']))
 
+    def test_out_of_workspace_and_secret_reads_require_an_approval_card(self):
+        outside = self.root / 'outside.txt'
+        outside.write_text('secret outside', encoding='utf-8')
+        model = self.model([{'name': 'read', 'args': {'path': 'notes.md'}},
+                            {'name': 'read', 'args': {'path': '.env'}},
+                            {'name': 'read', 'args': {'path': str(outside)}},
+                            {'name': 'ls', 'args': {'path': str(self.root)}},
+                            'Done.'])
+        asked = []
+        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
+        (workspace / 'notes.md').write_text('Normal workspace note.', encoding='utf-8')
+        (workspace / '.env').write_text('API_KEY=topsecret', encoding='utf-8')
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([r['title'] for r in asked],
+                         ['read: .env', f'read: {outside}', f'ls: {self.root}'])
+        self.assertTrue(all(r['kind'] == 'read' for r in asked))
+        transcript = json.dumps(model.requests[-1]['messages'])
+        self.assertIn('Normal workspace note.', transcript)
+        self.assertNotIn('topsecret', transcript)
+        self.assertNotIn('secret outside', transcript)
+
     def test_the_users_mcp_server_waits_for_a_card_and_their_skills_are_listed(self):
         user = self.root / 'user-pi'
         skill = user / 'skills' / 'trip-notes'; skill.mkdir(parents=True)

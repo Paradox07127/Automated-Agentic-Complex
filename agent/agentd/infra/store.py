@@ -333,6 +333,9 @@ class IdleConnection(sqlite3.Connection):
         self._idle_scheduled = True
         checkpoints.schedule(self, delay)
 
+    def _checkpoint_wal(self):
+        super().execute("PRAGMA wal_checkpoint(PASSIVE)")
+
     def _idle_checkpoint(self):
         with self._idle_lock:
             if self._closed:
@@ -348,10 +351,11 @@ class IdleConnection(sqlite3.Connection):
                 return
             self._checkpoint_at = now
             try:
-                super().execute("PRAGMA wal_checkpoint(PASSIVE)")
+                self._checkpoint_wal()
             except sqlite3.OperationalError as error:
                 if error.sqlite_errorcode not in (sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_BUSY):
-                    raise
+                    import logging
+                    logging.getLogger(__name__).warning("sqlite idle checkpoint failed: %s", type(error).__name__)
                 self._schedule_checkpoint(300)
 
     def close(self):
@@ -407,17 +411,37 @@ def open_store(path):
 
 def open_derived(path, version):
     """A file agentd rebuilds from what it observes: one at another schema version (PRAGMA user_version) is emptied in
-    place and starts over at version. Bump version with every schema or stored-shape change; there is no migration."""
-    db = sqlite3.connect(str(path), check_same_thread=False)
-    if db.execute("PRAGMA user_version").fetchone()[0] != version:
-        db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, True)
-        db.execute("VACUUM")
-        db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
-        db.execute(f"PRAGMA user_version = {int(version)}")
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA synchronous=NORMAL")
-    db.execute("PRAGMA busy_timeout=5000")
-    return db
+    place and starts over at version, and a corrupt file is removed and recreated cleanly. Bump version with every
+    schema or stored-shape change; there is no migration."""
+    def _open():
+        db = sqlite3.connect(str(path), check_same_thread=False)
+        try:
+            if db.execute("PRAGMA user_version").fetchone()[0] != version:
+                db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, True)
+                db.execute("VACUUM")
+                db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
+                db.execute(f"PRAGMA user_version = {int(version)}")
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=NORMAL")
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("PRAGMA journal_size_limit=67108864")
+            return db
+        except BaseException:
+            db.close()
+            raise
+
+    try:
+        return _open()
+    except sqlite3.DatabaseError:
+        target = str(path)
+        if target != ":memory:" and not target.startswith("file:"):
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    os.unlink(target + suffix)
+                except FileNotFoundError:
+                    pass
+            return _open()
+        raise
 
 
 def path_of(db):

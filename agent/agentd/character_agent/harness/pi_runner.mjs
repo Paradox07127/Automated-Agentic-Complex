@@ -1,5 +1,6 @@
 // Endfield private IPC adapter for a capability-checked Pi SDK. No second agent loop.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -11,7 +12,24 @@ let seq = 0, session, config, modelRuntime, active, initialized = false, closing
 let runStart;
 const pending = new Map(), permissions = new Map();
 // Pi's own tools that wait for an approval card when approvals are on; every mcp__<server>__<tool> call waits too.
-const APPROVED = new Set(["bash", "powershell", "write", "edit"]);
+const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
+// Read-only workspace tools stay seamless inside the workspace on non-secret paths, but wait for a card otherwise.
+const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
+const HOME_SECRET_DIRS = [".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
+  "library/keychains", "library/launchagents", "library/launchdaemons",
+  "appdata/roaming/gcloud", "appdata/roaming/gnupg"];
+const SYSTEM_SECRET_DIRS = ["/library/launchagents/", "/library/launchdaemons/", "/library/keychains/",
+  "/system/library/launchagents/", "/system/library/launchdaemons/", "/system/library/keychains/"];
+const SECRET_SEGMENTS = new Set([".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker"]);
+const SECRET_BASENAMES = new Set([".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "authorized_keys",
+  "known_hosts", "credentials", ".netrc", ".npmrc", ".pypirc", ".htpasswd", "ui-runtime.json", "hook.token",
+  "events.token", "integration.token", "chatgpt-auth.json", "model-settings.json", "tts-token", "live-key",
+  "secrets.json", "credentials.json"]);
+const SECRET_PREFIXES = [".env.", "id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa."];
+const SECRET_EXTENSIONS = [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".ppk"];
+const HOME_ROOT_RE = /^(?:\/users\/[^/]+|\/home\/[^/]+|\/root|[a-z]:\/users\/[^/]+)\//;
+const WIN_SYSTEM_RE = /^[a-z]:\/programdata\/ssh\//;
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 // What the user's MCP servers may add once they connect: codemode and tool_search reach the servers' tools.
 const MCP_TOOLS = ["codemode", "tool_search", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "mcp__*"];
 const PERMISSION_OPTIONS = [{ option_id: "allow_once", name: "Allow", kind: "allow_once" },
@@ -107,19 +125,98 @@ function previewInput(input) {
   }
   return out;
 }
+function resolveToolPath(rawPath, cwd) {
+  let target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
+  if (target.startsWith("@")) target = target.slice(1);
+  target = target.replace(UNICODE_SPACES, " ");
+  if (target === "~" || target.startsWith("~/") || target.startsWith("~\\")) {
+    target = path.join(os.homedir(), target.slice(1));
+  }
+  return path.resolve(cwd, target);
+}
+function realOrNearest(target) {
+  let cur = path.resolve(target);
+  const tail = [];
+  while (true) {
+    try {
+      const real = fs.realpathSync(cur);
+      return tail.length ? path.join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = path.dirname(cur);
+      if (parent === cur) return path.resolve(target);
+      tail.push(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+function isWithin(target, base) {
+  const norm = value => process.platform === "win32" ? value.toLowerCase() : value;
+  const rel = path.relative(norm(base), norm(target));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+function isSecretPath(target) {
+  const norm = path.posix.normalize(target.replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
+  const normSlash = norm === "/" ? "/" : norm.endsWith("/") ? norm : norm + "/";
+  if (SYSTEM_SECRET_DIRS.some(dir => normSlash.startsWith(dir)) || WIN_SYSTEM_RE.test(normSlash)) return true;
+  const home = path.posix.normalize(os.homedir().replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
+  if (home && home !== "/" && normSlash.startsWith(home + "/")) {
+    const rel = normSlash.slice(home.length + 1);
+    if (HOME_SECRET_DIRS.some(entry => rel.startsWith(entry + "/"))) return true;
+  }
+  const match = HOME_ROOT_RE.exec(normSlash);
+  if (match) {
+    const rel = normSlash.slice(match[0].length);
+    if (HOME_SECRET_DIRS.some(entry => rel.startsWith(entry + "/"))) return true;
+  }
+  const parts = norm.split("/").filter(Boolean);
+  if (parts.some(seg => SECRET_SEGMENTS.has(seg))) return true;
+  const base = parts[parts.length - 1] || "";
+  if (SECRET_BASENAMES.has(base)) return true;
+  if (SECRET_PREFIXES.some(prefix => base.startsWith(prefix))) return true;
+  if (SECRET_EXTENSIONS.some(ext => base.endsWith(ext))) return true;
+  return false;
+}
+function globTargetsSecretOrEscape(value) {
+  if (typeof value !== "string" || !value) return false;
+  const norm = value.replace(/\\/g, "/").toLowerCase();
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(norm)) return true;
+  const parts = norm.split("/").filter(Boolean);
+  if (parts.some(seg => SECRET_SEGMENTS.has(seg.replace(/[*?]/g, "")))) return true;
+  const base = (parts[parts.length - 1] || "").replace(/[*?[\]]+/g, "");
+  if (SECRET_BASENAMES.has(base) || SECRET_PREFIXES.some(prefix => base.startsWith(prefix)) ||
+      SECRET_EXTENSIONS.some(ext => base.endsWith(ext))) return true;
+  return false;
+}
+function readNeedsApproval(toolName, input, cwd) {
+  const rawPath = typeof input.path === "string" && input.path.length > 0 ? input.path : ".";
+  const resolved = resolveToolPath(rawPath, cwd);
+  const realTarget = realOrNearest(resolved);
+  const realCwd = realOrNearest(cwd);
+  if (!isWithin(resolved, path.resolve(cwd)) || !isWithin(realTarget, realCwd)) return true;
+  if (isSecretPath(resolved) || isSecretPath(realTarget)) return true;
+  if (toolName === "grep" && globTargetsSecretOrEscape(input.glob)) return true;
+  if (toolName === "find" && globTargetsSecretOrEscape(input.pattern)) return true;
+  return false;
+}
 // Pi's tool_call hook: the call waits for agentd's approval card; anything but an allow blocks it.
 async function approve(event, cwd) {
-  const mcp = event.toolName.startsWith("mcp__");
-  if (!mcp && !APPROVED.has(event.toolName)) return undefined;
+  const mcp = event.toolName.startsWith("mcp__") || event.toolName === "read_mcp_resource";
+  const input = event.input ?? {};
+  const gatedRead = READ_TOOLS.has(event.toolName) && readNeedsApproval(event.toolName, input, cwd);
+  if (!mcp && !APPROVED.has(event.toolName) && !gatedRead) return undefined;
   const run = active;
   if (!run || run.cancelled || run.limit) return { block: true, reason: "run_cancelled" };
-  const input = event.input ?? {};
-  const subject = typeof input.command === "string" ? input.command : typeof input.path === "string" ? input.path : "";
+  const subject = typeof input.command === "string" ? input.command
+    : typeof input.path === "string" ? input.path
+    : typeof input.uri === "string" ? input.uri : "";
   const requestId = randomUUID();
+  const kind = mcp ? "other"
+    : event.toolName === "bash" || event.toolName === "powershell" ? "execute"
+    : gatedRead ? "read" : "edit";
   const frame = { run_id: run.id, request_id: requestId, title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
-    kind: mcp ? "other" : event.toolName === "bash" || event.toolName === "powershell" ? "execute" : "edit",
+    kind,
     // An MCP server's path argument is the server's own; only Pi's tools resolve it in the Workspace.
-    locations: !mcp && typeof input.path === "string" ? [path.resolve(cwd, input.path)] : null, raw_input: previewInput(input),
+    locations: !mcp && typeof input.path === "string" ? [resolveToolPath(input.path, cwd)] : null, raw_input: previewInput(input),
     options: PERMISSION_OPTIONS };
   const option = await new Promise(resolve => {
     const timer = setTimeout(() => finish(null), config.permission_timeout * 1000);

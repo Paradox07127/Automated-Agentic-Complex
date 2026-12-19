@@ -228,6 +228,8 @@ class LifecycleMixin:
             self.focus.reset()  # before the trace clears: user_now traces the timer's end
             self.gate.focus = False
             self.user_now.set_overrides(focus_timer=False)
+            with self._announce_lock:
+                self._reported_tasks.clear()
             with self._write_lock:  # a line still running past the deadline stores nothing from here
                 self.reset_generation += 1
                 self._cut_lines.clear()

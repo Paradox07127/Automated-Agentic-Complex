@@ -315,6 +315,9 @@ class TraceStore:
             rows = self.db.execute("SELECT event, text FROM trace_events WHERE trace_id = ? ORDER BY id",
                                    (trace_id,)).fetchall()
         events = [_event(row, with_text) for row in rows]
+        if not with_text:
+            for event in events:
+                event["attrs"] = _without_heads(event["attrs"])
         lags = {}
         for e in events:
             lag = lags.setdefault((e["producer"], e["producer_epoch"]), [])

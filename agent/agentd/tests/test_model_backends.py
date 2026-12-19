@@ -294,19 +294,24 @@ class ModelsTest(unittest.TestCase):
             with self.subTest(provider=provider), self.assertRaisesRegex(ModelError, "invalid_provider"):
                 self.settings.save({"provider": provider})
 
+    @staticmethod
+    def _stream(response):
+        from contextlib import nullcontext
+        return nullcontext(response)
+
     def test_catalog_of_a_compatible_api_lists_its_own_models(self):
         self.settings.llm_url = "http://127.0.0.1:11434/v1"
         self.config("compatible", api_key="local-key")
-        with patch("httpx.get", return_value=httpx.Response(200, json={"data": [{"id": "qwen3"}]})) as get:
+        with patch("httpx.stream", return_value=self._stream(httpx.Response(200, json={"data": [{"id": "qwen3"}]}))) as get:
             self.assertEqual(self.settings.catalog(self.no_pi), {"providers": [], "models": [{
                 "id": "qwen3", "name": "qwen3", "context_window": None, "max_tokens": None, "input": None,
                 "reasoning": None, "thinking_levels": None, "priced": None}]})
-        self.assertEqual(get.call_args.args[0], "http://127.0.0.1:11434/v1/models")
+        self.assertEqual(get.call_args.args[:2], ("GET", "http://127.0.0.1:11434/v1/models"))
         self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer local-key")
 
     def test_catalog_of_a_compatible_api_without_the_llm_url_is_off(self):
         self.config("compatible", api_key="local-key")
-        with patch("httpx.get", side_effect=AssertionError("no request")), \
+        with patch("httpx.stream", side_effect=AssertionError("no request")), \
                 self.assertRaisesRegex(ModelError, "llm_service_off"):
             self.settings.catalog(self.no_pi)
 
@@ -319,7 +324,7 @@ class ModelsTest(unittest.TestCase):
                 self.settings.llm_ensurer = NS(request=lambda: calls.append("request"), script="llm-ensure", host="ws",
                                                why="fail out of memory",
                                                wait_ready=lambda timeout, ready=ready: calls.append(timeout) or ready)
-                with patch("httpx.get", side_effect=lambda *a, **k: calls.append("get") or httpx.Response(200, json={"data": []})):
+                with patch("httpx.stream", side_effect=lambda *a, **k: calls.append("get") or self._stream(httpx.Response(200, json={"data": []}))):
                     if ready:
                         self.assertEqual(self.settings.catalog(self.no_pi)["models"], [])
                         self.assertEqual(calls, ["request", 0.1, "get"])
@@ -335,26 +340,34 @@ class ModelsTest(unittest.TestCase):
         self.config("compatible", api_key="gateway-key")
         rows = [{"id": "auto/deepseek-v4.1-flash", "object": "model", "owned_by": "magpie", "extra": 1}, {"object": "model"}, "stray"]
         for body in ({"object": "list", "data": rows}, rows):
-            with self.subTest(shape=type(body).__name__), patch("httpx.get", return_value=httpx.Response(200, json=body)):
+            with self.subTest(shape=type(body).__name__), patch("httpx.stream", return_value=self._stream(httpx.Response(200, json=body))):
                 self.assertEqual([(m["id"], m["name"]) for m in self.settings.catalog(self.no_pi)["models"]],
                                  [("auto/deepseek-v4.1-flash", "auto/deepseek-v4.1-flash")])
         for text in ('{"models": "none"}', "<html>gateway</html>"):
-            with self.subTest(text=text), patch("httpx.get", return_value=httpx.Response(200, text=text)):
+            with self.subTest(text=text), patch("httpx.stream", return_value=self._stream(httpx.Response(200, text=text))):
                 with self.assertRaisesRegex(ModelError, "model_list_unavailable") as raised:
                     self.settings.catalog(self.no_pi)
                 self.assertIn("GET http://127.0.0.1:3425/v1/models -> HTTP 200 without a model list: " + text, raised.exception.detail)
-        with patch("httpx.get", side_effect=httpx.ConnectError("[Errno 61] Connection refused")):
+        with patch("httpx.stream", side_effect=httpx.ConnectError("[Errno 61] Connection refused")):
             with self.assertRaisesRegex(ModelError, "provider_unreachable") as raised:
                 self.settings.catalog(self.no_pi)
             self.assertEqual(raised.exception.detail, "GET http://127.0.0.1:3425/v1/models: ConnectError: [Errno 61] Connection refused")
+
+    def test_catalog_rejects_oversized_response(self):
+        self.settings.llm_url = "http://127.0.0.1:11434/v1"
+        self.config("compatible", api_key="local-key")
+        big = httpx.Response(200, content=b"x" * (4 * 1024 * 1024 + 1))
+        with patch("httpx.stream", return_value=self._stream(big)), \
+                self.assertRaisesRegex(ModelError, "model_list_unavailable"):
+            self.settings.catalog(self.no_pi)
 
     def test_chatgpt_models_are_account_catalog_and_oauth_required(self):
         self.config("chatgpt")
         with self.assertRaisesRegex(ModelError, "sign_in_required"):
             self.settings.catalog(self.no_pi)
-        with patch.object(self.settings.auth, "access_token", return_value="oauth"), patch("httpx.get", return_value=httpx.Response(
+        with patch.object(self.settings.auth, "access_token", return_value="oauth"), patch("httpx.stream", return_value=self._stream(httpx.Response(
                 200, json={"models": [{"slug": "available", "display_name": "Available", "visibility": "list"},
-                                      {"slug": "hidden", "visibility": "hidden"}]})) as get:
+                                      {"slug": "hidden", "visibility": "hidden"}]}))) as get:
             self.assertEqual([m["id"] for m in self.settings.catalog(self.no_pi)["models"]], ["available"])
             self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer oauth")
 
@@ -375,7 +388,7 @@ class ModelsTest(unittest.TestCase):
     def test_pi_services_list_pis_offline_catalog_without_a_key_or_request(self):
         asked = []
         listing = {"providers": [{"id": "groq", "name": "Groq"}], "models": []}
-        with patch("httpx.get", side_effect=AssertionError("no provider request")):
+        with patch("httpx.stream", side_effect=AssertionError("no provider request")):
             for provider in ("anthropic", "deepseek", "xai", "openai"):
                 with self.subTest(provider=provider):
                     self.settings.save({"provider": provider})

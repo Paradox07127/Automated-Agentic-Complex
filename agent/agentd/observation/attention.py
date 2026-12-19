@@ -82,6 +82,7 @@ class AttentionStore:
         self._browser_metrics = None  # UI-only numeric snapshot, never persisted or sent to the model
         self._browser_samples = 0
         self._front = (None, None)  # (timestamp, bundle_id) of the latest scrubbed front app
+        self._hidden_front_wid = None  # window_id of the latest front window when hidden by the blacklist
         self.typed_generation = 0  # clear_typed_text() bumps it; a batch checked before that keeps no text
         self.agent_generation = 0  # clear_agent_sessions() bumps it; agent and prompt rows checked before that are not kept
         # clear_browser_text() and every delete bump it; page or selection text checked before that is not kept
@@ -129,6 +130,11 @@ class AttentionStore:
     def secure_input(self):
         """The last heartbeat's secure_input flag."""
         return self._secure
+
+    def window_hidden(self, window_id):
+        """True when the latest heartbeat's front window is this window_id and was hidden by the blacklist."""
+        with self.lock:
+            return window_id is not None and self._hidden_front_wid == window_id
 
     def browser_capture_allowed(self):
         return not self._secure and not self._locked_asleep
@@ -227,6 +233,7 @@ class AttentionStore:
                     self._heartbeat("browser", ts, {**last[3], "window_focused": False,
                                                      "visible": False, "audible": False}, WEB_PULSE)
             self._front = (ts, front.get("bundle_id"))
+            self._hidden_front_wid = beat["front"].get("window_id") if front.get("app") == HIDDEN["app"] else None
             if "input" not in beat:
                 for entry in self._ring:
                     entry.pop("input", None)

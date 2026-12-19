@@ -10,7 +10,7 @@ are allowed and nothing that would prompt for permission is asked.
 The CLI owns its login.
 """
 import asyncio
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 import json
 import logging
 import os
@@ -33,6 +33,7 @@ else:
 
 SERVER = "agentic_complex"
 TOOL_PREFIX = f"mcp__{SERVER}__"
+MAX_SEEN_TOOL_IDS = 4096
 CLI_EXITED = "claude_cli_exited"
 CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
 ISOLATED_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_TOOL_SEARCH": "false"}
@@ -184,8 +185,8 @@ class ClaudeRunner(Runner):
         self.inventory_verified = False
         self.ready_sent = False
         # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
-        self.tool_ids = defaultdict(deque)
-        self.seen_tool_ids = set()
+        self.tool_ids = {}
+        self.seen_tool_ids = OrderedDict()
         # Cancelled turns the CLI did not stop and has not yet sent the result of; their output belongs to no run.
         self.abandoned = 0
         self.total_cost_usd = 0.0
@@ -280,9 +281,13 @@ class ClaudeRunner(Runner):
             return {"isError": True, "content": [{"type": "text", "text": "unknown_tool"}]}
         if self.abandoned:
             return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
-        ids = self.tool_ids[tool_key(name, args)]
+        key = tool_key(name, args)
+        ids = self.tool_ids.get(key)
+        tool_id = ids.popleft() if ids else None
+        if ids is not None and not ids:
+            self.tool_ids.pop(key, None)
         # The tool_use id names the call, so its tool_request lines up with the model's own item.
-        return mcp_result(await self.tool(name, args, ids.popleft() if ids else None))
+        return mcp_result(await self.tool(name, args, tool_id))
 
     async def permission(self, args):
         """(allowed, agentd's deny reason or None)."""
@@ -365,8 +370,10 @@ class ClaudeRunner(Runner):
             name = block.get("name")
             if isinstance(name, str) and name.removeprefix(TOOL_PREFIX) in self.allowed_names and \
                     name.startswith(TOOL_PREFIX) and block["id"] not in self.seen_tool_ids and isinstance(block.get("input"), dict):
-                self.seen_tool_ids.add(block["id"])
-                self.tool_ids[tool_key(name.removeprefix(TOOL_PREFIX), block["input"])].append(block["id"])
+                self.seen_tool_ids[block["id"]] = None
+                while len(self.seen_tool_ids) > MAX_SEEN_TOOL_IDS:
+                    self.seen_tool_ids.popitem(last=False)
+                self.tool_ids.setdefault(tool_key(name.removeprefix(TOOL_PREFIX), block["input"]), deque()).append(block["id"])
         message_id = native["id"] if isinstance(native.get("id"), str) else None
         # Streamed text has already gone out; this covers a reply the CLI got without streaming.
         if text and message_id and message_id not in run["text_items"]:
