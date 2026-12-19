@@ -434,5 +434,204 @@
     "showAll_other": "展开全部 {{count}} 条",
     "episode": "活动片段",
     "episodeGone": "该活动片段已不存在"
+  },
+  "stats": {
+    "range": {
+      "label": "统计范围",
+      "d": "日",
+      "7": "7 天",
+      "30": "30 天"
+    },
+    "hm": "{{h}}h {{m}}m",
+    "m": "{{m}}m",
+    "ms": "{{m}}m {{s}}s",
+    "s": "{{s}}s",
+    "times_other": "{{count}} 次",
+    "lines_other": "{{count}} 句",
+    "turnOn": "开启{{name}}",
+    "kpi": {
+      "open": "{{name}} {{value}}，{{to}}",
+      "onDesk": "角色在桌面上",
+      "none": "没有记录",
+      "atComputer": "你在电脑前 {{time}}",
+      "scrOff": "屏幕感知关着，没有记录",
+      "said": "角色开口",
+      "saidNote": "主动 {{self}} │ 回你 {{reply}}",
+      "done": "办完的事",
+      "toDone": "查看已完成的任务",
+      "err": "异常",
+      "errNone": "没有异常",
+      "toErr": "查看异常列表",
+      "mem": "新记住",
+      "toMem": "前往记忆",
+      "cost": "模型花费",
+      "toCost": "前往诊断用量页",
+      "vsYesterday": "比昨天",
+      "avg7": "7 日均 {{value}}",
+      "noAvg": "还没有可比的记录",
+      "activeAvg": "在电脑前 │ 日均",
+      "peak": "最多 {{date}} │ {{value}}",
+      "daily": "日均 {{value}}"
+    },
+    "side": {
+      "label": "右栏内容",
+      "her": "角色",
+      "clips": "动作",
+      "apps": "应用",
+      "day": "这一天",
+      "range7": "7 天合计",
+      "range30": "30 天合计"
+    },
+    "her": {
+      "noStates": "还没有角色站、坐、走的记录。",
+      "self": "主动开口",
+      "reply": "回你",
+      "voice": "出声 {{time}}",
+      "touch": "触碰角色",
+      "giveWay": "让路",
+      "giveWayNote": "前台窗口挡住角色时",
+      "band": "角色每小时的姿态",
+      "state": "姿态"
+    },
+    "state": {
+      "sit": "坐着",
+      "sit_window": "坐在窗口上",
+      "stand": "站着",
+      "walk": "走动"
+    },
+    "clips": {
+      "none": "这段时间没有动作片段的记录。"
+    },
+    "apps": {
+      "none": "没有前台应用的记录。",
+      "sites": "网站",
+      "noRead": "开启「窗口文字与网页正文」后才记录网站。",
+      "off": "屏幕感知关着，没有记录用过的应用和网站。",
+      "since": "应用记录只保留 7 天：这里只有 {{date}} 起的 7 天。"
+    },
+    "hour": {
+      "title": "每小时",
+      "table": "每小时在电脑前（分钟）",
+      "avg": "虚线：前 7 天同小时平均",
+      "off": "屏幕感知关着，没有记录你在电脑前的时段。",
+      "hour": "时",
+      "minutes": "分钟"
+    },
+    "quiet": {
+      "band": "观察状态：暂停观察和会议免打扰的时段",
+      "sum": {
+        "pause": "暂停观察 {{count}} 次 │ {{time}}",
+        "meeting": "会议免打扰 {{count}} 次 │ {{time}}"
+      }
+    },
+    "masked": {
+      "total": "遮盖 {{count}} 处",
+      "kind": {
+        "key": "密钥",
+        "email": "邮箱",
+        "phone": "电话",
+        "private_key": "私钥",
+        "card": "银行卡",
+        "id_card": "身份证",
+        "ssn": "社保号"
+      }
+    },
+    "events": {
+      "title": "这一天发生的事",
+      "note": "按时间，直接取记录",
+      "open": "{{who}}：{{title}}，{{note}}",
+      "emptyToday": "今天还没有记录。",
+      "emptyDay": "这一天没有记录。"
+    },
+    "heat": {
+      "title": "热点图 │ {{from}} – {{to}}",
+      "day": "日期",
+      "less": "少",
+      "more": "多"
+    },
+    "weekday": {
+      "0": "日",
+      "1": "一",
+      "2": "二",
+      "3": "三",
+      "4": "四",
+      "5": "五",
+      "6": "六"
+    },
+    "metric": {
+      "label": "热点图统计项",
+      "active_min": "在电脑前",
+      "said": "对话",
+      "tasks": "任务",
+      "tasksOff": "派发任务和智能体会话都关着"
+    },
+    "days": {
+      "title": "每天",
+      "mean": "日均 {{value}}",
+      "total": "合计",
+      "table": "每天{{name}}"
+    },
+    "cat": {
+      "coding": "编程",
+      "terminal": "终端",
+      "assistant": "AI 助手",
+      "files": "文件",
+      "reading": "阅读",
+      "writing": "写作",
+      "spreadsheet": "表格与幻灯片",
+      "canvas": "设计与剪辑",
+      "remote_desktop": "远程桌面",
+      "chat": "聊天",
+      "meeting": "会议",
+      "media": "音乐",
+      "video": "视频",
+      "game": "游戏",
+      "browsing": "浏览网页",
+      "system": "系统工具",
+      "other": "其他"
+    }
+  },
+  "events": {
+    "untitled": "未命名任务",
+    "who": {
+      "done": "完成任务",
+      "err": {
+        "task": "任务出错",
+        "run": "运行出错",
+        "turn": "对话出错",
+        "session": "会话出错"
+      },
+      "ask": {
+        "approval": "待批准",
+        "question": "角色提问",
+        "review": "待复核"
+      },
+      "rem": "提醒",
+      "talk": "对话",
+      "her": "角色",
+      "you": "你"
+    },
+    "note": {
+      "roleTask": "角色任务",
+      "agentTask": "智能体任务",
+      "wait": {
+        "approve": "待批准",
+        "answer": "待回答",
+        "review": "待复核"
+      },
+      "reminded": "已提醒",
+      "ahead": "还没到",
+      "turns_other": "{{count}} 轮",
+      "line": {
+        "self": "主动开口，你回了",
+        "reply": "回你",
+        "miss": "主动开口，你没回"
+      },
+      "until": "到 {{time}}"
+    },
+    "quiet": {
+      "pause": "暂停观察 {{time}}",
+      "meeting": "会议免打扰 {{time}}"
+    }
   }
 }

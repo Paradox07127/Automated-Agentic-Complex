@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type StreamEvent } from '../../bridge';
-import { useRuntimePublic } from '../../data/runtime';
 import { toolsAfter } from '../../data/runTools';
 import type { ActiveRun, Plan, StepStatus } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
 import { errText } from '../../features/error';
-import { runtimeOf, withRuntime } from './kernel';
+import { runtimeOf, useKernelRead, withRuntime } from './kernel';
 import { clock, emptyWork, overviewOf, readDay, readRole, readRunning, readSnapshot, sparseWork, type RoleRead, type RunningRead, type SnapshotRead } from './load';
 import { loadBrief, type OverviewBrief } from './loadBrief';
 import type { WireDaySegments } from './wire';
@@ -132,7 +131,7 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
   const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole(demo)), ...core });
   const day = useQuery<WireDaySegments, Error>({ queryKey: ['overview', demo, 'day'], queryFn: said(() => readDay(demo, clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
   const bq = useQuery<OverviewBrief, Error>({ queryKey: ['overview', demo, 'brief'], queryFn: said(() => loadBrief(clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
-  const kernel = useRuntimePublic({ demo: runtimeDemo(demo), select: runtimeOf });
+  const kernel = useKernelRead(runtimeDemo(demo), runtimeOf);
   const { refetch } = q;
   useEffect(() => {
     if (state !== 'error' || !q.isSuccess || failRefresh.current) return;

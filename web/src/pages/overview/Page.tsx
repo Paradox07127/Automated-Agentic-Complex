@@ -1,55 +1,50 @@
-// 每日简报：顶栏右端是日期翻页，左列是四个图标页签（总览 / 当日动态 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口。
+// 每日简报：像屏幕使用时间那样的统计页。顶栏右端「日 · 7 天 · 30 天」和日期翻页，写在地址的 range= 和 date= 里；
+// 日读 GET /brief/day（和前 7 天的 /brief/range 作同小时均值），7 天、30 天读 GET /brief/range；这一天发生的事取各自原有的接口。
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import { useRuntimePublic } from '../../data/runtime';
+import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { dayKey, effectiveState, formatClock, sortPending } from '../../domain';
-import type { WireSchedule } from '../../domain/schedules';
 import { intlLocale } from '../../i18n';
-import { IconBtn, Btn, PageIssues, Region, Tabs, type IconName } from '../../ui';
-import { PowerState, StatusLamp } from '../../ui/game';
+import { IconBtn, Btn, PageIssues, Region } from '../../ui';
+import { GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
+import { chatRuns } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
-import { readBriefDay } from './briefDay';
-import { runRows } from './briefModel';
-import type { BriefTab } from '../../domain/pageTabs';
-import { usePins, type BriefTabProps } from './briefTabs';
+import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
-import { DetailTab } from './DetailTab';
-import { HerTab } from './HerTab';
+import { DayView } from './DayView';
+import { ErrorSheet } from './ErrorSheet';
+import { dayEvents } from './events';
+import { useKernelRead } from './kernel';
 import { clock } from './load';
+import { readConvs } from './loadBrief';
 import { useGo, useNow } from './nav';
-import { ErrorSheet, OverviewTab } from './OverviewTab';
-import { PauseReadout } from './PauseReadout';
-import { PendingSection } from './PendingSection';
-import { RunningSection } from './RunningSection';
+import type { SideTab } from './Parts';
+import { isExpired } from './pending';
+import { RangeView } from './RangeView';
+import { hourAvg, MAX_BACK, rangeOf, shift, VIEWS, type View } from './stats';
 import { parseTodayParams } from './today';
-import { TimeTab } from './TimeTab';
-import { useOverview } from './useOverview';
-import { useOverviewActions } from './useOverviewActions';
-import { useToday } from './useToday';
-import styles from './Page.module.css';
+import { useOverview, type OverviewScope } from './useOverview';
+import s from './Stats.module.css';
 
-const TABS: Array<{ id: BriefTab; icon: IconName }> = [
-  { id: 'ov', icon: 'grid' },
-  { id: 'char', icon: 'user' },
-  { id: 'tm', icon: 'clock' },
-  { id: 'dt', icon: 'data' },
-];
-/** Default day pager cap when retention is 'keep' or not yet loaded. */
-const DEFAULT_BACK = 90;
+/** The snapshot for 待处理, tasks and reminders, and today's conversations; nothing of 在做. */
+const SCOPE: OverviewScope = { snapshot: true, running: false, brief: true };
 
-/** `YYYY-MM-DD` moved by `n` local days. */
-function shift(date: string, n: number): string {
-  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  return dayKey(new Date(y, m - 1, d + n).getTime());
+/** Noon of `day`: the reads that take a clock pick their day from it. */
+function noonOf(day: string): number {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, 12).getTime();
 }
+
+/** Old links name a tab of the four-tab brief: 当日动态 opens her column, 时间 the apps. */
+const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 
 export function OverviewPage() {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
@@ -57,160 +52,96 @@ export function OverviewPage() {
   const dev = useDevMode();
   const go = useGo();
   const toast = useToast();
-  const ov = useOverview(demo, state);
-  const { q, reads, data: snap, brief, activeRuns, lost } = ov;
-  const now = useNow(snap.now, still);
-  const a = useOverviewActions(snap, now, toast, () => void q.refetch());
+  const plugins = usePlugins();
+  const ov = useOverview(demo, state, SCOPE);
+  const { q, data: snap, brief } = ov;
   const loading = !q.data;
   const offline = !!q.data && snap.connection !== 'connected';
   // A failed refresh keeps the last data; its section tags the time it was read.
   const stale = !!q.data && (q.isError || offline);
   const lostText = t(snap.connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
   // A jump elsewhere keeps this page on screen under the new URL until the next page loads; only its own path's query counts.
-  const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
-  const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
+  const [path] = useState(useRouterState({ select: (x) => x.location.pathname }));
+  const search = useRouterState({ select: (x) => (x.location.pathname === path ? x.location.searchStr : '') });
   const params = useMemo(() => parseTodayParams(search), [search]);
   const [ep, setEp] = useState<string | null>(null);
   useEffect(() => setEp(params.ep), [params]);
 
-  const retention = useRuntimePublic({ demo: demo === 'kernel-off' ? 'logged-out' : null, select: (r) => r.history_retention }).data;
-  const back = retention === '7d' ? 6 : retention === '30d' ? 29 : DEFAULT_BACK;
+  const retention = useKernelRead(demo === 'kernel-off' ? 'logged-out' : null, (r) => r.history_retention).data;
+  const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
   const url = new URLSearchParams(search);
+  // The router writes a number-like string value in quotes.
+  const view: View = VIEWS.find((v) => v === url.get('range')?.replaceAll('"', '')) ?? 'd';
   const today = dayKey(clock());
   const asked = url.get('date');
   // A linked session summary keeps its day: agentd keeps those past the retention, and answers /brief/day back to 90 days.
-  const reach = params.sum ? DEFAULT_BACK : back;
+  const reach = params.sum ? MAX_BACK : back;
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
-  const put = (next: { tab?: BriefTab; date?: string }) =>
+  const put = (next: { range?: View; date?: string }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
-  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: state !== 'loading' });
-  const [pins, setPins] = usePins();
-  const timeOn = dayQ.data?.focus.enabled ?? true;
-  const tabLabel = { ov: t('common:nav.overview'), char: t('page.tabChar'), tm: t('page.tabTime'), dt: t('common:nav.breakdown') };
-  const tabs = TABS.filter((x) => x.id !== 'tm' || timeOn).map((x) => ({ ...x, label: tabLabel[x.id] }));
-  const tab = tabs.find((x) => x.id === url.get('tab'))?.id ?? 'ov';
+  const reads = state !== 'loading';
 
-  const todayReads = useToday(ov, demo, state, date, now);
-  // The Time tab opens the URL's `sum` itself; with Screen Awareness off it has no Time tab, so it opens here.
-  const [sum, setSum] = useState<string | null>(null);
-  useEffect(() => setSum(params.sum), [params.sum]);
-  const sumRow = timeOn ? null : (todayReads.summaries.find((r) => r.id === sum) ?? null);
-  const pending = useMemo(() => sortPending(snap.pending.filter((p) => !p.resolved && !a.decided[p.id])), [snap, a.decided]);
-  const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
-  const plugins = usePlugins();
-  // 在做 lists 派发任务与定时任务's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
-  const runningOn = plugins.personal_agent || plugins.coding_sessions;
-  const schedQ = useQuery({
-    queryKey: ['overview', demo, 'schedules'],
-    queryFn: () => get<{ schedules: WireSchedule[] }>('/schedules'),
-    enabled: state !== 'loading' && plugins.personal_agent,
-    staleTime: 30_000,
+  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd' });
+  // The 7 days before, for each hour's mean; only while there are hour bars to draw it over.
+  const before = { from: shift(date, -7) < shift(today, -MAX_BACK) ? shift(today, -MAX_BACK) : shift(date, -7), to: shift(date, -1) };
+  const avgQ = useQuery({
+    queryKey: ['brief', 'range', before.from, before.to],
+    queryFn: () => readBriefRange(before.from, before.to),
+    enabled: reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to,
   });
-  const schedulesCount = state === 'empty' ? 0 : (schedQ.data?.schedules ?? []).filter((s) => s.enabled).length;
+  const span = view === 'd' ? null : rangeOf(view, date, today);
+  const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: reads && span != null });
 
-  const paused = a.pause.paused_until != null || a.pause.quiet_until != null || a.pause.meeting;
-  const [, mm = 0, dd = 0] = date.split('-').map(Number);
+  const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
+  const work = plugins.personal_agent || plugins.coding_sessions;
+  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(noonOf(date)), enabled: reads && view === 'd' && !isToday && chatRuns(plugins) });
+  const convs = (isToday ? brief?.convs : convQ.data) ?? [];
+  const waiting = isToday && work ? snap.pending.filter((p) => !p.resolved) : [];
+  // Approval windows run out by the second; the list drops one as soon as it has.
+  const now = useNow(snap.now, still, waiting.length > 0 ? 1000 : 60_000);
   const day0 = new Date(`${date}T00:00:00`).getTime();
   const day1 = new Date(`${shift(date, 1)}T00:00:00`).getTime();
-  const inDay = (t: number) => t >= day0 && t < day1;
+  const inDay = (at: number) => at >= day0 && at < day1;
+  const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
+  const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
+  const reminders = q.data ? snap.reminders.filter((r) => inDay(r.due_at)) : [];
 
-  const dayConvs = isToday ? brief?.convs : todayReads.pastConvs;
-  const [errs, setErrs] = useState(false);
-  const her = { open: () => put({ tab: 'char' }), to: snap.character.name ? t('links.her', { name: snap.character.name }) : t('links.herNoName') };
-  const links: BriefTabProps['links'] = {
-    done: { open: () => go({ page: 'tasks', tab: 'done' }), to: t('links.done') },
-    err: { open: () => setErrs(true), to: t('links.err') },
-    turn: { open: () => go(dayConvs?.[0] ? { page: 'chat', conv: dayConvs[0].id } : { page: 'chat' }), to: t('links.turn') },
-    line: her,
-    say: her,
-    motion: her,
-    touch: her,
-    voice: her,
-    ...(timeOn && { fg: { open: () => put({ tab: 'tm' }), to: t('links.fg') } }),
-    mem: { open: () => go({ page: 'memory', view: 'about' }), to: t('links.mem') },
-    ...(dev && { cost: { open: () => go({ page: 'diag', tab: 'flow', item: 'usage' }), to: t('links.cost') } }),
-    code: { open: () => go({ page: 'tasks' }), to: t('links.code') },
-  };
-  const tabProps = (d: BriefTabProps['day']): BriefTabProps => ({
-    day: d, pins, onPins: setPins, go: (t) => put({ tab: t }), links,
+  const sumQ = useQuery({
+    queryKey: ['today', demo, 'l1', date],
+    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
+    enabled: reads && !!params.sum,
   });
-  const body = (d: BriefTabProps['day']) => {
-    if (tab === 'char') return <HerTab {...tabProps(d)} />;
-    if (tab === 'tm') return <TimeTab {...tabProps(d)} dayTimeline={{ q: todayReads.timeline, summaries: todayReads.summaries, now, sum: params.sum, onJumpSession: a.onJumpSession }} />;
-    if (tab === 'dt') return <DetailTab {...tabProps(d)} />;
-    return (
-      <OverviewTab
-        {...tabProps(d)}
-        isToday={isToday}
-        line={todayReads.dayLine}
-        pending={
-          <PendingSection q={q} items={pending} now={now} at={snap.now} still={still} go={go} />
-        }
-        running={
-          runningOn ? (
-            <RunningSection
-              q={reads.running}
-              rows={run.rows}
-              convs={run.convs}
-              code={plugins.coding_sessions ? run.code : undefined}
-              activeRuns={activeRuns}
-              now={now}
-              lost={lost}
-              go={go}
-              schedules={plugins.personal_agent ? schedulesCount : undefined}
-              onJumpSession={a.onJumpSession}
-            />
-          ) : (
-            <PowerState
-              state="off"
-              mode="block"
-              title={t('common:status.inProgress')}
-              reason={t('page.runningOff')}
-              action={{ label: t('page.turnOn', { name: t('plugins:personal_agent') }), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
-              more={
-                <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'perm', item: 'plugins.coding_sessions' })}>
-                  {t('page.turnOn', { name: t('plugins:coding_sessions') })}
-                </Btn>
-              }
-            >
-              {null}
-            </PowerState>
-          )
-        }
-        done={
-          q.data
-            ? snap.tasks
-                .filter((t) => t.source !== 'ext' && inDay(t.updated_at))
-                .map((t) => ({ task: t, eff: effectiveState(t, snap) }))
-                .filter((x) => x.eff === 'done' || x.eff === 'failed')
-                .sort((x, y) => y.task.updated_at - x.task.updated_at)
-                .map((x) => ({ task: x.task, failed: x.eff === 'failed' }))
-            : undefined
-        }
-        convs={dayConvs}
-        reminders={q.data ? snap.reminders.filter((r) => inDay(r.due_at)).sort((x, y) => x.due_at - y.due_at) : q.isError ? null : undefined}
-        onTask={(id) => go({ page: 'tasks', sel: id })}
-        goPage={go}
-      />
-    );
-  };
+  const [sum, setSum] = useState<string | null>(null);
+  useEffect(() => setSum(params.sum), [params.sum]);
+  const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
+  const [errs, setErrs] = useState(false);
 
-  const content = (
-    <>
-      {paused && (
-        <div className={styles.pauses}>
-          {a.pause.paused_until != null && <PauseReadout kind={t('pause.observe')} until={a.pause.paused_until} now={now} onResume={() => a.onResume('observe')} />}
-          {a.pause.quiet_until != null && <PauseReadout kind={t('pause.quiet')} until={a.pause.quiet_until} now={now} onResume={() => a.onResume('quiet')} />}
-          {a.pause.meeting && <PauseReadout kind={t('pause.meeting')} until={null} now={now} onResume={() => a.onResume('meeting')} />}
-        </div>
-      )}
+  const [, mm = 0, dd = 0] = date.split('-').map(Number);
+  const views = VIEWS.map((v) => ({ value: v, label: t(`stats.range.${v}`) }));
+  const content =
+    view === 'd' ? (
       <Region q={dayQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
-        {body}
+        {(d) => (
+          <DayView
+            day={d}
+            isToday={isToday}
+            avg={avgQ.data ? hourAvg(avgQ.data.days) : null}
+            events={dayEvents({ day: d, done, pending, reminders, convs, dev })}
+            side={side}
+            onSide={setSide}
+            go={go}
+            onErrors={() => setErrs(true)}
+            onCost={dev ? () => go({ page: 'diag', tab: 'flow', item: 'usage' }) : undefined}
+          />
+        )}
       </Region>
-    </>
-  );
+    ) : (
+      <Region q={rangeQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
+        {(r) => <RangeView range={r} view={view} today={today} side={side} onSide={setSide} go={go} />}
+      </Region>
+    );
   const reread = () =>
     void q.refetch().then((result) => {
       if (result.isSuccess && result.data.connection === 'connected') toast(t('page.refreshed'));
@@ -223,50 +154,47 @@ export function OverviewPage() {
     );
 
   return (
-    <div className={styles.page} data-page="overview">
+    <div className={s.page} data-page="overview">
       <PageHeaderSlot
         right={
-          <>
-            <span className={styles.date}>
+          <span className={s.head}>
+            <span className={s.range}>
+              <GameSeg size="compact" label={t('stats.range.label')} value={view} onChange={(v) => put({ range: v as View })} options={views} />
+            </span>
+            <span className={s.date}>
               <IconBtn icon="chevl" label={t('page.prevDay')} size="sm" disabled={date <= shift(today, -back)} disabledReason={t('page.backLimit', { count: back })} onClick={() => put({ date: shift(date, -1) })} />
-              <span className="num" data-date={date}>
-                {mm}.{dd}
-                <span data-fold="1"> {new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
-                {isToday && <i>{t('page.today')}</i>}
-              </span>
+              <b data-date={date}>
+                {mm}.{String(dd).padStart(2, '0')}
+              </b>
+              <span data-fold="1">{new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
+              {isToday && <i>{t('page.today')}</i>}
               <IconBtn icon="chev" label={t('page.nextDay')} size="sm" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
             {/* The top bar says 已连接. */}
-            {(loading || (stale && !offline)) && <span className={styles.conn}><StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} /></span>}
-          </>
+            {(loading || (stale && !offline)) && <StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} />}
+          </span>
         }
       />
-      {/* The page's own tabs as the game's left icon column; the breadcrumb and Q / E follow them through data-page-tabs. */}
-      <nav className={styles.rail} data-page-tabs="" aria-label={t('page.tabsLabel')}>
-        <Tabs label={t('page.tabsLabel')} keys={false} value={tab} onChange={(id) => put({ tab: id as BriefTab })} tabs={tabs} />
-      </nav>
-      <div className={styles.ov}>
-        <PageIssues offline={offline} at={snap.now}>
-          {offline ? (
-            <PowerState
-              state="unlinked"
-              mode="block"
-              title={t('page.offlineTitle')}
-              reason={t('page.offlineReason', { lost: lostText, time: formatClock(snap.now) })}
-              action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
-              more={
-                <Btn variant="ghost" size="sm" icon="refresh" onClick={reread}>
-                  {t('page.reread')}
-                </Btn>
-              }
-            >
-              {content}
-            </PowerState>
-          ) : (
-            content
-          )}
-        </PageIssues>
-      </div>
+      <PageIssues offline={offline} at={snap.now}>
+        {offline ? (
+          <PowerState
+            state="unlinked"
+            mode="block"
+            title={t('page.offlineTitle')}
+            reason={t('page.offlineReason', { lost: lostText, time: formatClock(snap.now) })}
+            action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
+            more={
+              <Btn variant="ghost" size="sm" icon="refresh" onClick={reread}>
+                {t('page.reread')}
+              </Btn>
+            }
+          >
+            {content}
+          </PowerState>
+        ) : (
+          content
+        )}
+      </PageIssues>
       {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
       {sumRow && <SummarySheet row={sumRow} onClose={() => setSum(null)} />}
       {errs && <ErrorSheet errors={dayQ.data?.errors} isToday={isToday} go={go} onClose={() => setErrs(false)} />}

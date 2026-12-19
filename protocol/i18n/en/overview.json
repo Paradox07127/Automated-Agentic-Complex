@@ -464,5 +464,207 @@
     "showAll_other": "Show All {{count}}",
     "episode": "Activity Episode",
     "episodeGone": "This activity episode no longer exists"
+  },
+  "stats": {
+    "range": {
+      "label": "Range",
+      "d": "Day",
+      "7": "7 Days",
+      "30": "30 Days"
+    },
+    "hm": "{{h}}h {{m}}m",
+    "m": "{{m}}m",
+    "ms": "{{m}}m {{s}}s",
+    "s": "{{s}}s",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "turnOn": "Turn On {{name}}",
+    "kpi": {
+      "open": "{{name}} {{value}}, {{to}}",
+      "onDesk": "On Your Desktop",
+      "none": "No record",
+      "atComputer": "You at the computer {{time}}",
+      "scrOff": "Screen Awareness is off; nothing recorded",
+      "said": "She Spoke",
+      "saidNote": "Started {{self}} │ replied {{reply}}",
+      "done": "Things Done",
+      "toDone": "View completed tasks",
+      "err": "Errors",
+      "errNone": "No errors",
+      "toErr": "View the error list",
+      "mem": "New Memories",
+      "toMem": "Go to Memory",
+      "cost": "Model Cost",
+      "toCost": "Go to usage in Diagnostics",
+      "vsYesterday": "vs. yesterday",
+      "avg7": "7-day avg. {{value}}",
+      "noAvg": "Nothing to compare with yet",
+      "activeAvg": "At the Computer │ Daily Avg.",
+      "peak": "Most {{date}} │ {{value}}",
+      "daily": "Daily avg. {{value}}"
+    },
+    "side": {
+      "label": "Right column",
+      "her": "Her",
+      "clips": "Motions",
+      "apps": "Apps",
+      "day": "This Day",
+      "range7": "7-Day Total",
+      "range30": "30-Day Total"
+    },
+    "her": {
+      "noStates": "No record yet of her standing, sitting or walking.",
+      "self": "Spoke First",
+      "reply": "Replied",
+      "voice": "Voice {{time}}",
+      "touch": "You Touched Her",
+      "giveWay": "Made Way",
+      "giveWayNote": "When the front window covered her",
+      "band": "Her stance by hour",
+      "state": "Stance"
+    },
+    "state": {
+      "sit": "Sitting",
+      "sit_window": "On a Window",
+      "stand": "Standing",
+      "walk": "Walking"
+    },
+    "clips": {
+      "none": "No motion clips recorded in this time."
+    },
+    "apps": {
+      "none": "No foreground apps recorded.",
+      "sites": "Websites",
+      "noRead": "Websites are recorded once “Window Text and Page Text” is on.",
+      "off": "Screen Awareness is off, so no apps or websites are recorded.",
+      "since": "App records are kept 7 days: this covers only the 7 days from {{date}}."
+    },
+    "hour": {
+      "title": "By Hour",
+      "table": "Minutes at the computer by hour",
+      "avg": "Dashed: same hour, past 7 days",
+      "off": "Screen Awareness is off, so your time at the computer is not recorded.",
+      "hour": "Hour",
+      "minutes": "Minutes"
+    },
+    "quiet": {
+      "band": "Observation: paused and meeting do-not-disturb times",
+      "sum": {
+        "pause": "Paused {{count}}× │ {{time}}",
+        "meeting": "Meeting DND {{count}}× │ {{time}}"
+      }
+    },
+    "masked": {
+      "total": "Masked {{count}}",
+      "kind": {
+        "key": "Keys",
+        "email": "Email",
+        "phone": "Phone",
+        "private_key": "Private keys",
+        "card": "Cards",
+        "id_card": "ID numbers",
+        "ssn": "SSN"
+      }
+    },
+    "events": {
+      "title": "What Happened",
+      "note": "In time order, straight from the records",
+      "open": "{{who}}: {{title}}, {{note}}",
+      "emptyToday": "Nothing recorded yet today.",
+      "emptyDay": "Nothing recorded this day."
+    },
+    "heat": {
+      "title": "Heat Map │ {{from}} – {{to}}",
+      "day": "Date",
+      "less": "Less",
+      "more": "More"
+    },
+    "weekday": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
+    "metric": {
+      "label": "Heat map measure",
+      "active_min": "At Computer",
+      "said": "Talk",
+      "tasks": "Tasks",
+      "tasksOff": "Tasks & Schedules and Agent Sessions are both off"
+    },
+    "days": {
+      "title": "By Day",
+      "mean": "Avg. {{value}}",
+      "total": "Total",
+      "table": "{{name}} by day"
+    },
+    "cat": {
+      "coding": "Coding",
+      "terminal": "Terminal",
+      "assistant": "AI Assistant",
+      "files": "Files",
+      "reading": "Reading",
+      "writing": "Writing",
+      "spreadsheet": "Sheets & Slides",
+      "canvas": "Design & Editing",
+      "remote_desktop": "Remote Desktop",
+      "chat": "Chat",
+      "meeting": "Meetings",
+      "media": "Music",
+      "video": "Video",
+      "game": "Games",
+      "browsing": "Web",
+      "system": "System Tools",
+      "other": "Other"
+    }
+  },
+  "events": {
+    "untitled": "Untitled task",
+    "who": {
+      "done": "Task done",
+      "err": {
+        "task": "Task failed",
+        "run": "Run failed",
+        "turn": "Chat failed",
+        "session": "Session failed"
+      },
+      "ask": {
+        "approval": "Approve",
+        "question": "She asks",
+        "review": "Review"
+      },
+      "rem": "Reminder",
+      "talk": "Chat",
+      "her": "She",
+      "you": "You"
+    },
+    "note": {
+      "roleTask": "Operator task",
+      "agentTask": "Agent task",
+      "wait": {
+        "approve": "Waiting for approval",
+        "answer": "Waiting for your answer",
+        "review": "Waiting for review"
+      },
+      "reminded": "Reminded",
+      "ahead": "Not yet",
+      "turns_one": "{{count}} turn",
+      "turns_other": "{{count}} turns",
+      "line": {
+        "self": "Spoke first, you replied",
+        "reply": "Replied to you",
+        "miss": "Spoke first, no reply"
+      },
+      "until": "Until {{time}}"
+    },
+    "quiet": {
+      "pause": "Paused observation {{time}}",
+      "meeting": "Meeting DND {{time}}"
+    }
   }
 }

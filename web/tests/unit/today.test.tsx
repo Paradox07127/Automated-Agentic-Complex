@@ -1,14 +1,13 @@
 // 今天：sel 跳到任务页、当前任务（回退：按目标或项目分组）、开发者模式关闭时不露内部读数、待处理落点。
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewGate } from '../../src/pages/overview/Gate';
 import { resetOnAccessChange } from '../../src/data/accessReset';
-import { setDevMode } from '../../src/shell/devMode';
 import { useLandingFocus } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -61,54 +60,6 @@ describe('今天', () => {
     expect(new URLSearchParams(router.state.location.searchStr).get('sel')).toBe(T1);
     expect(router.history.length).toBe(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('a jump to another page does not open its sel here while this page is still shown', async () => {
-    const router = mount();
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    await act(() => router.history.push(`/tasks?still=1&tab=all&sel=${encodeURIComponent(T1)}`));
-    await new Promise((r) => setTimeout(r, 200));
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('focus=item-<id> with a sel stays here', async () => {
-    const router = mount(`&sel=${A1}&focus=item-${A1}`);
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    await new Promise((r) => setTimeout(r, 100));
-    expect(router.state.location.pathname).toBe('/');
-  });
-
-  it('with 开发者模式 off there is no role band and no screenshot readout', async () => {
-    setDevMode(false);
-    mount();
-    await screen.findAllByText(/个智能体会话/, undefined, { timeout: 3000 });
-    expect(document.querySelector('[data-band]')).toBeNull();
-    expect(screen.queryByRole('link', { name: /前往角色页/ })).toBeNull();
-    expect(document.body.textContent).not.toContain('截图');
-  });
-
-  it('without the role band, a paused observation still says so with 现在恢复', async () => {
-    mount('&demo=pause');
-    await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent?.startsWith('观察暂停'))).toBe(true), { timeout: 3000 });
-    const pause = screen.getAllByRole('status').find((s) => s.textContent?.startsWith('观察暂停'))!;
-    expect(within(pause).getByRole('button', { name: '立即恢复' })).toBeTruthy();
-  });
-
-  it('heads the day with 今日一句 and the readouts; 待处理 leads the left column, 进行中 the right', async () => {
-    mount();
-    const line = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    await waitFor(() => expect(line.textContent).toMatch(/^今日摘要今日数据汇总，非角色生成日报今天 \d+ 个智能体会话/), { timeout: 3000 });
-    expect(within(screen.getByRole('list', { name: '读数' })).getAllByRole('listitem').length).toBeGreaterThan(0);
-    const need = screen.getByRole('region', { name: '待处理' });
-    const run = screen.getByRole('region', { name: '进行中' });
-    expect(need.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('has no 免打扰 menu: it is on her wheel on the desktop', async () => {
-    mount();
-    await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });
-    expect(screen.queryByRole('button', { name: '免打扰' })).toBeNull();
-    expect(screen.queryByRole('menu', { name: '免打扰' })).toBeNull();
   });
 
   it('focus=item-<id> lands on the pending item', async () => {

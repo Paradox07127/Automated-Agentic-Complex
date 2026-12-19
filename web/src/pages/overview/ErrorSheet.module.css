@@ -1,0 +1,16 @@
+.rows {
+  display: grid;
+  gap: var(--ef-sp-6);
+}
+
+.rows [data-err] {
+  box-shadow: inset var(--ef-lw-category) 0 0 var(--ef-danger-text);
+}
+
+/* An error row, then its run's jump to 诊断 when it has one. */
+.er {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ef-sp-8);
+  align-items: center;
+}

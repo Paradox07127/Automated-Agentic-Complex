@@ -1,0 +1,658 @@
+/* 每日简报统计页：数字块一行，下面深色面板（两种主题下都深）；1280×800 一屏放下，窄窗口右栏折到下面、整页可滚。 */
+
+/* Region and its wrappers between the page and a view take the height the page leaves. */
+.page :has(> [data-view]),
+.page :has(> :has(> [data-view])),
+.page :has(> :has(> :has(> [data-view]))) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  height: 100%;
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-space-page) var(--ef-sp-16);
+  background:
+    linear-gradient(color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--ef-base);
+}
+
+/* Header: the range switch and the day pager. */
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-16);
+}
+
+.range {
+  width: 200px;
+}
+
+.date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / var(--ef-lh-num) var(--ef-font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.date b {
+  min-width: 44px;
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / var(--ef-lh-num) var(--ef-font-num);
+  text-align: right;
+}
+
+.date i {
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-tag-bg);
+  color: var(--ef-tag-fg);
+  font: var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-ui);
+  font-style: normal;
+}
+
+.pauses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8) var(--ef-sp-24);
+}
+
+/* The two views: number blocks, then panels. */
+.day,
+.span {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.42fr);
+  gap: var(--ef-sp-8) var(--ef-sp-12);
+  min-height: 0;
+}
+
+.day {
+  grid-template-rows: auto minmax(200px, 264px) minmax(0, 1fr);
+}
+
+.span {
+  grid-template-rows: auto minmax(0, 1fr) minmax(200px, 0.75fr);
+}
+
+.kpis {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1.5fr repeat(var(--n), minmax(0, 1fr));
+  gap: var(--ef-sp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+/* The block's figure grows on the wide one. */
+.kpi[data-big] b {
+  font-size: calc(var(--ef-fs-display) + 4px);
+}
+
+.hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hit:hover + * {
+  filter: brightness(1.15);
+}
+
+.hit:focus-visible {
+  outline: var(--ef-lw-focus, 2px) solid var(--ef-accent);
+  outline-offset: 2px;
+}
+
+.up {
+  color: var(--ef-g-mission-green);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.dn {
+  color: var(--ef-g-reddot);
+  font-weight: var(--ef-fw-semibold);
+}
+
+/* A dark panel in both themes. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: var(--ef-sp-12);
+  background: var(--ef-surface-2);
+  color: var(--ef-text-1);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.panel > :not(:first-child) {
+  margin: 0 var(--ef-sp-16);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-12);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.legend > span {
+  white-space: nowrap;
+}
+
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--ef-sp-4);
+  vertical-align: -1px;
+}
+
+.legend b {
+  margin-left: var(--ef-sp-4);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+/* Category parts of the hour bars by rank, the plain rest in the bar colour; her stances. */
+.panel {
+  --seg-0: var(--ef-g-prts-blue);
+  --seg-1: var(--ef-accent);
+  --seg-2: var(--ef-g-violet);
+  --seg-3: var(--ef-chart-done);
+  --seg-fill: var(--ef-text-1);
+  --st-sit: var(--ef-chart-part-3);
+  --st-sit_window: color-mix(in srgb, var(--ef-chart-part-3) 55%, var(--ef-surface-1));
+  --st-stand: var(--ef-ink-s1);
+  --st-walk: var(--ef-g-reddot);
+}
+
+.legend i[data-seg='0'], .bar[data-seg='0'] { background: var(--seg-0); fill: var(--seg-0); }
+.legend i[data-seg='1'], .bar[data-seg='1'] { background: var(--seg-1); fill: var(--seg-1); }
+.legend i[data-seg='2'], .bar[data-seg='2'] { background: var(--seg-2); fill: var(--seg-2); }
+.legend i[data-seg='3'], .bar[data-seg='3'] { background: var(--seg-3); fill: var(--seg-3); }
+.bar[data-seg='fill'] { fill: var(--seg-fill); }
+[data-state='sit'], [data-tone='sit'] { background: var(--st-sit); fill: var(--st-sit); }
+[data-state='sit_window'], [data-tone='sit_window'] { background: var(--st-sit_window); fill: var(--st-sit_window); }
+[data-state='stand'], [data-tone='stand'] { background: var(--st-stand); fill: var(--st-stand); }
+[data-state='walk'], [data-tone='walk'] { background: var(--st-walk); fill: var(--st-walk); }
+
+.legendHer {
+  display: inline-flex;
+  gap: var(--ef-sp-8);
+  padding-left: var(--ef-sp-12);
+  border-left: 1px solid var(--ef-line-strong);
+}
+
+/* Her stance band under the bars: one cell an hour. */
+.her {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: var(--ef-sp-4);
+  background: var(--ef-chart-cell-empty);
+}
+[data-tone='clip'] { background: var(--ef-text-1); }
+[data-tone='app'] { background: var(--ef-text-1); }
+[data-tone='site'] { background: var(--ef-accent); }
+
+/* Hour chart: the bars fill what the panel leaves. */
+.hour {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bars {
+  flex: 1;
+  width: 100%;
+  contain: size;
+  min-height: 60px;
+  border-bottom: 1px solid var(--ef-chart-track);
+  overflow: visible;
+}
+
+.bar {
+  fill: var(--ef-text-1);
+}
+
+.bar[data-cur] {
+  fill: var(--ef-accent);
+}
+
+.avg {
+  fill: none;
+  stroke: var(--ef-chart-cursor);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.band {
+  position: relative;
+  height: 8px;
+  margin-top: var(--ef-sp-4);
+  background: var(--ef-chart-cell-empty);
+}
+
+.quiet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.quiet[data-kind='pause'],
+.chip[data-kind='pause'] {
+  background: repeating-linear-gradient(135deg, var(--ef-g-reddot) 0 3px, transparent 3px 6px);
+}
+
+.quiet[data-kind='meeting'],
+.chip[data-kind='meeting'] {
+  background: repeating-linear-gradient(135deg, var(--ef-g-prts-blue) 0 3px, transparent 3px 6px);
+}
+
+.axis {
+  position: relative;
+  height: var(--ef-lh-num);
+  color: var(--ef-text-2);
+  font: var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.axis span:first-child {
+  transform: none;
+}
+
+.axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-16);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.foot > span {
+  white-space: nowrap;
+}
+
+.chip {
+  display: inline-block;
+  width: 16px;
+  height: 7px;
+  margin-right: var(--ef-sp-4);
+}
+
+.foot em {
+  margin-left: var(--ef-sp-6);
+  color: var(--ef-text-3);
+  font-style: normal;
+}
+
+/* Said plainly where a switch is off: what is missing and where to turn it on. */
+.off {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-table);
+}
+
+/* Side panel rows. */
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tally {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr) auto;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  min-height: 24px;
+  font: var(--ef-t-table);
+}
+
+.tName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tBar {
+  height: 8px;
+  background: var(--ef-chart-cell-empty);
+}
+
+.tBar i {
+  display: block;
+  height: 100%;
+}
+
+.tNote {
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tVal {
+  min-width: 52px;
+  font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-num);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tVal em {
+  margin-left: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font-style: normal;
+  font-weight: var(--ef-fw-medium);
+}
+
+.sub {
+  margin-top: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+/* 这一天发生的事: two columns in time order, the panel scrolls itself past its height. */
+.events {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--ef-sp-32);
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.evCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ev {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px 10px 64px minmax(0, 1fr) auto;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  min-height: 29px;
+  border-bottom: 1px solid var(--ef-line-subtle);
+  font: var(--ef-t-table);
+}
+
+.ev > button {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ev:has(> button):hover {
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+}
+
+.ev > button:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.evT {
+  color: var(--ef-text-2);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+.evMark {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--ef-text-2);
+}
+
+.evMark[data-kind='done'] { background: var(--ef-g-mission-green); }
+.evMark[data-kind='err'] { background: var(--ef-danger-vivid); }
+.evMark[data-kind='ask'] { background: var(--ef-accent); }
+.evMark[data-kind='rem'] { background: var(--ef-g-prts-blue); }
+.evMark[data-kind='her'] { border-radius: 50%; transform: none; background: var(--ef-chart-part-3); }
+.evMark[data-kind='talk'] { border-radius: 50%; transform: none; background: var(--ef-text-1); }
+.evMark[data-kind='you'] { border: 2px solid var(--ef-text-1); border-radius: 50%; transform: none; background: transparent; }
+
+.evWho {
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev[data-tone='err'] .evTitle {
+  color: var(--ef-danger-text);
+}
+
+.evNote {
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev[data-tone='ask'] .evNote {
+  color: var(--ef-accent);
+}
+
+.empty {
+  color: var(--ef-text-2);
+  font: var(--ef-t-table);
+}
+
+/* Heat map: day labels, one SVG of cells, the hour axis under it. */
+.heat {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
+  min-height: 0;
+}
+
+.heatDays {
+  display: grid;
+  min-height: 0;
+  contain: size;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  color: var(--ef-text-2);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+.heatDays span {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  white-space: nowrap;
+}
+
+.heatDays span[data-cur] {
+  color: var(--ef-accent);
+}
+
+.heatDays em {
+  color: var(--ef-text-3);
+  font: var(--ef-fs-caption) / 1 var(--ef-font-ui);
+  font-style: normal;
+}
+
+.heatSvg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  contain: size;
+}
+
+.cell[data-l='0'], .scale i[data-l='0'] { fill: var(--ef-chart-cell-empty); background: var(--ef-chart-cell-empty); }
+.cell[data-l='1'], .scale i[data-l='1'] { fill: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); }
+.cell[data-l='2'], .scale i[data-l='2'] { fill: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); }
+.cell[data-l='3'], .scale i[data-l='3'] { fill: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); }
+.cell[data-l='4'], .scale i[data-l='4'] { fill: var(--ef-accent); background: var(--ef-accent); }
+
+.curRow {
+  fill: none;
+  stroke: var(--ef-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.heatAxis {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  color: var(--ef-text-2);
+  font: var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
+}
+
+.scale {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-2);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.scale i {
+  width: 12px;
+  height: 12px;
+}
+
+/* Daily bars. */
+.days {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.daysPlot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 60px;
+}
+
+.mean {
+  stroke: var(--ef-chart-cursor);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.meanTag {
+  position: absolute;
+  right: 0;
+  padding: 0 var(--ef-sp-4);
+  transform: translateY(50%);
+  background: var(--ef-surface-2);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-lh-num) var(--ef-font-num);
+}
+
+.daysAxis {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin-top: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font: var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* For a screen reader only. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  contain: strict;
+}
+
+/* Narrow window: one column, the page scrolls; nothing is cut. */
+@container page (max-width: 1000px) {
+  .page {
+    height: auto;
+    padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-24);
+  }
+
+  .day,
+  .span {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .day > .panel:nth-of-type(n),
+  .span > .panel:nth-of-type(n) {
+    min-height: 220px;
+  }
+
+  .events {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+  }
+}

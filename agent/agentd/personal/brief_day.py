@@ -403,20 +403,25 @@ def _rollup(server, first, last):
 
 
 def _rolled(rollup, names):
-    """(app category minutes, her stance minutes, clip rows) of a rollup."""
+    """(app category rows, her stance minutes, her stance minutes by local hour, clip rows) of a rollup; a category
+    row's hours are its minutes in each local hour."""
     hours, clips = rollup
     minutes = Counter()
-    for (_, _, key), seconds in hours.items():
+    hourly = {}
+    for (_, hour, key), seconds in hours.items():
         minutes[key] += seconds / 60
-    categories = [{'key': key[4:], 'minutes': value} for key, value in minutes.most_common() if key.startswith('app:')]
+        hourly.setdefault(key, [0] * 24)[hour] += seconds / 60
+    categories = [{'key': key[4:], 'minutes': value, 'hours': hourly[key]}
+                  for key, value in minutes.most_common() if key.startswith('app:')]
     stances = {stance: minutes[f'her:{stance}'] for stance in STANCES}
+    stance_hours = {stance: hourly.get(f'her:{stance}', [0] * 24) for stance in STANCES}
     played = Counter()
     plays = Counter()
     for (_, clip), (count, seconds) in clips.items():
         plays[clip] += count
         played[clip] += seconds
     ranked = sorted(played, key=lambda clip: (-played[clip], -plays[clip], clip))[:CLIPS]
-    return categories, stances, [{'key': clip, 'label': names.get(clip, clip), 'plays': plays[clip],
+    return categories, stances, stance_hours, [{'key': clip, 'label': names.get(clip, clip), 'plays': plays[clip],
                                   'seconds': played[clip]} for clip in ranked]
 
 
@@ -479,7 +484,7 @@ def brief_day(server, day: date, now: float):
     motions, desk, seen = _traces(rows, switches, server.spatial, since, start, stop, now, add)
     names = _motion_names(server)
     rollup = _rollup(server, day, day)
-    categories, stances, clips = _rolled(rollup, names) if rollup is not None else ([], None, [])
+    categories, stances, stance_hours, clips = _rolled(rollup, names) if rollup is not None else ([], None, None, [])
     focus.update(categories=categories if focus['enabled'] else [], quiet=seen['quiet'] if focus['enabled'] else [])
     touch, logged, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else set(),
                                        since, start, stop, end, add)
@@ -495,7 +500,7 @@ def brief_day(server, day: date, now: float):
            'why': _counts(reasons), 'motions': _counts(motions, 6, names),
            'desk': [desk[key] for key in ('window_top', 'edge', 'give_way', 'greet') if key in desk], 'tools': tools,
            'mood': [list(row) for row in mood], 'on_desk_min': on_desk,
-           'places': seen['places'], 'clips': clips, 'states': stances}
+           'places': seen['places'], 'clips': clips, 'states': stances, 'state_hours': stance_hours}
     return {'date': day.isoformat(), 'partial': day == date.fromtimestamp(now), 'switches': switches,
             'items': items, 'focus': focus, 'her': her, 'errors': [e for e in errors if e['at'] >= start],
             'masked': seen['masked']}
@@ -539,7 +544,7 @@ def brief_range(server, first: date, last: date, now: float):
     _outcomes(server, rows, switches, start, start, stop, end, add)
     names = _motion_names(server)
     rollup = _rollup(server, first, last)
-    categories, stances, clips = _rolled(rollup, names) if rollup is not None else ([], None, [])
+    categories, stances, _, clips = _rolled(rollup, names) if rollup is not None else ([], None, None, [])
     for (stored, hour, key), seconds in (rollup[0] if rollup is not None else {}).items():
         row = days.get(date.fromisoformat(stored))
         if key == 'active' and row is not None:

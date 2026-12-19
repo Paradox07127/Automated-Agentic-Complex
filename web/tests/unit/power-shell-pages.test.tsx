@@ -133,19 +133,6 @@ describe('每日简报 off', () => {
 });
 
 describe('每日简报 blocks', () => {
-  it('shows 进行中 as 已关闭 with 派发任务与定时任务 and 智能体会话 both off, leading to 派发任务和定时任务', async () => {
-    pluginsOn('daily_brief');
-    mount(OverviewPage);
-    const strip = await screen.findByRole('status', { name: '进行中' }, { timeout: 3000 });
-    expect(strip.textContent).toContain('已关闭');
-    expect(strip.textContent).not.toContain('已在设置中关闭');
-    fireEvent.click(within(strip).getByRole('button', { name: /^开启派发任务与定时任务/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.personal_agent');
-    fireEvent.click(within(strip).getByRole('button', { name: '开启智能体会话' }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
-  });
 
   it('says 后台 未接入 with 重启后台 when agentd is lost, in place of the old bar', async () => {
     pluginsOn('daily_brief');

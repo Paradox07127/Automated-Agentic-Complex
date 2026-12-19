@@ -414,31 +414,12 @@
   "src/pages/onboarding/contour.ts": {
     "color": 1
   },
-  "src/pages/overview/Brief.tsx": {
-    "btn": 1
-  },
   "src/pages/overview/DayTimeline.module.css": {
     "fontPx": 6,
     "space": 5
   },
-  "src/pages/overview/DetailTab.module.css": {
-    "space": 4
-  },
-  "src/pages/overview/DetailTab.tsx": {
+  "src/pages/overview/Parts.tsx": {
     "btn": 1
-  },
-  "src/pages/overview/MissionFx.module.css": {
-    "color": 2,
-    "space": 5
-  },
-  "src/pages/overview/OverviewTab.tsx": {
-    "btn": 1
-  },
-  "src/pages/overview/Page.module.css": {
-    "space": 2
-  },
-  "src/pages/overview/TimeTab.module.css": {
-    "space": 2
   },
   "src/pages/pipeline/Belt.module.css": {
     "space": 5

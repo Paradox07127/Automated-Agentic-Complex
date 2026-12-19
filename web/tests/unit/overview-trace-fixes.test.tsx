@@ -7,7 +7,6 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DiagPage } from '../../src/pages/diag/Page';
-import { OverviewPage } from '../../src/pages/overview/Page';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -35,15 +34,6 @@ function mount(page: RouteComponent, search: string) {
   );
 }
 
-describe('每日简报 提醒', () => {
-  it('a failed /agent/snapshot read shows as a failure, not as no reminders', async () => {
-    pluginsOn('daily_brief');
-    mount(OverviewPage, '&demo=fail');
-    const panel = await screen.findByRole('region', { name: '提醒' }, { timeout: 3000 });
-    await waitFor(() => expect(within(panel).getByRole('alert')).toBeTruthy());
-    expect(panel.textContent).not.toContain('今日无提醒事项');
-  });
-});
 
 describe('对话轮次 with 派发任务与定时任务 off', () => {
   it('picking a turn does not read /agent/runs/:id/items', async () => {

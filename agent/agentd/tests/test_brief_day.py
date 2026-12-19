@@ -458,10 +458,13 @@ class BriefDayTest(unittest.TestCase):
             {'key': 'idle', 'label': 'idle', 'plays': 1, 'seconds': 30.0},
             {'key': 'A_wave', 'label': '挥手', 'plays': 2, 'seconds': 3.5}])
         self.assertEqual(body['her']['states'], {'sit': 1, 'sit_window': 0.5, 'stand': 0, 'walk': 0.5})
-        self.assertEqual(body['focus']['categories'], [{'key': 'coding', 'minutes': 1}])
+        at_ten = lambda minutes: [0] * 10 + [minutes] + [0] * 13
+        self.assertEqual(body['her']['state_hours'], {'sit': at_ten(1), 'sit_window': at_ten(0.5), 'stand': at_ten(0),
+                                                      'walk': at_ten(0.5)})
+        self.assertEqual(body['focus']['categories'], [{'key': 'coding', 'minutes': 1, 'hours': at_ten(1)}])
         plugins.resolved['daily_brief'] = False
         body = self.brief()
-        self.assertEqual((body['her']['clips'], body['her']['states']), ([], None))
+        self.assertEqual((body['her']['clips'], body['her']['states'], body['her']['state_hours']), ([], None, None))
 
     def test_pauses_and_meetings_are_recorded_and_the_brief_reads_them(self):
         from daemon.switches import SwitchesMixin
@@ -554,7 +557,7 @@ class BriefDayTest(unittest.TestCase):
                          (2, 2, [0] * 24, 1))
         self.assertEqual(today['total'], {'active_min': 2, 'said': 2, 'self': 1, 'replied': 1, 'done': 0, 'err': 1})
         self.assertEqual(oldest['total']['replied'], 1)
-        self.assertEqual(body['categories'], [{'key': 'coding', 'minutes': 2}])
+        self.assertEqual(body['categories'], [{'key': 'coding', 'minutes': 2, 'hours': [0] * 8 + [2] + [0] * 15}])
         self.assertEqual(body['states'], {'sit': 2, 'sit_window': 0, 'stand': 0, 'walk': 0})
         self.assertEqual(body['clips'], [{'key': 'A_wave', 'label': 'A_wave', 'plays': 1, 'seconds': 2.0}])
         self.assertEqual(body['apps_from'], str(self.day - timedelta(days=6)))

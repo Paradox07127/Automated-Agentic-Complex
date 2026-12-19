@@ -25,14 +25,22 @@ async function open(page: Page, w: number, h: number, url: string) {
   await page.goto(`main.html#/${url}${url.includes('?') ? '&' : '?'}still=1`);
 }
 
-test('今天 1280: the 进行中 row message shows at most 2 lines and carries its full text as a title', async ({ page }) => {
-  await open(page, 1280, 800, 'overview?plugins=all');
-  // Each row's message is its second text after the title.
-  const meta = page.locator('ul[aria-label="进行中"] > li > div > div > span:nth-of-type(2)');
-  await expect(meta.first()).toBeVisible();
-  for (const f of await fits(meta)) {
-    expect(f.title, f.text).toBe(f.text);
-    expect(f.lines, f.text).toBeLessThanOrEqual(2);
+test('每日简报 900×600: nothing in the page runs past its right edge, and cut event text carries its full text as a title', async ({ page }) => {
+  await open(page, 900, 600, 'overview?plugins=all');
+  const main = page.locator('main');
+  await expect(main.locator('[data-kpi]').first()).toBeVisible();
+  const past = await main.evaluate((root) => {
+    const edge = root.getBoundingClientRect().right;
+    return [...root.querySelectorAll('*')]
+      .filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width > 0 && b.right > edge + 1 && getComputedStyle(e).visibility !== 'hidden';
+      })
+      .map((e) => `${e.tagName} ${(e.textContent ?? '').slice(0, 30)}`);
+  });
+  expect(past).toEqual([]);
+  for (const f of await fits(main.locator('section[aria-label="这一天发生的事"] span[title]'))) {
+    if (f.sw > f.cw) expect(f.title, f.text).toBe(f.text);
   }
 });
 

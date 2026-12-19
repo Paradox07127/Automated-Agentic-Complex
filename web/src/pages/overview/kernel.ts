@@ -1,5 +1,23 @@
+import { useQuery } from '@tanstack/react-query';
+import { get } from '../../bridge/agentd';
+import { runtimeKey } from '../../data/runtime';
 import { composeHealth, fromRuntimePublic, type Health, type WireRuntimePublic } from '../../domain';
+import { usePlugins } from '../../shell/plugins';
 import type { OverviewSnapshot } from './load';
+
+/** `GET /character/runtime` under the shared runtime entry, read only while a kernel plug-in that owns it runs.
+ *  `demo` reaches the fake bridge's mock only. */
+export function useKernelRead<T>(demo: string | null, select: (r: WireRuntimePublic) => T) {
+  const plugins = usePlugins();
+  const d = !window.agenticComplex && demo ? demo : null;
+  return useQuery({
+    queryKey: runtimeKey(d),
+    queryFn: () => get<WireRuntimePublic>(`/character/runtime${d ? `?demo=${d}` : ''}`),
+    select,
+    staleTime: 30_000,
+    enabled: plugins.light_ai || plugins.harness_bridge,
+  });
+}
 
 export interface OverviewRuntime {
   kernel: OverviewSnapshot['kernel'];

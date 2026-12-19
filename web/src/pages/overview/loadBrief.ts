@@ -45,7 +45,7 @@ const settle = async <T>(p: Promise<T>): Promise<T | null> => {
 
 const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoToMs(e.start), t1: isoToMs(e.end), app: e.apps?.[0] ?? i18next.t('overview:load.otherApp'), title: e.title });
 
-async function readConvs(now: number): Promise<DayConv[] | null> {
+export async function readConvs(now: number): Promise<DayConv[] | null> {
   const list = await settle(readConversations());
   if (!list) return null;
   const today = dayKey(now);

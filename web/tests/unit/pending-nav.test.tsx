@@ -1,11 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { sortPending } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
-import { ACTIVE_RUNS, NOW, pick, SESSIONS, TASKS } from '../../src/mock/fixtures';
-import { RunningSection } from '../../src/pages/overview/RunningSection';
-import { T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
 
@@ -51,40 +48,6 @@ describe('sortPending: approvals with ≤ 10 s left become the focus card', () =
       { id: 'a-expired', kind: 'approval' as const, seconds_left: 0, since: 300 },
     ];
     expect(sortPending(items).map((x) => x.id)).toEqual(['a-danger', 'a-expired', 'q-5']);
-  });
-});
-
-describe('the overview run rows', () => {
-  it('a role task row and a coding session row with a task open that task on the tasks page', () => {
-    const go = vi.fn();
-    const own = SESSIONS.find((x) => x.own && x.task_id)!;
-    render(
-      <RunningSection
-        q={{ status: 'success', data: true }}
-        rows={[{ k: 'task', id: T1, task: pick(TASKS, T1) }, { k: 'code', id: own.id, session: own, started: null }]}
-        convs={0}
-        code={1}
-        activeRuns={ACTIVE_RUNS}
-        now={NOW}
-        lost={false}
-        go={go}
-        onJumpSession={() => {}}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^角色任务「${pick(TASKS, T1).title}」`) }));
-    expect(go).toHaveBeenLastCalledWith({ page: 'tasks', sel: T1 });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`${own.title}，`) }));
-    expect(go).toHaveBeenLastCalledWith({ page: 'tasks', sel: own.task_id });
-  });
-
-  it('an external coding session row goes to its terminal, as the tasks page lists no external session', () => {
-    const go = vi.fn();
-    const jump = vi.fn();
-    const ext = SESSIONS.find((x) => !x.own)!;
-    render(<RunningSection q={{ status: 'success', data: true }} rows={[{ k: 'code', id: ext.id, session: ext, started: null }]} convs={0} code={1} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={jump} />);
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`${ext.title}，.*前往智能体会话$`) }));
-    expect(jump).toHaveBeenCalledWith(ext);
-    expect(go).not.toHaveBeenCalled();
   });
 });
 

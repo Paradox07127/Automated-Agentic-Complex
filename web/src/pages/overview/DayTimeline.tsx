@@ -1,81 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey, formatClock, secToMs } from '../../domain';
-import { labelTable } from '../../features/labelTable';
-import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
-import { useDevMode } from '../../shell/devMode';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, Icon, Region, Sheet, type IconName, type RegionSource } from '../../ui';
+import { Region, Sheet } from '../../ui';
 import { memoriesOf, pageNow, parseEp } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
 import { episodeApps, rankFromSummary } from '../observe/model';
 import { useActions } from '../observe/useActions';
-import { DRow, Sec } from './Brief';
-import { TIMELINE_CAP, type TimelineEntry, type TodaySource, type WireSessionSummary } from './today';
+import type { WireSessionSummary } from './today';
 import { useEpisodeSheet } from './useEpisodeSheet';
 import s from './DayTimeline.module.css';
-
-const ICON: Record<TodaySource, IconName> = { claude: 'tool', codex: 'tool', role: 'user', own: 'bolt', app: 'grid', web: 'hub', chat: 'send' };
-
-/** Role work and coding sessions carry the running edge. */
-const WORK = new Set<TodaySource>(['claude', 'codex', 'role', 'own']);
-
-export const SOURCE: Record<TodaySource, { icon: IconName; label: string }> = labelTable(['claude', 'codex', 'role', 'own', 'app', 'web', 'chat'] as const, (id) => ({
-  icon: ICON[id],
-  label: id === 'claude' ? 'Claude Code' : id === 'codex' ? 'Codex' : id === 'chat' ? i18next.t('common:nav.chat') : i18next.t(`overview:timeline.source.${id}`),
-}));
-
-export interface DayTimelineProps {
-  q: RegionSource<TimelineEntry[]>;
-  /** The L1 rows behind `open.summary` entries. */
-  summaries: readonly WireSessionSummary[];
-  now: number;
-  /** Section title; defaults to 今日时间线. */
-  title?: string;
-  /** Entries other than a session summary, which opens here. */
-  onOpen: (e: TimelineEntry) => void;
-  /** The summary open on arrival (the URL's `sum`); null for none. */
-  sum?: string | null;
-}
-
-function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () => void }) {
-  const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const devMode = useDevMode();
-  const src = SOURCE[e.source];
-  const span = `${formatClock(e.t0)}–${e.t1 >= now ? t('timeline.now') : formatClock(e.t1)}`;
-  // An entry with nowhere to open stays a plain row that says why.
-  const closed = Object.keys(e.open).length === 0;
-  return (
-    <li>
-      <DRow
-        tone={WORK.has(e.source) ? 'run' : undefined}
-        title={
-          <span className={s.line}>
-            <span className={s.time}>{span}</span>
-            <span className={s.src}>
-              <Icon name={src.icon} size={14} />
-              {src.label}
-            </span>
-            <span className={s.title} title={e.title}>
-              {e.title}
-            </span>
-          </span>
-        }
-        sub={closed && t('timeline.unlisted')}
-        end={devMode && <span className={s.tag}>{t(`timeline.origin.${e.origin}`)}</span>}
-        label={`${span} ${src.label} ${e.title}`}
-        data-entry={e.id}
-        data-source={e.source}
-        disabled={closed}
-        onClick={onOpen}
-      />
-    </li>
-  );
-}
 
 export function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
@@ -124,40 +62,6 @@ export function SummarySheet({ row, onClose }: { row: WireSessionSummary; onClos
         )}
       </div>
     </Sheet>
-  );
-}
-
-/** 今日时间线: deep grey rows (time, source icon, title), newest first, the first 30 until 展开全部; a row opens its detail. */
-export function DayTimeline({ q, summaries, now, title, onOpen, sum: asked = null }: DayTimelineProps) {
-  const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const [all, setAll] = useState(false);
-  const [sum, setSum] = useState<string | null>(asked);
-  useEffect(() => setSum(asked), [asked]);
-  const open = summaries.find((r) => r.id === sum) ?? null;
-  return (
-    <div data-nav-target="timeline" data-g="rewards">
-      <Sec title={title ?? t('timeline.today')} count={q.data?.length}>
-        <Region q={q} what={t('timeline.what')} reserve={{ rows: 6 }} empty={{ text: t('timeline.empty') }}>
-          {(entries) => (
-            <>
-              <ul className={s.list}>
-                {(all ? entries : entries.slice(0, TIMELINE_CAP)).map((e) => (
-                  <Entry key={e.id} e={e} now={now} onOpen={() => (e.open.summary ? setSum(e.open.summary) : onOpen(e))} />
-                ))}
-              </ul>
-              {!all && entries.length > TIMELINE_CAP && (
-                <div className={s.more}>
-                  <Btn size="sm" variant="text" onClick={() => setAll(true)}>
-                    {t('timeline.showAll', { count: entries.length })}
-                  </Btn>
-                </div>
-              )}
-            </>
-          )}
-        </Region>
-      </Sec>
-      {open && <SummarySheet row={open} onClose={() => setSum(null)} />}
-    </div>
   );
 }
 

@@ -46,7 +46,7 @@ const SCREENS: ReadonlyArray<readonly [string, RouteComponent, string, string, (
   ['home', HomePage, '', 'common:actions.quitAgenticComplex'],
   ['settings', SettingsPage, '&group=general', 'settingsItems:items.ui_language'],
   ['tasks', TasksGate, '', 'tasks:page.tabs.sched'],
-  ['overview', OverviewGate, '', 'overview:page.tabsLabel'],
+  ['overview', OverviewGate, '', 'overview:stats.range.label'],
   ['onboarding', OnboardingPage, '', 'onboarding:steps.char.title', 'onboarding'],
 ];
 

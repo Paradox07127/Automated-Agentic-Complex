@@ -4,18 +4,18 @@ import { collectErrors } from './shots.ts';
 
 // 今天: what the removed 任务 and 观察 pages checked, on the page that took them over (old links, details, activity, sizes).
 
-test('今天 lists 待处理 as rows, the dangerous one in red, and 去任务页处理 opens the tasks page', async ({ page }) => {
+test('这一天发生的事 lists 待处理 as rows that decide nothing; a row opens the tasks page', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  const need = page.locator('main section[aria-label="待处理"]');
-  await expect(need.locator('[data-pending-row]')).toHaveCount(5);
-  const row = need.locator(`[data-pending-row="${A1}"]`);
+  const list = page.locator('main section[aria-label="这一天发生的事"]');
+  await expect(list.locator('[data-pending-row]')).toHaveCount(5);
+  const row = list.locator(`[data-pending-row="${A1}"]`);
   await expect(row).toContainText('rm -rf build/');
-  await expect(row).toContainText('危险');
-  await expect(row).toHaveAttribute('data-tone', 'danger');
+  await expect(row).toContainText('待批准');
+  await expect(row).toHaveAttribute('data-tone', 'ask');
   // The brief decides nothing itself.
-  await expect(need.getByRole('button', { name: /^批准/ })).toHaveCount(0);
-  await need.getByRole('button', { name: '去任务页处理' }).click();
+  await expect(list.getByRole('button', { name: /^批准/ })).toHaveCount(0);
+  await row.click();
   await expect(page.locator('main[data-route-id="tasks"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -23,7 +23,7 @@ test('今天 lists 待处理 as rows, the dangerous one in red, and 去任务页
 test("an external session's 待处理 row opens it selected on the tasks page, where its card approves it", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  await page.locator(`main section[aria-label="待处理"] [data-pending-row="${A1}"]`).click();
+  await page.locator(`main section[aria-label="这一天发生的事"] [data-pending-row="${A1}"]`).click();
   await expect(page.locator('main[data-route-id="tasks"]')).toBeVisible();
   const row = page.locator(`[data-row="${A1}"]`);
   await expect(row).toHaveAttribute('aria-pressed', 'true');
@@ -84,20 +84,13 @@ test('an episode link opens that episode on 今天, with 删除片段 and 排除
   await expect(sheet).toContainText('排查 HostLink 断线');
   await expect(sheet.getByRole('button', { name: '删除片段' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: /排除 Terminal/ })).toBeVisible();
-  // The day timeline is on 每日简报 › 时间.
-  await expect(page.locator('section[aria-label="今日时间线"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('每日简报 › 时间 has the day timeline under the hour chart, with no foreground and site count buttons', async ({ page }) => {
+test('an old link to 每日简报 › 时间 opens the day with its 应用 column', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=screen_awareness,daily_brief&tab=tm&still=1');
-  const line = page.locator('section[aria-label="今日时间线"]');
-  await expect(line).toBeVisible();
-  const chart = (await page.locator('section[aria-label="在电脑前"]').boundingBox())!;
-  expect((await line.boundingBox())!.y).toBeGreaterThanOrEqual(chart.y + chart.height);
-  await expect(page.getByRole('button', { name: /^前台 / })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /在运行记录的今日时间线看/ })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: '右栏内容' }).getByRole('radio', { name: '应用' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('region', { name: '这一天', exact: true })).toContainText('Visual Studio Code');
   expect(errors).toEqual([]);
 });
-

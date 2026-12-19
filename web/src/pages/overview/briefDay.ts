@@ -1,13 +1,32 @@
-// 每日简报的统计：GET /brief/day 一次读回一天；做完了、在做、提醒、观察日报等列表仍读各自原有的接口。
+// 每日简报的统计：GET /brief/day 读一天，GET /brief/range 读 7 天或 30 天；做完了、提醒、对话等清单仍读各自原有的接口。
 import { get } from '../../bridge/agentd';
 import type { WireBriefError } from '../../domain/wire';
-import { labelTable } from '../../features/labelTable';
-import i18next from '../../i18n';
 
 /** 决定简报显示哪些块的开关，各对应设置里的一行。 */
 export type BriefSwitch = 'scr' | 'read' | 'shot' | 'code' | 'agent' | 'voice';
 
 export type BriefItemId = 'done' | 'err' | 'turn' | 'line' | 'fg' | 'say' | 'motion' | 'touch' | 'voice' | 'mem' | 'cost' | 'code' | 'shot' | 'mask' | 'rem';
+
+export const ITEM_ORDER: BriefItemId[] = ['done', 'err', 'turn', 'line', 'fg', 'say', 'motion', 'touch', 'voice', 'mem', 'cost', 'code', 'shot', 'mask', 'rem'];
+
+/** brief_day.py NEED: an item counts while any of its switches is on; none means always. */
+export const ITEM_NEED: Record<BriefItemId, BriefSwitch[]> = {
+  done: ['agent', 'code'],
+  err: [],
+  turn: [],
+  line: [],
+  fg: ['scr'],
+  say: [],
+  motion: [],
+  touch: [],
+  voice: ['voice'],
+  mem: [],
+  cost: [],
+  code: ['code'],
+  shot: ['shot'],
+  mask: ['scr', 'shot'],
+  rem: [],
+};
 
 export interface BriefItem {
   /** false：它要的开关关着，这一天没有记录。 */
@@ -34,10 +53,23 @@ export interface BriefCount {
   count: number;
 }
 
-/** Minutes rounded to whole minutes, as hours and the minutes left over. */
-export function hoursMinutes(min: number): { h: number; m: number } {
-  const total = Math.round(min);
-  return { h: Math.floor(total / 60), m: total % 60 };
+/** Her stances in the rollup (Spatial.stance). */
+export type Stance = 'sit' | 'sit_window' | 'stand' | 'walk';
+export const STANCES: Stance[] = ['sit', 'sit_window', 'stand', 'walk'];
+
+/** A clip she played: `seconds` is its play time summed. */
+export interface BriefClip {
+  key: string;
+  label: string;
+  plays: number;
+  seconds: number;
+}
+
+/** Foreground minutes of one app category (character/behavior.py `category`), in all and by local hour. */
+export interface BriefCategory {
+  key: string;
+  minutes: number;
+  hours: number[];
 }
 
 export interface BriefDay {
@@ -47,7 +79,7 @@ export interface BriefDay {
   partial: boolean;
   switches: Record<BriefSwitch, boolean>;
   items: Record<BriefItemId, BriefItem>;
-  /** 时间页读数；enabled 跟 switches.scr。时间都是 unix 秒。 */
+  /** 屏幕感知的读数；enabled 跟 switches.scr，关着时下面都是空的。时间都是 unix 秒。 */
   focus: {
     enabled: boolean;
     away_min: number;
@@ -57,6 +89,10 @@ export interface BriefDay {
     apps: Array<{ name: string; minutes: number }>;
     /** 浏览器前台分钟数按域名，降序，最多 6 个；无痕窗口不记；switches.read 关着时为空。 */
     sites: Array<{ host: string; minutes: number }>;
+    /** The day's foreground minutes by app category, largest first. */
+    categories: BriefCategory[];
+    /** Observation paused by the user or held by a meeting, by time. */
+    quiet: Array<{ kind: 'pause' | 'meeting'; start: number; end: number }>;
   };
   her: {
     said: { total: number; self: number; replied: number };
@@ -75,68 +111,51 @@ export interface BriefDay {
     mood: Array<[number, number, number]>;
     /** 她在桌面上的分钟数；没有来源时为 null。 */
     on_desk_min: number | null;
+    /** Where each behaviour sent her that day (a renewal not counted), most first. */
+    places: Array<{ type: string; target: string | null; variant: string | null; count: number }>;
+    /** The clips she played longest, at most 10. */
+    clips: BriefClip[];
+    /** Minutes in each stance; null while the brief has no rollup. */
+    states: Record<Stance, number> | null;
+    /** Minutes in each stance by local hour; null with `states`. */
+    state_hours: Record<Stance, number[]> | null;
   };
   /** items.err 计的每一条，按时刻升序。 */
   errors: WireBriefError[];
+  /** What was masked before sending, by kind, most first. */
+  masked: Array<{ key: string; count: number }>;
 }
 
-export interface ItemMeta {
-  name: string;
-  /** 名字下的一行说明。 */
-  src: string;
-  kind?: 'min' | 'sec' | 'usd';
-  /** 要其中任一个开关开着；空数组表示不需要开关。 */
-  need: BriefSwitch[];
+export interface BriefRangeDay {
+  date: string;
+  /** By hour, length 24: minutes at the computer, lines with her, tasks done. */
+  active_min: number[];
+  said: number[];
+  tasks: number[];
+  total: { active_min: number; said: number; self: number; replied: number; done: number; err: number };
 }
 
-export const ITEM_ORDER: BriefItemId[] = ['done', 'err', 'turn', 'line', 'fg', 'say', 'motion', 'touch', 'voice', 'mem', 'cost', 'code', 'shot', 'mask', 'rem'];
+/** GET /brief/range: each day from..to by hour, and the range's rankings. */
+export interface BriefRange {
+  from: string;
+  to: string;
+  partial: boolean;
+  switches: Record<BriefSwitch, boolean>;
+  days: BriefRangeDay[];
+  categories: BriefCategory[];
+  /** Foreground apps from `apps_from` on only: the window records are kept 7 days. */
+  apps: Array<{ name: string; minutes: number }>;
+  apps_from: string | null;
+  states: Record<Stance, number> | null;
+  clips: BriefClip[];
+}
 
-const META: Record<BriefItemId, Pick<ItemMeta, 'kind' | 'need'>> = {
-  done: { need: ['agent', 'code'] },
-  err: { need: ['agent', 'code'] },
-  turn: { need: [] },
-  line: { need: [] },
-  fg: { kind: 'min', need: ['scr'] },
-  say: { need: [] },
-  motion: { need: [] },
-  touch: { need: [] },
-  voice: { kind: 'sec', need: ['voice'] },
-  mem: { need: [] },
-  cost: { kind: 'usd', need: [] },
-  code: { need: ['code'] },
-  shot: { need: ['shot'] },
-  mask: { need: ['scr', 'shot'] },
-  rem: { need: [] },
-};
-
-export const ITEMS: Record<BriefItemId, ItemMeta> = labelTable(ITEM_ORDER, (id) => ({
-  ...META[id],
-  name: i18next.t(`overview:items.${id}.name`),
-  src: i18next.t(`overview:items.${id}.src`),
-}));
-
-const COUNTED = ['turn', 'line', 'say', 'motion', 'touch', 'mem', 'code', 'shot', 'mask', 'rem'] as const;
-const counted = (id: BriefItemId): id is (typeof COUNTED)[number] => (COUNTED as readonly string[]).includes(id);
-
-/** The unit after an item's count; '' for an item read as time or money. */
-export const unitOf = (id: BriefItemId, n: number): string => (counted(id) ? i18next.t(`overview:items.unit.${id}`, { count: n }) : '');
-
-export const SWITCH_LABEL: Record<BriefSwitch, string> = labelTable(['scr', 'read', 'shot', 'code', 'agent', 'voice'] as const, (id) =>
-  id === 'scr' ? i18next.t('plugins:screen_awareness') : id === 'agent' ? i18next.t('plugins:personal_agent') : i18next.t(`overview:switch.${id}`),
-);
-
-export const DEFAULT_PINS: BriefItemId[] = ['done', 'err', 'turn', 'fg', 'say', 'cost'];
-/** 星标的项关着时，读数带按这个顺序补够 6 个；这些项都不要开关。 */
-export const FILL: BriefItemId[] = ['turn', 'line', 'motion', 'touch', 'mem', 'say', 'rem', 'cost'];
-
-/** 总览读数带的 6 项：星标里开着的，再按 FILL 补齐。 */
-export function readouts(day: BriefDay, pins: BriefItemId[]): BriefItemId[] {
-  const out = pins.filter((id) => day.items[id].enabled);
-  for (const id of FILL) {
-    if (out.length >= 6) break;
-    if (!out.includes(id) && day.items[id].enabled) out.push(id);
-  }
-  return out.slice(0, 6);
+/** Minutes rounded to whole minutes, as hours and the minutes left over. */
+export function hoursMinutes(min: number): { h: number; m: number } {
+  const total = Math.round(min);
+  return { h: Math.floor(total / 60), m: total % 60 };
 }
 
 export const readBriefDay = (date: string) => get<BriefDay>(`/brief/day?date=${date}`);
+
+export const readBriefRange = (from: string, to: string) => get<BriefRange>(`/brief/range?from=${from}&to=${to}`);

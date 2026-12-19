@@ -1,14 +1,13 @@
 // A feature whose plug-in is off reads nothing and says 已关闭, and agentd's 409 plugin_off for it is no edit conflict and shows nothing.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { AgentdCallError, isConflict } from '../../src/bridge/agentd';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
-import { OverviewPage } from '../../src/pages/overview/Page';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { failMessage } from '../../src/pages/tasks/actions';
 import { getPlugins } from '../../src/shell/plugins';
@@ -74,70 +73,6 @@ describe('409 plugin_off', () => {
   });
 });
 
-describe('每日简报 with 智能体会话 off', () => {
-  it('keeps 进行中 for 派发任务与定时任务 with nothing about coding sessions and no 已在其他位置更新', async () => {
-    pluginsOn('daily_brief', 'personal_agent');
-    asAgentd();
-    mount(OverviewPage);
-    const run = await screen.findByRole('region', { name: '进行中' }, { timeout: 3000 });
-    await settle();
-    expect(within(run).queryByRole('alert')).toBeNull();
-    expect(within(run).queryByText(/智能体/)).toBeNull();
-    expect(document.body.textContent).not.toContain('已在其他位置更新');
-    expect(within(run).getByRole('button', { name: /^定时任务/ })).toBeTruthy();
-  });
-
-  it('shows 进行中 as 已关闭 without 定时任务 or their reads with 派发任务与定时任务 off too, and no action band', async () => {
-    pluginsOn('daily_brief');
-    const paths = asAgentd();
-    mount(OverviewPage);
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    await settle();
-    expect(screen.queryByRole('region', { name: '进行中' })).toBeNull();
-    expect(screen.getByRole('status', { name: '进行中' }).textContent).toContain('已关闭');
-    expect(screen.queryByRole('button', { name: /^定时任务/ })).toBeNull();
-    expect(paths).not.toContain('/schedules');
-    expect(document.body.textContent).not.toContain('已在其他位置更新');
-  });
-
-  it('reads neither 智能体会话 nor 派发任务与定时任务 for the task desk and names no 智能体会话 on the page while both are off', async () => {
-    pluginsOn('daily_brief');
-    const paths = asAgentd();
-    mount(OverviewPage);
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    await settle();
-    for (const p of ['/sessions', '/agent/runs', '/tasks', '/agent/goals']) expect(paths).not.toContain(p);
-    expect(screen.getByRole('region', { name: '今日对话' })).toBeTruthy();
-    // 今日一句 is today.ts's summary sentence, which counts the snapshot's coding sessions whatever the plug-ins.
-    const line = screen.getByRole('region', { name: '今日摘要' }).textContent ?? '';
-    // 进行中's 已关闭 strip names the switch.
-    const off = screen.getByRole('status', { name: '进行中' }).textContent ?? '';
-    expect(document.body.textContent?.replace(line, '').replace(off, '')).not.toContain('智能体会话');
-  });
-
-  it('reads the task desk again once 派发任务与定时任务 and 智能体会话 turn on after the page read', async () => {
-    pluginsOn('daily_brief');
-    const paths = asAgentd(['daily_brief', 'personal_agent', 'coding_sessions']);
-    mount(OverviewPage);
-    await screen.findByRole('region', { name: '待处理' }, { timeout: 3000 });
-    await settle();
-    act(() => pluginsOn('daily_brief', 'personal_agent', 'coding_sessions'));
-    await settle();
-    for (const p of ['/sessions', '/agent/runs', '/schedules']) expect(paths).toContain(p);
-    for (const p of ['/tasks', '/agent/goals']) expect(paths).not.toContain(p);
-  });
-
-  it('shows no error in 进行中 while agentd still has 智能体会话 and 派发任务与定时任务 off after they were switched on', async () => {
-    pluginsOn('daily_brief', 'personal_agent', 'coding_sessions');
-    const paths = asAgentd(['daily_brief']);
-    mount(OverviewPage);
-    const run = await screen.findByRole('region', { name: '进行中' }, { timeout: 3000 });
-    await settle();
-    expect(paths).toContain('/sessions');
-    expect(within(run).queryByRole('alert')).toBeNull();
-    expect(document.body.textContent).not.toContain('已在其他位置更新');
-  });
-});
 
 describe('任务页「定时」 while agentd still has 派发任务与定时任务 off', () => {
   it('shows no list, no error and nothing to create', async () => {

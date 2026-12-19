@@ -1,9 +1,0 @@
-/* 每日简报：左列图标页签和当前页签，顶栏右端的日期翻页；待处理、进行中的行在 Brief.module.css。 */
-@import './PagePart1.css';
-
-@media (min-height: 1000px) {
-  .ov {
-    gap: 40px;
-    padding-top: 28px;
-  }
-}

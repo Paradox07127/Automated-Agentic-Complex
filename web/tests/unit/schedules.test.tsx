@@ -9,7 +9,6 @@ import { fromSchedule } from '../../src/domain/schedules';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
-import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
@@ -84,24 +83,6 @@ describe('domain/schedules adapt', () => {
     expect(userEnabled.next_run_at).toBe(1793835000 * 1000);
     expect(userEnabled.last_run_at).toBe(1793811600 * 1000);
     expect(userEnabled.accepted_at).toBe(1793811600 * 1000);
-  });
-});
-
-describe('overview RunningSection header entry', () => {
-  const READY = { status: 'success', data: true } as const;
-
-  it('shows 「定时任务 │ n 个开着」 when n > 0 and 「定时任务」 when none, jumping to the 定时 tab of the tasks page', () => {
-    const go = vi.fn();
-    const { rerender } = render(
-      <RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={() => {}} schedules={2} />,
-    );
-    const linkWithCount = screen.getByRole('button', { name: /定时任务 │ 2 项启用/ });
-    fireEvent.click(linkWithCount);
-    expect(go).toHaveBeenLastCalledWith({ page: 'tasks', tab: 'sched' });
-
-    rerender(<RunningSection q={READY} rows={[]} convs={0} code={0} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={() => {}} schedules={0} />);
-    const linkZero = screen.getByRole('button', { name: '定时任务' });
-    expect(linkZero.textContent).toBe('定时任务');
   });
 });
 

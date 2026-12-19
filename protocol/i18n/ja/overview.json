@@ -434,5 +434,204 @@
     "showAll_other": "{{count}} 件をすべて表示",
     "episode": "アクティビティ",
     "episodeGone": "このアクティビティはもう存在しません"
+  },
+  "stats": {
+    "range": {
+      "label": "集計範囲",
+      "d": "日",
+      "7": "7日",
+      "30": "30日"
+    },
+    "hm": "{{h}}h {{m}}m",
+    "m": "{{m}}m",
+    "ms": "{{m}}m {{s}}s",
+    "s": "{{s}}s",
+    "times_other": "{{count}} 回",
+    "lines_other": "{{count}} 文",
+    "turnOn": "{{name}}をONにする",
+    "kpi": {
+      "open": "{{name}} {{value}}、{{to}}",
+      "onDesk": "デスクトップにいた時間",
+      "none": "記録なし",
+      "atComputer": "あなたのPC前 {{time}}",
+      "scrOff": "画面認識がOFFのため記録なし",
+      "said": "話した数",
+      "saidNote": "自発 {{self}} │ 返答 {{reply}}",
+      "done": "終わったこと",
+      "toDone": "完了したタスクを見る",
+      "err": "エラー",
+      "errNone": "エラーなし",
+      "toErr": "エラー一覧を見る",
+      "mem": "新しい記憶",
+      "toMem": "記憶へ",
+      "cost": "モデル利用料",
+      "toCost": "診断の利用量へ",
+      "vsYesterday": "前日比",
+      "avg7": "7日平均 {{value}}",
+      "noAvg": "まだ比べる記録がありません",
+      "activeAvg": "PC前 │ 1日平均",
+      "peak": "最多 {{date}} │ {{value}}",
+      "daily": "1日平均 {{value}}"
+    },
+    "side": {
+      "label": "右列の内容",
+      "her": "彼女",
+      "clips": "モーション",
+      "apps": "アプリ",
+      "day": "この日",
+      "range7": "7日の合計",
+      "range30": "30日の合計"
+    },
+    "her": {
+      "noStates": "立つ・座る・歩くの記録はまだありません。",
+      "self": "自分から話した",
+      "reply": "返答",
+      "voice": "音声 {{time}}",
+      "touch": "あなたが触れた",
+      "giveWay": "道をあけた",
+      "giveWayNote": "前面のウィンドウに隠れたとき",
+      "band": "時間ごとの姿勢",
+      "state": "姿勢"
+    },
+    "state": {
+      "sit": "座る",
+      "sit_window": "ウィンドウの上",
+      "stand": "立つ",
+      "walk": "歩く"
+    },
+    "clips": {
+      "none": "この期間のモーション記録はありません。"
+    },
+    "apps": {
+      "none": "前面アプリの記録はありません。",
+      "sites": "Webサイト",
+      "noRead": "「ウィンドウの文字とWebページ本文」をONにするとWebサイトを記録します。",
+      "off": "画面認識がOFFのため、使ったアプリとWebサイトは記録されていません。",
+      "since": "アプリの記録は7日分だけ残ります：ここは {{date}} からの7日分です。"
+    },
+    "hour": {
+      "title": "時間別",
+      "table": "時間別のPC前（分）",
+      "avg": "破線：過去7日の同じ時間の平均",
+      "off": "画面認識がOFFのため、PC前の時間は記録されていません。",
+      "hour": "時",
+      "minutes": "分"
+    },
+    "quiet": {
+      "band": "観察の状態：観察の一時停止と会議中の通知オフ",
+      "sum": {
+        "pause": "観察停止 {{count}} 回 │ {{time}}",
+        "meeting": "会議中オフ {{count}} 回 │ {{time}}"
+      }
+    },
+    "masked": {
+      "total": "マスク {{count}} 箇所",
+      "kind": {
+        "key": "キー",
+        "email": "メール",
+        "phone": "電話",
+        "private_key": "秘密鍵",
+        "card": "カード",
+        "id_card": "身分証",
+        "ssn": "SSN"
+      }
+    },
+    "events": {
+      "title": "この日にあったこと",
+      "note": "時刻順、記録そのまま",
+      "open": "{{who}}：{{title}}、{{note}}",
+      "emptyToday": "今日はまだ記録がありません。",
+      "emptyDay": "この日の記録はありません。"
+    },
+    "heat": {
+      "title": "ヒートマップ │ {{from}} – {{to}}",
+      "day": "日付",
+      "less": "少",
+      "more": "多"
+    },
+    "weekday": {
+      "0": "日",
+      "1": "月",
+      "2": "火",
+      "3": "水",
+      "4": "木",
+      "5": "金",
+      "6": "土"
+    },
+    "metric": {
+      "label": "ヒートマップの項目",
+      "active_min": "PC前",
+      "said": "会話",
+      "tasks": "タスク",
+      "tasksOff": "タスクとスケジュール、エージェントセッションがどちらもOFFです"
+    },
+    "days": {
+      "title": "日別",
+      "mean": "平均 {{value}}",
+      "total": "合計",
+      "table": "日別の{{name}}"
+    },
+    "cat": {
+      "coding": "コーディング",
+      "terminal": "ターミナル",
+      "assistant": "AIアシスタント",
+      "files": "ファイル",
+      "reading": "読書",
+      "writing": "執筆",
+      "spreadsheet": "表計算とスライド",
+      "canvas": "デザインと編集",
+      "remote_desktop": "リモートデスクトップ",
+      "chat": "チャット",
+      "meeting": "会議",
+      "media": "音楽",
+      "video": "動画",
+      "game": "ゲーム",
+      "browsing": "Web閲覧",
+      "system": "システムツール",
+      "other": "その他"
+    }
+  },
+  "events": {
+    "untitled": "無題のタスク",
+    "who": {
+      "done": "タスク完了",
+      "err": {
+        "task": "タスクエラー",
+        "run": "実行エラー",
+        "turn": "会話エラー",
+        "session": "セッションエラー"
+      },
+      "ask": {
+        "approval": "承認待ち",
+        "question": "彼女の質問",
+        "review": "確認待ち"
+      },
+      "rem": "リマインダー",
+      "talk": "会話",
+      "her": "彼女",
+      "you": "あなた"
+    },
+    "note": {
+      "roleTask": "オペレーターのタスク",
+      "agentTask": "エージェントのタスク",
+      "wait": {
+        "approve": "承認待ち",
+        "answer": "返答待ち",
+        "review": "確認待ち"
+      },
+      "reminded": "通知済み",
+      "ahead": "まだ",
+      "turns_other": "{{count}} ターン",
+      "line": {
+        "self": "自分から話し、返答あり",
+        "reply": "あなたに返答",
+        "miss": "自分から話し、返答なし"
+      },
+      "until": "{{time}} まで"
+    },
+    "quiet": {
+      "pause": "観察停止 {{time}}",
+      "meeting": "会議中オフ {{time}}"
+    }
   }
 }

@@ -1,7 +1,8 @@
-// GET /brief/day?date=YYYY-MM-DD：今天按假数据钟点截断，前 6 天按日期种子缩放同一模板；请求或页面地址里的 sw=scr,voice 只开列出的开关（演示用）。
+// GET /brief/day?date=YYYY-MM-DD and GET /brief/range?from=&to=：今天按假数据钟点截断，别的日子按日期种子缩放同一模板，
+// 所以多天读回的每一天和单天读回的同一天对得上；请求或页面地址里的 sw=scr,voice 只开列出的开关（演示用）。
 import { appNow } from '../bridge/clock';
 import type { WireBriefError } from '../domain/wire';
-import { ITEM_ORDER, ITEMS, type BriefDay, type BriefItemId, type BriefSwitch } from '../pages/overview/briefDay';
+import { ITEM_NEED, ITEM_ORDER, type BriefClip, type BriefDay, type BriefItemId, type BriefRange, type BriefRangeDay, type BriefSwitch, type Stance } from '../pages/overview/briefDay';
 import { hashParam } from './fixtures';
 import type { MockRoute } from './types';
 
@@ -36,6 +37,20 @@ const AVG: Record<BriefItemId, number> = { done: 5.1, err: 0.6, turn: 18, line: 
 const APPS: Array<[string, number]> = [['Visual Studio Code', 150], ['Terminal', 80], ['Chrome', 70], ['飞书', 40], ['Finder', 20], ['其他', 20]];
 const APP_TOTAL = APPS.reduce((a, [, m]) => a + m, 0);
 const SITES: Array<[string, number]> = [['github.com', 34], ['docs.python.org', 18], ['developer.apple.com', 12], ['stackoverflow.com', 9]];
+// Share of the foreground minutes by app category.
+const CATEGORIES: Array<[string, number]> = [['coding', 0.42], ['terminal', 0.16], ['chat', 0.14], ['browsing', 0.12], ['media', 0.09], ['files', 0.07]];
+// Minutes in each stance on a full day.
+// The stance she mostly takes in each hour she is out, and the minutes left to the others.
+const STANCE_AT = (h: number): Stance => (h < 12 ? 'sit' : h < 14 ? 'stand' : h < 15 ? 'sit_window' : h < 18 ? 'sit' : h % 2 ? 'walk' : 'stand');
+const STANCE_NAMES: Stance[] = ['sit', 'sit_window', 'stand', 'walk'];
+const CLIPS: Array<[string, string, number, number]> = [
+  ['A_clip_sit_window_loop', '坐在窗口顶上', 1, 2640],
+  ['A_clip_chin_rest', '托腮发呆', 5, 370],
+  ['A_clip_stretch', '伸懒腰', 6, 24],
+  ['A_clip_watch', '看手表', 4, 13],
+  ['A_clip_nod', '点头附和', 9, 14],
+  ['A_clip_wave', '开心地挥手', 2, 6],
+];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (ms: number) => {
@@ -44,14 +59,15 @@ const dayOf = (ms: number) => {
 };
 const seeded = (s: number) => () => ((s = (s * 9301 + 49297) % 233280), s / 233280);
 
-function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { errors: WireBriefError[] } {
+function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const now = appNow();
   const today = dayOf(now) === date;
   const nowHour = new Date(now).getHours() + new Date(now).getMinutes() / 60;
   const day0 = new Date(`${date}T00:00:00`).getTime() / 1000;
+  const end = today ? now / 1000 : day0 + 86400;
   const r = seeded(Number(date.replaceAll('-', '')));
   const k = today ? 1 : 0.6 + r() * 0.7;
-  const has = (id: BriefItemId) => ITEMS[id].need.length === 0 || ITEMS[id].need.some((s) => on[s]);
+  const has = (id: BriefItemId) => ITEM_NEED[id].length === 0 || ITEM_NEED[id].some((s) => on[s]);
   const items = Object.fromEntries(
     ITEM_ORDER.map((id) => {
       const hours = SHAPE[id].map((v, h) => (today && h > nowHour ? 0 : Math.round(v * k * (today ? 1 : 0.7 + r() * 0.6))));
@@ -60,6 +76,25 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
       return [id, { enabled, today: enabled ? total : 0, hours: id === 'cost' || id === 'mask' ? null : enabled ? hours : z(24), avg7: AVG[id], yesterday: +(AVG[id] * 1.1).toFixed(id === 'cost' ? 2 : 0) }];
     }),
   ) as BriefDay['items'];
+  const share = today ? Math.min(1, nowHour / 22) : k;
+  const quiet = (
+    [
+      ['meeting', 10.5, 11],
+      ['pause', 14.5, 15.5],
+      ['meeting', 16.5, 17.33],
+    ] as const
+  )
+    .map(([kind, a, b]) => ({ kind, start: day0 + a * 3600, end: Math.min(end, day0 + b * 3600) }))
+    .filter((q) => q.end > q.start);
+  const maskTotal = items.mask.today;
+  // She is out the hours the user is at the computer: most of the hour in one stance, a little in the next.
+  const stanceHours = Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>;
+  SHAPE.motion.forEach((v, h) => {
+    if (v === 0 || (today && h > nowHour)) return;
+    const main = STANCE_AT(h);
+    stanceHours[main][h] = 44;
+    stanceHours[STANCE_NAMES[(STANCE_NAMES.indexOf(main) + 2) % 4]!][h] = 9;
+  });
   return {
     date,
     partial: today,
@@ -69,9 +104,14 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
       enabled: on.scr,
       away_min: on.scr ? 65 : 0,
       longest: on.scr ? { start: day0 + 14 * 3600, minutes: 98 } : null,
-      pauses: on.scr ? [[day0 + 12.17 * 3600, day0 + 12.83 * 3600]] : [],
+      pauses: on.scr ? quiet.map((q): [number, number] => [q.start, q.end]) : [],
       apps: on.scr ? APPS.map(([name, m]) => ({ name, minutes: Math.round((m * items.fg.today) / APP_TOTAL) })) : [],
       sites: on.scr && on.read ? SITES.map(([host, m]) => ({ host, minutes: Math.round(m * k) })) : [],
+      categories: on.scr ? CATEGORIES.map(([key, f]) => {
+        const hours = (items.fg.hours ?? z(24)).map((m) => Math.floor(m * f));
+        return { key, minutes: hours.reduce((a, b) => a + b, 0), hours };
+      }) : [],
+      quiet: on.scr ? quiet : [],
     },
     her: {
       said: { total: items.line.today, self: items.say.today, replied: Math.round(items.say.today * 0.6) },
@@ -79,7 +119,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
         { at: day0 + 13.08 * 3600, kind: 'self', text: '发票归好了，7 张，都在「报销 11 月」。要我顺手把金额加一下吗？' },
         { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。' },
         { at: day0 + 15.33 * 3600, kind: 'miss', text: '坐了一个半小时了，起来走两步？' },
-      ],
+      ].filter((l) => l.at <= end) as BriefDay['her']['lines'],
       touch: { pat: 3, pinch: 1, drag: 3, wheel: 2 },
       why: [
         { key: 'dispatch_review', label: 'dispatch_review', count: 2 },
@@ -96,10 +136,10 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
         { key: 'type', label: '打字', count: 4 },
       ],
       desk: [
-        { key: 'window_top', label: '坐窗顶', count: 3, minutes: 40 },
-        { key: 'edge', label: '屏幕边缘陪你', count: 2, minutes: 25 },
-        { key: 'give_way', label: '给窗口让路', count: 4, minutes: null },
-        { key: 'greet', label: '你离开后迎接', count: 2, minutes: null },
+        { key: 'window_top', label: '停靠窗口顶部', count: 3, minutes: 40 },
+        { key: 'edge', label: '停靠屏幕边缘', count: 2, minutes: 25 },
+        { key: 'give_way', label: '避让前台窗口', count: 4, minutes: null },
+        { key: 'greet', label: '欢迎交互', count: 2, minutes: null },
       ],
       tools: {
         enabled: on.agent,
@@ -120,11 +160,71 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay & { err
         const t = q / 4;
         return [day0 + t * 3600, +(0.55 + 0.25 * Math.sin((t - 9) / 4)).toFixed(3), +(0.2 + 0.15 * Math.sin((t - 6) / 5)).toFixed(3)];
       }),
-      on_desk_min: 448,
+      on_desk_min: Math.round(448 * share),
+      places: [
+        { type: 'sit', target: 'window', variant: 'tea', count: 3 },
+        { type: 'sit', target: 'edge', variant: null, count: 2 },
+        { type: 'short_walk', target: 'edge', variant: null, count: 9 },
+        { type: 'perform', target: null, variant: null, count: 4 },
+      ],
+      clips: CLIPS.map(([key, label, plays, seconds]): BriefClip => ({ key, label, plays: Math.max(1, Math.round(plays * share)), seconds: Math.round(seconds * share) })),
+      states: Object.fromEntries(STANCE_NAMES.map((st) => [st, stanceHours[st].reduce((a, b) => a + b, 0)])) as Record<Stance, number>,
+      state_hours: stanceHours,
     },
     errors: (items.err.hours ?? []).flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
+    masked: maskTotal ? [{ key: 'key', count: Math.ceil(maskTotal / 2) }, { key: 'email', count: Math.floor(maskTotal / 2) }].filter((m) => m.count > 0) : [],
   };
 }
+
+/** One day of a range: the same seeded day /brief/day reads, by hour. */
+function rangeDay(d: BriefDay): BriefRangeDay {
+  const at = (id: BriefItemId) => d.items[id].hours ?? z(24);
+  const said = at('say').map((v, h) => v + (at('turn')[h] ?? 0));
+  return {
+    date: d.date,
+    active_min: at('fg'),
+    said,
+    tasks: at('done'),
+    total: { active_min: d.items.fg.today, said: d.items.say.today + d.items.turn.today, self: d.items.say.today, replied: d.items.turn.today, done: d.items.done.today, err: d.items.err.today },
+  };
+}
+
+function range(from: string, to: string, on: Record<BriefSwitch, boolean>): BriefRange {
+  const days: BriefDay[] = [];
+  for (let t = new Date(`${from}T12:00:00`).getTime(); dayOf(t) <= to; t += 86400_000) days.push(build(dayOf(t), on));
+  const appsFrom = dayOf(new Date(`${to}T12:00:00`).getTime() - 6 * 86400_000);
+  const recent = days.filter((d) => d.date >= appsFrom);
+  const apps = new Map<string, number>();
+  for (const d of recent) for (const a of d.focus.apps) apps.set(a.name, (apps.get(a.name) ?? 0) + a.minutes);
+  const cats = new Map<string, number[]>();
+  for (const d of days) for (const c of d.focus.categories) cats.set(c.key, (cats.get(c.key) ?? z(24)).map((v, h) => v + (c.hours[h] ?? 0)));
+  const clips = new Map<string, BriefClip>();
+  for (const d of days) {
+    for (const c of d.her.clips) {
+      const was = clips.get(c.key);
+      clips.set(c.key, was ? { ...was, plays: was.plays + c.plays, seconds: was.seconds + c.seconds } : { ...c });
+    }
+  }
+  const states = Object.fromEntries(STANCE_NAMES.map((st) => [st, days.reduce((a, d) => a + (d.her.states?.[st] ?? 0), 0)])) as Record<Stance, number>;
+  return {
+    from,
+    to,
+    partial: days.at(-1)?.partial ?? false,
+    switches: on,
+    days: days.map(rangeDay),
+    categories: [...cats].map(([key, hours]) => ({ key, minutes: hours.reduce((a, b) => a + b, 0), hours })).sort((a, b) => b.minutes - a.minutes),
+    apps: on.scr ? [...apps].map(([name, minutes]) => ({ name, minutes })).sort((a, b) => b.minutes - a.minutes).slice(0, 6) : [],
+    apps_from: appsFrom > from ? appsFrom : from,
+    states,
+    clips: [...clips.values()].sort((a, b) => b.seconds - a.seconds).slice(0, 10),
+  };
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const switches = (query: URLSearchParams) => {
+  const sw = query.get('sw') ?? hashParam('sw');
+  return Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
+};
 
 export const routes: MockRoute[] = [
   {
@@ -132,10 +232,20 @@ export const routes: MockRoute[] = [
     path: '/brief/day',
     handler: ({ query }) => {
       const date = query.get('date') ?? '';
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      const sw = query.get('sw') ?? hashParam('sw');
-      const on = Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
-      return { status: 200, body: build(date, on) };
+      if (!DATE.test(date)) return { status: 400, body: { error: 'invalid_date' } };
+      return { status: 200, body: build(date, switches(query)) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/brief/range',
+    handler: ({ query }) => {
+      const from = query.get('from') ?? '';
+      const to = query.get('to') ?? '';
+      if (!DATE.test(from) || !DATE.test(to)) return { status: 400, body: { error: 'invalid_date' } };
+      if (to < from) return { status: 400, body: { error: 'invalid_range' } };
+      if ((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86400_000 >= 31) return { status: 400, body: { error: 'range_too_long' } };
+      return { status: 200, body: range(from, to, switches(query)) };
     },
   },
 ];
