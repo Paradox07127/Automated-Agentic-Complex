@@ -182,7 +182,9 @@ class OwnershipTest(unittest.TestCase):
             turn = self.c.prepare('prompt-' + cid, 'tea', threading.Event(), self.server.turn_generation,
                                   'text', {'remember': True, 'reset': -1})
             self.assertIsNone(turn.error)
-            prompt = self.sessions[-1].calls[-1]['prompt']
+            # The profile is in the system prompt, the related facts in the turn's material.
+            call = self.sessions[-1].calls[-1]
+            prompt = call['system_prompt'] + call['prompt']
             self.assertIn(shared['text'], prompt)
             self.assertEqual('tea is our secret nickname' in prompt, cid == 'aster')
         for route in ('/memory', '/memory/export'):
