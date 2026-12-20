@@ -23,8 +23,8 @@ def rec(ts, app="Code", kind="click", title="build.py"):
 
 
 def answer(title):
-    return {"title": title, "description": "You ran the build.", "apps": ["Code"], "summary": "The build passed.",
-            "prior": "", "threads": [{"name": "Build", "points": ["ran build.py"]}], "not_seen": []}
+    return {"title": title, "summary": "The build passed.", "threads": [{"name": "Build", "points": ["ran build.py"]}],
+            "not_seen": []}
 
 
 class SummaryTest(unittest.TestCase):
@@ -77,6 +77,12 @@ class SummaryTest(unittest.TestCase):
         summary.summarize(self.timeline, T0, self.run_model("label"))
         self.timeline.clear_trees()
         self.assertEqual(self.timeline.summarized(), {T0})
+
+    def test_the_stored_apps_are_the_records_apps_not_the_models(self):
+        self.timeline.ingest([rec(T0, "Safari"), rec(T0 + 1, "Code"), rec(T0 + 2, "Safari")])
+        body = summary.summarize(self.timeline, T0, lambda instructions, evidence: {**answer("t"), "apps": ["Bogus"]})
+        self.assertIn("Apps: Safari, Code", body.split("\n"))
+        self.assertNotIn("Bogus", body)
 
 
 class Server:
@@ -222,7 +228,7 @@ class SummaryDownstreamWiringTest(unittest.TestCase):
         fixture.server.share_typed_text = True
         fixture.c.observation_briefs.clock = lambda: fixture.now
         seg = int((window("daily", "2026-10-30", "America/New_York")[1] + 3600) // SEGMENT_S) * SEGMENT_S
-        summary_text = "# Shader Fix\nYou fixed the metal shader build.\nApps: Code\n## Summary\n渲染测试失败已定位并修复。"
+        summary_text = "# Shader Fix\nApps: Code\nThe metal shader build passes again.\n## Render test\n- 渲染测试失败已定位并修复。"
         self.assertTrue(tl.add_summary(seg, summary_text, tl.revision))
 
         obs = fixture.c.observations

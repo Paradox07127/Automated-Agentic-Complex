@@ -26,7 +26,7 @@ Find every thread in the ten minutes and keep them apart: the user switches proj
 State what the record does not show (a reply or result not shown, a send not seen, actions cut off) only in not_seen; summary and points say what it shows.
 </keep>
 <output>
-A JSON object: {"title": "at most 80 characters", "description": "one sentence to the user, in the second person", "apps": ["app names"], "summary": "one or two short paragraphs: where each thread stands at the end of the ten minutes", "prior": "what from evidence.previous goes on here, one sentence, or empty", "threads": [{"name": "the thread", "points": ["2 to 4 concrete points"]}], "not_seen": ["what the record could not show that a reader might assume: images and video, windows not read or with a password field, a section cut short (\\"… more actions\\"), results that had not come yet"]}.
+A JSON object: {"title": "at most 80 characters", "summary": "one sentence: where the ten minutes ended", "threads": [{"name": "the thread", "points": ["2 to 4 concrete points"]}], "not_seen": ["at most 2 short items a reader might wrongly assume: images and video, windows not read or with a password field, a section cut short (\\"… more actions\\"), results that had not come yet"]}.
 At most 1200 characters in all; fewer threads and points when the record holds less.
 </output>"""
 
@@ -39,7 +39,7 @@ def summarize(timeline, segment, run):
     if len(records) < MIN_RECORDS:
         return None
     value = run(INSTRUCTIONS, {"record": digest(records), "previous": timeline.summaries_before(segment, PREVIOUS)})
-    body = text(value)
+    body = text(value, list(dict.fromkeys(r["app"] for r in records if r["app"])))
     return body if timeline.add_summary(segment, body, revision) else False
 
 
@@ -47,8 +47,8 @@ def check(value):
     """semantic.run's validate_output: the answer has the shape <output> asks for."""
     def strings(v):
         return isinstance(v, list) and all(isinstance(x, str) for x in v)
-    if not (all(isinstance(value.get(k), str) for k in ("title", "description", "summary", "prior"))
-            and strings(value.get("apps")) and strings(value.get("not_seen")) and isinstance(value.get("threads"), list)
+    if not (all(isinstance(value.get(k), str) for k in ("title", "summary"))
+            and strings(value.get("not_seen")) and isinstance(value.get("threads"), list)
             and all(isinstance(t, dict) and isinstance(t.get("name"), str) and strings(t.get("points"))
                     for t in value["threads"])):
         raise ValueError("invalid_observation_summary")
@@ -96,11 +96,9 @@ class Summarizer:
                 self.failures[segment] = self.failures.get(segment, 0) + 1
 
 
-def text(value):
-    """The stored text of the model's answer: what search finds and later readers read."""
-    lines = [f"# {value['title']}", value["description"], f"Apps: {', '.join(value['apps'])}", "## Summary", value["summary"]]
-    if value["prior"]:
-        lines += ["### Relevant prior context", value["prior"]]
+def text(value, apps):
+    """The stored text of the model's answer and the segment's apps: what search finds and later readers read."""
+    lines = [f"# {value['title']}", f"Apps: {', '.join(apps)}", value["summary"]]
     for thread in value["threads"]:
         lines += [f"## {thread['name']}", *(f"- {p}" for p in thread["points"])]
     if value["not_seen"]:
