@@ -1,7 +1,7 @@
 """Authenticated control-panel operations, shared with every native UI entry point."""
 from urllib.parse import parse_qs, urlparse
 
-from daemon.constants import MAX_MESSAGE, say_text
+from daemon.constants import MAX_MESSAGE, NO_HISTORY, say_text
 from personal import conversation_deletion
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
@@ -11,7 +11,7 @@ def conversations_snapshot(server, character=None):
     if server.resetting or server.closing:
         return 503, {'error': 'unavailable'}
     if server.history is None:
-        return 503, {'error': 'no_history'}
+        return 503, NO_HISTORY
     if character is None:
         character = server.character
     if character is None:
@@ -45,7 +45,7 @@ def route(h, method, path):
             if status == 200 and method == 'DELETE' and owned is not None and owned.native_id:
                 server.registry.forget_session(owned.target, owned.native_id)
             return reply(status, value)
-        if server.history is None: return reply(503, {'error': 'no_history'})
+        if server.history is None: return reply(503, NO_HISTORY)
         store = server.history.conversations
         if method == 'GET':
             if path == '/conversations':

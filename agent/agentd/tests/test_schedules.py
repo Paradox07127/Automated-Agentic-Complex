@@ -66,7 +66,7 @@ class ScheduleTests(unittest.TestCase):
         self.server.gate.enabled = True
         self.controller =self.server.character_agent = SimpleNamespace(
             jobs=SimpleNamespace(store=SimpleNamespace(get=Mock(return_value=None), results_since=Mock(return_value=[]))),
-            submit_job=Mock(return_value={'job_id': 'job-1'}), close=lambda: None,
+            submit_job=Mock(return_value={'job_id': 'job-1'}), close=lambda: None, deliveries=None,
             settings=SimpleNamespace(snapshot=lambda: {'reply_language': 'zh-Hans'}), reply_language=ReplyLanguage())
 
     def store(self):
@@ -131,7 +131,7 @@ class ScheduleTests(unittest.TestCase):
     def test_tick_claims_due_once_and_records_job(self):
         item = self.store().add('日报', '总结仓库变化', DAILY, enabled=True)
         self.now = item['next_run_at']
-        self.server._schedules_due(); self.server._schedules_due()
+        self.server._schedules_due(None); self.server._schedules_due(None)
         self.controller.submit_job.assert_called_once()
         args, kwargs = self.controller.submit_job.call_args
         self.assertEqual(args[:3], ('日报', '总结仓库变化', '总结仓库变化'))
@@ -156,7 +156,7 @@ class ScheduleTests(unittest.TestCase):
         item = store.add('启用', '总结', DAILY, enabled=True)
         self.controller.submit_job.side_effect = ValueError('unavailable')
         self.now = item['next_run_at']
-        self.server._schedules_due(); self.server._schedules_due()
+        self.server._schedules_due(None); self.server._schedules_due(None)
         self.controller.submit_job.assert_called_once()
         self.assertEqual(self.db.execute('SELECT state FROM schedule_runs').fetchall(), [('failed',)])
 
@@ -246,7 +246,7 @@ class ScheduleTests(unittest.TestCase):
         self.server.history.conversations.create('另一会话')
         defaults['scope_id'] = 'scope-b'
         self.now = item['next_run_at']
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         _, kwargs = self.controller.submit_job.call_args
         self.assertEqual((kwargs['scope_id'], kwargs['conversation_id']), ('scope-a', a))
         self.controller.workspace.validate_scope.assert_called_with('scope-a')
@@ -256,7 +256,7 @@ class ScheduleTests(unittest.TestCase):
         item = self.store().add('日报', '核对资料', DAILY, enabled=True, scope_id='old')
         self.controller.settings = SimpleNamespace(snapshot=lambda: {'scope_id': 'another'})
         self.now = item['next_run_at']
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.controller.submit_job.assert_not_called()
         code, body = self.request('GET', '/schedules')
         self.assertEqual(code, 200)
@@ -275,7 +275,7 @@ class ScheduleTests(unittest.TestCase):
         conversations.create('unrelated')
         item = self.store().add('日报', '总结', DAILY, enabled=True, conversation_id=origin['id'])
         self.now = item['next_run_at']
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.controller.deliveries = self.deliveries()
         self.controller.jobs.store.get.return_value = {
             'job_id': 'job-1', 'run_id': 'bg-1', 'state': 'needs_review',
@@ -283,10 +283,10 @@ class ScheduleTests(unittest.TestCase):
             'payload': {'character_id': self.server.character},
         }
         self.server._text_only = Mock(return_value=False)
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.server.claim_line.assert_not_called()
         conversations.update(origin['id'], {'expected_version': origin['revision']}, activate=True)
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.assertEqual(self.server.claim_line.call_args.kwargs['conversation_id'], origin['id'])
         self.assertEqual(self.server.claim_line.call_args.kwargs['resume_run_id'], 'bg-1')
 
@@ -331,7 +331,7 @@ class ScheduleTests(unittest.TestCase):
         """A due schedule run whose job ended with a produced delivery (its card)."""
         self.server._text_only = Mock(return_value=False)
         item = self.store().add('日报', '总结', DAILY, enabled=True)
-        self.now = item['next_run_at']; self.server._schedules_due()
+        self.now = item['next_run_at']; self.server._schedules_due(None)
         self.controller.jobs.store.get.return_value = {'job_id': 'job-1', 'run_id': 'bg-1', 'state': 'succeeded',
             'result': {'task_id': 'task-1', 'reply': '总结结果'}, 'payload': {'character_id': self.server.character}}
         self.controller.deliveries = self.deliveries()
@@ -346,17 +346,17 @@ class ScheduleTests(unittest.TestCase):
     def test_a_told_report_is_not_told_again_after_a_restart(self):
         self.scheduled_result()
         self.server.claim_line.side_effect = lambda *args, on_voiced, **kwargs: on_voiced() or True
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.server.claim_line.assert_called_once()
         self.controller.deliveries.told.assert_called_once_with('delivery-1')
         self.server._reported_tasks.clear(); self.server._schedules = None; self.server._reports_marker = None
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.server.claim_line.assert_called_once()
 
     def test_result_is_shown_not_said_in_quiet_hours(self):
         self.scheduled_result()
         self.server.gate.set_quiet(True, [[0, 12], [12, 0]])
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.controller.deliveries.produce.assert_called_with('bg-1')
         self.server.claim_line.assert_not_called()
 
@@ -364,6 +364,6 @@ class ScheduleTests(unittest.TestCase):
         item = self.store().add('日报', '总结', DAILY, enabled=True)
         self.now = item['next_run_at']
         for flag in ('resetting', 'closing'):
-            setattr(self.server, flag, True); self.server._schedules_due(); setattr(self.server, flag, False)
+            setattr(self.server, flag, True); self.server._schedules_due(None); setattr(self.server, flag, False)
         self.controller.submit_job.assert_not_called()
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schedule_runs').fetchone()[0], 0)

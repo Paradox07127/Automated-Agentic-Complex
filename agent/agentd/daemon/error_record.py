@@ -120,7 +120,7 @@ class ErrorLog:
         record.update({k: v for k, v in (("turn_id", turn_id), ("trace_id", trace_id), ("req", req)) if v is not None})
         self.flush()
         at = self.clock()
-        if isinstance(turn_id, str) and turn_id.strip():
+        if turn_id:
             self._line(record, at, 1)
             return
         with self.lock:

@@ -105,15 +105,12 @@ _REPORTED_TASKS_CAP = 2048
 class _BoundedSet:
     """FIFO-bounded set-like container: evicts the oldest entry past maxsize."""
 
-    def __init__(self, maxsize=_REPORTED_TASKS_CAP):
+    def __init__(self, maxsize):
         self._items = OrderedDict()
         self._maxsize = maxsize
 
     def __contains__(self, item):
         return item in self._items
-
-    def __len__(self):
-        return len(self._items)
 
     def add(self, item):
         self._items[item] = None
@@ -169,7 +166,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     @trace.setter
     def trace(self, store):
         self._trace_store = store
-        if store is not None and hasattr(store, "db"):
+        if store is not None:
             # main() attaches the trace store once the shared database is open.
             with store.lock:
                 row = store.db.execute("SELECT event FROM trace_events WHERE kind='judge.decided' AND EXISTS "
@@ -192,10 +189,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._voice = provider
         provider.on_change = lambda state: self.feed.publish('voice_state', state.wire(provider.clock()))
 
-    def __init__(self, address, hook_token, ui_token, registry=None, broker=None,
+    def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
-                 events_token=None, speech=None, attention=None, sessions=None, share_page_text=False,
-                 capture=None, interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
+                 events_token=None, attention=None, share_page_text=False,
+                 interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
         """repository: the character library (brain.characters.Repository); None reads the development sources."""
         self.interaction = interaction
         self.startup_stage = "ready"  # main() walks it through its init stages; before "publishing" only /health answers
@@ -207,7 +204,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # External agents' MCP server and CLI: the /integration/* routes only, so they propose and never decide.
         self.integration_token = integration_token
         self.integration_proposals = OrderedDict()  # api.integration: reminder request_id -> its outcome so far
-        self.registry = registry or Registry()
+        self.registry = Registry()
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
         self.guide = Guide(self.feed.publish)  # main gives it its desktop client
@@ -236,7 +233,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # Control-panel sends validate the active conversation and enter say atomically.
         self._switch_lock = threading.RLock()
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
-        self.speech = speech  # SpeechRelay to the ws TTS; None keeps lines text-only
+        self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention  # AttentionStore; None answers the attention endpoints with 503
         self.timeline = None  # observation.timeline.Timeline; None answers POST /context/timeline with 503
         self.summarizer = None  # observation.summary.Summarizer, which the tick thread runs; None makes no summaries
@@ -252,9 +249,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
             "screenshots": self.capture is not None and self.capture.vision is not None,
             "typed_text": self.share_typed_text,
             "agent_sessions": self.share_agent_sessions})
-        self.computer_control = getattr(sessions, "computer_control", None)
-        self.sessions = sessions  # SessionManager for own sessions; None answers /sessions with 503
-        self.capture = capture  # CaptureManager; None answers /context/text, /context/image, /look with 503
+        self.computer_control = None
+        self.sessions = None  # SessionManager for own sessions; None answers /sessions with 503
+        self.capture = None  # CaptureManager; None answers /context/text, /context/image, /look with 503
         self.clock = time.time  # the pause and DELETE /observation cutoffs, the announce slots' TTL
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         # with or without plug-ins; main runs its tick loop
@@ -272,7 +269,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.episodes = None  # Episodes; None keeps no episodes
         self.worklog = None  # WorkLog; None keeps no work memory
         self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}  # PUT /avatar/visibility
-        self.dispatcher = Dispatcher(self.broker, sessions)
+        self.dispatcher = Dispatcher(self.broker)
         self._decision_traces = OrderedDict()  # decision key -> {"trace_id", "last", "at"} (see _decision)
         self._decision_lock = threading.Lock()
         self.gate.on_decision = self.broker.on_decision = self.dispatcher.on_decision = self._decision
@@ -358,6 +355,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._played_turn = None  # turn_id of the latest speech the renderer reported started
         self.egress = None  # the EgressPolicy every model call shares; its redactions feed the diagnostics
         self.usage = None  # UsageMeter every model call records into; None shows null in /diag/state
+        self.breeze_models = None  # BreezeModels, once main() builds it
+        self.vram_handoff = None  # main()'s VramHandoff from the voice's Breeze to local motion generation, or None
         self.trace = None  # TraceStore (T1); None emits nothing and answers /trace/* with 503
         self.desk = None  # DeskLog; None records no touches or desk spans and answers /interaction/record with 503
         self.trace_errors = 0  # events the store refused; a line never stops for its trace

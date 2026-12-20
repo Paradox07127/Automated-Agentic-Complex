@@ -363,8 +363,7 @@ class CharacterSwitchMixin:
         self.user_now.set_overrides(hidden=not visible)
         if hiding or showing:
             self.voice.set_hidden(hiding)
-        if getattr(self, "spatial", None) is not None:
-            self.spatial.wake()
+        self.spatial.wake()
         if self.desk is not None:
             self.desk.span("visible", visible)
         voiced = self._voiced

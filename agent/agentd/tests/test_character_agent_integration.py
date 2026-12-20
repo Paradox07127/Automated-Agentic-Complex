@@ -1044,11 +1044,11 @@ class JobReportTests(IntegrationFixture):
 
     def test_a_told_job_is_not_told_again_after_a_restart(self):
         _, job = self.handed_off()
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.settled()
         self.server._reported_tasks.clear()  # a new process: the same store, nothing in memory
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
-            self.server._schedules_due()
+            self.server._schedules_due(None)
         claim.assert_not_called()
 
     def report_while(self, close):
@@ -1060,7 +1060,7 @@ class JobReportTests(IntegrationFixture):
         _, job = self.handed_off()
         self.server.speech = test_server.FakeRelay()
         close()
-        self.server._schedules_due()
+        self.server._schedules_due(None)
         self.settled()
         spoken = [call for call in self.server.speech.calls if call[0] == 'speak' and call[1] == 'job-report-' + job['job_id']]
         return job, spoken, published

@@ -29,24 +29,13 @@ JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that sh
 # Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
 HEADLINES = {
     'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因服务重启而中断',
-                'reminder_wait': '已记录：将在 {awaited} 时提醒「{what}」。', 'reminder_set': '已记录：将在 {day}{time} 提醒「{what}」。',
-                'daily': '每天 ', 'weekdays': '工作日 ', 'tomorrow': '明天 ', 'date': '{month:02d}-{day:02d} 周{weekday} ',
-                'weekday_names': '一二三四五六日',
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；'},
     'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" was cut off by a restart',
-           'reminder_wait': "OK, when {awaited}, I'll remind you: {what}.",
-           'reminder_set': "OK, I'll remind you {day}at {time}: {what}.",
-           'daily': 'every day ', 'weekdays': 'on weekdays ', 'tomorrow': 'tomorrow ',
-           'date': 'on {weekday} {month:02d}-{day:02d} ', 'weekday_names': ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'),
            'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours until {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; '},
     'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」は再起動で中断されました',
-           'reminder_wait': 'わかりました。{awaited}になったら{what}をお知らせします。',
-           'reminder_set': 'わかりました。{day}{time}に{what}をお知らせします。',
-           'daily': '毎日 ', 'weekdays': '平日 ', 'tomorrow': '明日 ', 'date': '{month:02d}-{day:02d}（{weekday}） ',
-           'weekday_names': '月火水木金土日',
            'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても{awaited}になりませんでした）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
            'due': 'お知らせです：{items}', 'separator': '、'}}
@@ -82,22 +71,22 @@ class AnnounceMixin:
         while not self._stopped.wait(interval):
             now_mono = time.monotonic()
             self._quiet_due()
-            if getattr(self, "_sync_privacy_due", False) or now_mono - privacy_checked >= 1.0:
+            if self._sync_privacy_due or now_mono - privacy_checked >= 1.0:
                 self._sync_privacy_due = False
                 privacy_checked = now_mono
                 self.sync_privacy()
             if now_mono - presentation_checked >= .5:
                 presentation_checked = now_mono
                 controller = self.character_agent
-                if controller is not None and hasattr(controller, 'refresh_presentation'):
+                if controller is not None:
                     controller.refresh_presentation()
-                    briefs = getattr(controller, 'observation_briefs', None)
-                    if briefs is not None:
+                    if controller.observation_briefs is not None:
                         with FAILURES("observation_briefs.tick"):
-                            briefs.tick()
+                            controller.observation_briefs.tick()
                 else:
                     self.registry.set_role_focus(None, generation=self.turn_generation)
-            self._signals_due()
+            if self.signals is not None:
+                self.signals.tick(self.clock())
             self.registry.tick()
             if self.sessions is not None:
                 self.sessions.reap()
@@ -159,7 +148,7 @@ class AnnounceMixin:
         since it last ran, and no report it left untold is due to be tried again; else the marker to pass it."""
         controller, store = self.character_agent, self.schedules_store()
         if controller is None or controller.jobs is None or store is None:
-            return ()  # _schedules_due returns at once
+            return None
         marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
                   store.revision)
         offstage = self.gate.stage == "offstage"
@@ -175,7 +164,7 @@ class AnnounceMixin:
             if not isinstance(conversation_id, str) or self.history is None or not self.history.conversations.get(conversation_id):
                 raise ValueError('schedule_conversation_unavailable')
         if scope_id is not None:
-            workspace = getattr(self.character_agent, 'workspace', None)
+            workspace = self.character_agent and self.character_agent.workspace
             if not isinstance(scope_id, str) or not scope_id:
                 raise ValueError('invalid_schedule')
             if workspace is None:
@@ -207,16 +196,15 @@ class AnnounceMixin:
                 'scope_expired', 'scope_revoked', 'scope_changed', 'unknown_scope', 'schedule_conversation_unavailable'))
             raise
 
-    def _schedules_due(self, marker=None):
-        """marker: _schedules_waiting()'s, kept until the jobs or schedules change; with one, only a due schedule is
-        claimed."""
+    def _schedules_due(self, marker):
+        """marker: _schedules_waiting()'s, kept until the jobs or schedules change; only a due schedule is claimed."""
         controller = self.character_agent
         if self.resetting or self.closing or controller is None or controller.jobs is None:
             return
         store = self.schedules_store()
         if store is None:
             return
-        runs = store.due() if marker is None or store.next_due() <= store.clock() else ()
+        runs = store.due() if store.next_due() <= store.clock() else ()
         for run in runs:
             with FAILURES("submit_schedule"):  # each failed submission is recorded; other schedules still run
                 self._submit_schedule(store, run)
@@ -248,8 +236,7 @@ class AnnounceMixin:
         the active conversation. True when a report is left untold that a later tick may tell without a job or
         schedule changing."""
         controller = self.character_agent
-        if controller is None or controller.jobs is None:
-            return False
+        deliveries = controller.deliveries
         untold = False
         for run in store.jobs():
             key = 'schedule-report-' + run['run_id']
@@ -258,9 +245,6 @@ class AnnounceMixin:
                     continue
             job = controller.jobs.store.get(run['job_id'], private=True)
             if not job or job['state'] not in ('succeeded', 'needs_review', 'failed'):
-                continue
-            deliveries = getattr(controller, 'deliveries', None)
-            if deliveries is None:
                 continue
             delivery = deliveries.produce(job['run_id'])
             if delivery is None:
@@ -276,13 +260,9 @@ class AnnounceMixin:
             _, epoch = self.sync_privacy()
 
             def recheck(character=character, epoch=epoch, ident=run['schedule_id'], conversation_id=conversation_id):
-                _, current_epoch = self.sync_privacy()
-                # A result the user asked for: the gate's be-quiet reasons hold it back, its budget does not.
-                return current_epoch == epoch and character == self.character and not self.resetting \
-                    and not self.closing and self.quiet_until is None and not self._text_only('announce') \
-                    and self.gate.check('job_report', level='P1') in (None, *COUNTED) \
+                return self._report_allowed(epoch, character, controller) \
                     and (self.history is None or conversation_id in (None, self.history.conversations.active)) \
-                    and self.character_agent is controller and store.get(ident) is not None
+                    and store.get(ident) is not None
 
             if not recheck():
                 untold = True
@@ -294,20 +274,10 @@ class AnnounceMixin:
             instruction, material, reason = dispatch_report.build(task, {'kind': kind, 'headline': job['state'],
                                                                         'detail': delivery['summary'] or result.get('error')},
                                                                  self.user_title())
-            with self._announce_lock:
-                if key in self._reported_tasks:
-                    continue
-                self._reported_tasks.add(key)
-            claimed = False
-            try:
-                claimed = self.claim_line(key, instruction, recheck, reason=reason, material=material,
-                                          conversation_id=conversation_id, resume_run_id=job['run_id'],
-                                          on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident))
-            finally:
-                if not claimed:
-                    untold = True
-                    with self._announce_lock:
-                        self._reported_tasks.discard(key)
+            if not self._claim_report(key, instruction, recheck, reason=reason, material=material,
+                                      conversation_id=conversation_id, resume_run_id=job['run_id'],
+                                      on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident)):
+                untold = True
         return untold
 
     def _job_reports(self, store):
@@ -315,9 +285,7 @@ class AnnounceMixin:
         (the delivery's told event); _reported_tasks only keeps two ticks of this process from claiming it twice.
         True when one is left untold that a later tick may tell without a job changing."""
         controller = self.character_agent
-        deliveries = getattr(controller, 'deliveries', None)
-        if deliveries is None:
-            return False
+        deliveries = controller.deliveries
         untold = False
         scheduled = {run['job_id'] for run in store.jobs()}
         for job in reversed(controller.jobs.store.results_since(self.clock() - JOB_REPORT_WITHIN)):
@@ -339,11 +307,7 @@ class AnnounceMixin:
             _, epoch = self.sync_privacy()
 
             def recheck(character=character, epoch=epoch, ident=job['job_id']):
-                _, current_epoch = self.sync_privacy()
-                return current_epoch == epoch and character == self.character and not self.resetting \
-                    and not self.closing and self.quiet_until is None and not self._text_only('announce') \
-                    and self.character_agent is controller \
-                    and self.gate.check('job_report', level='P1') in (None, *COUNTED) \
+                return self._report_allowed(epoch, character, controller) \
                     and controller.jobs.store.get(ident) is not None
 
             if not recheck():
@@ -358,26 +322,36 @@ class AnnounceMixin:
                 handoff = next((turn['reply'] for turn in reversed(turns)
                                 if turn['turn_id'] == payload['source_run_id'] and turn['reply']), None)
             instruction, material, reason = dispatch_report.build_job(job, handoff, delivery, self.user_title())
-            with self._announce_lock:
-                if key in self._reported_tasks:
-                    continue
-                self._reported_tasks.add(key)
-            claimed = False
-            try:
-                claimed = self.claim_line(key, instruction, recheck, reason=reason, material=material,
-                                          conversation_id=job['conversation_id'], resume_run_id=job['run_id'],
-                                          on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident))
-            finally:
-                if not claimed:
-                    untold = True
-                    with self._announce_lock:
-                        self._reported_tasks.discard(key)
+            if not self._claim_report(key, instruction, recheck, reason=reason, material=material,
+                                      conversation_id=job['conversation_id'], resume_run_id=job['run_id'],
+                                      on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident)):
+                untold = True
         return untold
 
-    def _signals_due(self):
-        signals = getattr(self, "signals", None)
-        if signals is not None:
-            signals.tick(self.clock())
+    def _report_allowed(self, epoch, character, controller):
+        """The recheck terms of a job's report. A result the user asked for: the gate's be-quiet reasons hold it back,
+        its budget does not."""
+        _, current_epoch = self.sync_privacy()
+        return current_epoch == epoch and character == self.character and not self.resetting \
+            and not self.closing and self.quiet_until is None and not self._text_only('announce') \
+            and self.character_agent is controller \
+            and self.gate.check('job_report', level='P1') in (None, *COUNTED)
+
+    def _claim_report(self, key, instruction, recheck, line_id=None, **claim):
+        """claim_line for line_id (default key) with key reserved in _reported_tasks, freed when the claim fails.
+        True when it is claimed now or key was reserved already."""
+        with self._announce_lock:
+            if key in self._reported_tasks:
+                return True
+            self._reported_tasks.add(key)  # reserve before claim_line can start its thread
+        claimed = False
+        try:
+            claimed = self.claim_line(line_id or key, instruction, recheck, **claim)
+            return claimed
+        finally:
+            if not claimed:
+                with self._announce_lock:
+                    self._reported_tasks.discard(key)
 
     def _announce_due(self):
         """One tick: expired slots are dropped; with speech idle the oldest slotted announcement is voiced."""
@@ -476,18 +450,8 @@ class AnnounceMixin:
         instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
         if not recheck():
             return False
-        with self._announce_lock:
-            if task_id in self._reported_tasks:
-                return True
-            self._reported_tasks.add(task_id)  # reserve before claim_line can start its thread
-        claimed = False
-        try:
-            claimed = self.claim_line(f'report-{task_id}', instruction, recheck, reason=reason, material=material)
-            return claimed
-        finally:
-            if not claimed:
-                with self._announce_lock:
-                    self._reported_tasks.discard(task_id)
+        return self._claim_report(task_id, instruction, recheck, line_id=f'report-{task_id}', reason=reason,
+                                  material=material)
 
     def _voice_announcement(self, seq, headline, kind, text_language=None):
         """text_language: the headline's, for text not in the fixed text's language."""

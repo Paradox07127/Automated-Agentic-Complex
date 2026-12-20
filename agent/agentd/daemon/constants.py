@@ -8,7 +8,7 @@ FEEDBACK = ("useful", "dont_disturb", "dismissed", "less")  # ignored is set by 
 RAW_KINDS = ("app", "window", "focus", "value", "selection")
 RAW_TEXT = {"app": 128, "bundle_id": 256, "window": 256, "doc": 512, "role": 64, "subrole": 64, "label": 120,
             "value": 2_000_000}
-RAW_PAST, RAW_AHEAD = 600.0, 5.0
+RAW_PAST = 600.0
 MAX_SAY = 2000  # a desktop /say
 MAX_MESSAGE = 8000  # a chat window message
 

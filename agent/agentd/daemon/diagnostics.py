@@ -65,8 +65,10 @@ class DiagnosticsMixin:
     def diag_state(self, with_text=False):
         """GET /diag/state:the control panel's blocks, each with when its data last changed.
         Text values are {len, head}; with_text adds the whole text."""
+        observation, records = self._diag_observation()
+        scene = self.activity()
         blocks = {"hooks": self._diag_hooks(), "turn": self._diag_turn(), "mouth_voice": self._diag_voice(), "gate": self.gate.diag(),
-                  "proactive": self._diag_proactive(), "observation": self._diag_observation(),
+                  "proactive": self._diag_proactive(), "observation": observation,
                   "body": {"activity": self.registry.activity, "mood": self.registry.mood},
                   "sessions": {"sessions": [{"display_session": s["display_session"],
                                              "effective_state": s["effective_state"],
@@ -74,10 +76,10 @@ class DiagnosticsMixin:
                                              "stale": s["effective_state"] == "stale"}
                                             for s in self.registry.snapshot()["sessions"]]},
                   "budget": self._diag_budget(), "connections": self._diag_connections(),
-                  "context": self._diag_context(False), "behavior": self._diag_behavior(),
+                  "context": self._diag_context(False, scene, records), "behavior": self._diag_behavior(),
                   "character_state": self.character_state(), "interaction": self.interaction.describe(),
                   "rituals": self._diag_rituals(), "stages": self.stage_times.diag()}
-        shown = {**blocks, "context": self._diag_context(True)} if with_text else dict(blocks)
+        shown = {**blocks, "context": self._diag_context(True, scene, records)} if with_text else dict(blocks)
         now = wall(time.time())
         with self._diag_lock:
             for name, block in blocks.items():
@@ -181,9 +183,10 @@ class DiagnosticsMixin:
                 "today": [{**entry, "at": wall(entry["at"])} for entry in self.rituals.today()]}
 
     def _diag_observation(self):
+        """(the observation block, the capture's observation records; None without a capture)."""
         capture = self.capture
         if capture is None:
-            return {"pending": [], "recent": [], "policy_epoch": None, **self.observation_state()}
+            return {"pending": [], "recent": [], "policy_epoch": None, **self.observation_state()}, None
         with capture._lock:  # the request threads change both dicts
             now, opened = capture.clock(), dict(capture.open)
             records = [r for r in map(capture.observation, list(capture.observations)) if r is not None]
@@ -195,13 +198,11 @@ class DiagnosticsMixin:
                             for r in records if r["status"] == "pending"],
                 "recent": [{"request_id": r["request_id"], "mode": r["mode"], "state": r["status"],
                             "reason": r["reason"], "at": wall(_settled_at(r))} for r in ended],
-                **self.observation_state()}
+                **self.observation_state()}, records
 
     def _diag_budget(self):
-        # capture.budget.today() and usage.today(); a meter without today() shows null.
-        screenshots = getattr(getattr(self.capture, "budget", None), "today", None)
-        model = getattr(self.usage, "today", None)
-        return {"screenshots": screenshots() if screenshots else None, "model": model() if model else None,
+        return {"screenshots": self.capture.budget.today() if self.capture else None,
+                "model": self.usage.today() if self.usage else None,
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
     def _diag_connections(self):
@@ -209,7 +210,7 @@ class DiagnosticsMixin:
         processes = getattr(self.voice, "processes", None)
         status = processes.status() if processes is not None else None
         credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))  # the token of the interface in use
-        models, handoff = getattr(self, "breeze_models", None), getattr(self, "vram_handoff", None)
+        models, handoff = self.breeze_models, self.vram_handoff
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
@@ -232,8 +233,9 @@ class DiagnosticsMixin:
                 "capability_character": state["capability_character"], "capabilities": state["capabilities"],
                 "unsupported": state["unsupported"], "body_state": self.body_state.diag()}
 
-    def _diag_context(self, with_text):
-        """What the mouth was given last and until when, what she can see now, the latest refusal and why."""
+    def _diag_context(self, with_text, scene, records):
+        """What the mouth was given last and until when, what she can see now, the latest refusal and why.
+        scene: activity()'s; records: _diag_observation()'s."""
         attention, capture, now = self.attention, self.capture, time.time()
         assembled_at, items = self._assembled or (None, [])
         shown = []
@@ -247,7 +249,6 @@ class DiagnosticsMixin:
         window = attention.focus() if attention is not None else None
         page = attention.current_page() if attention is not None else None
         selection = attention.latest_selection() if attention is not None else None
-        scene = self.activity()
         until = (self.correction or {}).get("until") if scene and scene["corrected"] else None
         connected = lambda ok: "connected" if ok else "not_connected"  # noqa: E731
         return {"items": shown,
@@ -261,18 +262,16 @@ class DiagnosticsMixin:
                 "activity": scene and {"activity": scene["activity"], "confidence": scene["confidence"],
                                        "corrected": scene["corrected"], "until": until and wall(until),
                                        "mode": scene["mode"], "state": scene["state"], "evidence": scene["evidence"]},
-                "rejected": self._rejected(),
+                "rejected": self._rejected(records),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
                             "window_text": connected(capture is not None and capture.share_text),
                             "page_text": connected(self.page_text_allowed() and self._browser_at is not None)}}
 
-    def _rejected(self):
-        """The latest observation that gave nothing; reason says why."""
+    def _rejected(self, records):
+        """The latest observation that gave nothing; reason says why. records: _diag_observation()'s."""
         found = [self._refused] if self._refused else []
         capture = self.capture
         if capture is not None:
-            with capture._lock:  # the request threads change the dict
-                records = [r for r in map(capture.observation, list(capture.observations)) if r is not None]
             for record in records:
                 if record["status"] in REJECTED:
                     found.append({"request_id": record["request_id"], "state": record["status"],

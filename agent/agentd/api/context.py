@@ -14,9 +14,10 @@ from observation.blacklist import HIDDEN, bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES, typing
-from daemon.constants import RAW_AHEAD, RAW_KINDS, RAW_PAST, RAW_TEXT
+from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
 from api.views import _number, _window_id
+RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 
 LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000

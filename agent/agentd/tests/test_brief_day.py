@@ -228,7 +228,7 @@ class BriefDayTest(unittest.TestCase):
                                 desk=self.desk, user_now=UserNow(), _hides=[], _spans=lambda spans, until: [],
                                 _ritual_lock=threading.Lock(), _ritual_kinds=None, capture=None,
                                 guide=SimpleNamespace(clear=lambda reason: None), live=SimpleNamespace(stop=lambda cause: None),
-                                voice=NoVoice())
+                                voice=NoVoice(), spatial=SimpleNamespace(wake=lambda: None))
         for hours, visible in ((-2, True), (-1, False), (9, True), (10, True), (11.5, False), (11.75, False)):
             self.at = self.clock(hours)
             CharacterSwitchMixin.set_avatar(shell, visible, 'user')
