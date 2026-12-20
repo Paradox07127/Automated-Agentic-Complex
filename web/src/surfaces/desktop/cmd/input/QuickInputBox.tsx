@@ -5,8 +5,8 @@ import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn } from '../../../../ui';
 import { InputCapsule, PowerState, type PowerStateProps } from '../../../../ui/game';
+import { MAX_SAY } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import styles from './QuickInputBox.module.css';
-import { MAX_SAY } from './selection';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;
 

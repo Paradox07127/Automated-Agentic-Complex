@@ -5,10 +5,9 @@ import { DESKTOP_ACTIONS, type DesktopActionName } from '../../../../protocol/ui
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed, C3Message } from './c3.ts';
 import { i18n } from './i18n.ts';
-import { asObject, utf8Bytes } from './json.ts';
+import { utf8Bytes } from './json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
-export { giftAction } from '../../../../protocol/ui-bridge/desktop.mts';
-export { localIso } from '../../../../protocol/ui-bridge/time.mts';
 export type CollaborationAction = 'start' | 'stop' | 'focus';
 
 /** The optional ports below answer not_implemented while the shell gives none. */

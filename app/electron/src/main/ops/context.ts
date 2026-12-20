@@ -1,8 +1,6 @@
 // What the op handlers reach outside themselves. index.ts fills it from Electron; the tests from fakes.
-import type { UiLanguage } from '../../common/language.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
-import type { ServiceId, ShellPlatform } from '../../common/config.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -24,6 +22,8 @@ import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
 import type { PreviewHost } from './preview.ts';
 import type { ProcessHistory } from './supervisor.ts';
+import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
+import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */

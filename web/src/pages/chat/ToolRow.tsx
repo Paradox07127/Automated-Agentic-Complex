@@ -4,7 +4,7 @@ import { Icon } from '../../ui';
 import { ExpandRow } from '../../ui/game';
 import styles from './Messages.module.css';
 
-export interface ToolRowProps {
+interface ToolRowProps {
   label: string;
   ms: number;
   summary: string;

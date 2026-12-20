@@ -3,12 +3,13 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, ImportState } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { isDisabled } from './dom';
+import type { ImportState } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 

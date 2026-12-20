@@ -4,7 +4,6 @@
 import { type BrowserWindow, screen, sharedTexture } from 'electron';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
@@ -12,7 +11,8 @@ import { sharedTextureHandle } from '../platform/index.ts';
 import type { PreviewView } from './controller.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** The preview's transport to the renderer: the macOS addon itself, or the Windows addon under PipeTransport (pipe.ts). */
 export interface PreviewAddon extends PreviewTransport<PreviewSurface> {

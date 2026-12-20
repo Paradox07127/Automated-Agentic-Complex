@@ -1,5 +1,5 @@
 // app.runtime / app.onRuntime payload.
-import type { ServiceId, ServiceMode } from './services';
+import type { ServiceId, ServiceMode } from '../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeProcessName = 'agentd' | 'avatar';
 

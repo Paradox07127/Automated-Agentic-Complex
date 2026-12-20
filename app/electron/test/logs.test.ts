@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
-import { type LogLine } from '../src/common/log-line.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { logsOps, MAX_LINES } from '../src/main/ops/logs.ts';
+import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 
 const dir = mkdtempSync(join(tmpdir(), 'logs-ops-'));
 after(() => rmSync(dir, { recursive: true, force: true }));

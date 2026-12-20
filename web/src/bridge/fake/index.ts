@@ -7,7 +7,6 @@ import type {
   AgenticComplexBridge,
   GlassRect,
   MotionPlaylist,
-  PermissionKind,
   PermissionState,
   ProcessState,
   RuntimeSnapshot,
@@ -18,9 +17,8 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
-import { HTML_LANG, isUiLanguage, systemLanguage } from '../../i18n';
 import {
-  type CharacterExpression, type CharacterOps, MOTION_PROMPT_MAX, type PackageCandidate, type PackageCheckResult, type PackageImportRequest,
+  type CharacterExpression, type CharacterOps, type PackageCandidate, type PackageCheckResult, type PackageImportRequest,
   type PackageInstallResult, type PackageOutcome,
 } from '../character';
 import type { MockRoute } from '../../mock/types';
@@ -38,10 +36,11 @@ import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
-import { pluginsBody, userPluginStore } from '../../mock/plugins';
+import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
+import { hashQuery } from '../../ui/pageQuery';
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
@@ -59,6 +58,9 @@ import { fakeOutfit } from './outfit';
 import { fakeServices } from './services';
 import { traceEventRoutes } from './traceEvents';
 import { voiceRoutes } from './voice';
+import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
+import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
+import { HTML_LANG, isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
 
 pinClock(NOW);
 // Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
@@ -113,13 +115,6 @@ function gate(bridge: AgenticComplexBridge, surface: Surface): AgenticComplexBri
     node[path[path.length - 1] as string] = refused(op);
   }
   return gated as unknown as AgenticComplexBridge;
-}
-
-/** Query parameters after `#/path?` in the current URL. */
-function hashQuery(): URLSearchParams {
-  const hash = globalThis.location?.hash ?? '';
-  const i = hash.indexOf('?');
-  return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
 }
 
 const PERMISSION_KINDS: readonly PermissionKind[] = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
@@ -290,7 +285,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     } },
   ];
   // `userPlugins=0` in the page address: none of the user's own installed yet.
-  const users = userPluginStore(hashQuery().get('userPlugins') === '0' ? [] : undefined);
+  const users = userPluginStore(hashQuery().get('userPlugins') === '0' ? [] : [USER_PLUGIN]);
   const pluginRoutes: MockRoute[] = [
     { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey, users.list()) }) },
     { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: users.stage() }) },

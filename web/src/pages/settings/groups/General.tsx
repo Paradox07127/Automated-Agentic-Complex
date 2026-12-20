@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import type { PluginId } from '../../../shell/plugins';
 import { capHideText, hasDesktopShortcut, loginOnText, reduceMotionInfoText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
@@ -12,6 +11,7 @@ import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
+import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
 import rows from '../rows.module.css';

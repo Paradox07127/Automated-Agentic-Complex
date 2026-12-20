@@ -7,7 +7,6 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
-import { asObject } from '../../common/json.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
@@ -15,6 +14,7 @@ import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 import type { AvatarCamera, CameraOverlay } from './gesture.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What camera mode's values go to. */
 export type CameraTarget = Pick<AvatarCamera, 'live' | 'cancelled' | 'commit'>;

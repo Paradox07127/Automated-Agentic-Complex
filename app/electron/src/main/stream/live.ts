@@ -1,7 +1,6 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
 import { createHash } from 'node:crypto';
-import { asObject } from '../../common/json.ts';
 import { collaborationState, type CollaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
@@ -14,6 +13,7 @@ import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
 import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface LiveStreamPorts {
   changed(state: CollaborationState): void;

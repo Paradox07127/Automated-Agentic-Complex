@@ -3,9 +3,10 @@
 // coordinates (the main display's top left, y down) and leave in C3 global points through a `HelperY`.
 // The helper already applies ScreenTargets.isEditable, caretRect, dialogButtons, bannerRects and imeRects (AX.swift AXRules).
 import { type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
-import { asObject, finiteNumber } from './json.ts';
+import { finiteNumber } from './json.ts';
 import type { KeepClearRect } from './keepclear.ts';
 import type { Rect } from './placement.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 /** A focused field larger than `fieldMax` is a document view, of which only the caret counts; the points the caret grows by
  *  on each side. */

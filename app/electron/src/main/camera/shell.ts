@@ -9,7 +9,7 @@ import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts';
 import type { CameraTarget } from './overlay.ts';
 import { type AvatarPoses, linkPoses } from './pose.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing`, 半身's `distance` and `fov`, and its box's `head`, `size`,
  *  `rise` and `edge`. */

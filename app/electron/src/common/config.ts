@@ -6,9 +6,7 @@ import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current, unsafeSshHost } from './settings.ts';
-import { errorText } from './error-text.ts';
-
-export { SERVICE_IDS, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform };
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Paths under the home directory. */
 export const IDS = {

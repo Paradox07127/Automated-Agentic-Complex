@@ -1,9 +1,8 @@
 // Each node of 功能 as GET /plugins lists it: what it adds elsewhere while on, its icon, name and line.
-import type { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import { localized, type UserPlugin } from '../../shell/pluginTable';
-import type { PluginId } from '../../shell/plugins';
 import type { FeatureIconName } from '../../ui/game';
 import type { RuntimeView } from '../settings/ctx';
 

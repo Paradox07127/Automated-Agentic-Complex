@@ -11,14 +11,15 @@ import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
-import type { Config, ShellPlatform } from '../../common/config.ts';
+import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
 import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;

@@ -4,11 +4,11 @@
 import { statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
 import { loadCatalogCharacter, readEntryJson } from '../catalog.ts';
 import { entryNameOk } from '../character-package.ts';
 import { rendererNeedsVulkanFrame } from '../platform/index.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 export interface MotionLibrary {
   /** The package file. */

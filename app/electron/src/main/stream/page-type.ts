@@ -1,4 +1,4 @@
-import type { InlineSpace, PageTypography } from '../../common/annotations.ts';
+import type { InlineSpace, PageTypography } from '../../../../../protocol/ui-bridge/annotations.mts';
 
 // Local measurements only. No recognition of the characters, model request, or bitmap in the UI bridge.
 type Row = { x: number; y: number; width: number; height: number; peak: number; next: number };

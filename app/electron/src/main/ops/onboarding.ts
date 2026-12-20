@@ -2,11 +2,10 @@
 // `onboarding_done` in config.json and end the guide's window (`ctx.endOnboarding`); 「和她说句话」 then opens the desktop's
 // 快速输入. Completing it, not skipping it, has her greet on the desktop (`ctx.greet`), and after 「和她说句话」 say an opening line.
 import { BridgeFailure } from '../../common/bridge.ts';
-import { asObject } from '../../common/json.ts';
 import { OnboardingModel } from '../../common/onboarding.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 type Destination = 'home' | 'talk';
 

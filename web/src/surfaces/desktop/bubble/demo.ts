@@ -2,9 +2,9 @@
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in, `demo=comm-plugin` for her answer to a plug-in action); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
-import { stackQuery } from '../../stack/stackQuery';
 import { saidBar, type CommEntry } from './useQuickInput';
 import type { TalkRow } from './useTalkLog';
+import { pageQuery } from '../../../ui/pageQuery';
 
 type Obj = Record<string, unknown>;
 type Card = StackPayload['cards'][number];
@@ -51,7 +51,7 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '16:00 组会：带上周报', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
     done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '桌面叠卡的设计说明补好了，三处截图已更新。', task_id: null },
     // `board=1`: the design board's two pickup toasts.
-    ...(stackQuery().get('board') === '1' && {
+    ...(pageQuery().get('board') === '1' && {
       reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '交报销单', body: '还有 28 分钟', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
       done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '2026-W44 周报.md', body: '第二版写好了，等你复核', task_id: null },
     }),
@@ -92,7 +92,7 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
   }
   if (demo !== 'comm') return undefined;
   // `board=1`: the design board's 通讯浮窗.
-  if (stackQuery().get('board') === '1') {
+  if (pageQuery().get('board') === '1') {
     return [
       { kind: 'her', of: 'line', bar: saidBar('d-comm-b1', '构建失败在 HostLink.swift，少了一个 retry 方法。') },
       { kind: 'her', of: 'line', bar: saidBar('d-comm-b2', '要我查一下是哪次提交删掉的吗？') },

@@ -2,8 +2,6 @@
 import type { ImportState, MmdImportPlan, MmdScan, MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
-export type { ImportStage, ImportState, MmdImportPlan, MmdScan, MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
-
 /** A dance in the MMD library every character shares, with its bake state on each character; `reason` is motion_tool's code of a failed bake.
  *  `project` is the song it was imported from and `role` the part of it this dance is; both null for a single VMD. */
 export interface MmdEntry {

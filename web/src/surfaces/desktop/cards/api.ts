@@ -115,7 +115,7 @@ export type WirePending =
   | { kind: 'peek'; offer: WireCard[] }
   | { kind: 'rewind'; card: WireCard };
 
-export interface WireShop {
+interface WireShop {
   slots: WireSlot[];
   refresh_cost: number;
   pending?: WirePending | null;

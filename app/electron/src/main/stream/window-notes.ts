@@ -3,9 +3,9 @@
 import { decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import { contains, overlaps } from '../../common/capture.ts';
 import { decodeApps } from '../../common/computer-control.ts';
-import { asObject } from '../../common/json.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import type { LiveStreamPorts } from './live.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface WindowImage { seq: number; pid: number; windowId: number; bounds: Rect; jpeg: string }
 

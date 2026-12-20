@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { switchRoute } from '../../shell/switches';
-import type { PluginId } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { GameSeg, NumBlock, StatPanel } from '../../ui/game';
 import type { BriefClip, Stance } from './briefDay';
@@ -12,6 +11,7 @@ import { STANCES } from './briefDay';
 import { Tally } from './Charts';
 import type { Go } from './nav';
 import { hm, ms } from './stats';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import s from './Stats.module.css';
 
 export interface Kpi {

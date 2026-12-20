@@ -5,7 +5,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText, revealText } from '../../bridge/platformText';
-import type { LogSourceId } from '../../bridge/logs';
 import { type TraceEvent, traceEvents } from '../../bridge/traceEvents';
 import type { ChartStatus } from '../../charts';
 import { isoToMs, isoWithOffset } from '../../domain';
@@ -33,6 +32,7 @@ import { TurnDetail } from './TurnDetail';
 import { TurnList, visibleTurns } from './TurnList';
 import { logReport } from './logReport';
 import { LOG_IDS, useLogs } from './useLogs';
+import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import bs from './Bars.module.css';
 import t from './Trace.module.css';
 

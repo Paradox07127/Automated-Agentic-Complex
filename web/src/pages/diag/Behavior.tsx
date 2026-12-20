@@ -14,7 +14,7 @@ import styles from './Behavior.module.css';
 
 export type Range = 'today' | '24h';
 
-export interface BehaviorProps {
+interface BehaviorProps {
   /** undefined while the first read runs; null without a state (503 no_state). */
   state: CharacterState | null | undefined;
   log: StatePoint[];

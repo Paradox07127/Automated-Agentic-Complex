@@ -1,6 +1,7 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
-import { asObject, finiteNumber } from './json.ts';
+import { finiteNumber } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface Rect { x: number; y: number; width: number; height: number }
 

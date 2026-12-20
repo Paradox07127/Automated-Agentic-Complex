@@ -6,8 +6,9 @@ import {
   ComponentFailure, type ComponentPlatform, componentPlatform, dropUnmet, isVersion, type LockEntry, type Manifest, parseLock, parseManifest,
   type Reason,
 } from '../common/components.ts';
-import { type Config, ConfigError, type ShellPlatform } from '../common/config.ts';
+import { type Config, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** `source`: the app's own copy, or the one agentd installed in the component store. */
 export interface Component {

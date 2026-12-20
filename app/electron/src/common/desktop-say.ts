@@ -4,8 +4,8 @@
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
-import { asObject } from './json.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface SayRequest {
   text: string; attachWindow: boolean; noMemory: boolean; scopeId?: string; surface?: string;

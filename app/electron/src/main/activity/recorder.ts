@@ -7,10 +7,10 @@ import {
 } from '../../common/activity.ts';
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
-import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface ActivityPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };

@@ -1,7 +1,7 @@
 // The 服务 cards' edits as drafts of the page: each service's fields as typed, saved whole by the bottom bar's 应用.
-import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
-import type { ServiceId, ServiceRecord, ServicesSaveResult } from '../../bridge/services';
+import type { ServicesSaveResult } from '../../bridge/services';
 import i18next from '../../i18n';
 import { isLoopback } from './fields';
 

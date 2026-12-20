@@ -19,7 +19,7 @@ import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** runEndpoint's `<support>/run/avatar.sock`, or its per-user directory in /tmp when that is too long. */
 export function hostSocketPath(supportDir: string, uid: number): string {

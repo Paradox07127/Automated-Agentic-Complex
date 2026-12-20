@@ -4,13 +4,14 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
+import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 const noop = () => {};
 const toast = vi.fn();

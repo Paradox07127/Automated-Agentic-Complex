@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { MotionFailureError } from '../src/common/character.ts';
-import { IMPORT_IDLE, type ImportState, ImportTracker } from '../src/common/import-state.ts';
+import { ImportTracker } from '../src/common/import-state.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
+import { IMPORT_IDLE, type ImportState } from '../../../protocol/ui-bridge/motion.mts';
 
 const line = (o: Record<string, unknown>) => JSON.stringify(o);
 

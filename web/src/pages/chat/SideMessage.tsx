@@ -7,7 +7,7 @@ import { useRowIn } from './motion';
 import { Who } from './TextMessage';
 import styles from './Messages.module.css';
 
-export interface SideMessageProps extends MessageMenuProps {
+interface SideMessageProps extends MessageMenuProps {
   at: number;
   text: string;
   streaming?: boolean;

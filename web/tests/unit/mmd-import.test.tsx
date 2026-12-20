@@ -4,9 +4,10 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, MmdEntry, MmdScan } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
+import type { MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 

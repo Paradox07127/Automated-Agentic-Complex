@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import { type Annotation, type AnnotationStyle, parseAnnotations } from '../common/annotations.ts';
+import { type Annotation, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
@@ -11,9 +11,10 @@ import type { Point, Rect } from '../common/placement.ts';
 import { current, settingValues } from '../common/settings.ts';
 import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
-import { errorText } from '../common/error-text.ts';
 import type { HelperAnswer } from '../common/push-to-talk.ts';
 import { shellPlatform } from './platform/index.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
 /** HostLink's `cursor`: the pointer, a DIP point from Electron, in C3 global points. */
 export function c3Cursor(space: { fromDip(r: { x: number; y: number; width: number; height: number }): Rect; pointToC3(p: Point): Point },

@@ -3,10 +3,12 @@
 // character menu and is recorded for the daily brief; 送礼物, 自由活动 and 临时全部点穿 from the desktop.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { type DesktopActionPorts, giftAction, localIso, RitualTap, RITUAL, ritualFailure } from '../../common/desktop-action.ts';
+import { type DesktopActionPorts, RitualTap, RITUAL, ritualFailure } from '../../common/desktop-action.ts';
 import type { Actions } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { ClickEvent, RightDragEvent } from '../renderer/link.ts';
+import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { localIso } from '../../../../../protocol/ui-bridge/time.mts';
 
 export interface InteractionOptions {
   /** agentd. */

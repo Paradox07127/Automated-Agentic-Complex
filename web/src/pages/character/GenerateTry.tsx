@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { MOTION_PROMPT_MAX } from '../../bridge/character';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
@@ -13,6 +12,7 @@ import { Btn, TextArea } from '../../ui';
 import { DarkRow, LoadBar } from '../../ui/game';
 import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
+import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './GenerateTry.module.css';
 
 interface GenerateTryProps {

@@ -13,7 +13,7 @@ import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type H
 import { failed } from './operatorScene';
 import styles from './HerMotions.module.css';
 
-export interface HerMotionsProps {
+interface HerMotionsProps {
   /** The character the page shows; another one reads her list anew. */
   character: string;
   /** Changes after a try made a motion, which joins the list, or after the desktop played one. */

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { BridgeFailure } from '../src/common/bridge.ts';
-import { asObject } from '../src/common/json.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { ObservationControl } from '../src/main/ops/observation.ts';
+import { asObject } from '../../../protocol/ui-bridge/values.mts';
 
 const QUIET = '2026-11-20T10:30:00.000+08:00';
 const PAUSED = '2026-11-20T10:00:00.000+08:00';

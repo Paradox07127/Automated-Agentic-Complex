@@ -5,7 +5,7 @@ import type { CollapseTimer } from '../bubble/useCollapse';
 import type { Bar } from './commReducer';
 import styles from './Subtitle.module.css';
 
-export interface SubtitleProps {
+interface SubtitleProps {
   bar: Bar;
   /** A side session's answer, under her line. */
   side: Bar | null;

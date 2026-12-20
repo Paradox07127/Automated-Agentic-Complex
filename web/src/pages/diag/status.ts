@@ -1,6 +1,6 @@
 // Diag view model: supervisor state, /diag/state blocks and /capabilities → process rows, link health and issues.
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
-import type { AgentdConnection, ProcessState, ServiceId, SupervisorTarget } from '../../bridge/protocol';
+import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
 import { composeHealth } from '../../domain/adapt';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
@@ -9,6 +9,7 @@ import i18next from '../../i18n';
 import type { NavTarget } from '../overview/nav';
 import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities } from './wire';
+import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The processes supervisor.state reports: a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText`
  *  (its text sidecar) only while agentd runs them; supervisor.restart takes none of them. */

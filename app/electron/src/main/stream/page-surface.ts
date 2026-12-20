@@ -1,8 +1,9 @@
 import { textColumn } from './page-type.ts';
 import type { NativeImage, nativeImage } from 'electron';
-import type { Annotation, InlineSpace, PageTypography } from '../../common/annotations.ts';
+import type { Annotation } from '../../common/annotations.ts';
 import type { Rect } from '../../common/attention.ts';
 import { contains, withinView, type Picture } from '../../common/capture.ts';
+import type { InlineSpace, PageTypography } from '../../../../../protocol/ui-bridge/annotations.mts';
 
 export interface PageSurface {
   picture: Pick<Picture, 'data' | 'width' | 'height' | 'views'>;

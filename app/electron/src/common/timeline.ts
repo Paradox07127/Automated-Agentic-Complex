@@ -3,7 +3,7 @@
 // The privacy rules are capture-rules.ts's and attention.ts's; this file only applies them per record.
 import { type BlacklistRules, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
-import { asObject } from './json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export type TimelineKind = 'window' | 'click' | 'context_menu' | 'shortcut' | 'submit' | 'text_input' | 'selection';
 

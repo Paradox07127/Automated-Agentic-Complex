@@ -5,7 +5,7 @@
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
 import {
-  type Annotation, type AnnotationStyle, boxAt, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart,
+  type Annotation, boxAt, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart,
 } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import type { PageSession, StreamEvent } from '../common/page.ts';
@@ -16,6 +16,7 @@ import type { HelperAnswer } from '../common/push-to-talk.ts';
 import { InteractiveOverlay, type OverlayOptions } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
 import { handleAnnotations } from './wiring.ts';
+import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
 export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 

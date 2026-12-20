@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import type { ImportState } from '../../bridge';
 import { LoadBar } from '../../ui/game';
-import { importStageLabel } from './useImportState';
+import { importPct, importStageLabel } from './useImportState';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './ImportRun.module.css';
 
 /** The package import running now: the folder's name, its stage, the percent and the shared loading line. */
 export function ImportRun({ state }: { state: ImportState }) {
   const { t } = useTranslation('features');
-  const pct = Math.round(Math.min(1, Math.max(0, state.fraction)) * 100);
+  const pct = importPct(state);
   return (
     <div className={styles.run} role="status" aria-label={t('character.importRun.label')}>
       <div className={styles.top}>

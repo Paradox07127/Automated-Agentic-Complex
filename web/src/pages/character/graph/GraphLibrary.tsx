@@ -13,7 +13,7 @@ export const DRAG_TYPE = 'application/x-motion-clip';
 const KIND = { pose: 'base', game: 'game', imported: 'own', generated: 'own', trigger: 'trig' } as const;
 const ICON = { pose: 'user', game: 'hand', imported: 'upload', generated: 'star', trigger: 'bolt' } as const;
 
-export interface GraphLibraryProps {
+interface GraphLibraryProps {
   items: LibraryItem[];
   /** A press: a clip goes into the graph where the selection is; a stance or a trigger is shown. */
   onPick: (item: LibraryItem) => void;

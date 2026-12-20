@@ -16,13 +16,13 @@ import {
   WIRE_FACTS,
   WIRE_HISTORY,
   WIRE_MEMORY_PAUSED,
-  hashParam,
   isoAt,
   TODAY,
 } from './fixtures';
 import { V31_FACTS, V31_RUNS, V31_SPARSE_FACTS, V31_SPARSE_RUNS, v31RunDetail } from './memory-v31';
 import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
 import { factCascadeRoutes } from './factCascade';
+import { hashQuery } from '../ui/pageQuery';
 
 // Memory page endpoints in agentd's shapes (server.py, memory.py, history.py, ca/task_understanding*.py). Writes change
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
@@ -118,8 +118,8 @@ const HISTORY: WireTurn[] = WIRE_HISTORY.map((t, i) => (i < 2 ? { ...t, conversa
 type SetKey = 'base' | 'v31' | 'sparse' | 'palette';
 const setKey = (): SetKey => {
   const hash = globalThis.location?.hash ?? '';
-  if (!/^#\/memory(?:[?/]|$)/.test(hash)) return hashParam('demo') === 'palette' ? 'palette' : 'base';
-  return hashParam('demo') === 'sparse' ? 'sparse' : 'v31';
+  if (!/^#\/memory(?:[?/]|$)/.test(hash)) return hashQuery().get('demo') === 'palette' ? 'palette' : 'base';
+  return hashQuery().get('demo') === 'sparse' ? 'sparse' : 'v31';
 };
 const BASE = WIRE_FACTS.map((f) => ({ ...f, evidence: f.evidence.map((ref) => (ref === TASK_RUN_REF ? `agent_run:${EXTRACT_RUN}` : ref)) }));
 const store: Record<SetKey, WireFact[]> = {
@@ -269,7 +269,7 @@ export const routes: MockRoute[] = [
       const limit = Number(query.get('limit') ?? '50');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) return bad('invalid_limit');
       // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
-      const paused = hashParam('demo') === 'usage_cap' ? 'usage_cap' : null;
+      const paused = hashQuery().get('demo') === 'usage_cap' ? 'usage_cap' : null;
       return ok({ runs: { base: RUNS, palette: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
     },
   },

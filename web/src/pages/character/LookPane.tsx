@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
+import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, Dialog, ErrBar, Fold, SecHead, SRow, Switch } from '../../ui';
@@ -14,6 +14,7 @@ import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
 import { monthDay, pad } from './Manage';
 import type { OutfitImport } from './useOutfitImport';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
 import rowStyles from './SettingRows.module.css';

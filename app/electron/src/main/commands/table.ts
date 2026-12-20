@@ -11,7 +11,7 @@ import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** The renderer's C3 event with her seat as the open's ack has it, sent again when its camera or window changes. */
 export const ROOM_SEAT = 'room_seat';

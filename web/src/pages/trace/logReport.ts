@@ -1,9 +1,9 @@
 // 日志's 复制所选: the picked lines as plain text for an issue report, under the app's version, commit and OS.
 import type { AppInfo } from '../../bridge/appInfo';
-import type { LogLine } from '../../bridge/logs';
 import { isoWithOffset } from '../../domain/units';
 import i18next from '../../i18n';
 import { levelName, logName } from './useLogs';
+import type { LogLine } from '../../../../protocol/ui-bridge/shell.mts';
 
 const CODE = /\b(?:error_code|code)=([^\s,;)]+)|"code":\s*"([^"]+)"/;
 const ID = /\b(turn_id|trace_id)=([\w-]+)/;

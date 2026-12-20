@@ -4,7 +4,7 @@
 import { type FSWatcher, type Stats, readFileSync, watch } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { asObject } from '../common/json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface DevReloadOptions {
   /** config.json `dev_resources`; null watches nothing. */

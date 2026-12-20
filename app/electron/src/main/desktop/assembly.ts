@@ -36,7 +36,7 @@ import { shellPlatform } from '../platform/index.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
 import { DesktopPanel, type Region } from './panel.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopOptions {
   /** The shell's config.json; desktop-offsets.json goes in its support dir. */

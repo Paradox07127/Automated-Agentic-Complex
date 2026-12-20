@@ -3,10 +3,10 @@
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type AvatarPlacement, decodePlacements, type Placements } from '../../common/placement.ts';
-import { asObject, isObject } from '../../common/json.ts';
+import { isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 import { appendLog } from '../log.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** `file` as `decode` takes its JSON; null when it is missing or does not read. One whose bytes do not decode moves to
  *  `<file>.unreadable`, replacing an older one, so the next save does not write over them. */

@@ -1,10 +1,10 @@
 // 「让角色看看」: POST /say/look/preview's masked items and POST /say/look's answer.
 // `demo=look-fail`: /say/look answers auth_expired; `demo=look-off`: generation is unavailable, so the look is off.
-import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
 /** `GET /capabilities` items the look demos change. */
-export const lookDemoItems = () => (hashParam('demo') === 'look-off' ? { generation: { state: 'unavailable', reason: 'sign_in_required' } } : {});
+export const lookDemoItems = () => (hashQuery().get('demo') === 'look-off' ? { generation: { state: 'unavailable', reason: 'sign_in_required' } } : {});
 
 export const routes: MockRoute[] = [
   {
@@ -27,7 +27,7 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/say/look',
     handler: () =>
-      hashParam('demo') === 'look-fail'
+      hashQuery().get('demo') === 'look-fail'
         ? { status: 400, body: { error: 'auth_expired' } }
         : {
             status: 200,

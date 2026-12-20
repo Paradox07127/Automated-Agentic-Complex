@@ -1,5 +1,5 @@
 // Character page agentd reads and writes: wire shapes in, domain objects out.
-import { AgentdCallError, del, get, isConflict, post, put, request, seg } from '../../bridge/agentd';
+import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
@@ -16,7 +16,7 @@ import {
   type WireTaskRow,
 } from '../../domain';
 
-export type StateRange = '24h' | '7d';
+type StateRange = '24h' | '7d';
 
 const SPAN_MS: Record<StateRange, number> = { '24h': 24 * 3600_000, '7d': 7 * 24 * 3600_000 };
 /** agentd's upper bound; a week at one row a minute can still pass it, and then the oldest rows are left out. */
@@ -60,7 +60,7 @@ export async function readRunningTasks(): Promise<Array<{ title: string }>> {
 }
 
 /** Who asked for one of her motions: a chat reply, she herself while idle, or the user's 生成. */
-export type HerMotionSource = 'chat' | 'ambient' | 'try';
+type HerMotionSource = 'chat' | 'ambient' | 'try';
 
 /** One of her motions (agentd's motion library row) for the current character's package version. */
 export interface HerMotion {
@@ -91,12 +91,7 @@ export const readHerMotions = () =>
 export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`/motions/library/${seg(id)}`, { kept }).then(herMotion);
 
 /** DELETE /motions/library/<id>, which answers 204 without a body. */
-export async function forgetHerMotion(id: string): Promise<void> {
-  const res = await request<null>('DELETE', `/motions/library/${seg(id)}`);
-  if (res.status === 204) return;
-  const message = res.error?.detail ?? res.error?.code ?? `HTTP ${res.status}`;
-  throw new AgentdCallError(res.status, res.error?.code ?? `http_${res.status}`, res.error?.detail, res.body, message);
-}
+export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg(id)}`);
 
 /** POST /motions/library/<id>/play: she does it once on the desktop; `reason` when she would not take it now (`busy`, …). */
 export const playHerMotion = (id: string) => post<{ accepted: boolean; reason?: string }>(`/motions/library/${seg(id)}/play`);

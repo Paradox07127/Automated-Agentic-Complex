@@ -11,7 +11,7 @@ import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;

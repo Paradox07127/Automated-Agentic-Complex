@@ -1,12 +1,13 @@
 // `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
-import { agentdError, checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
-import { asObject } from '../../common/json.ts';
+import { checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
 import type { Interaction } from '../../common/stack-cards.ts';
 import { type Approval, answerQuestion, approvalQuestion } from '../../common/stack-source.ts';
 import { unmaskedDeep } from '../../common/masks.ts';
 import { markNow } from '../../common/turn-marks.ts';
 import { type AgentdClient, NotSentError } from '../agentd/client.ts';
 import type { Ops, OpsContext } from './context.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const DECISION = /^\/approvals\/([^/]+)\/decision$/u;
 const ANSWER = /^\/agent\/interactions\/([^/]+)\/answer$/u;

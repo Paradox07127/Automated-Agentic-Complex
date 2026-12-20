@@ -7,7 +7,7 @@ import type { ErrorInput } from './error-record.ts';
 import { i18n } from './i18n.ts';
 import type { CharacterView } from './runtime.ts';
 import { sleep } from './sleep.ts';
-import { errorText } from './error-text.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** HostLink's CharacterEvent: a hello's character (with its `fallback` when it did not load the one it was launched with),
  *  the reply to an open `set_character`, one after its timeout, or the renderer of `id` failing before its hello. */

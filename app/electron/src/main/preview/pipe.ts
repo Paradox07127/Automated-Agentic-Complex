@@ -5,7 +5,7 @@
 import { isObject } from '../../common/json.ts';
 import type { PreviewSurface } from './session.ts';
 import type { PreviewAddon } from './window.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** native/win/preview.cpp. Handles are numbers: this process's, or the efw's in `duplicate`. */
 export interface PipeAddon {

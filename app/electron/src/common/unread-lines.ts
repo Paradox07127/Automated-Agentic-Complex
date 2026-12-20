@@ -1,7 +1,7 @@
 // 未读: her lines and thoughts the bubble put away on their timer before the user looked, newest first, for the status
 // chip to open again. They live only here and are gone after a restart.
 import { BridgeFailure } from './bridge.ts';
-import { asObject } from './json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 const UNREAD_LIMIT = 5;
 

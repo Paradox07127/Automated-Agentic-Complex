@@ -1,5 +1,6 @@
 // Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] minutes of the day 0-1439, start != end}.
 import type { ProactiveStats } from '../pages/settings/api';
+import { obj } from './respond';
 import type { MockRoute } from './types';
 
 let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
@@ -19,7 +20,7 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/proactive/settings',
     handler: ({ body }) => {
-      const b = body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+      const b = obj(body);
       const keys = Object.keys(b);
       if (
         keys.length === 0 ||

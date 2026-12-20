@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppInfo } from '../../src/bridge/appInfo';
-import type { LogLine } from '../../src/bridge/logs';
 import { logReport, redactLogText } from '../../src/pages/trace/logReport';
+import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 
 const INFO: AppInfo = {
   version: '1.4.0',

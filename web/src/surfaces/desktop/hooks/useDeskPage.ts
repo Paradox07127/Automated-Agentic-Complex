@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSystemTheme } from '../../../shell/useSystemTheme';
-import { stackQuery } from '../../stack/stackQuery';
+import { pageQuery } from '../../../ui/pageQuery';
 
 /** Applies the URL's `theme` and `still=1` (`<html class="still">`) to a desktop panel; returns whether it is still. */
 export function useDeskPage(): boolean {
-  const [q] = useState(stackQuery);
+  const [q] = useState(pageQuery);
   const still = q.get('still') === '1';
   useSystemTheme(q.get('theme'));
   useEffect(() => {

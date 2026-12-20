@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { pathParts, type RuntimeInfo } from '../../domain';
+import { type RuntimeInfo } from '../../domain';
 import i18next from '../../i18n';
 import { NodeChain, type ChainNode } from '../../charts';
 import { Btn } from '../../ui';
+import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 import styles from './KernelChain.module.css';
 
 /** 内核就绪链：已安装 → 入口可用 → 已登录；版本仅供诊断，工具边界在实际执行时核验。 */

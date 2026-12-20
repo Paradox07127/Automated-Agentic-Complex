@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
 import { i18n } from '../common/i18n.ts';
-import { errorText } from '../common/error-text.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 export const FIRST_CHECK_MS = 30_000;
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;

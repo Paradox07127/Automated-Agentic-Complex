@@ -2,8 +2,6 @@
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
 
-export { clamp };
-
 /** Share of `value` in `[0, max]`, clamped to 0..1; 0 when max is not positive. */
 export function fraction(value: number, max: number): number {
   return max > 0 && Number.isFinite(value) ? clamp(value / max, 0, 1) : 0;

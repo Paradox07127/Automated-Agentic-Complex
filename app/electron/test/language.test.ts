@@ -5,10 +5,10 @@ import type { FailureTable } from '../../../protocol/errors/errors.generated.ts'
 import { failureReason } from '../src/common/agentd.ts';
 import enAppMain from '../../../protocol/i18n/en/appMain.json' with { type: 'json' };
 import { i18n, setCharacterGender, tKey } from '../src/common/i18n.ts';
-import { systemLanguage, UI_LANGUAGES, uiLanguage } from '../src/common/language.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
 import { PageSession, type StreamEvent } from '../src/common/page.ts';
 import { unmaskedDeep } from '../src/common/masks.ts';
+import { systemLanguage, UI_LANGUAGES, uiLanguage } from '../../../protocol/i18n/language.mts';
 
 const deepTitles = (menu: MenuItem[]): string[] =>
   menu.flatMap((i) => (i.type === 'separator' ? [] : [i.label!, ...deepTitles((i.submenu as MenuItem[] | undefined) ?? [])]));

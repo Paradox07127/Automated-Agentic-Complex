@@ -10,13 +10,13 @@ import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 import { parseJson, utf8Bytes } from './json.ts';
-import { agentdError } from './routes.ts';
 import {
   AGENT_NAMES, type CodingTask, codingCard, type Commitment, type Delivery, deliveryCard, deliveryTitle, dropItems,
   type HandedItem, type Interaction, isDecidable, isDecided, isHidden, ms, questionCard, questionsOf, reviewCard, sessionsRoute, type TaskRow, VOICE_BASE_ID,
   VOICE_HINT_ID, voiceBaseCard, voiceCard,
 } from './stack-cards.ts';
-import { errorText } from './error-text.ts';
+import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 type Json = Record<string, unknown>;
 export type NotifyMode = 'sound' | 'card' | 'silent';

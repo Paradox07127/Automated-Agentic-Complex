@@ -1,6 +1,5 @@
 // `settings.*` over config.json: the rows the web pages edit, by web id, with the items behind them. Reading and writing the file is
 // the caller's.
-import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -8,6 +7,7 @@ import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset, type QualityTier } from '..
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
 export type SettingValue = boolean | number | string;
@@ -143,7 +143,6 @@ const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = {
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
 /** Rows named after a macOS part (the Dock) whose Windows title is settingsItems `itemsWindows.<key>`. */
 const WINDOWS_TITLES: ReadonlySet<string> = new Set(['bust_cover_taskbar']);
-export type { QualityTier } from '../../../../protocol/settings/quality.mts';
 const QUALITY_KEYS = Object.values(QUALITY_ROWS);
 const tierOf = (values: Record<string, SettingValue>): string =>
   Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';

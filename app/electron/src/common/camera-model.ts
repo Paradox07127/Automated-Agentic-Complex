@@ -1,8 +1,8 @@
 // The camera as config.json keeps it, as a gesture moves it and as 调整镜头's camera mode edits it, and the
 // `set_render` groups of the saved settings.
 
-import type { ShellPlatform } from './config.ts';
 import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** config.json `framing`: each has its own camera. */
 export type Framing = 'full' | 'bust';

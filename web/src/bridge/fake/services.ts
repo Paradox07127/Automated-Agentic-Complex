@@ -1,7 +1,8 @@
 // The fake bridge's `services.*`: config.json's `services` at the shell's defaults, every one off. It takes any record (the
 // shell checks it), runs nothing, and reads a supervised service as running.
 import type { RuntimeSnapshot } from '../protocol';
-import type { ServiceId, ServiceRecord, ServicesOps } from '../services';
+import type { ServicesOps } from '../services';
+import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 
 const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   tts: { mode: 'off', url: 'http://127.0.0.1:9888', ssh_host: '', start_script: '', command: [], cwd: '' },

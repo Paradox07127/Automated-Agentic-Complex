@@ -7,7 +7,7 @@ import { isObject } from '../../common/json.ts';
 import { afterSeconds } from '../../common/sleep.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
 import { configStore } from '../config-store.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface PoseSlot {
   slot: string;

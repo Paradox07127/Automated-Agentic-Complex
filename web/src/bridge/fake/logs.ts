@@ -3,8 +3,10 @@
 // (not_implemented), `state=loading` never answers. `logs.errors` lists demo error records of both files.
 import { isoToMs } from '../../domain';
 import { TRACE_TURNS } from '../../mock/diag';
-import { hashParam, NOW } from '../../mock/fixtures';
-import type { ErrorRecordRow, LogLevel, LogLine, LogsOps, LogSourceId, LogSourceInfo } from '../logs';
+import { NOW } from '../../mock/fixtures';
+import type { ErrorRecordRow, LogsOps, LogSourceInfo } from '../logs';
+import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
+import { hashQuery } from '../../ui/pageQuery';
 
 const SIZES: Record<LogSourceId, [string, number]> = {
   agentd: ['agentd.log', 1_240_000], companion: ['companion.log', 78_300], avatar: ['avatar.log', 529_400], helper: ['helper.log', 0],
@@ -103,7 +105,7 @@ export function fakeLogs(still: boolean): LogsOps {
     return { id, file: SIZES[id][0], bytes: size, mtime: size ? (files.get(id)!.at(-1)?.at ?? NOW) : null, exists: true };
   };
   const answer = async <T>(value: () => T): Promise<T> => {
-    const s = hashParam('state');
+    const s = hashQuery().get('state');
     if (s === 'loading') return new Promise<T>(() => {});
     if (s === 'error') throw Object.assign(new Error('not_implemented: logs.read'), { code: 'not_implemented', detail: 'logs.read' });
     return value();

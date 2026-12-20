@@ -1,11 +1,11 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { hotkeyText } from '../../bridge/platformText';
 import { downloadSize } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { pluginKey, type PluginId } from '../../shell/plugins';
+import { pluginKey } from '../../shell/plugins';
 import { Btn, SecHead, Switch } from '../../ui';
 import { FeatureCard, type FeatureFact } from '../../ui/game';
 import { BAND, sendsOf } from '../settings/Band';

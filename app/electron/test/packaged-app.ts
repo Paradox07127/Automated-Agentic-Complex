@@ -3,9 +3,9 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import type { ShellPlatform } from '../src/common/config.ts';
 import type { PackagedPorts } from '../src/main/packaged.ts';
 import { packageBytes } from './character-package.ts';
+import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
 export const ID = 'local.agenticcomplex.distribution-test';
 export const ZERO = '0'.repeat(64);

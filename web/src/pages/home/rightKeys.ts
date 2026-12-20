@@ -1,9 +1,10 @@
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId, PluginState } from '../../shell/plugins';
+import type { PluginState } from '../../shell/plugins';
 import { pluginBlock, type Blocked } from '../../shell/switches';
 import type { IconName } from '../../ui';
 import { profileBlock } from '../memory/model';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** What a key does in place, rather than open a page. */
 export type ActId = 'search' | 'quickInput' | 'look' | 'stopSpeech';

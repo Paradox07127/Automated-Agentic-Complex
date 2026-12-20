@@ -24,11 +24,12 @@ import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { pluginState, usePlugins, type PluginId } from './plugins';
+import { pluginState, usePlugins } from './plugins';
 import { pluginSaveChanges, switchRoute } from './switches';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { toast } from './toast';
 import type { PageRoute } from './types';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import styles from './CmdPalette.module.css';
 
 async function quiet() {

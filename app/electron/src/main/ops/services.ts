@@ -4,12 +4,13 @@ import { existsSync, renameSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord, storedServiceRecord }
+import { isServiceId, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
   from '../../common/config.ts';
-import { asObject, isObject } from '../../common/json.ts';
+import { isObject } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
 // Under ssh the url is always this machine's: the host behind it is ssh_host.

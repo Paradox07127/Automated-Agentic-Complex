@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MotionFailureError } from '../src/common/character.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
-import { MMD_SYNC_IDLE, MmdSync, type MmdSyncResult, type MmdSyncState } from '../src/common/mmd-sync.ts';
+import { MmdSync, type MmdSyncResult } from '../src/common/mmd-sync.ts';
 import { shellMmdSync } from '../src/main/ops/character.ts';
+import { MMD_SYNC_IDLE, type MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 
 const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], renamed: [], music: [], removed: [], failed: [] };
 

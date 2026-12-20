@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopState } from '../../../bridge';
-import { stackQuery } from '../../stack/stackQuery';
 import { inputPreset } from '../cmd/input/demo';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
 import type { OpenInput } from './useQuickInput';
+import { pageQuery } from '../../../ui/pageQuery';
 import styles from './Bubble.module.css';
 
 export interface BubbleInputProps {
@@ -25,7 +25,7 @@ export interface BubbleInputProps {
  *  answers what 回复 quoted. */
 export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [q] = useState(stackQuery);
+  const [q] = useState(pageQuery);
   const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
   const [sent, setSent] = useState({ n: 0, count: 0 });
   const rounds = sent.n === open.n ? sent.count : 0;

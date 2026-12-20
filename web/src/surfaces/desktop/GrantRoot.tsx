@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { GrantGuideState } from '../../bridge/grant';
 import { CloseAct } from './bubble/Acts';
 import panel from './DeskPanel.module.css';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { placeUnder } from './resizeLayout';
+import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './GrantRoot.module.css';
 
 /** The card's distance under System Settings' window, and its inset over the window's bottom when the screen has no room under it. */

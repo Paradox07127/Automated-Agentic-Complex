@@ -4,11 +4,12 @@
 // `demo=ink` draws a character's ink style on small, mid and wide controls, `demo=ink-plain` the same ones without a style.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
 import type { CardsOps, CardsSeat } from '../cards';
-import type { GrantGuideState, GrantOps } from '../grant';
+import type { GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
-import { clamp } from '../../charts/scale';
+import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Her frame on a 960×640 page. */
 const FRAME = { x: 450, y: 40, width: 180, height: 280 };

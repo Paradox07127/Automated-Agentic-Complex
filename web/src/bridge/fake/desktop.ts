@@ -1,7 +1,7 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopPresenceResponse } from '../agentd-routes.generated';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, DockReason, AgenticComplexBridge, ProcessState, RecentAnnouncement, Unsubscribe } from '../protocol';
-import { CHARACTERS, PAUSE, PENDING, PRESENCE_ROLE, SESSION_PRESENCE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
+import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_PRESENCE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { stackSessions } from '../../mock/stack';
 import { NOW } from '../../mock/fixtures/clock';
@@ -72,7 +72,7 @@ export function createFakeDesktop(
       hidden: demo() === 'hidden',
       clickThroughAll: demo() === 'passthrough',
       freeRoam: false,
-      quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : PAUSE.quiet_until,
+      quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
       hiddenUntil: demo() === 'hidden' ? Date.now() + 30 * 60_000 : null,
       dock: {
         // The status column's shots show it beside her, so her hover buttons are closed.

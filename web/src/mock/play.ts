@@ -7,8 +7,8 @@
 // (notes/plans/2026-12-17-cardgame-shop-contract.md): gold, relics, decks, the shelf, a pending choice, relic events. Ids are the
 // game's; their words come from the room package. POST /play/blackjack/shop answers a pick, buy, lock, refresh or finish on it.
 import type { Action, WireCard, WireEvent, WireGame, WireSide, WireSlot, Who } from '../surfaces/desktop/cards/api';
-import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 const SEATS = ['user', 'character'] as const;
@@ -306,7 +306,7 @@ function seat(g: Game | null) {
 
 /** The table of the page address's demo: set afresh when the demo changes. */
 function current(): Game | null {
-  const demo = hashParam('demo');
+  const demo = hashQuery().get('demo');
   if (table === undefined || demo !== shown) {
     shown = demo;
     seat(demo && demo in DEMOS ? DEMOS[demo]!() : new Game());

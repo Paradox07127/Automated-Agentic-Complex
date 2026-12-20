@@ -4,8 +4,9 @@ import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import { CloseKey } from '../../../ui/game';
 import { Paper } from '../../../ui/Paper';
-import { MAX_SAY, selectionSay } from '../cmd/input/selection';
+import { selectionSay } from '../cmd/input/selection';
 import type { DropAct, DropKind } from './drop';
+import { MAX_SAY } from '../../../../../protocol/ui-bridge/desktop.mts';
 import paper from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
 

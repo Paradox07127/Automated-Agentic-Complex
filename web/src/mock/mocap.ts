@@ -1,9 +1,7 @@
 // Mock endpoints for the mocap add-on (`agent/agentd/mocap/settings.py` and `routes.py`).
 import type { MocapHealth, MocapSource } from '../pages/settings/api';
-import type { MockResponse, MockRoute } from './types';
-
-const ok = (body: unknown): MockResponse => ({ status: 200, body });
-const bad = (error: string): MockResponse => ({ status: 400, body: { error } });
+import { bad, obj, ok } from './respond';
+import type { MockRoute } from './types';
 
 const SAVED: {
   engine: MocapSource['engine'];
@@ -46,7 +44,7 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/mocap/settings',
     handler: ({ body }) => {
-      const b = (body != null && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+      const b = obj(body);
       const allowed = ['engine', 'anime_style', 'include_hands', 'include_face', 'token'];
       if (Object.keys(b).length === 0 || Object.keys(b).some((k) => !allowed.includes(k))) return bad('invalid_payload');
       if ('engine' in b && b.engine !== 'auto' && b.engine !== 'instant' && b.engine !== 'gemx_fah') return bad('invalid_engine');

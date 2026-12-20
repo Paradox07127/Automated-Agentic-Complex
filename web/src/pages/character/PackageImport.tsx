@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type BridgeError } from '../../bridge';
-import { checkPackages, installPackages, type PackageCandidate, type PackageRelation } from '../../bridge/character';
+import type { PackageCandidate, PackageRelation } from '../../bridge/character';
 import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -113,7 +113,7 @@ export function usePackageImport(toast: Toast, onRosterChanged: (installed: stri
   const [check, setCheck] = useState<{ token: string; candidates: PackageCandidate[] } | null>(null);
   const unanswered = (e: unknown) => toast(i18next.t('character:shared.importFailed', { reason: opFailure(e) }), { severity: 'danger' });
   const install = (token: string, items: Item[]) =>
-    void installPackages(getBridge().character, token, items).then((r) => {
+    void getBridge().character.importPackage({ step: 'install', token, items }).then((r) => {
       if (!r.ok) return toast(i18next.t('character:shared.importFailed', { reason: packageReason(r.reason) }), { severity: 'danger', persistent: true });
       const count = (o: string) => r.results.filter((x) => x.outcome === o).length;
       const installed = r.results.flatMap((x) => (x.outcome === 'installed' && x.id ? [x.id] : []));
@@ -138,7 +138,7 @@ export function usePackageImport(toast: Toast, onRosterChanged: (installed: stri
       else toast(sum);
     }, unanswered);
   const start = (folder = false) =>
-    void checkPackages(getBridge().character, folder).then((r) => {
+    void getBridge().character.importPackage({ step: 'check', folder }).then((r) => {
       if (!r.ok) {
         if (r.reason === 'cancelled') return toast(i18next.t('character:packages.canceled'));
         return toast(i18next.t('character:shared.importFailed', { reason: packageReason(r.reason) }), { severity: 'danger', persistent: true });

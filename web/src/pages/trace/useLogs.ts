@@ -2,7 +2,8 @@
 // gets a sequence number in arrival order; a paused view shows the lines up to the one it paused at.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import type { LogLevel, LogLine, LogSourceId, LogSourceInfo } from '../../bridge/logs';
+import type { LogSourceInfo } from '../../bridge/logs';
+import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../i18n';
 
 export const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voice', 'voiceText', 'ui', 'motion'];

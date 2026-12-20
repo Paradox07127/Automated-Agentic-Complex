@@ -10,8 +10,6 @@ import { finite, isObject } from './json.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
-export type { AnnotationStyle, InlineSpace, PageTypography };
-
 /** `rect` and `from` are in global points (top-left origin, y down, as `windows.list` bounds), or inside the window
  *  `window_id` with its top left as origin. */
 export interface Annotation {

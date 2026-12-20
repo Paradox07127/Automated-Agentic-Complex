@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { getBridge, type ImportedMotion, type MmdImportPlan, type MmdScan } from '../../bridge';
+import { getBridge, type ImportedMotion } from '../../bridge';
 import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
+import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
 
 interface MmdImport {

@@ -2,10 +2,10 @@
 // parts send events, each effective change bumps `revision` and goes to the observers; `runtimeJson` is the `app.runtime`
 // wire (web/src/bridge/runtimeSnapshot.ts).
 import type { ChildState } from './agentd.ts';
-import { SERVICE_IDS, type ServiceId, type ServiceMode } from './config.ts';
 import { isObject } from './json.ts';
 import type { Cancel } from './page.ts';
 import type { SwitchFailure } from './switch.ts';
+import { SERVICE_IDS, type ServiceId, type ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeChild = 'agentd' | 'avatar';
 

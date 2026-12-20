@@ -1,14 +1,15 @@
 // agentd's supervision:
 // the states, the restart backoff, the health deadlines and the C9 command line. Processes and timers are src/main's.
-import type { UiLanguage } from './language.ts';
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
+import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, serviceInUse } from './config.ts';
 import { i18n } from './i18n.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { SERVICE_IDS, type ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known; `retryAt` (ms since the
  *  epoch) is when a crash loop's next start is due. */

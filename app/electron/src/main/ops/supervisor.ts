@@ -3,9 +3,9 @@
 import { i18n } from '../../common/i18n.ts';
 import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { SERVICE_IDS, type ServiceId } from '../../common/config.ts';
 import type { SlotState } from '../../common/runtime.ts';
 import type { Ops, OpsContext } from './context.ts';
+import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it.

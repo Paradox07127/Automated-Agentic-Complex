@@ -16,7 +16,6 @@ import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
 import { i18n, setCharacterGender } from '../common/i18n.ts';
-import { uiLanguage, type UiLanguage } from '../common/language.ts';
 import { type ActionPlayed, boxContains } from '../common/c3.ts';
 import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
@@ -26,7 +25,7 @@ import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point, Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
-  componentStoreDir, type Config, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
+  componentStoreDir, type Config, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
@@ -150,7 +149,9 @@ import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/win
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, postAnnotation, notifySettings, pagesRoot, savedDevModeReader,
   webMissing } from './wiring.ts';
-import { errorText } from '../common/error-text.ts';
+import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below

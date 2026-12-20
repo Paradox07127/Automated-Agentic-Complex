@@ -4,8 +4,9 @@ import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type
 import { type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
-import { asObject, utf8Bytes } from './json.ts';
+import { utf8Bytes } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];

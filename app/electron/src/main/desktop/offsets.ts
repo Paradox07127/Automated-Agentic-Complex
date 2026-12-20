@@ -4,9 +4,8 @@ import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
-import { asObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
 const SIDES = new Set(['left', 'right', 'above', 'below']);

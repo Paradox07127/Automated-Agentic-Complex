@@ -1,7 +1,7 @@
-import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../i18n';
 import type { NavTarget } from './nav';
-import { pluginKey, type PluginId, type PluginState } from './plugins';
+import { pluginKey, type PluginState } from './plugins';
 import type { PageRoute } from './types';
 
 /** Why an entry is 已关闭 while its plug-in is off. harness_bridge has no switch of its own: picking another kernel than Pi turns it on. */

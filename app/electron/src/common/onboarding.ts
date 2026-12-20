@@ -1,7 +1,7 @@
 // The first-run guide's flow and its `onboarding.*` value: 01 角色 → 02 对话 → 03 声音 → 完成, each step done, skipped or not
 // reached; and the session hook commands and `<support>/bin` scripts the shell gives the settings.
-import type { ShellPlatform } from './config.ts';
 import { i18n } from './i18n.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 const STEPS = [{ id: 1, number: '01', title: 'operator' }, { id: 2, number: '02', title: 'chat' }, { id: 3, number: '03', title: 'voice' },
   { id: 4, number: '04', title: 'finish' }] as const;

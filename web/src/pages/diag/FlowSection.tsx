@@ -21,7 +21,7 @@ export interface FailRow {
   code: string;
 }
 
-export interface FlowSectionProps {
+interface FlowSectionProps {
   nodes: FlowNode[];
   edges: FlowEdge[];
   loading: boolean;

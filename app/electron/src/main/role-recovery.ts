@@ -3,9 +3,8 @@ import { i18n } from '../common/i18n.ts';
 import type { ChildState } from '../common/agentd.ts';
 import type { AvatarHello } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
-import { asObject } from '../common/json.ts';
 import type { ToolResult } from './ops/context.ts';
-import { errorText } from '../common/error-text.ts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 type StartupConfig = Pick<Config, 'characterCatalog' | 'damagedCharacters'>;
 /** character_tool.py with `args`. */

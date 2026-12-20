@@ -5,7 +5,7 @@ import { DeckBar, GameSeg } from '../../ui/game';
 import { useClock, type PlayClock } from './useMotions';
 import styles from './Commit.module.css';
 
-export interface SaveNoteProps {
+interface SaveNoteProps {
   offline: boolean;
   /** Unsaved switches. */
   n: number;
@@ -32,7 +32,7 @@ export function SaveNote({ offline, n }: SaveNoteProps) {
   return null;
 }
 
-export interface CommitProps {
+interface CommitProps {
   offline: boolean;
   /** Why 撤销 and 保存 are off (切换中); null when they are not. */
   lock: string | null;

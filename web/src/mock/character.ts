@@ -3,7 +3,8 @@ import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type Characte
 import { demo as slot } from '../pages/character/demoSlot';
 import type { MockRoute } from './types';
 import { obj, ok } from './respond';
-import { at, hashParam, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
+import { at, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
+import { hashQuery } from '../ui/pageQuery';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
 
@@ -78,12 +79,12 @@ export const BOARD_MOTIONS: AvatarAction[] = [
 
 /** `board=1`: the 语音记录 lines the mockup marks 已缓存, and 被点击 framed as the line last pressed. */
 Object.assign(slot, {
-  voiceHeard: () => (hashParam('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []),
-  voicePicked: () => (hashParam('board') === '1' ? 'poke' : null),
+  voiceHeard: () => (hashQuery().get('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []),
+  voicePicked: () => (hashQuery().get('board') === '1' ? 'poke' : null),
 });
 
 /** `?demo=state-none`: agentd runs without a character state. */
-const noState = () => hashParam('demo') === 'state-none';
+const noState = () => hashQuery().get('demo') === 'state-none';
 /** `?demo=sparse`: the log starts at 13:20. */
 const SPARSE_FROM = msToEpochSec(at(13, 20));
 const NO_STATE = { status: 503, body: { error: 'no_state' } };
@@ -101,7 +102,7 @@ export const routes: MockRoute[] = [
       if (!(limit >= 1 && limit <= 5000)) return { status: 400, body: { error: 'invalid_limit' } };
       // The fixture keeps a fine day and a coarse week; a range longer than a day reads the week.
       const all = since < msToEpochSec(NOW) - 25 * 3600 ? STATE_LOG.d7 : STATE_LOG.d24;
-      const rows = hashParam('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
+      const rows = hashQuery().get('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
       return ok({ items: rows.filter((p) => p.at >= since).slice(-limit) });
     },
   },

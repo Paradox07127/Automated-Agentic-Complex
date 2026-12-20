@@ -2,8 +2,6 @@
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Unsubscribe } from './protocol';
 
-export type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
-
 
 export interface GrantOps {
   /** This guide's state, again at each change. */

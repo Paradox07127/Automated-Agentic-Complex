@@ -19,7 +19,7 @@ const FAN_MIN = 150;
 /** The table as far as the page shows it (page px, top-left origin): `left`, `top`, `width`, down to the page's bottom. In
  *  it, from its top left: `mid` the table's middle, `fan` the top of the user's cards, `hand` the middle of her cards, `herX`
  *  and `herY` the right middle of her head. `unit` is the HUD's px per design px. */
-export interface TableBox {
+interface TableBox {
   unit: number;
   left: number;
   top: number;

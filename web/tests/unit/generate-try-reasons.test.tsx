@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { pluginsOn, pluginsReset } from './plugins';
+import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 let bridge: AgenticComplexBridge;
 

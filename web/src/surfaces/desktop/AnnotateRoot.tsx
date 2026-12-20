@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { AnnotateOverlayState, PageAnnotation, Rect } from '../../bridge/protocol';
+import type { AnnotateOverlayState, Rect } from '../../bridge/protocol';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
@@ -10,6 +10,7 @@ import { srgbLinear } from './cards/cardRainbow';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { type BrushLine, type InkDrop, inkReach, inkRendererNow, useInkRenderer } from './inkBrush';
+import type { PageAnnotation } from '../../../../protocol/ui-bridge/annotations.mts';
 import styles from './AnnotateRoot.module.css';
 
 /** Room between a ring and what it circles. */

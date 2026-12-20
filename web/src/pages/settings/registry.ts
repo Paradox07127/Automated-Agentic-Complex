@@ -6,9 +6,9 @@ import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { useDevMode } from '../../shell/devMode';
-import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
+import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { KitGlyphName } from '../../ui/game';
 
 // 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.

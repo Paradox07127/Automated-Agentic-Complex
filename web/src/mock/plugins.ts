@@ -54,7 +54,7 @@ export const STAGED_PLUGIN: UserPlugin = {
 };
 
 /** The user plug-ins' state of one fake agentd, which the install, switch, settings and removal routes change. */
-export function userPluginStore(initial: readonly UserPlugin[] = [USER_PLUGIN]) {
+export function userPluginStore(initial: readonly UserPlugin[]) {
   let users = [...initial];
   const staged = new Map<string, UserPlugin>();
   return {

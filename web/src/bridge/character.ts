@@ -97,8 +97,12 @@ export type CharacterOps = ImportStateOps & {
   /** New wardrobe pictures of `character`'s looks are on disk: list again to get their `thumb`. */
   onLooks(cb: (e: { character: string }) => void): Unsubscribe;
   switchTo(id: string): Promise<CharacterSwitchResult>;
-  /** `checkPackages` and `installPackages`. */
+  /** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
+   *  and checks each package found: a picked package file, and in a picked folder each `.acchar` directly in it. Nothing is
+   *  written. */
   importPackage(request: Extract<PackageImportRequest, { step: 'check' }>): Promise<PackageCheckResult>;
+  /** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the
+   *  import events title each `第 i/N 个：名字`. The token is spent. */
   importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`
    *  when the package is not damaged or healthy as the page last read it; nothing is removed. */
@@ -127,8 +131,6 @@ export interface CharacterExpression {
   id: string;
   name: string;
 }
-
-export { MOTION_PROMPT_MAX } from '../../../protocol/ui-bridge/motion.mts';
 
 /** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
  *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */
@@ -245,14 +247,3 @@ export interface MocapOps {
 export type PackageImportRequest =
   | { step: 'check'; folder: boolean }
   | { step: 'install'; token: string; items: { index: number; replace: boolean }[] };
-
-/** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
- *  and checks each package found: a picked package file, and in a picked folder each `.acchar` directly in it. Nothing is
- *  written. */
-export const checkPackages = (ops: Pick<CharacterOps, 'importPackage'>, folder: boolean): Promise<PackageCheckResult> =>
-  ops.importPackage({ step: 'check', folder });
-
-/** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the import
- *  events title each `第 i/N 个：名字`. The token is spent. */
-export const installPackages = (ops: Pick<CharacterOps, 'importPackage'>, token: string, items: { index: number; replace: boolean }[]):
-  Promise<PackageInstallResult> => ops.importPackage({ step: 'install', token, items });

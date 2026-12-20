@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
+import type { OnboardingDestination, OnboardingStep } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../domain/time';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -20,6 +20,7 @@ import { StepVoice } from './StepVoice';
 import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useGuideVoice } from './useGuideVoice';
 import { useOnboarding, type Onboarding } from './useOnboarding';
+import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Page.module.css';
 
 /** 首次设置: the native guide window opens main.html#/onboarding; every row saves the same value the settings page does. */

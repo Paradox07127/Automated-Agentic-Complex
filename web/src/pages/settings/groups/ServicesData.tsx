@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import type { ServiceActionResult, ServiceId, ServiceRecord } from '../../../bridge/services';
+import type { ServiceActionResult } from '../../../bridge/services';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { useDevMode } from '../../../shell/devMode';
 import { Region, type RegionSource } from '../../../ui';
@@ -10,6 +10,7 @@ import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
 import type { Components } from './Components';
 import { ServicesGroup, type ServiceCard } from './Services';
+import type { ServiceId, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 type Act = 'start' | 'stop' | 'restart';
 /** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why. */

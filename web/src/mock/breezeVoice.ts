@@ -2,8 +2,8 @@
 // opens with a clip the user uploaded in use. An upload is refused by the picked file's name: one with `short` or `long` in it is too
 // short or too long, one that is not .wav is not a WAV file.
 import type { WireBreezeReference, WireBreezeTuning } from '../domain/wire';
-import { hashParam } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
 const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null, instructions: null };
 
@@ -44,11 +44,11 @@ const tunings = new Map<string, WireBreezeTuning>();
 let n = 0;
 
 const mine = (cid: string) => {
-  if (!uploads.has(cid)) uploads.set(cid, hashParam('demo') === 'voice-breeze-mine' ? [MINE] : []);
+  if (!uploads.has(cid)) uploads.set(cid, hashQuery().get('demo') === 'voice-breeze-mine' ? [MINE] : []);
   return uploads.get(cid)!;
 };
 const tuning = (cid: string) => {
-  if (!tunings.has(cid)) tunings.set(cid, hashParam('demo') === 'voice-breeze-mine' ? { ...EMPTY, reference_id: MINE.id } : EMPTY);
+  if (!tunings.has(cid)) tunings.set(cid, hashQuery().get('demo') === 'voice-breeze-mine' ? { ...EMPTY, reference_id: MINE.id } : EMPTY);
   return tunings.get(cid)!;
 };
 

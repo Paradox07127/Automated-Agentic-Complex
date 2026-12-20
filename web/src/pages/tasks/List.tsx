@@ -72,14 +72,14 @@ function Tag({ tag }: { tag: NonNullable<ListRow['tag']> }) {
   );
 }
 
-export interface RowProps {
+interface RowProps {
   row: ListRow;
   index: number;
   selected: boolean;
   onSelect: (id: string) => void;
 }
 
-export function Row({ row, index, selected, onSelect }: RowProps) {
+function Row({ row, index, selected, onSelect }: RowProps) {
   const { t } = useTranslation('tasks');
   const ref = useRowIn<HTMLDivElement>(index);
   const tracked = row.shape === 'trk' || row.shape === 'trkY';

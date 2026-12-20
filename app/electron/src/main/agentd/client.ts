@@ -4,9 +4,9 @@ import { readFileSync, statSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
-import { asObject, parseJson } from '../../common/json.ts';
+import { parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {

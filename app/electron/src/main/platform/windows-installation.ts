@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { shellPlatform } from './index.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export function installedWindowsLauncher(executable = process.execPath): string | null {
   if (shellPlatform() !== 'windows') return null;

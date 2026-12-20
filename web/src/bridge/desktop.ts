@@ -4,9 +4,6 @@ import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridg
 import type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
 import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
 
-export type { AnnotationKind, AnnotationStyle, PageAnnotation, PageTypography } from '../../../protocol/ui-bridge/annotations.mts';
-export type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
-
 /** `hud` is the stack cards' page, which native no longer opens as a panel. */
 export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock' | 'hud';
 export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';

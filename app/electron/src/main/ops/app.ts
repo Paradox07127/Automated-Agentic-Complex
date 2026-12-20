@@ -2,12 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
-import { APP_ACTIONS } from '../../../../../protocol/ui-bridge/shell.mts';
+import { APP_ACTIONS, SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
 import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
-import { asObject } from '../../common/json.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
@@ -16,6 +14,7 @@ import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
 import { readTail } from './logs.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 const ACTIONS: ReadonlySet<string> = new Set(APP_ACTIONS);
 

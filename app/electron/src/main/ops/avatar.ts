@@ -10,7 +10,7 @@ import {
   type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
 import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
-import { asObject, isObject } from '../../common/json.ts';
+import { isObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, modAppearance, type ModReceipt, modValues, type ModValues, type SwitchReply,
 } from '../../common/looks.ts';
@@ -28,7 +28,7 @@ import {
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What the ops need of the host link. */
 export interface AvatarHost {

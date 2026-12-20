@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GameSeg } from '../../../ui/game';
 import { Btn, Switch, TimeField, timeText } from '../../../ui';
-import type { PluginId } from '../../../shell/plugins';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -19,6 +18,7 @@ import { HotkeyRow, useHotkeyRecorder } from './Keys';
 import { LiveScreen } from './LiveScreen';
 import { ServiceCards, type Services } from './ServicesData';
 import { ProactiveRows, VoiceRows } from './Speak';
+import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import styles from '../groups.module.css';
 
 /** 读取窗口文本: 仅应用状态 is the text switch off (a narrower level reads no text either), each finer level the switch on at that level. */

@@ -5,8 +5,6 @@ import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type GameWheelCenter, type WheelPress } from '../../../../ui/game/GameWheel';
 import type { CmdItem } from '../actions';
 
-export { WHEEL_BOX };
-
 interface CommandRingProps {
   /** The level's 8 slots clockwise from the top; null leaves a slot empty. */
   items: readonly (CmdItem | null)[];

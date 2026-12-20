@@ -5,10 +5,11 @@ import { closeSync, openSync, readSync, type Stats, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { asObject } from '../../common/json.ts';
-import { ERROR_FILES, isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
+import { ERROR_FILES, isLogSource, LOG_SOURCES, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import type { LogLine, LogSourceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 export const MAX_LINES = 1000;
 const MAX_BYTES = 2 * 1024 * 1024;

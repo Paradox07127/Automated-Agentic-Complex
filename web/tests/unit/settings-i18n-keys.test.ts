@@ -1,6 +1,7 @@
 // Keys the settings page builds from ids at run time (tKey): every one resolves in each display language.
 import { afterAll, describe, expect, it } from 'vitest';
-import i18next, { UI_LANGUAGES } from '../../src/i18n';
+import i18next from '../../src/i18n';
+import { UI_LANGUAGES } from '../../../protocol/i18n/language.mts';
 import { labelOf, REGISTRY } from '../../src/pages/settings/registry';
 
 /** A text i18next could not find comes back as its key. */

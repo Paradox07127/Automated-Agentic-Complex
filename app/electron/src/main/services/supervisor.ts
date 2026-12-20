@@ -8,13 +8,14 @@ import { connect } from 'node:net';
 import { constants } from 'node:os';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, crashState, launchFailure, restartDelay, stateText } from '../../common/agentd.ts';
-import { type Config, firstMissingFrom, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
+import { type Config, firstMissingFrom, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
 import { type Listener, ownSshListeners, portListeners, shellPlatform, sshPath } from '../platform/index.ts';
+import type { ServiceId, ServiceRecord, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** The plug-in each service belongs to, if any: it runs only while that plug-in is on. */
 const OWNER = new Map<string, (typeof PLUGINS)[number]['id']>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));

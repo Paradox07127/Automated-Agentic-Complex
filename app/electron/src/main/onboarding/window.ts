@@ -6,7 +6,6 @@ import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents } from
 import { i18n } from '../../common/i18n.ts';
 import type { Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
 import { segment } from '../../common/stack-source.ts';
 import { ORIGIN } from '../../common/ui.ts';
@@ -15,6 +14,7 @@ import { configStore } from '../config-store.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
 import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 export type OnboardingDestination = 'home' | 'talk';
 

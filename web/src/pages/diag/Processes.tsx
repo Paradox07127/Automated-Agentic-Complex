@@ -1,11 +1,11 @@
 import { Trans, useTranslation } from 'react-i18next';
-import type { ServiceId } from '../../bridge/protocol';
 import { Btn, Empty, SecHead, Skel } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ProcRow } from './ProcRow';
 import { lampOf, SERVICE_ROWS, type DiagProcess, type ProcKey } from './status';
 import type { RowAction } from './useDiagActions';
 import type { ProcSample } from './useProcSamples';
+import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Proc.module.css';
 
 export interface ProcessesProps {

@@ -15,8 +15,6 @@ interface ScopeAttachment {
 /** What native sends (or a drop stages) just before the open of 快速输入 it belongs to. */
 export type Attachment = Extract<DesktopCommand, { kind: 'selection' | 'selectionRefused' | 'window' }> | ScopeAttachment;
 
-export { MAX_SAY };
-
 let stagedDrop: ScopeAttachment | null = null;
 
 /** Stages the dropped items for the next open of 快速输入. */

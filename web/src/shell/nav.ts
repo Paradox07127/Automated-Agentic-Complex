@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { AnyRouter } from '@tanstack/react-router';
 import i18next from '../i18n';
 import type { BriefTab } from '../domain/pageTabs';
+import { hashQuery } from '../ui/pageQuery';
 import type { PageRoute } from './types';
 
 /**
@@ -124,12 +125,6 @@ function landing(t: NavTarget): string | null {
   return null;
 }
 
-function currentQuery(): URLSearchParams {
-  const hash = window.location.hash;
-  const i = hash.indexOf('?');
-  return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
-}
-
 /** Hash route of a target, e.g. `/overview?sel=t1&focus=task-t1`, carrying `theme`/`still`; the desktop stack hands it to `openMain`. */
 export function navRoute(target: NavTarget): string {
   const t = moved(target);
@@ -138,7 +133,7 @@ export function navRoute(target: NavTarget): string {
   for (const [k, v] of Object.entries(rest)) if (v != null) q.set(k, String(v));
   const land = landing(t);
   if (land) q.set('focus', land);
-  const cur = currentQuery();
+  const cur = hashQuery();
   for (const k of CARRY) {
     const v = cur.get(k);
     if (v != null && !q.has(k)) q.set(k, v);

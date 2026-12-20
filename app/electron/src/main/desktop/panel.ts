@@ -12,7 +12,7 @@ import { PushSource } from '../../common/push.ts';
 import { within } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { PanelGroup, TakeWindow } from './group.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** A region the page reported, in its CSS px, top-left origin. */
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }

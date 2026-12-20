@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge, type DragGrantKind, type PermissionKind } from '../../../bridge';
+import { getBridge } from '../../../bridge';
 import { asksForNotifications } from '../../../bridge/platformText';
 import type { VisualStateKey } from '../../../domain/states';
 import i18next from '../../../i18n';
@@ -14,6 +14,7 @@ import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { DataSections } from './Data';
+import type { DragGrantKind, PermissionKind } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
 
 /** This launch's redaction counts, set into the masking row's sentence. */

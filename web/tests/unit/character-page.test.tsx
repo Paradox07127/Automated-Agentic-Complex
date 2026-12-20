@@ -12,7 +12,6 @@ import type { AvatarAction, AgenticComplexBridge } from '../../src/bridge/protoc
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
 import { useSwitch } from '../../src/pages/character/useSwitch';
-import type { ImportState } from '../../src/bridge';
 import type { CharacterProfile } from '../../src/domain';
 import { useMotions } from '../../src/pages/character/useMotions';
 import { setNavRouter } from '../../src/shell/nav';
@@ -22,6 +21,7 @@ import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsReset } from './plugins';
 import { useOutfitImport } from '../../src/pages/character/useOutfitImport';
 import { isDisabled } from './dom';
+import type { ImportState } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 

@@ -8,7 +8,7 @@ import styles from './CanvasNode.module.css';
  * dashed cell that is pressed, not selected or dragged, and has no ports; gap: a red dashed box that stands for something
  * missing on a path, which a wire dropped anywhere on it connects to (its first input).
  */
-export type CanvasNodeShape = 'card' | 'trigger' | 'pill' | 'add' | 'gap';
+type CanvasNodeShape = 'card' | 'trigger' | 'pill' | 'add' | 'gap';
 
 /** A node on the canvas: a button at world position x, y of size w × h; the caller draws what is inside. */
 export interface CanvasNodeProps extends CanvasNodeBox {

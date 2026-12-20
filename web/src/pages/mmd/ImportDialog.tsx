@@ -1,10 +1,10 @@
 // 导入 MMD 的确认单：mmd.scan 认出的身体动作、口型、镜头、音源，用户挑好后 mmd.importScan。
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MmdImportPlan, MmdScan } from '../../bridge';
 import { Btn, Field, Fold, IconBtn, Select } from '../../ui';
 import { MicroLabel, Pop } from '../../ui/game';
 import { MMD_IGNORED_REASON } from './labels';
+import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './ImportDialog.module.css';
 
 /** motion_tool's longest motion. */

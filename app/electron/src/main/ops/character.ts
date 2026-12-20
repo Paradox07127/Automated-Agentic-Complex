@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { type ImportStage, type MmdScan, MOTION_EXTENSIONS, MOTION_PROMPT_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
+import { type ImportKind, type ImportStage, MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS, MOTION_PROMPT_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
@@ -15,9 +15,9 @@ import {
 } from '../../common/character.ts';
 import { firstMissingFrom } from '../../common/config.ts';
 import { silentSource } from '../../common/feed.ts';
-import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
-import { asObject, isObject } from '../../common/json.ts';
-import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
+import { type ImportProgress, ImportTracker } from '../../common/import-state.ts';
+import { isObject } from '../../common/json.ts';
+import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
   BGM_EXTENSIONS, importedMotion, importedOutfit, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
@@ -37,7 +37,7 @@ import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
 const NO_LINK = () => i18n.t('appMain:shared.noLink');

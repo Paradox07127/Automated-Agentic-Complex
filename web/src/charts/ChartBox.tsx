@@ -4,8 +4,8 @@ import '../i18n';
 import { ChartState, type ChartStatus } from './ChartState';
 import { DataTable, TableToggle } from './ChartTable';
 import { useWidth } from './useWidth';
-import { clamp } from './scale';
 import { cx, isZh } from './v3';
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import palette from './palette.module.css';
 import s from './ChartBox.module.css';
 

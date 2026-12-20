@@ -1,6 +1,6 @@
 // Bridge contract between the web UI and the shell.
 // Single source of truth for bridge types; the web layer degrades by capability bits, never by platform name (`platform` only words text).
-import type { AppActionName, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
+import type { AppActionName, DragGrantKind, PermissionKind, ServiceId, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
@@ -14,11 +14,11 @@ import type { GuideOps } from './guide';
 import type { LogsOps } from './logs';
 import type { MmdOps } from './mmd';
 import type { OnboardingOps } from './onboarding';
-import type { DragGrantKind, PermissionKind, PermissionState, SystemSettingsPane } from './permissions';
+import type { PermissionState, SystemSettingsPane } from './permissions';
 import type { PhotoOps } from './photo';
 import type { GrantOps } from './grant';
 import type { ResizeOps } from './resize';
-import type { ServiceId, ServicesOps } from './services';
+import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { DecideOptions, StackPayload } from './stackCards';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
@@ -98,8 +98,6 @@ export interface StreamEvent {
   id: string | null;
   data: string;
 }
-
-export type { AppActionName } from '../../../protocol/ui-bridge/shell.mts';
 
 export type SupervisorTarget = 'agentd' | 'avatar';
 

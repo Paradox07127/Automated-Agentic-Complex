@@ -1,12 +1,11 @@
 // 角色页 动作 → 动作库「导入动作…」: the motion import. What it imported is listed in the 动作库 itself.
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
-import type { ImportState } from '../../bridge';
+import { type ImportState, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
 import { Btn, SecHead } from '../../ui';
 import { DarkRow } from '../../ui/game';
 import { useCompact } from './compact';
-import { importStageLabel } from '../../features/character/useImportState';
+import { importPct, importStageLabel } from '../../features/character/useImportState';
 import type { MotionImport } from './useMotionImport';
 import styles from './ImportPane.module.css';
 
@@ -33,7 +32,7 @@ export function ImportPane(p: ImportPaneProps) {
   const busy = motionImport?.running === true || importing.running;
   const stages = vmd ? VMD : TAKE;
   const now = importing.stage == null ? -1 : stages.indexOf(importing.stage);
-  const pct = Math.round(Math.min(1, Math.max(0, importing.fraction)) * 100);
+  const pct = importPct(importing);
   const note = motionImport?.note;
   const compact = useCompact();
 

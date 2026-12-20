@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import '../i18n';
-import { clamp, fraction, usageLevel, usageText } from './scale';
+import { fraction, usageLevel, usageText } from './scale';
 import { ShapeGlyph } from './StateMark';
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import styles from './BracketMeter.module.css';
 
 /** 括号计量条：轨道 6 高、每 20% 刻度；<70% 墨、70–90% 黄块 ▲、≥90% 黄块 ✕（≤100% 写「接近上限」，>100% 写「超限」）；预留段斜纹；读数在右。 */

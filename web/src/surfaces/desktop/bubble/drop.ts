@@ -1,7 +1,8 @@
 // 拖给角色: what a drop on her offers on its card, and what each choice sends.
 import type { DropItem, SayRequest } from '../../../bridge';
 import i18next from '../../../i18n';
-import { MAX_SAY, selectionSay } from '../cmd/input/selection';
+import { selectionSay } from '../cmd/input/selection';
+import { MAX_SAY } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** Several files, one or more folders, one link, one piece of text. */
 export type DropKind = 'files' | 'folder' | 'link' | 'text';

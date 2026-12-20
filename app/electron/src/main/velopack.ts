@@ -2,7 +2,7 @@
 // a version; run() answers those by exiting the process, and otherwise returns. Auto-applying a downloaded update on startup
 // must run only after the single-instance lock is acquired so a second launch never spawns Update.exe/UpdateMac over a live
 // instance.
-import { errorText } from '../common/error-text.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** The part of the velopack package the shell uses. */
 export interface VelopackSdk {

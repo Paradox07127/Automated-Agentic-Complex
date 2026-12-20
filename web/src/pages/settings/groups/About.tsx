@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AppActionName, type AppInfo } from '../../../bridge';
+import { getBridge, type AppInfo } from '../../../bridge';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
@@ -13,6 +13,7 @@ import { RowSource } from '../RowSource';
 import { Slab } from '../Slab';
 import { ComponentsSection, useComponents } from './Components';
 import { ResetRow } from './Data';
+import type { AppActionName } from '../../../../../protocol/ui-bridge/shell.mts';
 import styles from '../groups.module.css';
 
 /** 关于: the version plate, update checks, the downloadable components, and troubleshooting (diagnostics, logs, first-run setup,

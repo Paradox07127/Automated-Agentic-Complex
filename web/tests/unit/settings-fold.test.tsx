@@ -5,7 +5,6 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
-import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { demoNative } from '../../src/mock/settings';
@@ -19,6 +18,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import type { SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
+import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 configure({ asyncUtilTimeout: 3000 });
 

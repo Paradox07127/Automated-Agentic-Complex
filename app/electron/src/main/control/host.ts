@@ -14,13 +14,12 @@ import {
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
   SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
-import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { writeAtomic } from '../files.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */

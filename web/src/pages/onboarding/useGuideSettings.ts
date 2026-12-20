@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getBridge, type PermissionKind, type SettingValue } from '../../bridge';
+import { getBridge, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { saveRefused } from '../../bridge/settings';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
@@ -19,6 +19,7 @@ import { labelOf } from '../settings/registry';
 import type { WireModelSettings } from '../settings/wire';
 import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoRuntime, demoSaved } from './demo';
 import { backendReachable, useGuideBackend, type GuideBackendStatus } from './useGuideBackend';
+import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** 测试连接 of the account: idle until run, then testing, ok or bad with its line. */
 export interface ModelTest {

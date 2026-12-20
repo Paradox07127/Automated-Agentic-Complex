@@ -19,7 +19,7 @@ import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 
 import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
 import zhSettings from '../../../../protocol/i18n/zh-Hans/settingsItems.json' with { type: 'json' };
 import type { CharacterGender } from './character.ts';
-import { UI_LANGUAGES } from './language.ts';
+import { UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
 
 export const i18n = createInstance();
 void i18n.init({

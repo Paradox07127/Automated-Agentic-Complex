@@ -4,7 +4,7 @@ import { Backoff } from '../../common/agentd.ts';
 import type { EventFeed } from '../../common/feed.ts';
 import type { Cancel, StreamEvent } from '../../common/page.ts';
 import { FeedClient, FeedStatusError } from './client.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export type Connection = 'offline' | 'connected' | 'unauthorized';
 

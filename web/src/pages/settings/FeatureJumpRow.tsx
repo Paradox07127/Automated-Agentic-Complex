@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { pluginKey, type PluginId } from '../../shell/plugins';
+import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
 import { SetRow } from './SetRow';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** Where a plug-in's own rows stood on a 设置 tab: one row that opens its details on 功能, where they are set. `id` tells apart two
  *  jumps to one plug-in on a tab; `desc` says what is set there, else that its rows are set in its details. */

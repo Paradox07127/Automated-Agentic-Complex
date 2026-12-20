@@ -1,7 +1,7 @@
 // 设置 › 显示 › 外观 on the main window: the native theme, the window's glass ground, what its page shows of them, and zoom.
 import { APPEARANCE_CHANNEL } from './channels.ts';
-import type { ShellPlatform } from './config.ts';
 import type { SettingValue } from './settings.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 type ThemeSource = 'system' | 'light' | 'dark';
 

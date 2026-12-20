@@ -4,14 +4,15 @@
 // to agentd's POST /say.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { AttentionSample } from './attention.ts';
-import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
-import { asObject, oneOf } from './json.ts';
-import type { ShellPlatform } from './config.ts';
+import { oneOf } from './json.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export interface HelperError { code: string; message: string; retryable?: boolean }
 /** A helper reply as `HelperSupervisor.request` gives it. */

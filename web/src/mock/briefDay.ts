@@ -4,8 +4,9 @@ import { appNow } from '../bridge/clock';
 import { dayKey } from '../domain/time';
 import type { WireBriefError } from '../domain/wire';
 import { ITEM_NEED, ITEM_ORDER, type BriefClip, type BriefDay, type BriefItemId, type BriefRange, type BriefRangeDay, type BriefSwitch, type Stance } from '../pages/overview/briefDay';
-import { hashParam, seeded } from './fixtures';
+import { seeded } from './fixtures';
 import type { MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
 const SWITCHES: BriefSwitch[] = ['scr', 'read', 'sites', 'shot', 'code', 'agent', 'voice'];
 const z = (n: number) => Array.from({ length: n }, () => 0);
@@ -323,7 +324,7 @@ function boardDay(date: string): BriefDay {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const switches = (query: URLSearchParams) => {
-  const sw = query.get('sw') ?? hashParam('sw');
+  const sw = query.get('sw') ?? hashQuery().get('sw');
   const on = Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
   // brief_day.py `_switches`: sites only while read is on.
   return { ...on, sites: on.sites && on.read };

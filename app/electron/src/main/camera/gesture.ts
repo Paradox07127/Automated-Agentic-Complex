@@ -4,7 +4,7 @@ import { cameraKeys, type CameraValue, cameraSettings, committed, type Framing, 
 import type { CameraGesture, CommandResult } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** 调整镜头's window; it calls `live`, `cancelled` and `commit` of AvatarCamera. */
 export interface CameraOverlay {

@@ -2,8 +2,6 @@ import { useSyncExternalStore } from 'react';
 import type { SettingValue } from '../bridge';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
-export type { PluginId };
-
 /** Every plug-in with its switch; pages read it as is. */
 export type PluginState = Readonly<Record<PluginId, boolean>>;
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
+import { getBridge, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
@@ -8,6 +8,7 @@ import { FormationMark, PkgHead, PkgRow, RoundKey } from '../../ui/game';
 import { headState, packBusy } from './HeadStrip';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 
 export interface ManageProps {
   roster: CharacterEntry[];

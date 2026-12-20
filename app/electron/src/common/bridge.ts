@@ -1,10 +1,10 @@
 // The main process side of `window.agenticComplex`: op names and surfaces from protocol/ui-bridge/ops.json.
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboarding from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
-import type { ShellPlatform } from './config.ts';
-import type { UiLanguage } from './language.ts';
 import { ORIGIN } from './ui.ts';
-import { errorText } from './error-text.ts';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type Surface = 'main' | 'stack' | 'onboarding';
 

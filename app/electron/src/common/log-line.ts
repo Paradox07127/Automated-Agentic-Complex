@@ -3,8 +3,6 @@
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
 
-export type { LogLine, LogSourceId };
-
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
  *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
  *  (gsv_cpp_proc.py). */

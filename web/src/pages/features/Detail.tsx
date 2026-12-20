@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
-import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
+import { pluginKey, usePlugins } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
 import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';

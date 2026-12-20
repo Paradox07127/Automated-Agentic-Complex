@@ -3,11 +3,11 @@
 import { demo } from '../pages/character/graph/demoSlot';
 import { EMPTY_DRAFT, setBlend, setPool, type GraphDraft } from '../pages/character/graph/draft';
 import type { MotionOverrides } from '../bridge';
-import { hashParam } from './fixtures';
+import { hashQuery } from '../ui/pageQuery';
 
-const STAND = { start: 'stand', end: 'stand' };
-const SEATED = { start: 'sit', end: 'sit' };
-const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });
+export const STAND = { start: 'stand', end: 'stand' };
+export const SEATED = { start: 'sit', end: 'sit' };
+export const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });
 
 /** `board=1`: the mockup's 日常待机 graph for `si`: a three-part stretch, a spin she made, sitting down by the window, and an
  *  imported heart sign that starts standing after the seated loop, which leaves a missing stand-up. */
@@ -94,7 +94,7 @@ const CHANGES: Array<(d: GraphDraft, stored: MotionOverrides) => GraphDraft> = [
 
 Object.assign(demo, {
   opened: (stored: MotionOverrides) => {
-    if (hashParam('board') !== '1') return [];
+    if (hashQuery().get('board') !== '1') return [];
     const out: GraphDraft[] = [];
     for (const f of CHANGES) out.push(f(out[out.length - 1] ?? EMPTY_DRAFT, stored));
     return out;

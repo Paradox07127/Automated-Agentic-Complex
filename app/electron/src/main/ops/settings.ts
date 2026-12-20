@@ -6,12 +6,10 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
-import { agentdError } from '../../common/routes.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, REVOKE_KINDS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
-import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
 import { configStore } from '../config-store.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -22,7 +20,8 @@ import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
-import { errorText } from '../../common/error-text.ts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** The values that read as settings. */
 function loadSettings(path: string): Record<string, SettingValue> {

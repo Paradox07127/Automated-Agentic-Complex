@@ -17,7 +17,7 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
-import { usePlugins, type PluginId } from '../../shell/plugins';
+import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Menu, SearchField } from '../../ui';
@@ -32,6 +32,7 @@ import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useFacts, type WriteResult } from './useFacts';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';

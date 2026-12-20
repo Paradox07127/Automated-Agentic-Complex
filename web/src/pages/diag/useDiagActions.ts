@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import type { ProcessState, ServiceId, SupervisorTarget } from '../../bridge/protocol';
+import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../domain';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { useToast, type PushToast } from '../../shell/toast';
 import { parseChild, procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
+import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
 

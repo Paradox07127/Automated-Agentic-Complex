@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { CharacterEntry, ImportState } from '../../bridge';
+import type { CharacterEntry } from '../../bridge';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
 import { CornerKey, HeadStrip as GameHeadStrip, RoundKey } from '../../ui/game';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
 
@@ -29,7 +30,7 @@ export interface HeadStripProps {
   onRemove?: ((cs: CharacterProfile[]) => void) | undefined;
 }
 
-export interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'onExport' | 'onRemove'> {
+interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'onExport' | 'onRemove'> {
   /** Opens 角色管理. */
   onManage: () => void;
   /** A character package import running now. */

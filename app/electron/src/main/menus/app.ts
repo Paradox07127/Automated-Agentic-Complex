@@ -1,13 +1,13 @@
 // The app's main menu: an accessory app never shows it, but its key equivalents work
 // while a window of the app is key. ⌘0–⌘6 and ⌘, open pages; the close, minimize and edit items act on the focused window.
 import type { Input } from 'electron';
-import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Plugins } from '../../common/plugins.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { isOverlay, menuBarKeys } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** 设置 and 前往's pages by each page's route.ts `hotkey` (角色's ⌘4 is the menu's own): id, its `menus:app` label, the key after
  *  Command+, route. */

@@ -1,11 +1,12 @@
 import i18next from '../../i18n';
-import { pluginKey, type PluginId } from '../../shell/plugins';
+import { pluginKey } from '../../shell/plugins';
 import { pluginSaveChanges } from '../../shell/switches';
 import { failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
 import type { Vals } from './fields';
 import type { SettingsModel, ToastSpec } from './model';
 import { labelOf } from './registry';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** 每日简报 saved on (`saved` resolves true) also turns on the daily report agentd holds, when agentd holds it off. */
 export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t: ToastSpec) => void }) {

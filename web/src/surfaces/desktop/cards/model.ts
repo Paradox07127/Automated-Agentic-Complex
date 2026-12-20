@@ -3,7 +3,7 @@ import type { Action, WireCard, WireGame, WirePending, Who } from './api';
 
 /** none: no game; turn: the user picks; wait: only the character still draws; round: a round is settled; shop: the shop
  *  between rounds; over: the game is over. */
-export type Phase = 'none' | 'turn' | 'wait' | 'round' | 'shop' | 'over';
+type Phase = 'none' | 'turn' | 'wait' | 'round' | 'shop' | 'over';
 
 /** A key at the table and the request it sends: an action of the game, or start / leave. */
 export type Key = 'start' | 'hit' | 'stand' | 'advance' | 'again';
@@ -50,7 +50,7 @@ export interface SideView {
   tip: { kind: 'bust'; pct: number } | { kind: 'no_cards' | 'full' };
 }
 
-export type Status =
+type Status =
   | 'none' | 'turn' | 'wait' | 'waitDone' | 'timedOut' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'shop' | 'shopWait' | 'gameWon' | 'gameLost' | 'gameTie';
 
 export interface TableView {

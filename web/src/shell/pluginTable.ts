@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { get } from '../bridge/agentd';
 import i18next from '../i18n';
 import { prerequisiteReason } from './switches';
-import type { PluginId } from './plugins';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 /** A text of the plug-in's own: one string, or one per language code. */
 type Localized = string | Readonly<Record<string, string>>;

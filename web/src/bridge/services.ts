@@ -1,10 +1,6 @@
-// `services.*` types: the external services config.json's `services` connects (app/electron/src/common/config.ts
+// `services.*` types: the external services config.json's `services` connects (protocol/ui-bridge/shell.mts
 // `ServiceRecord`), re-exported by protocol.ts.
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
-
-export type { ServiceId, ServiceMode, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
-
-
 
 export type ServicesSaveResult =
   | { ok: true; /** The TTS address moved to another scheme, host or port, or off: the old service's token is gone. */ ttsTokenCleared?: true }

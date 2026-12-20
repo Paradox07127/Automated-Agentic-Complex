@@ -1,7 +1,8 @@
 // The fake bridge's imported motions: per-character imports, the shared MMD library (`mmd.*`), their `avatar.actions()` rows
 // the library's bake after a switch, and the progress of a running import.
 import { CHARACTERS } from '../../mock/fixtures';
-import type { AvatarAction, AgenticComplexBridge, ImportedMotion, ImportStage, ImportState, MmdEntry, MmdScan, MmdSyncState } from '../protocol';
+import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
+import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
 
@@ -46,8 +47,6 @@ const OWN: AvatarAction[] = [
   { id: 'generated_chin_rest', label: '托腮发呆', section: 'idle', trigger: '生成 · 手动播放', durationS: 3.6, media: { bgm: false, face: false, camera: false } },
 ].map((a) => ({ ...a, enabled: true, defaultEnabled: true, isNew: false, missingReason: null, playable: true }));
 
-const IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
-const IMPORT_IDLE: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
 /** As native: a motion call meant for a character no longer current. */
 const CHANGED = { ok: false as const, reason: 'character_changed', detail: '角色刚换过，这次没有改' };
 const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
@@ -67,7 +66,7 @@ export function fakeImports(character: () => string, board = false) {
     ...e, id: `mmd_dance_${i + 1}`, createdAt: new Date(2026, 9, 12 + i).toISOString(),
     characters: CHARACTERS.map((c) => ({ id: c.id, state: baked && c.id === packaged ? 'baked' : 'pending', reason: null })),
   }));
-  let sync = IDLE;
+  let sync = MMD_SYNC_IDLE;
   const watchers = new Set<(s: MmdSyncState) => void>();
   const push = (s: MmdSyncState) => {
     sync = s;
@@ -249,7 +248,7 @@ export function fakeImports(character: () => string, board = false) {
       setTimeout(() => push({ running: true, character: id, total: due.length, done: 0, failed: 0, stage: 'write', fraction: 0 }));
       setTimeout(() => {
         due.forEach((e) => e.characters.forEach((c) => c.id === id && (c.state = 'baked')));
-        push(IDLE);
+        push(MMD_SYNC_IDLE);
       }, 1000);
     },
   };

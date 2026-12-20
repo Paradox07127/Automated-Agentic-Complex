@@ -1,7 +1,7 @@
 import type { DesktopAnchor, DesktopCommand, DesktopState } from '../../bridge';
 
 /** What every desktop slot gets; each stays null until native pushes its first value. */
-export interface SlotProps {
+interface SlotProps {
   anchor: DesktopAnchor | null;
   state: DesktopState | null;
   /** agentd's `/desktop/presence` JSON as it came. */

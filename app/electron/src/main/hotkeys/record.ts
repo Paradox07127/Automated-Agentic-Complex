@@ -2,10 +2,10 @@
 // contents' `before-input-event`, one recording at a time. Right Option alone (and on Windows right Ctrl alone) counts once
 // it is released with no modifier down, as the platform helper's `input.modifiers` reads them.
 import type { Input, WebContents } from 'electron';
-import type { ShellPlatform } from '../../common/config.ts';
 import { type KeyInput, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { loneRightControl } from '../platform/index.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Chromium's codes of the keys macOS reports as flagsChanged, which the recorder leaves to the page. */
 const MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',

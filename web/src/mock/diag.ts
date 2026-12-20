@@ -9,7 +9,6 @@ import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
   DAY,
-  hashParam,
   isoAt,
   NOW,
   seeded,
@@ -29,6 +28,7 @@ import {
 import { BY_CHANNEL, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
 import { ok } from './respond';
+import { hashQuery } from '../ui/pageQuery';
 
 const stamp = <T extends object>(block: T, at: string) => ({ ...block, updated_at: at });
 
@@ -347,7 +347,7 @@ const localVoice = (): WireDiagState | null => {
     'voice-openai': { ...ready, provider: 'openai-speech' as const },
     'voice-breeze-api': { ...ready, provider: 'breeze-api' as const },
     'voice-sync': ready,
-  }[hashParam('demo') ?? ''];
+  }[hashQuery().get('demo') ?? ''];
   return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;
 };
 
@@ -355,7 +355,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashParam('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashParam('demo') === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
+    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
   },
   { method: 'GET', path: '/capabilities', handler: () => ok(CAPABILITIES) },
   {
@@ -365,8 +365,8 @@ export const routes: MockRoute[] = [
       const day = query.get('date') ?? TODAY;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { status: 400, body: { error: 'invalid_date' } };
       const kinds = query.get('kinds')?.split(',');
-      const all = hashParam('demo') === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
-      return ok({ date: day, runs: day === TODAY && hashParam('state') !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
+      const all = hashQuery().get('demo') === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
+      return ok({ date: day, runs: day === TODAY && hashQuery().get('state') !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
     },
   },
   {
@@ -386,9 +386,9 @@ export const routes: MockRoute[] = [
       const turnId = query.get('turn_id');
       const traceId = query.get('trace_id');
       if (since != null && !/[+-]\d{2}:\d{2}$|Z$/.test(since)) return { status: 400, body: { error: 'invalid_query' } };
-      if (hashParam('state') === 'empty') return ok({ turns: [] });
+      if (hashQuery().get('state') === 'empty') return ok({ turns: [] });
       const from = since != null ? isoToMs(since) : -Infinity;
-      const rows = hashParam('demo') === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;
+      const rows = hashQuery().get('demo') === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;
       return ok({ turns: rows.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
     },
   },
@@ -408,7 +408,7 @@ export const routes: MockRoute[] = [
       const from = since != null ? isoToMs(since) : -Infinity;
       const trace = query.get('trace_id');
       const request = query.get('request_id');
-      const events = (hashParam('demo') === 'sparse' ? [] : DECISIONS).filter((e) => isoToMs(e.t_wall) >= from && (trace == null || e.trace_id === trace) && (request == null || e.attrs.request_id === request));
+      const events = (hashQuery().get('demo') === 'sparse' ? [] : DECISIONS).filter((e) => isoToMs(e.t_wall) >= from && (trace == null || e.trace_id === trace) && (request == null || e.attrs.request_id === request));
       return ok({ events: events.slice(0, Number(query.get('limit') ?? 100)) });
     },
   },

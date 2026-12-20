@@ -2,9 +2,9 @@
 // how the helper brings an app or a process forward, and the AppleScript error number of a failed osascript.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { ShellPlatform } from '../../common/config.ts';
 import type { JumpPlan } from '../../common/session-jump.ts';
 import { windowsFolders } from './index.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const MAC_KINDS: ReadonlySet<JumpPlan['kind']> = new Set(['desktop', 'tmux', 'wezterm', 'kitty', 'terminalTTY', 'iTermTTY', 'ghostty',
   'activateBundle', 'activatePid']);

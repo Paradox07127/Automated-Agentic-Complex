@@ -2,9 +2,10 @@
 // to the supervised children (docs/components.md §4). Reading files is src/main/components.ts's.
 import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
 import type { Failure } from './c3.ts';
-import type { Config, ShellPlatform } from './config.ts';
+import type { Config } from './config.ts';
 import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The values `missing_components` takes, and `lockInvalid` for a lock that cannot be used at all. */
 export type Reason = 'lockInvalid' | 'componentMissing' | 'manifestInvalid' | 'manifestMismatch' | 'entrypointMissing'

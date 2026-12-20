@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LogLevel, LogSourceId } from '../../bridge/logs';
 import { keyText, shortDir } from '../../bridge/platformText';
 import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
@@ -8,6 +7,7 @@ import { localMidnight } from '../../domain';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
 import { levelName, LOG_IDS, logName, type Logs, type Seq } from './useLogs';
+import type { LogLevel, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import g from './Logs.module.css';
 import ra from './Rail.module.css';
 import t from './Trace.module.css';

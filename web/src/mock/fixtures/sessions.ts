@@ -17,6 +17,3 @@ export const SESSION_PRESENCE: Readonly<Record<string, { status: string; activit
   [S_D0C2]: { status: 'running', activity: '空闲', doing: '空闲' },
   [S_C07A]: { status: 'needs_you', activity: '待批准', doing: '待批准' },
 };
-
-/** Pause / quiet windows in ms, from `GET /state` observation (WIRE_OBSERVATION); null when not active. Demos set them. */
-export const PAUSE = { paused_until: null as number | null, quiet_until: null as number | null };

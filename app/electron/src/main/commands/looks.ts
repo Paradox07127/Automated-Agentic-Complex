@@ -5,7 +5,7 @@ import type { ModReceipt } from '../../common/looks.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { HostLink } from '../renderer/link.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface LooksCommandOptions {
   looks: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveModSettings' | 'modSettings'>;

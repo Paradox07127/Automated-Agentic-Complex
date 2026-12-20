@@ -4,10 +4,10 @@
 import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, win32 } from 'node:path';
-import type { ShellPlatform } from '../common/config.ts';
 import { nativeHostScript } from '../common/onboarding.ts';
 import { makeOwnerExecutable, windowsFolders } from './platform/index.ts';
-import { errorText } from '../common/error-text.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export const HOST_NAME = 'local.agenticcomplex.agentd';
 export const HOST_KEYS = [`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,

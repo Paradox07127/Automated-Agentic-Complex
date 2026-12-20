@@ -6,8 +6,8 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { asObject } from '../../common/json.ts';
 import { observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface ObservationPorts {
   request: AgentdApi['json'];

@@ -26,7 +26,7 @@ function watchOf(op: string, params: Record<string, unknown>): { key: string; on
   return null;
 }
 
-/** The system grant (ops/permissions.ts PERMISSION_KINDS) a `permission_denied` of an op lacks; the op's prefix decides. */
+/** The system grant (protocol/ui-bridge/shell.mts PERMISSION_KINDS) a `permission_denied` of an op lacks; the op's prefix decides. */
 function grantOf(op: string): string {
   const prefix = op.slice(0, op.indexOf('.') + 1);
   return ({ 'ax.': 'accessibility', 'input.': 'accessibility', 'control.': 'accessibility', 'capture.': 'screenRecording',

@@ -1,6 +1,5 @@
 // Starts agentd as C9 describes, probes /health until ready, restarts it after a crash with the backoff, and stops it on
 // quit.
-import type { UiLanguage } from '../../common/language.ts';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -12,7 +11,6 @@ import {
 } from '../../common/agentd.ts';
 import type { Failure } from '../../common/c3.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
-import type { LogSourceId } from '../../common/log-line.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
@@ -20,7 +18,9 @@ import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
 import { health } from './client.ts';
-import { errorText } from '../../common/error-text.ts';
+import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import type { LogSourceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Binds 127.0.0.1:port as agentd's server does (SO_REUSEADDR): a listener fails it, TIME_WAIT sockets do not. */
 export function portAvailable(port: number): Promise<boolean> {

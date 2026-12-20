@@ -7,7 +7,8 @@ import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '.
 import { secToMs, secToMsOrNull } from '../units';
 import type { WireApproval, WireDelivery, WireGoal, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
 import type { Approval, Artifact, Delivery, Goal, Question, Review, Session, Task, TaskVerify } from '../work';
-import { pathParts, sessionName } from './names';
+import { sessionName } from './names';
+import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Display name of a coding agent (`source` / `target`). */
 export const AGENT_NAME: Readonly<Record<string, string>> = {

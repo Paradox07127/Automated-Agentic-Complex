@@ -1,6 +1,7 @@
 // Character, diagnostics and settings entities. All times are epoch milliseconds.
-import type { PermissionKind, PermissionState } from '../bridge/protocol';
+import type { PermissionState } from '../bridge/protocol';
 import type { RuntimeBackend } from './states';
+import type { PermissionKind } from '../../../protocol/ui-bridge/shell.mts';
 
 /** `/character/state` (server.py:1407-1415). valence is baseline ± 0.6 and may be negative; values are null without a state. */
 export interface CharacterState {

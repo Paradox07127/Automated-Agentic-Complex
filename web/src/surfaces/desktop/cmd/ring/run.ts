@@ -25,7 +25,7 @@ export interface RunItem {
   minutes?: number | null;
 }
 
-export interface RunContext {
+interface RunContext {
   bridge: AgenticComplexBridge;
   state: DesktopState | null;
   now: () => number;

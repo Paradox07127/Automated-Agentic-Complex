@@ -2,8 +2,6 @@
 import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 import i18next from '../../i18n';
 
-export { pathParts };
-
 /** A session's name from its cwd; Claude Code names its `<repo>/.claude/worktrees/<name>` worktrees with a random id. */
 export function sessionName(cwd?: string | null): string {
   const parts = pathParts(cwd ?? '');

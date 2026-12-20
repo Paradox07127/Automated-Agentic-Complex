@@ -7,11 +7,12 @@ import type {
   ObservationSourcesResponse,
   ObservationStateResponse,
 } from '../bridge/agentd-routes.generated';
-import { at, atS, hashParam, MINUTE } from './fixtures';
+import { at, atS, MINUTE } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { ok } from './respond';
 import type { ObsSegment, ObsShot } from '../pages/observe/model';
+import { hashQuery } from '../ui/pageQuery';
 
 /** Foreground window title per app (the screenshot hover card). */
 export const OBS_TITLES: Readonly<Record<string, string>> = {
@@ -205,7 +206,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET', path: '/observation/sources', handler: ({ query }) => {
       const kind = query.get('kind');
-      if (hashParam('state') === 'empty') return ok({ ...SOURCES, items: [] });
+      if (hashQuery().get('state') === 'empty') return ok({ ...SOURCES, items: [] });
       const items = kind === 'work_events' ? [WORK_SOURCE] : kind === 'raw' ? SOURCES.items : [WORK_SOURCE, ...SOURCES.items];
       const phrase = query.get('query')?.trim().toLowerCase() ?? '';
       return ok({ ...SOURCES, items: items.filter((item) => `${item.metadata.title} ${item.excerpt}`.toLowerCase().includes(phrase)) });

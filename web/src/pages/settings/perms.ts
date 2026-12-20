@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AgenticComplexBridge, PermissionKind, PermissionState } from '../../bridge';
+import type { AgenticComplexBridge, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
 import i18next from '../../i18n';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../shell/plugins';
+import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A permission row; `loading` until the shell answers, `unread` when it could not. */
 export type PermRow = Omit<PermissionRow, 'state'> & { state: PermissionState | 'loading' | 'unread' };

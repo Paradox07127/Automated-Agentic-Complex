@@ -5,8 +5,8 @@
 // `board=1` and ready elsewhere; in use under the `voice-builtin` demos, which speak through it.
 import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
-import { hashParam } from './fixtures';
 import type { MockResponse, MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
 const CATALOG: WireVoiceModel[] = [
   { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null },
@@ -19,7 +19,7 @@ const WIN_VRAM: Readonly<Record<string, number>> = { q8_0: 4.7, q4_k: 3.5, f16: 
 
 /** The library each demo opens with. */
 function opening(): WireVoiceModels {
-  const demo = hashParam('demo');
+  const demo = hashQuery().get('demo');
   const job = (state: WireVoiceModelJob['state'], fraction: number, reason: string | null): WireVoiceModelJob =>
     ({ id: 'q8_0', source: 'huggingface', fraction, bytes: Math.round(fraction * CATALOG[0]!.bytes), state, reason });
   const models = shellPlatform() === 'windows' ? CATALOG.map((m) => ({ ...m, estimate_gib: WIN_VRAM[m.id]! })) : CATALOG;
@@ -47,10 +47,10 @@ const BASE_READY: WireVoiceBaseModel = {
 
 /** The base model each demo opens with. */
 function baseOpening(): WireVoiceBaseModel {
-  const in_use = (hashParam('demo') ?? '').startsWith('voice-builtin');
-  const board = hashParam('board') === '1';
+  const in_use = (hashQuery().get('demo') ?? '').startsWith('voice-builtin');
+  const board = hashQuery().get('board') === '1';
   const absent: WireVoiceBaseModel = { ...BASE_READY, state: 'absent', fraction: null, bytes_done: null, bytes_total: board ? BOARD_BYTES : BASE_BYTES, in_use };
-  switch (hashParam('base') ?? (hashParam('demo') === 'voice-builtin-base' ? 'downloading' : board ? 'absent' : null)) {
+  switch (hashQuery().get('base') ?? (hashQuery().get('demo') === 'voice-builtin-base' ? 'downloading' : board ? 'absent' : null)) {
     case 'absent':
       return absent;
     case 'downloading':

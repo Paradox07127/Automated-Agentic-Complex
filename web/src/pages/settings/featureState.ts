@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
-import type { ServiceId } from '../../bridge/services';
 import { codeText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { PLUGIN_TABLE_KEY, readPluginTable, type BuiltinPlugin } from '../../shell/pluginTable';
@@ -11,6 +10,7 @@ import { prerequisiteReason, unmetRequires } from '../../shell/switches';
 import { useSettings } from './ctx';
 import type { PermRow } from './perms';
 import { SERVICE_NAME } from './servicesDraft';
+import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** agentd's reading of one built-in plug-in in `GET /plugins` (agent/agentd/models/plugin_state.py). */
 export type AgentdPlugin = Pick<BuiltinPlugin, 'running' | 'state' | 'account' | 'services'>;

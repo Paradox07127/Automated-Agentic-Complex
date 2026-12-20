@@ -2,10 +2,10 @@
 import { sessionName } from '../../../domain';
 import i18next from '../../../i18n';
 import type { MoodKey } from '../../../ui/game/MoodMark';
-import { stackQuery } from '../../stack/stackQuery';
 import { presenceSessions } from '../../stack/sessions';
 import type { Bar } from '../comm/commReducer';
 import type { Ritual } from './useRitual';
+import { pageQuery } from '../../../ui/pageQuery';
 
 /** Session and run states that count as in progress (desktop_presence.py `ACTIVE`). */
 export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent']);
@@ -313,5 +313,5 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
 
 /** `demo=` of a desktop page on the fake bridge; null under the shell. */
 export function fakeDemo(): string | null {
-  return window.agenticComplex ? null : stackQuery().get('demo');
+  return window.agenticComplex ? null : pageQuery().get('demo');
 }

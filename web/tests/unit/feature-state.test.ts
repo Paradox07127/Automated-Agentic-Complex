@@ -1,9 +1,9 @@
 // A feature card's state: off, waiting for the restart, a permission, a prerequisite, the account or a service missing, usable,
 // or unknown while agentd does not answer.
 import { describe, expect, it } from 'vitest';
-import type { PermissionKind } from '../../src/bridge';
 import { featureState, type AgentdPlugin, type FeatureInput } from '../../src/pages/settings/featureState';
 import { DEFAULT_PLUGINS, type PluginState } from '../../src/shell/plugins';
+import type { PermissionKind } from '../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../src/i18n';
 
 const ok = (over: Partial<AgentdPlugin> = {}): AgentdPlugin => ({ running: true, state: 'usable', account: null, services: {}, ...over });

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within, renderHook } 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionProgress, PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AvatarAction, AgenticComplexBridge, MmdEntry, MmdSyncState, MotionPlaylist } from '../../src/bridge/protocol';
+import type { AvatarAction, AgenticComplexBridge, MmdEntry, MotionPlaylist } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
@@ -14,6 +14,7 @@ import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { useSetlist } from '../../src/pages/mmd/useSetlist';
 import { isDisabled } from './dom';
+import type { MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 

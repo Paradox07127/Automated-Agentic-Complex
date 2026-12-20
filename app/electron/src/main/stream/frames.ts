@@ -4,10 +4,10 @@ import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, 
 import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
-import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { sameBounds } from './window-notes.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopFrame {
   picture: Picture;

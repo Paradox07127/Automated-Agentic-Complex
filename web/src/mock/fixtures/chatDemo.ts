@@ -19,7 +19,7 @@ const FACT_TEXT: Record<string, string> = { f1: factText(F1), f2: factText(F2), 
 
 /** `GET /conversations/{C1}/turns` (oldest first); turn ids match the `/trace/turns` rows, the 14:20 proactive line has none. */
 export const C1_TURNS: WireTurn[] = [
-  wireTurn(C1, 401, 'tr8', 'text', '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。', '好，我先看这周 Endfield 仓库的提交记录，再按目录归到项目里。', atS(14, 14), atS(14, 14, 12)),
+  wireTurn(C1, 401, 'tr8', 'text', '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。', '好，我先看这周 demo-app 仓库的提交记录，再按目录归到项目里。', atS(14, 14), atS(14, 14, 12)),
   wireTurn(C1, 402, 'turn-c1-p20', 'proactive', '', '第一版按日期排好了，放在 ~/Documents/周报/2026-W44 周报.md。', atS(14, 20, 31), atS(14, 20, 34)),
   wireTurn(C1, 403, 'tr7', 'text', '按项目分组，不要按日期。', '改好了：Companion 58 条、agentd 41 条、渲染管线 29 条、其他 14 条。v2 已交付，待复核。我接着生成提交统计表。', atS(14, 25, 51), atS(14, 26)),
   wireTurn(C1, 404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。现在前台正在运行周报任务，我只读看了提交记录；要细查的话，等周报结束后可以开一个任务。', atS(14, 29, 40), atS(14, 29, 46)),
@@ -124,10 +124,10 @@ const row = (conversation_id: string | null) => (o: Proto): WireTraceTurn => ({
 });
 
 const FULL: Proto[] = [
-  { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: { app: 'Terminal', title: 'zsh · ~/Endfield', shot: true }, motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },
+  { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: { app: 'Terminal', title: 'zsh · ~/demo-app', shot: true }, motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },
   { turn_id: 'turn-c1-p20', start: at(14, 20, 31), ms: 2900, ttft: 1020, src: 'proactive', obs: { app: 'Terminal', title: 'python · ~/Documents/周报', shot: false }, motion: { name: '开口说话', ms: 2000 }, judge: [0.74, 0.2, 0.06], model: { name: 'claude-sonnet-4-5', in: 2410, cache: 2100, out: 64, cost: 0.008 } },
   { turn_id: 'tr7', start: at(14, 26, 2), ms: 3400, ttft: 1340, obs: { app: 'Terminal', title: 'python 统计 · ~/Documents/周报', shot: true }, motion: { name: '点头附和', ms: 1200 }, judge: [0.82, 0.12, 0.06], model: { name: 'claude-sonnet-4-5', in: 3120, cache: 2480, out: 220, cost: 0.0126 } },
-  { turn_id: 'tr3', start: at(14, 29, 12), ms: 5200, ttft: 1620, obs: { app: 'Terminal', title: 'git log · ~/Endfield/app', shot: true }, fail: 'tts', judge: [0.88, 0.09, 0.03], model: { name: 'claude-sonnet-4-5', in: 3380, cache: 2600, out: 184, cost: 0.013 } },
+  { turn_id: 'tr3', start: at(14, 29, 12), ms: 5200, ttft: 1620, obs: { app: 'Terminal', title: 'git log · ~/demo-app/app', shot: true }, fail: 'tts', judge: [0.88, 0.09, 0.03], model: { name: 'claude-sonnet-4-5', in: 3380, cache: 2600, out: 184, cost: 0.013 } },
 ];
 
 const SPARSE: Proto[] = [
@@ -176,7 +176,7 @@ export const MEETUP_TURNS: WireTurn[] = [
 export const MEETUP_CONV: WireConversation = { id: MEETUP, character_id: CHARACTER, title: '应龙特勤队见面会', pinned: false, archived: false, revision: 1, created_at: atS(13, 58), updated_at: atS(14, 2, 4), turn_count: 4, active: false, preview: '' };
 
 /** 佩丽卡 (`voice_a`), not on the desktop: her topics and their turns. */
-export const OTHER = 'voice_a';
+const OTHER = 'voice_a';
 export const HANDOVER = 'da1e2f3a4b5c6d7e8f9a0b1c2d3e4f51';
 const SHIFT = 'da2e3f4a5b6c7d8e9f0a1b2c3d4e5f62';
 const OLD_PROTOCOL = 'da3e4f5a6b7c8d9e0f1a2b3c4d5e6f73';

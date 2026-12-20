@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
 import { webLogsDir } from '../common/config.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
-import { ERROR_FILES, LOG_SOURCES, type LogSourceId } from '../common/log-line.ts';
+import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
+import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 const prepared = new Set<string>();
 

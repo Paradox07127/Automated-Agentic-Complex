@@ -6,8 +6,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import { componentStoreDir, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
-import { asObject } from '../common/json.ts';
+import { componentStoreDir, ConfigError, IDS, parseConfig } from '../common/config.ts';
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
@@ -15,7 +14,8 @@ import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './config-store.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
-import { errorText } from '../common/error-text.ts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 interface Distribution { id: string; port: number; buildVersion: string; defaultCharacter: string | null }
 

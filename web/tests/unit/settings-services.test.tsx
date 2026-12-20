@@ -3,7 +3,6 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
-import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -17,6 +16,7 @@ import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
 configure({ asyncUtilTimeout: 3000 });

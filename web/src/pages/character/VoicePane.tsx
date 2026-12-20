@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge, type ImportState } from '../../bridge';
+import { getBridge } from '../../bridge';
 import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, seg } from '../../bridge/agentd';
 import { bridgeFailure } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
@@ -27,6 +27,7 @@ import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { demo as slot } from './demoSlot';
 import { voiceLines } from './voiceLines';
+import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import rowStyles from './SettingRows.module.css';
 import styles from './VoicePane.module.css';
 

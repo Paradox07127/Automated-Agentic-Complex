@@ -9,7 +9,7 @@ import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
 
-export interface ScheduleDetailProps {
+interface ScheduleDetailProps {
   s: Schedule;
   now: number;
   /** Undefined while still reading; null when the read failed. */

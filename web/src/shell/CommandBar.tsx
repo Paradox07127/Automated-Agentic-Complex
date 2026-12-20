@@ -10,6 +10,7 @@ import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
 import { offReason, routeOff } from './switches';
 import type { PageRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 import styles from './CommandBar.module.css';
 import more from './CommandBar.more.module.css';
 
@@ -86,7 +87,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   const route = (id: string) => routes.find((r) => r.id === id);
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false);
   // The layout renders the bar again on every route change, so the hash read here is the pane open now.
-  const onDance = activeId === 'character' && new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('pane') === 'mmd';
+  const onDance = activeId === 'character' && hashQuery().get('pane') === 'mmd';
   // Each row as on 主页's key, with a line of what the page is for; a page whose plug-in is off says which switch opens it.
   const toItem = (r: PageRoute): MenuItem => {
     const off = routeOff(r, plugins);

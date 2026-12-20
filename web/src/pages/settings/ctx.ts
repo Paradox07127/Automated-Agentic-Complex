@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Capabilities, PermissionKind, PermissionState } from '../../bridge';
+import type { Capabilities, PermissionState } from '../../bridge';
 import { fromRuntimePublic } from '../../domain/adapt';
 import type { WireBlacklist, WireRuntimePublic } from '../../domain/wire';
 import type { DiagView } from './diag';
@@ -9,6 +9,7 @@ import type { Native, SchemaRow } from './native';
 import type { GroupId } from '../../domain/pageTabs';
 import type { WireModelSettings, WireScope } from './wire';
 import type { Go } from '../../shell/nav';
+import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** `/character/runtime` as one row per backend, with the reply it came from. */
 export type RuntimeView = ReturnType<typeof fromRuntimePublic> & { wire: WireRuntimePublic };

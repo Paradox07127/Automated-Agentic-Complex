@@ -12,9 +12,10 @@ import { TasksGate } from '../../src/pages/tasks/Gate';
 import { route as tasksRoute } from '../../src/pages/tasks/route';
 import { setDevMode } from '../../src/shell/devMode';
 import { HeaderSlotContext, type HeaderSlotValue } from '../../src/shell/headerSlot';
-import { DEFAULT_PLUGINS, pluginKey, setPlugins, type PluginId, type PluginState } from '../../src/shell/plugins';
+import { DEFAULT_PLUGINS, pluginKey, setPlugins, type PluginState } from '../../src/shell/plugins';
 import { routeBlock, routeOff } from '../../src/shell/switches';
 import { pluginsReset } from './plugins';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 const only = (...on: PluginId[]): PluginState =>
   Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [id, on.includes(id as PluginId)])) as PluginState;

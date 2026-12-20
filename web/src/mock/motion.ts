@@ -1,11 +1,11 @@
 // The motion source switch and her motion library in agentd's shapes (agent/agentd/motion/settings.py, routes.py); the demo
 // starts on the `game` backend with six motions, none under `demo=motion-empty`.
 import type { MotionSource } from '../pages/settings/api';
-import { hashParam, NOW } from './fixtures';
+import { NOW } from './fixtures';
+import { bad, obj, ok } from './respond';
 import type { MockResponse, MockRoute } from './types';
+import { hashQuery } from '../ui/pageQuery';
 
-const ok = (body: unknown): MockResponse => ({ status: 200, body });
-const bad = (error: string): MockResponse => ({ status: 400, body: { error } });
 const unknown: MockResponse = { status: 404, body: { error: 'unknown_motion' } };
 
 const SAVED: { backend: MotionSource['backend']; token: string; ambient: boolean } = { backend: 'game', token: '', ambient: false };
@@ -29,7 +29,7 @@ const LIBRARY = [
   { id: 'gm-00000000000000a1', prompt: '开心地挥手，再转一圈', source: 'try', length_s: 4, created: NOW_S - 50000, plays: 3, kept: false },
 ];
 
-const empty = () => hashParam('demo') === 'motion-empty';
+const empty = () => hashQuery().get('demo') === 'motion-empty';
 const find = (id: string | undefined) => (empty() ? undefined : LIBRARY.find((m) => m.id === id));
 
 export const routes: MockRoute[] = [
@@ -38,7 +38,7 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/motion/settings',
     handler: ({ body }) => {
-      const b = (body != null && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+      const b = obj(body);
       if (!('backend' in b) || Object.keys(b).some((k) => !['backend', 'token', 'ambient'].includes(k))) return bad('invalid_payload');
       if (b.backend !== 'game' && b.backend !== 'generated') return bad('invalid_backend');
       if ('token' in b && (typeof b.token !== 'string' || b.token.length > 4096)) return bad('invalid_token');
@@ -54,7 +54,7 @@ export const routes: MockRoute[] = [
     handler: ({ params, body }) => {
       const m = find(params.id);
       if (!m) return unknown;
-      const b = (body != null && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+      const b = obj(body);
       if (Object.keys(b).join() !== 'kept' || typeof b.kept !== 'boolean') return bad('invalid_payload');
       if (b.kept && !m.kept && LIBRARY.filter((r) => r.kept).length >= KEPT_MAX) return { status: 409, body: { error: 'library_full' } };
       m.kept = b.kept;

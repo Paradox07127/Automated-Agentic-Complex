@@ -4,7 +4,7 @@ import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
-import { asObject } from './json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type Obj = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);

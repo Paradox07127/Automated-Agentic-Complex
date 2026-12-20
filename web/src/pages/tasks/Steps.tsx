@@ -14,7 +14,7 @@ const WORD = {
   pending: 'tasks:steps.pending',
 } as const satisfies Record<PlanStep['status'], string>;
 
-export interface StepsProps {
+interface StepsProps {
   steps: PlanStep[];
   /** Papers for the step she waits on; with none of her steps waiting they get a step of their own. */
   decision: { title: string; note: string; papers: ReactNode } | null;

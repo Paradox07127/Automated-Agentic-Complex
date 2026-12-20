@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
+import { pluginKey, usePlugins } from '../../shell/plugins';
 import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
 import { useDanceOffStops } from '../mmd/stopDesk';

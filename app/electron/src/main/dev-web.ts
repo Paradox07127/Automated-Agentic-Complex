@@ -1,6 +1,6 @@
 // The scheme's answers from the vite dev server for a repo launch with `--dev-web-server` (common/dev-web.ts).
 import { devCsp, devTarget } from '../common/dev-web.ts';
-import { errorText } from '../common/error-text.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** What of the page's request vite reads: it answers a stylesheet `<link>` with CSS and an `import` of it with a module. */
 const FORWARDED = ['accept', 'sec-fetch-dest'];

@@ -100,14 +100,14 @@ export function request<T>(method: HttpMethod, path: string, body?: unknown, hea
   return getBridge().agentd.request<T>(method, path, sent, headers);
 }
 
-/** agentd call; resolves with the 2xx body, else throws AgentdCallError whose message is the backend detail for a toast. */
+/** agentd call; resolves with the 2xx body (null on a 204), else throws AgentdCallError whose message is the backend detail for a toast. */
 export async function call<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<T> {
   const res = await request<T>(method, path, body, headers);
-  if (res.status < 200 || res.status >= 300 || res.body == null) {
+  if (res.status < 200 || res.status >= 300 || (res.body == null && res.status !== 204)) {
     const message = res.error?.detail ?? res.error?.code ?? `HTTP ${res.status}`;
     throw new AgentdCallError(res.status, res.error?.code ?? `http_${res.status}`, res.error?.detail, res.body, message);
   }
-  return res.body;
+  return res.body as T;
 }
 
 export const get = <T>(path: string) => call<T>('GET', path);

@@ -1,9 +1,11 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
-import { atS, CHARACTERS, DAY, hashParam, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
+import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
 import { BOARD_C1_TURNS, C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
-import type { MockResponse, MockRoute } from './types';
+import { bad, obj, ok } from './respond';
+import type { MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
+import { hashQuery } from '../ui/pageQuery';
 
 // Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `?fail=1` selects
 // the error demos and `?demo=sparse` the one-conversation list; the page adds them only on the fake bridge.
@@ -66,9 +68,6 @@ const BOARD_ROWS: WireConversation[] = [
 /** history.py Conversations `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
 const asTurn = ({ conversation_id: _c, ...t }: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
 
-const ok = (status: number, body: unknown): MockResponse => ({ status, body });
-const err = (status: number, error: string): MockResponse => ({ status, body: { error } });
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 const versioned = (body: unknown) => Number.isInteger(obj(body).expected_version);
 /** `quote_turn` names a turn of this conversation and which side of it. */
 const quotes = (quote: unknown, of: WireTurn[]) => {
@@ -127,7 +126,7 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
     return null;
   };
   // 主页's `demo=palette`: C1 as long as the mockup's ⌘K says.
-  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashParam('demo') === 'palette' ? { turn_count: 33 } : {}) });
+  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashQuery().get('demo') === 'palette' ? { turn_count: 33 } : {}) });
   const busyFor = (p: Pool, character: string) => p === full && !board && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;
@@ -158,18 +157,18 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations',
       handler: ({ query }) => {
         const character = query.get('character') ?? present();
-        if (!CHARACTERS.some((c) => c.id === character)) return err(404, 'unknown_character');
-        if (query.get('fail')) return err(503, 'no_history');
+        if (!CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
+        if (query.get('fail')) return bad('no_history', 503);
         current = query.get('demo') === 'sparse' ? sparse : full;
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
-        return ok(200, { conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });
+        return ok({ conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });
       },
     },
     {
       method: 'GET',
       path: '/conversations/:id/turns',
-      handler: ({ params }) => (find(params.id) ? ok(200, { turns: (turns[params.id ?? ''] ?? []).map(asTurn), before: null }) : err(404, 'unknown_conversation')),
+      handler: ({ params }) => (find(params.id) ? ok({ turns: (turns[params.id ?? ''] ?? []).map(asTurn), before: null }) : bad('unknown_conversation', 404)),
     },
     {
       method: 'POST',
@@ -177,9 +176,9 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       handler: ({ body }) => {
         const b = obj(body);
         const character = 'character_id' in b ? b.character_id : present();
-        if (typeof character !== 'string' || !CHARACTERS.some((c) => c.id === character)) return err(404, 'unknown_character');
-        if (busyFor(current, character)) return err(409, 'busy');
-        return ok(201, open(current, character, typeof b.title === 'string' ? b.title : '新对话'));
+        if (typeof character !== 'string' || !CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
+        if (busyFor(current, character)) return bad('busy', 409);
+        return ok(open(current, character, typeof b.title === 'string' ? b.title : '新对话'), 201);
       },
     },
     {
@@ -187,16 +186,16 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id',
       handler: ({ params, body }) => {
         const hit = find(params.id);
-        if (!hit) return err(404, 'unknown_conversation');
+        if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
         const b = obj(body);
-        if (busyFor(p, row.character_id) && p.actives[row.character_id] === row.id && b.archived) return err(409, 'busy');
-        if (!versioned(body) || Object.keys(b).length < 2) return err(400, 'invalid_conversation_update');
-        if (b.expected_version !== row.revision) return err(409, 'version_conflict');
+        if (busyFor(p, row.character_id) && p.actives[row.character_id] === row.id && b.archived) return bad('busy', 409);
+        if (!versioned(body) || Object.keys(b).length < 2) return bad('invalid_conversation_update');
+        if (b.expected_version !== row.revision) return bad('version_conflict', 409);
         const patch = Object.fromEntries((['title', 'pinned', 'archived'] as const).filter((k) => k in b).map((k) => [k, b[k]]));
         Object.assign(row, patch, { revision: row.revision + 1 });
         if (b.archived && p.actives[row.character_id] === row.id) open(p, row.character_id, '新对话');
-        return ok(200, shown(p, row));
+        return ok(shown(p, row));
       },
     },
     {
@@ -204,16 +203,16 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id',
       handler: ({ params, body }) => {
         const hit = find(params.id);
-        if (!hit) return err(404, 'unknown_conversation');
+        if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
-        if (busyFor(p, row.character_id)) return err(409, 'busy');
-        if (!versioned(body)) return err(400, 'invalid_conversation_update');
-        if (obj(body).expected_version !== row.revision) return err(409, 'version_conflict');
+        if (busyFor(p, row.character_id)) return bad('busy', 409);
+        if (!versioned(body)) return bad('invalid_conversation_update');
+        if (obj(body).expected_version !== row.revision) return bad('version_conflict', 409);
         p.rows.splice(p.rows.indexOf(row), 1);
         delete turns[row.id];
         delete runs[row.id];
         if (p.actives[row.character_id] === row.id) open(p, row.character_id, '新对话');
-        return ok(200, { deleted: true });
+        return ok({ deleted: true });
       },
     },
     {
@@ -221,15 +220,15 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id/activate',
       handler: ({ params, body }) => {
         const hit = find(params.id);
-        if (!hit) return err(404, 'unknown_conversation');
+        if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
-        if (busyFor(p, row.character_id)) return err(409, 'busy');
-        if (!versioned(body)) return err(400, 'invalid_conversation_update');
-        if (obj(body).expected_version !== row.revision) return err(409, 'version_conflict');
-        if (row.archived) return err(409, 'archived');
+        if (busyFor(p, row.character_id)) return bad('busy', 409);
+        if (!versioned(body)) return bad('invalid_conversation_update');
+        if (obj(body).expected_version !== row.revision) return bad('version_conflict', 409);
+        if (row.archived) return bad('archived', 409);
         p.actives[row.character_id] = row.id;
         row.revision += 1;
-        return ok(200, shown(p, row));
+        return ok(shown(p, row));
       },
     },
     {
@@ -237,19 +236,19 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id/messages',
       handler: ({ params, query, body }) => {
         const hit = find(params.id);
-        if (!hit) return err(404, 'unknown_conversation');
+        if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
-        if (query.get('fail')) return err(503, 'no_llm');
+        if (query.get('fail')) return bad('no_llm', 503);
         const b = obj(body);
         const text = b.text;
-        if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'scope_id', 'quote_turn'].includes(k))) return err(400, 'invalid_text');
-        if ('look' in b && typeof b.look !== 'boolean') return err(400, 'invalid_look');
-        if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128)) return err(400, 'invalid_scope_id');
-        if ('quote_turn' in b && !quotes(b.quote_turn, turns[row.id] ?? [])) return err(400, 'invalid_quote_turn');
-        if (row.archived) return err(409, 'archived');
-        if (row.character_id !== present()) return ok(409, { error: 'character_not_present', character_id: row.character_id });
-        if (p.actives[row.character_id] !== row.id) return err(409, 'conversation_not_active');
-        return ok(202, line(row, text));
+        if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'scope_id', 'quote_turn'].includes(k))) return bad('invalid_text');
+        if ('look' in b && typeof b.look !== 'boolean') return bad('invalid_look');
+        if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128)) return bad('invalid_scope_id');
+        if ('quote_turn' in b && !quotes(b.quote_turn, turns[row.id] ?? [])) return bad('invalid_quote_turn');
+        if (row.archived) return bad('archived', 409);
+        if (row.character_id !== present()) return ok({ error: 'character_not_present', character_id: row.character_id }, 409);
+        if (p.actives[row.character_id] !== row.id) return bad('conversation_not_active', 409);
+        return ok(line(row, text), 202);
       },
     },
     {
@@ -258,10 +257,10 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       // turns.py say(): the line goes to the active topic of the character on the desktop, opened when she has none.
       handler: ({ body }) => {
         const text = obj(body).text;
-        if (typeof text !== 'string' || text.trim() === '') return err(400, 'invalid_text');
+        if (typeof text !== 'string' || text.trim() === '') return bad('invalid_text');
         const who = present();
         const row = full.rows.find((c) => c.id === full.actives[who]) ?? open(full, who, '新对话');
-        return ok(202, line(row, text));
+        return ok(line(row, text), 202);
       },
     },
     {
@@ -269,20 +268,20 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id/cancel',
       handler: ({ params, body }) => {
         const b = obj(body);
-        if (Object.keys(b).length !== 2 || typeof b.run_id !== 'string' || !Number.isInteger(b.generation)) return err(400, 'invalid_payload');
+        if (Object.keys(b).length !== 2 || typeof b.run_id !== 'string' || !Number.isInteger(b.generation)) return bad('invalid_payload');
         const hit = find(params.id);
-        if (!hit) return err(404, 'unknown_conversation');
+        if (!hit) return bad('unknown_conversation', 404);
         const run = runs[hit.row.id];
         // control_panel.py: a run other than the conversation's latest one is not cancelled.
-        if (!run || run.run_id !== b.run_id || run.generation !== b.generation) return ok(409, { error: 'run_changed', run_id: run?.run_id ?? null, generation: run?.generation ?? null });
+        if (!run || run.run_id !== b.run_id || run.generation !== b.generation) return ok({ error: 'run_changed', run_id: run?.run_id ?? null, generation: run?.generation ?? null }, 409);
         if (run.stop?.()) {
           Object.assign(run.turn, { state: 'cancelled', reply: '' });
           hit.row.preview = previewOf(turns[hit.row.id], hit.row.preview);
         }
-        return ok(202, { run_id: b.run_id, cancellation_requested: true });
+        return ok({ run_id: b.run_id, cancellation_requested: true }, 202);
       },
     },
-    { method: 'POST', path: '/chat/prewarm', handler: () => ok(200, { ready: true }) },
+    { method: 'POST', path: '/chat/prewarm', handler: () => ok({ ready: true }) },
   ];
 }
 

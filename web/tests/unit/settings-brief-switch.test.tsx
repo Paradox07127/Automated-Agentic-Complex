@@ -9,9 +9,10 @@ import { runtimeView } from '../../src/pages/settings/ctx';
 import { usePluginFlip } from '../../src/pages/settings/flip';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import type { Native } from '../../src/pages/settings/native';
-import { pluginKey, type PluginId } from '../../src/shell/plugins';
+import { pluginKey } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 const piRuntime = () => runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: 'anthropic', auth_source: 'api_key' } as WireRuntimePublic);
 let native: Native;

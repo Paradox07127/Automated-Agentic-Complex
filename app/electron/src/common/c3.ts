@@ -2,8 +2,8 @@
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import { finite, isObject } from './json.ts';
-import type { ShellPlatform } from './config.ts';
 import { current } from './settings.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;

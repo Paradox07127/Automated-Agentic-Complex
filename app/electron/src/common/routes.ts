@@ -4,8 +4,6 @@ import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import type { Surface } from './bridge.ts';
 import { isObject } from './json.ts';
 
-export { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
-
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
 export interface Route { method: string; path: string; class: string; surfaces: string[] }
 

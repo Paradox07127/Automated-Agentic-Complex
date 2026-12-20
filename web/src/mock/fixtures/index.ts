@@ -10,7 +10,6 @@ export * from './sessions';
 export * from './character';
 export * from './diag';
 export * from './settings';
-export * from './conversations';
 export * from './pick';
 export * from './wire/work';
 export * from './wire/runs';

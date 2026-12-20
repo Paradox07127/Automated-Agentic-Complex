@@ -1,6 +1,6 @@
 // The page's own drawn marks: log level shapes and the step icons the shared icon set has no match for.
-import type { LogLevel } from '../../bridge/logs';
 import type { StepIcon } from './steps';
+import type { LogLevel } from '../../../../protocol/ui-bridge/shell.mts';
 
 const LEVEL: Readonly<Record<LogLevel, string>> = {
   err: 'M1.4 0L5 3.6 8.6 0 10 1.4 6.4 5 10 8.6 8.6 10 5 6.4 1.4 10 0 8.6 3.6 5 0 1.4z',

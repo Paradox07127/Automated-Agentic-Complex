@@ -1,9 +1,9 @@
 // The global hot keys: config.json's names as global shortcuts. A name that is no hot key, or one another program holds,
 // logs, and with a `notify` port (快速输入's) also posts a notification. A recorded key press as config.json names it.
 import { i18n } from './i18n.ts';
-import type { ShellPlatform } from './config.ts';
 import type { SelectionDecision } from './screen-context.ts';
 import { canonicalHotkey } from './settings.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
 

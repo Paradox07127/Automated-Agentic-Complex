@@ -1,7 +1,7 @@
 // The user manual of docs/manual, bundled into the app: each entry's head and body, in index.json's group order then `order`.
 import index from '../../../../docs/manual/index.json' with { type: 'json' };
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId } from '../../shell/plugins';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 const KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'tour', 'related']);
 

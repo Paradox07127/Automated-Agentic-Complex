@@ -51,7 +51,7 @@ const FACTS: WireFact[] = [
   fact({
     fact_id: F2,
     kind: 'fact',
-    text: '在 Endfield 仓库工作，主要改 app/ 和 agent/',
+    text: '在 demo-app 仓库工作，主要改 app/ 和 agent/',
     source: 'observed_context',
     recorded_at: daysAgoS(3, 10, 20),
     uses_today: 2,

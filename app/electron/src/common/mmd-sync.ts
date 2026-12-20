@@ -3,9 +3,7 @@ import { MMD_SYNC_IDLE, type MmdSyncState } from '../../../../protocol/ui-bridge
 import { MotionFailureError, resultLine } from './character.ts';
 import { i18n } from './i18n.ts';
 import { type ImportProgress, moves } from './import-state.ts';
-import { errorText } from './error-text.ts';
-
-export { MMD_SYNC_IDLE, type MmdSyncState };
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** The result line of `motion_tool.py mmd-sync`. */
 export interface MmdSyncResult {

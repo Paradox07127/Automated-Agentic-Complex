@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import type { WireVoiceBaseModel, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -15,6 +14,7 @@ import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 configure({ asyncUtilTimeout: 3000 });
 

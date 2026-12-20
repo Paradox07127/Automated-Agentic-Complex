@@ -6,7 +6,6 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import type { WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -18,6 +17,7 @@ import { VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 configure({ asyncUtilTimeout: 3000 });
 

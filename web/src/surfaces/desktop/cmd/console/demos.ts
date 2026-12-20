@@ -1,6 +1,6 @@
 // Menu bar preview states in stack.html#/console?demo=<name>; the fake bridge reads the same names (`empty`: nothing
 // waiting, `console-unread`: unread announcements).
-import { stackQuery } from '../../../stack/stackQuery';
+import { pageQuery } from '../../../../ui/pageQuery';
 
 interface ConsoleDemo {
   /** Simulate the service being down while the browser bridge stays connected. */
@@ -18,5 +18,5 @@ export const CONSOLE_DEMOS: Record<string, ConsoleDemo> = {
 };
 
 export function consoleDemo(): ConsoleDemo {
-  return CONSOLE_DEMOS[stackQuery().get('demo') ?? ''] ?? {};
+  return CONSOLE_DEMOS[pageQuery().get('demo') ?? ''] ?? {};
 }

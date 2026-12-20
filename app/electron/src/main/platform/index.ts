@@ -8,7 +8,7 @@ import type {
   App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
 } from 'electron';
 import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
-import { IDS, type ShellPlatform } from '../../common/config.ts';
+import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
@@ -16,7 +16,8 @@ import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const mac = process.platform === 'darwin';
 

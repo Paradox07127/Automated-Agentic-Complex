@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getBridge, type CharacterEntry, type MmdSyncState } from '../../bridge';
+import { getBridge, type CharacterEntry } from '../../bridge';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import type { MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 interface HostCharacter {
   /** The character the shell and agentd agree on; null until known. */

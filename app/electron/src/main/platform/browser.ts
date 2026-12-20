@@ -1,8 +1,8 @@
 // Where the browsers find the native messaging host; apart from index.ts, which browser-host.ts imports.
 import { homedir } from 'node:os';
-import type { ShellPlatform } from '../../common/config.ts';
 import { HOST_KEYS, macHostKeys, manifestDirs, regExe, type RegistryPort } from '../browser-host.ts';
 import { shellPlatform } from './index.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `syncBrowserHost`'s registry and keys: HKCU's keys through reg.exe on Windows; the macOS browsers' NativeMessagingHosts
  *  directories. */

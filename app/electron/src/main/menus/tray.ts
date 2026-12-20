@@ -1,9 +1,9 @@
 // The menu bar icon's menu, built afresh each time it opens.
-import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { menuBarKeys } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, page, SEPARATOR, submenu } from './items.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `checkUpdates`: 检查更新; absent in a dev run, which greys it. */
 export type TrayPorts = MenuPorts & { checkUpdates?(): void };

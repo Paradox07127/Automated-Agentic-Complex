@@ -3,7 +3,7 @@
 // The privacy rules are attention.ts's (`hides`, `redactText`, `mayBePrivate`); this file only applies them per event.
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
-import { asObject } from './json.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
 

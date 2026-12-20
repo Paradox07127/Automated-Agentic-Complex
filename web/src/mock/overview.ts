@@ -1,10 +1,11 @@
 // Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
 import { isoWithOffset } from '../domain/units';
 import type { WireCommitment, WireDaySegments, WireDaySession, WireState } from '../pages/overview/wire';
-import { atS, BOARD_DELIVERIES, BOARD_INTERACTIONS, BOARD_TASK_ROWS, DAY, hashParam, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { atS, BOARD_DELIVERIES, BOARD_INTERACTIONS, BOARD_TASK_ROWS, DAY, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { C1, CHARACTER, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T2_LEDGER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
 import { obj, ok } from './respond';
+import { hashQuery } from '../ui/pageQuery';
 
 const NOW_S = NOW / 1000;
 /** agentd's default `date` (server.py: today); the fixtures' day. */
@@ -66,7 +67,7 @@ function daySegments(date: string): WireDaySegments {
 function snapshot(demo: string | null) {
   const nowait = demo === 'nowait';
   // `board=1`: the brief mockup's day, with no approval waiting.
-  const board = hashParam('board') === '1';
+  const board = hashQuery().get('board') === '1';
   const deliveries = board ? BOARD_DELIVERIES : WIRE_DELIVERIES;
   return {
     stream_epoch: '7c1e0a42',

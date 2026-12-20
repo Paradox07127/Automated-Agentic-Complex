@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
-import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
-import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
+import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
 import { Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, TableCell, TableHead, TableRow, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
@@ -18,6 +17,7 @@ import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './Bre
 import { ComponentLine, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
+import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 import band from '../band.module.css';
 import rows from '../rows.module.css';
 import styles from './Services.module.css';

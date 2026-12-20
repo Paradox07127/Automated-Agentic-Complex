@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
-  type ShellPlatform,
 } from '../common/config.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
 import { defaultDirs, rendererNeedsVulkanFrame, shellPlatform } from './platform/index.ts';
+import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
 /** Shared with the browser extension's native host. */

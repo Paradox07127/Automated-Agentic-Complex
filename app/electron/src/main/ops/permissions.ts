@@ -3,13 +3,12 @@
 // for: the helper does both. Windows' is the toast setting of the app, which the helper reads and the user changes in Settings.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import type { ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
-import { DRAG_GRANTS, type DragGrantKind, PERMISSION_KINDS, type PermissionKind } from '../../../../../protocol/ui-bridge/shell.mts';
+import { DRAG_GRANTS, type DragGrantKind, PERMISSION_KINDS, type PermissionKind, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { finite } from '../interactive-overlay.ts';
 import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
-import { errorText } from '../../common/error-text.ts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 type WebState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
 type Helper = NonNullable<OpsContext['helper']>;

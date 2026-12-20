@@ -2,7 +2,7 @@
 import type { ChangeOption, WireCard, WireGame, WireSlot } from './api';
 
 /** open: can be bought; sold: bought this visit; poor: costs more gold than the user has; full: a relic with every slot taken. */
-export type SlotState = 'open' | 'sold' | 'poor' | 'full';
+type SlotState = 'open' | 'sold' | 'poor' | 'full';
 
 export interface SlotView {
   index: number;
@@ -12,7 +12,7 @@ export interface SlotView {
   off: number;
 }
 
-export interface ShelfView {
+interface ShelfView {
   slots: SlotView[];
   gold: number;
   refreshCost: number;

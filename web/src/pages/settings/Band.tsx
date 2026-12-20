@@ -1,12 +1,11 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
 import { Btn, Fold, InfoTip, Pill, StatusTag } from '../../ui';
 import { navigate } from '../../shell/nav';
-import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { eitherText, PLUGIN_OPEN, pluginBlock, unmetRequires } from '../../shell/switches';
 import { useControls } from './controls';

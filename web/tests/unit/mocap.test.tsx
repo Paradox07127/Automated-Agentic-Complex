@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, MocapCaptureResult, ServiceRecord } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, MocapCaptureResult } from '../../src/bridge/protocol';
 import { MocapTry } from '../../src/pages/mmd/MocapTry';
 import { pluginsOn, pluginsReset } from './plugins';
+import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 let bridge: AgenticComplexBridge;
 const toast = vi.fn();

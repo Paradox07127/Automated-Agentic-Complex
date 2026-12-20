@@ -3,11 +3,9 @@ import memorySessions from '../../../protocol/C6-agentd-api/fixtures/memory-sess
 import memoryTasks from '../../../protocol/C6-agentd-api/fixtures/memory-tasks.json';
 import memoryTask from '../../../protocol/C6-agentd-api/fixtures/memory-task.json';
 import { paused } from './memory';
+import { bad, obj, ok } from './respond';
 import type { MockResponse, MockRoute } from './types';
 
-const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
-const bad = (error: string, status = 400, extra: object = {}): MockResponse => ({ status, body: { error, ...extra } });
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
 /** `?demo=absent`, which the 今天 page sends to the fake bridge only: an agentd without these routes. */
 const absent = (query: URLSearchParams): MockResponse | null => (query.get('demo') === 'absent' ? { status: 0, body: null, error: { code: 'unclassified_route' } } : null);
