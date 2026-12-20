@@ -2,7 +2,7 @@
 // with refresh and the red 结束购买 at the right; the two players' heads and whether each is ready on the left; the shelf of 3
 // to 5 goods in the middle; the user's cap and extra points, carrots, blessing bar and deck along the bottom with the buy key.
 // A good is picked first and bought with the key; its lock keeps it through a refresh.
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ShopAction, WireGame, Who } from './api';
@@ -34,12 +34,17 @@ export interface ShopPanelProps {
 export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
-  const shelf = shelfView(game, (id) => isExtra(art, id));
-  const [picked, setPicked] = useState<number | null>(null);
+  const shelf = shelfView(game);
+  // A refresh puts another good at an unlocked slot: the pick holds the good it was made on.
+  const [picked, setPicked] = useState<{ index: number; id: string | null } | null>(null);
   const me = view.sides!.user;
   const she = view.sides!.character;
   if (!shelf) return null;
-  const chosen = shelf.slots.find((s) => s.index === picked && s.state === 'open') ?? null;
+  const isPicked = (s: SlotView) => s.index === picked?.index && s.slot.id === picked.id;
+  const pick = shelf.slots.find(isPicked) ?? null;
+  const chosen = pick?.state === 'open' ? pick : null;
+  // A poor or full good can be picked: the key says why it cannot be bought.
+  const cannot = pick?.state === 'poor' ? t('shop.poor') : pick?.state === 'full' ? t('shop.full') : null;
   const takesSlot = chosen?.slot.kind === 'relic' && !isExtra(art, chosen.slot.id);
   const waiting = busy != null;
   const refreshPoor = shelf.refreshCost > shelf.gold;
@@ -72,7 +77,8 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
       <div className={styles.actions}>
         <span className={styles.refresh}>
           <GameKey
-            label={t('shop.refresh', { n: shelf.refreshCost })}
+            label={t('shop.refresh')}
+            name={t('shop.refreshCost', { n: shelf.refreshCost })}
             busy={busy === 'refresh'}
             off={refreshPoor ? t('shop.poor') : waiting ? t('reason.busy') : null}
             onPress={() => onShop({ action: 'refresh' }, 'refresh')}
@@ -95,15 +101,15 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
         <Player who="character" side={she} seat={seats.character} onInfo={onInfo} />
       </ul>
 
-      <ol className={styles.shelf} aria-label={t('shop.shelf')} style={{ '--slots': shelf.slots.length } as CSSProperties}>
+      <ol className={styles.shelf} aria-label={t('shop.shelf')}>
         {shelf.slots.map((s) => (
           <Good
             key={`${s.index}-${s.slot.id}`}
             s={s}
             art={art}
-            picked={picked === s.index}
+            picked={isPicked(s)}
             busy={waiting}
-            onPick={() => setPicked(picked === s.index ? null : s.index)}
+            onPick={() => setPicked(isPicked(s) ? null : { index: s.index, id: s.slot.id })}
             onLock={() => onShop({ action: 'lock', slot: s.index }, `lock-${s.index}`)}
           />
         ))}
@@ -180,9 +186,9 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
         </section>
         <span className={styles.buy} data-ready={chosen != null || undefined}>
           <GameKey
-            label={chosen ? t('shop.buy') : t('shop.pick')}
+            label={chosen ? t('shop.buy') : (cannot ?? t('shop.pick'))}
             busy={busy === 'buy'}
-            off={!chosen ? t('shop.pick') : waiting ? t('reason.busy') : null}
+            off={!chosen ? (cannot ?? t('shop.pick')) : waiting ? t('reason.busy') : null}
             onPress={() => {
               if (!chosen) return;
               onShop({ action: 'buy', slot: chosen.index }, 'buy');
@@ -199,10 +205,13 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
   );
 }
 
-/** One of the shop's game keys: its icon and label; `off` says why it cannot be pressed now. */
-function GameKey({ label, busy, off, onPress, children }: { label: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode }) {
+/** One of the shop's game keys: its icon and label; `name` its name for a reader when the label is not all of it; `off` says
+ *  why it cannot be pressed now. */
+function GameKey({ label, name, busy, off, onPress, children }: {
+  label: string; name?: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode;
+}) {
   return (
-    <button type="button" aria-disabled={off != null || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => off == null && onPress()}>
+    <button type="button" aria-label={name} aria-disabled={off != null || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => off == null && onPress()}>
       {children}
       <span>{label}</span>
     </button>
@@ -218,7 +227,9 @@ function Player({ who, side, seat, onInfo }: { who: Who; side: SideView; seat: S
       <button type="button" aria-label={t('aria.plate', { name: seat.name })} onClick={() => onInfo(who)}>
         {who === 'user' && <img className={styles.self} src={hud('icon_info_02')} alt="" draggable={false} />}
         <Avatar src={seat.head} className={styles.head} />
-        <span className={styles.who}>{seat.name}</span>
+        <span className={styles.who} title={seat.name}>
+          {seat.name}
+        </span>
         <span className={styles.state} data-state={state}>
           <img src={hud(state === 'ready' ? 'deco_card_game_hud_251' : 'deco_card_game_hud_252')} alt="" draggable={false} />
           <span>{t(`shop.${state}`)}</span>
@@ -228,29 +239,42 @@ function Player({ who, side, seat, onInfo }: { who: Who; side: SideView; seat: S
   );
 }
 
-/** One good on the shelf: its lock, discount, icon, name, description and price, greyed once sold. */
+/** One good on the shelf: its lock, discount, icon, name, description and price, greyed once sold; an empty slot when the
+ *  relic pool had nothing left for it. */
 function Good({ s, art, picked, busy, onPick, onLock }: {
   s: SlotView; art: CardFaces['shop'] | null; picked: boolean; busy: boolean; onPick: () => void; onLock: () => void;
 }) {
   const { t } = useTranslation('play');
+  const id = useId();
+  if (s.slot.id === null) return <li className={styles.good} data-state="sold" data-kind={s.slot.kind} />;
   const entry = entryOf(art, s.slot.kind, s.slot.id);
   const name = entry?.name ?? t(`shop.kind.${s.slot.kind}`);
   const extra = s.slot.kind === 'relic' && isExtra(art, s.slot.id);
+  const why = s.state === 'full' || s.state === 'poor';
   return (
-    <li className={styles.good} data-state={s.state} data-picked={picked || undefined} data-kind={s.slot.kind} data-locked={s.slot.locked || undefined}>
-      <button type="button" aria-pressed={picked} disabled={s.state === 'sold'} aria-label={t('shop.goodLabel', { name, n: s.slot.price })} onClick={onPick}>
+    <li className={styles.good} data-state={s.state} data-picked={picked || undefined} data-kind={s.slot.kind}>
+      <button
+        type="button"
+        aria-pressed={picked}
+        disabled={s.state === 'sold'}
+        aria-label={t('shop.goodLabel', { name, n: s.slot.price })}
+        aria-describedby={why ? `${id}-desc ${id}-why` : `${id}-desc`}
+        onClick={onPick}
+      >
         <span className={styles.art}>
           <ItemIcon entry={entry} kind={s.slot.kind} />
         </span>
         <span className={styles.rule} aria-hidden="true" />
         <span className={styles.name}>{name}</span>
         {extra && <span className={styles.flag}>{t('shop.extraRelic')}</span>}
-        <span className={styles.desc}>{entry?.desc ?? ''}</span>
+        <span className={styles.desc} id={`${id}-desc`}>
+          {entry?.desc ?? ''}
+        </span>
         <span className={styles.price}>
-          {s.state === 'full' ? (
-            <span className={styles.why}>{t('shop.full')}</span>
-          ) : (
-            s.state === 'poor' && <span className={styles.why}>{t('shop.poor')}</span>
+          {why && (
+            <span className={styles.why} id={`${id}-why`}>
+              {t(s.state === 'full' ? 'shop.full' : 'shop.poor')}
+            </span>
           )}
           <Coin />
           <b>{s.slot.price}</b>
@@ -260,7 +284,7 @@ function Good({ s, art, picked, busy, onPick, onLock }: {
         {s.state === 'sold' && <span className={styles.sold}>{t('shop.sold')}</span>}
       </button>
       {s.state !== 'sold' && (
-        <button type="button" data-lock aria-pressed={s.slot.locked} aria-busy={busy || undefined} disabled={busy} title={busy ? t('reason.busy') : undefined} onClick={onLock}>
+        <button type="button" data-lock aria-label={t('shop.lockLabel', { name })} aria-pressed={s.slot.locked} aria-busy={busy || undefined} disabled={busy} title={busy ? t('reason.busy') : undefined} onClick={onLock}>
           <img src={hud('icon_shopmain_lock_2')} alt="" draggable={false} />
           {s.slot.locked ? t('shop.unlock') : t('shop.lock')}
         </button>

@@ -109,7 +109,7 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
       <span className={styles.who}>
         <span className={styles.name}>
           <img src={hud(s.who === 'user' ? 'icon_info_02' : 'icon_info_05')} alt="" draggable={false} />
-          <span>{seat.name}</span>
+          <span title={seat.name}>{seat.name}</span>
         </span>
         <span className={styles.hp} role="img" aria-label={t('aria.hp', { hp: s.hp, max: maxHp })}>
           <span className={styles.carrots} aria-hidden="true">

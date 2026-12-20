@@ -25,7 +25,7 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
   const me = view.sides?.user;
   if (!me) return null;
   const art = faces?.shop ?? null;
-  const place = winner === 'character' ? 'second' : 'first';
+  const place = winner === null ? 'tie' : winner === 'character' ? 'second' : 'first';
   return (
     // The whole screen is the dialog: its keys sit at the screen's lower right, outside the card column.
     <div ref={ref} className={styles.scrim} role="dialog" aria-modal="true" aria-label={t('final.title')} data-region>
@@ -39,7 +39,7 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
         </header>
         <div className={styles.rank} data-place={place}>
           <span>{t('final.rank')}</span>
-          <img src={hud('deco_card_game_hud_136')} alt="" draggable={false} />
+          {place !== 'tie' && <img src={hud('deco_card_game_hud_136')} alt="" draggable={false} />}
           <b>{t(`final.${place}`)}</b>
         </div>
         <section className={styles.block} aria-label={t('final.relics')}>

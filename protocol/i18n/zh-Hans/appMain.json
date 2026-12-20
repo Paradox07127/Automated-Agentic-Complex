@@ -154,7 +154,15 @@
   "desktop": {
     "nothingPending": "当前没有待处理事项",
     "notReady": "桌面悬浮层尚未就绪",
-    "tableNotOpened": "牌桌没能打开"
+    "tableNotOpened": "牌桌没能打开：{{why}}",
+    "tableWhy": {
+      "noCharacter": "还没有角色",
+      "noProps": "应用里没有牌桌素材",
+      "unsupported": "角色画面暂不支持牌桌",
+      "unknownRoom": "无法识别要打开的牌桌",
+      "busy": "角色画面正忙，请稍后再试",
+      "unknown": "原因未知"
+    }
   },
   "drop": {
     "motionImported": "已导入动作：{{title}}",

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardsSeat, StreamEvent } from '../../src/bridge';
-import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
+import type { WireCard, WireGame, WireSide } from '../../src/surfaces/desktop/cards/api';
 import { readFace2d } from '../../src/surfaces/desktop/cards/gameUi';
 import { tableOf } from '../../src/surfaces/desktop/cards/table';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
@@ -11,7 +11,10 @@ import { isDisabled } from './dom';
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
 
 function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>; character?: Partial<WireGame['sides']['character']> } = {}): WireGame {
-  const side = { hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, busted: false, stood: false, hp: 10, hp_lost: 0, deck_count: 8 };
+  const side: WireSide = {
+    hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, base_cap: 21, extra_points: 0, base_extra: 0, busted: false, stood: false, timed_out: false, hp: 10,
+    hp_lost: 0, deck_count: 8, deck: [card(9), card(4, 'hearts')], gold: 0, relics: [], relics_used: 0, relic_slots: 4, ready: false, bust_pct: 0, pick_tip: 'bust', remaining: [],
+  };
   const { user, character, ...rest } = o;
   return {
     round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], choice_s: 15, choice_left_s: 12, max_hp: 10,
@@ -115,7 +118,7 @@ describe('CardsRoot', () => {
   it('reads the table again at each step agentd announces, such as a choice that ran out of time', async () => {
     const { paths, answer, feed } = mount(game());
     await settle();
-    answer.table = game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true }, events: [{ type: 'stand', side: 'user', timeout: true }] });
+    answer.table = game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true, timed_out: true }, events: [{ type: 'stand', side: 'user', timeout: true }] });
     feed('station');
     await settle();
     expect(paths).toEqual(['GET /play/blackjack']);
@@ -157,13 +160,13 @@ const FACES: GameArt = {
 };
 const shopGame = (o: Partial<WireGame> = {}) => game({
   phase: 'shop', to_move: null, legal_actions: [], choice_left_s: null, shop_s: 90, shop_left_s: 61,
-  user: { hand: [], gold: 5, relics: ['R1', 'R2'], relic_slots: 4, extra_points: 2, deck: [card(1), card(5, 'hearts')], ready: false },
+  user: { hand: [], gold: 5, relics: ['R1', 'R2'], relics_used: 1, relic_slots: 4, extra_points: 2, deck: [card(1), card(5, 'hearts')], ready: false },
   character: { hand: [], gold: 9, relics: [], relic_slots: 4, deck: [card(2)], ready: true },
   shop: { refresh_cost: 1, pending: null, slots: [
-    { kind: 'relic', id: 'R1', price: 3, full_price: 6, locked: false, sold: false },
-    { kind: 'pack', id: 'PackA', price: 1, full_price: 1, locked: true, sold: false },
-    { kind: 'change', id: 'ChangeA', price: 2, full_price: 2, locked: false, sold: true },
-    { kind: 'relic', id: 'R9', price: 6, full_price: 6, locked: false, sold: false },
+    { kind: 'relic', id: 'R1', price: 3, full_price: 6, locked: false, sold: false, full: false },
+    { kind: 'pack', id: 'PackA', price: 1, full_price: 1, locked: true, sold: false, full: false },
+    { kind: 'change', id: 'ChangeA', price: 2, full_price: 2, locked: false, sold: true, full: false },
+    { kind: 'relic', id: 'R9', price: 6, full_price: 6, locked: false, sold: false, full: false },
   ] },
   ...o,
 });
@@ -179,9 +182,9 @@ describe('CardsRoot shop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 巫术金块' }));
     fireEvent.click(screen.getByRole('button', { name: '购买' }));
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '刷新 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '刷新，1 巫术金块' }));
     await settle();
-    fireEvent.click(screen.getAllByRole('button', { name: '锁定' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '锁定 Relic one' }));
     await settle();
     fireEvent.click(screen.getByRole('button', { name: '结束购买' }));
     await settle();
@@ -344,6 +347,170 @@ it('opens the requested player tab, keeps focus inside and returns it on dismiss
   expect(screen.getByRole('tab', { name: '巫术祝福', selected: true })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   expect(document.activeElement).toBe(blessings);
+});
+
+describe('CardsRoot reads what agentd sends', () => {
+  it('names the enhance a relic gave a card in its report', async () => {
+    mount(game({ events: [{ type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'enh', value: { ...card(7), enh: 'gold' } }] }] }), undefined, SEAT, FACES);
+    await settle();
+    expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('卡牌已附加「Gilded」');
+  });
+
+  it('shows the settlement\'s own gold in the summary, not the relic gold of the same step', async () => {
+    mount(game({
+      phase: 'round_over', to_move: null, legal_actions: [], round_winner: 'user', choice_left_s: null, settle_left_s: 6.9, settle_count_s: 3.9,
+      user: { stood: true, points: 20, gold: 9 }, character: { busted: true, points: 24, hp: 8, hp_lost: 2 },
+      events: [{ type: 'round_end', winner: 'user', hp_loss: { character: 2 } }, { type: 'gold', side: 'user', delta: 2, reason: 'relic' }, { type: 'gold', side: 'user', delta: 5, reason: 'settle' }],
+    }), undefined, SEAT, FACES);
+    await settle();
+    const mine = screen.getByRole('region', { name: '2轮点数小结' }).querySelector('li[data-who="user"]')!;
+    expect(mine.textContent).toContain('+5');
+    expect(mine.textContent).not.toContain('+7');
+  });
+
+  it('lets the user buy a relic while agentd counts a free relic slot, without the art catalogue', async () => {
+    const g = shopGame();
+    g.sides.user = { ...g.sides.user, relics: ['R1', 'R2', 'R3', 'R4'], relics_used: 3, relic_slots: 4 };
+    mount(g);
+    await settle();
+    const relic = screen.getAllByRole('button', { name: /巫术祝福，3 巫术金块/ })[0]!;
+    expect(relic.closest('li')?.textContent).not.toContain('祝福已满');
+    fireEvent.click(relic);
+    expect(screen.getByRole('button', { name: '购买' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('shows the lasting cap and extra points in the shop, not the last round\'s', async () => {
+    mount(shopGame({ sides: { ...shopGame().sides, user: { ...shopGame().sides.user, score_cap: 24, base_cap: 21, extra_points: 5, base_extra: 2 } } }), undefined, SEAT, FACES);
+    await settle();
+    const values = [...document.querySelectorAll('dl dd')].map((d) => d.textContent);
+    expect(values).toEqual(['21', '2']);
+  });
+
+  it('keeps the timed-out status while she draws on after the step that timed out', async () => {
+    mount(game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true, timed_out: true }, events: [{ type: 'draw', side: 'character', card: card(3) }] }));
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('决策超时，已自动停牌；等待角色行动。');
+  });
+});
+
+describe('CardsRoot shop and summary', () => {
+  it('drops the pick when a refresh brings another good to the picked slot', async () => {
+    const { answer, feed } = mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 巫术金块' }));
+    expect(screen.getByRole('button', { name: '购买' })).toBeTruthy();
+    const g = shopGame();
+    g.shop!.slots[0] = { ...g.shop!.slots[0]!, id: 'R2' };
+    answer.table = g;
+    feed('blackjack');
+    await settle();
+    expect(screen.getByRole('button', { name: 'Relic two，3 巫术金块' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: '请选择商品' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('shows a relic slot left empty by an empty relic pool without a good or a price', async () => {
+    const g = shopGame();
+    g.shop!.slots[3] = { kind: 'relic', id: null, price: 6, full_price: 6, locked: false, sold: true, full: false };
+    mount(g, undefined, SEAT, FACES);
+    await settle();
+    const empty = screen.getByRole('list', { name: '货架' }).querySelectorAll(':scope > li')[3]!;
+    expect(empty.textContent).toBe('');
+  });
+
+  it('describes a good to a screen reader with its description and why it cannot be bought', async () => {
+    mount(shopGame({ sides: { ...shopGame().sides, user: { ...shopGame().sides.user, gold: 2 } } }), undefined, SEAT, FACES);
+    await settle();
+    const good = screen.getByRole('button', { name: 'Relic one，3 巫术金块' });
+    // The accessible description: the text of each element aria-describedby names, in order.
+    const description = (good.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(description).toContain('Cap up');
+    expect(description).toContain('巫术金块不足');
+  });
+
+  it('keeps each seat\'s whole name readable on the shop\'s and the summary\'s name', async () => {
+    mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    const players = screen.getByRole('list', { name: '玩家' }).querySelectorAll('li');
+    for (const li of players) expect(li.querySelector('span[title]')?.getAttribute('title')).toBeTruthy();
+    cleanup();
+    mount(ROUND, undefined, SEAT, FACES);
+    await settle();
+    const rows = screen.getByRole('region', { name: '2轮点数小结' }).querySelectorAll('li[data-who]');
+    for (const li of rows) {
+      const name = li.querySelector('span[title]');
+      expect(name?.getAttribute('title')).toBe(name?.textContent);
+      expect(name?.textContent).toBeTruthy();
+    }
+  });
+});
+
+describe('CardsRoot words', () => {
+  it('names the side\'s own cap when its points reach a cap a relic raised', async () => {
+    const { container } = mount(game({ user: { points: 24, score_cap: 24, stood: true } }));
+    await settle();
+    expect(container.textContent).toContain('正好 24 点');
+  });
+
+  it('does not say the user stood while she draws after the user went bust', async () => {
+    mount(game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { points: 25, busted: true, stood: true } }));
+    await settle();
+    const status = screen.getByRole('status').textContent;
+    expect(status).not.toContain('你已停牌');
+    expect(status).toContain('你的回合已结束，等待角色行动。');
+  });
+
+  it('reports a card a relic discarded in words', async () => {
+    mount(game({ events: [{ type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'discard', value: card(7) }] }] }), undefined, SEAT, FACES);
+    await settle();
+    const report = screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent;
+    expect(report).toContain('弃掉了牌');
+    expect(report).not.toContain('effect.discard');
+  });
+
+  it('gives no place on a tied game and says it is a tie', async () => {
+    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, winner: null, user: { hp: 0, hp_lost: 2 }, character: { hp: 0, hp_lost: 2 } }), undefined, SEAT, FACES);
+    await settle();
+    const final = screen.getByRole('dialog', { name: '终局结算' });
+    expect(final.textContent).not.toContain('1st');
+    expect(final.textContent).toContain('平局');
+  });
+
+  it('tags the seats of the info panel in the page\'s language', async () => {
+    mount(game(), undefined, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
+    expect(screen.getByRole('dialog', { name: '你的玩家信息' }).querySelector('footer')?.textContent).toBe('你');
+  });
+
+  it('says on the buy key why a picked good cannot be bought', async () => {
+    mount(shopGame({ sides: { ...shopGame().sides, user: { ...shopGame().sides.user, gold: 2 } } }), undefined, SEAT, FACES);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 巫术金块' }));
+    expect(screen.getByRole('button', { name: '巫术金块不足' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('names the good on its lock key', async () => {
+    mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    const good = screen.getByRole('button', { name: 'Relic one，3 巫术金块' }).closest('li')!;
+    expect(within(good).getByRole('button', { name: /锁定/ }).getAttribute('aria-label')).toContain('Relic one');
+  });
+
+  it('names a temporary enhanced card\'s enhance and that it is temporary', async () => {
+    mount(game({ user: { hand: [{ ...card(9), enh: 'gold', temp: true }, card(4, 'hearts')] } }), undefined, SEAT, FACES);
+    await settle();
+    const first = screen.getByRole('list', { name: '你的手牌' }).querySelector('[role="img"]')!;
+    expect(first.getAttribute('aria-label')).toContain('Gilded');
+    expect(first.getAttribute('aria-label')).toContain('临时');
+  });
+
+  it('shows the refresh price once on its key and keeps it in the key\'s name', async () => {
+    mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    const refresh = screen.getByRole('button', { name: /刷新/ });
+    expect(refresh.textContent!.match(/\d+/g)).toEqual(['1']);
+    expect(refresh.getAttribute('aria-label')).toContain('1');
+  });
 });
 
 describe('tableOf', () => {

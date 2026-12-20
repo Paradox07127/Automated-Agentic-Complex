@@ -110,6 +110,11 @@ export interface CardTableOptions {
 /** Sends of a close the renderer refuses as busy, the first one too. */
 const CLOSE_SENDS = 4;
 
+/** Why the table did not open, as the user is told it: the shell's own refusals and the renderer's ack errors. */
+type Why = 'noCharacter' | 'noProps' | 'unsupported' | 'unknownRoom' | 'busy' | 'unknown';
+const RENDERER_WHY: Readonly<Record<string, Why>> = { unsupported: 'unsupported', busy: 'busy' };
+const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
+
 /** `feed` is the `/feed` subscriber (AgentStore.subscribe), `reload` its reload after a gap or a reset (AgentStore.onReload).
  *  The renderer's answer, or `unsupported` when it does not list `room_switch`, goes back as the receipt. */
 export class CardTable {
@@ -165,15 +170,15 @@ export class CardTable {
       return;
     }
     // A refused open ends the table here too: a close still on its way is stale by now and would leave the overlay up.
-    const refuse = (reason: string) => {
+    const refuse = (reason: string, why: Why) => {
       this.end();
       answer({ ok: false, reason });
-      this.o.notify(i18n.t('appMain:desktop.tableNotOpened'));
+      this.o.notify(notOpened(why));
     };
-    if (c.open !== TABLE_ROOM) return refuse('unknown_room');
-    if (this.o.character() === null) return refuse('the card table cannot open: she has no character');
+    if (c.open !== TABLE_ROOM) return refuse('unknown_room', 'unknownRoom');
+    if (this.o.character() === null) return refuse('the card table cannot open: she has no character', 'noCharacter');
     const props = this.o.props();
-    if (props === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)');
+    if (props === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)', 'noProps');
     this.table = true;
     this.seat = null;
     const opened = (r: CommandResult, ack: C3Message | null) => {
@@ -181,6 +186,7 @@ export class CardTable {
       if (turn !== this.turn) return;
       if (!r.ok) {
         this.end();
+        this.o.notify(notOpened(RENDERER_WHY[r.reason] ?? 'unknown'));
         return;
       }
       this.seat = roomSeat(ack) ?? this.seat;
@@ -189,7 +195,7 @@ export class CardTable {
     };
     // The hosts read the table from the props package they were launched with; the dir only names it, inside that file.
     if (!this.o.link.sendRoom({ open: join(props, 'interaction', TABLE_ROOM), station: c.station, stage: c.stage }, opened)) {
-      refuse('unsupported');
+      refuse('unsupported', 'unsupported');
     }
   };
 

@@ -1,5 +1,5 @@
 // What the table shows for a snapshot: the phase, the keys and whether each can be pressed, each side's marks and hit points.
-import type { Action, Suit, WireCard, WireGame, WirePending, WireSide, Who } from './api';
+import type { Action, WireCard, WireGame, WirePending, Who } from './api';
 
 /** none: no game; turn: the user picks; wait: only the character still draws; round: a round is settled; shop: the shop
  *  between rounds; over: the game is over. */
@@ -34,25 +34,24 @@ export interface SideView {
   marks: Mark[];
   /** This side reveals first this round. */
   dealer: boolean;
-  /** Null before agentd keeps gold. */
-  gold: number | null;
-  /** What the last step changed of it. */
+  gold: number;
+  /** What the settle of the last step brought. */
   goldDelta: number;
   relics: string[];
   relicSlots: number;
-  /** The whole deck; empty before agentd shows it. */
+  /** The whole deck. */
   deck: WireCard[];
   deckCount: number;
-  /** The cards left to draw (the user's side only); null when agentd does not send them. */
-  pile: WireCard[] | null;
+  /** The cards left to draw. */
+  pile: WireCard[];
   /** Done shopping. */
   ready: boolean;
-  /** The draw key's tip: the bust chance in %, no cards left, or a full hand; null when agentd sends none. */
-  tip: { kind: 'bust'; pct: number } | { kind: 'no_cards' | 'full' } | null;
+  /** The draw key's tip: the bust chance in %, no cards left, or a full hand. */
+  tip: { kind: 'bust'; pct: number } | { kind: 'no_cards' | 'full' };
 }
 
 export type Status =
-  | 'none' | 'turn' | 'wait' | 'timedOut' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'shop' | 'shopWait' | 'gameWon' | 'gameLost' | 'gameTie';
+  | 'none' | 'turn' | 'wait' | 'waitDone' | 'timedOut' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'shop' | 'shopWait' | 'gameWon' | 'gameLost' | 'gameTie';
 
 export interface TableView {
   phase: Phase;
@@ -70,10 +69,6 @@ export interface TableView {
   /** The user's open choice. */
   pending: WirePending | null;
 }
-
-export const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
-/** The game's relic bar. */
-const RELIC_SLOTS = 4;
 
 /** Each key's request: a game action, or null for start / again (start) and for none. */
 export const ACTION_OF: Readonly<Record<Key, Action | null>> = { start: null, hit: 'hit', stand: 'stand', advance: 'advance', again: null };
@@ -98,33 +93,30 @@ function side(game: WireGame, who: Who, phase: Phase): SideView {
     cards: s.hand,
     fresh: Math.min(s.hand.length, game.events.filter((e) => e.type === 'draw' && e.side === who).length),
     points: s.points,
-    cap: s.score_cap,
-    extra: s.extra_points ?? 0,
+    cap: phase === 'shop' ? s.base_cap : s.score_cap,
+    extra: phase === 'shop' ? s.base_extra : s.extra_points,
     hp: s.hp,
     atStake: phase === 'turn' || phase === 'wait' ? Math.min(game.hp_at_stake, s.hp) : 0,
     lost: phase === 'round' || phase === 'over' ? s.hp_lost : 0,
     marks,
     dealer: game.dealer === who,
-    gold: s.gold ?? null,
-    goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who ? sum + (e.delta ?? 0) : sum), 0),
-    relics: s.relics ?? [],
-    relicSlots: s.relic_slots ?? RELIC_SLOTS,
-    deck: s.deck ?? [],
-    deckCount: s.deck?.length ?? s.deck_count,
-    pile: s.remaining ?? null,
-    ready: s.ready ?? false,
-    tip: tipOf(s),
+    gold: s.gold,
+    goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason === 'settle' ? sum + (e.delta ?? 0) : sum), 0),
+    relics: s.relics,
+    relicSlots: s.relic_slots,
+    deck: s.deck,
+    deckCount: s.deck.length,
+    pile: s.remaining,
+    ready: s.ready,
+    tip: s.pick_tip === 'bust' ? { kind: 'bust', pct: s.bust_pct } : { kind: s.pick_tip },
   };
-}
-
-function tipOf(s: WireSide): SideView['tip'] {
-  if (s.pick_tip === 'no_cards' || s.pick_tip === 'full') return { kind: s.pick_tip };
-  return s.pick_tip === 'bust' && s.bust_pct != null ? { kind: 'bust', pct: s.bust_pct } : null;
 }
 
 function statusOf(game: WireGame, phase: Phase): Status {
   if (phase === 'turn') return 'turn';
-  if (phase === 'wait') return game.events.some((e) => e.type === 'stand' && e.side === 'user' && e.timeout) ? 'timedOut' : 'wait';
+  // A bust or the cap ended the user's turn, not a stand.
+  const done = game.sides.user.busted || game.sides.user.points === game.sides.user.score_cap;
+  if (phase === 'wait') return game.sides.user.timed_out ? 'timedOut' : done ? 'waitDone' : 'wait';
   if (phase === 'shop') return game.sides.user.ready ? 'shopWait' : 'shop';
   if (phase === 'over') return game.winner === 'user' ? 'gameWon' : game.winner === 'character' ? 'gameLost' : 'gameTie';
   if (game.round_winner === 'user') return 'roundWon';

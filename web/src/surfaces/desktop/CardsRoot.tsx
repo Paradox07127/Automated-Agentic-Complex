@@ -5,7 +5,6 @@ import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
 import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
-import { rankText } from './cards/Card';
 import { hud, useCardArt } from './cards/gameUi';
 import { useCountdown, useTableChanges } from './cards/live';
 import { ACTION_OF, tableView, type Key, type KeyView, type Mark, type SideView, type TableView } from './cards/model';
@@ -18,6 +17,7 @@ import { Settle, type Seat } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
 import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
+import { cardLabel } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useRegions } from './hooks/useRegions';
 import styles from './CardsRoot.module.css';
@@ -250,7 +250,7 @@ export function CardsRoot() {
               <Points side={user} />
               <Fan side={user} round={v.round} faces={faces} missing={missing} />
               {missing && <p className={styles.artMissing}>{t('artMissing')}</p>}
-              {user.marks[0] && <Bubble state={user.marks[0]} />}
+              {user.marks[0] && <Bubble state={user.marks[0]} cap={user.cap} />}
               {clock != null && <Countdown left={clock} />}
               <span className={styles.row}>
                 <Dealer side={user} />
@@ -272,7 +272,7 @@ export function CardsRoot() {
                   <Avatar src={her.head} className={styles.head} />
                 </button>
               </span>
-              {v.phase === 'shop' ? <Bubble state={herSide.ready ? 'ready' : 'wait'} /> : herSide.marks[0] && <Bubble state={herSide.marks[0]} />}
+              {v.phase === 'shop' ? <Bubble state={herSide.ready ? 'ready' : 'wait'} cap={herSide.cap} /> : herSide.marks[0] && <Bubble state={herSide.marks[0]} cap={herSide.cap} />}
               <Points side={herSide} />
               <span className={styles.row}>
                 <Dealer side={herSide} />
@@ -501,7 +501,7 @@ const BUBBLE: Readonly<Record<Mark | 'ready' | 'wait', string>> = {
   wait: 'deco_card_game_hud_252',
 };
 
-function Bubble({ state }: { state: Mark | 'ready' | 'wait' }) {
+function Bubble({ state, cap }: { state: Mark | 'ready' | 'wait'; cap: number }) {
   const { t } = useTranslation('play');
   return (
     <span className={styles.bubble} data-state={state}>
@@ -509,7 +509,7 @@ function Bubble({ state }: { state: Mark | 'ready' | 'wait' }) {
       <span className={styles.bubblePlate} data-layer="plate" aria-hidden="true" />
       <span className={styles.bubbleRim} data-layer="rim" aria-hidden="true" />
       <img src={hud(BUBBLE[state])} alt="" draggable={false} />
-      <span className={styles.bubbleText}>{state === 'ready' || state === 'wait' ? t(`shop.${state}`) : t(`mark.${state}`)}</span>
+      <span className={styles.bubbleText}>{state === 'ready' || state === 'wait' ? t(`shop.${state}`) : t(`mark.${state}`, { n: cap })}</span>
     </span>
   );
 }
@@ -571,7 +571,7 @@ function Fan({ side, round, faces, missing }: { side: SideView; round: number; f
   return (
     <ol className={styles.fan} aria-label={t('aria.handUser')}>
       {side.cards.map((c, i) => {
-        const label = t('aria.card', { suit: t(`suit.${c.suit}`), rank: rankText(c.rank) });
+        const label = cardLabel(c, faces);
         return (
           <li
             key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`}

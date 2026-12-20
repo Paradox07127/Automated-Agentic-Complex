@@ -90,7 +90,7 @@
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 8);
-  height: calc(var(--u) * 86);
+  min-height: calc(var(--u) * 86);
   margin-left: calc(var(--u) * 87);
   padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 6);
   overflow: hidden;
@@ -103,6 +103,11 @@
 
 .card > * {
   position: relative;
+}
+
+.card > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .theme {

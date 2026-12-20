@@ -5,19 +5,19 @@ import type { CSSProperties } from 'react';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
-import { rankText, SuitMark } from './Card';
+import { rankText } from './Card';
 import { GameCardFace } from '../GameCard';
 import { hud } from './gameUi';
 import styles from './art.module.css';
 
 /** The package's entry for a relic, pack or change id; null when the catalogue has none. */
-export function entryOf(art: ShopArt | null | undefined, kind: 'relic' | 'pack' | 'change', id: string): ShopEntry | null {
-  if (!art) return null;
+export function entryOf(art: ShopArt | null | undefined, kind: 'relic' | 'pack' | 'change', id: string | null): ShopEntry | null {
+  if (!art || id === null) return null;
   return (kind === 'relic' ? art.relics[id] : art.goods[id]) ?? null;
 }
 
 /** A relic that takes no slot, as the catalogue says. */
-export const isExtra = (art: ShopArt | null | undefined, id: string) => art?.relics[id]?.extra === true;
+export const isExtra = (art: ShopArt | null | undefined, id: string | null) => id !== null && art?.relics[id]?.extra === true;
 
 /** The package's icon, or a drawn frame with the kind's mark. */
 export function ItemIcon({ entry, kind }: { entry: ShopEntry | null; kind: 'relic' | 'pack' | 'change' | 'effect' }) {
@@ -33,9 +33,18 @@ export function Coin() {
   return <img className={styles.coin} src={hud('icon_shopmain_15')} alt="" draggable={false} />;
 }
 
+/** A card's name for a reader and for the text without card art: suit and rank, its enhance's name when the package has
+ *  one, and whether it is temporary. */
+export function cardLabel(card: WireCard, faces: CardFaces | null): string {
+  const plain = tKey('play:aria.card', { suit: tKey(`play:suit.${card.suit}`), rank: rankText(card.rank) });
+  const enh = card.enh ? faces?.shop?.enhances[card.enh]?.name : undefined;
+  const named = enh ? tKey('play:aria.cardEnh', { card: plain, enh }) : plain;
+  return card.temp ? tKey('play:aria.cardTemp', { card: named }) : named;
+}
+
 /** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. */
 export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
-  const label = tKey('play:aria.card', { suit: tKey(`play:suit.${card.suit}`), rank: rankText(card.rank) });
+  const label = cardLabel(card, faces);
   return faces ? <GameCardFace card={card} faces={faces} label={label} /> : <span className={styles.named}>{label}</span>;
 }
 
@@ -54,9 +63,4 @@ export function SuitFigure({ suit, label }: { suit: WireCard['suit']; label?: st
       style={{ '--figure': `url("${hud(SUIT_FIGURE[suit])}")` } as CSSProperties}
     />
   );
-}
-
-/** A suit's figure in its colour. */
-export function SuitPip({ suit }: { suit: WireCard['suit'] }) {
-  return <SuitMark suit={suit} className={styles.pip} />;
 }

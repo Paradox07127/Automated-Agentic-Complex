@@ -111,17 +111,6 @@
   background: var(--ef-g-card-pink);
 }
 
-.pip {
-  display: block;
-  width: 1em;
-  height: 1em;
-  color: var(--ef-paper-text);
-}
-
-.pip:is([data-suit='hearts'], [data-suit='diamonds']) {
-  color: var(--ef-danger-vivid);
-}
-
 /* A card without the app's card art: its name in words, in the card's place and proportion. */
 .named {
   display: grid;

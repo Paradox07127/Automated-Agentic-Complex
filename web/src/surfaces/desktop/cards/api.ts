@@ -29,33 +29,40 @@ export interface WireSide {
   /** HP the settled round took; 0 while a round plays. */
   hp_lost: number;
   deck_count: number;
-  gold?: number;
+  gold: number;
   /** Added to the points at the settle when the side did not bust. */
-  extra_points?: number;
+  extra_points: number;
   /** The cap that lasts from round to round. */
-  base_cap?: number;
+  base_cap: number;
+  /** The extra points that last from round to round. */
+  base_extra: number;
+  /** The user's last choice ran out of time this round. */
+  timed_out: boolean;
   /** Relic ids in slot order, the ones that take no slot included. */
-  relics?: string[];
-  relic_slots?: number;
+  relics: string[];
+  /** Relics that take a slot. */
+  relics_used: number;
+  relic_slots: number;
   /** Every card of the side's deck (public). */
-  deck?: WireCard[];
+  deck: WireCard[];
   /** Done shopping. */
-  ready?: boolean;
-  /** The user's side only: the chance in % that the next card busts, from the cards left, the points and the cap; relics
-   *  and enhances are not counted. */
-  bust_pct?: number;
-  /** What the draw key's tip shows: the bust chance, no cards left, or the hand at its cap (user's side only). */
-  pick_tip?: PickTip;
-  /** The cards left in the deck, sorted (user's side only). */
-  remaining?: WireCard[];
+  ready: boolean;
+  /** The chance in % that the next card busts, from the cards left, the points and the cap; relics and enhances are not
+   *  counted. */
+  bust_pct: number;
+  /** What the draw key's tip shows: the bust chance, no cards left, or the hand at its cap. */
+  pick_tip: PickTip;
+  /** The cards left in the deck, sorted. */
+  remaining: WireCard[];
 }
 
 export type PickTip = 'bust' | 'no_cards' | 'full';
 
-/** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp). */
+/** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp), else the card as it is
+ *  after the effect. */
 export interface WireEffect {
-  type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'gain' | 'copy';
-  value?: number | string | null;
+  type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'discard' | 'gain' | 'copy';
+  value?: number | WireCard | null;
 }
 
 /** What the last step did, in order: game_start, round_start, draw (from the side's own deck; `forced` at a round's start),
@@ -83,14 +90,17 @@ export interface WireEvent {
   cost?: number;
 }
 
-/** A shelf slot: `price` what it costs now, `full_price` without a discount. */
+/** A shelf slot: `price` what it costs now, `full_price` without a discount; `full` a relic that needs a slot the user does
+ *  not have. */
 export interface WireSlot {
   kind: 'relic' | 'pack' | 'change';
-  id: string;
+  /** Null when the relic pool had nothing left for the slot, which then comes sold. */
+  id: string | null;
   price: number;
   full_price: number;
   locked: boolean;
   sold: boolean;
+  full: boolean;
 }
 
 /** What a card change can do to the chosen card. */

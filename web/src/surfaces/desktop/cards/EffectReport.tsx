@@ -70,8 +70,8 @@ function effectText(e: WireEffect, art: ShopArt | null, t: T): string {
     const v = e.value > 0 ? `+${e.value}` : String(e.value);
     return t(`effect.${e.type as 'cap' | 'points' | 'extra' | 'gold' | 'hp'}`, { v });
   }
-  if (e.type === 'enh' && typeof e.value === 'string') {
-    const name = art?.enhances[e.value as keyof ShopArt['enhances']]?.name;
+  if (e.type === 'enh' && typeof e.value === 'object' && e.value?.enh) {
+    const name = art?.enhances[e.value.enh]?.name;
     if (name) return t('effect.enhNamed', { name });
   }
   return t(`effect.${e.type}`, { v: '' }).trim();

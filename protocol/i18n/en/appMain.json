@@ -154,7 +154,15 @@
   "desktop": {
     "nothingPending": "Nothing to handle right now",
     "notReady": "The desktop overlays aren’t ready yet",
-    "tableNotOpened": "The card table couldn’t open"
+    "tableNotOpened": "The card table couldn’t open: {{why}}",
+    "tableWhy": {
+      "noCharacter": "there is no character yet",
+      "noProps": "the app has no card table art",
+      "unsupported": "the character view can’t show the card table",
+      "unknownRoom": "the requested table isn’t recognized",
+      "busy": "the character view is busy; try again shortly",
+      "unknown": "the reason is unknown"
+    }
   },
   "drop": {
     "motionImported": "Motion imported: {{title}}",

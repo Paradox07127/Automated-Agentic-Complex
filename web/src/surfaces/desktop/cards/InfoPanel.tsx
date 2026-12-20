@@ -87,7 +87,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
             <p>{t('info.rule')}</p>
             <footer className={styles.self} aria-hidden="true">
               <img src={hud('icon_settlement_7')} alt="" draggable={false} />
-              <span>{side.who === 'user' ? 'SELF' : 'AI'}</span>
+              <span>{t(side.who === 'user' ? 'info.selfTag' : 'info.aiTag')}</span>
             </footer>
           </div>
         </aside>

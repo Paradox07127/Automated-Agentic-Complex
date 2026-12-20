@@ -179,16 +179,16 @@ class Game {
     const choosing = this.choosing();
     const legal: Action[] = choosing.includes('user') ? (this.sides.user.deck.length ? ['hit', 'stand'] : ['stand'])
       : choosing.length ? ['advance'] : [];
-    const side = (s: Side) => {
+    const side = (s: Side): WireSide => {
       const points = pointsOf(s.hand);
-      return { hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, busted: points > CAP, stood: s.stood, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length };
-    };
-    // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
-    const u = this.sides.user, points = pointsOf(u.hand);
-    const mine = {
-      bust_pct: u.deck.length ? Math.floor((u.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / u.deck.length + 0.5) : 0,
-      pick_tip: !u.deck.length ? 'no_cards' as const : u.hand.length >= HAND_CAP ? 'full' as const : 'bust' as const,
-      remaining: [...u.deck].sort((a, b) => a.rank - b.rank || SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)),
+      return {
+        hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
+        timed_out: false, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, ready: false,
+        // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
+        bust_pct: s.deck.length ? Math.floor((s.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / s.deck.length + 0.5) : 0,
+        pick_tip: !s.deck.length ? 'no_cards' : s.hand.length >= HAND_CAP ? 'full' : 'bust',
+        remaining: [...s.deck].sort((a, b) => a.rank - b.rank || SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)),
+      };
     };
     return {
       round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: choosing.includes('user') ? 'user' : choosing.length ? 'character' : null,
@@ -197,7 +197,7 @@ class Game {
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
       ...this.patch,
-      sides: { user: { ...side(this.sides.user), ...mine, ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
+      sides: { user: { ...side(this.sides.user), ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
     };
   }
 }
@@ -214,14 +214,14 @@ function staged(o: { round: number; user: WireCard[]; character: WireCard[]; hp:
   return g;
 }
 
-const slot = (kind: WireSlot['kind'], id: string, price: number, full = price, o: Partial<WireSlot> = {}): WireSlot => ({ kind, id, price, full_price: full, locked: false, sold: false, ...o });
+const slot = (kind: WireSlot['kind'], id: string, price: number, full = price, o: Partial<WireSlot> = {}): WireSlot => ({ kind, id, price, full_price: full, locked: false, sold: false, full: false, ...o });
 const DECK = [card(1, 'spades'), card(3, 'hearts'), { ...card(5, 'hearts'), enh: 'gold' as const }, card(7, 'clubs'), card(9, 'diamonds'), card(10, 'diamonds'),
   card(12, 'hearts'), card(13, 'clubs'), { ...card(4, 'diamonds'), temp: true }, card(8, 'spades'), card(6, 'diamonds')];
 /** Both seats' shop-layer fields: the user with two relics, her with one. */
 function layer(g: Game, user: Partial<WireSide> = {}, character: Partial<WireSide> = {}): Game {
   g.sidePatch = {
-    user: { gold: 5, extra_points: 3, base_cap: 21, relics: ['R22', 'R84'], relic_slots: 4, deck: DECK, ready: false, ...user },
-    character: { gold: 8, extra_points: 0, base_cap: 21, relics: ['R61'], relic_slots: 4, deck: DECK.slice(0, 9), ready: true, ...character },
+    user: { gold: 5, extra_points: 3, base_extra: 3, base_cap: 21, relics: ['R22', 'R84'], relics_used: 2, relic_slots: 4, deck: DECK, ready: false, ...user },
+    character: { gold: 8, extra_points: 0, base_cap: 21, relics: ['R61'], relics_used: 1, relic_slots: 4, deck: DECK.slice(0, 9), ready: true, ...character },
   };
   return g;
 }
@@ -254,8 +254,8 @@ const DEMOS: Record<string, () => Game | null> = {
     return g;
   },
   shop: () => shop(3, SHELF),
-  shopfull: () => shop(5, [slot('relic', 'R71', 6), slot('pack', 'LargeCardPack', 1, 1, { sold: true }), slot('change', 'EnhanceCardChange', 2), slot('pack', 'FaceCardPack', 1), slot('change', 'SuitCardChange', 2)], {},
-    { gold: 1, relics: ['R22', 'R84', 'R41', 'R85', 'R98'] }),
+  shopfull: () => shop(5, [slot('relic', 'R71', 6, 6, { full: true }), slot('pack', 'LargeCardPack', 1, 1, { sold: true }), slot('change', 'EnhanceCardChange', 2), slot('pack', 'FaceCardPack', 1), slot('change', 'SuitCardChange', 2)], {},
+    { gold: 1, relics: ['R22', 'R84', 'R41', 'R85', 'R98'], relics_used: 4 }),
   shopwait: () => shop(3, SHELF, {}, { ready: true }, { ready: false }),
   pack: () => shop(3, SHELF.map((s, i) => (i === 3 ? { ...s, sold: true } : s)), { pending: { kind: 'pack', offer: [card(11, 'spades'), { ...card(12, 'hearts'), enh: 'kingdom' }, card(13, 'diamonds')] } }),
   change: () => shop(3, SHELF.map((s, i) => (i === 4 ? { ...s, sold: true } : s)), { pending: { kind: 'change', change: 'FreeCardChange', cards: [0, 1, 2, 3, 4, 6, 7], options: [{ type: 'rank', value: 7 }, { type: 'suit', value: 'hearts' }, { type: 'enh', value: 'rewind' }, { type: 'delete' }] } }),

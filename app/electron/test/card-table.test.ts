@@ -146,8 +146,19 @@ test('without the props package: no C3 room, the receipt says the table cannot o
     assert.ok(await until(2, () => log.some((l) => l.includes(reason))), log.join('\n'));
     assert.ok(!a.types().includes('room'));
     assert.equal(overlay.open, false);
-    assert.deepEqual(notified, ['牌桌没能打开']);
+    assert.deepEqual(notified, ['牌桌没能打开：应用里没有牌桌素材']);
   }, false);
+});
+
+test('an open the renderer refuses as busy: the overlay stays down and the user is told why', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, notified }) => {
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => a.got.some((m) => m.type === 'room')), a.types().join(','));
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.equal(overlay.open, false);
+    assert.deepEqual(notified, ['牌桌没能打开：角色画面正忙，请稍后再试']);
+  });
 });
 
 test('agentd back without a game at the open table: C3 room close and the overlay down; with the game still on, nothing', async () => {

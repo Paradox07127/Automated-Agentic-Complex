@@ -154,7 +154,15 @@
   "desktop": {
     "nothingPending": "今は対応が必要なものはありません",
     "notReady": "デスクトップ表示の準備ができていません",
-    "tableNotOpened": "カードテーブルを開けませんでした"
+    "tableNotOpened": "カードテーブルを開けませんでした：{{why}}",
+    "tableWhy": {
+      "noCharacter": "キャラクターがまだいません",
+      "noProps": "アプリにカードテーブルの素材がありません",
+      "unsupported": "キャラクター表示がカードテーブルに対応していません",
+      "unknownRoom": "開くテーブルを認識できません",
+      "busy": "キャラクター表示が処理中です。少し待ってからお試しください",
+      "unknown": "原因がわかりません"
+    }
   },
   "drop": {
     "motionImported": "モーションをインポートしました：{{title}}",

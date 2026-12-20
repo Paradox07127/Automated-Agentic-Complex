@@ -409,7 +409,15 @@ export interface Resources {
     "desktop": {
       "nothingPending": "当前没有待处理事项",
       "notReady": "桌面悬浮层尚未就绪",
-      "tableNotOpened": "牌桌没能打开"
+      "tableNotOpened": "牌桌没能打开：{{why}}",
+      "tableWhy": {
+        "noCharacter": "还没有角色",
+        "noProps": "应用里没有牌桌素材",
+        "unsupported": "角色画面暂不支持牌桌",
+        "unknownRoom": "无法识别要打开的牌桌",
+        "busy": "角色画面正忙，请稍后再试",
+        "unknown": "原因未知"
+      }
     },
     "drop": {
       "motionImported": "已导入动作：{{title}}",
@@ -6902,6 +6910,8 @@ export interface Resources {
       "handUser": "你的手牌",
       "handCharacter": "{{ta}}的手牌",
       "card": "{{suit}} {{rank}}",
+      "cardEnh": "{{card}}，{{enh}}",
+      "cardTemp": "{{card}}，临时",
       "hp": "萝卜点 {{hp}}/{{max}}",
       "seat": "{{ta}}的位置",
       "plate": "{{name}}的玩家信息"
@@ -6919,13 +6929,14 @@ export interface Resources {
     "dealer": "起始结算玩家",
     "mark": {
       "bust": "爆牌",
-      "twentyOne": "正好 21 点",
+      "twentyOne": "正好 {{n}} 点",
       "stood": "停牌"
     },
     "status": {
       "none": "与{{ta}}比拼谁的点数更接近上限 21（双方各自从 10 张专属牌库抽牌）。超过上限即爆牌；每轮非最高点数的一方或爆牌方扣除萝卜点，先耗尽萝卜点者淘汰。",
       "turn": "请尽快完成决策，超时将自动停牌。",
       "wait": "你已停牌，等待{{ta}}行动。",
+      "waitDone": "你的回合已结束，等待{{ta}}行动。",
       "timedOut": "决策超时，已自动停牌；等待{{ta}}行动。",
       "roundWon": "本轮你获胜，{{ta}}扣除 {{n}} 萝卜点。",
       "roundLost": "本轮{{ta}}获胜，你扣除 {{n}} 萝卜点。",
@@ -6969,12 +6980,14 @@ export interface Resources {
       "sub": "消耗巫术金块选购",
       "closes": "商店即将关闭",
       "goldHave": "巫术金块 {{n}}",
-      "refresh": "刷新 {{n}}",
+      "refresh": "刷新",
+      "refreshCost": "刷新，{{n}} 巫术金块",
       "finish": "结束购买",
       "buy": "购买",
       "pick": "请选择商品",
       "lock": "锁定",
       "unlock": "解除锁定",
+      "lockLabel": "锁定 {{name}}",
       "sold": "已售出",
       "poor": "巫术金块不足",
       "full": "祝福已满",
@@ -7051,6 +7064,7 @@ export interface Resources {
       "enh": "卡牌已附加附术",
       "enhNamed": "卡牌已附加「{{name}}」",
       "delete": "已移除卡牌",
+      "discard": "弃掉了牌",
       "gain": "已获得卡牌",
       "copy": "已复制卡牌"
     },
@@ -7073,6 +7087,7 @@ export interface Resources {
       "rank": "排名",
       "first": "1st",
       "second": "2nd",
+      "tie": "平局",
       "relics": "祝福一览",
       "cards": "卡牌一览",
       "lobby": "前往大厅",
@@ -7087,6 +7102,8 @@ export interface Resources {
       "cap": "点数上限",
       "extra": "额外点数",
       "rule": "结算时若没有爆牌，则结算点数=当前点数+额外点数",
+      "selfTag": "你",
+      "aiTag": "{{ta}}",
       "relics": "巫术祝福",
       "hand": "手牌",
       "deck": "牌库",
