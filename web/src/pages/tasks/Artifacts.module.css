@@ -27,6 +27,9 @@
   flex: none;
   gap: var(--ef-sp-8);
   max-width: 60%;
+  /* Room inside the scroller for the focus ring and the hover lift, which it would clip. */
+  margin: calc(-1 * var(--ef-sp-6));
+  padding: var(--ef-sp-6);
   overflow-x: auto;
   scrollbar-width: none;
 }

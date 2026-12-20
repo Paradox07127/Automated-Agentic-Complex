@@ -127,6 +127,12 @@
   padding-left: var(--ef-sp-14);
 }
 
+/* A panel head shares its line with the panel's filters: a long title runs onto a second line instead of under them. */
+.head[data-variant='panel'] .title {
+  min-width: 0;
+  white-space: normal;
+}
+
 .head[data-variant='panel'] .bar {
   top: var(--ef-sp-7);
   left: var(--ef-sp-2);

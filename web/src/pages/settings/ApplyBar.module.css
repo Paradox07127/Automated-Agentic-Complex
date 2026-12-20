@@ -26,15 +26,17 @@
   min-width: 0;
 }
 
+/* Many waiting names run onto more lines rather than under the actions. */
 .status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  white-space: nowrap;
 }
 
 .tip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
