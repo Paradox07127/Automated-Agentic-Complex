@@ -317,7 +317,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const [text, setText] = useState('');
   const lineBox = useRef<HTMLInputElement>(null);
   // The line last pressed: its row keeps the yellow frame after it has played.
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(() => slot.voicePicked?.() ?? null);
   const [saving, setSaving] = useState(false);
   const live = useRef(true);
   // Only the newest request plays.

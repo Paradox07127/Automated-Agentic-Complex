@@ -307,7 +307,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = board ? { items: ['mmd_dance_1', 'mmd_dance_2', 'mmd_dance_3'], loop: 'all', speed: 1 } : { items: [], loop: 'off', speed: 1 };
-  let playing: number | null = null;
+  // `board=1`: the desktop plays the list from its first dance.
+  let playing: number | null = board ? 0 : null;
   // The hidden outfit layers last set by `avatar.setLayers`.
   let hiddenLayers: string[] = [];
   // `motion.tryGenerate`'s clips so far.

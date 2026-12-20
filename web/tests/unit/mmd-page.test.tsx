@@ -158,6 +158,28 @@ describe('MMD page', () => {
     expect(screen.queryByRole('group', { name: '桌面演出' })).toBeNull();
   });
 
+  it('`board=1`: the desktop plays her list from its first dance, framed in the list, and its key reads 停止', async () => {
+    window.location.hash = '#/character?pane=mmd&board=1';
+    install();
+    await mount();
+    const band = await screen.findByRole('region', { name: '演出列表' });
+    await waitFor(() => expect(band.querySelectorAll('[data-playlist-row]')).toHaveLength(3));
+    await waitFor(() => expect(band.querySelector('[data-playlist-row="mmd_dance_1"]')!.getAttribute('aria-current')).toBe('true'));
+    expect([...band.querySelectorAll('[data-playlist-row][aria-current]')].map((r) => r.getAttribute('data-playlist-row'))).toEqual(['mmd_dance_1']);
+    expect(within(band).getByRole('button', { name: '停止' })).toBeTruthy();
+    expect(within(band).queryByRole('button', { name: '连播' })).toBeNull();
+  });
+
+  it('ends the heads row in 导入角色包…, which opens the character package import', async () => {
+    const check = vi.spyOn(bridge.character, 'importPackage');
+    await mount();
+    const heads = await screen.findByRole('group', { name: '角色头像' });
+    const add = await within(heads).findByRole('button', { name: '导入角色包…' });
+    expect(within(heads).getAllByRole('button').at(-1)).toBe(add);
+    await click(add);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
   it('selects the dance a link names (?sel=)', async () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount('&sel=mmd_b');

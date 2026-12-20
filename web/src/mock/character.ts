@@ -78,8 +78,11 @@ export const BOARD_MOTIONS: AvatarAction[] = [
   act('move', 'sit', '坐在窗口顶上', true, meta('窗口静止 30 秒', null)),
 ];
 
-/** `board=1`: the 语音记录 lines the mockup marks 已缓存. */
-Object.assign(slot, { voiceHeard: () => (hashParam('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []) });
+/** `board=1`: the 语音记录 lines the mockup marks 已缓存, and 被点击 framed as the line last pressed. */
+Object.assign(slot, {
+  voiceHeard: () => (hashParam('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []),
+  voicePicked: () => (hashParam('board') === '1' ? 'poke' : null),
+});
 
 const ok =(body: unknown) => ({ status: 200, body });
 /** `?demo=state-none`: agentd runs without a character state. */

@@ -16,6 +16,7 @@ import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
 import { useSceneReport, type SceneReport } from '../character/operatorScene';
+import { usePackageImport } from '../character/PackageImport';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
 import { saveSettings, useCharSettings } from '../character/settings';
@@ -96,6 +97,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
   const mmdImport = useMmdImport(refresh);
+  // The heads row's 「+」 runs the character page's package import.
+  const packages = usePackageImport(toast, () => void qc.invalidateQueries({ queryKey: ['character'] }));
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here.
   const dropped = params.get('drop');
   useEffect(() => {
@@ -288,9 +291,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   return (
     <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && entries.length > 0) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       <PageHeaderSlot
-        tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} />}
+        tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={() => packages.start()} />}
       />
       {bar}
+      {packages.node}
       {(roster || !rosterError) && (
         <>
           <div className={styles.left}>

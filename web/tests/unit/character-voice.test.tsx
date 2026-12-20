@@ -212,6 +212,22 @@ describe('试听', () => {
     expect(['早安', '被点击', '久坐提醒', '任务完成'].every((l) => within(line(l)).queryByText('已缓存'))).toBe(true);
   });
 
+  it('`board=1`: 被点击 opens as the line last pressed, the mockup\'s yellow-framed row, and nothing plays', async () => {
+    window.location.hash = '#/character?pane=voice&board=1';
+    onTestFinished(() => void (window.location.hash = ''));
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    expect(line('被点击').getAttribute('aria-pressed')).toBe('true');
+    expect(line('早安').getAttribute('aria-pressed')).toBe('false');
+    expect(playing('被点击')).toBe(false);
+  });
+
+  it('opens with no line picked outside the board demo', async () => {
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    expect(within(screen.getByRole('list', { name: '语音记录' })).queryAllByRole('button', { pressed: true })).toHaveLength(0);
+  });
+
   it('reports a failed synthesis with the voice test wording', async () => {
     const toast = vi.fn();
     const fail: MockRoute = { method: 'POST', path: '/voice/preview', handler: () => ({ status: 200, body: { ok: false, reason: 'timeout', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } }) };
