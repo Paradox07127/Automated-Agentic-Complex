@@ -13,7 +13,7 @@ const conv = (id: string, title: string, over: Partial<Conversation> = {}): Conv
 
 const props = (over: Partial<ConvListProps> = {}): ConvListProps => ({
   who: '示例乙',
-  charId: null,
+  contact: null,
   conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销')],
   archived: [conv('z', '旧版协议的问题', { archived: true })],
   selected: 'a',
@@ -47,14 +47,17 @@ describe('archived topics and a search', () => {
   });
 });
 
-describe('the topic rows', () => {
+describe('her contact line and the topic rows', () => {
   afterEach(() => localStorage.clear());
 
-  it('no contact line above the search; the row with unread lines carries a mark with their count', () => {
+  it('her head is on the contact line with her unread count; the topic rows carry no head, only a mark on the one with unread lines', () => {
     localStorage.setItem('ef.chat.seenTurns.si', JSON.stringify({ a: 1, b: 1, z: 1 }));
-    render(<ConvList {...props({ charId: 'si', conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销', { turn_count: 3 })] })} />);
-    expect(document.querySelector('[data-contact]')).toBeNull();
-    expect([...document.querySelectorAll<HTMLElement>('[data-topic] [data-unread]')].map((m) => [m.closest<HTMLElement>('[data-topic]')!.dataset.topic, m.getAttribute('data-unread')])).toEqual([['b', '2']]);
+    render(<ConvList {...props({ contact: { id: 'si', name: '示例乙', head: '/si.png' }, conversations: [conv('a', '周报整理', { active: true }), conv('b', '十月开销', { turn_count: 3 })] })} />);
+    const contact = document.querySelector('[data-contact="si"]')!;
+    expect(contact.querySelector('img')?.getAttribute('src')).toBe('/si.png');
+    expect(contact.querySelector('[data-unread]')?.getAttribute('data-unread')).toBe('2');
+    expect(document.querySelectorAll('[data-topic] img, [data-topic] [aria-hidden="true"] > i')).toHaveLength(0);
+    expect([...document.querySelectorAll<HTMLElement>('[data-topic]:has([data-unread])')].map((row) => row.dataset.topic)).toEqual(['b']);
   });
 
   it('the topic her desktop lines go to comes first with 默认 and says so; the others sit under 话题 n', () => {

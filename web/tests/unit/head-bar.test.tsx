@@ -1,4 +1,4 @@
-// The top bar's heads (对话页 and 角色页 share one row) and the chat page's topic column under them, which has no contact line.
+// The top bar's heads (对话页 and 角色页 share one row) and the contact line atop the chat page's topic column.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Conversation } from '../../src/domain';
@@ -75,7 +75,7 @@ const conv = (id: string, turns: number, over: Partial<Conversation> = {}): Conv
 
 const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps => ({
   who: '示例乙',
-  charId: 'si',
+  contact: { id: 'si', name: '示例乙' },
   conversations: [conv('a', 2, { active: true }), conv('b', turns)],
   archived: [conv('z', 40, { archived: true })],
   selected: 'a',
@@ -91,30 +91,22 @@ const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps 
   ...over,
 });
 
-describe('the topic column under the heads', () => {
-  /** The unread marks on her topic rows, summed; null with none. */
-  const unread = () => {
-    const marks = [...document.querySelectorAll('[data-topic] [data-unread]')].map((m) => Number(m.getAttribute('data-unread')));
-    return marks.length ? String(marks.reduce((n, x) => n + x, 0)) : null;
-  };
+describe('the contact line atop the topics', () => {
+  const contact = () => document.querySelector<HTMLElement>('[data-contact="si"]');
+  const unread = () => contact()?.querySelector('[data-unread]')?.getAttribute('data-unread') ?? null;
 
-  it('opens with the search: no contact line, head or message count above it', () => {
-    render(<ConvList {...props(3)} />);
-    const nav = screen.getByRole('navigation', { name: '话题' });
-    expect(nav.firstElementChild?.getAttribute('data-stub')).toBe('SearchField');
-    expect(nav.querySelector('[data-contact]')).toBeNull();
-    expect(nav.textContent).not.toContain('条消息');
-  });
-
-  it('turns that came after the user left her, outside the open topic, show as unread on their row and hold until they leave her again', () => {
-    const jia = props(1, { who: '示例甲', charId: 'jia', conversations: [conv('j', 1, { character_id: 'jia' })] });
+  it('counts her unarchived turns; turns that came after the user left her, outside the open topic, show as unread and hold until they leave her again', () => {
+    const jia = props(1, { who: '示例甲', contact: { id: 'jia', name: '示例甲' }, conversations: [conv('j', 1, { character_id: 'jia' })] });
     const { rerender } = render(<ConvList {...props(3)} />);
+    expect(contact()!.textContent).toContain('示例乙');
+    expect(contact()!.textContent).toContain('5 条消息');
     // Her first visit: nothing unread.
     expect(unread()).toBeNull();
 
     // The user leaves her for another character; three turns come meanwhile.
     rerender(<ConvList {...jia} />);
     rerender(<ConvList {...props(6)} />);
+    expect(contact()!.textContent).toContain('8 条消息');
     expect(unread()).toBe('3');
     // Still there while the user looks.
     rerender(<ConvList {...props(6)} />);

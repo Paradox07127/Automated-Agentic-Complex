@@ -6,8 +6,9 @@ import { intlLocale } from '../../i18n';
 import { ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
+import { Face } from './CharTabs';
 import { CellsIn } from './motion';
-import { useUnread } from './useChatData';
+import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
 
 /** agentd takes a title of 1–80 characters (history.py Conversations title()). */
@@ -16,8 +17,8 @@ const MAX_TITLE = 80;
 export interface ConvListProps {
   /** Her name: the topics' group label. */
   who: string;
-  /** Her id, whose unread turns the rows mark; none while she is not in the roster. */
-  charId: string | null;
+  /** Her contact line atop the column; none while she is not in the roster. */
+  contact: ChatCharacter | null;
   /** Not archived, pinned first then newest. */
   conversations: Conversation[];
   archived: Conversation[];
@@ -87,7 +88,7 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic card: the title and her last line, at the right the time (the topic open now carries 默认 and says
+/** One topic card under her contact line: the title and her last line, at the right the time (the topic open now carries 默认 and says
  * where her desktop lines go), under it a mark while it has unread turns; the list takes its right click and keys. */
 function TopicCard({ c, on, home, now, unread, editing, onOpen, onDone }: {
   c: Conversation; on: boolean; home: boolean; now: number; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
@@ -134,7 +135,31 @@ function TopicCard({ c, on, home, now, unread, editing, onOpen, onDone }: {
   );
 }
 
-/** Her topics: the search, the topic open now as 默认, the others under 话题 n, then 已归档 n, and 新话题 at the foot; right click manages a row. */
+/** Her contact line: head, name, her topics' message count and an orange count of the unread ones. */
+function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation[]; unread: number }) {
+  const { t } = useTranslation('chat');
+  const turns = topics.reduce((n, x) => (x.archived ? n : n + x.turn_count), 0);
+  const count = t('topics.messages', { count: turns });
+  return (
+    <div className={styles.contact} data-contact={c.id} title={t('topics.contactTitle', { name: c.name, messages: count })}>
+      <span className={styles.ava}>
+        <Face c={c} />
+      </span>
+      <span className={styles.col}>
+        <span className={styles.title}>{c.name}</span>
+        <span className={styles.pv}>{count}</span>
+      </span>
+      {unread > 0 && (
+        <span className={styles.unread} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
+          <Diamond />
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Her topics: her contact line, the search, the topic open now as 默认, the others under 话题 n, then 已归档 n, and 新话题 at the foot; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { t } = useTranslation('chat');
   const busyNew = t('topics.busyNew');
@@ -155,7 +180,7 @@ export function ConvList(p: ConvListProps) {
   const live = conversations.filter((c) => c !== home && hit(c));
   const arch = archived.filter(hit);
   const all = [...conversations, ...archived];
-  const unread = useUnread(p.charId, all, selected);
+  const unread = useUnread(p.contact?.id ?? null, all, selected);
   const menuRow = all.find((c) => c.id === ctx?.id);
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
@@ -204,6 +229,7 @@ export function ConvList(p: ConvListProps) {
   };
   return (
     <nav ref={root} className={styles.root} aria-label={t('topics.label')}>
+      {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} />}
       <SearchField look="capsule" value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
       <div className={styles.scroll}>
         {home || live.length > 0 || arch.length > 0 || needle === '' ? (
