@@ -124,7 +124,7 @@ class DesktopStream(unittest.TestCase):
         self.guide.on_change(lambda place: self.order.append("point") if place else None)
         self.client = SimpleNamespace(call=self.call, config=object(), session_id="isolated", timeout=3)
         self.controller = SimpleNamespace(tools=ToolGateway(Mock(), computer_control=lambda: self.client.config),
-                                          busy=lambda: False)
+                                          busy=lambda: False, server=SimpleNamespace(usage=None))
         for mock in (patch.dict(plugins.resolved, computer_use=True, screen_reading=True),
                      patch("tool_gateway.desktop.ComputerControlClient", return_value=self.client),
                      patch("tool_gateway.desktop.revoke_session"),

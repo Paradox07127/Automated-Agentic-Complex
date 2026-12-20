@@ -886,6 +886,8 @@ def main(secret_store=None):
         server.capture.judge.on_decision = server._decision
     if server.proactive is not None and server.proactive.judge is not None:
         server.proactive.judge.on_decision = server._decision
+    if server.character_agent is not None:
+        server.character_agent.semantic.on_usage = server._decision
     server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused),
                                              daemon=True)
     server.spatial_thread.start()

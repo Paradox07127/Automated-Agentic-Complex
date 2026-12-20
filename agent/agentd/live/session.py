@@ -418,7 +418,8 @@ class LiveSessions:
             if character:
                 prompt += f" You are the user's desktop companion {character}."
             try:
-                timings = Timings()
+                controller = self._controller()
+                timings = Timings(meter=controller.server.usage if controller else None, provider="openai", model=name)
                 page_text = self._appearance() == "page"
                 config = Config(prompt, side, language, key, timings, page_text=page_text)
                 session = open_session(name, config)

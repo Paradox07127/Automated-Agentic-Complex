@@ -120,6 +120,9 @@ KINDS = {
     "model.started": {"model": _str, "call": _enum("judge", "behavior", "vision", "capture_judge", "eval", "character_agent")},
     "model.first_token": {},
     "model.finished": {"model": _str, "input_tokens": _int, "output_tokens": _int, "stop_reason": _str},
+    # one model request's tokens, foreground or background, whether it finished, failed or was cancelled
+    "model.usage": {"purpose": _str, "status": _str},
+    "thought.dropped": {"reason": _str},
     "tool.started": {"tool": _str, "call_id": _str},
     "tool.settled": {"tool": _str, "call_id": _str, "outcome": _enum("completed", "failed", "waiting_user"),
                      "error_code": _opt_str},

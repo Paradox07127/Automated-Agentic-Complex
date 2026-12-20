@@ -38,10 +38,17 @@ class SemanticAdmissionTests(unittest.TestCase):
                 yield {'type':'error','code':'semantic_cancelled'}
             session = fixtures.FakeSession(script); self.sessions.append(session); return session
         self.c.session_factory_override = factory
+        usage = []
+        self.c.semantic.on_usage = lambda kind, attrs, key: usage.append((kind, attrs))
         before = self.counts()[-1]
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):
             self.c.semantic.run('memory_extract','private',{'sources':[{'kind':'conversation'}]})
-        self.assertEqual(self.counts()[-1],before)
+        # The CLI may have read the whole prompt: the call is recorded with no tokens, its quota refunded.
+        self.assertEqual(self.counts()[-1],before+1)
+        day = meter.today()['by_call']['memory_extract']
+        self.assertEqual((day['cancelled'],day['usage_missing'],day['input_tokens']),(1,1,0))
+        self.assertEqual([(kind,attrs['purpose'],attrs['status'],attrs['usage_missing'],attrs['input_tokens'])
+                          for kind,attrs in usage],[('model.usage','memory_extract','cancelled',True,0)])
         self.assertTrue(meter.admit('memory_extract'))
         self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(),[('cancelled',0)])
         self.assertIsNone(self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])['detail'])

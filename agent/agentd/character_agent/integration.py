@@ -1220,14 +1220,55 @@ class CharacterAgentController:
                 return {'error': {'code': 'desktop_task_unavailable'}}
             actor = 'desktop-task-' + uuid.uuid4().hex
             guide = self.server.guide
-            with self.tools.desktop.task(run_id):
-                return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
-                    SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
-                    # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
-                    config=config, session_factory=lambda definitions, sub: self._session_factory(definitions, sub, actor,
-                        native_tools=False, private_workspace=True, max_turns=sub.get('max_turns')),
-                    is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
-                    clear=lambda: guide.clear('guide_end'))
+
+            class Metered:
+                """The sub-run's session, keeping its last result event for the usage record once the task ends."""
+                def __init__(self, session):
+                    self.session, self.result = session, None
+
+                def stream(self, *a, **kw):
+                    for event in self.session.stream(*a, **kw):
+                        if event.get('type') == 'result':
+                            self.result = event
+                        yield event
+
+                def close(self):
+                    self.session.close()
+            opened = []
+
+            def session_factory(definitions, sub):
+                # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
+                opened.append(Metered(self._session_factory(definitions, sub, actor,
+                    native_tools=False, private_workspace=True, max_turns=sub.get('max_turns'))))
+                return opened[-1]
+            started = time.monotonic()
+            try:
+                with self.tools.desktop.task(run_id):
+                    return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
+                        SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
+                        config=config, session_factory=session_factory,
+                        is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
+                        clear=lambda: guide.clear('guide_end'))
+            finally:
+                from character_agent.services.semantic import usage_attrs
+                from types import SimpleNamespace
+                for member in opened:
+                    result = member.result or {}
+                    usage, model = result.get('usage') or {}, result.get('model') or self._model(config)
+                    status = 'completed' if result.get('success') else 'cancelled' if not is_current() else 'failed'
+                    h = HARNESSES.get(config['backend'])
+                    provider = h.provider if h and h.provider else config.get('provider') or 'unknown'
+                    if self.server.usage:
+                        self.server.usage.record(model, 'desktop_task', SimpleNamespace(**usage), status=status,
+                            provider=provider, channel=config['backend'] + '_' + config['auth_source'],
+                            cost_usd=result.get('cost_usd'), cost_source='sdk_estimate' if result.get('cost_usd') is not None else None)
+                    attrs = usage_attrs('desktop_task', config['backend'], model, status, usage, result.get('cost_usd'),
+                                        round((time.monotonic() - started) * 1000))
+                    trace = run_trace(self.server, run_id)
+                    if trace:
+                        self.server._step(trace, 'model.usage', new_span_id(), attrs=attrs)
+                    else:
+                        self.server._decision('model.usage', attrs, actor)
         return self.tools.desktop.call(SessionKey("character", run_id, None), name, args, guide=self.server.guide,
                                        is_current=is_current)
 
@@ -2105,12 +2146,17 @@ class CharacterAgentController:
         provider = h.provider if h and h.provider else route_config.get('provider') or 'unknown'
         channel = runtime.backend + "_" + route_config["auth_source"]
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}
+        duration_ms = int((time.monotonic() - started) * 1000)
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
-            duration_ms=int((time.monotonic() - started) * 1000), attrs=finished_attrs(answer, provider, channel))
-        if server.usage and (answer.usage or answer.cost_usd is not None):
+            duration_ms=duration_ms, attrs=finished_attrs(answer, provider, channel))
+        from character_agent.services.semantic import usage_attrs
+        status = "completed" if not answer.error else "cancelled" if not current() else "failed"
+        server._step(trace, "model.usage", span, attrs=usage_attrs("character_agent", runtime.backend, answer.model, status,
+                                                                   answer.usage, answer.cost_usd, duration_ms))
+        if server.usage:
             from types import SimpleNamespace
-            server.usage.record(answer.model, "character_agent", SimpleNamespace(**answer.usage),
-                                status="failed" if answer.error else "completed",
+            # Without usage it still counts as a call, its tokens 0 and usage_missing set.
+            server.usage.record(answer.model, "character_agent", SimpleNamespace(**answer.usage), status=status,
                                 provider=provider, channel=channel,
                                 cost_usd=answer.cost_usd, cost_source="sdk_estimate" if answer.cost_usd is not None else None)
         reply = PreparedReply(mouth, answer.text, answer.model, answer.usage, answer.facts, answer.error,

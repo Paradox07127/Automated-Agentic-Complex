@@ -81,6 +81,24 @@ def thought_persona(card):
             "repeat one.")
 
 
+def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
+    """model.usage's attrs for one model request, foreground or background, from a harness's usage dict."""
+    usage = usage or {}
+    count = lambda name: usage.get(name) if isinstance(usage.get(name), int) else 0
+    attrs = {'purpose': purpose, 'backend': backend, 'model': model or '', 'status': status,
+             'input_tokens': count('input_tokens'), 'output_tokens': count('output_tokens'),
+             'cache_read_tokens': count('cache_read_input_tokens'), 'cache_write_tokens': count('cache_creation_input_tokens'),
+             'duration_ms': duration_ms,
+             'usage_missing': not any(isinstance(usage.get(name), int) for name in
+                                      ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))}
+    split = usage.get('cache_creation')
+    if isinstance(split, dict) and isinstance(split.get('ephemeral_1h_input_tokens'), int):
+        attrs['cache_write_1h_tokens'] = split['ephemeral_1h_input_tokens']
+    if cost_usd is not None:
+        attrs['cost_usd'] = cost_usd
+    return attrs
+
+
 def failure_code(event, fallback):
     """Keep the adapter's safe error category; never expose provider error text."""
     code = (event.get('failure') or {}).get('code')
@@ -158,6 +176,7 @@ class SemanticService:
         self.lock = threading.RLock()
         self.epoch = 0
         self.sessions = {}
+        self.on_usage = None  # (kind, attrs, run_id): a model.usage record of each run that opened a session
 
     def reply(self):
         """The reply language's code now; None under "harness"."""
@@ -371,6 +390,10 @@ class SemanticService:
                 flush_text()
                 for key, amount in (sdk_result.get('usage') or {}).items():
                     if isinstance(amount,(int,float)): reported_usage[key] = reported_usage.get(key,0)+amount
+                    elif isinstance(amount,dict):  # cache_creation's 5-minute and 1-hour cache writes
+                        split = reported_usage.setdefault(key,{})
+                        for name, value in amount.items():
+                            if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
                 reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
                 output = sdk_result.get('final_text') or sdk_result.get('text') or ''.join(output_parts)
@@ -414,7 +437,8 @@ class SemanticService:
             if reported_usage: sdk_result['usage'] = reported_usage
             if reported_costs: sdk_result['cost_usd'] = sum(reported_costs) if all(v is not None for v in reported_costs) else None
             try:
-                if session and meter and not (state == 'cancelled' and not token_seen):
+                # A cancelled run may have sent its whole prompt before any token came back, so it is recorded too.
+                if session and meter:
                     try:
                         from types import SimpleNamespace
                         meter.record(sdk_result.get('model') or c._model(config), purpose,
@@ -443,6 +467,10 @@ class SemanticService:
                 finally:
                     try:
                         if session: session.close()
+                        if session and self.on_usage:
+                            self.on_usage('model.usage', usage_attrs(purpose, config['backend'],
+                                sdk_result.get('model') or c._model(config), state, sdk_result.get('usage'),
+                                sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000)), ident)
                     finally:
                         with self.lock: self.sessions.pop(ident, None)
                         scheduler.release()

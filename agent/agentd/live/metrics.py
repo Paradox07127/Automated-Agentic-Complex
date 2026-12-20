@@ -16,8 +16,10 @@ _TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transc
 class Timings:
     """Bounded monotonic intervals in milliseconds. Never compare timestamps from separate processes."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, meter=None, provider=None, model=None):
+        """meter: the UsageMeter each provider bill is recorded in as a "live_voice" call, on provider's model."""
         self.clock = clock
+        self.meter, self.provider, self.model = meter, provider, model
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
         self._turn = self._frame = self._begun = None
@@ -93,6 +95,21 @@ class Timings:
                 self._usage[key] += value
                 if turn is not None and turn == self._turn:
                     self._counts[key] += value
+        if self.meter is not None:
+            from types import SimpleNamespace
+            if transcription:
+                # realtime.py's transcription model; a duration bill has no tokens and records as usage missing
+                model = "gpt-transcribe"
+                bill = {} if usage.get("type") == "duration" or not usage else {
+                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
+                    "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+            else:
+                # The provider's input_tokens include the cached ones.
+                model, cached = self.model, values.get("cached_tokens", 0)
+                bill = {} if not usage else {
+                    "input_tokens": values["input_tokens"] - cached, "output_tokens": values["output_tokens"],
+                    "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
+            self.meter.record(model, "live_voice", SimpleNamespace(**bill), provider=self.provider)
 
     def usage(self):
         with self._lock:

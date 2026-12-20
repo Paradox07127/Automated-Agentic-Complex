@@ -128,7 +128,7 @@ class LiveWireTest(unittest.TestCase):
         from urllib.parse import parse_qs, urlsplit
         self.live._controller = lambda: SimpleNamespace(
             settings=SimpleNamespace(snapshot=lambda: dict(web_access="search")),
-            web_search=SimpleNamespace(backend=lambda: "service"))
+            web_search=SimpleNamespace(backend=lambda: "service"), server=SimpleNamespace(usage=None))
         self.begin()
         self.frame(1)
 

@@ -73,8 +73,14 @@ def cli_argv(cli, config):
 
 
 def result_usage(usage):
-    return {key: usage[key] for key in USAGE_KEYS if isinstance(usage, dict) and
+    """The token counts, and cache_creation's split of the cache writes by TTL (5 minutes and 1 hour are priced apart)."""
+    kept = {key: usage[key] for key in USAGE_KEYS if isinstance(usage, dict) and
             isinstance(usage.get(key), int) and not isinstance(usage.get(key), bool)}
+    split = usage.get("cache_creation") if isinstance(usage, dict) else None
+    if isinstance(split, dict):
+        kept["cache_creation"] = {key: value for key, value in split.items()
+                                  if isinstance(value, int) and not isinstance(value, bool)}
+    return kept
 
 
 def tool_key(name, args):
