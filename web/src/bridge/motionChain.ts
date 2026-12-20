@@ -1,4 +1,4 @@
-// `avatar.motionChain.*` types: a structure proposal for agentd's `motion_tool.py chain` command, re-exported through motionOverrides.ts.
+// `avatar.motionChain.*` types: a structure proposal for agentd's `motion_tool.py chain` command, re-exported by protocol.ts.
 
 /** One edit, applied in order. `index` counts segments from 0 and is ≥ 1; null in `set` removes the field; `hold` only on a loop. */
 export type ChainEdit =
@@ -29,7 +29,7 @@ export interface ChainCheck {
 }
 
 /** `avatar.motionChain.apply`: the pack's new version. */
-export interface ChainApplied {
+interface ChainApplied {
   ok: true;
   character: string;
   version: string;

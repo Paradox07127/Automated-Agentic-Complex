@@ -1,20 +1,6 @@
 import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../protocol';
-import { noBody } from '../agentd';
+import { matchPath, noBody } from '../agentd';
 import type { MockRoute } from '../../mock/types';
-
-function matchPath(pattern: string, path: string): Record<string, string> | null {
-  const p = pattern.split('/');
-  const s = path.split('/');
-  if (p.length !== s.length) return null;
-  const params: Record<string, string> = {};
-  for (let i = 0; i < p.length; i++) {
-    const seg = p[i] ?? '';
-    const val = s[i] ?? '';
-    if (seg.startsWith(':')) params[seg.slice(1)] = decodeURIComponent(val);
-    else if (seg !== val) return null;
-  }
-  return params;
-}
 
 /** The bridge's `error` for a non-2xx agentd reply (AgentdTransport `AgentdError`). */
 function errorOf(status: number, body: unknown): BridgeError | undefined {

@@ -3,8 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import {
-  activateVoiceModel, cancelVoiceBase, cancelVoiceModel, deleteOldVoiceBase, deleteVoiceBase, deleteVoiceModel, downloadVoiceModel, importVoiceBase, importVoiceModel,
-  readVoiceBase, readVoiceModels, retryVoiceBase,
+  activateVoiceModel, cancelVoiceBase, cancelVoiceModel, del, downloadVoiceModel, importVoiceBase, post, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
 } from '../../../bridge/agentd';
 import { memoryGibText } from '../../../bridge/platformText';
 import type { VisualStateKey } from '../../../domain/states';
@@ -125,7 +124,7 @@ export function useVoiceBase(on: boolean) {
       warning: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
       note: t('breeze.deleteNote', { size: downloadSize(x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
-      onConfirm: () => deleteVoiceBase().then(took, failed('services.baseModel.deleteFailed')),
+      onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
     });
   /** Delete, then import from the folder picked after it: an import copies only what is missing, so the old files go first. */
   const replace = (x: WireVoiceBaseModel) =>
@@ -136,7 +135,7 @@ export function useVoiceBase(on: boolean) {
       note: t('services.baseModel.replaceNote'),
       confirmLabel: t('services.baseModel.replace'),
       onConfirm: () =>
-        deleteVoiceBase().then((after) => {
+        del<WireVoiceBaseModel>('/voice/base').then((after) => {
           took(after);
           return importFolder();
         }, failed('services.baseModel.deleteFailed')),
@@ -147,7 +146,7 @@ export function useVoiceBase(on: boolean) {
       danger: true,
       note: t('services.baseModel.deleteOldNote', { size: downloadSize(o.bytes) }),
       confirmLabel: t('common:actions.delete'),
-      onConfirm: () => deleteOldVoiceBase(o.version).then(took, failed('services.baseModel.deleteFailed')),
+      onConfirm: () => del<WireVoiceBaseModel>(`/voice/base/old/${seg(o.version)}`).then(took, failed('services.baseModel.deleteFailed')),
     });
   return { base, failed: readFailed, read, retry, cancel, importFolder, remove, replace, removeOld };
 }
@@ -280,7 +279,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
       // An imported model has no catalog entry to download it from again.
       note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: downloadSize(x.bytes) }),
       confirmLabel: t('common:actions.delete'),
-      onConfirm: () => b.act(() => deleteVoiceModel(x.id), t('common:actions.delete')),
+      onConfirm: () => b.act(() => del<WireVoiceModels>(`/voice/models/${seg(x.id)}`), t('common:actions.delete')),
     });
   const importFile = async () => {
     let file;
@@ -289,7 +288,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
     } catch (e) {
       return model.notify({ message: t('breeze.actFailed', { what: t('breeze.import'), error: failure(e).text }), severity: 'warning' });
     }
-    if (file) await b.act(() => importVoiceModel(file), t('breeze.import'));
+    if (file) await b.act(() => post<{ job: WireVoiceModelJob }>('/voice/models/import', { path: file }), t('breeze.import'));
   };
 
   const jobName = (j: WireVoiceModelJob) => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { isConflict, post, setMeeting, setObservationPaused, setQuiet } from '../../bridge/agentd';
+import { isConflict, post, put, setMeeting, setQuiet } from '../../bridge/agentd';
+import { paused } from '../../domain/bodies';
 import type { Approval, PendingItem, Question, Session } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
@@ -142,7 +143,7 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
   const onResume = useCallback(
     (kind: PauseKind) => {
       let req: Promise<unknown>;
-      if (kind === 'observe') req = setObservationPaused(0).then(() => setPause((p) => ({ ...p, paused_until: null })));
+      if (kind === 'observe') req = put('/observation/paused', paused(0)).then(() => setPause((p) => ({ ...p, paused_until: null })));
       else if (kind === 'quiet') req = setQuiet(null).then(() => setPause((p) => ({ ...p, quiet_until: null })));
       else req = setMeeting(false).then(() => setPause((p) => ({ ...p, meeting: false })));
       req.then(() => toast(i18next.t(kind === 'observe' ? 'overview:act.observeResumed' : 'overview:act.quietOff'))).catch(fail('resume'));

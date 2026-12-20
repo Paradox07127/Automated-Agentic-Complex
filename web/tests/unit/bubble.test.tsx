@@ -376,8 +376,8 @@ describe('the bubble’s thought and acts', () => {
     expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(collapse).toHaveBeenCalledWith('announce-7'));
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/complete', undefined);
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/complete', undefined);
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/complete', undefined, undefined);
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/complete', undefined, undefined);
   });
 
   it('a due reminder drawn in the bubble posts /commitments/<id>/seen, every commitment of a merged reminder_due', async () => {
@@ -386,11 +386,11 @@ describe('the bubble’s thought and acts', () => {
     await b.presence(presenceOf());
     await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
     screen.getByText('c1 组会');
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/c1/seen', { revision: 2 });
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/c1/seen', { revision: 2 }, undefined);
     const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 1, title: '两条到点', commitment_id: 'a', commitment_revisions: { a: 2, b: 4 } };
     await b.cards([merged as StackPayload['cards'][number]]);
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/seen', { revision: 2 });
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/seen', { revision: 4 });
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/seen', { revision: 2 }, undefined);
+    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/seen', { revision: 4 }, undefined);
   });
 
   it('a due reminder posts no seen while she is hidden and the bubble does not draw it', async () => {
@@ -420,7 +420,7 @@ describe('the bubble’s thought and acts', () => {
     expect(seen()).toHaveLength(0);
     await b.cards([reminder]);
     screen.getByText('c1 组会');
-    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }]]);
+    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }, undefined]]);
   });
 
   it('a due reminder under a drop card does not run out and comes back once the drop card goes', async () => {
@@ -440,7 +440,7 @@ describe('the bubble’s thought and acts', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('button', { name: '关闭' }));
     await b.cards([reminder]);
     screen.getByText('c1 组会');
-    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }]]);
+    expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }, undefined]]);
   });
 });
 

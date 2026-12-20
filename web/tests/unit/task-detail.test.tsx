@@ -78,7 +78,7 @@ describe('task detail: notes and messages', () => {
     const field = screen.getByRole('textbox', { name: '向智能体会话发送消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
-    await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));
+    await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }, undefined));
     await new Promise((r) => setTimeout(r, 0));
     expect(field.value).toBe('先跑测试');
   });
@@ -94,7 +94,7 @@ describe('task detail: notes and messages', () => {
     const field = screen.getByRole('textbox', { name: '向智能体会话发送消息' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '先跑测试' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
-    await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }));
+    await waitFor(() => expect(bridge.agentd.request).toHaveBeenCalledWith('POST', `/sessions/${S_C07A}/messages`, { text: '先跑测试' }, undefined));
     fireEvent.change(field, { target: { value: '再看日志' } });
     land({ status: 202, body: {} });
     await new Promise((r) => setTimeout(r, 0));
@@ -129,7 +129,7 @@ describe('task detail: 产物', () => {
     const v2 = pick(DELIVERIES, DLV_T1_V2);
     const file = v2.artifacts.find((a) => a.name === '2026-W44 周报.md')!;
     await createTasksActions(d).revert(v2, file);
-    expect(spy).toHaveBeenCalledWith('POST', '/agent/artifacts/revert', { run_id: v2.run_id, path: file.path, expected_version: 2 });
+    expect(spy).toHaveBeenCalledWith('POST', '/agent/artifacts/revert', { run_id: v2.run_id, path: file.path, expected_version: 2 }, undefined);
     expect(d.push).toHaveBeenCalledWith('已恢复版本：2026-W44 周报.md 现为 v3，内容与 v1 一致');
     expect(d.reload).toHaveBeenCalled();
   });

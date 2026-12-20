@@ -122,7 +122,7 @@ describe(' bottom apply bar', () => {
     );
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', expect.objectContaining({ max_budget_usd: 2, backend: 'pi' }));
+    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', expect.objectContaining({ max_budget_usd: 2, backend: 'pi' }), undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已应用 2 项');
   });
 

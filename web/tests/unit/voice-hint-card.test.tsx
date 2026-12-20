@@ -24,7 +24,7 @@ describe('voice base download cancel', () => {
     window.agenticComplex = bridge;
     render(<VoiceHintStackCard card={downloading('voice-base')} act={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/voice/base/cancel', undefined));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/voice/base/cancel', undefined, undefined));
   });
 
   it('says why when the cancel fails', async () => {
@@ -48,7 +48,7 @@ describe('voice base ask', () => {
     render(<VoiceHintStackCard card={gsv} act={() => {}} />);
     expect(screen.getByRole('button', { name: '从文件夹导入' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '下载' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/voice/base/retry', undefined));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/voice/base/retry', undefined, undefined));
   });
 
   it('under Breeze opens the voice card on 功能, and 以后再说 puts it away', () => {

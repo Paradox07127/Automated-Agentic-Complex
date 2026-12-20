@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
-import { previewVoice, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
+import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, seg } from '../../bridge/agentd';
 import { speechGain, toBuffer } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
@@ -436,7 +436,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       ...(provider === 'gsv_api' ? { gsv_api: diffs(api, API_EMPTY) ? api : null } : {}),
       ...(provider === 'openai_speech' ? { openai_speech: diffs(openai, OPENAI_EMPTY) ? openai : null } : {}),
     };
-    saveCharacterVoice(character, body).then(
+    put<Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>>(`/characters/${seg(character)}/voice`, body).then(
       (r) => {
         if (!live.current) return;
         setSaving(false);

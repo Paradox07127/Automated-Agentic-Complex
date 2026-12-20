@@ -62,13 +62,13 @@ describe('主动交互 and developer proactive readout', () => {
     await act(async () => {
       fireEvent.click(active);
     });
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: true });
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: true }, undefined);
     expect(active.getAttribute('aria-checked')).toBe('true');
 
     await act(async () => {
       fireEvent.click(within(seg).getByRole('radio', { name: '仅响应对话' }));
     });
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: false });
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: false }, undefined);
     expect(active.getAttribute('aria-checked')).toBe('false');
   });
 });

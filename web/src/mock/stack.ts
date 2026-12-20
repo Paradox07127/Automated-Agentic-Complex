@@ -214,42 +214,42 @@ export function stackPush(query: URLSearchParams): StackPayload | { error: Bridg
 }
 
 /** The fields of a presence `sessions[]` row the fake bridge does not fill in itself. */
-type SessionRow = Omit<DesktopPresenceResponse['sessions'][number], 'doing' | 'started_at' | 'activity' | 'own_app'>;
+type SessionRow = Omit<DesktopPresenceResponse['sessions'][number], 'started_at' | 'own_app'>;
 
-/** A presence `sessions[]` row (desktop_presence.py `snapshot`, epoch seconds); `between` is a running one between tools. */
-function sessionRow(id: string, backend: string, title: string, status: string, agoS: number, tool: string | null, target: string | null, approvals: string[] = [], between = false): SessionRow {
+/** A presence `sessions[]` row (desktop_presence.py `snapshot`, epoch seconds) with the words agentd sends; `between` is a running one between tools. */
+function sessionRow(id: string, backend: string, title: string, status: string, [activity, doing]: [string, string], agoS: number, tool: string | null, target: string | null, approvals: string[] = [], between = false): SessionRow {
   const state = between ? 'thinking' : ({ needs_you: 'awaiting_approval', error: 'error', done: 'done', running: 'running_tool' }[status] ?? 'running');
-  return { id, backend, title, state, updated_at: (NOW - agoS * SECOND) / 1000, tool, target, approvals, status };
+  return { id, backend, title, state, updated_at: (NOW - agoS * SECOND) / 1000, tool, target, approvals, status, activity, doing };
 }
 
 /** The session rows a stack demo names (`sessions` in its preset), in presence's order; null keeps the shared fixtures. */
 export function stackSessions(query: URLSearchParams): { sessions: SessionRow[]; additional_sessions: number } | null {
   switch (presetFor(query.get('demo')).sessions) {
     case 'one':
-      return { sessions: [sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', 40, 'Bash', '跑一遍 host 单元测试')], additional_sessions: 0 };
+      return { sessions: [sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', ['工具执行中', '跑一遍 host 单元测试'], 40, 'Bash', '跑一遍 host 单元测试')], additional_sessions: 0 };
     case 'between':
-      return { sessions: [sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', 12, 'Bash', '跑一遍 host 单元测试', [], true)], additional_sessions: 0 };
+      return { sessions: [sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', ['思考中', '思考中'], 12, 'Bash', '跑一遍 host 单元测试', [], true)], additional_sessions: 0 };
     case 'three':
       return {
         sessions: [
-          sessionRow(S_5E10, 'claude', 'HostLink 断线后不重连', 'error', 90, 'Bash', '跑一遍 host 单元测试'),
-          sessionRow(S_D0C2, 'claude', '补桌面叠卡的设计说明', 'done', 5, 'Write', 'DESIGN.md'),
-          sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', 40, 'Bash', '跑一遍 host 单元测试'),
+          sessionRow(S_5E10, 'claude', 'HostLink 断线后不重连', 'error', ['出错', '出错'], 90, 'Bash', '跑一遍 host 单元测试'),
+          sessionRow(S_D0C2, 'claude', '补桌面叠卡的设计说明', 'done', ['已完成', '已完成'], 5, 'Write', 'DESIGN.md'),
+          sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', ['工具执行中', '跑一遍 host 单元测试'], 40, 'Bash', '跑一遍 host 单元测试'),
         ],
         additional_sessions: 2,
       };
     case 'approval':
       return {
         sessions: [
-          sessionRow(S_C07A, 'codex', '修 HostLink 断线重连', 'needs_you', 24, 'Edit', 'HostLink.swift', [A2]),
-          sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', 40, 'Bash', '跑一遍 host 单元测试'),
+          sessionRow(S_C07A, 'codex', '修 HostLink 断线重连', 'needs_you', ['待批准', '待批准 HostLink.swift'], 24, 'Edit', 'HostLink.swift', [A2]),
+          sessionRow(S_9A41, 'codex', '整理渲染管线的构建脚本', 'running', ['工具执行中', '跑一遍 host 单元测试'], 40, 'Bash', '跑一遍 host 单元测试'),
         ],
         additional_sessions: 0,
       };
     case 'question':
-      return { sessions: [sessionRow(S_D0C2, 'claude', '整理这周的提交，出一份周报', 'needs_you', 240, null, null, [Q1])], additional_sessions: 0 };
+      return { sessions: [sessionRow(S_D0C2, 'claude', '整理这周的提交，出一份周报', 'needs_you', ['待批准', '待批准'], 240, null, null, [Q1])], additional_sessions: 0 };
     case 'danger':
-      return { sessions: [sessionRow(S_5E10, 'claude', 'HostLink 断线后不重连', 'needs_you', 4, 'Bash', 'rm', [A1])], additional_sessions: 0 };
+      return { sessions: [sessionRow(S_5E10, 'claude', 'HostLink 断线后不重连', 'needs_you', ['待批准', '待批准 rm'], 4, 'Bash', 'rm', [A1])], additional_sessions: 0 };
     default:
       return null;
   }

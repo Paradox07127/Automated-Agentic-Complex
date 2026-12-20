@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
+import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { ErrorNotice } from '../../features/error';
 import { Btn, type MenuItem } from '../../ui';
 import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
@@ -30,6 +30,14 @@ export function useVoiceBinding(character: string, on: boolean): VoiceBinding | 
   return q.data ?? null;
 }
 
+/** One item of her package's official profile, its value as the package has it; null where the package has none. */
+interface ProfileField {
+  key: string;
+  label: string;
+  value: string | null;
+}
+
+/** Her package's official profile items and personnel records; both empty for a package without game data. */
 export interface PackageProfile {
   fields: ProfileField[];
   records: string[];
@@ -37,7 +45,7 @@ export interface PackageProfile {
 
 /** `character`'s official profile from her package, read while `on`; null until it arrives or while the read fails, which a read of her data or agentd's return reads again. */
 export function useCharacterProfile(character: string, on: boolean): PackageProfile | null {
-  const q = useQuery({ queryKey: ['character', 'profile', character], queryFn: () => readCharacterProfile(character), enabled: on && character !== '' });
+  const q = useQuery({ queryKey: ['character', 'profile', character], queryFn: () => get<PackageProfile>(`/characters/${seg(character)}/profile`), enabled: on && character !== '' });
   return q.data ?? null;
 }
 

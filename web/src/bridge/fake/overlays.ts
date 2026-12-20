@@ -8,6 +8,7 @@ import type { GrantGuideState, GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
+import { clamp } from '../../charts/scale';
 
 /** Her frame on a 960×640 page. */
 const FRAME = { x: 450, y: 40, width: 180, height: 280 };
@@ -28,7 +29,7 @@ const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROU
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
 
 /** One of each kind on a 960×640 page. */
-export const ANNOTATE_DEMO: AnnotateOverlayState = {
+const ANNOTATE_DEMO: AnnotateOverlayState = {
   annotations: [
     { id: 'box', kind: 'box', rect: { x: 60, y: 60, width: 220, height: 44 }, text: '在这里输入地址', drawMs: 300 },
     { id: 'ring', kind: 'ring', rect: { x: 380, y: 70, width: 40, height: 24 }, drawMs: 300 },
@@ -54,7 +55,7 @@ const ANNOTATE_SIZES: AnnotateOverlayState = {
 };
 
 /** A character's ink, as its pack declares it. */
-export const ANNOTATE_INK_DEMO: AnnotateOverlayState = { ...ANNOTATE_SIZES, style: { stroke: 'ink', color: '#1e1a17' } };
+const ANNOTATE_INK_DEMO: AnnotateOverlayState = { ...ANNOTATE_SIZES, style: { stroke: 'ink', color: '#1e1a17' } };
 
 const done = async (): Promise<void> => {};
 
@@ -108,8 +109,6 @@ export function fakeCards(query: () => URLSearchParams): CardsOps {
     },
   };
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Her frame at `scale`, feet on `ground`: centred on x, against the right edge with `edge`. */
 function standing(scale: number, ground: number, edge: boolean): Region {

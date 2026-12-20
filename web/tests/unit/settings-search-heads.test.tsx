@@ -35,7 +35,7 @@ describe('settings kernel', () => {
       </SettingsHost>,
     );
     await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '改用 Pi' })[0]!));
-    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { backend: 'pi', runtime_source: 'bundled' });
+    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { backend: 'pi', runtime_source: 'bundled' }, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已改用 Pi');
     expect(screen.queryByText(/未应用/)).toBeNull();
     expect(screen.getByRole('radio', { name: /Pi/ }).getAttribute('aria-checked')).toBe('true');

@@ -3,7 +3,6 @@ import { MOD_SETTINGS } from '../../mock/fixtures';
 import type { BridgeError, ModSettingAdjusted, ModSettingsOps, ModSettingValues } from '../protocol';
 
 const reject = (code: string, detail: string) => Promise.reject({ code, detail } satisfies BridgeError);
-const byte = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255;
 
 /** Takes the whole set against the mock table: a value the table lacks is drawn as the default, a switch it lacks is dropped. */
 export function fakeModSettings(): ModSettingsOps {
@@ -11,8 +10,6 @@ export function fakeModSettings(): ModSettingsOps {
   return {
     get: async ({ character }) => ({ appearances: JSON.parse(JSON.stringify(stored[character] ?? {})) as Record<string, ModSettingValues> }),
     set: async ({ character, appearance, values }) => {
-      if (typeof character !== 'string' || typeof appearance !== 'string' || values == null || typeof values !== 'object' || !Object.values(values).every(byte))
-        return reject('invalid_args', '{character, appearance, values: {id: 0–255}}');
       const table = MOD_SETTINGS[character]?.[appearance];
       if (!table) return reject('failed', 'invalid');
       const adjusted: ModSettingAdjusted[] = [];

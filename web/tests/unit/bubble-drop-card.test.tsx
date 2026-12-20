@@ -130,7 +130,7 @@ describe('the drop card', () => {
     await b.drop(REPORT);
     expect(buttons()).toEqual(['关闭', '问角色…']);
     await press('问角色…');
-    expect(b.request).not.toHaveBeenCalledWith('POST', '/agent/scopes', expect.anything());
+    expect(b.request).not.toHaveBeenCalledWith('POST', '/agent/scopes', expect.anything(), undefined);
     expect(b.action).toHaveBeenCalledWith('quickInput');
     screen.getByRole('dialog', { name: '快速输入' });
     expect(b.collapse).toHaveBeenCalledWith('drop-1');

@@ -1,5 +1,4 @@
 // `avatar.details()`, `avatar.actions()`, `avatar.setActionSwitches()`, outfit layer and playlist reply types, re-exported by protocol.ts.
-export type * from './mmd';
 
 /** The avatar host's last C3 `pipeline`. */
 export interface AvatarPipelineDetails {

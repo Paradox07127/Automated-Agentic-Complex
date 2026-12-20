@@ -51,7 +51,7 @@ describe('记忆页未通电', () => {
     const status = await screen.findByRole('status', { name: '自动记录' }, T);
     expect(within(status).getByText(/本页右上角/)).toBeTruthy();
     fireEvent.click(within(status).getByRole('button', { name: /继续记录/ }));
-    expect(put).toHaveBeenCalledWith('PUT', '/memory/paused', { paused: false });
+    expect(put).toHaveBeenCalledWith('PUT', '/memory/paused', { paused: false }, undefined);
   });
 
   it('with the backend gone 档案 reads 未接入 instead of an error bar, and 重启后台 restarts agentd', async () => {

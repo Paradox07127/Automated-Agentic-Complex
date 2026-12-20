@@ -3,9 +3,6 @@ import type { ModSettingsOps } from './modSettings';
 import type { MotionChainOps } from './motionChain';
 import type { ActionSpeed } from './protocol';
 
-export type * from './modSettings';
-export type * from './motionChain';
-
 /** One clip of a pool and its relative weight, an integer 1–100000. */
 export interface MotionPoolEntry {
   clip: string;
@@ -33,13 +30,13 @@ export type MotionOverrideAdjusted =
   | { kind: 'blend_in'; key: string; reason: 'unknown_clip' };
 
 /** `avatar.motionOverrides.set`: entries taken per kind, and every entry not taken (one per pool). */
-export interface MotionOverridesReply {
+interface MotionOverridesReply {
   applied: { chains: number; pools: number; blend_in: number };
   adjusted: MotionOverrideAdjusted[];
 }
 
 /** `avatar.playChain`: plays the chain that starts at `start` once on the desktop; resolves once she has started it. */
-export interface PlayChainRequest {
+interface PlayChainRequest {
   start: string;
   speed?: ActionSpeed;
 }

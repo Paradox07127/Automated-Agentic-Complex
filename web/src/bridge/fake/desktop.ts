@@ -1,7 +1,7 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopPresenceResponse } from '../agentd-routes.generated';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, DockReason, AgenticComplexBridge, ProcessState, RecentAnnouncement, Unsubscribe } from '../protocol';
-import { CHARACTERS, PAUSE, PENDING, PRESENCE_ROLE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
+import { CHARACTERS, PAUSE, PENDING, PRESENCE_ROLE, SESSION_PRESENCE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { stackSessions } from '../../mock/stack';
 import { NOW } from '../../mock/fixtures/clock';
@@ -33,15 +33,6 @@ const RECENT: RecentAnnouncement[] = [
 ];
 
 const DOCK_REASONS: DockReason[] =['hidden', 'fullscreen', 'offscreen', 'stale', 'noroom'];
-
-/** desktop_presence.py LABELS for the session states the fake has. */
-const ACTIVITY: Record<string, string> = {
-  thinking: '思考中', running_tool: '工具执行中', awaiting_approval: '待批准', awaiting_input: '待回答',
-  compacting: '整理上下文中', subagent: '派发子任务中', done: '已完成', background: '后台执行中', error: '出错', stale: '可能在等待', idle: '空闲',
-};
-
-/** desktop_presence.py `_status` for the session states the fake has; the rest run. */
-const STATUS: Record<string, string> = { awaiting_approval: 'needs_you', awaiting_input: 'needs_you', error: 'error' };
 
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
@@ -137,25 +128,8 @@ export function createFakeDesktop(
     };
     const stackRows = stackSessions(query());
     const rows = stackRows?.sessions ?? sessions.slice(0, 3).map((s) => ({
-      id: s.id, backend: s.target, title: s.title, state: s.state, updated_at: s.since / 1000, tool: null, target: null, approvals: [],
-      status: STATUS[s.state] ?? 'running',
+      id: s.id, backend: s.target, title: s.title, state: s.state, updated_at: s.since / 1000, tool: null, target: null, approvals: [], ...SESSION_PRESENCE[s.id]!,
     }));
-    const verbs: Record<string, string> = {
-      Edit: '改', MultiEdit: '改', NotebookEdit: '改', apply_patch: '改', Write: '写入', Read: '读取',
-      Bash: '运行', shell: '运行', exec_command: '运行', local_shell: '运行', WebFetch: '访问', WebSearch: '搜索', Glob: '查找', Grep: '搜索',
-    };
-    const doing = (state: string, tool: string | null, target: string | null): string => {
-      const label = ACTIVITY[state] ?? '状态不明';
-      if (state === 'awaiting_approval') return [label, target].filter(Boolean).join(' ');
-      if (state !== 'running_tool' || !tool) return label;
-      if (['Bash', 'Task', 'Agent'].includes(tool) && target && (tool !== 'Bash' || target.includes(' '))) return target;
-      if (tool.startsWith('mcp__')) {
-        const [server = '', ...parts] = tool.slice(5).split('__');
-        if (server.startsWith('ccd_') || server === 'agentic_complex') return label;
-        return `用 ${server}${parts.length ? ` 的 ${parts.join('__')}` : ''}`;
-      }
-      return [verbs[tool] ?? `用 ${tool}`, target].filter(Boolean).join(' ');
-    };
     return {
       sampled_at: NOW / 1000,
       character_id: CHARACTERS.find((c) => c.active)?.id ?? null,
@@ -163,15 +137,15 @@ export function createFakeDesktop(
         state: 'idle', activity: '空闲', doing: '空闲', intention: null, backend: null, mood: null, background_runs: 0, background: [],
         body: { activity: 'idle', mood: col === 'ritual' ? 'happy' : col === 'troubled' ? 'sad' : 'normal' },
       } : {
-        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, activity: ACTIVITY[PRESENCE_ROLE.state], doing: col === 'busy' ? '正在执行 swift test' : ACTIVITY[PRESENCE_ROLE.state],
+        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, doing: col === 'busy' ? '正在执行 swift test' : PRESENCE_ROLE.activity,
         intention: '我在处理任务所需的资料和操作。', backend: 'codex', mood: null,
         conversation_id: C1, generation: 1, outcome: null, additional_runs: 0, background_runs: 0, background: [],
-        ...(col === 'many' ? { state: 'thinking', activity: ACTIVITY.thinking, doing: ACTIVITY.thinking } : {}),
+        ...(col === 'many' ? { state: 'thinking', activity: '思考中', doing: '思考中' } : {}),
         body: { activity: 'think', mood: 'normal' },
       },
       sessions: rows.map((s) => {
         const target = s.target == null ? null : s.target.trim().split(/\s+/).join(' ');
-        return { ...s, target, started_at: null, own_app: false, activity: ACTIVITY[s.state] ?? '状态不明', doing: doing(s.state, s.tool, target) };
+        return { ...s, target, started_at: null, own_app: false };
       }),
       additional_sessions: stackRows?.additional_sessions ?? Math.max(0, sessions.length - 3),
       pending,

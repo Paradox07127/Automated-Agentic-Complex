@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
-import { AgentdCallError, saveVoiceToken, testVoice } from '../../../bridge/agentd';
+import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
 import { Btn, Field, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
@@ -73,7 +73,7 @@ export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { p
 
   const saveToken = () => {
     setSaving(true);
-    void saveVoiceToken(token.trim(), service === 'tts' ? undefined : service)
+    void post<{ ok: true }>('/voice/token', service === 'tts' ? { token: token.trim() } : { token: token.trim(), service })
       .then(
         () => {
           setToken('');

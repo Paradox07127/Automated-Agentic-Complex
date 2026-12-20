@@ -97,10 +97,10 @@ describe('overview writes', () => {
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // The decisions settle with agentd's reply; the request goes out at once.
     act(() => void hook.result.current.onApprove(a2, 'allow'));
-    expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' });
+    expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' }, undefined);
     const q = fromInteraction(WIRE_INTERACTION_APPROVAL, NOW) as Question;
     act(() => void hook.result.current.onAnswer(q, '拒绝'));
-    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q_APPROVAL}/answer`, { expected_version: 1, answers: { decision: ['拒绝'] } });
+    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q_APPROVAL}/answer`, { expected_version: 1, answers: { decision: ['拒绝'] } }, undefined);
   });
 
   it('a 409 on a decision says it was settled elsewhere and reads again', async () => {
@@ -122,7 +122,7 @@ describe('overview writes', () => {
     const offered = toast.mock.calls.flatMap(([, o]) => (o?.action ? [o.action as { label: string; onClick: () => void }] : []));
     expect(offered.map((x) => x.label)).toEqual(['继续']);
     act(() => offered[0]!.onClick());
-    await waitFor(() => expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q1}/continue`, { expected_version: 5 }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q1}/continue`, { expected_version: 5 }, undefined));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已继续执行'));
   });
 
@@ -133,9 +133,9 @@ describe('overview writes', () => {
     act(() => hook.result.current.onResume('observe'));
     act(() => hook.result.current.onResume('quiet'));
     act(() => hook.result.current.onResume('meeting'));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 });
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null });
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: false });
+    expect(spy).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 }, undefined);
+    expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null }, undefined);
+    expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: false }, undefined);
     await waitFor(() => expect(hook.result.current.pause).toEqual({ paused_until: null, quiet_until: null, meeting: false }));
     expect('onPause' in hook.result.current).toBe(false);
   });

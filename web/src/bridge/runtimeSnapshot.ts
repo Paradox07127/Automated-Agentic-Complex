@@ -1,7 +1,7 @@
 // app.runtime / app.onRuntime payload.
 import type { ServiceId, ServiceMode } from './services';
 
-export type RuntimeProcessName = 'agentd' | 'avatar';
+type RuntimeProcessName = 'agentd' | 'avatar';
 
 export type RuntimeChildState =
   | 'stopped' | 'starting' | 'running' | 'backoff' | 'port_in_use' | 'external' | 'failed';
@@ -21,7 +21,7 @@ export interface RuntimeProcess {
 }
 
 /** The process the shell runs for an `ssh` (the tunnel) or `local` service. */
-export interface RuntimeServiceState {
+interface RuntimeServiceState {
   kind: RuntimeChildState;
   /** Only in `backoff`. */
   seconds?: number;

@@ -3,17 +3,17 @@ import { get, seg } from './agentd';
 import type { MotionPoolEntry } from './motionOverrides';
 
 /** A clip agentd proposes for a pool; `why` names the rule, e.g. `token:dialog_single`. */
-export interface MotionGroupProposal extends MotionPoolEntry {
+interface MotionGroupProposal extends MotionPoolEntry {
   why: string;
 }
 
 /** A clip a rule maps to the pool that the pool's posture refuses, e.g. `no_return`. */
-export interface MotionGroupRefusal {
+interface MotionGroupRefusal {
   clip: string;
   reason: string;
 }
 
-export interface MotionGroupPool {
+interface MotionGroupPool {
   posture: string;
   /** The pool as the pack has it. */
   pack: MotionPoolEntry[];

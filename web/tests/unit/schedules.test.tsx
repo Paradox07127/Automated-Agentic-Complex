@@ -75,14 +75,14 @@ describe('tasks page 定时 tab', () => {
     await act(async () => {
       fireEvent.click(await within(detail()).findByRole('button', { name: '启用' }));
     });
-    await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-2')).toEqual([['PUT', '/schedules/schedule-2', { enabled: true }]]));
+    await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-2')).toEqual([['PUT', '/schedules/schedule-2', { enabled: true }, undefined]]));
     fireEvent.click(within(await list()).getByRole('button', { name: /日报/ }));
     const onoff = await within(detail()).findByRole('switch', { name: '启用「日报」' });
     expect(onoff.getAttribute('aria-checked')).toBe('true');
     await act(async () => {
       fireEvent.click(onoff);
     });
-    await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([['PUT', '/schedules/schedule-1', { enabled: false }]]));
+    await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([['PUT', '/schedules/schedule-1', { enabled: false }, undefined]]));
   });
 
   it('edits trigger and instruction via PUT /schedules/:id', async () => {
@@ -112,6 +112,7 @@ describe('tasks page 定时 tab', () => {
             scope_id: null,
             conversation_id: 'conversation-1',
           },
+          undefined,
         ],
       ]),
     );

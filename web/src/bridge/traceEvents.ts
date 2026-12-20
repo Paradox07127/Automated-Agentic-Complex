@@ -29,7 +29,7 @@ export interface TraceEventsPage {
   cursor: string | null;
 }
 
-export interface TraceEventsQuery {
+interface TraceEventsQuery {
   /** ISO 8601 with a zone; `since` ≤ `t_wall` ≤ `until`, either end open when left out. */
   since?: string;
   until?: string;

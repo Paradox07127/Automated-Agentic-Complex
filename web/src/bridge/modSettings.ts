@@ -1,4 +1,4 @@
-// `avatar.modSettings.*` types, re-exported through motionOverrides.ts.
+// `avatar.modSettings.*` types, re-exported by protocol.ts.
 
 /** One appearance's switches: switch id → value, an integer 0–255. */
 export type ModSettingValues = Record<string, number>;
@@ -10,20 +10,20 @@ export interface ModSettingAdjusted {
 }
 
 /** `avatar.modSettings.set`: the appearance's whole set; a switch left out takes the table's default. */
-export interface ModSettingsRequest {
+interface ModSettingsRequest {
   character: string;
   appearance: string;
   values: ModSettingValues;
 }
 
 /** Every switch's value as drawn, and the ones not taken as sent. */
-export interface ModSettingsReply {
+interface ModSettingsReply {
   values: ModSettingValues;
   adjusted: ModSettingAdjusted[];
 }
 
 /** The character's stored values as config.json `mod_settings` keeps them: appearance → values. */
-export interface ModSettingsStored {
+interface ModSettingsStored {
   appearances: Record<string, ModSettingValues>;
 }
 

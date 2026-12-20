@@ -73,7 +73,7 @@ describe('settings › 服务 › 组件', () => {
   it('安装 posts the entry\'s id and version', async () => {
     const { request } = await draw();
     await act(async () => void fireEvent.click(within(row('视频动捕引擎')).getByRole('button', { name: '安装视频动捕引擎' })));
-    expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'engine.mocap', version: '2.0.0' });
+    expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'engine.mocap', version: '2.0.0' }, undefined);
   });
 
   it('a job that reaches done restarts the backend exactly once', async () => {
@@ -132,7 +132,7 @@ describe('settings › 服务 › 组件', () => {
     const used: ComponentInUse[] = [{ id: 'voice.gsv', version: '1.1.0', bytes: 4096, source: 'store' }];
     const { restart, request } = await draw([sequence([installed]), removed], used);
     await act(async () => void fireEvent.click(within(row('GPT-SoVITS 引擎')).getByRole('button', { name: '移除GPT-SoVITS 引擎' })));
-    expect(request).toHaveBeenCalledWith('POST', '/components/remove', { id: 'voice.gsv' });
+    expect(request).toHaveBeenCalledWith('POST', '/components/remove', { id: 'voice.gsv' }, undefined);
     expect(restart).toHaveBeenCalledTimes(1);
     expect(restart).toHaveBeenCalledWith('agentd');
   });

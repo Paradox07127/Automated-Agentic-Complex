@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../domain';
-import { installComponent, readComponents, refreshComponents, removeComponent } from '../../../bridge/agentd';
+import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../../bridge/components';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
@@ -136,10 +136,10 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     setBody(next);
     setFailed(false);
   }, []);
-  const read = useCallback(() => readComponents().then(take, () => setFailed(true)), [take]);
+  const read = useCallback(() => get<WireComponents>('/components').then(take, () => setFailed(true)), [take]);
   // An index that is set but was never fetched is fetched on opening and in a restarted backend.
   const load = useCallback(
-    () => void readComponents().then((b) => (b.index.url_set && b.index.state === 'absent' ? refreshComponents() : b)).then(take, () => setFailed(true)),
+    () => void get<WireComponents>('/components').then((b) => (b.index.url_set && b.index.state === 'absent' ? post<WireComponents>('/components/refresh') : b)).then(take, () => setFailed(true)),
     [take],
   );
   const restart = useCallback(() => {
@@ -232,8 +232,8 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
               disabledReason={t('shared.cantOperate')}
               onClick={() => {
                 const action = row.action!;
-                if (action.kind === 'remove') void c.act(what, () => removeComponent(row.id));
-                else void c.act(what, () => installComponent(row.id, action.version));
+                if (action.kind === 'remove') void c.act(what, () => post<WireComponents>('/components/remove', { id: row.id }));
+                else void c.act(what, () => post<WireComponents>('/components/install', { id: row.id, version: action.version }));
               }}
             >
               {t(`components.verb.${row.action.kind}`)}
@@ -266,7 +266,7 @@ export function ComponentsSection({ c }: { c: Components }) {
             loading={c.busy === refresh}
             disabled={ro || c.busy !== null}
             disabledReason={t('shared.cantOperate')}
-            onClick={() => void c.act(refresh, refreshComponents)}
+            onClick={() => void c.act(refresh, () => post<WireComponents>('/components/refresh'))}
           >
             {refresh}
           </Btn>

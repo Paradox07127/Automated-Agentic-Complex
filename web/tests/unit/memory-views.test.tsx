@@ -87,7 +87,7 @@ describe('记忆页', () => {
     const box = within(detail).getByRole('textbox', { name: '目标' });
     fireEvent.change(box, { target: { value: '断线 5 秒内恢复会话' } });
     fireEvent.click(within(detail).getByRole('button', { name: /^保存/ }));
-    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', '/memory/tasks/task-hostlink', { expected_revision: task.revision, goal: '断线 5 秒内恢复会话' }]]));
+    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', '/memory/tasks/task-hostlink', { expected_revision: task.revision, goal: '断线 5 秒内恢复会话' }, undefined]]));
     expect((await screen.findAllByText('未能修改：已在其他位置更新，已重新读取')).length).toBeGreaterThanOrEqual(1);
     expect((within(detail).getByRole('textbox', { name: '目标' }) as HTMLTextAreaElement).value).toBe('断线 5 秒内恢复会话');
     fireEvent.click(within(detail).getByRole('button', { name: '载入最新目标' }));
@@ -119,7 +119,7 @@ describe('记忆页', () => {
     const box = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
     fireEvent.change(box, { target: { value: '晚上 9 点后不主动提醒' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 9 点后不主动提醒' }]]));
+    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 9 点后不主动提醒' }, undefined]]));
     expect((await screen.findAllByText('未能修改：已在其他位置更新，已重新读取')).length).toBeGreaterThanOrEqual(1);
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('晚上 9 点后不主动提醒');
     fireEvent.click(within(detail).getByRole('button', { name: '载入最新版本' }));

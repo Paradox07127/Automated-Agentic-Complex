@@ -73,7 +73,7 @@ describe('settings › 观察 › 每日简报', () => {
     expect(document.getElementById('set-brief_daily')).toBeNull();
     expect(weekly.getAttribute('aria-checked')).toBe('true');
     await act(async () => fireEvent.click(weekly));
-    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { weekly: false }]]));
+    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { weekly: false }, undefined]]));
     await waitFor(() => expect(screen.getByRole('switch', { name: '启用每周简报' }).getAttribute('aria-checked')).toBe('false'));
   });
 
@@ -108,7 +108,7 @@ describe('settings › 观察 › 每日简报', () => {
     expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
     // The backend comes up running the plug-in and answers the read.
     await act(async () => up());
-    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }]]));
+    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }, undefined]]));
   });
 
   it('says so when that write fails', async () => {

@@ -25,6 +25,7 @@ import type { RuntimeSnapshot } from './runtimeSnapshot';
 export type { AppInfo };
 export type * from './avatar';
 export type * from './avatarDetails';
+export type * from './mmd';
 export type * from './camera';
 export type * from './cards';
 export type * from './character';
@@ -33,6 +34,8 @@ export type * from './computerUse';
 export type * from './desktop';
 export type * from './grant';
 export type * from './guide';
+export type * from './modSettings';
+export type * from './motionChain';
 export type * from './motionOverrides';
 export type * from './onboarding';
 export type * from './permissions';
@@ -154,7 +157,7 @@ export interface SystemUsage {
 }
 
 /** `app.look()`: agentd took the 看一下 request; the screenshot follows natively. */
-export interface LookReply {
+interface LookReply {
   requestId: string;
 }
 
@@ -182,7 +185,7 @@ export interface Rect {
   height: number;
 }
 
-export type ComputerUseScope = 'observation' | 'text' | 'image' | 'control';
+type ComputerUseScope = 'observation' | 'text' | 'image' | 'control';
 
 export interface ComputerUseState {
   granted: ComputerUseScope[];

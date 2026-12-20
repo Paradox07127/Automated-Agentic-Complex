@@ -338,14 +338,14 @@ describe('隐私 and 数据 through agentd', () => {
     render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
     await click(screen.getByRole('button', { name: '1 小时' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
-    expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined);
+    expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已删除最近 1 小时 的屏幕观察记录（共 28 条）');
     expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('Trace 事件');
     await click(screen.getByRole('button', { name: '清空' }));
     const ask = screen.getByRole('dialog');
     expect(ask.textContent).toContain('将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。');
     await click(within(ask).getByRole('button', { name: '清空' }));
-    expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined);
+    expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、Trace 事件 96 条');
   });
 });
@@ -362,7 +362,7 @@ describe('语音状态', () => {
     render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
     request.mockImplementationOnce(() => new Promise((ok) => (answer = ok as typeof answer)));
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
-    expect(request).toHaveBeenCalledWith('POST', '/voice/reset', undefined);
+    expect(request).toHaveBeenCalledWith('POST', '/voice/reset', undefined, undefined);
     expect(row()?.textContent).toContain('检测中');
     await act(async () => answer({ status: 200, body: { tts: { provider: 'remote-ws', state: 'ready', reason: null, retry_after_s: null } } }));
     expect(row()?.textContent).toContain('就绪');

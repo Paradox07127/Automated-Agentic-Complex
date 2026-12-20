@@ -1,6 +1,6 @@
 import type { StreamEvent } from '../protocol';
 
-export interface ScriptedEvent {
+interface ScriptedEvent {
   /** Delay after the previous event, in ms. */
   delay: number;
   event: string;

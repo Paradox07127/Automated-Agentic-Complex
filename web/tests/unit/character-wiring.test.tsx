@@ -40,7 +40,7 @@ describe('character state reset', () => {
   it('sends DELETE /character/state {character_id} and returns the fresh state', async () => {
     const spy = install();
     const fresh = await resetState(STATE_WITH_CAUSES);
-    expect(spy).toHaveBeenCalledWith('DELETE', '/character/state', { character_id: 'si' });
+    expect(spy).toHaveBeenCalledWith('DELETE', '/character/state', { character_id: 'si' }, undefined);
     expect(fresh.causes).toEqual([]);
     expect(fresh.labels.mood).toBe('steady');
   });

@@ -71,6 +71,6 @@ describe('useSeenReceipt', () => {
     expect(m.seen()).toHaveLength(0);
     setVisibility('visible');
     await flush(async () => document.dispatchEvent(new Event('visibilitychange')));
-    expect(m.seen()).toEqual([['POST', '/commitments/a/seen', { revision: 2 }]]);
+    expect(m.seen()).toEqual([['POST', '/commitments/a/seen', { revision: 2 }, undefined]]);
   });
 });

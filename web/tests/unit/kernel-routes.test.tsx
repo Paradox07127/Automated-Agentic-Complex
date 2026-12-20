@@ -119,7 +119,7 @@ describe('settings › 角色内核 › 按用途指定', () => {
         judge: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'high' },
         memory: { backend: 'acp', acp_agent: 'goose', model: null, effort: null },
       },
-    });
+    }, undefined);
   });
 
   it('drops a route set back to 跟随主内核', () => {

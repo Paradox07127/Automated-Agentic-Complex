@@ -11,7 +11,7 @@ async function watchOps(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { __ops: Op[] };
     w.__ops = [];
-    window.addEventListener('endfield-fake-op', (e) => w.__ops.push((e as CustomEvent<Op>).detail));
+    window.addEventListener('agentic-complex-fake-op', (e) => w.__ops.push((e as CustomEvent<Op>).detail));
   });
   return async (op: string) => {
     const ops = await page.evaluate(() => (window as unknown as { __ops: Op[] }).__ops);

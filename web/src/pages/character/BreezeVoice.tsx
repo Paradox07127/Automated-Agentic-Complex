@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { addBreezeReference, AgentdCallError, deleteBreezeReference, readBreezeReferences, readBreezeVoice, readVoiceReference, saveBreezeVoice } from '../../bridge/agentd';
+import { AgentdCallError, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
 import type { PickedHandle } from '../../bridge/protocol';
 import { toBuffer } from '../../domain/pcm';
 import { voiceUnsupported } from '../../domain/voiceState';
@@ -141,7 +141,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const send = useCallback(
     (next: WireBreezeTuning) => {
       pending.current = null;
-      saveBreezeVoice(characterId, next).then(
+      put<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/breeze`, { tuning: next }).then(
         (r) => {
           setError(null);
           qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
@@ -216,7 +216,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const remove = (clip: WireBreezeReference) => {
     setError(null);
     setDeletingId(clip.id);
-    return deleteBreezeReference(characterId, clip.id).then(
+    return del<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/references/${seg(clip.id)}`).then(
       (r) => {
         setDeletingId((id) => (id === clip.id ? null : id));
         qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
@@ -247,7 +247,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     if (!picked) return;
     setError(null);
     setAdding(true);
-    addBreezeReference(characterId, picked, words, lang).then(
+    post<WireBreezeReference>(`/characters/${seg(characterId)}/voice/references`, { path: picked, text: words, language: lang }).then(
       () => {
         setAdding(false);
         setPicked(null);

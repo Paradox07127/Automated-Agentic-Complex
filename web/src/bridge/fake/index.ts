@@ -52,10 +52,12 @@ import { createFakeGuide } from './guide';
 import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
-import { fakeMotion, guardCharacter, fakePreviewSequence, fakePreviewView, motionGroupRoutes, traceEventRoutes } from './motion';
+import { fakeMotion, guardCharacter } from './motion';
+import { motionGroupRoutes } from './motionGroups';
 import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { fakeServices } from './services';
+import { traceEventRoutes } from './traceEvents';
 import { voiceRoutes } from './voice';
 
 pinClock(NOW);
@@ -63,9 +65,9 @@ pinClock(NOW);
 import.meta.glob('./demos/*.ts', { eager: true });
 
 /** Every op of `AgenticComplexBridge`, from protocol/ui-bridge/ops.json and onboarding-ops.json. */
-export const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
+const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
 /** Ops each surface may send. */
-export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
+const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
 /** Void ops sent without waiting for the reply. */
 const SYNC_OPS: readonly string[] = ops.kinds.sync;
 /** A `'host:…'` bit is on only when the native host has what it names. */
@@ -133,7 +135,7 @@ function demoPermissions(q: string | null): Partial<Record<PermissionKind, Permi
 
 /** What a desktop panel told native, as a window event so e2e specs can watch it. */
 function sent(op: string, arg: unknown, glass?: GlassRect[]) {
-  window.dispatchEvent(new CustomEvent('endfield-fake-op', { detail: glass ? { op, arg, glass } : { op, arg } }));
+  window.dispatchEvent(new CustomEvent('agentic-complex-fake-op', { detail: glass ? { op, arg, glass } : { op, arg } }));
 }
 
 const done = async (): Promise<void> => {};
@@ -486,7 +488,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
-      preview: { show: async () => false, hide: done, sequence: fakePreviewSequence, onProgress: () => none, view: fakePreviewView(),
+      preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
         // `board=1`: the stage preview paused 42 s into the first dance, as the mockup's timeline shows it.
         onPosition: (cb) => {
           if (!board) return none;

@@ -388,7 +388,7 @@ describe('settings › 角色内核 › ACP', () => {
     expect(screen.getByTestId('toast').textContent).toBe('已安装 Gemini CLI');
     expect(draft()).toEqual({});
     await act(async () => fireEvent.click(within(claude!).getByRole('button', { name: '改用 Claude Code' })));
-    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', expect.objectContaining({ backend: 'claude' }));
+    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', expect.objectContaining({ backend: 'claude' }), undefined);
   });
 
   it('keeps a saved Claude bridge pickable and names a failed install', async () => {
@@ -515,7 +515,7 @@ describe('rows for 简报时间 and 代理', () => {
       expect(within(list).getAllByRole('option')).toHaveLength(24);
       await click(within(list).getByRole('option', { name: '08' }));
       await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
-      await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }));
+      await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }, undefined));
       await waitFor(() => expect(row('brief_weekly').textContent).toContain('每周 08:45 后'));
     });
   });
