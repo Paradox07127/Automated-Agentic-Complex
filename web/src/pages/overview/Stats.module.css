@@ -327,6 +327,7 @@
   margin-left: var(--ef-sp-6);
   color: var(--ef-k-w40);
   font-style: normal;
+  white-space: normal;
 }
 
 /* Said plainly where a switch is off: what is missing and where to turn it on. */
@@ -571,6 +572,15 @@
   box-shadow: inset 0 0 0 2px var(--ef-accent);
 }
 
+/* The fullest day is drawn in the accent itself: today and focus are marked in its ink there. */
+.calCell[data-l='4']:focus-visible {
+  outline-color: var(--cal-ink);
+}
+
+.calCell[data-l='4'][data-cur] {
+  box-shadow: inset 0 0 0 2px var(--cal-ink);
+}
+
 .calCell[data-none],
 .legend i[data-none] {
   background: var(--ef-chart-hatch), var(--ef-chart-cell-empty);
@@ -612,7 +622,7 @@
 
 [data-l='0'] { --cal-bg: var(--ef-chart-cell-empty); }
 [data-l='1'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); }
-[data-l='2'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); }
+[data-l='2'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); --cal-ink: var(--ef-g-state-ink); }
 [data-l='3'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); --cal-ink: var(--ef-g-state-ink); }
 [data-l='4'] { --cal-bg: var(--ef-accent); --cal-ink: var(--ef-g-state-ink); }
 

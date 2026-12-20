@@ -332,25 +332,25 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
+    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
-      !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" state={chatTone} label={chatLabel} />,
+      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" wrap state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />,
       g.talks && !ready && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
     ],
     [
       labelOf('mute'),
-      her && !her.voice ? <StatusLamp size="sm" state="idle" label={t('done.noVoice')} />
-        : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" state="idle" label={t('done.textOnly')} />
-        : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
-        : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
+      her && !her.voice ? <StatusLamp size="sm" wrap state="idle" label={t('done.noVoice')} />
+        : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" wrap state="idle" label={t('done.textOnly')} />
+        : !voicePlugin ? <StatusLamp size="sm" wrap state="stopped" label={t('done.voiceOff')} />
+        : <StatusLamp size="sm" wrap state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
       g.talks && voicePlugin && her?.voice !== false && model.value('mute') !== true && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
     ],
     [
       t('done.ptt'),
-      !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatDisabled')} />
-        : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
-        : missing.length ? <StatusLamp size="sm" state="waiting" label={t('done.missingPerms', { list: missing.map((p) => p.label).join(t('listSep')) })} /> : <StatusLamp size="sm" state="ok" label={t('done.ready')} />,
+      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatDisabled')} />
+        : !voicePlugin ? <StatusLamp size="sm" wrap state="stopped" label={t('done.voiceOff')} />
+        : missing.length ? <StatusLamp size="sm" wrap state="waiting" label={t('done.missingPerms', { list: missing.map((p) => p.label).join(t('listSep')) })} /> : <StatusLamp size="sm" wrap state="ok" label={t('done.ready')} />,
       g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
     ],
   ];

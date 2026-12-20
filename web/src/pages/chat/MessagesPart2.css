@@ -135,10 +135,14 @@
 .cause {
   flex: 1 0 100%;
   order: 100;
-  color: var(--ef-text-3);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* In her bubble it keeps the bubble's ink. */
+.note > .cause {
+  color: var(--ef-text-3);
 }
 
 .note::before,
