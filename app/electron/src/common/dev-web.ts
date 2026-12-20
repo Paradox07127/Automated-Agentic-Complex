@@ -28,5 +28,5 @@ export function devCsp(server: string): string {
   const ws = server.replace(/^http:/, 'ws:');
   return CSP.replace("script-src agentic-complex-ui:", "script-src agentic-complex-ui: 'unsafe-inline'")
     .replace("style-src agentic-complex-ui:", "style-src agentic-complex-ui: 'unsafe-inline'")
-    .replace("connect-src 'none'", `connect-src ${ws} ${server}`);
+    .replace('connect-src agentic-complex-ui:', `connect-src agentic-complex-ui: ${ws} ${server}`);
 }

@@ -146,7 +146,7 @@ test('game-ui/ comes from the game UI art directory, else from the root as ui/ga
 test('the CSP allows scripts, styles and fonts only from the UI scheme, and no network, frames or forms', () => {
   // web/vite.config.ts builds for this policy: no inline script, no asset inlined as data:.
   assert.equal(CSP, "default-src 'none'; script-src agentic-complex-ui:; style-src agentic-complex-ui:; "
-    + "img-src agentic-complex-ui: data: blob:; font-src agentic-complex-ui:; connect-src 'none'; frame-src 'none'; "
+    + "img-src agentic-complex-ui: data: blob:; font-src agentic-complex-ui:; connect-src agentic-complex-ui:; frame-src 'none'; "
     + "object-src 'none'; base-uri 'none'; form-action 'none'");
 });
 

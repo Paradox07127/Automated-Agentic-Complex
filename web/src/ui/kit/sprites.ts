@@ -8,7 +8,7 @@ const kitPath = (file: string) => new URL(file, new URL(ROOT, window.location.hr
 export const kitUrl = (name: string) => kitPath(`${name}.png`);
 
 /** Sets html[data-kit] once a kit sprite loads. Only inside the app: a plain browser has no kit, and a 404 would log a console
- *  error. An image, not a fetch: the app's pages run under `connect-src 'none'`. */
+ *  error. */
 export async function loadKit(): Promise<void> {
   if (window.agenticComplex == null) return;
   const loaded = await new Promise<boolean>((done) => {

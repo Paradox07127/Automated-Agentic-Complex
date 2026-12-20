@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadKit } from '../../src/ui/kit/sprites';
 
-// The app's pages run under `connect-src 'none'`: every fetch fails there, while images load.
+// The kit is on once one of its sprites loads, whatever a fetch of the page's origin answers.
 describe('loadKit inside the app', () => {
   afterEach(() => {
     delete document.documentElement.dataset.kit;

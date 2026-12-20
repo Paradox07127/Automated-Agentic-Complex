@@ -2,7 +2,7 @@
 export const SCHEME = 'agentic-complex-ui';
 export const HOST = 'app';
 export const ORIGIN = `${SCHEME}://${HOST}`;
-export const CSP = "default-src 'none'; script-src agentic-complex-ui:; style-src agentic-complex-ui:; img-src agentic-complex-ui: data: blob:; font-src agentic-complex-ui:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+export const CSP = "default-src 'none'; script-src agentic-complex-ui:; style-src agentic-complex-ui:; img-src agentic-complex-ui: data: blob:; font-src agentic-complex-ui:; connect-src agentic-complex-ui:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 export const MIME_TYPES: Readonly<Record<string, string>> = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',

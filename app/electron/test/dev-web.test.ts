@@ -42,14 +42,14 @@ test('page requests go to vite; art, game UI art, character images and other sch
   assert.equal(devTarget(VITE, 'agentic-complex-ui://other/main.html'), null);
 });
 
-test('the dev CSP adds inline script and style and the HMR socket; the app CSP has none of them', () => {
+test('the dev CSP adds inline script and style and the HMR socket; the app CSP has none of them, and both let a page fetch the app\'s own files', () => {
   const dev = devCsp(VITE);
   assert.match(dev, /script-src agentic-complex-ui: 'unsafe-inline';/);
   assert.match(dev, /style-src agentic-complex-ui: 'unsafe-inline';/);
-  assert.match(dev, /connect-src ws:\/\/127\.0\.0\.1:5190 http:\/\/127\.0\.0\.1:5190;/);
+  assert.match(dev, /connect-src agentic-complex-ui: ws:\/\/127\.0\.0\.1:5190 http:\/\/127\.0\.0\.1:5190;/);
   assert.match(dev, /default-src 'none'/);
   assert.doesNotMatch(CSP, /unsafe-inline|ws:|http:/);
-  assert.match(CSP, /connect-src 'none'/);
+  assert.match(CSP, /connect-src agentic-complex-ui:;/);
 });
 
 test('answers from vite carry its type and body under the dev CSP, with the page document logged', async () => {
