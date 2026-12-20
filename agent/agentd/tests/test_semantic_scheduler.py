@@ -21,7 +21,7 @@ class SemanticAdmissionTests(unittest.TestCase):
 
     def meter(self):
         self.now = time.mktime((2026, 10, 28, 9, 0, 0, 0, 0, -1))
-        self.server.usage = UsageMeter(self.db, lock=self.server.memory.lock, clock=lambda:self.now)
+        self.server.usage = self.c.semantic.usage = UsageMeter(self.db, lock=self.server.memory.lock, clock=lambda:self.now)
         return self.server.usage
 
     def counts(self):

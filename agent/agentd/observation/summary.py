@@ -71,7 +71,7 @@ class Summarizer:
         self.checked = time.monotonic()
         if s.timeline is None or s.character_agent is None or s.screen_paused() or s.resetting or s.closing:
             return
-        meter = s.usage or s.character_agent.semantic.usage  # the one semantic.run admits by
+        meter = s.usage
         if meter is not None and not meter.admit("observation_summary"):
             return  # at its hourly or daily cap; a backlog after a restart waits its turn
         now = s.clock()

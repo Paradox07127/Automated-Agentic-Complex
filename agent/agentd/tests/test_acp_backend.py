@@ -101,7 +101,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertEqual(session.config.agent_command, [command])
         self.assertEqual((session.config.session_meta, session.config.mode), (None, None))
         calls = []
-        events = self.run_turn(session, tool_handler=lambda name, args: calls.append((name, args)) or {"ok": True})
+        events = self.run_turn(session, tool_handler=lambda name, args, **_: calls.append((name, args)) or {"ok": True})
         ready = events[0]
         self.assertEqual((ready["type"], ready["tool_names"], ready["capabilities"]["tool_injection"]),
                          ("ready", ["fixture_read"], "mcp_stdio"))

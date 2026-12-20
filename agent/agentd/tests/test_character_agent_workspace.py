@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import sys
 import unittest
 from unittest.mock import patch
@@ -15,7 +16,7 @@ class WorkspaceCase(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.inputs = self.root / 'inputs'; self.inputs.mkdir()
         self.output = self.root / 'output'
-        self.service = WorkspaceService(self.root / 'state', egress=lambda text: text.replace('SECRET', '[hidden]'))
+        self.service = WorkspaceService(self.root / 'state', egress=SimpleNamespace(observed=lambda text: text.replace('SECRET', '[hidden]')))
         self.scope = self.service.create_scope([str(self.inputs)], str(self.output))['scope_id']
 
     def tearDown(self):
@@ -100,7 +101,7 @@ class WorkspaceTests(WorkspaceCase):
 
     def test_scope_and_artifact_survive_service_restart(self):
         first = self.write('kept')
-        self.service.close(); self.service = WorkspaceService(self.root / 'state')
+        self.service.close(); self.service = WorkspaceService(self.root / 'state', egress=self.service.egress)
         self.assertEqual(self.call('artifact_read', {'path': 'out/report.md'})['current_sha256'], first['sha256'])
 
 

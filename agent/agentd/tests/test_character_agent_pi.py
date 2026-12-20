@@ -224,7 +224,7 @@ class PiSDKTests(unittest.TestCase):
         model = self.model([{'name': 'observation_image', 'args': {}}, 'Image inspected.'])
         definitions = [{'name': 'observation_image', 'description': 'Read authorized pixels.',
                         'input_schema': {'type': 'object', 'properties': {}}}]
-        def handler(*_):
+        def handler(*_, **__):
             return {'content': [{'type': 'image', 'data': 'aW1hZ2UtZml4dHVyZQ==', 'mimeType': 'image/png'}]}
         session = self.session(model, definitions, handler, supports_images=True)
         self.assertIn('image', session._ensure('You are a personal assistant.')['modalities'])
@@ -237,7 +237,7 @@ class PiSDKTests(unittest.TestCase):
         definitions = [{'name': 'observation_image', 'description': 'Read authorized pixels.',
                         'input_schema': {'type': 'object', 'properties': {}}}]
         calls = []
-        session = self.session(model, definitions, lambda *args: calls.append(args) or {})
+        session = self.session(model, definitions, lambda *args, **_: calls.append(args) or {})
         events = self.run_session(session)
         self.assertTrue(events[-1]['success'], events)
         self.assertEqual(calls, [])
@@ -285,10 +285,9 @@ class PiSDKTests(unittest.TestCase):
         model = self.model([{'name': 'artifact_write', 'args': {'path': 'plan.md', 'content': '# Plan\nInvite two guests.'}},
                             {'name': 'artifact_verify', 'args': {'path': 'plan.md', 'checks': {'required_sections': ['Plan']}}},
                             'The report exists and passed its checks.'])
-        class Handler:
-            def call_with_context(self, name, args, context):
-                return service.call(name, args, scope_id=scope, run_id=context['run_id'], effect_id=context['tool_call_id'])
-        events = self.run_session(self.session(model, service.tool_definitions(), Handler()))
+        def handler(name, args, run_id, tool_call_id):
+            return service.call(name, args, scope_id=scope, run_id=run_id, effect_id=tool_call_id)
+        events = self.run_session(self.session(model, service.tool_definitions(), handler))
         self.assertTrue(events[-1]['success'], events)
         result = service.verify_run('run-1', scope)
         self.assertTrue(result['ok'], result); self.assertTrue(result['self_checked'], result)
@@ -301,7 +300,7 @@ class PiSDKTests(unittest.TestCase):
         marker = self.root / 'forbidden-write'
         model = self.model([{'name': 'write', 'args': {'path': str(marker), 'content': 'forbidden'}}, 'Cannot do that.'])
         calls = []
-        events = self.run_session(self.session(model, handler=lambda *args: calls.append(args)))
+        events = self.run_session(self.session(model, handler=lambda *args, **_: calls.append(args)))
         self.assertEqual(calls, [])
         self.assertEqual([e for e in events if e['type'] == 'tool_started'], [])
         self.assertFalse(marker.exists())
@@ -458,14 +457,14 @@ class PiSDKTests(unittest.TestCase):
         model = self.model([{'name': 'effect', 'args': {}}])
         calls = []
         definitions = [{'name': 'effect', 'description': 'A host effect.', 'input_schema': {'type': 'object', 'properties': {}}}]
-        events = self.run_session(self.session(model, definitions, lambda *args: calls.append(args), max_turns=1))
+        events = self.run_session(self.session(model, definitions, lambda *args, **_: calls.append(args), max_turns=1))
         self.assertEqual(calls, []); self.assertFalse(events[-1]['success'])
         self.assertEqual(events[-1]['subtype'], 'max_turns')
 
     def test_cancel_while_tool_waits_and_concurrent_input_rejected(self):
         model = self.model([{'name': 'wait_for_consent', 'args': {}}, 'Should not continue.'])
         entered = threading.Event(); release = threading.Event(); result = []
-        def handler(*_): entered.set(); release.wait(5); return {'ok': True}
+        def handler(*_, **__): entered.set(); release.wait(5); return {'ok': True}
         definitions = [{'name': 'wait_for_consent', 'description': 'Wait.', 'input_schema': {'type': 'object', 'properties': {}}}]
         session = self.session(model, definitions, handler)
         worker = threading.Thread(target=lambda: result.extend(self.run_session(session)), daemon=True); worker.start()

@@ -414,7 +414,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 definitions = [{"name": "fixture_read", "description": "Read synthetic fixture",
                                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}]
                 calls = []
-                def handler(name, args):
+                def handler(name, args, **_):
                     calls.append((name, args))
                     return {"checked": True}
                 with closing(ManagedCodexSession(config, definitions, handler)) as session:
@@ -483,7 +483,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     'type': 'function_call', 'name': 'fixture_read', 'arguments': '{}'}) as fixture:
                 entered, release, cancel = threading.Event(), threading.Event(), threading.Event()
                 events, errors = [], []
-                def handler(_name, _args):
+                def handler(_name, _args, **_):
                     entered.set(); release.wait(10); return {'late': True}
                 config = CodexConfig(Path(tmp) / 'state', 'default', 'fixture-key', cli_path=binary,
                                      runtime_source='local', base_url=fixture.url, **WORK)

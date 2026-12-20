@@ -16,7 +16,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
@@ -73,7 +73,7 @@ class AgentdExamplesTests(unittest.TestCase):
                         self.assertEqual(event["type"], "tool_started", where)
                         self.assertEqual((event["name"], event["args"]), (frame["name"], frame["args"]), where)
                         self.assertEqual(events.pop(0)["type"], "tool_finished", where)
-                        handler.assert_any_call(frame["name"], frame["args"])
+                        handler.assert_any_call(frame["name"], frame["args"], tool_call_id=frame["tool_call_id"], run_id=ANY)
                     elif frame["type"] == "permission_request":
                         self.assertEqual(event["type"], "permission_requested", where)
                         self.assertEqual(event["request_id"], frame["request_id"], where)

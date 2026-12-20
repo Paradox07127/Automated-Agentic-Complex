@@ -307,8 +307,8 @@ class WorkLogService:
                 "next_steps": [step["text"] for step in body.get("next_steps", [])]}
 
     def _call(self, purpose, system, material, schema):
-        """One semantic run with material: (outcome, model, the reply object). outcome is "usage_cap" or
-        "unavailable" when no answer came to judge, else "failed" or "completed"."""
+        """One semantic run with material: (outcome, model, the reply object, the reply language). outcome is
+        "usage_cap" or "unavailable" when no answer came to judge, else "failed" or "completed"."""
         knowledge = self.controller.knowledge()
         material = knowledge.sanitize(material, part="worklog_source")
         reply = self.controller.semantic.reply()
@@ -318,22 +318,19 @@ class WorkLogService:
             result = self.controller.semantic.run(purpose, instructions, {"material": material})
         except ValueError as error:
             code = str(error)
-            return "usage_cap" if code == "usage_cap" else "unavailable" if code in UNAVAILABLE else "failed", None, None
-        return "completed", result["model"], result["value"]
-
-    def _room(self, limit):
-        return room(limit, self.controller.semantic.reply())
+            return "usage_cap" if code == "usage_cap" else "unavailable" if code in UNAVAILABLE else "failed", None, None, reply
+        return "completed", result["model"], result["value"], reply
 
     def _ask(self, ident, segment, material, generation, git=None):
         """One model call for the segment; "usage_cap" or "unavailable" when none was made, else the state stored.
         git: the snapshot of its cwd, kept in the summary for the rules and never shown to a model."""
-        outcome, model, value = self._call(PURPOSE, INSTRUCTIONS, material, SCHEMA)
+        outcome, model, value, reply = self._call(PURPOSE, INSTRUCTIONS, material, SCHEMA)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if outcome == "failed":
             self.log.complete_segment(ident, None, "failed", model=model, generation=generation)
             return "failed"
-        result = self.validate_session(value, material)
+        result = self.validate_session(value, material, reply)
         if result is not None and segment["cut"] == "length":
             result["status"] = "ongoing"  # the session goes on in the next segment
         if result is not None and git is not None:
@@ -342,11 +339,11 @@ class WorkLogService:
         self.log.complete_segment(ident, result, state, model=model, generation=generation)
         return state
 
-    def validate_session(self, value, material):
+    def validate_session(self, value, material, reply):
         """The summary to store of value, the model's reply to material; None without a usable title. An item that
         fails a check goes alone: a hedged text, evidence outside material's lines, a quote not in its user line."""
         title = _clean(value.get("title"))
-        if not TITLE[0] <= len(title) <= self._room(TITLE[1]):
+        if not TITLE[0] <= len(title) <= room(TITLE[1], reply):
             return None
         lines = {line["id"]: line for line in material["lines"]}
 
@@ -415,14 +412,14 @@ class WorkLogService:
                          for s in sessions],
             "done_recently": done}
         generation = self.log.generation
-        outcome, _, value = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA)
+        outcome, _, value, reply = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         self.tasks_at = now
         self.tasks_asked.update(s["id"] for s in sessions)
         if value is None:
             return "failed"
-        plan = self.validate_tasks(value, sessions, cards)
+        plan = self.validate_tasks(value, sessions, cards, reply)
         if plan is None:
             return "rejected"
         if not self._apply(plan, sessions, cards, generation):
@@ -431,7 +428,7 @@ class WorkLogService:
         self.log.park_stale(now)
         return "completed"
 
-    def validate_tasks(self, value, sessions, cards):
+    def validate_tasks(self, value, sessions, cards, reply):
         """The plan of value, the model's reply about sessions and cards: {"new": {ref: fields}, "updates": {card id
         or ref: fields}, "assign": {session id: card id or ref}, "merge": [(from, into)]}. None, rejecting the round,
         unless every session goes to exactly one of cards or a valid new card and every id named is one of them.
@@ -441,7 +438,7 @@ class WorkLogService:
         for item in _items(value.get("new_tasks")):
             ref, title, authority = item.get("ref"), _clean(item.get("title")), item.get("goal_authority")
             if isinstance(ref, str) and ref.startswith("new:") and ref not in new \
-                    and TITLE[0] <= len(title) <= self._room(TITLE[1]):
+                    and TITLE[0] <= len(title) <= room(TITLE[1], reply):
                 new[ref] = {"title": title, "goal": _clean(item.get("goal")),
                             "goal_authority": authority if authority in GOAL_AUTHORITIES else "inferred",
                             "project": _clean(item.get("project")) or None}
@@ -622,12 +619,12 @@ class WorkLogService:
         """The call of summarize_day and summarize_week, and the summary it stores; rows: the inputs, whose
         consents it takes."""
         generation = self.log.generation
-        outcome, model, value = self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA)
+        outcome, model, value, reply = self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if value is None:
             return "failed"
-        result = self.validate_day(value, material["tasks"])
+        result = self.validate_day(value, material["tasks"], reply)
         if result is None:
             return "rejected"
         inject = "; ".join([result["headline"]] + [f"{p['project']}: {p['summary']}" if p["project"] else p["summary"]
@@ -640,12 +637,12 @@ class WorkLogService:
             return "skipped"
         return "completed"
 
-    def validate_day(self, value, cards):
+    def validate_day(self, value, cards, reply):
         """The day or week summary of value, the model's reply about cards (the material's); None without a usable
         headline. A hedged or empty project summary, open loop or next item goes alone, as does a task not among
         cards."""
         headline = _clean(value.get("headline"))
-        if not TITLE[0] <= len(headline) <= self._room(HEADLINE):
+        if not TITLE[0] <= len(headline) <= room(HEADLINE, reply):
             return None
         known = {c["id"]: c for c in cards}
         projects = []

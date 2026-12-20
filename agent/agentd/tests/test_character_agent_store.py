@@ -113,8 +113,6 @@ class RunStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checkpoint_task_conflict'):
             self.store.checkpoint('run', 'task-b', {'task_id': 'task-b', 'goal': 'Changed'})
         self.assertEqual(self.store.load_checkpoint(run_id='run')['goal'], 'Original')
-        with self.assertRaisesRegex(ValueError, 'invalid_checkpoint'):
-            self.store.checkpoint('run', 'task-a', {'task_id': 'task-b'})
         self.store.forget()
         self.assertFalse(self.store.checkpoint('run', 'task-a', {'task_id': 'task-a', 'goal': 'late'}))
         self.assertIsNone(self.store.load_checkpoint(task_id='task-a'))

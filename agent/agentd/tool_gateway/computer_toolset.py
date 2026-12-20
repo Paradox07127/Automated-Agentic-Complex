@@ -414,7 +414,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
         finished = stop is not None and (stop != 'completed' or time.monotonic() >= done_at + DONE_LINGER)
         return finished or not is_current() or time.monotonic() >= deadline
 
-    def call(name, params):
+    def call(name, params, **_):
         nonlocal steps, stop, answer, done_at
         with lock:
             if stop is not None:

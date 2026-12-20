@@ -571,8 +571,6 @@ class PersonalAgentRuntime:
                     publish_plan(args['title'], [{'text': path, 'status': 'pending'} for path in args['outputs']], 'task_plan')
                 return value
 
-            call.call_with_context = lambda name, args, context: call(name, args, **context)
-
             if previous:
                 context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous, write revisions in this run and check them again): " + json.dumps({
                     "goal": original_goal, "task_id": task_id, "previous_run_id": resume_run_id,

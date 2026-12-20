@@ -1,7 +1,6 @@
 """Run-scoped reminder tools backed by the product's persistent reminder store."""
 from datetime import datetime
 import hashlib
-import math
 
 from character_agent.services.workspace import _validate_arguments
 from infra import plugins
@@ -62,12 +61,12 @@ class ReminderTurn:
             raise ValueError('invalid_reminder_time')
         try:
             when = datetime.fromisoformat(value.replace('Z', '+00:00'))
-        except (ValueError, TypeError):
+        except ValueError:
             raise ValueError('invalid_reminder_time') from None
-        if when.tzinfo is None or when.utcoffset() is None:
+        if when.tzinfo is None:
             raise ValueError('reminder_timezone_required')
         due = when.timestamp()
-        if not math.isfinite(due) or not now < due <= now + 366 * 86400:
+        if not now < due <= now + 366 * 86400:
             raise ValueError('reminder_time_out_of_range')
         return due
 
@@ -95,7 +94,7 @@ class ReminderTurn:
             if name not in definitions:
                 raise ValueError('unknown_reminder_tool')
             _validate_arguments(args, definitions[name])
-            store = getattr(getattr(self.controller, 'server', None), 'commitments', None)
+            store = self.controller.server.commitments
             if store is None:
                 raise ValueError('reminders_unavailable')
             with store.lock:

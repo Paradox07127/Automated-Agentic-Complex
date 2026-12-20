@@ -58,8 +58,7 @@ MAX_TEXT = 32000
 class WorkspaceError(ValueError):
     def __init__(self, code, message=None):
         self.code = code
-        self.message = message or code
-        super().__init__(self.message)
+        super().__init__(message or code)
 
 
 def _hash(value):
@@ -164,7 +163,7 @@ def _keep_version(path, version, digest):
         store = path.parent / VERSIONS
         store.mkdir(mode=0o700, exist_ok=True)
         if store.is_symlink(): raise WorkspaceError('path_not_allowed', 'The version store is a symlink')
-        target, temp = store / f'{path.name}.v{version}', store / ('.endfield-' + secrets.token_hex(12))
+        target, temp = store / f'{path.name}.v{version}', store / ('.agentic-complex-' + secrets.token_hex(12))
         _create(temp, data)
         try:
             # link publishes atomically and never replaces a version already kept.
@@ -224,37 +223,17 @@ CHECKS_SCHEMA = _schema({
 
 def _check_spec(spec):
     """Bounded declarative assertions, deliberately no expression evaluator."""
-    if not isinstance(spec, dict) or set(spec) - set(CHECKS_SCHEMA['properties']):
-        raise WorkspaceError('invalid_checks')
+    try: _validate_arguments(spec, CHECKS_SCHEMA)
+    except WorkspaceError: raise WorkspaceError('invalid_checks') from None
     for key in ('required_sections', 'required_columns', 'numeric_columns', 'required_inline_source_ids'):
-        if key in spec and (not isinstance(spec[key], list) or len(spec[key]) > MAX_FILES or
-                            any(not isinstance(x, str) or not x or len(x) > 512 for x in spec[key])):
+        if any(not x or len(x) > 512 for x in spec.get(key, [])):
             raise WorkspaceError('invalid_checks')
-    if 'row_count' in spec and (type(spec['row_count']) is not int or not 1 <= spec['row_count'] <= 10000):
-        raise WorkspaceError('invalid_checks')
-    calcs = spec.get('calculations', [])
-    if not isinstance(calcs, list) or len(calcs) > 16:
-        raise WorkspaceError('invalid_checks')
-    for calc in calcs:
-        if not isinstance(calc, dict) or set(calc) - {'column', 'sum', 'tolerance'} or not isinstance(calc.get('column'), str):
-            raise WorkspaceError('invalid_checks')
-        terms = calc.get('sum')
-        if not isinstance(terms, list) or not 1 <= len(terms) <= 16:
-            raise WorkspaceError('invalid_checks')
-        tol = calc.get('tolerance', 0.000001)
-        if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or not 0 <= tol <= 0.01:
-            raise WorkspaceError('invalid_checks')
-        for term in terms:
-            if not isinstance(term, dict) or set(term) - {'column', 'multiply', 'constant'}:
+    for calc in spec.get('calculations', []):
+        for term in calc['sum']:
+            if ('column' in term) == ('constant' in term) or term.get('column') == '':
                 raise WorkspaceError('invalid_checks')
-            if ('column' in term) == ('constant' in term):
+            if any(abs(term[key]) > 1e12 for key in ('constant', 'multiply') if key in term):
                 raise WorkspaceError('invalid_checks')
-            if 'column' in term and (not isinstance(term['column'], str) or not term['column']):
-                raise WorkspaceError('invalid_checks')
-            for key in ('constant', 'multiply'):
-                if key in term and (isinstance(term[key], bool) or not isinstance(term[key], (int, float)) or
-                                    not math.isfinite(term[key]) or abs(term[key]) > 1e12):
-                    raise WorkspaceError('invalid_checks')
     return spec
 
 
@@ -298,9 +277,7 @@ class WorkspaceService:
             self.db.close()
 
     def _export(self, text):
-        if self.egress is None:
-            return text
-        return self.egress(text) if callable(self.egress) else self.egress.observed(text)
+        return self.egress.observed(text)
 
     def create_scope(self, roots=(), output_root=None, *, files=(), ttl=_UNSET):
         if not isinstance(roots, (list, tuple)) or len(roots) > 16 or not roots and not files:
@@ -476,7 +453,7 @@ class WorkspaceService:
                        'effect_id': effect_id, 'absolute_path': str(Path(output['path']) / relative)}
             try: target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             except OSError as error: raise WorkspaceError('path_not_allowed', 'A path component is unavailable') from error
-            temp = target.parent / ('.endfield-' + secrets.token_hex(12))
+            temp = target.parent / ('.agentic-complex-' + secrets.token_hex(12))
             committed = False
             try:
                 if not old:
@@ -718,7 +695,7 @@ class WorkspaceService:
 
 def validate_text(path, text, spec):
     """Pure, bounded structural/data checks. No LLM, subprocess or eval."""
-    _check_spec(spec); out = []; suffix = PurePosixPath(path).suffix.lower()
+    out = []; suffix = PurePosixPath(path).suffix.lower()
     for section in spec.get('required_sections', []):
         out.append({'check': 'required_section', 'section': section, 'ok': section in text})
     # Only an explicit content requirement demands inline IDs.
@@ -728,10 +705,7 @@ def validate_text(path, text, spec):
         try: json.loads(text, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value))); valid = True
         except (ValueError, TypeError, RecursionError): valid = False
         out.append({'check': 'json_parse', 'ok': valid})
-    if suffix != '.csv':
-        if _requires_csv(spec):
-            out.append({'check': 'csv_required', 'ok': False})
-        return out
+    if suffix != '.csv': return out
     try:
         rows = list(itertools.islice(csv.reader(io.StringIO(text), strict=True), 10002))
         header = rows[0] if rows else []; body = rows[1:]

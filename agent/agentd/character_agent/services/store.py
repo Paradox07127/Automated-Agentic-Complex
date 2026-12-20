@@ -43,6 +43,15 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
                             "model_applied", "effort_applied"))
 
 
+def _run(row):
+    value = dict(row)
+    for key in ("dependencies", "result"):
+        value[key] = json.loads(value[key]) if value[key] else None
+    # finish() stamps ended_at on every state it sets, waiting_user included.
+    value["state_since"] = value["ended_at"] if value["ended_at"] is not None else value["started_at"]
+    return value
+
+
 class RunStore:
     def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True):
         """retention() -> seconds a run item is kept after its last update, and an ended run with its records after
@@ -141,8 +150,6 @@ class RunStore:
             return self.db.execute("SELECT value FROM character_metadata WHERE key='conversation_id'").fetchone()[0]
 
     def checkpoint(self, run_id, task_id, data):
-        if task_id is not None and (not isinstance(task_id, str) or not task_id) or not isinstance(data, dict) or data.get("task_id") != task_id:
-            raise ValueError("invalid_checkpoint")
         with self.lock:
             if run_id in self._redacted_runs: return False
             run = self.db.execute("SELECT task_id FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
@@ -209,21 +216,13 @@ class RunStore:
             if run_id in self._retiring_runs:
                 return None
             row = self.db.execute("SELECT * FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
-        if row is None:
-            return None
-        value = dict(row)
-        for key in ("dependencies", "result"):
-            value[key] = json.loads(value[key]) if value[key] else None
-        # finish() stamps ended_at on every state it sets, waiting_user included.
-        value["state_since"] = value["ended_at"] if value["ended_at"] is not None else value["started_at"]
-        return value
+        return None if row is None else _run(row)
 
-    def list(self, limit=50):
+    def list(self):
         with self.lock:
-            ids = [row[0] for row in self.db.execute("SELECT run_id FROM character_runs WHERE NOT run_is_retiring(run_id) "
-                                                    "ORDER BY started_at DESC LIMIT ?",
-                                                    (max(1, min(int(limit), 100)),))]
-            return [self.get(key) for key in ids]
+            rows = self.db.execute("SELECT * FROM character_runs WHERE NOT run_is_retiring(run_id) "
+                                   "ORDER BY started_at DESC LIMIT 50").fetchall()
+        return [_run(row) for row in rows]
 
     def tasks_since(self, character_id, since):
         """The latest run of each task this character started at or after since (epoch seconds), newest first."""

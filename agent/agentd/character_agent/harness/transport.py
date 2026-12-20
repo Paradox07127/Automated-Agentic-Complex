@@ -474,10 +474,7 @@ class ManagedRunnerSession:
                     handler = active["handler"]
                     if handler is None:
                         raise HarnessError("tool_unavailable")
-                    contextual = getattr(handler, "call_with_context", None)
-                    context = {"tool_call_id": call_id, "run_id": run_id}
-                    result = contextual(name, args, context) \
-                        if contextual is not None else handler(name, args)
+                    result = handler(name, args, tool_call_id=call_id, run_id=run_id)
                     # Domain services return JSON, optionally MCP image/content blocks.
                     json.dumps(result, allow_nan=False)
                     failed = isinstance(result, dict) and bool(result.get("isError") or result.get("error"))

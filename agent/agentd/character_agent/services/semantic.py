@@ -18,7 +18,7 @@ from character.binding import bound, effective
 from character_agent.harness.transport import FAILURE_MESSAGES, HarnessError
 from character_agent.services.settings import RuntimeSettings
 from infra.platform import USER_MACHINE
-from models.usage import BACKGROUND, UsageMeter
+from models.usage import BACKGROUND
 
 LOG = logging.getLogger(__name__)
 
@@ -154,8 +154,7 @@ class SemanticService:
         self.controller = controller
         self.scheduler = SemanticScheduler()
         self.observation_scheduler = SemanticScheduler()  # core sensing never queues behind reports/maintenance
-        memory = controller.server.memory
-        self.usage = controller.server.usage or (UsageMeter(memory.db,lock=memory.lock) if memory is not None else None)
+        self.usage = controller.server.usage
         self.lock = threading.RLock()
         self.epoch = 0
         self.sessions = {}
@@ -183,10 +182,10 @@ class SemanticService:
         if ROUTE[purpose] in settings['routes'] or config['backend'] in ('pi', 'acp'):
             failure = c.route_error(config)
             if failure: raise ValueError(failure)
-        meter = s.usage or self.usage
+        meter = self.usage
         scheduler = self.observation_scheduler if purpose=='observation_interpret' else self.scheduler
-        conversation = purpose == 'memory_extract' and isinstance(evidence,dict) and any(
-            isinstance(source,dict) and source.get('kind') == 'conversation' for source in evidence.get('sources',[]))
+        conversation = purpose == 'memory_extract' and any(
+            source.get('kind') == 'conversation' for source in evidence['sources'])
         with self.lock: epoch = self.epoch
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
         # The Memory page reads "paused by usage cap" from /memory/runs; this event makes it read again.
@@ -229,7 +228,6 @@ class SemanticService:
             settings = c.settings.snapshot()
             route = settings['routes'].get(ROUTE[purpose])
             config = RuntimeSettings.route(settings, ROUTE[purpose])
-            if config['backend'] not in ('codex', 'pi', 'acp', 'claude'): raise ValueError('unsupported_harness')
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
@@ -315,7 +313,6 @@ class SemanticService:
                     code='knowledge_tool_failed'
                     tool_errors.append(code)
                     return {'error':{'code':code}}
-            call.call_with_context = lambda name, args, context: call(name, args, **context)
             semantic_deadline = time.monotonic() + policy['timeout_seconds']
             attempt_prompt = prompt
             for validation_attempt in range(2):

@@ -1889,7 +1889,7 @@ class CharacterAgentController:
 
     def memory_paused(self):
         """"usage_cap" while a daily usage cap holds back the background memory consolidation, else None."""
-        meter = self.server.usage or self.semantic.usage
+        meter = self.server.usage
         return meter.capped('memory_extract') if meter else None
 
     def memory_run_details(self, run_id):

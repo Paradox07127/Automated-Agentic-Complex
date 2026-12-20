@@ -191,7 +191,7 @@ class SemanticRouteTests(unittest.TestCase):
                 self.c.semantic.run('facing_decide', '返回JSON', {})
             self.assertEqual(self.c.public()['routes']['judge']['error'], 'native_login_required')
             self.assertEqual(configs, [])
-            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {})['backend'], 'codex')
+            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
                          [('memory_extract', 'succeeded')])
@@ -207,9 +207,9 @@ class SemanticRouteTests(unittest.TestCase):
         configs, factory = self.recorded()
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
             self.assertIsNone(self.c.public()['routes']['memory']['error'])
-            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {})['backend'], 'acp')
+            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
             self.c.settings.save({**main, 'acp_agent': 'opencode'})
-            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {})['backend'], 'acp')
+            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
         self.assertEqual([c['acp_agent'] for c in configs], ['goose', 'opencode'])
         self.assertEqual([c['native_tools'] for c in configs], [False, False])
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),

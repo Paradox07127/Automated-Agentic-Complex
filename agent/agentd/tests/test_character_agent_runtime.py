@@ -149,9 +149,9 @@ class RuntimeTests(unittest.TestCase):
         service = InteractionService(self.runtime.store, clock=lambda: now[0], wait_seconds=0)
         self.addCleanup(service.close)
         def ask(session, prompt, options):
-            options['tool_handler'].call_with_context('ask_user',
+            options['tool_handler']('ask_user',
                 {'questions': [{'id': 'q', 'question': 'private-question-text'}]},
-                {'tool_call_id': 'original-call', 'remaining_seconds': 20.})
+                tool_call_id='original-call', remaining_seconds=20.)
             self.fail('a question must end the model turn')
             yield
         self.script = ask
@@ -649,8 +649,8 @@ class CheckpointLockOrderTests(unittest.TestCase):
                 # filter without launching its subprocess or requesting a model.
                 bridge = ManagedCodexSession(CodexConfig(f.root/'fixture-runner', 'test', api_key='synthetic',
                     workspace_dir=str(f.root), native_tools=True), f.definitions[-1])
-                def domain_call(name, args):
-                    value = options['tool_handler'](name, args)
+                def domain_call(name, args, **context):
+                    value = options['tool_handler'](name, args, **context)
                     direct_results[name] = value
                     return value
                 bridge._active = {'id':options['run_id'], 'handler':domain_call,

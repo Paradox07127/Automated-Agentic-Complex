@@ -118,7 +118,7 @@ class ManagedTransportTests(unittest.TestCase):
         cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
         session = ManagedRunnerSession(cfg, [{"name": "fixture", "description": "Test only",
                                               "input_schema": {"type": "object"}}],
-                                      lambda name, args: {"answer": args["query"]}, permission_handler,
+                                      lambda name, args, **_: {"answer": args["query"]}, permission_handler,
                                       runner_path=self.runner)
         self.sessions.append(session)
         return session
@@ -126,8 +126,8 @@ class ManagedTransportTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_per_run_tool_handler_replaces_stale_scope_closure(self):
         session = self.session()
-        first = list(session.stream("tool", system_prompt="persona", tool_handler=lambda n,a: {"scope": "one"}))
-        second = list(session.stream("tool", system_prompt="persona", tool_handler=lambda n,a: {"scope": "two"}))
+        first = list(session.stream("tool", system_prompt="persona", tool_handler=lambda n,a,**_: {"scope": "one"}))
+        second = list(session.stream("tool", system_prompt="persona", tool_handler=lambda n,a,**_: {"scope": "two"}))
         self.assertEqual([e["result"] for e in first if e["type"] == "tool_finished"], [{"scope": "one"}])
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
@@ -136,7 +136,7 @@ class ManagedTransportTests(unittest.TestCase):
         session = self.session()
         entered, release, cancel = threading.Event(), threading.Event(), threading.Event()
         results = []
-        def tool(_name, _args):
+        def tool(_name, _args, **_):
             entered.set()
             release.wait(5)
             return {"effect": "late"}
@@ -214,7 +214,7 @@ class ManagedTransportTests(unittest.TestCase):
         session = self.session(permission_handler=lambda req: (time.sleep(0.25), "allow-once")[1])
         session.STREAM_IDLE_TIMEOUT = 0.12
         events = list(session.stream("tool", system_prompt="persona",
-                                     tool_handler=lambda name, args: (time.sleep(0.25), {"ok": True})[1]))
+                                     tool_handler=lambda name, args, **_: (time.sleep(0.25), {"ok": True})[1]))
         self.assertTrue(events[-1]["success"])
         events = list(session.stream("permission", system_prompt="persona", run_id="run-perm-watch"))
         self.assertTrue(events[-1]["success"])

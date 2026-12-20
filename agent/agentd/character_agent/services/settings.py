@@ -230,12 +230,9 @@ class RuntimeSettings:
             if not self.saved:
                 self.data = value
 
-    def credential(self, models=None):
+    def credential(self, models):
         """Read only the explicitly configured Anthropic credential, not CLI OAuth."""
-        if models is not None:
-            config = models.snapshot().get("backends", {}).get("anthropic", {})
-        else:
-            config = {}
+        config = models.snapshot().get("backends", {}).get("anthropic", {})
         base_url = config.get("base_url")
         if base_url and api_url_problem(base_url):
             raise ValueError("invalid_api_url")
