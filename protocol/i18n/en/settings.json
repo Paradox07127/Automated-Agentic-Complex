@@ -47,7 +47,10 @@
     "piProvider": "Pi Catalog Provider"
   },
   "keywordsWindows": {
-    "ver": "dev build release system Windows copy version info"
+    "ver": "dev build release system Windows copy version info",
+    "rnd": {
+      "bustCover": "upper body taskbar bottom edge cover"
+    }
   },
   "fields": {
     "runsrc": {
@@ -817,6 +820,7 @@
       "bustHead": "upper body head height crop position framing",
       "bustSize": "upper body size scale",
       "bustRise": "upper body position height bottom edge raise",
+      "bustCover": "upper body dock bottom edge cover",
       "bustEdge": "upper body lower edge fade crop border",
       "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality",
       "scale": "Desktop Render Scale GPU Retina",

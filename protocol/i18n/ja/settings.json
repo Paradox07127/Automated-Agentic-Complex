@@ -47,7 +47,10 @@
     "piProvider": "Pi カタログのプロバイダー"
   },
   "keywordsWindows": {
-    "ver": "開発版 正式版 システム Windows バージョン情報をコピー"
+    "ver": "開発版 正式版 システム Windows バージョン情報をコピー",
+    "rnd": {
+      "bustCover": "上半身 タスクバー 下端 重ねる"
+    }
   },
   "fields": {
     "runsrc": {
@@ -805,6 +808,7 @@
       "bustHead": "上半身 頭 高さ 切り抜き 位置",
       "bustSize": "上半身 サイズ 拡大 縮小",
       "bustRise": "上半身 位置 高さ 下端 持ち上げ",
+      "bustCover": "上半身 Dock 下端 重ねる",
       "bustEdge": "上半身 下端 フェード 切り抜き 枠",
       "texture": "テクスチャ フィルタリング 異方性 くっきり ぼやけ 斜め 服 装飾 画質",
       "scale": "デスクトップ描画倍率 GPU Retina",

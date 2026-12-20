@@ -172,6 +172,7 @@
         "rnd.bustHead": 0.62,
         "rnd.bustSize": 1,
         "rnd.bustRise": 0,
+        "rnd.bustCover": false,
         "rnd.bustEdge": "auto",
         "rnd.dof": "off",
         "rnd.weather": "clear",

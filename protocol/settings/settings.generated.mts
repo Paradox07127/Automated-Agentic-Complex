@@ -477,6 +477,12 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "bust_cover_taskbar",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "bust_edge",
     "kind": "choice",
     "options": [

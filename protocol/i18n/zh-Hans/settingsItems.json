@@ -48,8 +48,9 @@
     "bust_camera_distance": "镜头距离",
     "bust_camera_fov": "视场角",
     "bust_head": "头部高低",
-    "bust_size": "半身大小",
+    "bust_size": "缩放",
     "bust_rise": "离底边高度",
+    "bust_cover_taskbar": "盖住程序坞",
     "bust_edge": "下沿",
     "render_camera_sway": "呼吸微动",
     "render_camera_auto_closeup": "自动近景切换",
@@ -104,6 +105,9 @@
     "render_particles": "角色粒子特效",
     "render_self_shadow": "角色自阴影",
     "render_extra_lights": "附加灯光"
+  },
+  "itemsWindows": {
+    "bust_cover_taskbar": "盖住任务栏"
   },
   "options": {
     "live_appearance": {

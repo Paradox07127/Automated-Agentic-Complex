@@ -34,6 +34,11 @@ export function gpuMemoryText(platform: ShellPlatform = shellPlatform()): string
   return i18next.t(platform === 'windows' ? 'settingsGroups:components.load.gpuMemory' : 'settingsGroups:components.load.unifiedMemory');
 }
 
+/** 调整半身's switch that lays her box over the bar at the screen's bottom: the Dock on macOS, the taskbar on Windows. */
+export function coverBarText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'surfaces:camera.coverWindows' : 'surfaces:camera.cover');
+}
+
 /** The system's settings app, as the guide's permission rows and toasts name it: 「系统设置」 on macOS, 「设置」 on Windows. */
 export function systemSettingsText(platform: ShellPlatform = shellPlatform()): string {
   return i18next.t(platform === 'windows' ? 'onboarding:perm.settingsWin' : 'onboarding:perm.settingsMac');

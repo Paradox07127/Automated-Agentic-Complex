@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { ViewCube } from '../../features/character/ViewCube';
-import { Btn, Slider } from '../../ui';
+import { coverBarText } from '../../bridge/platformText';
+import { Btn, Slider, Switch } from '../../ui';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
@@ -29,7 +30,7 @@ const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['frami
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the
  *  page draws the receiving area over her (drag turns, wheel and pinch zoom) and one panel beside her: the view cube, the
- *  presets, 水平角 / 俯仰 / 远近 (半身: 视场角), then 取消 / 完成. Esc is 取消: the camera goes back to what it was before
+ *  presets, 水平角 / 俯仰 / 远近 (半身: 视场角, 头部高度, then 缩放, 抬高 and 盖住任务栏 set apart as 位置与大小), then 取消 / 完成. Esc is 取消: the camera goes back to what it was before
  *  this session; Enter is 完成. */
 export function CameraRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -111,7 +112,7 @@ export function CameraRoot() {
     { value: 'fullBody', label: t('camera.fullBody'), disabled: !editing },
     { value: 'closeup', label: t('camera.closeup'), disabled: !closeup },
   ];
-  const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov');
+  const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov'), coverLabel = coverBarText();
   // 半身's box: each a share shown in percent.
   const share = (field: 'head' | 'size' | 'rise', label: string, min: number, max: number, step: number, initial: number) => {
     const now = Math.round((value[field] ?? initial) * 100);
@@ -165,8 +166,11 @@ export function CameraRoot() {
               <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
             </DeskRow>
             {share('head', t('camera.head'), 40, 75, 1, 0.62)}
-            {share('size', t('camera.size'), 50, 200, 5, 1)}
-            {share('rise', t('camera.rise'), 0, 70, 1, 0)}
+            <div className={styles.group} role="group" aria-label={t('ring.place')}>
+              {share('size', t('camera.size'), 50, 200, 5, 1)}
+              {share('rise', t('camera.rise'), 0, 70, 1, 0)}
+              <DeskRow label={coverLabel} value={<Switch size="sm" label={coverLabel} checked={value.cover ?? false} onChange={(cover) => set({ cover })} />} />
+            </div>
           </>
         ) : (
           <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} />}>

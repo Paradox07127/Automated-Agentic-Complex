@@ -48,8 +48,9 @@
     "bust_camera_distance": "Camera Distance",
     "bust_camera_fov": "Field of View",
     "bust_head": "Head Height",
-    "bust_size": "Upper Body Size",
+    "bust_size": "Scale",
     "bust_rise": "Height Above Bottom Edge",
+    "bust_cover_taskbar": "Cover the Dock",
     "bust_edge": "Lower Edge",
     "render_camera_sway": "Breathing Sway",
     "render_camera_auto_closeup": "Auto Close-Up",
@@ -104,6 +105,9 @@
     "render_particles": "Character Particles",
     "render_self_shadow": "Self Shadows",
     "render_extra_lights": "Extra Lights"
+  },
+  "itemsWindows": {
+    "bust_cover_taskbar": "Cover the Taskbar"
   },
   "options": {
     "live_appearance": {

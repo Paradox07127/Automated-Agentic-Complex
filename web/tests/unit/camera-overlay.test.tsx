@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CameraOverlayState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { coverBarText } from '../../src/bridge/platformText';
 import { CameraRoot } from '../../src/surfaces/desktop/CameraRoot';
 
 // `stack.html#/camera`: the dashed area over her and one small card beside her: the view cube and the 全身 / 近景 / 复位 presets
@@ -15,7 +16,7 @@ afterEach(() => {
 
 const STATE: CameraOverlayState = { area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 12, pitch: -4, zoom: 1.6 }, editing: true,
   closeup: false, framing: 'full' };
-const BUST: CameraOverlayState = { ...STATE, value: { yaw: 12, pitch: -4, distance: 1, fov: 35, head: 0.62, size: 1, rise: 0 }, framing: 'bust' };
+const BUST: CameraOverlayState = { ...STATE, value: { yaw: 12, pitch: -4, distance: 1, fov: 35, head: 0.62, size: 1, rise: 0, cover: false }, framing: 'bust' };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
@@ -110,21 +111,39 @@ describe('the camera overlay page', () => {
     expect(calls.set.mock.calls).toEqual([[{ yaw: 12, pitch: -30 }], [{ fov: 52 }], [{ fov: 60 }]]);
   });
 
-  it('半身 places her in her box and the box on the screen: 头部高度, 半身大小 and 抬高, in percent, sent as shares; 全身 has none', () => {
+  it('半身 places her in her box and the box on the screen: 头部高度, 缩放 and 抬高, in percent, sent as shares; 全身 has none', () => {
     const { calls, show } = mount();
     show(BUST);
-    const rows = [['头部高度', '40', '75', '62'], ['半身大小', '50', '200', '100'], ['抬高', '0', '70', '0']] as const;
+    const rows = [['头部高度', '40', '75', '62'], ['缩放', '50', '200', '100'], ['抬高', '0', '70', '0']] as const;
     for (const [name, min, max, value] of rows) {
       const slider = screen.getByRole('slider', { name });
       expect([slider.getAttribute('min'), slider.getAttribute('max'), (slider as HTMLInputElement).value]).toEqual([min, max, value]);
     }
     fireEvent.change(screen.getByRole('slider', { name: '头部高度' }), { target: { value: '50' } });
-    fireEvent.change(screen.getByRole('slider', { name: '半身大小' }), { target: { value: '140' } });
+    fireEvent.change(screen.getByRole('slider', { name: '缩放' }), { target: { value: '140' } });
     type(box('抬高'), '25');
     fireEvent.blur(box('抬高'));
     expect(calls.set.mock.calls).toEqual([[{ head: 0.5 }], [{ size: 1.4 }], [{ rise: 0.25 }]]);
+    const place = screen.getByRole('group', { name: '位置与大小' });
+    expect(within(place).getAllByRole('slider')).toEqual([screen.getByRole('slider', { name: '缩放' }), screen.getByRole('slider', { name: '抬高' })]);
     show(STATE);
+    expect(screen.queryByRole('group', { name: '位置与大小' })).toBeNull();
     for (const [name] of rows) expect(screen.queryByRole('slider', { name })).toBeNull();
+  });
+
+  it('半身 lays her box over the bar at the screen bottom from a switch in 位置与大小, named for the platform; 全身 has none', () => {
+    const { calls, show } = mount();
+    show(BUST);
+    const place = screen.getByRole('group', { name: '位置与大小' });
+    const cover = within(place).getByRole('switch', { name: '盖住程序坞' });
+    expect(cover.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(cover);
+    expect(calls.set.mock.calls).toEqual([[{ cover: true }]]);
+    show({ ...BUST, value: { ...BUST.value, cover: true } });
+    expect(screen.getByRole('switch', { name: '盖住程序坞' }).getAttribute('aria-checked')).toBe('true');
+    expect(coverBarText('windows')).toBe('盖住任务栏');
+    show(STATE);
+    expect(screen.queryByRole('switch', { name: '盖住程序坞' })).toBeNull();
   });
 
   it('confirms camera reset and reports adjustment errors inline', async () => {

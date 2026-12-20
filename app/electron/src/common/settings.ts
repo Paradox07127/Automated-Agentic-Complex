@@ -128,7 +128,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
   ['rnd.bustFov', 'bust_camera_fov'], ['rnd.bustHead', 'bust_head'], ['rnd.bustSize', 'bust_size'],
-  ['rnd.bustRise', 'bust_rise'], ['rnd.bustEdge', 'bust_edge'], ['rnd.quality', 'render_quality'],
+  ['rnd.bustRise', 'bust_rise'], ['rnd.bustCover', 'bust_cover_taskbar'], ['rnd.bustEdge', 'bust_edge'], ['rnd.quality', 'render_quality'],
 ];
 
 export interface Row { id: string; group: string; item: Item }
@@ -140,6 +140,8 @@ export const ROWS: Row[] = [...REGISTRY_ROWS, ...CHARACTER_ROWS.map(([id, key]):
 /** Defaults that differ by platform: Windows talks on right Ctrl, as right Alt is AltGr on many layouts. */
 const PLATFORM_DEFAULTS: Record<ShellPlatform, Record<string, SettingValue>> = { mac: {}, windows: { voice_hotkey: 'right_control' } };
 const defaultOf = (item: Item, platform: ShellPlatform): SettingValue => PLATFORM_DEFAULTS[platform][item.key] ?? item.control.value;
+/** Rows named after a macOS part (the Dock) whose Windows title is settingsItems `itemsWindows.<key>`. */
+const WINDOWS_TITLES: ReadonlySet<string> = new Set(['bust_cover_taskbar']);
 export type { QualityTier } from '../../../../protocol/settings/quality.mts';
 const QUALITY_KEYS = Object.values(QUALITY_ROWS);
 const tierOf = (values: Record<string, SettingValue>): string =>
@@ -295,7 +297,8 @@ export function schema(platform: ShellPlatform = 'mac', glass = true): Record<st
   return ROWS.map((row) => {
     const c = row.item.control;
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row.item, platform);
-    const entry: Record<string, unknown> = { id: row.id, group: row.group, label: itemLabel(row.item.key), default: webValue(row, def, platform) };
+    const label = platform === 'windows' && WINDOWS_TITLES.has(row.item.key) ? tKey(`settingsItems:itemsWindows.${row.item.key}`) : itemLabel(row.item.key);
+    const entry: Record<string, unknown> = { id: row.id, group: row.group, label, default: webValue(row, def, platform) };
     if (c.kind === 'toggle') entry.kind = 'toggle';
     else if (c.kind === 'choice' || c.kind === 'dropdown') {
       entry.kind = 'select';
@@ -485,7 +488,7 @@ const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'red
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
-  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_edge'];
+  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_cover_taskbar', 'bust_edge'];
 
 export interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */

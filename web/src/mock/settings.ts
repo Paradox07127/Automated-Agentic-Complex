@@ -117,6 +117,7 @@ const ROWS: Row[] = [
   ['rnd.bustHead', '@character', 'bust_head', 0.62, 'none', { min: 0.4, max: 0.75, step: 0.01, format: 'percent' }],
   ['rnd.bustSize', '@character', 'bust_size', 1, 'none', { min: 0.5, max: 2, step: 0.05, format: 'percent' }],
   ['rnd.bustRise', '@character', 'bust_rise', 0, 'none', { min: 0, max: 0.7, step: 0.01, format: 'percent' }],
+  ['rnd.bustCover', '@character', 'bust_cover_taskbar', false, 'none'],
   ['rnd.bustEdge', '@character', 'bust_edge', 'auto', 'none', ['auto', 'fade', 'cut']],
 ];
 

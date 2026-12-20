@@ -84,7 +84,7 @@ test('shellCamera sends 半身\'s box from config.json at her hello, which no la
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'camera_free', 'camera_bust', 'camera_lens'] });
     assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
-    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, edge: 'fade' });
+    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, cover: false, edge: 'fade' });
   } finally {
     camera.stop();
     a.socket.destroy();

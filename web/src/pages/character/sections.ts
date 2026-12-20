@@ -33,7 +33,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('render', 'render/ground', ['rnd.dof']),
   section('render', 'render/weather', ['rnd.weather', 'rnd.weatherLevel']),
   // SHOWN_WHEN keeps one framing's camera.
-  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustEdge']),
+  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
 ];
 
 /** Sections drawn together under 外观, after the rest of their page. */
@@ -82,6 +82,7 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustHead': bust,
   'rnd.bustSize': bust,
   'rnd.bustRise': bust,
+  'rnd.bustCover': bust,
   'rnd.bustEdge': bust,
 };
 
@@ -96,7 +97,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;

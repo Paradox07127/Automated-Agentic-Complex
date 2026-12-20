@@ -1752,7 +1752,7 @@ export class HostLink {
       if (!this.both(c, 'camera_track')) delete camera.track;
       if (!this.both(c, 'camera_bust')) delete camera.framing;
       if (!this.both(c, 'camera_lens')) {
-        for (const key of ['distance', 'fov', 'head', 'size', 'rise', 'edge']) delete camera[key];
+        for (const key of ['distance', 'fov', 'head', 'size', 'rise', 'cover', 'edge']) delete camera[key];
       }
       if (Object.keys(camera).length === 0) return false;
       m.camera = camera;
@@ -1769,7 +1769,7 @@ export class HostLink {
   /** A sample of a gesture in progress, without `req`; samples within
    *  LINK_TIMING.cameraLive of the last one sent merge into the newest, which goes out then. `zoom` is 全身's; `lens`, 半身's
    *  camera and box, only when both list `camera_lens`. */
-  sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number }): boolean {
+  sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number; cover?: boolean }): boolean {
     const c = this.listing('render_live', 'camera_free');
     if (c === null) return false;
     const camera: Record<string, unknown> = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true };

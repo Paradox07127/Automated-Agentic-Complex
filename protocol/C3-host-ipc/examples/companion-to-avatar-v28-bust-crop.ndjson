@@ -2,3 +2,4 @@
 {"v":1,"type":"set_render","req":5,"camera":{"framing":"bust","distance":1,"fov":35,"head":0.62,"size":1,"rise":0,"edge":"auto"}}
 {"v":1,"type":"set_render","req":6,"camera":{"head":0.5,"size":1.4,"rise":0.25,"edge":"fade"}}
 {"v":1,"type":"set_render","camera":{"yaw":10,"pitch":0,"live":true,"distance":1,"fov":35,"head":0.7,"size":0.8,"rise":0.7}}
+{"v":1,"type":"set_render","req":7,"camera":{"head":0.62,"size":1,"rise":0,"edge":"auto","cover":true}}

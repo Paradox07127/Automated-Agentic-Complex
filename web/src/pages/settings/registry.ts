@@ -273,6 +273,7 @@ const RAW: Raw[] = [
   ['rnd.bustHead', 'render', 'camera', 'settingsItems:items.bust_head'],
   ['rnd.bustSize', 'render', 'camera', 'settingsItems:items.bust_size'],
   ['rnd.bustRise', 'render', 'camera', 'settingsItems:items.bust_rise'],
+  ['rnd.bustCover', 'render', 'camera', 'settingsItems:items.bust_cover_taskbar'],
   ['rnd.bustEdge', 'render', 'camera', 'settingsItems:items.bust_edge'],
   ['about-you', '@memory', 'memoryProfile'],
 ];
@@ -313,8 +314,16 @@ export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `setti
   };
 });
 
-/** Rows that name macOS: their label and keywords on the Windows shell. */
+/** Rows that name macOS or its parts: their label and keywords on the Windows shell. */
 const WINDOWS_TEXT: Readonly<Record<string, Pick<RegEntry, 'label' | 'keywords'>>> = {
+  'rnd.bustCover': {
+    get label() {
+      return i18next.t('settingsItems:itemsWindows.bust_cover_taskbar');
+    },
+    get keywords() {
+      return i18next.t('settings:keywordsWindows.rnd.bustCover');
+    },
+  },
   ver: {
     get label() {
       return i18next.t('settings:rows.ver');

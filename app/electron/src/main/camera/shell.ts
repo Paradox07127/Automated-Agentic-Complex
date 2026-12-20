@@ -18,7 +18,7 @@ export interface ShellCameraOptions {
   configPath: string;
   avatarPid(): number | null | undefined;
   /** Merges `values` into config.json as a settings save does; throws when not written. */
-  save(values: Record<string, string | number>): void;
+  save(values: Record<string, string | number | boolean>): void;
   /** Tells open settings pages which config.json keys changed. */
   settingsChanged?(keys: string[]): void;
   restartAvatar(): void;

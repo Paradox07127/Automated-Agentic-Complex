@@ -47,7 +47,10 @@
     "piProvider": "Pi 目录提供方"
   },
   "keywordsWindows": {
-    "ver": "开发版 正式版 系统 Windows 复制版本信息"
+    "ver": "开发版 正式版 系统 Windows 复制版本信息",
+    "rnd": {
+      "bustCover": "半身 任务栏 底边 盖住 遮挡"
+    }
   },
   "fields": {
     "runsrc": {
@@ -805,6 +808,7 @@
       "bustHead": "半身 头部 高低 裁切 位置 取景",
       "bustSize": "半身 大小 缩放 尺寸",
       "bustRise": "半身 位置 高度 底边 抬高 摆放",
+      "bustCover": "半身 程序坞 Dock 底边 盖住 遮挡",
       "bustEdge": "半身 下沿 边缘 渐隐 裁切 外框",
       "texture": "纹理 贴图 过滤 各向异性 清晰 模糊 斜看 衣服 饰品 画质",
       "scale": "桌面渲染比例 GPU Retina",

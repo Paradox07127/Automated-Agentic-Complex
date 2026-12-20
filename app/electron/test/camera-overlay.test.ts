@@ -11,7 +11,7 @@ import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overl
 import { shellCamera } from '../src/main/camera/shell.ts';
 
 /** 半身's box as its rows default. */
-const BOX = { head: 0.62, size: 1, rise: 0 };
+const BOX = { head: 0.62, size: 1, rise: 0, cover: false };
 
 const K = 0.4;
 
@@ -117,7 +117,7 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
   const dir = mkdtempSync(join(tmpdir(), 'camera-fov-'));
   try {
     const configPath = join(dir, 'config.json');
-    const sent: unknown[] = [], saved: Record<string, string | number>[] = [];
+    const sent: unknown[] = [], saved: Record<string, string | number | boolean>[] = [];
     let o!: ReturnType<typeof overlayWith>;
     const shell = shellCamera({
       link: { connected: true, capabilities: ['camera_free', 'camera_lens'], lastPipeline: null,
@@ -128,7 +128,7 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
       figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
       overlay: (camera) => (o = overlayWith(camera)).overlay,
     });
-    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0 }));
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0, bust_cover_taskbar: false }));
     assert.equal(shell.camera.begin(), true);
     o.call('camera.set', { fov: 75 });
     assert.deepEqual(sent, [{ yaw: 0, pitch: 0, zoom: undefined, distance: 1.5, fov: 60, ...BOX }]);
@@ -150,7 +150,7 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
   const dir = mkdtempSync(join(tmpdir(), 'camera-framing-'));
   try {
     const configPath = join(dir, 'config.json');
-    const saved: Record<string, string | number>[] = [];
+    const saved: Record<string, string | number | boolean>[] = [];
     let o!: ReturnType<typeof overlayWith>;
     const shell = shellCamera({
       link: { connected: true, capabilities: ['camera_free', 'camera_lens'], lastPipeline: null,
@@ -159,12 +159,12 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
       figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
       overlay: (camera) => (o = overlayWith(camera)).overlay,
     });
-    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0 }));
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0, bust_cover_taskbar: false }));
     assert.equal(shell.camera.begin(), true);
     o.call('camera.set', { fov: 50 });
     writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
     o.call('camera.act', 'commit');
-    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50, bust_head: 0.62, bust_size: 1, bust_rise: 0 }]);
+    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50, bust_head: 0.62, bust_size: 1, bust_rise: 0, bust_cover_taskbar: false }]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

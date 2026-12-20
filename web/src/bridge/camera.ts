@@ -18,6 +18,8 @@ export interface CameraValue {
   size?: number;
   /** 半身: her box's bottom above her screen's, 0 to 0.7 of the screen's height; only in bust. */
   rise?: number;
+  /** 半身: her box laid out on her whole screen, over the taskbar or Dock, instead of its visible part; only in bust. */
+  cover?: boolean;
 }
 
 export interface CameraOverlayState {

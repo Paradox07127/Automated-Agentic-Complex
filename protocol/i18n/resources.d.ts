@@ -846,6 +846,7 @@ export interface Resources {
         "dof": "半身、近景或镜头放大到脚部出画时，虚化焦点外区域",
         "sway": "镜头放大到脚部出画后，画面缓慢轻微浮动",
         "bustEdge": "贴近屏幕底边时直切显示，抬起后边缘渐隐过渡",
+        "bustCover": "打开后半身可以贴到屏幕最底边",
         "quality": "基础款 M1 建议先选低档，若仍卡顿可选轻量",
         "aa": "抚平轮廓与发丝锯齿，关闭可减少画面处理开销",
         "sharpen": "最终合成前加强边缘清晰度，0 与游戏默认一致",
@@ -7167,7 +7168,10 @@ export interface Resources {
       "piProvider": "Pi 目录提供方"
     },
     "keywordsWindows": {
-      "ver": "开发版 正式版 系统 Windows 复制版本信息"
+      "ver": "开发版 正式版 系统 Windows 复制版本信息",
+      "rnd": {
+        "bustCover": "半身 任务栏 底边 盖住 遮挡"
+      }
     },
     "fields": {
       "runsrc": {
@@ -7925,6 +7929,7 @@ export interface Resources {
         "bustHead": "半身 头部 高低 裁切 位置 取景",
         "bustSize": "半身 大小 缩放 尺寸",
         "bustRise": "半身 位置 高度 底边 抬高 摆放",
+        "bustCover": "半身 程序坞 Dock 底边 盖住 遮挡",
         "bustEdge": "半身 下沿 边缘 渐隐 裁切 外框",
         "texture": "纹理 贴图 过滤 各向异性 清晰 模糊 斜看 衣服 饰品 画质",
         "scale": "桌面渲染比例 GPU Retina",
@@ -9425,8 +9430,9 @@ export interface Resources {
       "bust_camera_distance": "镜头距离",
       "bust_camera_fov": "视场角",
       "bust_head": "头部高低",
-      "bust_size": "半身大小",
+      "bust_size": "缩放",
       "bust_rise": "离底边高度",
+      "bust_cover_taskbar": "盖住程序坞",
       "bust_edge": "下沿",
       "render_camera_sway": "呼吸微动",
       "render_camera_auto_closeup": "自动近景切换",
@@ -9481,6 +9487,9 @@ export interface Resources {
       "render_particles": "角色粒子特效",
       "render_self_shadow": "角色自阴影",
       "render_extra_lights": "附加灯光"
+    },
+    "itemsWindows": {
+      "bust_cover_taskbar": "盖住任务栏"
     },
     "options": {
       "live_appearance": {
@@ -9970,8 +9979,10 @@ export interface Resources {
       "closeup": "近景",
       "fov": "视场角",
       "head": "头部高度",
-      "size": "半身大小",
+      "size": "缩放",
       "rise": "抬高",
+      "cover": "盖住程序坞",
+      "coverWindows": "盖住任务栏",
       "reset": "复位",
       "resetDone": "镜头已复位",
       "actionFailed": "镜头调整失败：{{reason}}",

@@ -150,7 +150,7 @@ export function fakeCamera(query: () => URLSearchParams): CameraOps {
   let value: CameraValue | null = null;
   const listeners = new Set<(s: CameraOverlayState) => void>();
   const state = (): CameraOverlayState => {
-    value ??= bust() ? { yaw: 12, pitch: -4, distance: 1, fov: 35, head: 0.62, size: 1, rise: 0 } : CAMERA_DEMO.value;
+    value ??= bust() ? { yaw: 12, pitch: -4, distance: 1, fov: 35, head: 0.62, size: 1, rise: 0, cover: false } : CAMERA_DEMO.value;
     const frame = standing(1.2, GROUND, edge());
     return { ...CAMERA_DEMO, area: frame, value, framing: bust() ? 'bust' : 'full', closeup: !bust() };
   };
@@ -177,6 +177,7 @@ export function fakeCamera(query: () => URLSearchParams): CameraOps {
         ...(v.head !== undefined && now.head !== undefined && { head: clamp(v.head, 0.4, 0.75) }),
         ...(v.size !== undefined && now.size !== undefined && { size: clamp(v.size, 0.5, 2) }),
         ...(v.rise !== undefined && now.rise !== undefined && { rise: clamp(v.rise, 0, 0.7) }),
+        ...(v.cover !== undefined && now.cover !== undefined && { cover: v.cover }),
       };
       push();
     },

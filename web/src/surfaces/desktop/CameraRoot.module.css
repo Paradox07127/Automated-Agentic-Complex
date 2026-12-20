@@ -47,3 +47,11 @@
   align-items: center;
   gap: 4px;
 }
+
+/* 半身's 位置与大小 (her box's size and height on the screen), set apart from the camera rows above it. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  margin-top: var(--ef-sp-10);
+}

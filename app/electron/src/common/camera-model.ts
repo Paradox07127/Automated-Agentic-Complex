@@ -7,8 +7,9 @@ import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
 export type Framing = 'full' | 'bust';
 
 /** `zoom` is 全身's only; 半身's only: `distance` in metres, `fov` in vertical degrees, `head` her head's height in her box as a
- *  share of it, `size` her box's size over 全身's, `rise` its bottom above her screen's as a share of the screen's height. */
-export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number; head?: number; size?: number; rise?: number }
+ *  share of it, `size` her box's size over 全身's, `rise` its bottom above her screen's as a share of the screen's height, `cover`
+ *  her box laid out on her whole screen, over the taskbar or Dock, instead of its visible part. */
+export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number; head?: number; size?: number; rise?: number; cover?: boolean }
 
 type Field = keyof CameraValue;
 
@@ -16,21 +17,29 @@ type Field = keyof CameraValue;
 const KEYS: Record<Framing, Partial<Record<Field, string>>> = {
   full: { yaw: 'render_camera_yaw', pitch: 'render_camera_pitch', zoom: 'render_camera_zoom' },
   bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', distance: 'bust_camera_distance', fov: 'bust_camera_fov', head: 'bust_head',
-    size: 'bust_size', rise: 'bust_rise' },
+    size: 'bust_size', rise: 'bust_rise', cover: 'bust_cover_taskbar' },
 };
+/** The one field that is a switch, not a slider. */
+const SWITCH: Field = 'cover';
 
-/** A slider row's [min, max] and default. */
-function sliderRow(key: string): { range: [number, number]; value: number } {
+/** A row's control as the settings schema has it. */
+function control(key: string) {
   const c = ROWS.find((r) => r.item.key === key)?.item.control;
-  if (c?.kind !== 'slider') throw new Error(`${key} is not a slider row`);
-  return { range: [c.min, c.max], value: c.value };
+  if (c?.kind !== 'slider' && c?.kind !== 'toggle') throw new Error(`${key} is neither a slider nor a switch row`);
+  return c;
 }
 
-/** Each field of `framing`'s camera as `pick` takes it from its row. */
-const byField = <T>(framing: Framing, pick: (row: ReturnType<typeof sliderRow>) => T) =>
-  Object.fromEntries(Object.entries(KEYS[framing]).map(([field, key]) => [field, pick(sliderRow(key))]));
+/** Each slider field of `framing`'s camera as `pick` takes it from its row. */
+const byField = <T>(framing: Framing, pick: (row: { range: [number, number]; value: number }) => T) =>
+  Object.fromEntries(Object.entries(KEYS[framing]).flatMap(([field, key]) => {
+    const c = control(key);
+    return c.kind === 'slider' ? [[field, pick({ range: [c.min, c.max], value: c.value })]] : [];
+  }));
 const RANGES = { full: byField('full', (r) => r.range), bust: byField('bust', (r) => r.range) } as Record<Framing, Record<Field, [number, number]>>;
-const DEFAULTS = { full: byField('full', (r) => r.value), bust: byField('bust', (r) => r.value) } as unknown as Record<Framing, CameraValue>;
+const DEFAULTS = {
+  full: byField('full', (r) => r.value),
+  bust: { ...byField('bust', (r) => r.value), [SWITCH]: control(KEYS.bust[SWITCH]!).value },
+} as unknown as Record<Framing, CameraValue>;
 export const ZOOM = RANGES.full.zoom;
 /** Degrees of yaw and pitch per point dragged. */
 const DEGREES_PER_POINT = 0.4;
@@ -45,7 +54,8 @@ const toHalf = (x: number) => round(x * 2) / 2;
 /** `framing`'s fields only, each in its row's range; one left out is the row's default. */
 export function clampCamera(v: CameraValue, framing: Framing = 'full'): CameraValue {
   const fields = Object.keys(KEYS[framing]) as Field[];
-  return Object.fromEntries(fields.map((f) => [f, clamp(v[f] ?? DEFAULTS[framing][f]!, RANGES[framing][f])])) as unknown as CameraValue;
+  return Object.fromEntries(fields.map((f) => [f, f === SWITCH ? v[f] ?? DEFAULTS[framing][f]
+    : clamp((v[f] as number | undefined) ?? (DEFAULTS[framing][f] as number), RANGES[framing][f])])) as unknown as CameraValue;
 }
 
 /** `v` zoomed in by `factor`: 全身's zoom times it, 半身's distance divided by it. */
@@ -65,7 +75,7 @@ export const committed = (v: CameraValue, framing: Framing = 'full'): CameraValu
   clampCamera({ ...v, yaw: toHalf(v.yaw), pitch: toHalf(v.pitch) }, framing);
 
 /** The config.json values of `framing`'s camera. */
-export const cameraSettings = (v: CameraValue, framing: Framing = 'full'): Record<string, number> =>
+export const cameraSettings = (v: CameraValue, framing: Framing = 'full'): Record<string, number | boolean> =>
   Object.fromEntries(Object.entries(KEYS[framing]).flatMap(([field, key]) => {
     const x = v[field as Field];
     return x === undefined ? [] : [[key, x]];
@@ -212,7 +222,7 @@ export function savedCamera(s: Record<string, unknown>): CameraValue {
 /** 半身's box as config.json holds it, which no launch argument carries: sent at each hello. */
 export function bustBoxPayload(s: Record<string, unknown>): Record<string, unknown> {
   const v = resolved(s);
-  return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, edge: v.bust_edge } };
+  return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge } };
 }
 
 /** The `set_render` groups with the values the renderer's launch arguments take from the same settings; HostLink.sendSetRender

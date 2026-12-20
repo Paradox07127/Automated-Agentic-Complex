@@ -228,6 +228,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'format': 'percent',
   'default': 0,
   'restart': 'none'},
+ {'key': 'bust_cover_taskbar', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'bust_edge',
   'kind': 'choice',
   'options': ['auto', 'fade', 'cut'],

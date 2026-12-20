@@ -30,8 +30,8 @@ export interface CameraOverlayOptions extends OverlayOptions {
 const ACTIONS = ['fullBody', 'closeup', 'reset', 'commit', 'cancel'] as const;
 /** 半身 has no 全身 or 近景. */
 const BUST_ACTIONS: readonly (typeof ACTIONS)[number][] = ['reset', 'commit', 'cancel'];
-/** What `camera.set` may name. */
-const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov', 'head', 'size', 'rise'];
+/** What `camera.set` may name: numbers, and `cover` a boolean. */
+const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov', 'head', 'size', 'rise', 'cover'];
 
 export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions> implements CameraOverlay {
   /** `camera.onState`: the area, the value and what the buttons may do; the last one replayed to a new page. */
@@ -95,8 +95,8 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
       },
       'camera.set': ([fields]) => {
         const o = asObject(fields);
-        if (!o || !Object.entries(o).every(([k, v]) => (FIELDS as readonly string[]).includes(k) && finite(v))) {
-          throw new BridgeFailure('invalid_args', `{${FIELDS.join(', ')}}: finite, each optional`);
+        if (!o || !Object.entries(o).every(([k, v]) => (FIELDS as readonly string[]).includes(k) && (k === 'cover' ? typeof v === 'boolean' : finite(v)))) {
+          throw new BridgeFailure('invalid_args', `{${FIELDS.join(', ')}}: finite, cover a boolean, each optional`);
         }
         editing().set(o as Partial<CameraValue>);
         return null;

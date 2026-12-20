@@ -18,7 +18,7 @@ export interface CameraPorts {
     /** The avatar's hello capabilities. */
     readonly capabilities: string[];
     readonly lastPipeline: C3Message | null;
-    sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number }): boolean;
+    sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number; cover?: boolean }): boolean;
     sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean;
   } | null;
   /** config.json as saved now; `{}` when it cannot be read. */
@@ -26,7 +26,7 @@ export interface CameraPorts {
   /** config.json; throws when it cannot be read. */
   load(): Record<string, unknown>;
   /** Merges `values` into config.json as a settings save does; throws when it is not written. */
-  save(values: Record<string, string | number>): void;
+  save(values: Record<string, string | number | boolean>): void;
   /** Tells open settings pages which config.json keys changed. */
   settingsChanged?(keys: string[]): void;
   restartAvatar(): void;
@@ -81,8 +81,8 @@ export class AvatarCamera {
 
   /** Camera mode's live value. */
   live(v: CameraValue): void {
-    const { distance, fov, head, size, rise } = v;
-    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom, distance !== undefined && fov !== undefined ? { distance, fov, head, size, rise } : undefined);
+    const { distance, fov, head, size, rise, cover } = v;
+    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom, distance !== undefined && fov !== undefined ? { distance, fov, head, size, rise, cover } : undefined);
   }
 
   /** Camera mode cancelled after a live value went out: the saved camera again. */
