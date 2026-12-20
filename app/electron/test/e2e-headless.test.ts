@@ -31,7 +31,7 @@ import type { OpsContext } from '../src/main/ops/context.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { CharacterSwitch } from '../src/common/switch.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from '../src/main/renderer/looks.ts';
-import { supervisorOps } from '../src/main/ops/supervisor.ts';
+import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
 import { AvatarPlacer } from '../src/main/placement/controller.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
@@ -206,7 +206,7 @@ class Stack {
 
   /** What `supervisor.state` answers the main window. */
   processes(): Record<string, Record<string, unknown>> {
-    const ctx = { supervisor: { state: () => this.supervisor.state, pid: () => this.supervisor.pid,
+    const ctx = { processHistory: new ProcessHistory(), supervisor: { state: () => this.supervisor.state, pid: () => this.supervisor.pid,
       restart: () => { void this.supervisor.restart(); }, avatar: () => this.renderer } } as unknown as OpsContext;
     return supervisorOps(ctx)['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
   }
