@@ -34,11 +34,6 @@ def _task(row):
     return {key: row[key] for key in TASK_FIELDS}
 
 
-def _day(row):
-    return {**{key: row[key] for key in ('date', 'period', 'headline', 'partial', 'generated_at')},
-            **{key: row['body'].get(key, []) for key in ('projects', 'open_loops', 'tomorrow')}}
-
-
 def route(handler, method, path):
     task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
@@ -89,11 +84,5 @@ def route(handler, method, path):
             cards = [row for row in work.tasks() if allowed(row)]
             return reply(200, {'tasks': [_task(row) for row in cards if row['status'] in statuses],
                                'counts': {status: sum(row['status'] == status for row in cards) for status in STATUSES}})
-        if path == '/memory/days':
-            start = _date(query.get('from', [today])[0])
-            end = _date(query.get('to', [today])[0])
-            if not 0 <= (end - start).days < 31: raise ValueError('invalid_range')
-            days = [work.day((start + datetime.timedelta(days=n)).isoformat()) for n in range((end - start).days + 1)]
-            return reply(200, {'days': [_day(day) for day in days if allowed(day) and day['state'] == 'completed']})
     except ValueError as error:
         return reply(400, {'error': str(error)})

@@ -150,7 +150,7 @@ def is_pos_int(x):
 
 
 def check_limits(m):
-    """String lengths anywhere in the message, id fields at most 64 bytes; check_drop bounds drop items itself."""
+    """String lengths and NULs anywhere in the message, id fields at most 64 bytes; check_drop bounds drop items itself."""
     errors = []
 
     def walk(v, path):
@@ -158,6 +158,9 @@ def check_limits(m):
             return
         if isinstance(v, str) and len(v.encode("utf-8")) > MAX_STRING:
             errors.append(f"{path}: string longer than {MAX_STRING} bytes")
+        elif isinstance(v, str) and "\0" in v:
+            # The renderer keeps text as C strings.
+            errors.append(f"{path}: string holds a NUL")
         elif isinstance(v, dict):
             for k, x in v.items():
                 walk(x, f"{path}.{k}")
@@ -419,7 +422,7 @@ def check_room(m, _):
         if m["close"] is not True or "station" in m or "stage" in m:
             errors.append("room.close must be true, without station or stage")
         return errors
-    if not (isinstance(m["open"], str) and ROOM_DIR_RE.match(m["open"]) and "\0" not in m["open"]):
+    if not (isinstance(m["open"], str) and ROOM_DIR_RE.match(m["open"])):
         errors.append("room.open must be an absolute directory")
     if not (isinstance(m.get("station"), str) and STATION_ID_RE.fullmatch(m["station"])):
         errors.append(f"room.station must match {STATION_ID_RE.pattern}")

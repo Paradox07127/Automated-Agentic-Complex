@@ -54,7 +54,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/memory/tasks', templates: ['/memory/tasks'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'memory-tasks.json' },
   { method: 'GET', path: '^/memory/tasks/([^/]{1,64})$', templates: ['/memory/tasks/:task_id'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'memory-task.json' },
   { method: 'PATCH', path: '^/memory/tasks/([^/]{1,64})$', templates: ['/memory/tasks/:task_id'], class: 'write', surfaces: ['main'], plugin: 'daily_brief' },
-  { method: 'GET', path: '/memory/days', templates: ['/memory/days'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'memory-days.json' },
   { method: 'GET', path: '/memory/export', templates: ['/memory/export'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '^/memory/facts/([^/]{1,64})/versions$', templates: ['/memory/facts/:fact_id/versions'], class: 'read', surfaces: ['main'], plugin: 'light_ai', response: 'memory-versions.json' },
   { method: 'GET', path: '^/memory/facts/([^/]{1,64})/cascade$', templates: ['/memory/facts/:fact_id/cascade'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
@@ -737,24 +736,6 @@ export interface MemoryTaskResponse {
     did: Array<{ text: string; authority: string }>;
     next_steps: string[];
     task_id: string | null;
-  }>;
-}
-
-/** protocol/C6-agentd-api/fixtures/memory-days.json */
-export interface MemoryDaysResponse {
-  days: Array<{
-    date: string;
-    period: string;
-    headline: string;
-    partial: boolean;
-    projects: Array<{
-      project: string;
-      summary: string;
-      tasks: Array<{ task_id: string; title: string; status: string; progress: string }>;
-    }>;
-    open_loops: string[];
-    tomorrow: string[];
-    generated_at: number;
   }>;
 }
 
@@ -2374,7 +2355,6 @@ export interface AgentdResponses {
   'GET /memory/sessions': MemorySessionsResponse;
   'GET /memory/tasks': MemoryTasksResponse;
   'GET /memory/tasks/:task_id': MemoryTaskResponse;
-  'GET /memory/days': MemoryDaysResponse;
   'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
   'GET /diag/state': DiagStateResponse;
   'GET /desktop/presence': DesktopPresenceResponse;

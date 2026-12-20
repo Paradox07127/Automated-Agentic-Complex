@@ -201,8 +201,6 @@ REGISTRY = (
           summary="One task card and its session summaries", response="memory-task.json"),
     Route("PATCH", MEMORY_TASK_PATH, UI, "write", ("main",),
           templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP, summary="Correct a task card at its revision"),
-    Route("GET", "/memory/days", UI, "read", ("main",),
-          owner=WORKLOG_HTTP, summary="Daily summaries for up to 31 days", response="memory-days.json"),
     Route("GET", "/memory/export", UI, "read", ("main",),
           owner=SERVER, action="_memory_get", summary="Export the active facts, of one owner with ?owner="),
     Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/versions$"), UI, "read", ("main",),

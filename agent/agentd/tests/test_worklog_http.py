@@ -38,9 +38,6 @@ def seed_worklog(server, db):
                              agent=session['agent'], project=session['project'])
     work.complete_segment(ident, stored(session))
     work.assign(ident, card['id'])
-    day = fixture('days')['days'][0]
-    work.put_day('day', DAY, {**day, 'timezone': 'America/New_York', 'body': day, 'inject': day['headline'],
-                              'sources': ['source-1'], 'requires': []})
     return ident
 
 
@@ -84,32 +81,24 @@ class WorklogHTTPTest(unittest.TestCase):
         expected_task['sessions'][0]['id'] = self.session_id
         self.assertEqual(body, expected_task)
 
-    def test_day_fixtures(self):
-        status, body = self.request('GET', f'/memory/days?from={DAY}&to={DAY}')
-        self.assertEqual(status, 200)
-        self.assertEqual(body, fixture('days'))
-
     def test_consent_filters_all_rows_and_counts(self):
-        for table in ('session_summaries', 'task_cards', 'day_summaries'):
+        for table in ('session_summaries', 'task_cards'):
             self.db.execute(f'UPDATE {table} SET requires=?', ('["page_text"]',))
         self.db.commit()
         status, body = self.request('GET', '/memory/tasks')
         self.assertEqual(status, 200)
         self.assertEqual(body, {'tasks': [], 'counts': dict.fromkeys(('active', 'done', 'parked', 'uncertain'), 0)})
         self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
-        self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))
         for method in ('GET', 'PATCH'):
             self.assertEqual(self.request(method, f'/memory/tasks/{self.task_id}', {'expected_revision': 1})[0], 404)
         self.server.share_page_text = True
         self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
-        self.assertEqual(len(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days']), 1)
 
     def test_pause_hides_even_rows_without_requires(self):
         self.server.set_paused_until(self.server.clock() + 60)
         self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
         self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
-        self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))
         self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)
         self.assertEqual(self.request('PATCH', f'/memory/tasks/{self.task_id}', {'expected_revision': 1, 'title': '改名'})[0], 404)
 

@@ -2,7 +2,6 @@
 import memorySessions from '../../../protocol/C6-agentd-api/fixtures/memory-sessions.json';
 import memoryTasks from '../../../protocol/C6-agentd-api/fixtures/memory-tasks.json';
 import memoryTask from '../../../protocol/C6-agentd-api/fixtures/memory-task.json';
-import memoryDays from '../../../protocol/C6-agentd-api/fixtures/memory-days.json';
 import { paused } from './memory';
 import type { MockResponse, MockRoute } from './types';
 
@@ -66,19 +65,6 @@ export const routes: MockRoute[] = [
       Object.assign(task, { ...('status' in b ? { status: b.status } : {}), ...('title' in b ? { title: b.title } : {}),
         ...('goal' in b ? { goal: b.goal, goal_authority: 'user_corrected' } : {}), edited: true, revision: task.revision + 1 });
       return ok({ ...task });
-    },
-  },
-  {
-    method: 'GET', path: '/memory/days',
-    handler: ({ query }) => {
-      const no = absent(query);
-      if (no) return no;
-      const from = query.get('from') ?? memoryDays.days[0]!.date;
-      const to = query.get('to') ?? memoryDays.days[0]!.date;
-      if (!workDate(from) || !workDate(to)) return bad('invalid_date');
-      const span = (Date.parse(to) - Date.parse(from)) / 86400000;
-      if (span < 0 || span >= 31) return bad('invalid_range');
-      return ok({ days: paused ? [] : memoryDays.days.filter((day) => day.date >= from && day.date <= to) });
     },
   },
 ];

@@ -1,5 +1,5 @@
 // 今天 view types, the work-memory (L1 / L2 / L3) views, and the fallbacks built from today's existing reads.
-import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
+import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { ellipsize, secToMs, unhidden, type Session } from '../../domain';
 import i18next from '../../i18n';
 import { codeCounts } from './briefModel';
@@ -21,12 +21,6 @@ export interface TimelineEntry {
   /** Empty when the row opens nothing: a coding session the session registry does not list. */
   open: { sel?: string; ep?: string; conv?: string; summary?: string; session?: Session };
   origin: 'l1' | 'episode' | 'segment' | 'conv';
-}
-
-export interface DayLine {
-  text: string;
-  origin: 'l3' | 'local';
-  at: number | null;
 }
 
 export interface TodayParams {
@@ -58,7 +52,6 @@ export function summaryText(snap: OverviewSnapshot, codingOn: boolean): string |
 }
 
 export type WireSessionSummary = MemorySessionsResponse['sessions'][number];
-export type WireDaySummary = MemoryDaysResponse['days'][number];
 
 /** Rows the timeline shows before 展开全部. */
 export const TIMELINE_CAP = 30;
@@ -83,12 +76,6 @@ export function timelineFromL1(rows: readonly WireSessionSummary[]): TimelineEnt
       origin: 'l1',
     }))
     .sort(byNewest);
-}
-
-/** The L3 headline of `day`; null when there is none. */
-export function dayLineFromL3(days: readonly WireDaySummary[], day: string): DayLine | null {
-  const d = days.find((x) => x.date === day && x.period === 'day' && x.headline);
-  return d ? { text: d.headline, origin: 'l3', at: secToMs(d.generated_at) } : null;
 }
 
 /**

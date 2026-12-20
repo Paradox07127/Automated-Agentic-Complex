@@ -31,7 +31,6 @@
   {"method": "GET", "path": "/memory/tasks", "class": "read", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "GET", "path": "^/memory/tasks/([^/]{1,64})$", "class": "read", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "PATCH", "path": "^/memory/tasks/([^/]{1,64})$", "class": "write", "surfaces": ["main"], "plugin": "daily_brief"},
-  {"method": "GET", "path": "/memory/days", "class": "read", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "GET", "path": "/memory/export", "class": "read", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "GET", "path": "^/memory/facts/([^/]{1,64})/versions$", "class": "read", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "GET", "path": "^/memory/facts/([^/]{1,64})/cascade$", "class": "read", "surfaces": ["main"], "plugin": "light_ai"},

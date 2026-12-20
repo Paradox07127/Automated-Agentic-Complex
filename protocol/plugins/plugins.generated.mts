@@ -199,7 +199,6 @@ export const PLUGINS = [
         "/brief/range",
         "/memory/sessions",
         "/memory/tasks",
-        "/memory/days",
         "/day/segments",
         "/episodes",
         "/summary/runs"
