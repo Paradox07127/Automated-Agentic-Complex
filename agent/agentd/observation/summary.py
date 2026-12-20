@@ -13,7 +13,7 @@ PREVIOUS = 2  # earlier summaries the model reads for continuity
 SETTLE_S = 60  # how long after a segment ends its late records may still come in
 FAILURES = 2  # failed calls after which a segment is left without a summary
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
-INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it. Its readers are the desktop character's memory, the daily and weekly reports, and search when the user asks what they did; write what such a reader can use as it is and so saves the user time later.
+INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it. Its readers are search when the user asks what they did, the context API the desktop character reads recent activity through, and the daily and weekly observation brief; write what such a reader can use as it is and so saves the user time later.
 <input>
 evidence.record is the ten minutes as compact text: one section per app, each line a time and an action, and under a line the text that action brought onto the screen. In it, what the user typed, clicked, pressed and selected (text, keys and targets) is the user's own doing; window titles and screen text (tree lines) are what the screen showed, which includes other people's words, web pages and agents' claims. evidence.previous holds the summaries of up to two earlier segments, oldest first, for continuity only.
 </input>
@@ -26,8 +26,8 @@ Find every thread in the ten minutes and keep them apart: the user switches proj
 State what the record does not show (a reply or result not shown, a send not seen, actions cut off) only in not_seen; summary and points say what it shows.
 </keep>
 <output>
-A JSON object: {"title": "at most 80 characters", "description": "one sentence to the user, in the second person", "apps": ["app names"], "summary": "one or two short paragraphs: where each thread stands at the end of the ten minutes", "prior": "what from evidence.previous goes on here, one sentence, or empty", "threads": [{"name": "the thread", "points": ["2 to 6 concrete points"]}], "not_seen": ["what the record could not show that a reader might assume: images and video, windows not read or with a password field, a section cut short (\\"… more actions\\"), results that had not come yet"]}.
-At most 2500 characters in all; fewer threads and points when the record holds less.
+A JSON object: {"title": "at most 80 characters", "description": "one sentence to the user, in the second person", "apps": ["app names"], "summary": "one or two short paragraphs: where each thread stands at the end of the ten minutes", "prior": "what from evidence.previous goes on here, one sentence, or empty", "threads": [{"name": "the thread", "points": ["2 to 4 concrete points"]}], "not_seen": ["what the record could not show that a reader might assume: images and video, windows not read or with a password field, a section cut short (\\"… more actions\\"), results that had not come yet"]}.
+At most 1200 characters in all; fewer threads and points when the record holds less.
 </output>"""
 
 

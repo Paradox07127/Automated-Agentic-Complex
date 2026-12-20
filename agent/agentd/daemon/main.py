@@ -282,7 +282,7 @@ def startup_privacy(server):
     """What a switch that is off covers goes at startup: turning it off restarts agentd, and agentd may have been
     stopped then, so the first snapshot never sees the revocation. Only summaries that depend on a switch now off go,
     with what was derived from them."""
-    permissions, level = server.consent.snapshot()[0], server.consent.level
+    permissions = server.consent.snapshot()[0]
     if not permissions["typed_text"]:
         if server.attention is not None:
             server.attention.clear_typed_text()
@@ -290,8 +290,8 @@ def startup_privacy(server):
             server.timeline.clear_typed_text()
     if not permissions["agent_sessions"] and server.attention is not None:
         server.attention.clear_agent_sessions()
-    # Only the window level keeps window trees; a narrower one may have been saved while agentd was stopped.
-    if (not permissions["window_text"] or level != "window") and server.timeline is not None:
+    # window_text may have been turned off, or the level narrowed past "focused", while agentd was stopped.
+    if not permissions["window_text"] and server.timeline is not None:
         server.timeline.clear_trees()
     off = {k for k in ("page_text", "typed_text", "agent_sessions") if not permissions[k]}
     if off and server.worklog is not None:

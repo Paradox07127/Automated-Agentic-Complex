@@ -13,7 +13,8 @@ SCHEMA_VERSION = 1  # of the tables and of the stored now state (observation.now
 SEGMENT_S = 600
 KEEP_S = 24 * 3600  # raw records
 # A row that holds what clear_trees and clear_typed_text clear.
-SCREEN = "tree_mode IS NOT NULL OR json_extract(target, '$.role') IS 'AXStaticText'"
+SCREEN = ("tree_mode IS NOT NULL"
+          " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")

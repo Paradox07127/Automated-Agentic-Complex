@@ -70,6 +70,14 @@ class SummaryTest(unittest.TestCase):
         self.timeline.clear_trees()
         self.assertEqual(self.timeline.summarized(), {plain})
 
+    def test_a_summary_made_after_clear_trees_survives_the_next_one(self):
+        self.timeline.ingest([{**rec(T0 + i), "tree": None, "target": {"role": "AXStaticText", "title": "Deploy"}}
+                              for i in range(summary.MIN_RECORDS)])
+        self.timeline.clear_trees()
+        summary.summarize(self.timeline, T0, self.run_model("label"))
+        self.timeline.clear_trees()
+        self.assertEqual(self.timeline.summarized(), {T0})
+
 
 class Server:
     """What Summarizer reads of AgentdServer; run is the semantic run, answering for each segment."""

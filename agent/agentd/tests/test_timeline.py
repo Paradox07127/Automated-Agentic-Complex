@@ -217,12 +217,23 @@ class TimelineServerTest(unittest.TestCase):
         [stored] = self.stored()
         self.assertIsNone(stored["tree"])
 
-    def test_startup_without_window_text_drops_the_kept_trees(self):
+    def test_startup_drops_the_kept_trees_only_without_window_text(self):
         from daemon.main import startup_privacy
-        self.server.timeline.ingest([{**self.record(), "text": None}])
+        timeline = self.server.timeline
+        record = self.record()
+        timeline.ingest([{**record, "text": None, "target": {**record["target"], "value": None}}])
+        [segment] = [s["segment"] for s in timeline.segments()]
+        timeline.add_summary(segment, "screen", timeline.revision)
+        self.share_window_text("focused")
+        startup_privacy(self.server)
+        [stored] = self.stored()
+        self.assertEqual(stored["tree"], {"mode": "full", "text": "AXWindow server.py"})
+        self.assertEqual(timeline.summarized(), {segment})
+        self.server.capture = None
         startup_privacy(self.server)
         [stored] = self.stored()
         self.assertIsNone(stored["tree"])
+        self.assertEqual(timeline.summarized(), set())
 
     def test_a_blacklist_entry_with_delete_existing_takes_its_records(self):
         self.assertEqual(self.post(self.record(1), self.record(app="Notes", bundle_id="com.apple.Notes")),
