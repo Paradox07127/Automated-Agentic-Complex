@@ -188,12 +188,13 @@ class IP1bSchemaTest(unittest.TestCase):
 
     def test_agent_task_and_delivery_routes(self):
         deliveries = self.agent.deliveries
-        task = deliveries.tasks_page(cursor=None, limit=50)["tasks"][0]["canonical_task_id"]
+        delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
+        # The delivered task, not the first row: the seeded job and task may share a created_at clock tick.
+        task = delivery["canonical_task_id"]
         self.answer("agent-task.json", "GET", f"/agent/tasks/{task}")
         self.answer("agent-task.json", "GET", f"/agent/tasks/{task}/steps")
         self.answer("agent-task-files.json", "GET", f"/agent/tasks/{task}/files")
         self.answer("agent-deliveries.json", "GET", "/agent/deliveries", nonempty=("deliveries",))
-        delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
         self.answer("agent-delivery.json", "POST", f"/agent/deliveries/{delivery['delivery_id']}/opened",
                     {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
         self.answer("agent-delivery.json", "POST", f"/agent/deliveries/{delivery['delivery_id']}/presented",

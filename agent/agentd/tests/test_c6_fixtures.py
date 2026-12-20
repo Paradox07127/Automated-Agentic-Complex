@@ -265,6 +265,8 @@ class C6SchemaTest(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
         self.tmp = tempfile.TemporaryDirectory()
+        # A cleanup, so it runs after the cleanups that close the stores seed_reads and seed_diagnostics open in it.
+        self.addCleanup(self.tmp.cleanup)
         state = Path(self.tmp.name)
         # One signed-in profile, so the array item is compared too.
         atomic_write_json(state / "chatgpt-auth.json", {"host_id": "urn:uuid:" + PROFILE, "active": PROFILE, "profiles": {
@@ -288,7 +290,6 @@ class C6SchemaTest(unittest.TestCase):
         self.server.character_agent.store.close()
         self.server.character_agent.workspace.close()
         self.db.close()
-        self.tmp.cleanup()
 
     def seed(self, state):
         """One row in each list the snapshot, conversation, agent work, state and presence routes answer, so their
@@ -321,7 +322,6 @@ class C6SchemaTest(unittest.TestCase):
         jobs = controller.jobs.store
         goal = jobs.create_goal("周报", "每周五整理提交")
         jobs.submit("整理本周提交", {"user_request": "整理本周提交"}, goal["goal_id"], conversation_id=conversation)
-        # Created after the job, so the delivered task is the first /agent/tasks row.
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
         for task_state in ("approved", "running", "returned", "verifying", "needs_review"):
             server.tasks.transition("a" * 32, task_state)
@@ -612,7 +612,6 @@ class C6SchemaTest(unittest.TestCase):
             "floor_seat": True, "window_tops": [], "edges": [],
             "walk": {"left_pt": 0, "right_pt": 100, "free_left": 0, "free_right": 0}}})
 
-    @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_diag_state_matches_schema(self):
         """diag-state.json's example was captured from this seed through Handler._diag_state with socket transport stubbed."""
         for populated in (False, True):

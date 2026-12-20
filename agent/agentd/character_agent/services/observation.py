@@ -123,6 +123,17 @@ def clip(value):
     return value
 
 
+def unused_without_dbstat(db):
+    """dbstat's unused bytes as far as an SQLite without it (Windows' CPython) can tell: the pages in use less the bytes
+    of every value in the ordinary tables; row headers and indexes count as unused, so it reads high."""
+    size,pages,free=(db.execute('PRAGMA '+name).fetchone()[0] for name in ('page_size','page_count','freelist_count'))
+    used=0
+    for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'").fetchall():
+        columns=[row[1] for row in db.execute('SELECT * FROM pragma_table_info(?)',(table,))]
+        used+=db.execute('SELECT SUM('+'+'.join('IFNULL(LENGTH(CAST("'+c.replace('"','""')+'" AS BLOB)),0)' for c in columns)+') FROM "'+table.replace('"','""')+'"').fetchone()[0] or 0
+    return max(0,(pages-free)*size-used)
+
+
 INSTRUCTIONS = '''You are the character's resident multimodal observation and task-understanding core. The user does not read your result directly: task_updates let the character later answer what the user is busy with, how far it got and what comes next; work_events feed long-term memory extraction and the daily and weekly briefs; observed_facts are the grounds for both. So write every item as a concrete thing a later reader can use as it is.
 <understanding>
 Understanding comes from the actual body text, controls, interactions, the picture and the changes over time; an app category, window title or count is not understanding. A good item names the object and the result; one with only an app name or an action carries nothing for the reader, so leave it out. Style reference only, do not copy:
@@ -1167,7 +1178,7 @@ class ObservationService:
             if os.path.getsize(path)<=RECLAIM_BYTES: return
             size,free=(self.db.execute('PRAGMA '+name).fetchone()[0] for name in ('page_size','freelist_count'))
             try: unused=self.db.execute('SELECT SUM(unused) FROM dbstat').fetchone()[0] or 0
-            except sqlite3.OperationalError: unused=0  # an SQLite built without dbstat: free pages alone
+            except sqlite3.OperationalError: unused=unused_without_dbstat(self.db)
             if (free*size+unused)/os.path.getsize(path)<=RECLAIM_FREE: return
             RECLAIMED.set()
             # Held so this connection's users wait here; other connections' writers wait on their busy timeout.

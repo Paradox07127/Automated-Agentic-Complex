@@ -118,6 +118,8 @@ class ReclaimTest(unittest.TestCase):
             db.commit()
             db.execute("UPDATE observation_content SET text=''")  # as prune does past TEXT_KEEP_S
             db.commit()
+            # What reclaim measures where SQLite lacks dbstat: the blanked text is unused space.
+            self.assertGreater(frames.unused_without_dbstat(db), 400*3000*.9)
             observation, _ = services(db)
             observation.server = SimpleNamespace(activity=lambda: {'activity': 'away'})
             observation.reclaim_checked = float('-inf')
