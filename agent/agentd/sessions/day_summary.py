@@ -10,9 +10,8 @@ import subprocess
 from sessions import git_state
 from character.proactive import WAITING
 from sessions.registry import own_app_wait
+from sessions.own import LINE_MAX
 from infra.paths import LEDGER_ROOT as DEFAULT_ROOT
-
-LINE_MAX = 200  # characters of an own session's last_line shown, as sessions.own.LINE_MAX
 
 
 # Harness event ledger lines (read by /day/segments and the day summary).
@@ -53,33 +52,37 @@ def project_root(cwd):
     return os.path.dirname(common) if found.returncode == 0 and os.path.basename(common) == ".git" else cwd
 
 
-def _ledger_paths(ledger_root, day):
-    return () if ledger_root is None else sorted(Path(ledger_root).glob(f"*/{day}/*.jsonl"))
-
-
-def summarize(ledger_root, day, registry_snapshot, own_sessions):
-    """Local day, optional external ledger root, registry snapshot, and OwnSession.to_dict() rows."""
-    starts, gates = set(), {}  # (project, session id) started; (project, session id) -> (ts, n, passed) of its last gate
-    done = failed = blocks = n = 0
-    for path in _ledger_paths(ledger_root, day):
+def _entries(ledger_root, day):
+    """(project key, parsed line, its number among the day's lines) of each readable ledger line of day."""
+    n = 0
+    for path in () if ledger_root is None else sorted(Path(ledger_root).glob(f"*/{day}/*.jsonl")):
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
         for entry in filter(None, map(parse, lines)):
-            name, attrs, n = entry["event_name"], entry["attributes"], n + 1
-            sid = attrs.get("session.id")
-            session = (path.parent.parent.name, sid if isinstance(sid, str) else None)
-            if name == "session.start":
-                starts.add(session)
-            elif name == "agent.end":
-                done, failed = (done + 1, failed) if attrs.get("state") == "done" else (done, failed + 1)
-            elif name == "gate.result":
-                # A session may write several files; the latest timestamp wins, then the later line.
-                last = (entry["ts"] or 0, n, attrs.get("outcome") != "fail")
-                gates[session] = max(gates.get(session, last), last)
-            elif name == "guard.block":
-                blocks += 1
+            n += 1
+            yield path.parent.parent.name, entry, n
+
+
+def summarize(ledger_root, day, registry_snapshot, own_sessions):
+    """Local day, optional external ledger root, registry snapshot, and OwnSession.to_dict() rows."""
+    starts, gates = set(), {}  # (project, session id) started; (project, session id) -> (ts, n, passed) of its last gate
+    done = failed = blocks = 0
+    for project, entry, n in _entries(ledger_root, day):
+        name, attrs = entry["event_name"], entry["attributes"]
+        sid = attrs.get("session.id")
+        session = (project, sid if isinstance(sid, str) else None)
+        if name == "session.start":
+            starts.add(session)
+        elif name == "agent.end":
+            done, failed = (done + 1, failed) if attrs.get("state") == "done" else (done, failed + 1)
+        elif name == "gate.result":
+            # A session may write several files; the latest timestamp wins, then the later line.
+            last = (entry["ts"] or 0, n, attrs.get("outcome") != "fail")
+            gates[session] = max(gates.get(session, last), last)
+        elif name == "guard.block":
+            blocks += 1
     gates = [passed for _, _, passed in gates.values()]
     waiting = [{"name": os.path.basename(s["cwd"] or "") or s["display_session"], "state": s["effective_state"],
                 **({"word": word} if (word := own_app_wait(s)) else {})}
@@ -95,37 +98,31 @@ def summarize(ledger_root, day, registry_snapshot, own_sessions):
 
 def segments(ledger_root, day, own_sessions):
     """Per-project detail of one day for the UI and diagnostics, never for speech; arguments as summarize."""
-    groups, gates, n = {}, {}, 0  # project -> group; (project, session id) -> (ts, n, passed) of its last gate
+    groups, gates = {}, {}  # project -> group; (project, session id) -> (ts, n, passed) of its last gate
 
     def group(project):
         return groups.setdefault(project, {"project": project, "name": None, "sessions": {}, "own": []})
 
-    for path in _ledger_paths(ledger_root, day):
-        try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
+    for project, entry, n in _entries(ledger_root, day):
+        name, attrs, ts = entry["event_name"], entry["attributes"], entry["ts"]
+        sid = attrs.get("session.id")
+        if not isinstance(sid, str):  # a line without a session has no row to count into
             continue
-        project = path.parent.parent.name
-        for entry in filter(None, map(parse, lines)):
-            name, attrs, ts, n = entry["event_name"], entry["attributes"], entry["ts"], n + 1
-            sid = attrs.get("session.id")
-            if not isinstance(sid, str):  # a line without a session has no row to count into
-                continue
-            row = group(project)["sessions"].setdefault(sid, {
-                "session_id": sid, "started_at": None, "ended_at": None, "agents_done": 0, "agents_failed": 0,
-                "last_gate": None, "guard_blocks": 0})
-            if ts is not None:
-                row["started_at"] = ts if row["started_at"] is None else min(row["started_at"], ts)
-                row["ended_at"] = ts if row["ended_at"] is None else max(row["ended_at"], ts)
-            if name == "agent.end":
-                row["agents_done" if attrs.get("state") == "done" else "agents_failed"] += 1
-            elif name == "gate.result":
-                last = (ts or 0, n, attrs.get("outcome") != "fail")
-                if last >= gates.get((project, sid), last):
-                    gates[(project, sid)] = last
-                    row["last_gate"] = {"at": ts, "passed": last[2]}
-            elif name == "guard.block":
-                row["guard_blocks"] += 1
+        row = group(project)["sessions"].setdefault(sid, {
+            "session_id": sid, "started_at": None, "ended_at": None, "agents_done": 0, "agents_failed": 0,
+            "last_gate": None, "guard_blocks": 0})
+        if ts is not None:
+            row["started_at"] = ts if row["started_at"] is None else min(row["started_at"], ts)
+            row["ended_at"] = ts if row["ended_at"] is None else max(row["ended_at"], ts)
+        if name == "agent.end":
+            row["agents_done" if attrs.get("state") == "done" else "agents_failed"] += 1
+        elif name == "gate.result":
+            last = (ts or 0, n, attrs.get("outcome") != "fail")
+            if last >= gates.get((project, sid), last):
+                gates[(project, sid)] = last
+                row["last_gate"] = {"at": ts, "passed": last[2]}
+        elif name == "guard.block":
+            row["guard_blocks"] += 1
     for s in own_sessions:
         if datetime.date.fromtimestamp(s["started_at"]).isoformat() != day:
             continue

@@ -89,7 +89,7 @@ class ApprovalBroker:
         self._requests = OrderedDict()
         self._history = history
         self._forgotten_at = None
-        self.on_decision = None  # callable(kind, attrs, key); whatever it raises is dropped
+        self.on_decision = None  # callable(kind, attrs, key, trace_id=None); its own failures are its to handle
 
     def open(self, source, session_id, tool_name=None, agent_id=None, tool_fp=None,
              tool_summary=None, kind="tool", dispatch=None, display=None, session_scope=None, targets=None,
@@ -230,13 +230,10 @@ class ApprovalBroker:
         """Hand one decision record to on_decision; trace_id: the turn trace it belongs to, None for its own."""
         if self.on_decision is None:
             return
-        try:
-            if trace_id is None:
-                self.on_decision(kind, attrs, key)
-            else:
-                self.on_decision(kind, attrs, key, trace_id=trace_id)
-        except Exception:  # a decision record never changes the decision
-            pass
+        if trace_id is None:
+            self.on_decision(kind, attrs, key)
+        else:
+            self.on_decision(kind, attrs, key, trace_id=trace_id)
 
     def pending(self):
         with self.cv:

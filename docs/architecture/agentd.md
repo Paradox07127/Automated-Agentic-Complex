@@ -19,7 +19,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin：`hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
 | `daemon/` | `main.py`（参数、启动顺序、服务循环）；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin：`announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
-| `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`lifecycle`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
+| `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
 | `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
@@ -269,7 +269,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳经 `POST /context/privacy/sync` 同步权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
-- `sessions.lifecycle.SessionRun` 覆盖 CLI 握手前的启动阶段。停止、退出和重置都会锁存取消；迟到建好的进程会被关掉。
+- `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止、退出和重置都会锁存取消；迟到建好的进程会被关掉。
 - `infra.store.DataLifecycle` 给共享 SQLite 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核

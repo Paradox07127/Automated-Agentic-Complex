@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import PurePath
 
 from character_agent.services.observation import clip
+from sessions.events import _text
+from sessions.registry import remember
 from sessions.titles import INTERRUPTED
 
 # Per file: tool_use ids and emitted payload keys remembered for tool results and deduplication.
@@ -21,19 +23,16 @@ def agent_id_of(path):
     return None
 
 
-def _text(value):
-    return value if isinstance(value, str) and value else None
-
-
 def custom_title(record):
     """(session id, name) of a custom-title record, the name /rename gave the session; None for any other record."""
     if isinstance(record, dict) and record.get("type") == "custom-title" \
-            and _text(record.get("sessionId")) and _text(record.get("customTitle")):
+            and _text(record, "sessionId") and _text(record, "customTitle"):
         return record["sessionId"], record["customTitle"]
     return None
 
 
-def _epoch(stamp):
+def epoch(stamp):
+    """An ISO 8601 timestamp as epoch seconds; None when it is missing or unreadable."""
     try:
         return datetime.fromisoformat(stamp).timestamp()
     except (TypeError, ValueError):
@@ -54,17 +53,17 @@ class ClaudeLog:
 
     def payloads(self, record):
         """Zero or more hook-shaped payloads for one parsed transcript line."""
-        if not isinstance(record, dict) or _text(record.get("sessionId")) is None:
+        if not isinstance(record, dict) or _text(record, "sessionId") is None:
             return []
         kind = record.get("type")
         message = record.get("message")
         base = {"session_id": record["sessionId"]}
-        if _text(record.get("cwd")):
+        if _text(record, "cwd"):
             base["cwd"] = record["cwd"]
-        agent_id = self.agent_id or (_text(record.get("agentId")) if record.get("isSidechain") is True else None)
+        agent_id = self.agent_id or (_text(record, "agentId") if record.get("isSidechain") is True else None)
         if agent_id:
             base["agent_id"] = agent_id
-        started = _epoch(record.get("timestamp"))
+        started = epoch(record.get("timestamp"))
         if started is not None:
             base["agentd_started_at"] = started
         if kind == "system":
@@ -79,7 +78,7 @@ class ClaudeLog:
 
     def _user(self, record, content, base):
         blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
-        results = [b for b in blocks if b.get("type") == "tool_result" and _text(b.get("tool_use_id"))]
+        results = [b for b in blocks if b.get("type") == "tool_result" and _text(b, "tool_use_id")]
         if results:
             out = []
             for block in results:
@@ -105,7 +104,7 @@ class ClaudeLog:
         if INTERRUPTED.fullmatch(prompt.strip()):
             return [{"hook_event_name": "Interrupt", **base}]
         payload = {"hook_event_name": "UserPromptSubmit", **base, "prompt": prompt}
-        if _text(record.get("promptId")):
+        if _text(record, "promptId"):
             payload["prompt_id"] = record["promptId"]
         return [payload]
 
@@ -115,9 +114,9 @@ class ClaudeLog:
         turn = (message.get("id"), record.get("requestId"))
         out = []
         for block in blocks:
-            if block.get("type") != "tool_use" or _text(block.get("id")) is None or _text(block.get("name")) is None:
+            if block.get("type") != "tool_use" or _text(block, "id") is None or _text(block, "name") is None:
                 continue
-            self._remember(self._tools, block["id"], (block["name"], block.get("input")))
+            remember(self._tools, block["id"], (block["name"], block.get("input")), MEMORY)
             if self._first((*turn, block["id"])):
                 out.append({"hook_event_name": "PreToolUse", **base,
                             "tool_name": block["name"], "tool_input": block.get("input")})
@@ -137,12 +136,5 @@ class ClaudeLog:
         """True the first time key is seen within the memory."""
         if key in self._seen:
             return False
-        self._remember(self._seen, key, None)
+        remember(self._seen, key, None, MEMORY)
         return True
-
-    @staticmethod
-    def _remember(memory, key, value):
-        memory[key] = value
-        memory.move_to_end(key)
-        if len(memory) > MEMORY:
-            memory.popitem(last=False)

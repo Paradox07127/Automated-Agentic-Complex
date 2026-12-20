@@ -3,7 +3,7 @@ import secrets
 import threading
 import time
 
-from sessions.own import MODES, TITLE_MAX
+from sessions.own import MODES, title_of
 from sessions.tasks import check_verify
 from tool_gateway.policy import POLICY
 from brain.language import localized
@@ -22,7 +22,6 @@ class Dispatcher:
         self.sessions = sessions  # SessionManager; its turns announce the result
         self.tasks = None  # TaskLedger; None keeps no task rows
         self.window = POLICY.window("dispatch")
-        self.on_decision = None  # callable(kind, attrs, key); whatever it raises is dropped
 
     def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, verify_cmd=None,
                 title=None, requested_by=None):
@@ -44,19 +43,21 @@ class Dispatcher:
                                    window=self.window)
         if self.tasks is not None:
             try:
-                self.tasks.create(request.request_id, target, cwd, title if title is not None else prompt.strip().splitlines()[0][:TITLE_MAX],
-                                  "read_only", verify_cmd, requested_by=requested_by, verify_mode="workspace_write")
+                self.tasks.create(request.request_id, target, cwd, title if title is not None else title_of(prompt),
+                                  "read_only", verify_cmd, requested_by=requested_by)
             except Exception:  # no task and no waiter: an allow on the card would start nothing
                 self.broker._cancel(lambda r: r.request_id == request.request_id, "task_not_created")
                 raise
-        self._report("dispatch.proposed", request, target=target, source=source)
+        self.broker.report("dispatch.proposed", {"request_id": request.request_id, "target": target, "source": source},
+                           request.request_id)
         threading.Thread(target=self._await, args=(request, target, cwd, prompt), daemon=True).start()
         return request
 
     def _await(self, request, target, cwd, prompt):
         decision = self.broker.wait(request.request_id)
         mode = request.mode or "read_only"
-        self._report("dispatch.decided", request, decision=decision or request.status, mode=mode)
+        self.broker.report("dispatch.decided", {"request_id": request.request_id, "decision": decision or request.status,
+                                                "mode": mode}, request.request_id)
         if decision != "allow":
             if request.status == "expired":
                 self._task(request, "expired")
@@ -80,7 +81,8 @@ class Dispatcher:
             except ValueError:  # create() already cancelled it with the reason it did not start
                 pass
             # Before the announcement, whose dispatch.finished closes the card's trace.
-            self._report("dispatch.failed", request, error=type(error).__name__)
+            self.broker.report("dispatch.failed", {"request_id": request.request_id, "error": type(error).__name__},
+                               request.request_id)
             self._announce("dispatch_failed", "P1", target, cwd, request)
 
     def _task(self, request, state, **attrs):
@@ -93,11 +95,3 @@ class Dispatcher:
         self.sessions.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline,
                                 "project": cwd, "session_id": None, "detail": None,
                                 "origin": request.request_id})
-
-    def _report(self, kind, request, **attrs):
-        if self.on_decision is None:
-            return
-        try:
-            self.on_decision(kind, {"request_id": request.request_id, **attrs}, request.request_id)
-        except Exception:  # a decision record never stops the dispatch
-            pass

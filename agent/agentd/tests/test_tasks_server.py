@@ -16,7 +16,7 @@ from personal.memory import Memory  # noqa: E402
 from sessions import day_summary  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
-from sessions.tasks import verify_argv  # noqa: E402
+from infra.platform import command_line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
@@ -120,7 +120,7 @@ class TaskServerTest(unittest.TestCase):
                 if self.announced():
                     break
                 time.sleep(0.01)
-        self.assertEqual(calls, [(verify_argv("git status --short"), self.tmp.name)])
+        self.assertEqual(calls, [(command_line("git status --short"), self.tmp.name)])
         return task, self.announced()
 
     def test_a_passing_verify_cmd_succeeds_and_is_announced_done(self):
@@ -224,7 +224,7 @@ class TaskServerTest(unittest.TestCase):
             with self.subTest(observe=observe, share=share):
                 save_policy(observe, share)
                 allowed = share
-                with unittest.mock.patch.object(day_summary, "_ledger_paths", wraps=day_summary._ledger_paths) as paths:
+                with unittest.mock.patch.object(day_summary, "_entries", wraps=day_summary._entries) as paths:
                     self.assertEqual(rows(), [("-w-alpha", ["A1"], ["own:1"]), ("-w-beta", ["B1"], [])]
                                      if allowed else [("-w-alpha", [], ["own:1"])])
                     data = report()
@@ -241,13 +241,13 @@ class TaskServerTest(unittest.TestCase):
             self.assertEqual(report()["sessions"], 0)
 
         def revoke_during_read(ledger_root, day):
-            found = real_paths(ledger_root, day)
+            found = list(real_entries(ledger_root, day))
             if ledger_root is not None:
                 save_policy(True, False)
-            return found
+            return iter(found)
 
-        real_paths = day_summary._ledger_paths
-        with unittest.mock.patch.object(day_summary, "_ledger_paths", side_effect=revoke_during_read):
+        real_entries = day_summary._entries
+        with unittest.mock.patch.object(day_summary, "_entries", side_effect=revoke_during_read):
             self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
             save_policy(True, True)
             self.assertEqual(report()["sessions"], 0)

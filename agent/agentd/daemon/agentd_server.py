@@ -270,7 +270,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.dispatcher = Dispatcher(self.broker)
         self._decision_traces = OrderedDict()  # decision key -> {"trace_id", "last", "at"} (see _decision)
         self._decision_lock = threading.Lock()
-        self.gate.on_decision = self.broker.on_decision = self.dispatcher.on_decision = self._decision
+        self.gate.on_decision = self.broker.on_decision = self._decision
         self.diag = Feed(DIAG_ITEMS)  # /diag/stream items: state, trace, decision
         self._diag_lock = threading.Lock()
         self._diag_seen = {}  # block -> (its data without DIAG_VOLATILE, updated_at)

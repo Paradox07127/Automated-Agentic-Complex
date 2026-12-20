@@ -22,7 +22,7 @@ from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS, control_token_path, mcp_result, wait_user)
 from infra.platform import windows_pipe_name
-from sessions.lifecycle import SessionRun
+from sessions.own import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
 
 if sys.platform == "win32":

@@ -15,6 +15,7 @@ from infra.platform import open_private_file
 from sessions.claude_log import ClaudeLog, agent_id_of, custom_title
 from sessions.codex_log import CodexLog, thread_name
 from sessions.events import normalize_claude
+from sessions.registry import remember
 from sessions.tail import TICK_S, Tailer
 
 log = logging.getLogger(__name__)
@@ -169,7 +170,8 @@ class SessionLogs:
             return
         mapper = _latest(self._claude, path)
         if mapper is None:
-            mapper = _keep(self._claude, path, ClaudeLog(agent_id_of(path)))
+            mapper = ClaudeLog(agent_id_of(path))
+            remember(self._claude, path, mapper, MAPPERS)
             if mapper.agent_id is None:  # a file first seen part way through: the names written before
                 for earlier in _names(path, b'"custom-title"', custom_title):
                     self._named("claude", *earlier)
@@ -185,7 +187,8 @@ class SessionLogs:
         mapper = _latest(self._codex, path)
         first = mapper is None
         if first:
-            mapper = _keep(self._codex, path, CodexLog())
+            mapper = CodexLog()
+            remember(self._codex, path, mapper, MAPPERS)
             if record.get("type") != "session_meta":
                 # A file first seen part way through: its session_meta is its first line.
                 mapper.feed(_first_line(path))
@@ -215,13 +218,6 @@ def _latest(mappers, path):
     mapper = mappers.get(path)
     if mapper is not None:
         mappers.move_to_end(path)
-    return mapper
-
-
-def _keep(mappers, path, mapper):
-    mappers[path] = mapper
-    if len(mappers) > MAPPERS:
-        mappers.popitem(last=False)
     return mapper
 
 

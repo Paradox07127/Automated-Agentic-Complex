@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
-from sessions.lifecycle import SessionRun  # noqa: E402
+from sessions.own import SessionRun  # noqa: E402
 from sessions.own import CodexProcess, OwnSession, SessionManager  # noqa: E402
 from test_computer_use import SOCKET_DIR, Native  # noqa: E402
 

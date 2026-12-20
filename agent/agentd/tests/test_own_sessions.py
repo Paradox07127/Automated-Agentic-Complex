@@ -13,7 +13,7 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.lifecycle import SessionRun  # noqa: E402
+from sessions.own import SessionRun  # noqa: E402
 from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402

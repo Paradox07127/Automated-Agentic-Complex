@@ -21,18 +21,13 @@ def _available():
         return False
 
 
-def command(*args):
-    """(argv, environment) of an agentd-internal git call; the daemon's GIT_* variables are left out."""
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
-    return ["git", "--no-optional-locks", *HARDENED, *args], env
-
-
 def run(cwd, args, timeout, **options):
-    """The finished hardened git call in cwd, None when git is unavailable; raises what subprocess.run raises."""
+    """The finished hardened git call in cwd, None when git is unavailable; raises what subprocess.run raises.
+    The daemon's GIT_* variables are left out of its environment."""
     if not _available():
         return None
-    argv, env = command(*args)
-    return subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    return subprocess.run(["git", "--no-optional-locks", *HARDENED, *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                           **options)
 
 

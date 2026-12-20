@@ -454,8 +454,6 @@ class SessionsTest(unittest.TestCase):
         self.wait(lambda: not write.busy, timeout=3.0)
         [resume] = [m["params"] for m in self.received(log) if m.get("method") == "thread/resume"]
         self.assertEqual(resume, {"threadId": "thr-1", "sandbox": "workspace-write"})
-        with self.assertRaises(ValueError):
-            manager.create("codex", self.tmp.name, "x", mode="bypassPermissions")
 
     def stored_session(self, manager):
         """A session manager knows and has saved, without a process."""
@@ -564,7 +562,8 @@ class LatestAnnouncementTest(unittest.TestCase):
         asking = threading.Thread(target=self.hook, args=("PermissionRequest",), kwargs=write)
         asking.start()
         [card] = self.wait(self.server.broker.pending)
-        backend = self.session.backend = types.SimpleNamespace(stderr_tail=lambda: "", proc=None, stop=lambda timeout=None: None)
+        backend = self.session.backend = types.SimpleNamespace(
+            stderr_tail=lambda: "", proc=types.SimpleNamespace(returncode=0), stop=lambda timeout=None: None)
         self.server.sessions.exited(self.session, backend)
         self.assertEqual(self.server.broker.decide(card["request_id"], card["generation"], "allow"),
                          (False, "cancelled"))

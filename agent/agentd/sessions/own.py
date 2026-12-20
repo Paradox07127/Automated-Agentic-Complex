@@ -20,7 +20,6 @@ from sessions.events import command_text, tool_summary
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
-from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
 from tool_gateway.policy import POLICY
 from brain.egress import EgressPolicy
@@ -98,11 +97,37 @@ def real_argv(target, settings=None, resume=None, mode="read_only"):
         ["--resume", resume] if resume else [])
 
 
+def title_of(prompt):
+    """A session's default title: the prompt's first line."""
+    return prompt.strip().splitlines()[0][:TITLE_MAX]
+
+
+class SessionRun:
+    """One owned turn's lease, including the interval before its CLI finishes starting.
+
+    SessionManager's lock protects phase/backend. Cancellation stays latched even after the
+    session is forgotten, so a late constructor or queued sender cannot revive the turn."""
+
+    def __init__(self):
+        self.phase = "starting"
+        self.cancelled = threading.Event()
+        self.started = threading.Event()  # constructor/send path has settled
+        self.backend = None
+
+    def cancel(self):
+        self.phase = "stopping"
+        self.cancelled.set()
+
+
+class SessionCancelled(Exception):
+    pass
+
+
 class OwnSession:
     def __init__(self, target, cwd, prompt, mode="read_only"):
         self.session_id = f"own:{secrets.token_hex(6)}"
         self.target, self.cwd, self.mode = target, cwd, mode
-        self.title = prompt.strip().splitlines()[0][:TITLE_MAX]
+        self.title = title_of(prompt)
         self.lines, self.seq = deque(maxlen=LINES_KEPT), 0
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
@@ -235,35 +260,32 @@ class _Process:
     def stop(self, timeout=5.0):
         """SIGTERM to the child's process group; SIGKILL to what is left of it after timeout."""
         with self.stop_lock:
-            self._stop_process(timeout)
-
-    def _stop_process(self, timeout):
-        if self.released:
-            return
-        # The group is signalled even when its leader has exited: what the CLI started can outlive it.
-        try:
-            signal_group(self.proc)
+            if self.released:
+                return
+            # The group is signalled even when its leader has exited: what the CLI started can outlive it.
             try:
-                self.proc.wait(max(0.0, timeout))
-            except subprocess.TimeoutExpired:
+                signal_group(self.proc)
+                try:
+                    self.proc.wait(max(0.0, timeout))
+                except subprocess.TimeoutExpired:
+                    pass
+                signal_group(self.proc, force=True)
+            except ProcessLookupError:
                 pass
-            signal_group(self.proc, force=True)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            try:
-                self.proc.wait(1.0)  # Darwin answers EPERM while the group's leader is still exiting
-            except subprocess.TimeoutExpired:
-                pass
-            if self.alive():
-                raise
-            try:
-                signal_group(self.proc, force=True)  # the rest of the group, now that its leader is reaped
-            except (ProcessLookupError, PermissionError):  # Darwin's EPERM again: only exiting members are left
-                pass
-        self.proc.wait()
-        self.released = True
-        release_group(self.proc)
+            except PermissionError:
+                try:
+                    self.proc.wait(1.0)  # Darwin answers EPERM while the group's leader is still exiting
+                except subprocess.TimeoutExpired:
+                    pass
+                if self.alive():
+                    raise
+                try:
+                    signal_group(self.proc, force=True)  # the rest of the group, now that its leader is reaped
+                except (ProcessLookupError, PermissionError):  # Darwin's EPERM again: only exiting members are left
+                    pass
+            self.proc.wait()
+            self.released = True
+            release_group(self.proc)
 
 
 class ClaudeProcess(_Process):
@@ -658,8 +680,6 @@ class SessionManager:
 
     def create(self, target, cwd, prompt, origin=None, mode="read_only"):
         """origin: the request_id of the dispatch card that allowed it, if any."""
-        if mode not in MODES:
-            raise ValueError(f"unsupported mode {mode!r}")
         session = OwnSession(target, cwd, prompt, mode)
         session.origin = origin
         session.dispatch_turn = origin is not None
@@ -723,8 +743,8 @@ class SessionManager:
                     ours = not backend.exit_reported
                 backend.stop(0)
                 if ours:
-                    tail = backend.final_stderr() if callable(getattr(backend, "final_stderr", None)) else ""
-                if isinstance(tail, str) and tail:
+                    tail = backend.final_stderr()
+                if tail:
                     log.warning("own session %s failed during start: %s", session.session_id, tail)
             with self.lock:
                 if not self.run_current(session, run):
@@ -734,7 +754,7 @@ class SessionManager:
                     return "interrupted"
                 session.backend = None
                 self.add_line(session, "error", self.text("start_failed", target=session.target, error=type(e).__name__))
-                self.turn_ended(session, "failed", tail if isinstance(tail, str) and tail else None, run=run)
+                self.turn_ended(session, "failed", tail or None, run=run)
                 return "failed"
         finally:
             run.started.set()
@@ -816,8 +836,6 @@ class SessionManager:
                     self.store.execute("DELETE FROM own_session_lines WHERE session_id = ? AND seq <= ?",
                                        (session.session_id, session.seq - LINES_KEPT))
                     self.save(session)
-            else:
-                self.save(session)
         if self.on_change is not None:
             try:
                 self.on_change({"session_id": session.session_id, "kind": "line", "seq": line["seq"]})
@@ -921,18 +939,18 @@ class SessionManager:
                        "detail": text[:DETAIL_MAX] if text else None})
 
     def exited(self, session, backend):
-        rc = getattr(getattr(backend, "proc", None), "returncode", None)
+        rc = backend.proc.returncode
         with self.lock:  # message() cannot put a successor in between
             if self.closed or session.backend is not backend:
                 return  # a replaced process; the cards open now are its successor's
             backend.exit_reported = True
             # Read only once this end is reported here: each read masks and counts the tail again.
-            tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
+            tail = backend.stderr_tail()
             self.cancel_cards(session)  # they can no longer be answered
-            if session.busy and isinstance(tail, str) and tail:
+            if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.add_line(session, "error", tail)
-        self.turn_ended(session, "failed", tail if isinstance(tail, str) and tail else None, backend=backend)
+        self.turn_ended(session, "failed", tail or None, backend=backend)
 
     def cancel_cards(self, session):
         # A Claude hook opens cards under the CLI's own session id; Codex cards are opened under the own id.

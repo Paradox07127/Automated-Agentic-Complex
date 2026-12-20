@@ -39,6 +39,14 @@ APPS = {"claude": "Claude Code", "codex": "Codex"}  # the app an external sessio
 TERMINAL = ("done", "error")  # states whose showing has an occurrence id
 
 
+def remember(memory, key, value, cap):
+    """Set key in the OrderedDict memory as its latest entry, dropping the oldest beyond cap."""
+    memory[key] = value
+    memory.move_to_end(key)
+    while len(memory) > cap:
+        memory.popitem(last=False)
+
+
 def occurrence_id(display_session, run_id, state, at):
     """One terminal's C1 occurrence_id, at most 64 bytes: the same for every resend of it, since it is made of
     the session, its run (None for an external session), the state and the time the terminal began."""
@@ -177,7 +185,7 @@ class Registry:
             key = (source, session_id)
             self.sessions.pop(key, None)
             self.desktop_retired.pop(key, None)
-            self._remember(self._removed_sessions, key)
+            remember(self._removed_sessions, key, True, HISTORY)
             self._refocus(self.clock())
 
     def tick(self, now=None):
@@ -236,7 +244,7 @@ class Registry:
                                       "source": event.source, "session_id": event.session_id,
                                       "kind": "replay_dropped", "ts": event.ts})
                 return True
-            self._remember(self._digests, event.digest)
+            remember(self._digests, event.digest, True, HISTORY)
             return False
 
     def focus(self, now=None):
@@ -341,7 +349,7 @@ class Registry:
         session.pending_tool = None
         kind = event.kind
         if kind in TURN_END_KINDS and not event.agent_id and event.turn_id:
-            self._remember(self._ended_turns, (event.source, event.session_id, event.turn_id))
+            remember(self._ended_turns, (event.source, event.session_id, event.turn_id), True, HISTORY)
         if kind == "prompt_submit":
             session.failures = 0
             session.started_at = now
@@ -372,13 +380,6 @@ class Registry:
 
     def _turn_ended(self, event):
         return bool(event.turn_id) and (event.source, event.session_id, event.turn_id) in self._ended_turns
-
-    @staticmethod
-    def _remember(memory, key):
-        memory[key] = True
-        memory.move_to_end(key)
-        while len(memory) > HISTORY:
-            memory.popitem(last=False)
 
     def _apply_subagent(self, session, event):
         now = event.ts

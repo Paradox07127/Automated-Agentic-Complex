@@ -42,15 +42,10 @@ def check_verify(mode, cmd):
     if not POLICY.verify_command(mode, cmd):
         raise ValueError("invalid_verify_cmd")
     try:
-        verify_argv(cmd)
+        command_line(cmd)
     except ValueError:
         raise ValueError("invalid_verify_cmd") from None
     return cmd
-
-
-def verify_argv(cmd):
-    """What run_verify starts for a stored verify command; raises ValueError when it cannot be split."""
-    return command_line(cmd)
 
 
 def delivery_id(task_id):
@@ -113,6 +108,12 @@ def _row(row):
     return task
 
 
+def _event(db, task_id, kind, at, attrs):
+    seq = db.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM task_events WHERE task_id = ?", (task_id,)).fetchone()[0]
+    db.execute("INSERT INTO task_events (task_id, seq, kind, at, attrs_json) VALUES (?, ?, ?, ?, ?)",
+               (task_id, seq, kind, at, json.dumps(attrs, ensure_ascii=False) if attrs else None))
+
+
 def _tail(output):
     return (output or b"")[-TAIL_BYTES:].decode("utf-8", "replace")
 
@@ -131,18 +132,13 @@ class TaskLedger:
                 log.exception("task %s change notice failed", task["task_id"])
 
     def _event(self, task_id, kind, at, attrs):
-        seq = self.db.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM task_events WHERE task_id = ?",
-                              (task_id,)).fetchone()[0]
-        self.db.execute("INSERT INTO task_events (task_id, seq, kind, at, attrs_json) VALUES (?, ?, ?, ?, ?)",
-                        (task_id, seq, kind, at, json.dumps(attrs, ensure_ascii=False) if attrs else None))
+        _event(self.db, task_id, kind, at, attrs)
 
     def _get(self, task_id):
         return _row(self.db.execute(f"{SELECT} WHERE task_id = ?", (task_id,)).fetchone())
 
-    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, now=None, requested_by=None, *,
-               verify_mode=None):
-        """A proposed task; the existing row when task_id is already there."""
-        verify_cmd = check_verify(mode if verify_mode is None else verify_mode, verify_cmd)
+    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, now=None, requested_by=None):
+        """A proposed task; the existing row when task_id is already there. verify_cmd: as check_verify returned it."""
         now = self.clock() if now is None else now
         with self.lock:
             existing = self._get(task_id)
@@ -191,8 +187,7 @@ class TaskLedger:
                       "reason": (task["result"] or {}).get("reason", "no_verify_cmd")}
             return self.transition(task_id, "needs_review", now=now, result=result)
         try:
-            check_verify(task["mode"], task["verify_cmd"])
-            code, output = (runner or run_verify)(verify_argv(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
+            code, output = (runner or run_verify)(command_line(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
         except subprocess.TimeoutExpired as timeout:
             output = (timeout.stdout or b"") + (timeout.stderr or b"")
             result = {"exit_code": None, "output_tail": _tail(output), "reason": "timeout", **delivery}
@@ -247,9 +242,7 @@ class TaskLedger:
         result['user_acceptance'] = {**decision, 'state': state}
         db.execute('UPDATE tasks SET state=?,updated_at=?,result_json=? WHERE task_id=?',
                    (state, now, json.dumps(result, ensure_ascii=False), task_id))
-        seq = db.execute('SELECT COALESCE(MAX(seq),0)+1 FROM task_events WHERE task_id=?', (task_id,)).fetchone()[0]
-        db.execute('INSERT INTO task_events VALUES(?,?,?,?,?)', (task_id, seq, state, now,
-                   json.dumps({'source': 'user', 'delivery_id': decision['delivery_id']}, ensure_ascii=False)))
+        _event(db, task_id, state, now, {'source': 'user', 'delivery_id': decision['delivery_id']})
 
     def list(self, limit=50):
         with self.lock:

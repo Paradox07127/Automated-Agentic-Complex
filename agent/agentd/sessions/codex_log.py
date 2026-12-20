@@ -1,10 +1,10 @@
 """One Codex rollout file's lines (~/.codex/sessions/.../rollout-*.jsonl) as the hook payloads Codex would have sent,
 normalized by normalize_codex."""
-import datetime
 import json
 
 from character_agent.harness.codex_runner import CLIENT_INFO
 from character_agent.services.observation import clip
+from sessions.claude_log import epoch
 from sessions.events import normalize_codex
 
 # The clientInfo names this app's own app-server clients initialize with; Codex records them as the originator.
@@ -21,13 +21,6 @@ def thread_name(record):
     if isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in ("id", "thread_name")):
         return record["id"], record["thread_name"]
     return None
-
-
-def _started_at(timestamp):
-    try:
-        return datetime.datetime.fromisoformat(timestamp).timestamp()
-    except (TypeError, ValueError):
-        return None
 
 
 def _prompt(content):
@@ -75,7 +68,7 @@ class CodexLog:
             return []
         if self.session_id is None:
             return []
-        base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": _started_at(line.get("timestamp"))}
+        base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": epoch(line.get("timestamp"))}
         item = payload.get("type")
         if kind == "event_msg" and item == "task_started":
             self.turn_id = payload.get("turn_id")

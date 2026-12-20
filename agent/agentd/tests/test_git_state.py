@@ -72,8 +72,11 @@ class HardenedGitTest(unittest.TestCase):
     def test_the_command_overrides_program_config_and_drops_daemon_git_variables(self):
         daemon = {"GIT_DIR": "/x/.git", "GIT_CONFIG_PARAMETERS": "'core.fsmonitor=/x/run'",
                   "GIT_EXTERNAL_DIFF": "/x/run", "GIT_PAGER": "/x/run", "PATH": os.environ.get("PATH", "")}
-        with mock.patch.dict(os.environ, daemon):
-            argv, env = git_state.command("status", "--short")
+        with mock.patch.dict(os.environ, daemon), mock.patch.object(git_state, "_available", return_value=True), \
+                mock.patch.object(git_state.subprocess, "run") as run:
+            git_state.run("/synthetic", ("status", "--short"), 5)
+        [argv], kwargs = run.call_args
+        env = kwargs["env"]
         self.assertEqual(argv[:2], ["git", "--no-optional-locks"])
         self.assertEqual(argv[-2:], ["status", "--short"])
         options = [argv[i + 1] for i, word in enumerate(argv) if word == "-c"]
