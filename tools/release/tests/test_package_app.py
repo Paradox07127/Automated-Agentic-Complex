@@ -88,6 +88,8 @@ class SingleAppStageTests(unittest.TestCase):
         check_card_table(self, self.components)
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
+        source = json.loads((self.args.output / 'source-manifest.json').read_bytes())
+        self.assertEqual(info['AgenticComplexBuildFingerprint'], source['fingerprint'])
         for binary in (info['CFBundleExecutable'], 'AgenticComplexMetalAvatar', 'ac-helper'):
             self.assertTrue(os.access(self.contents / 'MacOS' / binary, os.X_OK), binary)
         for lang in ('en', 'ja', 'zh_CN', 'zh_TW'):
