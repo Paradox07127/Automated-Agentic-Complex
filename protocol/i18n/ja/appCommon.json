@@ -1,6 +1,11 @@
 {
   "test": "テスト",
   "listSeparator": "、",
+  "pronoun": {
+    "female": "彼女",
+    "male": "彼",
+    "unknown": "オペレーター"
+  },
   "switchHeld": "モーションをインポート中です。インポートが終わってからオペレーターを切り替えてください",
   "downloadError": "ダウンロードエラー",
   "child": {

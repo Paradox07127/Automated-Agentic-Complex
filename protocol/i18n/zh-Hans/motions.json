@@ -64,7 +64,7 @@
     "noChanges": "当前无修改",
     "rebuild": "重建",
     "confirmRebuild_other": "将使用当前 {{count}} 处修改重新构建角色包，并在构建完成后重新加载角色。",
-    "confirmWait": "构建过程通常需要 1–2 分钟；期间角色将暂时退出桌面，完成后自动重新加载并按新动作链运行。"
+    "confirmWait": "构建过程通常需要 1–2 分钟；期间{{ta}}将暂时退出桌面，完成后自动重新加载并按新动作链运行。"
   },
   "strip": {
     "noBack": "不回站姿"
@@ -179,7 +179,7 @@
       "no_return": "无法回到基础站姿",
       "stance_mismatch": "姿态与动作池不一致"
     },
-    "suggested": "角色建议",
+    "suggested": "{{ta}}建议",
     "accept": "采纳",
     "ignore": "忽略",
     "rejected": "未收录"
@@ -320,7 +320,7 @@
     "chain": "所属动作链 │ {{name}}",
     "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
     "gap": "缺过渡",
-    "gapNote": "补齐过渡前，角色衔接至「{{name}}」时将直接跳切。",
+    "gapNote": "补齐过渡前，{{ta}}衔接至「{{name}}」时将直接跳切。",
     "fixes": "可用过渡片段",
     "noFix": "没有匹配「{{pose}}」的过渡片段，可导入或生成对应片段",
     "insert": "插入",
@@ -429,7 +429,7 @@
     "ownTunable": "你的片段，可以调",
     "speed": "速度",
     "arrange": "编排",
-    "arrangeOnly": "只改角色停多久",
+    "arrangeOnly": "只改{{ta}}停多久",
     "unitSec": "秒",
     "unitLoop": "圈",
     "by": "按",

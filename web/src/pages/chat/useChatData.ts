@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
+import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
@@ -240,6 +241,7 @@ export interface ChatCharacter {
   name: string;
   /** Head art URL; absent when her package has none. */
   head?: string;
+  gender?: CharacterEntry['gender'];
 }
 
 /** The shell's characters, one tab each; `shown` is the one the shell runs (replies by another are signed with theirs). The character page reads the same entry, so an import shows up here. */
@@ -248,7 +250,7 @@ export function useCharacters() {
     queryKey: ROSTER_KEY,
     queryFn: readRoster,
     select: (list) => ({
-      list: list.map((c): ChatCharacter => ({ id: c.id, name: c.name, ...(c.head ? { head: c.head } : {}) })),
+      list: list.map((c): ChatCharacter => ({ id: c.id, name: c.name, ...(c.head ? { head: c.head } : {}), ...(c.gender ? { gender: c.gender } : {}) })),
       shown: list.find((c) => c.active)?.id ?? null,
       names: Object.fromEntries(list.map((c) => [c.id, c.name])) as Record<string, string>,
     }),

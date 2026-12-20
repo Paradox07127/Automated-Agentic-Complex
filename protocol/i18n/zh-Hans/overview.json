@@ -22,7 +22,7 @@
     "runningOff": "相关功能均尚未开启。请在「功能」中开启，开启后此处将显示进行中的任务与会话。",
     "turnOn": "开启{{name}}",
     "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
-    "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总角色的互动与任务动态。"
+    "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
   },
   "pause": {
     "observe": "观察暂停",
@@ -34,7 +34,7 @@
   },
   "links": {
     "her": "查看{{name}}当日动态",
-    "herNoName": "查看角色当日动态",
+    "herNoName": "查看{{ta}}当日动态",
     "done": "查看任务历史记录",
     "err": "查看异常列表",
     "turn": "前往对话",
@@ -54,10 +54,10 @@
     },
     "turn": {
       "name": "对话轮次",
-      "src": "与角色的对话往返轮数"
+      "src": "与{{ta}}的对话往返轮数"
     },
     "line": {
-      "name": "角色发言",
+      "name": "{{ta}}发言",
       "src": "回复、主动触发及交互回应的总句数"
     },
     "fg": {
@@ -66,11 +66,11 @@
     },
     "say": {
       "name": "主动发言",
-      "src": "角色主动发起交互的次数"
+      "src": "{{ta}}主动发起交互的次数"
     },
     "motion": {
       "name": "动作播放",
-      "src": "角色在桌面上播放的动作次数"
+      "src": "{{ta}}在桌面上播放的动作次数"
     },
     "touch": {
       "name": "互动触碰",
@@ -128,8 +128,8 @@
     "m": "{{m}} 分",
     "summaryToday": "今日摘要",
     "summaryDay": "当日摘要",
-    "localToday": "以下为今日实时数据统计，非角色撰写的观察日报",
-    "localDay": "以下为当日数据统计，非角色撰写的观察日报",
+    "localToday": "以下为今日实时数据统计，非{{ta}}撰写的观察日报",
+    "localDay": "以下为当日数据统计，非{{ta}}撰写的观察日报",
     "noLine": "当日尚无观察日报",
     "readouts": "读数",
     "readoutAria": "{{name}} {{amount}}，{{to}}",
@@ -151,9 +151,9 @@
     "reminded": "已提醒",
     "notDue": "未到时间",
     "remindersEmptyToday": "今日无提醒事项",
-    "herToday": "角色今日发言",
-    "herDay": "角色当日发言",
-    "herMore": "查看角色动态 ›",
+    "herToday": "{{ta}}今日发言",
+    "herDay": "{{ta}}当日发言",
+    "herMore": "查看{{ta}}动态 ›",
     "herEmptyToday": "今日尚未发言",
     "herEmptyDay": "当日未见发言",
     "kind": {
@@ -224,7 +224,7 @@
       "drag": "拖动",
       "wheel": "快捷轮盘"
     },
-    "aria": "角色动态",
+    "aria": "{{ta}}动态",
     "chartLabel": "每小时发言数与状态趋势",
     "chartName": "发言",
     "chartUnit": "句 / 小时",
@@ -456,7 +456,7 @@
       "none": "无记录",
       "atComputer": "前台使用",
       "scrOff": "屏幕感知已关闭，未记录使用时长",
-      "said": "角色发言",
+      "said": "{{ta}}发言",
       "saidNote": "主动 {{self}} │ 回复 {{reply}}",
       "done": "已完成任务",
       "toDone": "查看已完成的任务",
@@ -479,7 +479,7 @@
     },
     "side": {
       "label": "右栏内容",
-      "her": "角色",
+      "her": "{{ta}}",
       "clips": "动作",
       "apps": "应用",
       "day": "这一天",
@@ -487,14 +487,14 @@
       "range30": "近 30 日合计"
     },
     "her": {
-      "noStates": "尚无角色桌面姿态记录。",
+      "noStates": "尚无{{ta}}桌面姿态记录。",
       "self": "主动发言",
       "reply": "对话回复",
       "spoken": "说出声的",
       "touch": "互动触碰",
       "giveWay": "自动避让",
-      "giveWayNote": "前台窗口遮挡角色时自动避让",
-      "band": "角色每小时姿态分布",
+      "giveWayNote": "前台窗口遮挡{{ta}}时自动避让",
+      "band": "{{ta}}每小时姿态分布",
       "state": "姿态"
     },
     "state": {
@@ -615,12 +615,12 @@
       },
       "ask": {
         "approval": "待批准",
-        "question": "角色问你",
+        "question": "{{ta}}问你",
         "review": "完成任务"
       },
       "rem": "提醒",
       "talk": "对话",
-      "her": "角色",
+      "her": "{{ta}}",
       "you": "用户",
       "mem": "新记住",
       "away": "离开"

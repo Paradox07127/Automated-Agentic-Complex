@@ -1,13 +1,13 @@
 {
   "page": {
     "messages": "消息",
-    "notOnDesk": "角色不在桌面上",
+    "notOnDesk": "{{ta}}不在桌面上",
     "listFailed": "读取对话失败：后台服务未响应",
     "older": "加载更早的消息",
     "thisChat": "当前对话"
   },
   "gate": {
-    "off": "AI 对话尚未开启。请在「功能」中开启，开启后角色即可回复消息并保存对话记录。"
+    "off": "AI 对话尚未开启。请在「功能」中开启，开启后{{ta}}即可回复消息并保存对话记录。"
   },
   "charTabs": {
     "label": "角色",
@@ -63,7 +63,7 @@
     "attach": "附加",
     "message": "消息",
     "placeholder": "发消息",
-    "waitOperator": "角色执行结束后可发送",
+    "waitOperator": "{{ta}}执行结束后可发送",
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "setUp": "前往配置"
@@ -104,11 +104,11 @@
     "label": "话题",
     "titleField": "话题名称",
     "home": "默认",
-    "homeNote": "桌面上和角色说的话都接在这里",
+    "homeNote": "桌面上和{{ta}}说的话都接在这里",
     "messages_other": "{{count}} 条消息",
     "contactTitle": "{{name}}，{{messages}}",
     "unread_other": "{{count}} 条未读",
-    "busyNew": "角色执行中，结束后可新建",
+    "busyNew": "{{ta}}执行中，结束后可新建",
     "new": "新话题",
     "search": "搜索话题",
     "whose": "{{name}}的话题",
@@ -118,13 +118,13 @@
   },
   "manage": {
     "delete": "删除…",
-    "busyDelete": "角色执行中，结束后可删除",
+    "busyDelete": "{{ta}}执行中，结束后可删除",
     "restore": "恢复",
     "pin": "置顶",
     "unpin": "取消置顶",
     "rename": "重命名",
     "archive": "归档",
-    "busyArchive": "角色执行中，结束后可归档"
+    "busyArchive": "{{ta}}执行中，结束后可归档"
   },
   "tabMenu": {
     "switch": "切换「{{name}}」出场",
@@ -241,7 +241,7 @@
     "voiceFailed": "未能启动语音输入"
   },
   "reasons": {
-    "busy": "角色正在执行，请在结束后重试",
+    "busy": "{{ta}}正在执行，请在结束后重试",
     "no_llm": "尚无可用模型",
     "no_history": "对话记录未开启",
     "archived": "对话已归档",

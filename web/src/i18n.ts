@@ -4,6 +4,9 @@
 // it switches.
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import type { CharacterEntry } from './bridge/character';
+import type { Unsubscribe } from './bridge/protocol';
+import type { RuntimeSnapshot } from './bridge/runtimeSnapshot';
 // domain/errorText reads zh-Hans `common:nav.logs` in every display language.
 import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
 
@@ -65,6 +68,9 @@ function startLanguage(): UiLanguage {
   return isUiLanguage(shell) ? shell : 'zh-Hans';
 }
 
+/** i18next's event when the current character's pronoun changes; useTranslation re-renders on it as on a language change. */
+const PRONOUN_CHANGED = 'pronounChanged';
+
 const start = startLanguage();
 // The page's own `<html lang>`, or the shell's if the preload already set it; a change while the first tables load is the shell's.
 const bootLang = typeof document === 'undefined' ? '' : document.documentElement.lang;
@@ -79,6 +85,7 @@ await i18next.use(backend).use(initReactI18next).init({
   defaultNS: 'common',
   initAsync: false,
   interpolation: { escapeValue: false },
+  react: { bindI18n: `languageChanged ${PRONOUN_CHANGED}` },
 });
 
 export const language = (): UiLanguage => i18next.language as UiLanguage;
@@ -87,6 +94,50 @@ export const intlLocale = (): string => INTL_LOCALE[language()];
 
 /** `i18next.t` for a key built at run time (an id from data), which the types cannot check; tests resolve every such key. */
 export const tKey = i18next.t as unknown as (key: string, options?: Record<string, unknown>) => string;
+
+// zh-Hans text says `{{ta}}` of the current character: 她, 他, or 角色 when her package does not say (appCommon `pronoun`). A
+// text about another character passes her own `ta`.
+let gender: CharacterEntry['gender'];
+const applyPronoun = () => {
+  i18next.options.interpolation!.defaultVariables = { ta: i18next.t(`appCommon:pronoun.${gender ?? 'unknown'}`) };
+};
+applyPronoun();
+// Registered before any component's, so a page re-rendered for the new language reads its pronoun.
+i18next.on('languageChanged', applyPronoun);
+
+/** Sets the current character's gender (CharacterEntry `gender`); the text on screen that says `{{ta}}` re-renders. */
+export function setCharacterGender(next: CharacterEntry['gender']): void {
+  if (next === gender) return;
+  gender = next;
+  applyPronoun();
+  i18next.emit(PRONOUN_CHANGED);
+}
+
+/** The zh-Hans pronoun of a character with this gender, for text about a character other than the current one. */
+export const pronounOf = (g: CharacterEntry['gender']): string => i18next.t(`appCommon:pronoun.${g ?? 'unknown'}`);
+
+/** Keeps the pronoun on the current character: the active one of `roster` at once, and again after each switch `onRuntime` reports. */
+export function followCharacterGender(roster: () => Promise<Pick<CharacterEntry, 'active' | 'gender'>[]>,
+  onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
+  let last: string | null = null;
+  let reads = 0;
+  const read = () => {
+    const mine = ++reads;
+    void roster().then((list) => {
+      if (mine === reads) setCharacterGender(list.find((c) => c.active)?.gender);
+    }, () => {});
+  };
+  read();
+  return onRuntime((s) => {
+    const { current, switching } = s.character;
+    if (current === null) return;
+    // A switch's first pushes still carry the character it leaves (data/characterSwitch.ts).
+    last ??= current;
+    if (switching || current === last) return;
+    last = current;
+    read();
+  });
+}
 
 if (typeof document !== 'undefined') {
   const root = document.documentElement;

@@ -18,6 +18,7 @@ import zhErrors from '../../../../protocol/i18n/zh-Hans/errors.json' with { type
 import zhMenus from '../../../../protocol/i18n/zh-Hans/menus.json' with { type: 'json' };
 import zhPlugins from '../../../../protocol/i18n/zh-Hans/plugins.json' with { type: 'json' };
 import zhSettings from '../../../../protocol/i18n/zh-Hans/settingsItems.json' with { type: 'json' };
+import type { CharacterGender } from './character.ts';
 import { UI_LANGUAGES } from './language.ts';
 
 export const i18n = createInstance();
@@ -39,3 +40,18 @@ void i18n.init({
 /** `i18n.t` for a key built at run time (a config key, an option value), which the types cannot check; tests resolve every
  *  such key in each language. */
 export const tKey = i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;
+
+// zh-Hans text says `{{ta}}` of the current character: 她, 他, or 角色 when her package does not say (appCommon `pronoun`). The
+// shell reads its text as it shows it, so nothing on screen needs redrawing.
+let gender: CharacterGender | undefined;
+const applyPronoun = () => {
+  i18n.options.interpolation!.defaultVariables = { ta: i18n.t(`appCommon:pronoun.${gender ?? 'unknown'}`) };
+};
+applyPronoun();
+i18n.on('languageChanged', applyPronoun);
+
+/** Sets the current character's gender (character.list `gender`). */
+export function setCharacterGender(next: CharacterGender | undefined): void {
+  gender = next;
+  applyPronoun();
+}

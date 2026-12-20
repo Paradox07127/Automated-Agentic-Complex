@@ -5,6 +5,7 @@ import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { NEXT, storedFailure } from '../../domain/replyFailure';
+import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
@@ -54,7 +55,7 @@ export function ChatPage() {
   const charList = chars.data?.list ?? [];
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
-  const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk') : null;
+  const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
   const convs = useConversations(character, state === 'error', !off, demoQuery(demo === 'sparse', '&demo=sparse'));
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.

@@ -9,7 +9,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  type ArtKind, artReference, characterEntry, decodePlaylist, importCounts, type ImportCounts, importedMotions, mmdEntries, type MotionFailure,
+  type ArtKind, artReference, characterEntry, type CharacterGender, characterGender, decodePlaylist, importCounts, type ImportCounts, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { silentSource } from '../../common/feed.ts';
@@ -303,6 +303,28 @@ function artEntry(pkg: CharacterPackage, definition: Record<string, unknown>, ki
 function installedAt(root: string, entry: CatalogEntry): { installedAt?: number } {
   const st = statSync(join(root, ...entry.package.split('/')), { throwIfNoEntry: false });
   return st === undefined ? {} : { installedAt: Math.floor(st.mtimeMs) };
+}
+
+/** `gender`: her game data's (character.json `components.game_data`) characterGender; none when it gives none or cannot be read. */
+function genderOf(pkg: CharacterPackage, definition: Record<string, unknown>): { gender?: CharacterGender } {
+  const ref = fileOf(isObject(definition.components) ? definition.components.game_data : undefined);
+  if (ref === null || !pkg.has(ref)) return {};
+  try {
+    const gender = characterGender(readEntryJson(pkg, ref));
+    return gender === undefined ? {} : { gender };
+  } catch {
+    return {};
+  }
+}
+
+/** The gender of `id` in the library `catalog` names (genderOf); none for an unknown id or a package that cannot be read. */
+export function catalogGender(catalog: string, id: string): CharacterGender | undefined {
+  try {
+    const character = loadCatalogCharacter(catalog, id);
+    return character === null ? undefined : genderOf(character.package, character.json).gender;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `imports`: her live outfit and motion imports in the library at `root` (importCounts); none when a record cannot be read. */
@@ -788,7 +810,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             stage = hasStage(pkg, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
           const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg) };
+            bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed) };
           return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
         });
       } catch (e) {

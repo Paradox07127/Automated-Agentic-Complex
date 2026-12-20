@@ -1,6 +1,11 @@
 {
   "test": "Test",
   "listSeparator": ", ",
+  "pronoun": {
+    "female": "she",
+    "male": "he",
+    "unknown": "the Operator"
+  },
   "switchHeld": "Importing motions; switch Operators after the import finishes",
   "downloadError": "Download error",
   "child": {

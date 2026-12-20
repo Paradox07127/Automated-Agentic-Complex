@@ -5,5 +5,7 @@ declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: 'common';
     resources: Resources;
+    /** zh-Hans `{{ta}}`: the current character's pronoun (i18n.ts). */
+    defaultVariables: { ta: string };
   }
 }

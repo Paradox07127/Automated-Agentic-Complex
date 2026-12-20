@@ -187,7 +187,8 @@
         "imports": {
           "outfits": 1,
           "motions": 2
-        }
+        },
+        "gender": "female"
       },
       {
         "id": "voice_a",
@@ -218,7 +219,8 @@
         "imports": {
           "outfits": 0,
           "motions": 0
-        }
+        },
+        "gender": "female"
       }
     ]
   },

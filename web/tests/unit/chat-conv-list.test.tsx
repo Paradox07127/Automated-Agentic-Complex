@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '../../src/domain';
 import { ConvList, type ConvListProps } from '../../src/pages/chat/ConvList';
+import { setCharacterGender } from '../../src/i18n';
 
 afterEach(() => {
   cleanup();
@@ -66,5 +67,15 @@ describe('renaming', () => {
     expect(onRename).toHaveBeenCalledTimes(1);
     expect(onRename.mock.calls[0]![0]).toMatchObject({ id: 'b', revision: 1 });
     expect(onRename.mock.calls[0]![1]).toBe('十月账单');
+  });
+});
+
+describe('the 默认 topic names the listed character', () => {
+  afterEach(() => setCharacterGender(undefined));
+
+  it('says 他 of a man listed while a woman is on the desk', () => {
+    setCharacterGender('female');
+    render(<ConvList {...props({ contact: { id: 'argentflow', name: '明河', gender: 'male' } })} />);
+    expect(screen.getByText('桌面上和他说的话都接在这里')).toBeTruthy();
   });
 });

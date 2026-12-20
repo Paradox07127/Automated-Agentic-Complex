@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent 
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Conversation } from '../../domain';
-import { intlLocale } from '../../i18n';
+import { intlLocale, pronounOf } from '../../i18n';
 import { ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
@@ -90,8 +90,8 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
 
 /** One topic card under her contact line: the title and her last line, at the right the time (the topic open now carries 默认 and says
  * where her desktop lines go), under it a mark while it has unread turns; the list takes its right click and keys. */
-function TopicCard({ c, on, home, now, unread, editing, onOpen, onDone }: {
-  c: Conversation; on: boolean; home: boolean; now: number; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
+function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
+  c: Conversation; on: boolean; ta: string; home: boolean; now: number; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
   const { t } = useTranslation('chat');
   const open = () => {
@@ -112,7 +112,7 @@ function TopicCard({ c, on, home, now, unread, editing, onOpen, onDone }: {
       tabIndex={0}
       aria-pressed={on}
       title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
-      sub={home ? t('topics.homeNote') : c.preview}
+      sub={home ? t('topics.homeNote', { ta }) : c.preview}
       {...(home ? { tag: <Pill tone="attention">{t('topics.home')}</Pill> } : { time: whenOf(c.updated_at, now, true) })}
       lead={home}
       selected={on}
@@ -191,6 +191,7 @@ export function ConvList(p: ConvListProps) {
       c={c}
       on={c.id === selected}
       home={c === home}
+      ta={pronounOf(p.contact?.gender)}
       now={now}
       unread={unread[c.id] ?? 0}
       editing={p.renaming === c.id}

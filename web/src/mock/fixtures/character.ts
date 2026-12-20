@@ -9,7 +9,12 @@ export const CHARACTERS: CharacterProfile[] = [
   { id: 'si', name: '祀', en: 'JSSPSI', active: true },
   { id: 'voice_a', name: '佩丽卡', en: 'PELICA', active: false },
   { id: 'cedar', name: '陈千语', en: 'CHEN', active: false },
+  // Listed by the fake bridge only with `male=1` in the page address.
+  { id: 'argentflow', name: '明河', en: 'ARGENTFLOW', active: false },
 ];
+
+/** The demo roster's 性别 (CharacterEntry `gender`). */
+export const GENDERS: Readonly<Record<string, 'female' | 'male'>> = { si: 'female', voice_a: 'female', cedar: 'female', argentflow: 'male' };
 
 /** Characters whose package has no voice profile (佩丽卡). */
 export const NO_VOICE: ReadonlySet<string> = new Set(['voice_a']);
@@ -109,6 +114,7 @@ export const PACKAGE_FACTS: Readonly<Record<string, { installedAt: number; impor
   si: { installedAt: new Date(2026, 9, 2, 10, 12).getTime(), imports: { outfits: 2, motions: 2 } },
   voice_a: { installedAt: new Date(2026, 8, 18, 16, 40).getTime(), imports: { outfits: 0, motions: 0 } },
   cedar: { installedAt: new Date(2025, 10, 30, 11, 5).getTime(), imports: { outfits: 1, motions: 1 } },
+  argentflow: { installedAt: new Date(2026, 10, 4, 9, 30).getTime(), imports: { outfits: 0, motions: 0 } },
 };
 
 /** Outfit layers of the current character's appearance (`CharacterEntry.layers`); the fake bridge sets `visible`. */

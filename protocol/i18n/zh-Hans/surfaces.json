@@ -38,12 +38,12 @@
     "fullReply": "完整回复，可滚动",
     "expand": "展开全文",
     "notAccepted": "后台服务未接收该请求",
-    "sentToOperator": "已发送至角色",
+    "sentToOperator": "已发送至{{ta}}",
     "dropFailed": "无法打开快速输入：{{reason}}",
     "stopFailed": "未能停止：{{reason}}",
     "drop": {
-      "tag": "拖给角色",
-      "ask": "问角色…",
+      "tag": "拖给{{ta}}",
+      "ask": "问{{ta}}…",
       "read": "读取文件",
       "analyze": "分析文件",
       "readFolder": "读取文件夹",
@@ -111,9 +111,9 @@
     "talkHoldDraft": "听写中…松开预览",
     "talkTapDraft": "听写中…再次点击预览",
     "actionFailed": "操作未完成：{{reason}}",
-    "say": "对角色说点什么",
+    "say": "对{{ta}}说点什么",
     "holdToTalk": "按住说话",
-    "lookScreen": "让角色看屏幕"
+    "lookScreen": "让{{ta}}看屏幕"
   },
   "camera": {
     "area": "镜头",
@@ -161,7 +161,7 @@
     "size": "大小",
     "title": "调整大小",
     "ground": "地面高度",
-    "groundHint": "角色站立水平线距屏幕底边的高度",
+    "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
     "restored": "已恢复默认",
     "actionFailed": "调整失败：{{reason}}"
   },
@@ -207,7 +207,7 @@
     }
   },
   "ring": {
-    "label": "角色的轮盘",
+    "label": "{{ta}}的轮盘",
     "standby": "待命",
     "noPoses": "当前版本不支持姿态设置",
     "noGift": "当前角色尚未导入原作赠礼动作",
@@ -235,7 +235,7 @@
     "customInvalid": "请输入 1–1440 的整数分钟",
     "photoDesc": "拍摄透明背景的角色图像",
     "home": "重置位置",
-    "homeDesc": "将角色与浮窗恢复至默认位置",
+    "homeDesc": "将{{ta}}与浮窗恢复至默认位置",
     "view": "展示",
     "place": "位置与大小",
     "hide": "隐藏",
@@ -246,11 +246,11 @@
     "adjustBust": "调整半身",
     "adjustBustDesc": "调整镜头、头部高度、大小与距底边高度",
     "roam": "自由活动",
-    "roamOn": "已开启：角色将在屏幕内自由移动",
-    "roamOff": "允许角色在屏幕内自由移动",
+    "roamOn": "已开启：{{ta}}将在屏幕内自由移动",
+    "roamOff": "允许{{ta}}在屏幕内自由移动",
     "poses": "姿态",
     "gift": "送礼物",
-    "giftDesc": "播放角色收礼动作",
+    "giftDesc": "播放{{ta}}收礼动作",
     "receipt": {
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
       "meetingOn": "免打扰已开启 │ 开会中，直至手动结束",
@@ -265,7 +265,7 @@
       "stopped": "动作已停止",
       "danceFailed": "{{name}} 未能播放：{{reason}}",
       "notInSetlist": "演出列表中不含该舞蹈",
-      "noResponse": "角色未响应播放请求",
+      "noResponse": "{{ta}}未响应播放请求",
       "failed": "{{name}} 操作失败：{{reason}}"
     },
     "dances": "舞蹈",
@@ -277,7 +277,7 @@
     "goMocap": "视频动捕",
     "goMocapDesc": "在舞蹈页从视频提取动作",
     "goPlay": "打牌",
-    "goPlayDesc": "与角色对局 21 点",
+    "goPlayDesc": "与{{ta}}对局 21 点",
     "moreFeatures": "更多功能",
     "moreFeaturesDesc": "在功能页开启或管理各项功能",
     "goMmd": "打开舞蹈页",
@@ -324,15 +324,15 @@
     "remindWhen": "提醒时间",
     "sending": "正在发送",
     "withText": "文字操作",
-    "sendTo": "发送至角色",
-    "sendToNoMemory": "发送至角色 │ 无痕对话（本轮不记入记忆）",
-    "sendToRemember": "发送至角色 │ 写入记忆",
+    "sendTo": "发送至{{ta}}",
+    "sendToNoMemory": "发送至{{ta}} │ 无痕对话（本轮不记入记忆）",
+    "sendToRemember": "发送至{{ta}} │ 写入记忆",
     "send": "发送",
     "action": {
       "explain": "解释",
       "translate": "翻译",
       "fix": "改错",
-      "ask": "问角色",
+      "ask": "问{{ta}}",
       "remember": "记住",
       "remind": "提醒"
     },
@@ -361,7 +361,7 @@
     "tooLong": "最多 {{max}} 字，长文请在对话页发送",
     "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
     "placeholder": "输入想说的话…",
-    "replyPlaceholder": "回角色一句",
+    "replyPlaceholder": "回{{ta}}一句",
     "fieldLabel": "对 {{name}} 说的话",
     "current_other": "当前 {{count}} 字",
     "kept": "已保留输入内容",
@@ -460,7 +460,7 @@
     "focus": "打开协作栏"
   },
   "track": {
-    "tag": "角色在做",
+    "tag": "{{ta}}在做",
     "open": "在任务页打开：{{title}}",
     "needOne": "等你回答一个问题",
     "needMany": "等你回答 {{n}} 个问题"

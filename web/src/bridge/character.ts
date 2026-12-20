@@ -44,6 +44,8 @@ export interface CharacterEntry {
   installedAt?: number;
   /** The user's imports in her package: outfit mods, and motions with dances counted among them. */
   imports?: { outfits: number; motions: number };
+  /** The 性别 field of her game data (`game-data/profile.json`), 女 or 男; absent when it says neither or there is none. */
+  gender?: 'female' | 'male';
 }
 
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at, why (a code of protocol/errors/errors.json) and

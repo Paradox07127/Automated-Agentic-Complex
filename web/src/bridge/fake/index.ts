@@ -30,7 +30,7 @@ import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO 
 import { mockRoutes } from '../../mock';
 import { BOARD_MOTIONS, MOTIONS } from '../../mock/character';
 import { PRESENCE_ROLE } from '../../mock/fixtures/sessions';
-import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
 import { boardRoutes as boardBriefRoutes } from '../../mock/briefDay';
 import { boardModRoutes } from '../../mock/modSettings';
 import { CAPABILITIES } from '../../mock/diag';
@@ -204,9 +204,9 @@ const FAKE_MOODS = ['happym', 'happyl', 'happysquinta', 'seriousa', 'thinkclosee
 const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ id: `data_facialmorph_emotion_${key}`, name: key }));
 
 /** The installed packages' versions, as the check below sees them. */
-const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0' };
+const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0', argentflow: '1.0.26' };
 /** The installed packages' sizes. */
-const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
+const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096, argentflow: 268435456 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
 const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
 /** A preview built with `VITE_EF_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
@@ -298,8 +298,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     voiceText: { state: 'running', pid: 4544, backoff: null, code: null, detail: null, cpuPercent: 0.3, memoryMB: 152, history: fakeHistory(0.3, 152) },
   };
   const desktop = createFakeDesktop(hashQuery, processes, () => computerUse.active);
-  let character = CHARACTERS.find((c) => c.active)?.id ?? '';
-  const removed = new Set<string>();
+  // `male=1` in the page address: the roster also holds 明河, a man, and starts on him.
+  const male = hashQuery().get('male') === '1';
+  let character = male ? 'argentflow' : CHARACTERS.find((c) => c.active)?.id ?? '';
+  const removed = new Set<string>(male ? [] : ['argentflow']);
   const mine = guardCharacter(() => character);
   // `board=1` in the page address: the dance library, her setlist, her own motions, the machine's load and the settings open as the mockup draws them.
   const board = hashQuery().get('board') === '1';
@@ -479,7 +481,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
+        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),

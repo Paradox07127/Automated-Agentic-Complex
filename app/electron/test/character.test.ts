@@ -135,6 +135,41 @@ test('character.list lists every character when an imported appearance has no im
   ] });
 }));
 
+test('character.list gives her gender from the 性别 field of her game data, and none when it says neither or there is none', withDir(async (dir, fake) => {
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  const profile = (value: string) => ({ id: 'x', name: 'x', fields: [{ key: 'basic_0', label: '代号', value: 'x' }, { key: 'basic_1', label: '性别', value }] });
+  const withGameData = (id: string) => ({ id, display: { name: { 'zh-Hans': id } }, components: { game_data: { file: 'game-data/profile.json' } } });
+  writeLibrary(join(dir, 'library'), [
+    { id: 'si', entries: { 'character.json': withGameData('si'), 'game-data/profile.json': profile('女') } },
+    { id: 'ming', entries: { 'character.json': withGameData('ming'), 'game-data/profile.json': profile('男') } },
+    { id: 'endmin', entries: { 'character.json': withGameData('endmin'), 'game-data/profile.json': profile('■■') } },
+    { id: 'cedar', entries: { 'character.json': withGameData('cedar') } },
+    { id: 'plain', entries: { 'character.json': { id: 'plain', display: { name: { 'zh-Hans': 'plain' } } } } },
+  ]);
+  const call = setUp(dir, fake);
+  const listed = (await call('character.list') as { value: Record<string, unknown>[] }).value;
+  assert.deepEqual(listed.map((c) => [c.id, c.gender]), [['si', 'female'], ['ming', 'male'], ['endmin', undefined], ['cedar', undefined], ['plain', undefined]]);
+  assert.deepEqual(listed.filter((c) => 'gender' in c).map((c) => c.id), ['si', 'ming']);
+}));
+
+test('character.list scans for damage once per catalog revision, and again after the roster changed', withDir(async (dir, fake) => {
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  const call = setUp(dir, fake);
+  const scans = () => fake.tools.filter((t) => t[1] === 'damage').length;
+  await call('character.list');
+  await call('character.list');
+  assert.equal(scans(), 1);
+  const catalog = join(dir, 'library', 'current.json');
+  writeFileSync(catalog, JSON.stringify({ ...JSON.parse(readFileSync(catalog, 'utf8')), revision: 2 }));
+  await call('character.list');
+  assert.equal(scans(), 2);
+  fake.picked = '/pkg/si.acchar';
+  fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: args[0] === 'damage' ? '[]' : '{}', status: 0, stderr: '' });
+  assert.deepEqual(await importPicked(call), INSTALLED);
+  await call('character.list');
+  assert.equal(scans(), 3);
+}));
+
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   fake.tool = (args) => (args[0] === 'check' ? checked(args[1]!) : { last: '{}', status: 0, stderr: '' });

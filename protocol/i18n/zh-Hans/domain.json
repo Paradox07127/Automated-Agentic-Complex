@@ -49,9 +49,9 @@
       "version_conflict": "该记录已更新，请刷新后重试",
       "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
       "goal_not_active": "关联目标已暂停或结束，请先恢复目标",
-      "busy": "角色正在执行中，请先停止当前轮次",
-      "character_busy": "角色正在执行中，请先停止当前轮次",
-      "task_still_running": "角色正在执行中，请先停止当前轮次",
+      "busy": "{{ta}}正在执行中，请先停止当前轮次",
+      "character_busy": "{{ta}}正在执行中，请先停止当前轮次",
+      "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
       "archived": "请先从归档中恢复该对话",
       "conversation_not_active": "请先选择「继续此对话」后再发送消息",
       "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
@@ -318,7 +318,7 @@
       "scope_revoked": "资料访问授权已撤销",
       "timeout": "运行超时",
       "interrupted": "任务已中断",
-      "character_busy": "角色正在执行其他任务"
+      "character_busy": "{{ta}}正在执行其他任务"
     },
     "restoreAccess": "前往设置恢复授权",
     "failed": "运行失败"
@@ -346,7 +346,7 @@
       "typing_stops": "停止打字",
       "stage_normal": "不再忙碌",
       "user_speech_ends": "语音输入结束",
-      "speech_ends": "角色播报结束",
+      "speech_ends": "{{ta}}播报结束",
       "meeting_ends": "会议结束",
       "fullscreen_ends": "退出全屏",
       "focus_ends": "专注结束",

@@ -24,7 +24,7 @@
     "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
     "openChat": "打开对话",
     "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
-    "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后角色即可接收派发任务并自动执行定时任务。",
+    "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后{{ta}}即可接收派发任务并自动执行定时任务。",
     "readFailed": {
       "sched": "未能读取定时任务",
       "list": "未能读取任务列表"
@@ -72,7 +72,7 @@
       "idle": "会话当前未运行，无法发送消息",
       "archived": "会话已归档",
       "start_failed": "智能体工具启动失败",
-      "character_busy": "角色正在执行，请稍后再试",
+      "character_busy": "{{ta}}正在执行，请稍后再试",
       "personal_runtime_required": "内核尚未就绪",
       "checkpoint_missing": "未找到可继续的断点进度",
       "invalid_payload": "请求参数不完整",
@@ -100,7 +100,7 @@
     "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
     "accepted": "已接受 v{{version}}",
     "rejected": "已驳回 v{{version}}",
-    "rejectedWithNote": "已驳回 v{{version}}，角色将按补充要求继续执行",
+    "rejectedWithNote": "已驳回 v{{version}}，{{ta}}将按补充要求继续执行",
     "rejectedNoteFailed": "已驳回 v{{version}}；补充说明未能送达：{{reason}}",
     "reviewAccepted": "已验收「{{title}}」",
     "reviewRejected": "已驳回「{{title}}」",
@@ -177,7 +177,7 @@
     },
     "sched": {
       "lastFailed": "上次运行失败",
-      "proposal": "角色建议",
+      "proposal": "{{ta}}建议",
       "on": "已启用",
       "next": "下次 {{when}}",
       "afterSession": "会话结束后触发",
@@ -186,7 +186,7 @@
     "track": "追踪中",
     "groups": {
       "wait": "等你处理",
-      "run": "角色在做"
+      "run": "{{ta}}在做"
     },
     "left": "还剩 {{time}}"
   },
@@ -311,7 +311,7 @@
   },
   "schedule": {
     "toggle": "启用「{{title}}」",
-    "proposed": "{{trigger}} │ 由角色建议生成",
+    "proposed": "{{trigger}} │ 由{{ta}}建议生成",
     "last": "上次 <b>{{when}}</b>",
     "openJob": "查看该次任务",
     "neverRun": "尚未运行",
@@ -399,8 +399,8 @@
     "note": {
       "title": "向任务补充说明",
       "endedTitle": "补充说明并继续执行",
-      "body": "角色收到以下补充说明后将据此调整执行。",
-      "endedBody": "角色将结合以下补充说明，从中断位置继续执行该任务。"
+      "body": "{{ta}}收到以下补充说明后将据此调整执行。",
+      "endedBody": "{{ta}}将结合以下补充说明，从中断位置继续执行该任务。"
     },
     "sessionHere": "该会话即为当前任务",
     "startedUsed": "{{time}} 开始，已用 {{used}}",

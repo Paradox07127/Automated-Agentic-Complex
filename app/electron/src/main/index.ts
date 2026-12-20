@@ -15,7 +15,7 @@ import { type ChildState, firstVoiceLaunch } from '../common/agentd.ts';
 import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
-import { i18n } from '../common/i18n.ts';
+import { i18n, setCharacterGender } from '../common/i18n.ts';
 import { uiLanguage, type UiLanguage } from '../common/language.ts';
 import type { ActionPlayed } from '../common/c3.ts';
 import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
@@ -101,7 +101,7 @@ import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader } from './ops/avatar.ts';
-import { characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { catalogGender, characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -748,8 +748,12 @@ const titleOverlay = config && new TitleOverlay({
   enabled: () => readObject(configPath).switch_title !== false,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 });
+/** zh-Hans text's pronoun of the current character (common/i18n.ts). */
+const followGender = (id: string | null) => setCharacterGender(config?.characterCatalog && id ? catalogGender(config.characterCatalog, id) : undefined);
+followGender(launched || null);
 if (switcher) {
   switcher.onChange = (view) => {
+    if (!view.switching) followGender(view.current);
     runtime.send({ kind: 'character', view });
     titleOverlay?.view(view);
     // A dance library is baked into the new character only while 舞蹈 is on.

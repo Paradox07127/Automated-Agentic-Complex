@@ -43,7 +43,7 @@
       "explicit": "指定的目录",
       "focusSession": "取自焦点会话 {{session}}（{{state}}）",
       "project": "按项目 {{project}} 找到",
-      "cwd": "角色指定的目录",
+      "cwd": "{{ta}}指定的目录",
       "focus": "取自焦点会话",
       "workspace": "默认工作区"
     },
@@ -143,7 +143,7 @@
         "decided": "决定"
       },
       "tips": {
-        "produced": "角色已生成产物",
+        "produced": "{{ta}}已生成产物",
         "presented": "交付第一次出现在界面上",
         "viewed": "已打开任务详情或抽屉（不代表已打开产物文件）",
         "decided": "接受或驳回"
@@ -307,7 +307,7 @@
       }
     },
     "reject": {
-      "noteReject": "补充要求（驳回后角色据此继续，只作用于这张卡）",
+      "noteReject": "补充要求（驳回后{{ta}}据此继续，只作用于这张卡）",
       "noteContinue": "补充要求（只作用于这张卡）",
       "placeholderReject": "例如：统计表按作者再拆一列",
       "placeholderContinue": "例如：金额保留两位小数",
@@ -552,7 +552,7 @@
       "wrong_character": "当前加载的角色与该动作不匹配",
       "switching": "角色切换进行中，完成后可播放",
       "releasing": "角色切换进行中，完成后可播放",
-      "busy": "角色当前无法切换动作，请稍后再试",
+      "busy": "{{ta}}当前无法切换动作，请稍后再试",
       "not_ready": "角色动作资源仍在加载中，请稍后再试",
       "not_implemented": "当前版本暂不支持实时预览"
     },
@@ -583,7 +583,7 @@
     "transport": {
       "label": "播放器",
       "progress": "播放进度",
-      "dragging": "角色正在被拖动",
+      "dragging": "{{ta}}正在被拖动",
       "failed": {
         "pause": "无法暂停：{{reason}}",
         "resume": "无法继续：{{reason}}",
@@ -629,7 +629,7 @@
       "open_tasks": "打开任务页"
     },
     "look": {
-      "ask": "让角色看看",
+      "ask": "让{{ta}}看看",
       "send": "发送",
       "off": "「AI 对话」已关闭",
       "down": "后台服务未运行",

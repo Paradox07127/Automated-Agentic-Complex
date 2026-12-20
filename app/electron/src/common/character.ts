@@ -16,6 +16,16 @@ export function characterEntry(def: Json, id: string, active: boolean): Json {
   return { id, name, en: typeof names.en === 'string' ? names.en : '', active, appearances: [], voice };
 }
 
+export type CharacterGender = 'female' | 'male';
+
+/** The value of the 性别 field among a game data document's `fields` (character_library.py `game_data()`), as the packages write
+ *  it; none for any other value. */
+export function characterGender(gameData: Json): CharacterGender | undefined {
+  const field = Array.isArray(gameData.fields) ? gameData.fields.find((f: unknown) => isObject(f) && f.label === '性别') : undefined;
+  const value = isObject(field) ? field.value : undefined;
+  return value === '女' ? 'female' : value === '男' ? 'male' : undefined;
+}
+
 export interface ImportCounts { outfits: number; motions: number }
 
 /** character_library.py `import_counts` from the parsed `user/<id>/imports/{outfit,motion}/imports.json` and

@@ -322,7 +322,9 @@ before(async () => {
   writeFileSync(join(dir, 'agentd', 'ui-runtime.json'), JSON.stringify({ base_url: `http://127.0.0.1:${port}`, ui_token: 'token' }));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: false }));
   writeFileSync(join(dir, 'artifact.md'), '# done\n');
-  writeLibrary(join(dir, 'library'), [{ id: 'si', entries: { 'character.json': { id: 'si', display: { name: { 'zh-Hans': 'Si', en: 'SI' } } } } }]);
+  writeLibrary(join(dir, 'library'), [{ id: 'si', entries: {
+    'character.json': { id: 'si', display: { name: { 'zh-Hans': 'Si', en: 'SI' } }, components: { game_data: { file: 'game-data/profile.json' } } },
+    'game-data/profile.json': { id: 'si', name: 'Si', fields: [{ key: 'basic_1', label: '性别', value: '女' }] } } }]);
   store = new AgentStore(join(dir, 'agentd', 'ui-runtime.json'));
   store.start();
   const deadline = Date.now() + 5000;

@@ -14,11 +14,11 @@ const openInput = (page: Page, params: Record<string, string> = {}) => open(page
 test('wheel: 6 opens the chat page; Esc closes it', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { mode: 'ring' });
-  await page.getByRole('menu', { name: '角色的轮盘' }).press('Escape');
-  await expect(page.getByRole('menu', { name: '角色的轮盘' })).toHaveCount(0);
+  await page.getByRole('menu', { name: '她的轮盘' }).press('Escape');
+  await expect(page.getByRole('menu', { name: '她的轮盘' })).toHaveCount(0);
 
   await open(page, { mode: 'ring' });
-  await page.getByRole('menu', { name: '角色的轮盘' }).press('6');
+  await page.getByRole('menu', { name: '她的轮盘' }).press('6');
   await expect(page).toHaveURL(/main\.html#\/chat/);
   expect(errors).toEqual([]);
 });

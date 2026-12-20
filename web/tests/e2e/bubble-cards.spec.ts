@@ -25,7 +25,7 @@ test('a long drop scrolls inside the card and its choices stay inside it', async
   const scroll = await quote.evaluate((q) => ({ height: q.parentElement!.scrollHeight, shown: q.parentElement!.clientHeight }));
   expect(scroll.height).toBeGreaterThan(scroll.shown);
   const box = (await card.boundingBox())!;
-  const row = (await card.getByRole('button', { name: '问角色…' }).boundingBox())!;
+  const row = (await card.getByRole('button', { name: '问她…' }).boundingBox())!;
   expect(row.y + row.height).toBeLessThanOrEqual(box.y + box.height);
   expect(row.y).toBeGreaterThanOrEqual(box.y);
 });

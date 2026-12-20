@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TOURS } from '../../src/guide/tours';
 import words from '../../../protocol/i18n/zh-Hans/guide.json' with { type: 'json' };
 
-const said = (tour: string, n: number): string => (words.tours as Record<string, Record<string, string>>)[tour]![String(n)]!;
+// The fake bridge's current character, 祀, is a woman: {{ta}} reads 她.
+const said = (tour: string, n: number): string => (words.tours as Record<string, Record<string, string>>)[tour]![String(n)]!.replaceAll('{{ta}}', '她');
 
 // Page tours (fake bridge, `guide=new`: no tour seen yet): every step of every tour opens with its anchor on the page and its
 // card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the top bar's
