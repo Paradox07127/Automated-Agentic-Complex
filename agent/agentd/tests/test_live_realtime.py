@@ -495,3 +495,15 @@ class LiveWireTest(unittest.TestCase):
         self.assertFalse(drain.is_alive())
         self.assertTrue(support.wait_for(lambda: not set(threading.enumerate()) - before, timeout=1),
                         set(threading.enumerate()) - before)
+
+
+class LiveUsageStatusTest(unittest.TestCase):
+    def test_a_response_that_did_not_complete_is_recorded_with_its_status(self):
+        from types import SimpleNamespace
+        from live.metrics import Timings
+        statuses = []
+        meter = SimpleNamespace(record=lambda model, call, usage, status="completed", **_: statuses.append(status))
+        timings = Timings(meter=meter, provider="openai", model="m")
+        timings.charge({"input_tokens": 5, "output_tokens": 1}, status="cancelled")
+        timings.charge({"input_tokens": 5, "output_tokens": 1})
+        self.assertEqual(statuses, ["cancelled", "completed"])

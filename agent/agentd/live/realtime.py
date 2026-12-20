@@ -8,6 +8,7 @@ import threading
 import time
 
 from live import tables
+from models.usage import UNFINISHED
 from live.steps import form_route, pointing_route
 from live.intent import wants_marks
 from live.language import click_words
@@ -584,7 +585,9 @@ class Realtime:
                 ident = response.get("id")
                 belonging = ident in awaiting_usage or active and active.id and ident == active.id
                 awaiting_usage.discard(ident)
-                self._timings.charge(response.get("usage") or {}, turn=revision if belonging else None)
+                status = response.get("status")
+                self._timings.charge(response.get("usage") or {}, turn=revision if belonging else None,
+                                     status=status if status in UNFINISHED else "completed")
             if not active:
                 continue
             if kind == "response.created" and (response.get("metadata") or {}).get("request") == active.request:

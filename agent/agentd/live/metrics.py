@@ -77,7 +77,8 @@ class Timings:
                 for key, value in items.items():
                     self._early[1][key] = self._early[1].get(key, 0) + value
 
-    def charge(self, usage, transcription=False, turn=None):
+    def charge(self, usage, transcription=False, turn=None, status="completed"):
+        """status: the provider's status of the response, as models.usage records it."""
         with self._lock:
             # Provider totals include image and cached tokens. Keep the breakdown without adding
             # it twice, and never attribute an old response to a new foreground request.
@@ -109,7 +110,7 @@ class Timings:
                 bill = {} if not usage else {
                     "input_tokens": values["input_tokens"] - cached, "output_tokens": values["output_tokens"],
                     "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
-            self.meter.record(model, "live_voice", SimpleNamespace(**bill), provider=self.provider)
+            self.meter.record(model, "live_voice", SimpleNamespace(**bill), status, provider=self.provider)
 
     def usage(self):
         with self._lock:
