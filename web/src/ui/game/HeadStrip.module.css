@@ -2,6 +2,7 @@
    ring and a yellow line under its cell, the rest dimmed with a faint ring; the one in use carries a mark on its upper right.
    The row scrolls sideways and fades the ends it cuts. */
 .heads {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--ef-sp-14);

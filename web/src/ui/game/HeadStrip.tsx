@@ -102,7 +102,16 @@ function useSideScroll(row: RefObject<HTMLDivElement | null>) {
   }, [row]);
 }
 
-/** Which ends of the row have heads scrolled past them; those ends fade. */
+/** Scrolls the current head to the row's middle when it is out of view. */
+function revealCurrent(row: HTMLElement) {
+  const on = row.querySelector<HTMLElement>('[data-current]');
+  if (!on || row.scrollWidth <= row.clientWidth) return;
+  // The row is the heads' offset parent.
+  const left = on.offsetLeft;
+  if (left < row.scrollLeft || left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left - (row.clientWidth - on.offsetWidth) / 2;
+}
+
+/** Which ends of the row have heads scrolled past them; those ends fade. A resized row also brings the current head back into view. */
 function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
   const [ends, setEnds] = useState<'start' | 'end' | 'both' | undefined>();
   useLayoutEffect(() => {
@@ -114,7 +123,13 @@ function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
       setEnds(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined);
     };
     read();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    const ro =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            revealCurrent(el);
+            read();
+          });
     ro?.observe(el);
     el.addEventListener('scroll', read, { passive: true });
     return () => {
@@ -130,7 +145,7 @@ export function HeadStrip(p: HeadStripProps) {
   const ownRow = useRef<HTMLDivElement>(null);
   const rowRef = p.listRef ?? ownRow;
   useSideScroll(rowRef);
-  const ends = useFadeEnds(rowRef, p.heads.length);
+  const ends = useFadeEnds(rowRef, p.heads.length + (p.add ? 1 : 0));
   const choosing = !p.current;
   const pending = p.pending ?? null;
   const states = p.heads.map((h) => {
@@ -144,14 +159,10 @@ export function HeadStrip(p: HeadStripProps) {
   });
 
   // The current head stays in view when the row scrolls.
+  const ids = p.heads.map((h) => h.id).join('\n');
   useLayoutEffect(() => {
-    const row = rowRef.current;
-    const on = row?.querySelector<HTMLElement>('[data-current]');
-    if (!row || !on || row.scrollWidth <= row.clientWidth) return;
-    // The row is the heads' offset parent.
-    const left = on.offsetLeft;
-    if (left < row.scrollLeft || left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left - (row.clientWidth - on.offsetWidth) / 2;
-  }, [p.current]);
+    if (rowRef.current) revealCurrent(rowRef.current);
+  }, [p.current, ids]);
 
   const latest = useRef({ heads: p.heads, states, current: p.current, onPick: p.onPick });
   latest.current = { heads: p.heads, states, current: p.current, onPick: p.onPick };
@@ -179,17 +190,17 @@ export function HeadStrip(p: HeadStripProps) {
   }, [p.keys]);
 
   const at = p.heads.findIndex((h) => h.id === p.current);
+  const enabled = states.flatMap((s, i) => (s.disabled ? [] : [i]));
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!(e.target as Element).closest('[data-head]')) return;
-    const n = p.heads.length;
-    const step: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: n - 1 };
-    const to = step[e.key];
-    if (!p.tabs || to === undefined || n === 0) return;
+    const after = enabled.find((i) => i > at) ?? enabled[0];
+    const before = enabled.findLast((i) => i < at) ?? enabled.at(-1);
+    const step: Record<string, number | undefined> = { ArrowRight: after, ArrowLeft: before, Home: enabled[0], End: enabled.at(-1) };
+    if (!p.tabs || !Object.hasOwn(step, e.key)) return;
     e.preventDefault();
-    const j = (to + n) % n;
-    const next = p.heads[j];
-    if (!next || states[j]?.disabled) return;
-    p.onPick(next.id);
+    const j = step[e.key];
+    if (j === undefined || j === at) return;
+    p.onPick(p.heads[j]!.id);
     rowRef.current?.querySelectorAll<HTMLElement>('[data-head]')[j]?.focus();
   };
 
@@ -203,10 +214,11 @@ export function HeadStrip(p: HeadStripProps) {
             type="button"
             className={styles.head}
             data-head={h.id}
+            data-g="root"
             role={p.tabs ? 'tab' : undefined}
             aria-selected={p.tabs ? s.on : undefined}
             aria-current={!p.tabs && s.on ? 'true' : undefined}
-            tabIndex={p.tabs ? (i === Math.max(0, at) ? 0 : -1) : undefined}
+            tabIndex={p.tabs ? (i === (at >= 0 ? at : (enabled[0] ?? 0)) ? 0 : -1) : undefined}
             aria-label={h.ariaLabel ?? h.name}
             title={s.title}
             data-current={s.on || undefined}
