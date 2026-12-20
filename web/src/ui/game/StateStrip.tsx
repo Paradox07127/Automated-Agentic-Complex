@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
 import { StateGlyph } from './StateGlyph';
@@ -11,7 +10,7 @@ export interface StateStripProps {
   /** 改写状态词（「出错了」「堵住」「已暂停」）；不给用 status.ts 的词 */
   label?: string;
   /** 一句原因，写在词后面 */
-  why?: ReactNode;
+  why?: string;
 }
 
 const BAND = new Set(['failed', 'warning', 'cancelled']);
@@ -31,7 +30,7 @@ export function StateStrip({ state, label, why }: StateStripProps) {
       )}
       <span className={styles.word}>{label ?? v.label}</span>
       {why != null && (
-        <span className={styles.why} title={typeof why === 'string' ? why : undefined}>
+        <span className={styles.why} title={why}>
           │ {why}
         </span>
       )}

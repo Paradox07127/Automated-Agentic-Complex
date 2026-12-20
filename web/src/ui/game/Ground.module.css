@@ -35,19 +35,6 @@
   mask: url('/game-ui/kit/deco_mission_botton_twill.png') left bottom / 230px 200px no-repeat;
 }
 
-/* Blur: a grey-green radial with a dark top edge; the logo 6 % white at 14 / 30. */
-.ground[data-tone='blur'] {
-  background:
-    linear-gradient(180deg, var(--ef-k-b28), transparent 70px),
-    radial-gradient(90% 80% at 62% 38%, var(--ef-k-gb-mid), var(--ef-k-gb) 55%, var(--ef-k-gb-edge));
-}
-
-:global(html[data-kit]) .ground[data-tone='blur']::before {
-  background: var(--ef-k-w06);
-  -webkit-mask: url('/game-ui/kit/common_pop_up_logo.png') 14px 30px / 198px 172px no-repeat;
-  mask: url('/game-ui/kit/common_pop_up_logo.png') 14px 30px / 198px 172px no-repeat;
-}
-
 /* Paper: a light grey sheet lit at the top left, a 12 % black rule 30 px in; deco_prts_35 13 % black at the bottom right. */
 .ground[data-tone='paper'] {
   background:

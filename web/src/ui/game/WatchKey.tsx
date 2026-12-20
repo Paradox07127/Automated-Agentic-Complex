@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties } from 'react';
 import { keyText } from '../../bridge/platformText';
-import { gameClips } from '../../design/gameClips.generated';
+import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
 import { Icon, type IconName } from '../Icon';
 import { Kbd } from '../Kbd';
@@ -24,11 +24,11 @@ export const placeAt = (b: Box): { style: CSSProperties; 'data-placed'?: '' } =>
 /** button_bg01's square, traced from the sprite's alpha edge, in a unit box. */
 const SQUARE: readonly Pt[] = [[0.074, 0.061], [0.034, 0.115], [0.034, 0.899], [0.047, 0.932], [0.095, 0.959], [0.865, 0.966], [0.926, 0.946], [0.946, 0.892], [0.946, 0.142], [0.939, 0.101], [0.905, 0.061]];
 
-/** keyboard_btn's Highlighted clip on a key: forward on pointer or focus in, back on out. Pressed is Normal in the
- *  game: a press drops the key to rest at once, and it rises again on release. */
-function useKeyHover<T extends HTMLElement>() {
+/** A hover clip on a key (keyboard_btn's Highlighted on a WatchKey): forward on pointer or focus in, back on out. Pressed is
+ *  Normal in the game: a press drops the key to rest at once, and it rises again on release. */
+export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   const ref = useRef<T>(null);
-  const clip = useGameClip(gameClips.keyboardBtnHover, ref);
+  const clip = useGameClip(hoverClip, ref);
   const on = () => void clip.play();
   const off = () => void clip.reverse();
   return { ref, onPointerEnter: on, onPointerLeave: off, onFocus: on, onBlur: off, onPointerDown: () => clip.rest(), onPointerUp: on };
@@ -44,10 +44,8 @@ export interface WatchKeyProps {
   mid?: readonly [number, number];
   /** 左侧大键：图标和名字大一号、面上有等高线 */
   big?: boolean;
-  /** 底板从键面下露出的方向和距离（键自己的 px，x 右 y 下）；悬停、聚焦时收近一半；不给时大键右下、方键左边 */
-  shift?: readonly [number, number];
-  /** 键面里内缩一圈 1 px 浅色细框；默认有 */
-  frame?: boolean;
+  /** 底板从键面下露出的方向和距离（键自己的 px，x 右 y 下）；悬停、聚焦时收近一半 */
+  shift: readonly [number, number];
   /** 键面上的等高线；默认大键有、方键没有 */
   contour?: boolean;
   /** 有游戏贴图时左侧第几号大键的底图（1–4，自上而下）；不给是方键 */
@@ -79,12 +77,9 @@ export interface WatchKeyProps {
 const KEY_DEPTH = 24;
 /** The plate's distance under the face: close, so the shift (`shift`) alone sets how much of it shows, as in the game. */
 const PLATE_UNDER = 6;
-/** Where the plate shows: a left key's Btn sits at (-3.7, 2.4) from its Shadow, a right key's at (6, 0.6) (game px, y up). */
-const SHIFT_BIG = [1.85, 1.2] as const;
-const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = big, plate, glyph, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
-  const hover = useKeyHover<HTMLButtonElement>();
+export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyph, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
+  const hover = useClipHover<HTMLButtonElement>(gameClips.keyboardBtnHover);
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
   const style = clip ? ({ ...place.style, '--clip-top': `${clip.top}px`, '--clip-bottom': `${clip.bottom}px`, '--clip-fade': `${clip.fade}px` } as CSSProperties) : place.style;
@@ -112,8 +107,8 @@ export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = bi
           under={PLATE_UNDER}
           tone="light"
           contour={contour}
-          frame={frame}
-          shift={shift ?? (big ? SHIFT_BIG : SHIFT_SQUARE)}
+          frame
+          shift={shift}
           skin={plate ? (`key${plate}` satisfies SlabSkin) : 'square'}
           g="face"
         >

@@ -37,18 +37,6 @@
   white-space: nowrap;
 }
 
-/* Count block (.g-cnt): white figures on the tag block. */
-.count {
-  flex: none;
-  min-width: 26px;
-  padding: 0 var(--ef-sp-6);
-  background: var(--ef-tag-bg);
-  color: var(--ef-tag-fg);
-  font: var(--ef-fw-semibold) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
 .right {
   display: flex;
   flex: 1 1 0;

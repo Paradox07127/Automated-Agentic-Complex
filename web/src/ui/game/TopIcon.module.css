@@ -27,8 +27,7 @@
   cursor: pointer;
 }
 
-.top:hover .topIcon,
-.top:hover .topName {
+.top:hover .topIcon {
   filter: drop-shadow(2px 2px 0 color-mix(in srgb, var(--ef-g-watch-ink) 32%, transparent));
 }
 
@@ -37,16 +36,10 @@
   outline-offset: 2px;
 }
 
-.topIcon,
-.topName {
+.topIcon {
   display: inline-flex;
   filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--ef-g-watch-ink) 20%, transparent));
   transition: filter var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.topName {
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  white-space: nowrap;
 }
 
 .bar {

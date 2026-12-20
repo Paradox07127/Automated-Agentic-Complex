@@ -59,14 +59,14 @@ const RING: GameWheelItem[] = [
 ];
 
 export const GameWheelDemos: Array<{ name: string; props: GameWheelProps }> = [
-  { name: 'ring', props: { items: RING, center: { en: 'AGENTIC COMPLEX', name: '祀', desc: '待命' }, onRun: noop, onClose: noop } },
-  { name: 'idle', props: { items: ITEMS, center: CENTER, onRun: noop, onClose: noop } },
+  { name: 'ring', props: { items: RING, center: { en: 'AGENTIC COMPLEX', name: '祀', desc: '待命' }, label: '快捷轮盘', onRun: noop, onClose: noop } },
+  { name: 'idle', props: { items: ITEMS, center: CENTER, label: '快捷轮盘', onRun: noop, onClose: noop } },
   {
     name: 'playing',
-    props: { items: ITEMS.map((it) => (it?.id === 'actions' ? { id: 'stop', label: '停止', icon: 'stop', desc: 'Lamb.', on: true } : it)), center: CENTER, onRun: noop, onClose: noop },
+    props: { items: ITEMS.map((it) => (it?.id === 'actions' ? { id: 'stop', label: '停止', icon: 'stop', desc: 'Lamb.', on: true } : it)), center: CENTER, label: '快捷轮盘', onRun: noop, onClose: noop },
   },
-  { name: 'view', props: { items: VIEW, center: { en: '06', name: '展示', desc: '' }, level: 'view', onRun: noop, onBack: noop, onClose: noop } },
-  { name: 'actions', props: { items: ACTIONS, center: { en: '07', name: '动作', desc: '' }, level: 'actions', onRun: noop, onBack: noop, onClose: noop } },
-  { name: 'dances', props: { items: DANCES, center: { en: '01', name: '舞蹈', desc: '' }, level: 'dances', onRun: noop, onBack: noop, onClose: noop } },
-  { name: 'poses', props: { items: POSES, center: { en: '03', name: '姿态', desc: '' }, level: 'poses', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'view', props: { items: VIEW, center: { en: '06', name: '展示', desc: '' }, level: 'view', label: '快捷轮盘', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'actions', props: { items: ACTIONS, center: { en: '07', name: '动作', desc: '' }, level: 'actions', label: '快捷轮盘', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'dances', props: { items: DANCES, center: { en: '01', name: '舞蹈', desc: '' }, level: 'dances', label: '快捷轮盘', onRun: noop, onBack: noop, onClose: noop } },
+  { name: 'poses', props: { items: POSES, center: { en: '03', name: '姿态', desc: '' }, level: 'poses', label: '快捷轮盘', onRun: noop, onBack: noop, onClose: noop } },
 ];

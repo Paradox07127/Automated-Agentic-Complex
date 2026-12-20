@@ -13,7 +13,7 @@ export interface CharCardProps {
   box: Box;
   name: string;
   /** 英文名；没有时写 Operator；false 不画这一行 */
-  en?: string | null | false;
+  en?: string | false;
   /** 头像图 */
   head?: string | null;
   /** 她在做什么 */

@@ -11,7 +11,7 @@ describe('GameTabs', () => {
   const tabs = [
     { id: 'look', label: '外观', icon: 'look' as const, micro: 'OUTFIT' },
     { id: 'show', label: '显示', icon: 'eye' as const },
-    { id: 'mod', label: '模组设置', icon: 'tune' as const, count: 9, changed: true },
+    { id: 'mod', label: '模组设置', icon: 'tune' as const },
   ];
 
   it('marks the current tab, moves with ←→ Home End and keeps one tab stop', () => {
@@ -97,22 +97,6 @@ describe('variants the pages asked for', () => {
     expect(onChange).toHaveBeenLastCalledWith(100000);
     rerender(<Stepper label="权重" value={1} min={1} max={100000} step={1} onChange={onChange} />);
     expect(isDisabled(screen.getByRole('button', { name: '权重：减少' }))).toBe(true);
-    rerender(<Stepper label="保持" value={1.5} min={0} max={600} step={0.5} digits={1} onChange={onChange} />);
-    expect((screen.getByRole('spinbutton', { name: '保持' }) as HTMLInputElement).value).toBe('1.5');
-  });
-
-  it('Stepper with a format: focusing and leaving an off-grid value without typing keeps it', () => {
-    const onChange = vi.fn();
-    render(<Stepper label="上下文长度" value={262144} min={16000} max={2000000} step={16000} format={String} onChange={onChange} />);
-    const box = screen.getByRole('textbox', { name: '上下文长度' });
-    fireEvent.focus(box);
-    fireEvent.blur(box);
-    fireEvent.focus(box);
-    key(box, 'Enter');
-    expect(onChange).not.toHaveBeenCalled();
-    fireEvent.change(box, { target: { value: '262000' } });
-    key(box, 'Enter');
-    expect(onChange).toHaveBeenLastCalledWith(256000);
   });
 });
 

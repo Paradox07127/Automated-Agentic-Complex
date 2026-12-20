@@ -5,21 +5,19 @@ import styles from './PalList.module.css';
 export interface PalListProps {
   /** 组名，也是 listbox 的读屏名称 */
   label: string;
-  /** listbox 的 id（输入框的 aria-controls 指它） */
-  id?: string;
   /** PalRow 们 */
   children?: ReactNode;
   /** 没有行时的一句话 */
   empty?: string;
 }
 
-export function PalList({ label, id, children, empty }: PalListProps) {
+export function PalList({ label, children, empty }: PalListProps) {
   return (
     <div className={styles.panel} data-stub="PalList" data-theme="light">
       <div className={styles.group} aria-hidden="true">
         {label}
       </div>
-      <div className={styles.list} role="listbox" id={id} aria-label={label}>
+      <div className={styles.list} role="listbox" aria-label={label}>
         {children}
         {empty && <p className={styles.empty}>{empty}</p>}
       </div>

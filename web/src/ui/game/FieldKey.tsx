@@ -17,7 +17,7 @@ export interface FieldKeyProps {
 
 export function FieldKey({ children, icon, disabled, disabledReason, onClick }: FieldKeyProps) {
   return (
-    <span className={styles.key} data-stub="FieldKey" data-depth="" title={disabled ? disabledReason : undefined}>
+    <span className={styles.key} data-stub="FieldKey" title={disabled ? disabledReason : undefined}>
       <button type="button" disabled={disabled} onClick={onClick}>
         {children}
         {icon && <Icon name={icon} size={16} />}

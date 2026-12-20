@@ -6,7 +6,6 @@ export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
     props: {
       label: '资料页签',
       value: 'file',
-      size: 'lg',
       tabs: [
         { id: 'set', label: '设定', icon: 'user' },
         { id: 'file', label: '档案', icon: 'file' },
@@ -27,15 +26,15 @@ export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
     },
   },
   {
-    name: 'motion-changed',
+    name: 'motion',
     props: {
       label: '动作页签',
       value: 'motions',
       tabs: [
         { id: 'motions', label: '动作库', icon: 'icon_profile_barbell' },
-        { id: 'chain', label: '编排', icon: 'hub', changed: true },
+        { id: 'chain', label: '编排', icon: 'hub' },
         { id: 'generate', label: '生成', icon: 'bolt', dormant: '动作生成关着：在设置里打开' },
-        { id: 'import', label: '导入', icon: 'plus', count: 9 },
+        { id: 'import', label: '导入', icon: 'plus' },
       ],
     },
   },

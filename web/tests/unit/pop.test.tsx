@@ -10,13 +10,12 @@ describe('Pop', () => {
     render(
       <>
         <button type="button">外面</button>
-        <Pop open title="快捷键" head="dark" onClose={() => {}}>
+        <Pop open title="快捷键" onClose={() => {}}>
           <Btn>复制</Btn>
         </Pop>
       </>,
     );
-    const dialog = screen.getByRole('dialog', { name: '快捷键' });
-    expect(dialog.dataset.head).toBe('dark');
+    screen.getByRole('dialog', { name: '快捷键' });
     const copy = screen.getByRole('button', { name: '复制' });
     const close = screen.getByRole('button', { name: '关闭' });
     expect(document.activeElement).toBe(copy);
@@ -39,7 +38,7 @@ describe('Pop', () => {
     const view = (open: boolean) => (
       <>
         <button type="button">打开</button>
-        <Pop open={open} title="快捷键" head="dark" onClose={() => {}} />
+        <Pop open={open} title="快捷键" onClose={() => {}} />
       </>
     );
     const { rerender } = render(view(false));

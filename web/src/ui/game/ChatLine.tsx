@@ -12,7 +12,7 @@ function Head({ src, me }: { src: string | undefined; me: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <span className={styles.head} data-head="" data-me={me || undefined} aria-hidden="true">
-      {!me && src && failed !== src && <img src={src} alt="" onError={() => setFailed(src)} />}
+      {src && failed !== src && <img src={src} alt="" onError={() => setFailed(src)} />}
     </span>
   );
 }

@@ -42,8 +42,8 @@ export interface GameWheelProps {
   bounds?: { width: number; height: number };
   /** 外壳转来的、打开这个轮盘的那次右键按住：坐标同 clientX/Y，`up` 带按下到松开的毫秒数 */
   press?: WheelPress;
-  /** 读屏名称，默认「快捷轮盘」 */
-  label?: string;
+  /** 读屏名称 */
+  label: string;
   /** 这一层的名字；变了外圈的格就换一圈 */
   level?: string;
   /** `index` 是格的位置，从 0 起 */
@@ -83,28 +83,21 @@ type Sel = number | 'cancel' | null;
 /** The held right button the shell forwards, in client px. */
 export type WheelPress = { phase: 'move'; x: number; y: number } | { phase: 'up'; x: number; y: number; ms: number };
 
-/** A forwarded release: the slot under it runs; a short press that never left the centre keeps the wheel; anything else closes. */
-function wheelRelease(sel: Sel, ms: number, left: boolean): 'run' | 'stay' | 'close' {
-  if (typeof sel === 'number') return 'run';
-  return ms < TAP_MS && !left ? 'stay' : 'close';
-}
-
 /** The slot under a point `dx`, `dy` from the centre: the centre circle cancels, anywhere else picks the nearest 45° sector. */
-export function wheelPick(dx: number, dy: number, count: number): Sel {
+function wheelPick(dx: number, dy: number, count: number): Sel {
   if (Math.hypot(dx, dy) <= R.cancel) return 'cancel';
   const i = (((Math.round((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI / 4)) % SLOTS) + SLOTS) % SLOTS);
   return i < count ? i : null;
 }
 
 /** The centre moved inward so the whole wheel and its help line stay inside `bounds`. */
-export function wheelCentre(o: { x: number; y: number }, bounds: { width: number; height: number }): { x: number; y: number } {
+function wheelCentre(o: { x: number; y: number }, bounds: { width: number; height: number }): { x: number; y: number } {
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
   return { x: clamp(o.x, EXTENT, bounds.width - EXTENT), y: clamp(o.y, EXTENT, bounds.height - EXTENT - HELP) };
 }
 
-export function GameWheel({ items, center, origin, bounds, press, label: given, level, onRun, onBack, onClose }: GameWheelProps) {
+export function GameWheel({ items, center, origin, bounds, press, label, level, onRun, onBack, onClose }: GameWheelProps) {
   const { t } = useTranslation(['game', 'common']);
-  const label = given ?? t('wheel.label');
   const root = useRef<HTMLDivElement>(null);
   const uid = useId().replace(/[^\w-]/g, '');
   const [sel, setSel] = useState<Sel>(null);
@@ -161,6 +154,12 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
     const r = root.current?.getBoundingClientRect();
     return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 };
   };
+  /** The pointer at `x`, `y` has moved far enough from where the wheel opened, which is off the centre once that moved inward. */
+  const settles = (x: number, y: number) => {
+    const m = centreOf();
+    const o = live.current.origin && c ? { x: m.x + (live.current.origin.x - c.x), y: m.y + (live.current.origin.y - c.y) } : m;
+    return Math.hypot(x - o.x, y - o.y) >= SETTLE_PX;
+  };
   /** The slot under a point from the centre; an empty slot is none. */
   const slotAt = (dx: number, dy: number): Sel => {
     const s = wheelPick(dx, dy, live.current.items.length);
@@ -189,10 +188,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
     const l = live.current;
     if (!press || l.released) return;
     const m = centreOf();
-    if (!l.settled) {
-      const o = l.origin && c ? { x: m.x + (l.origin.x - c.x), y: m.y + (l.origin.y - c.y) } : m;
-      l.settled = Math.hypot(press.x - o.x, press.y - o.y) >= SETTLE_PX;
-    }
+    if (!l.settled) l.settled = settles(press.x, press.y);
     // Until it settles the pointer is where the wheel opened: its centre.
     const s: Sel = l.settled ? slotAt(press.x - m.x, press.y - m.y) : 'cancel';
     if (s !== 'cancel') l.left = true;
@@ -220,9 +216,9 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
     clearTimeout(l.resting);
     l.released = true;
     if ((s !== null && s === l.opener) || turned(s)) return;
-    const then = wheelRelease(s, press.ms, l.left);
-    if (then === 'run') runRef.current(s as number);
-    else if (then === 'close') l.onClose();
+    // The slot under the release runs; a short press that never left the centre keeps the wheel; anything else closes.
+    if (typeof s === 'number') runRef.current(s);
+    else if (press.ms >= TAP_MS || l.left) l.onClose();
     // Each forwarded press is new; the rest is read through `live`.
   }, [press]);
 
@@ -234,9 +230,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
     const onMove = (e: PointerEvent) => {
       const l = live.current;
       if (!l.settled) {
-        const m = centreOf();
-        const o = l.origin && c ? { x: m.x + (l.origin.x - c.x), y: m.y + (l.origin.y - c.y) } : m;
-        if (Math.hypot(e.clientX - o.x, e.clientY - o.y) < SETTLE_PX) return;
+        if (!settles(e.clientX, e.clientY)) return;
         l.settled = true;
       }
       setSel(pick(e));
@@ -284,7 +278,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
     e.preventDefault();
   };
 
-  const cur = typeof sel === 'number' ? (items[sel] ?? undefined) : undefined;
+  const cur = typeof sel === 'number' ? items[sel] : undefined;
   const place: CSSProperties | undefined = c ? { position: 'absolute', left: c.x - HALF, top: c.y - HALF } : undefined;
   return (
     <div ref={root} className={styles.wheel} style={place} data-stub="GameWheel" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKey}>

@@ -9,7 +9,6 @@
   --dr-gap: var(--ef-sp-14);
   --dr-h: var(--ef-sp-34);
   --dr-miss: color-mix(in srgb, var(--ef-danger-vivid) 60%, var(--dr-ink));
-  --dr-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-ink) 8%, transparent) 4px 5px);
   --dr-hatch-miss: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-miss) 28%, transparent) 4px 5.5px);
 
   position: relative;
@@ -84,11 +83,6 @@ button.hit:focus-visible {
   border-left: 8px solid currentColor;
 }
 
-.row[data-mark='auto'] .lead {
-  background: var(--dr-hatch), var(--dr-lead);
-  color: var(--ef-k-w60);
-}
-
 .row[data-mark='missing'] .lead {
   background: var(--dr-hatch-miss), var(--dr-lead);
   color: var(--dr-miss);
@@ -103,7 +97,6 @@ button.hit:focus-visible {
   box-shadow: inset 3px 0 0 var(--ef-g-reddot);
 }
 
-.row[data-mark='changed'] .lead,
 .row[data-mark='ok'] .lead {
   color: var(--ef-accent);
 }
@@ -134,12 +127,6 @@ button.hit:focus-visible {
   display: block;
 }
 
-.auto {
-  display: grid;
-  place-items: center;
-  gap: var(--ef-sp-2);
-}
-
 .title,
 .sub,
 .label,
@@ -168,18 +155,6 @@ button.hit:focus-visible {
   color: var(--dr-miss);
 }
 
-/* subFirst: the kind above the name, two lines. */
-.stack {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--ef-sp-2);
-  min-width: 0;
-  padding: var(--ef-sp-4) 0;
-  line-height: 1.3;
-}
-
-.tags,
 .chips {
   display: flex;
   flex: none;
@@ -212,39 +187,6 @@ button.hit:focus-visible {
   text-align: right;
   font: var(--ef-fw-medium) var(--ef-fs-12h) / 1 var(--ef-font-num);
   color: var(--ef-k-w80);
-}
-
-/* NEW at the top right: the game's new_bg tag (its point to the left) in yellow, dark letters. */
-.badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
-  width: 32px;
-  height: 16px;
-  padding-left: var(--ef-sp-4);
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: 800 var(--ef-fs-micro) / 16px var(--ef-font-num);
-  letter-spacing: 0.04em;
-  text-align: center;
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
-  pointer-events: none;
-}
-
-:global(html[data-kit]) .badge {
-  clip-path: none;
-  background: none;
-}
-
-:global(html[data-kit]) .badge::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  z-index: -1;
-  background: var(--ef-accent);
-  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
-  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 
 .end {

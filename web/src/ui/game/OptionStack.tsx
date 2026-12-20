@@ -114,7 +114,7 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
         >
           <span className={styles.plate} aria-hidden="true" />
           <span className={styles.ico} data-sprite={isSprite(it.icon) || undefined} aria-hidden="true">
-            {isSprite(it.icon) ? <RowSprite name={it.icon} /> : <Icon name={it.icon} size={24} />}
+            {isSprite(it.icon) ? <KitGlyph name={it.icon} size={ROW_SPRITE[it.icon][0]} height={ROW_SPRITE[it.icon][1]} plain={<Icon name={ROW_SPRITE[it.icon][2]} size={24} />} /> : <Icon name={it.icon} size={24} />}
           </span>
           {!compact && <span className={styles.name}>{it.label}</span>}
         </button>
@@ -127,9 +127,4 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
       )}
     </div>
   );
-}
-
-function RowSprite({ name }: { name: OptionSprite }) {
-  const [w, h, plain] = ROW_SPRITE[name];
-  return <KitGlyph name={name} size={w} height={h} plain={<Icon name={plain} size={24} />} />;
 }

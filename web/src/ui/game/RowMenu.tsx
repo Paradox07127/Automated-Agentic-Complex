@@ -24,11 +24,11 @@ export interface RowMenuProps {
 export function RowMenu({ label, items, onClose }: RowMenuProps) {
   const box = useRef<HTMLDivElement>(null);
   // The key that opened the menu: pressing it again is its own toggle, and focus goes back to it.
-  const opener = useRef<Element | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    opener.current = document.activeElement;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     box.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const out = (e: MouseEvent) => {
       const at = e.target as Node;
@@ -38,7 +38,7 @@ export function RowMenu({ label, items, onClose }: RowMenuProps) {
     return () => document.removeEventListener('mousedown', out);
   }, []);
   const back = () => {
-    (opener.current as HTMLElement | null)?.focus?.();
+    opener.current?.focus();
     onClose();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

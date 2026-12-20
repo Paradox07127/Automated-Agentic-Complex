@@ -14,7 +14,6 @@ const ROWS: GameTableRow[] = [
   {
     id: 'r2',
     tone: 'fail',
-    defaultOpen: true,
     cells: { at: '13:40', use: '后台整理', res: '校验没通过', what: '模型返回的条目缺少来源', ms: '12 s', model: 'gpt-5.5-mini' },
     body: '模型返回的 3 条里有 1 条没有来源，整批没有写入。',
     end: '生成记录 ›',

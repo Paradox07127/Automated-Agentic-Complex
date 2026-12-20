@@ -20,7 +20,6 @@ const PLAIN = {
   ui_main_menu_option_btn: 'tune',
   icon_sns_chat_emoticon: 'user',
   icon_explore: 'bolt',
-  icon_mission_plot: 'play',
   icon_settings_video: 'sun',
   icon_settings_account: 'privacy',
   icon_settings_key: 'keys',
@@ -79,4 +78,9 @@ export function KitGlyph({ name, size = 25, height = size, label, plain }: KitGl
       {plain ?? (PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />)}
     </span>
   );
+}
+
+/** A game sprite's name draws its KitGlyph, a line icon's name the Icon, both at `size`. */
+export function GlyphOrIcon({ name, size }: { name: IconName | KitGlyphName; size: 16 | 20 }) {
+  return isKitGlyph(name) ? <KitGlyph name={name} size={size} /> : <Icon name={name} size={size} />;
 }

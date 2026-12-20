@@ -25,8 +25,8 @@ describe('GameWheel forwarded press', () => {
   function pressed(items: readonly (GameWheelItem | null)[] = ITEMS) {
     const onRun = vi.fn();
     const onClose = vi.fn();
-    const view = render(<GameWheel items={items} center={CENTER} onRun={onRun} onClose={onClose} />);
-    const send = (press: Press) => act(() => void view.rerender(<GameWheel items={items} center={CENTER} onRun={onRun} onClose={onClose} press={press} />));
+    const view = render(<GameWheel items={items} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} />);
+    const send = (press: Press) => act(() => void view.rerender(<GameWheel items={items} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} press={press} />));
     return { onRun, onClose, send };
   }
 

@@ -10,8 +10,8 @@ export interface MailNoteProps {
   time: ReactNode;
   /** 正文第一段 */
   lead: ReactNode;
-  /** 引文块的小标题和内容；不给不画 */
-  quote?: { title: string; body: ReactNode };
+  /** 引文块的小标题和内容 */
+  quote: { title: string; body: ReactNode };
   /** 可改的那一句 */
   text: string;
   /** 改之前的原句：改过时 Esc 改回它 */
@@ -33,12 +33,10 @@ export function MailNote({ title, kind, time, lead, quote, text, original, textL
       </header>
       <div className={styles.bd}>
         {lead}
-        {quote && (
-          <div className={styles.src}>
-            <b>{quote.title}</b>
-            {quote.body}
-          </div>
-        )}
+        <div className={styles.src}>
+          <b>{quote.title}</b>
+          {quote.body}
+        </div>
         {/* One line: a memory is one sentence, so Enter adds no line break. */}
         <textarea
           ref={textRef}

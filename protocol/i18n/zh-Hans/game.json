@@ -9,14 +9,12 @@
   },
   "darkRow": {
     "missing": "缺少资源",
-    "auto": "自动触发",
     "markSuffix": "，{{word}}"
   },
   "gameTabs": {
     "more_other": "另外 {{count}} 个页签"
   },
   "wheel": {
-    "label": "快捷轮盘",
     "cancelHint": "松开或点击空白处关闭",
     "run": "直接执行",
     "select": "选择"

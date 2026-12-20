@@ -6,9 +6,9 @@ export interface SnsHeadProps {
   /** 名字（话题名） */
   title: string;
   /** 名字后的一行灰字 */
-  meta?: string;
+  meta: string;
   /** 端板上的圆钮，一般是 MoreMenu */
-  menu?: ReactNode;
+  menu: ReactNode;
 }
 
 export function SnsHead({ title, meta, menu }: SnsHeadProps) {
@@ -18,7 +18,7 @@ export function SnsHead({ title, meta, menu }: SnsHeadProps) {
       <b className={styles.name} title={title}>
         {title}
       </b>
-      {meta && <small className={styles.meta}>{meta}</small>}
+      <small className={styles.meta}>{meta}</small>
       <span className={styles.obj} aria-hidden="true">
         <i className={styles.lead} />
         <i className={styles.bar} />
@@ -28,7 +28,7 @@ export function SnsHead({ title, meta, menu }: SnsHeadProps) {
       <span className={styles.tex}>
         <i className={styles.mk} data-at="t" aria-hidden="true" />
         <i className={styles.mk} data-at="b" aria-hidden="true" />
-        {menu && <span className={styles.key}>{menu}</span>}
+        <span className={styles.key}>{menu}</span>
       </span>
       <span className={styles.rgb} aria-hidden="true">
         <i />

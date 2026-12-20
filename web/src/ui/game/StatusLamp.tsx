@@ -1,5 +1,6 @@
 import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
+import { StateGlyph } from './StateGlyph';
 import styles from './StatusLamp.module.css';
 
 /** 游戏方灯（工厂 state_* 灯）配状态词：14 px 色块加深框，形状随状态——成功实心绿、在跑蓝灯带圆环、待处理黄灯闪带菱形、注意黄灯带 ▲、失败红灯带 ×、空闲空心灰、已停空心灰带横杠。sm 是行内的 8 px 小标，形状取 status.ts 的 shape：✓ 成功、■ 失败、▲ 注意、◆ 待处理、○ 在跑、• 空闲、□ 已停。状态词和形状取 domain/status.ts。用在页面的行里；桌面上她头顶的小圆标是 StatusMark。 */
@@ -20,7 +21,9 @@ export function StatusLamp({ state, label, onDark, size = 'md', wrap }: StatusLa
   const v = stateVisual(state);
   return (
     <span className={styles.lamp} data-stub="StatusLamp" data-tone={v.tone} data-shape={v.shape} data-size={size} data-on-dark={onDark || undefined} data-wrap={wrap || undefined}>
-      <i className={styles.light} aria-hidden="true" />
+      <i className={styles.light} aria-hidden="true">
+        {size === 'sm' && <StateGlyph shape={v.shape} size={8} />}
+      </i>
       <span className={styles.word}>{label ?? v.label}</span>
     </span>
   );

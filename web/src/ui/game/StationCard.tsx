@@ -29,7 +29,7 @@ export interface StationCardProps {
   /** 改写底边的状态词 */
   stateLabel?: string;
   /** 底边的一句原因 */
-  why?: ReactNode;
+  why?: string;
   selected?: boolean;
   /** 在一排工位卡（role=tablist）里：写 role=tab、aria-selected；否则是按钮、aria-pressed */
   tab?: boolean;
@@ -54,7 +54,7 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       role={tab ? 'tab' : undefined}
       aria-selected={tab ? selected : undefined}
       aria-pressed={tab ? undefined : selected}
-      aria-label={typeof why === 'string' ? t('stationCard.labelWhy', { name, state: word, why }) : t('stationCard.label', { name, state: word })}
+      aria-label={why != null ? t('stationCard.labelWhy', { name, state: word, why }) : t('stationCard.label', { name, state: word })}
       onClick={onSelect}
     >
       <span className={styles.no}>

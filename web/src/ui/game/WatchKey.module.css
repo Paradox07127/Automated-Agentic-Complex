@@ -38,7 +38,7 @@
   transform-style: preserve-3d;
 }
 
-/* Highlighted: the whole face brightens and the key rises (keyboard_btn's clip, useKeyHover). Pressed is the game's
+/* Highlighted: the whole face brightens and the key rises (keyboard_btn's clip, useClipHover). Pressed is the game's
    Normal: back at once. */
 .key:hover [data-tone],
 .key:focus-visible [data-tone] {

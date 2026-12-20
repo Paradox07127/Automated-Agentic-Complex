@@ -15,7 +15,7 @@ export interface GameTableProps {
   selected?: string | null;
   /** 点一行（开合之外顺带选中） */
   onSelect?: (id: string) => void;
-  /** 受控：展开的行 id；给了就不看各行的 defaultOpen */
+  /** 受控：展开的行 id */
   expanded?: readonly string[];
   /** 开合一行后要展开的行 id */
   onExpandedChange?: (ids: string[]) => void;
@@ -37,12 +37,10 @@ export interface GameTableRow {
   /** 行尾操作 */
   end?: ReactNode;
   tone?: 'fail' | 'run';
-  /** 初始展开（出错的、等你处理的） */
-  defaultOpen?: boolean;
 }
 
 export function GameTable({ label, columns, endWidth = 'auto', rows, selected = null, onSelect, expanded, onExpandedChange }: GameTableProps) {
-  const [inner, setInner] = useState(() => new Set(rows.filter((r) => r.defaultOpen).map((r) => r.id)));
+  const [inner, setInner] = useState(() => new Set<string>());
   const open = expanded ? new Set(expanded) : inner;
   const grid = {
     '--gt-wide': columns.map((c) => c.width).join(' '),

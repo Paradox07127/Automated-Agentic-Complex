@@ -43,8 +43,8 @@ export function FactTags({ items }: FactTagsProps) {
 
 /** 两列键值（.cr-kv）：键在左、值靠右加粗，每条下面一道细线；num 的值用数字字体、粗体。窄于 280 px 时排成一列。 */
 export interface FactPairsProps {
-  /** 各条，按行从左到右排成两列；title 默认是文字值本身，放不下时悬停看全文 */
-  items: Array<{ key: string; value: ReactNode; num?: boolean; title?: string }>;
+  /** 各条，按行从左到右排成两列；文字值放不下时悬停看全文 */
+  items: Array<{ key: string; value: ReactNode; num?: boolean }>;
 }
 
 export function FactPairs({ items }: FactPairsProps) {
@@ -54,7 +54,7 @@ export function FactPairs({ items }: FactPairsProps) {
         {items.map((it) => (
           <div key={it.key}>
             <dt>{it.key}</dt>
-            <dd className={it.num ? 'num' : undefined} data-num={it.num || undefined} title={it.title ?? (typeof it.value === 'string' ? it.value : undefined)}>
+            <dd className={it.num ? 'num' : undefined} data-num={it.num || undefined} title={typeof it.value === 'string' ? it.value : undefined}>
               {it.value}
             </dd>
           </div>

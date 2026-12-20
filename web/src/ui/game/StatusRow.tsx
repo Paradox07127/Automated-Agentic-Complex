@@ -23,8 +23,6 @@ export interface StatusRowProps {
   items: readonly StatusRowItem[];
   /** 在舞台上的位置和大小；不给时随排版铺开 */
   box?: Box;
-  /** 读屏名称，默认「组件状态」 */
-  label?: string;
 }
 
 /** The word of a lamp whose tone is ok, which the cell keeps out of view; undefined for any other state. */
@@ -34,10 +32,10 @@ function okWord(state: ReactNode): string | undefined {
   return v.tone === 'ok' ? (state.props.label ?? v.label) : undefined;
 }
 
-export function StatusRow({ items, box, label }: StatusRowProps) {
+export function StatusRow({ items, box }: StatusRowProps) {
   const { t } = useTranslation('game');
   return (
-    <div className={styles.status} {...(box && placeAt(box))} role="group" aria-label={label ?? t('statusRow.label')} data-stub="StatusRow">
+    <div className={styles.status} {...(box && placeAt(box))} role="group" aria-label={t('statusRow.label')} data-stub="StatusRow">
       {items.map((it) => {
         const tip = okWord(it.state);
         const cell = { className: styles.item, 'data-failed': it.failed || undefined, 'data-quiet': tip !== undefined || undefined, title: tip };

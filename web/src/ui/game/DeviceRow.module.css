@@ -67,17 +67,6 @@
   white-space: nowrap;
 }
 
-.tag {
-  display: inline-block;
-  margin-left: var(--ef-sp-8);
-  padding: 0 5px;
-  color: color-mix(in srgb, var(--ef-g-watch-ink) 66%, transparent);
-  font: var(--ef-fw-semibold) 11px / 16px var(--ef-font-num);
-  letter-spacing: 0.08em;
-  vertical-align: 2px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-g-watch-ink) 25%, transparent);
-}
-
 .sub {
   overflow: hidden;
   color: color-mix(in srgb, var(--ef-g-watch-ink) 66%, transparent);

@@ -4,7 +4,7 @@ import styles from './ExpandRow.module.css';
 
 /**
  * 可展开行：整行是开合键，左端旋转箭头；Enter / 空格切换，→ 展开，← 收起，Esc 不管。出错红底红左条、在跑蓝左条、选中黄左条。
- * 开合不记；出错或等你处理的那行由调用方给 defaultOpen。行尾的操作不跟着开合。
+ * 开合不记。行尾的操作不跟着开合。
  */
 export interface ExpandRowProps {
   /** 行内容；在 GameTable 里是按列排好的格子 */
@@ -15,8 +15,6 @@ export interface ExpandRowProps {
   end?: ReactNode;
   /** 受控的开合 */
   open?: boolean;
-  /** 不受控时的初始开合 */
-  defaultOpen?: boolean;
   onToggle?: (open: boolean) => void;
   /** 点了这一行（有没有展开体都算），开合之前 */
   onActivate?: () => void;
@@ -24,15 +22,13 @@ export interface ExpandRowProps {
   tone?: 'fail' | 'run';
   /** 选中：黄左条 */
   selected?: boolean;
-  /** 读屏名称；不给就读行里的字 */
-  label?: string;
 }
 
 /** Set by GameTable: its rows lay their cells on the table's columns. */
 export const InTable = createContext(false);
 
-export function ExpandRow({ children, body, end, open: openProp, defaultOpen = false, onToggle, onActivate, tone, selected, label }: ExpandRowProps) {
-  const [inner, setInner] = useState(defaultOpen);
+export function ExpandRow({ children, body, end, open: openProp, onToggle, onActivate, tone, selected }: ExpandRowProps) {
+  const [inner, setInner] = useState(false);
   const open = openProp ?? inner;
   const bodyId = useId();
   const table = useContext(InTable);
@@ -60,7 +56,7 @@ export function ExpandRow({ children, body, end, open: openProp, defaultOpen = f
     <div className={styles.item} data-stub="ExpandRow" data-tone={tone} data-selected={selected || undefined} data-open={(expandable && open) || undefined}>
       <div className={styles.line}>
         {expandable ? (
-          <div role="button" tabIndex={0} className={styles.row} aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={label} onClick={() => { onActivate?.(); set(!open); }} onKeyDown={onKeyDown}>
+          <div role="button" tabIndex={0} className={styles.row} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => { onActivate?.(); set(!open); }} onKeyDown={onKeyDown}>
             {content}
           </div>
         ) : (

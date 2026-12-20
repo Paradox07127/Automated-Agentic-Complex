@@ -18,11 +18,6 @@
   font: var(--ef-fw-bold) var(--ef-fs-16) / 1 var(--ef-font-num);
 }
 
-.note {
-  color: var(--ef-k-w60);
-  font-size: var(--ef-fs-12h);
-}
-
 .sp {
   flex: 1;
 }

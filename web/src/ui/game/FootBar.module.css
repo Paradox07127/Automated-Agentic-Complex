@@ -63,16 +63,6 @@
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }
 
-/* Whole-screen foot (.o-foot): 74 high, black at 50 % under a white 20 % top line, 60 in at each end, 14 apart. */
-.bar[data-look='veil'] {
-  flex-wrap: nowrap;
-  gap: var(--ef-sp-14);
-  min-height: 74px;
-  padding: 0 var(--ef-sp-60);
-  border-top: var(--ef-lw-hair) solid var(--ef-k-veil-line);
-  background: var(--ef-k-veil);
-}
-
 /* A paper panel's foot (.k-pal .ft): no plate, a grey top line, grey 12 px words; key hints 16 apart. */
 .bar[data-look='paper'] {
   --ef-kbd-legend: var(--ef-kit-foot-paper-ink);

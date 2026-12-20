@@ -9,14 +9,12 @@
   },
   "darkRow": {
     "missing": "リソースなし",
-    "auto": "自動発動",
     "markSuffix": "、{{word}}"
   },
   "gameTabs": {
     "more_other": "ほか {{count}} 個のタブ"
   },
   "wheel": {
-    "label": "クイックメニュー",
     "cancelHint": "離すか外側をクリックで閉じる",
     "run": "直接実行",
     "select": "選択"

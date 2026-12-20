@@ -9,7 +9,6 @@
   },
   "darkRow": {
     "missing": "Missing asset",
-    "auto": "Triggered automatically",
     "markSuffix": ", {{word}}"
   },
   "gameTabs": {
@@ -17,7 +16,6 @@
     "more_other": "{{count}} more tabs"
   },
   "wheel": {
-    "label": "Quick Wheel",
     "cancelHint": "Release or click outside to close",
     "run": "Run",
     "select": "Select"

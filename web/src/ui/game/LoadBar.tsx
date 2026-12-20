@@ -43,7 +43,7 @@ export function LoadBar({ fraction, name, variant = 'load', label, ok, threshold
     return () => clearTimeout(t);
   }, [done]);
   const ticks = thresholds.map((t) => (
-    <i key={t} className={styles.threshold} data-threshold="" style={{ '--t': Math.round(Math.min(1, Math.max(0, t)) * 100) / 100 } as CSSProperties} />
+    <i key={t} className={styles.threshold} data-threshold="" style={{ '--t': t } as CSSProperties} />
   ));
   if (variant === 'port')
     return (

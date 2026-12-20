@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { useControlled } from '../useControlled';
-import { isKitGlyph, KitGlyph, type KitGlyphName } from './KitGlyph';
+import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
 import styles from './GameTabs.module.css';
 
 export interface GameTab {
@@ -12,10 +12,6 @@ export interface GameTab {
   label: string;
   /** 线框图标名，或游戏图标的贴图名（角色页面板用游戏图标） */
   icon: IconName | KitGlyphName;
-  /** 标签后的数字角标 */
-  count?: number;
-  /** 有没保存或不是默认的改动：标签后一个橙点 */
-  changed?: boolean;
   /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
 }
@@ -23,8 +19,6 @@ export interface GameTab {
 /** 面板内的文字页签（游戏 CharInfo 档案页）：每格「图标 标签」，各格等宽铺满整条、字不压缩、任何宽度都是本档字号；未选浅灰斜纹，右上一枚条码角标；选中深灰实底带影，标签前一道黄竖条；条下一根白线，最右 4 px 是黄的。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
 export interface GameTabsProps {
   tabs: GameTab[];
-  /** md：角色页右侧面板的 40 高、15 号字（默认）；lg：16 号字、格内边距更宽 */
-  size?: 'md' | 'lg';
   /** 当前页签 id */
   value: string;
   /** 读屏名称 */
@@ -79,7 +73,7 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   return keep;
 }
 
-export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabsProps) {
+export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -87,13 +81,12 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
   const bar = useRef<HTMLDivElement>(null);
   const moreKey = useRef<HTMLButtonElement>(null);
   const moreBox = useRef<HTMLDivElement>(null);
-  const id = useId();
   const sel = tabs.findIndex((t) => t.id === current);
 
   // Which tabs the bar holds; null while every tab fits at its own width.
   const [keep, setKeep] = useState<boolean[] | null>(null);
   const [menu, setMenu] = useState(false);
-  const shape = tabs.map((t) => `${t.id}:${t.label}:${t.count ?? ''}:${t.changed ? 1 : 0}`).join('|');
+  const shape = tabs.map((t) => `${t.id}:${t.label}`).join('|');
   useLayoutEffect(() => {
     const row = head.current;
     const list = bar.current;
@@ -155,7 +148,7 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
     if (leaving === null) return;
     const plate = bar.current?.querySelector('[data-leaving]');
     const run = plate ? closeTab(plate) : null;
-    if (!run) {
+    if (!plate || !run) {
       setLeaving(null);
       return;
     }
@@ -163,28 +156,23 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
       () => setLeaving(null),
       () => undefined,
     );
-    return () => plate?.getAnimations?.().forEach((a) => a.cancel());
+    return () => plate.getAnimations().forEach((a) => a.cancel());
   }, [leaving]);
 
   // Steps through the tabs in the bar; the menu holds the rest.
-  const go = (p: number, focus: boolean) => {
-    const n = vis.length;
-    const j = vis[(p + n) % n];
-    const t = j == null ? undefined : tabs[j];
-    if (!t || j == null) return;
-    if (t.id !== current) setCurrent(t.id);
-    if (focus) refs.current[j]?.focus();
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = STEP[e.key];
-    if (!step || vis.length === 0) return;
+    const n = vis.length;
+    if (!step || n === 0) return;
     e.preventDefault();
-    go(step(Math.max(0, vis.indexOf(index)), vis.length), true);
+    const j = vis[(step(Math.max(0, vis.indexOf(index)), n) + n) % n]!;
+    const t = tabs[j]!;
+    if (t.id !== current) setCurrent(t.id);
+    refs.current[j]?.focus();
   };
 
   return (
-    <div className={styles.root} data-stub="GameTabs" data-size={size}>
+    <div className={styles.root} data-stub="GameTabs">
       <div ref={head} className={styles.head}>
         <div ref={bar} role="tablist" aria-label={label} className={styles.bar} onKeyDown={onKeyDown}>
           {tabs.map((t, i) => {
@@ -199,7 +187,6 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
                 role="tab"
                 className={styles.tab}
                 aria-selected={on}
-                aria-describedby={t.changed ? `${id}-chg` : undefined}
                 aria-description={t.dormant}
                 title={t.dormant}
                 tabIndex={i === index ? 0 : -1}
@@ -213,17 +200,11 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}
                 <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                  {t.dormant ? <Icon name="lock" size={14} /> : <TabIcon name={t.icon} size={20} />}
+                  {t.dormant ? <Icon name="lock" size={14} /> : <GlyphOrIcon name={t.icon} size={20} />}
                 </span>
                 <span className={styles.name} data-g={on ? 'slcName' : undefined}>
                   {t.label}
                 </span>
-                {t.count != null && (
-                  <span className={styles.n} aria-hidden="true">
-                    {t.count}
-                  </span>
-                )}
-                {t.changed && <i className={styles.dot} aria-hidden="true" />}
               </button>
             );
           })}
@@ -249,24 +230,14 @@ export function GameTabs({ tabs, value, label, size = 'md', onChange }: GameTabs
                     setCurrent(t.id);
                   }}
                 >
-                  <TabIcon name={t.dormant ? 'lock' : t.icon} size={16} />
+                  <GlyphOrIcon name={t.dormant ? 'lock' : t.icon} size={16} />
                   {t.label}
-                  {t.changed && <i className={styles.dot} aria-hidden="true" />}
                 </button>
               ))}
             </div>
           )}
         </div>
       </div>
-      {tabs.some((t) => t.changed) && (
-        <span id={`${id}-chg`} hidden>
-          {tr('hasChanges')}
-        </span>
-      )}
     </div>
   );
-}
-
-function TabIcon({ name, size }: { name: IconName | KitGlyphName; size: 16 | 20 }) {
-  return isKitGlyph(name) ? <KitGlyph name={name} size={size} /> : <Icon name={name} size={size} />;
 }

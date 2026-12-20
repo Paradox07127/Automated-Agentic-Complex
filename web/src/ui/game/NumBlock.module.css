@@ -15,24 +15,6 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
-button.block {
-  width: 100%;
-  margin: 0;
-  border: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-button.block:hover {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ef-g-frost) 90%, var(--nb-ink)), color-mix(in srgb, var(--ef-g-frost) 55%, var(--ef-g-state-ink)));
-}
-
-button.block:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .block::before {
   content: '';
   position: absolute;
@@ -82,16 +64,4 @@ button.block:focus-visible {
 
 .block[data-warn] .value {
   color: var(--ef-k-warn-figure);
-}
-
-/* A badge takes the bracket's corner. */
-.block:has(> .badge)::before {
-  content: none;
-}
-
-.badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: flex;
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import styles from './NumBlock.module.css';
 
-/** 数字块：深色斜向渐变板，小标签、大数字（可带单位）、一行补充；警示时橙框橙数字；右上角可放一个角标（NEW、红点）。两种主题下都是深色。 */
+/** 数字块：深色斜向渐变板，小标签、大数字（可带单位）、一行补充；警示时橙框橙数字。两种主题下都是深色。 */
 export interface NumBlockProps {
   /** 小标签 */
   label: string;
@@ -13,15 +13,11 @@ export interface NumBlockProps {
   note?: ReactNode;
   /** 警示：橙框、橙数字 */
   warn?: boolean;
-  /** 右上角角标 */
-  badge?: ReactNode;
-  /** 给了整块就是按钮 */
-  onClick?: () => void;
 }
 
-export function NumBlock({ label, value, unit, note, warn, badge, onClick }: NumBlockProps) {
-  const inner = (
-    <>
+export function NumBlock({ label, value, unit, note, warn }: NumBlockProps) {
+  return (
+    <div className={styles.block} data-stub="NumBlock" data-warn={warn || undefined} data-depth="">
       <span className={styles.label}>{label}</span>
       <b className={`${styles.value} num`}>
         {value}
@@ -32,15 +28,6 @@ export function NumBlock({ label, value, unit, note, warn, badge, onClick }: Num
           {note}
         </span>
       )}
-      {badge != null && <span className={styles.badge}>{badge}</span>}
-    </>
-  );
-  const own = { className: styles.block, 'data-stub': 'NumBlock', 'data-warn': warn || undefined, 'data-depth': '' };
-  return onClick ? (
-    <button type="button" {...own} onClick={onClick}>
-      {inner}
-    </button>
-  ) : (
-    <div {...own}>{inner}</div>
+    </div>
   );
 }

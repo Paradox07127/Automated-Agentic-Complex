@@ -25,11 +25,9 @@ export const PopDemos: Array<{ name: string; props: PopProps }> = [
     },
   },
   {
-    name: 'dark',
+    name: 'no-actions',
     props: {
       open: true,
-      head: 'dark',
-      width: 340,
       title: '快捷键',
       children: (
         <KV
@@ -46,7 +44,6 @@ export const PopDemos: Array<{ name: string; props: PopProps }> = [
     name: 'long-title',
     props: {
       open: true,
-      width: 340,
       title: '把「整理本周提交周报并按项目分组发给我」的产物换成第二版吗',
       children: <p>第一版留在交付记录里。</p>,
       actions: (
@@ -61,7 +58,6 @@ export const PopDemos: Array<{ name: string; props: PopProps }> = [
     name: 'long-body',
     props: {
       open: true,
-      head: 'dark',
       width: 540,
       title: '本轮读取的文件',
       children: (

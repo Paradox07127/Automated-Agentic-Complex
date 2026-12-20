@@ -57,11 +57,18 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
       window.removeEventListener('pointercancel', up);
     };
   }, [press]);
+  // A hidden page does not turn the banner.
+  const [shown, setShown] = useState(() => !document.hidden);
   useEffect(() => {
-    if (still || fxCalm() || held || items.length < 2) return;
+    const follow = () => setShown(!document.hidden);
+    document.addEventListener('visibilitychange', follow);
+    return () => document.removeEventListener('visibilitychange', follow);
+  }, []);
+  useEffect(() => {
+    if (still || fxCalm() || held || !shown || items.length < 2) return;
     const t = window.setInterval(() => setI((v) => v + 1), NEWS_MS);
     return () => window.clearInterval(t);
-  }, [still, held, items.length, turned]);
+  }, [still, held, shown, items.length, turned]);
   const n = Math.max(items.length, 1);
   const at0 = ((i % n) + n) % n;
   const item = items[at0];
