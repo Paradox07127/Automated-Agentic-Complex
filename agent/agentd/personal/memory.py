@@ -175,6 +175,13 @@ class Memory:
         self.db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (fact_id,))
         self.db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=?)", (fact_id,))
 
+    def _supersede(self, fact_id, states=('active',)):
+        """Under lock: mark fact_id's rows in states corrected for its next version, with their FTS rows and its sightings gone."""
+        marks = ','.join('?' * len(states))
+        self.db.execute(f"DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state IN ({marks}))", (fact_id, *states))
+        self.db.execute(f"UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ({marks})", (fact_id, *states))
+        self.db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (fact_id,))
+
     def _tombstone(self, fact_id, within=None):
         """Suppress existing sources as well as the deleted words (normalized_text), and drop every affected fact's
         search rows; the caller retires fact_id itself.

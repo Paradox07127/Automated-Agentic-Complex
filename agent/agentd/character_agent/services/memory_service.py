@@ -76,36 +76,34 @@ class MemoryJournal:
         db.execute("DELETE FROM memory_agent_runs WHERE started_at<?", (now - RUN_KEEP,))
 
     def list(self, limit=50):
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
-            raise ValueError("invalid_limit")
         with self.memory.lock:
-            self._purge()
-            rows = self.memory.db.execute("SELECT run_id,backend,model,character_id,started_at,finished_at,state,"
-                "prompt_version,redacted_reason FROM memory_agent_runs ORDER BY started_at DESC,rowid DESC LIMIT ?", (limit,)).fetchall()
-            self.memory.db.commit()
+            # Until the hourly purge runs, an expired detail reads as purged.
+            rows = self.memory.db.execute("SELECT run_id,backend,model,character_id,started_at,finished_at,state,prompt_version,"
+                "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
+                " FROM memory_agent_runs ORDER BY started_at DESC,rowid DESC LIMIT ?", (self.clock() - DETAIL_KEEP, limit)).fetchall()
         keys = ("run_id", "backend", "model", "character_id", "started_at", "finished_at", "state", "prompt_version", "redacted_reason")
         return [dict(zip(keys, row)) for row in rows]
 
     def index(self, start, end, kinds):
         """Content-free daily projection for the timeline's run inspector."""
         with self.memory.lock:
-            self._purge()
             rows=self.memory.db.execute("SELECT r.run_id,r.backend,r.model,r.started_at,r.finished_at,r.state,r.prompt_version,"
                 "MIN(e.start),MAX(e.end),MIN(e.id) FROM memory_agent_runs r LEFT JOIN episodes e ON e.run_id=r.run_id "
                 "WHERE r.started_at>=? AND r.started_at<? GROUP BY r.run_id ORDER BY r.started_at DESC,r.rowid DESC",(start,end)).fetchall()
-            self.memory.db.commit()
         return [{'run_id':ident,'kind':version.removesuffix('-v2'),'backend':backend,'model':model,'started_at':at,
             'span_start':first,'span_end':last,'episode_id':episode,'outcome':state,'error':None,'attempt':1,
             'duration_ms':round(((done or at)-at)*1000),'reasons':[]} for ident,backend,model,at,done,state,version,first,last,episode in rows
             if version.removesuffix('-v2') in kinds]
 
     def get(self, run_id):
+        expired = self.clock() - DETAIL_KEEP
         with self.memory.lock:
-            self._purge()
-            row = self.memory.db.execute("SELECT backend,model,character_id,started_at,finished_at,state,prompt_version,"
-                "input_sha256,detail,redacted_reason FROM memory_agent_runs WHERE run_id=?", (run_id,)).fetchone()
+            # Until the hourly purge runs, an expired detail reads as purged.
+            row = self.memory.db.execute("SELECT backend,model,character_id,started_at,finished_at,state,prompt_version,input_sha256,"
+                "CASE WHEN started_at<? THEN NULL ELSE detail END,"
+                "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
+                " FROM memory_agent_runs WHERE run_id=?", (expired, expired, run_id)).fetchone()
             events = self.memory.db.execute("SELECT seq,at,event,metadata FROM memory_agent_events WHERE run_id=? ORDER BY seq", (run_id,)).fetchall()
-            self.memory.db.commit()
         if row is None:
             return None
         keys = ("backend", "model", "character_id", "started_at", "finished_at", "state", "prompt_version", "input_sha256", "detail", "redacted_reason")
@@ -179,7 +177,6 @@ class MemoryTurn:
             if not self.allowed or self.memory._paused() or not current():
                 return
             self.epoch = self.memory.content_epoch
-            self.journal._purge()
             # Preserve the assembled request and visible output, never a pretend chain of thought.
             request = dump(self.request)
             detail = {"user_input": self.text, "request": request, "request_truncated": False,
@@ -266,7 +263,7 @@ class MemoryTurn:
                 db.execute("UPDATE memory_agent_runs SET detail=? WHERE run_id=?", (dump(detail), self.run_id))
 
     def call(self, name, args, call_id=None):
-        if name != "memory_propose" or not isinstance(args, dict):
+        if not isinstance(args, dict):
             return tool_error("invalid_memory_proposal")
         digest = hashlib.sha256(dump(args).encode()).hexdigest()
         with self.memory.lock:
@@ -378,7 +375,7 @@ class MemoryTurn:
         if op == "add":
             if ident is not None or version is not None:
                 raise ValueError("invalid_memory_proposal")
-            explicit = isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
+            explicit = self._is_explicit_change(args)
             source, state = ("asserted_by_user", "active") if explicit else ("inferred_hypothesis", "candidate")
             # Her own guess must not bring back words the user had erased; the user asking again may.
             if not explicit and self.memory._suppressed(text):
@@ -394,8 +391,8 @@ class MemoryTurn:
             outcome, authority = ("stored", "current_user_message") if explicit else ("candidate", "model_proposed")
             self.stored.append(ident)
         elif op == "correct":
-            self.memory._retire_fact(ident)
-            db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (ident,))
+            self.memory._forget_words(ident)
+            self.memory._supersede(ident)
             version += 1
             self.memory._insert(ident, version, kind, text, "asserted_by_user", dump(["role_run:" + self.run_id]), None, owner=row[3],
                                 by="character")

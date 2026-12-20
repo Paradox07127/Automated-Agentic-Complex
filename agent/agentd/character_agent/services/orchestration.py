@@ -3,6 +3,7 @@ import hashlib
 
 from character_agent.services.interactions import REFUSED, approved
 from brain.language import localized
+from tool_gateway.registry import paged, tool
 
 
 SCHEDULE_ACTIONS = {
@@ -32,11 +33,6 @@ def _when(trigger):
         return ' '.join(['session_done', trigger.get('target') or '*', trigger.get('project') or '*'])
     days = trigger['weekdays'] if trigger['kind'] == 'daily' else [trigger['weekday']]
     return f"{trigger['kind']} {trigger['at']} ({','.join(map(str, days))})"
-
-
-def tool(name, description, properties=None, required=()):
-    return {'name': name, 'description': description, 'input_schema': {'type': 'object', 'properties': properties or {},
-        'required': list(required), 'additionalProperties': False}}
 
 
 class OrchestrationTurn:
@@ -197,8 +193,6 @@ class OrchestrationTurn:
             _validate_arguments(args, definitions[name])
             if name == 'desktop_live':
                 return self.live_offer()
-            if c.jobs is None:
-                raise ValueError('job_store_unavailable')
             if name == 'settings_read':
                 return self._settings_read()
             if name == 'settings_update':
@@ -230,14 +224,10 @@ class OrchestrationTurn:
                     return {'schedule': item, 'message': 'Saved disabled; it runs only after the user enables it on the schedules page.'}
                 if name == 'schedule_update':
                     return self._schedule_update(store, args)
-                records = store.list()
-                offset, limit = args.get('offset', 0), args.get('limit', 10)
-                page = records[offset:offset + limit]
-                return {'schedules': page, 'next_offset': offset + len(page) if offset + len(page) < len(records) else None}
+                page, after = paged(store.list(), args)
+                return {'schedules': page, 'next_offset': after}
             if name in ('goals_list', 'background_status'):
-                records = c.jobs.store.goals() if name == 'goals_list' else c.jobs.store.list(states=args.get('states') or None)
-                offset, limit = args.get('offset', 0), args.get('limit', 10)
-                page = records[offset:offset + limit]
+                page, after = paged(c.jobs.store.goals() if name == 'goals_list' else c.jobs.store.list(states=args.get('states') or None), args)
                 for record in page:
                     if 'objective' in record and len(record['objective']) > 4000:
                         record['objective'] = record['objective'][:4000]; record['objective_truncated'] = True
@@ -248,8 +238,7 @@ class OrchestrationTurn:
                             'reply_truncated': len(result.get('reply') or '') > 4000, 'error': result.get('error'),
                             'task_id': result.get('task_id'), 'verified': validation.get('ok'),
                             'artifacts': [{k: a.get(k) for k in ('path', 'absolute_path', 'sha256', 'version')} for a in validation.get('artifacts', [])[:12]]}
-                return {'goals' if name == 'goals_list' else 'jobs': page,
-                    'next_offset': offset + len(page) if offset + len(page) < len(records) else None}
+                return {'goals' if name == 'goals_list' else 'jobs': page, 'next_offset': after}
             if name == 'goal_create':
                 quote = args['objective_quote']
                 if not args['title'].strip() or not quote.strip():

@@ -114,8 +114,8 @@ class ObservationBriefs:
 
     def _stored_settings(self):
         raw = self.memory.setting('observation_brief_settings')
-        try: return self.validate_settings({k: v for k, v in (json.loads(raw) if raw else {}).items() if k in DEFAULTS})
-        except (ValueError, TypeError, AttributeError): return dict(DEFAULTS, enabled=False)
+        # configure() validates every value it stores.
+        return {**DEFAULTS, **json.loads(raw)} if raw else dict(DEFAULTS)
 
     @staticmethod
     def validate_settings(value):
@@ -143,7 +143,7 @@ class ObservationBriefs:
     def _source(self, kind, ident):
         with self.lock: before = self._stored_hash(kind,ident)
         if kind=='work_event':
-            service=getattr(self.controller,'observations',None)
+            service=self.controller.observations
             row=service.get(ident) if service else None
             if row is None: return None
             body=json.loads(row['text'])
@@ -163,7 +163,7 @@ class ObservationBriefs:
             units = sorted({ref for thread in threads for ref in thread.get('evidence',[]) if isinstance(ref,str)}) or [row['run_id']]
             start, end = row['start'], row['end']
         elif kind == 'timeline_summary':
-            timeline = getattr(self.server, 'timeline', None)
+            timeline = self.server.timeline
             if timeline is None or not self.controller._permitted('briefs'): return None
             try: seg = int(ident)
             except (TypeError, ValueError): return None
@@ -181,7 +181,7 @@ class ObservationBriefs:
         elif kind=='work_event':
             raw=self.db.execute('SELECT body,dependencies FROM observation_work_events WHERE id=?',(ident,)).fetchone()
         elif kind == 'timeline_summary':
-            timeline = getattr(self.server, 'timeline', None)
+            timeline = self.server.timeline
             if timeline is None: return None
             try: row = timeline.summary(int(ident))
             except (TypeError, ValueError): return None
@@ -193,7 +193,7 @@ class ObservationBriefs:
         """(the sources the model gets, bound and spread over days; their coverage; every work event in the window,
         which the brief is checked against)."""
         result, eligible = [], 0
-        timeline = getattr(self.server, 'timeline', None)
+        timeline = self.server.timeline
         day = dt.datetime.fromtimestamp(start, ZoneInfo(timezone)).date()
         while True:
             _, lo, hi = window('daily', day.isoformat(), timezone)
@@ -219,7 +219,7 @@ class ObservationBriefs:
         for index in range(10):
             for rows in buckets.values():
                 if index < len(rows) and len(dump([*selected,rows[index]])) <= budget: selected.append(rows[index])
-        service=getattr(self.controller,'observations',None)
+        service=self.controller.observations
         events=service.events(start,limit=1000,until=end) if service else []
         event_sources=[source for event in events if (source:=self._source('work_event',event['id']))]
         # Complete event index remains available; full sources can be read using observation_read.
@@ -357,19 +357,26 @@ class ObservationBriefs:
         try: return self._run_once(period,date)
         finally: self.worker_lock.release()
 
+    def _target(self, period, date, config, character):
+        """(date, start, end, brief id) of character's period brief on date; date None is the last complete period."""
+        now = self.clock()
+        if date is None:
+            today = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone'])).date()
+            date = (today-dt.timedelta(days=1 if period=='daily' else today.weekday()+7)).isoformat()
+        date,start,end = window(period,date,config['timezone'])
+        if end>now: raise ValueError('brief_period_incomplete')
+        if start<now-RETENTION: raise ValueError('brief_period_expired')
+        return date,start,end,'brief-'+digest([character,period,date,config['timezone']])[:32]
+
     def request(self, period='daily', date=None, *, retry=False):
         config = self.settings()
-        today = dt.datetime.fromtimestamp(self.clock(),ZoneInfo(config['timezone'])).date()
-        if date is None: date = (today-dt.timedelta(days=1 if period=='daily' else today.weekday()+7)).isoformat()
-        date,start,end = window(period,date,config['timezone'])
-        if end>self.clock(): raise ValueError('brief_period_incomplete')
-        if start<self.clock()-RETENTION: raise ValueError('brief_period_expired')
+        character = self.server.character
+        date,start,end,ident = self._target(period,date,config,character)
         if not self.allowed() or self.memory.paused() or not config['enabled']: raise ValueError('brief_disabled')
         # A brief row belongs to a character; with an empty library none is current.
-        if self.server.character is None: raise ValueError('no_character')
+        if character is None: raise ValueError('no_character')
         if not self.worker_lock.acquire(False): raise ValueError('brief_busy')
-        character, epoch = self.server.character, self.epoch
-        ident = 'brief-'+digest([character,period,date,config['timezone']])[:32]
+        epoch = self.epoch
         def work():
             try:
                 if self.server.character==character and self.epoch==epoch: self._run_once(period,date,manual_retry=retry)
@@ -401,16 +408,11 @@ class ObservationBriefs:
 
     def _run_once(self, period, date, *, manual_retry=False, automatic=False):
         if self.server.character is None: raise ValueError('no_character')
-        if not self.allowed() or self.memory.paused() or not self.settings()['enabled']: return {'state':'disabled'}
         config = self.settings()
+        if not self.allowed() or self.memory.paused() or not config['enabled']: return {'state':'disabled'}
         now = self.clock()
-        today = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone'])).date()
-        if date is None: date = (today-dt.timedelta(days=1 if period=='daily' else today.weekday()+7)).isoformat()
-        date,start,end = window(period,date,config['timezone'])
-        if end>now: raise ValueError('brief_period_incomplete')
-        if start<now-RETENTION: raise ValueError('brief_period_expired')
         character, consent, epoch, memory_epoch = self.server.character,self.server.consent.snapshot()[1],self.epoch,self.memory.content_epoch
-        ident = 'brief-'+digest([character,period,date,config['timezone']])[:32]
+        date,start,end,ident = self._target(period,date,config,character)
         cached = self.get(ident)
         if cached: return cached
         sources,coverage,event_sources = self.sources(start,end,config['timezone'])
@@ -437,7 +439,7 @@ class ObservationBriefs:
         run = None
         try:
             run = self.controller.semantic.run('observation_brief',INSTRUCTIONS,{'period':period,'date':date,'timezone':config['timezone'],'coverage':coverage,'sources':sources},valid=valid,validate_output=lambda v:self.validate(v,validation_sources))
-            value = self.controller.knowledge().sanitize(self.validate(run['value'],validation_sources),part='observation_brief')
+            value = self.controller.knowledge().sanitize(run['value'],part='observation_brief')
             if not valid() or not self._dependencies_valid(deps): raise ValueError('brief_sources_changed')
             report = {'id':ident,'state':'completed','period':period,'date':date,'timezone':config['timezone'], 'start':start,'end':end,
                 'character_id':character,'generated_at':now,'run_id':run['run_id'],'backend':run['backend'],'model':run['model'],
@@ -502,7 +504,7 @@ class ObservationBriefs:
         periods = []
         for period,date in current:
             if not config[period]: continue
-            ident = 'brief-'+digest([character,period,date,config['timezone']])[:32]
+            ident = self._target(period,date,config,character)[3]
             with self.lock:
                 row = self.db.execute('SELECT b.state,b.attempts,b.updated_at,f.code FROM observation_briefs b '
                     'LEFT JOIN observation_brief_failures f ON f.brief_id=b.id WHERE b.id=?',(ident,)).fetchone()

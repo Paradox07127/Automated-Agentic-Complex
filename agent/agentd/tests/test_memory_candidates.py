@@ -89,6 +89,7 @@ class DailyPassTests(unittest.TestCase):
         self.now = datetime.datetime(2026, 12, 17, 3, 0).timestamp()
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', resetting=False, closing=False, history_generation=0,
+                                      avatar={'visible': True},
                                       episodes=Episodes(self.db, self.memory.lock),
                                       history=History(self.db, self.memory.lock, character_id='c1'),
                                       characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))
@@ -101,7 +102,7 @@ class DailyPassTests(unittest.TestCase):
             return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
                     'journal': SimpleNamespace(commit_extraction=lambda *_: 'committed', record=Mock(), outcome=Mock(), finish=Mock())}
         controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run), _permitted=lambda source, row=None: True,
-                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None)
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item), jobs=None, observations=None)
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
         self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
 

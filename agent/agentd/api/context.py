@@ -177,9 +177,6 @@ class ContextInputMixin:
             return self.json(200, {})
         self.server.focus.beat(category(body["front"]), body["ts"],
                                self.server.user_now.snapshot()["presence"] == "present")
-        if self.server.character_agent is not None:
-            pipeline = self.server.character_agent.memory_pipeline
-            if pipeline: pipeline.tick(pipeline.clock())
         if self.server.proactive is not None:
             self.server.proactive.beat(body)
         if self.server.capture is not None:

@@ -210,9 +210,7 @@ class MemoryPipeline:
             old = current_name(db)
             if memory._paused() or memory._suppressed(title) or old and (old[2] == title or memory._locked(old[0])): return
             if old:
-                db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state='active')", (old[0],))
-                db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (old[0],))
-                db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (old[0],))
+                memory._supersede(old[0])
             ident, version = (old[0], old[1]+1) if old else (str(uuid.uuid4()), 1)
             memory._insert(ident, version, 'name', title, 'confirmed_by_user', json.dumps(['role_run:'+line_id]), self.clock(), by='pipeline')
             db.commit(); memory.revision += 1
@@ -236,17 +234,20 @@ class MemoryPipeline:
                 with s.history.lock:
                     rows = s.history.db.execute(SELECT + ' WHERE id>? ORDER BY id LIMIT 200', (after,)).fetchall()
                 if not rows: break
+                after, page = dict(zip(COLUMNS, rows[-1]))['id'], []
                 for raw in rows:
-                    row = dict(zip(COLUMNS, raw)); after = row['id']
+                    row = dict(zip(COLUMNS, raw))
                     if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
                     if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
-                    item ={'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
+                    page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                         'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
-                        'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}
-                    with s.memory.lock:
-                        processed = s.memory.db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?', (item['source_id'],)).fetchone()
-                    version = source_version(knowledge.sanitize(item, part='memory_source'))
-                    if processed and processed[0] in ('forgotten', version, 'quarantined:'+version): continue
+                        'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source')))
+                ids = [item['source_id'] for _, item in page]
+                with s.memory.lock:
+                    processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
+                for row, item in page:
+                    version = source_version(item)
+                    if processed.get(item['source_id']) in ('forgotten', version, 'quarantined:'+version): continue
                     if item['character_id'] in held:
                         if held_row is None: held_row = row['id']
                         continue
@@ -265,16 +266,15 @@ class MemoryPipeline:
                 if scope:
                     try: c.workspace.validate_scope(scope)
                     except ValueError: continue
-                result.append({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
-                    'character_id':job['payload'].get('character_id'), 'content':job['result'], 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope})
-        observations=getattr(c,'observations',None)
-        if observations:
-            for event in reversed(observations.events(cutoff)):
-                result.append({'source_id':'observation:'+event['id'],'user':'','content':event,'at':event['at'],
+                result.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
+                    'character_id':job['payload'].get('character_id'), 'content':job['result'], 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, part='memory_source'))
+        if c.observations:
+            for event in reversed(c.observations.events(cutoff)):
+                result.append(knowledge.sanitize({'source_id':'observation:'+event['id'],'user':'','content':event,'at':event['at'],
                     'character_id':event['character_id'],'verified':False,'kind':'authorized_observation',
-                    'requires':sorted({p for dep in event['dependencies'] for p in dep['requires']})})
+                    'requires':sorted({p for dep in event['dependencies'] for p in dep['requires']})}, part='memory_source'))
         # Task hypotheses remain ephemeral context, never long-term extraction inputs.
-        return [knowledge.sanitize(item, part='memory_source') for item in result], held
+        return result, held
 
     def sources(self):
         s = self.server
@@ -300,7 +300,7 @@ class MemoryPipeline:
 
     def tick(self, now):
         if self.stopped.is_set(): return
-        if self.server.memory.paused() or not getattr(self.server, 'avatar', {'visible': True})['visible']: return
+        if self.server.memory.paused() or not self.server.avatar['visible']: return
         with self.lock:
             if self.running or now-self.last < 120: return
             self.running, self.last = True, now
@@ -322,11 +322,11 @@ class MemoryPipeline:
 
     def _run_once(self):
         s, c = self.server, self.controller
-        if self.stopped.is_set() or s.memory.paused() or not getattr(s, 'avatar', {'visible': True})['visible'] or s.resetting or s.closing: return None
+        if self.stopped.is_set() or s.memory.paused() or not s.avatar['visible'] or s.resetting or s.closing: return None
         sources = self.sources()
         if not sources: return None
         epoch, history = s.memory.content_epoch, s.history_generation
-        valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and getattr(s, 'avatar', {'visible': True})['visible']
+        valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
         findings = None
         def validate_output(value):
             nonlocal findings
@@ -412,7 +412,7 @@ class MemoryPipeline:
 
     def _run_day(self):
         s, c, memory = self.server, self.controller, self.server.memory
-        if self.stopped.is_set() or memory.paused() or not getattr(s, 'avatar', {'visible': True})['visible'] or s.resetting or s.closing: return None
+        if self.stopped.is_set() or memory.paused() or not s.avatar['visible'] or s.resetting or s.closing: return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
         # Per character, the last day read, already marked or found empty.
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
@@ -436,7 +436,7 @@ class MemoryPipeline:
         if not s.characters.available(s.character): return None
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
         epoch, history = memory.content_epoch, s.history_generation
-        valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and getattr(s, 'avatar', {'visible': True})['visible']
+        valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
         findings = None
         def validate_output(value):
             nonlocal findings
@@ -643,10 +643,8 @@ class MemoryPipeline:
                     sightings = [src for src in sources if src['source_id'] in supported]
                     if renamed:
                         ident, version = renamed[0], renamed[1]+1
-                        db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state IN ('active','candidate'))", (ident,))
-                        db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ('active','candidate')", (ident,))
                         # Days the old words were seen do not count toward promoting the new ones.
-                        db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (ident,))
+                        memory._supersede(ident, ('active','candidate'))
                         memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     elif old:

@@ -5,11 +5,7 @@ import math
 
 from character_agent.services.workspace import _validate_arguments
 from infra import plugins
-
-
-def tool(name, description, properties, required=()):
-    return {'name': name, 'description': description, 'input_schema': {'type': 'object',
-        'properties': properties, 'required': list(required), 'additionalProperties': False}}
+from tool_gateway.registry import paged, tool
 
 
 class ReminderTurn:
@@ -106,11 +102,9 @@ class ReminderTurn:
                 if not self.current():
                     raise ValueError('run_cancelled')
                 if name == 'reminders_list':
-                    records = store.list(('armed', 'triggered') if args.get('active_only', True) else None)
-                    offset, limit = args.get('offset', 0), args.get('limit', 10)
-                    page = records[offset:offset + limit]
+                    page, after = paged(store.list(('armed', 'triggered') if args.get('active_only', True) else None), args)
                     return {'items': [self._public(i) for i in page],
-                            'next_offset': offset + len(page) if offset + len(page) < len(records) else None,
+                            'next_offset': after,
                             'now': datetime.fromtimestamp(store.clock()).astimezone().isoformat()}
                 if name == 'reminder_create':
                     if not args['text'].strip():

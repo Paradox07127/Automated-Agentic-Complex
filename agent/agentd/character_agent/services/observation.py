@@ -22,6 +22,7 @@ from infra.store import compact, path_of
 from observation.capture import image_size
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
+from tool_gateway.registry import tool
 
 LOG = logging.getLogger(__name__)
 FAILURES = LoopFailures(LOG)
@@ -118,11 +119,6 @@ def clip(value):
     if isinstance(value,list): return [clip(v) for v in value]
     if isinstance(value,dict): return {k:clip(v) for k,v in value.items()}
     return value
-
-
-def tool(name, description, props=None, required=()):
-    return {'name':name,'description':description,'input_schema':{'type':'object','properties':props or {},
-            'required':list(required),'additionalProperties':False}}
 
 
 INSTRUCTIONS = '''You are the character's resident multimodal observation and task-understanding core. The user does not read your result directly: task_updates let the character later answer what the user is busy with, how far it got and what comes next; work_events feed long-term memory extraction and the daily and weekly briefs; observed_facts are the grounds for both. So write every item as a concrete thing a later reader can use as it is.
@@ -264,8 +260,7 @@ class ObservationService:
         """Seconds a run waits after the last attempt; inf while the user is away, when frames only queue.
         Input frames (input_event) ride along with other changes and never set the pace.
         The due time is read again only after _queue_key moves or the user comes back."""
-        activity=getattr(self.server,'activity',None)
-        scene=activity() if activity else None
+        scene=self.server.activity()
         character=self.character
         if scene and 'away' in (scene.get('activity'),scene.get('mode')):
             self.due.pop(character,None);return math.inf
@@ -316,25 +311,17 @@ class ObservationService:
             if total>=SMALL_CHANGE_CHARS: break
         return total
 
-    def _task_context(self):
-        context=self.context()
-        return {**context,'segments':[],'hypotheses':[{'id':task['id'],'revision':task['revision'],
-            'task':task['title'],'goal':task['objective'],'status':task['state'],
-            'confidence':task['confidence'],'evidence':task.get('evidence',[]),
-            'source_refs':[e['observation_id'] for e in task.get('evidence',[])]}
-            for task in context.get('tasks',[])]}
-
     def task_understanding_context(self, character_id=None):
         """Wire shape for GET /task-understanding and KnowledgeService, backed directly by ObservationService."""
         epoch = self.server.consent.snapshot()[1]
-        identity = {'character_id': self.server.character, 'consent_epoch': epoch,
-                    'version': digest([self.server.character, epoch, 'unavailable']),
+        identity = {'character_id': self.character, 'consent_epoch': epoch,
+                    'version': digest([self.character, epoch, 'unavailable']),
                     'reason': None, 'authority': 'inferred_hypothesis', 'not_user_authorization': True,
                     'task_corrections': {}, 'uncertainties': []}
         if not self.allowed() or self.memory.paused():
             return {**identity, 'available': False, 'reason': 'observation_not_permitted', 'segments': [], 'hypotheses': []}
-        character = character_id or self.server.character
-        if character != self.server.character:
+        character = character_id or self.character
+        if character != self.character:
             return {**identity, 'available': False, 'reason': 'character_changed', 'segments': [], 'hypotheses': []}
         now = self.clock()
         current = self.context()
@@ -427,7 +414,7 @@ class ObservationService:
 
     def restore_report_consents(self):
         if not self.permissions_restored: return
-        briefs=getattr(self.controller,'observation_briefs',None)
+        briefs=self.controller.observation_briefs
         if briefs is None: return
         with self.lock:
             reports=self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed' AND character_id=?",(self.character,)).fetchall()
@@ -498,7 +485,7 @@ class ObservationService:
         secure-input and generation boundary of the persisted activity stream.
         title: the session title the activity row is judged by, or None.
         """
-        attention=getattr(self.server,'attention',None)
+        attention=self.server.attention
         if attention is None or not self.allowed(('agent_sessions',)): return None
         metadata={'app':event.source,'window':title,'doc':event.cwd,'label':event.session_id,'kind':'live_hook',
             'bundle_id':(event.origin or {}).get('bundle_id'),
@@ -533,7 +520,7 @@ class ObservationService:
         return ident
 
     def _allowed_row(self, row):
-        attention=getattr(self.server,'attention',None)
+        attention=self.server.attention
         return row['character_id']==self.character and row['consent_epoch']==self.server.consent.snapshot()[1] and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
 
     def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key=None,capture_valid=lambda:True,
@@ -554,7 +541,7 @@ class ObservationService:
         if character is None: return None
         meta = dict(metadata or {})
         if meta.get('secure_input') or meta.get('incognito'): return None
-        attention = getattr(self.server,'attention',None)
+        attention = self.server.attention
         window = judged(meta)  # judged before sanitizing, which may rewrite what a rule matches
         hidden = lambda: attention is not None and attention.blacklist.hides(window)  # noqa: E731
         if hidden(): return None
@@ -626,7 +613,7 @@ class ObservationService:
 
     def get(self, ident, *, include_image=False):
         if isinstance(ident, str) and ident.startswith('tl-'):
-            timeline = getattr(self.server, 'timeline', None)
+            timeline = self.server.timeline
             if timeline is None or not self.allowed() or self.character != self.server.character:
                 return None
             try:
@@ -724,7 +711,7 @@ class ObservationService:
         now, character = self.clock(), self.character
         batch_size = 64
         results = []
-        timeline = getattr(self.server, 'timeline', None) if character == self.server.character else None
+        timeline = self.server.timeline if character == self.server.character else None
         while len(results) <= limit:
             candidates = []
             with self.lock:
@@ -793,7 +780,7 @@ class ObservationService:
     def refresh(self, mode='text', observation_id=None):
         if mode not in ('text','ocr','image'): raise ValueError('invalid_observation_mode')
         if self.character!=self.server.character: return {'state':'unavailable','reason':'inactive_character_capture'}
-        capture = getattr(self.server,'capture',None)
+        capture = self.server.capture
         if capture is None: return {'state':'unavailable','reason':'capture_unavailable'}
         row = self.get(observation_id) if observation_id else None
         if observation_id and row is None: return {'state':'unavailable','reason':'source_unavailable'}
@@ -960,12 +947,12 @@ class ObservationService:
             selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image)
         # Keep body_ref targets before their users, but make actual event times
         # explicit; input list order itself never establishes task recency.
-        previous=self.context()
+        previous=self.understanding()
         previous_state={k:previous[k] for k in ('uncertainties','task_corrections') if k in previous}
         previous_state['tasks']=[{k:v for k,v in task.items() if k not in ('evidence','next_steps')}
             for task in previous.get('tasks',[])]
         views.sort(key=lambda v:v['at'])
-        return selected,{'observations':views,'previous_state':previous_state,
+        return selected,previous.get('tasks',[]),{'observations':views,'previous_state':previous_state,
             'batch':{'selected':len(selected),'pending_before':self.backlog_count(),'serialized_source_chars':size,
                      'oldest_observed_at':min((r['at'] for r in selected),default=None),
                      'newest_observed_at':max((r['at'] for r in selected),default=None)},
@@ -1024,9 +1011,8 @@ class ObservationService:
             if not self.allowed() or self.memory.paused(): return {'state':'paused'}
             epoch,character,consent,memory_epoch=self.generation,self.character,self.server.consent.snapshot()[1],self.memory.content_epoch
             valid=lambda:self.allowed() and self.server.avatar['visible'] and self.generation==epoch and self.character==character and self.server.consent.snapshot()[1]==consent and self.memory.content_epoch==memory_epoch
-            rows,evidence=self._evidence()
             # The model sees tasks without evidence and next_steps; the merge keeps them.
-            tasks=self.understanding().get('tasks',[])
+            rows,tasks,evidence=self._evidence()
             # One of these becomes its source's base once committed, so ingest keeps their trees meanwhile.
             getattr(self,'_owner',self).reading=frozenset(r['id'] for r in rows)
             if not valid() or any(r['character_id']!=character for r in rows): raise ValueError('observation_source_changed')
@@ -1043,13 +1029,17 @@ class ObservationService:
             knowledge=self.controller.knowledge(character_id=character)
             knowledge.observations=self
             if character!=self.server.character:
-                knowledge.task_understanding=self._task_context
+                knowledge.task_understanding=self.task_understanding_context
                 knowledge.observation_briefs=None
                 knowledge.behavior_context=None
             getattr(self,'_owner',self)._processing_character=character
+            checked=[]
+            def validate_output(value):
+                nonlocal checked
+                checked=self.validate(value,knowledge.observation_images)
             run=self.controller.semantic.run('observation_interpret',INSTRUCTIONS,evidence,valid=valid,knowledge_service=knowledge,
-                validate_output=lambda v:self.validate(v,knowledge.observation_images),character_id=character)
-            dependencies=list({d['id']:d for d in [*self.validate(run['value'],knowledge.observation_images),*[self.dependency(r) for r in rows]]}.values())
+                validate_output=validate_output,character_id=character)
+            dependencies=list({d['id']:d for d in [*checked,*[self.dependency(r) for r in rows]]}.values())
             if not valid() or not self.valid_dependencies(dependencies): raise ValueError('observation_source_changed')
             body=run['value'];ident='analysis-'+uuid.uuid4().hex;now=self.clock()
             prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<TASK_KEEP}
@@ -1165,8 +1155,7 @@ class ObservationService:
             self.db.commit()
 
     def reclaim(self):
-        activity=getattr(self.server,'activity',None)
-        scene=activity() if activity else None
+        scene=self.server.activity()
         if RECLAIMED.is_set() or not scene or 'away' not in (scene.get('activity'),scene.get('mode')): return
         with self.lock:
             free,pages=(self.db.execute('PRAGMA '+name).fetchone()[0] for name in ('freelist_count','page_count'))

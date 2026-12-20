@@ -3,7 +3,7 @@ from datetime import datetime
 import math
 
 from character.focus import MINUTES
-from character_agent.services.reminders import tool
+from tool_gateway.registry import tool
 from character_agent.services.workspace import _validate_arguments
 from infra import plugins
 

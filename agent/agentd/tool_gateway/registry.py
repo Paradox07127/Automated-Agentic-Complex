@@ -12,6 +12,19 @@ def tool_error(code):
     return {"error": {"code": code, "retryable": False}}
 
 
+def tool(name, description, properties=None, required=()):
+    """A tool definition whose input is an object of exactly properties."""
+    return {"name": name, "description": description, "input_schema": {"type": "object", "properties": properties or {},
+            "required": list(required), "additionalProperties": False}}
+
+
+def paged(records, args):
+    """(the records args' offset and limit select, default 0 and 10; the offset after them, None at the end)."""
+    offset = args.get("offset", 0)
+    page = records[offset:offset + args.get("limit", 10)]
+    return page, offset + len(page) if offset + len(page) < len(records) else None
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str

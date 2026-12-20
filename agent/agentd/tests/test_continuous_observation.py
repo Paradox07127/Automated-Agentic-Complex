@@ -300,7 +300,7 @@ class ObservationTests(unittest.TestCase):
     def test_character_switch_during_packet_build_never_egresses_mixed_roles(self):
         self.ready();self.source();build=self.o._evidence
         def racing_build():
-            rows,packet=build();self.server.character='birch';return rows,packet
+            rows,tasks,packet=build();self.server.character='birch';return rows,tasks,packet
         with patch.object(self.o,'_evidence',racing_build):
             with self.assertRaisesRegex(ValueError,'observation_source_changed'):self.o.run_once()
         self.assertEqual(self.sessions,[])

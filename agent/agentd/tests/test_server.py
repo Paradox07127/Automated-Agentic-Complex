@@ -705,8 +705,8 @@ class KernelLines:
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
-        # each attention beat ticks it, and each turn the user starts is heard
-        self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time, heard=lambda text, line_id: None)
+        # each turn the user starts is heard
+        self.memory_pipeline = SimpleNamespace(heard=lambda text, line_id: None)
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
 
