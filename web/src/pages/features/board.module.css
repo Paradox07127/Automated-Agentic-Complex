@@ -31,7 +31,7 @@
   font: var(--ef-fw-bold) var(--ef-fs-title-1) / 1 var(--ef-font-num);
 }
 
-/* Right of the legend, the board's 34 px after its capsule: how the canvas is moved. Hidden where it would run under the zoom bar. */
+/* Right of the legend, the board's 34 px after its capsule: how the canvas is moved. */
 .hint {
   position: absolute;
   left: calc(var(--legend-end, 322px) + var(--ef-sp-34));
@@ -42,10 +42,9 @@
   pointer-events: none;
 }
 
-@media (max-width: 1239px) {
-  .hint {
-    display: none;
-  }
+/* Kept in the layout to be measured while it does not fit. */
+.hint[data-off] {
+  visibility: hidden;
 }
 
 /* Node body: icon block, name and its one line, the state tag on the top edge. */

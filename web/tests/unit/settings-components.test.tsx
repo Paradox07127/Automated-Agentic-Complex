@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import i18n from '../../src/i18n';
 import type { ComponentInUse, WireComponents } from '../../src/bridge/components';
 import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
@@ -56,6 +57,17 @@ describe('settings › 服务 › 组件', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     delete window.agenticComplex;
+  });
+
+  it('names a component the app knows in the page language, over the index\'s Chinese title', async () => {
+    try {
+      await act(() => i18n.changeLanguage('en'));
+      await draw();
+      expect(screen.getAllByRole('group', { name: 'GPT-SoVITS Engine' }).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('group', { name: 'GPT-SoVITS 引擎' })).toBeNull();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('安装 posts the entry\'s id and version', async () => {

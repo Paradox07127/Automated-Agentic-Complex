@@ -56,6 +56,10 @@ function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['
   );
 }
 
+/** The board's 34 px from the legend capsule to the hint; at least 12 px from the hint to the zoom bar. */
+const HINT_GAP = 34;
+const HINT_END_GAP = 12;
+
 /** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
 function useFeatureEntries(): FeatureEntry[] {
   const shown = useRowShown();
@@ -156,16 +160,27 @@ export function FeatureBoard() {
     const b = boundsOf(frames);
     setView(fit.zoom < 1 ? fit : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
   });
-  // The hint follows the legend capsule, whose length is its copy's.
+  // The hint follows the legend capsule, whose length is its copy's, and shows only where it ends short of the zoom bar.
+  const hint = useRef<HTMLSpanElement>(null);
   const [legendEnd, setLegendEnd] = useState<number>();
+  const [hintFits, setHintFits] = useState(true);
   useLayoutEffect(() => {
     const el = box.current;
     const capsule = el?.querySelector('[data-legend]');
-    if (!el || !capsule || typeof ResizeObserver === 'undefined') return;
-    const place = () => setLegendEnd(capsule.getBoundingClientRect().right - el.getBoundingClientRect().left);
+    const zoom = el?.querySelector('[data-stub="CanvasZoomBar"]');
+    if (!el || !capsule || !zoom || !hint.current || typeof ResizeObserver === 'undefined') return;
+    const words = hint.current;
+    const place = () => {
+      const left = el.getBoundingClientRect().left;
+      const end = capsule.getBoundingClientRect().right - left;
+      setLegendEnd(end);
+      setHintFits(end + HINT_GAP + words.getBoundingClientRect().width + HINT_END_GAP <= zoom.getBoundingClientRect().left - left);
+    };
     place();
+    // The copy's width is the web font's once it has loaded.
+    void document.fonts?.ready.then(place);
     const ro = new ResizeObserver(place);
-    ro.observe(capsule);
+    for (const watched of [el, capsule, zoom, words]) ro.observe(watched);
     return () => ro.disconnect();
   }, []);
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
@@ -202,7 +217,7 @@ export function FeatureBoard() {
             legend={legend}
             ground="hatch"
           />
-          <span className={styles.hint} style={legendEnd != null ? ({ '--legend-end': `${Math.round(legendEnd)}px` } as CSSProperties) : undefined}>
+          <span ref={hint} className={styles.hint} data-off={hintFits ? undefined : ''} style={legendEnd != null ? ({ '--legend-end': `${Math.round(legendEnd)}px` } as CSSProperties) : undefined}>
             {t('featureBoard.hint')}
           </span>
         </div>

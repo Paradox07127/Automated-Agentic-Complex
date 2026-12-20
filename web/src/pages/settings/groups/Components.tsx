@@ -55,7 +55,7 @@ interface ComponentRow {
   note: { text: string; bad: boolean } | null;
 }
 
-/** The components the shell can take from the store, named when the index does not name them. */
+/** The components the shell can take from the store, named in the page's language; the index's title names the rest. */
 const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv'>> = { 'harness.pi': 'harnessPi', 'voice.gsv': 'voiceGsv' };
 const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
@@ -81,7 +81,7 @@ function componentRows(used: readonly ComponentInUse[], body: WireComponents | n
       : null;
     const named: WireComponentEntry | null = offer ?? entries[0] ?? null;
     return {
-      id, title: named?.title ?? nameOf(id) ?? id, version: current ?? offer?.version ?? named?.version ?? null,
+      id, title: nameOf(id) ?? named?.title ?? id, version: current ?? offer?.version ?? named?.version ?? null,
       bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, action,
       job: job !== null && RUNNING.has(job.state) ? job : null, note,
     };
