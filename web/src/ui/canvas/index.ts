@@ -5,6 +5,7 @@ export * from './CanvasZoomBar';
 export type { CanvasGroupProps } from './CanvasGroup';
 export {
   boundsOf,
+  clampZoom,
   fitView,
   layout,
   revealView,
