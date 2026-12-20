@@ -192,9 +192,16 @@ class TurnContextTests(unittest.TestCase):
                            {'remember': True, 'reset': -1}, side=True)
             self.c.prepare('tap-turn', '', threading.Event(), self.server.turn_generation, 'tap',
                            {'remember': True, 'reset': -1})
+            self.join_warm()
             self.prepare('又一次普通对话')
+        # The tap's line, then the session warmed for her next line.
         self.assertEqual([call.kwargs.get('native_tools', True) for call in factory.call_args_list],
-                         [True, False, False, False, True])
+                         [True, False, False, False, False, True])
+
+    def join_warm(self):
+        for thread in threading.enumerate():
+            if thread.name == 'embodied-warm':
+                thread.join(5)
 
     def tap(self, line_id):
         answer = self.c.prepare(line_id, '', threading.Event(), self.server.turn_generation, 'tap',
@@ -203,6 +210,8 @@ class TurnContextTests(unittest.TestCase):
         return answer
 
     def assert_a_new_resident_session_after(self, invalidate):
+        # Pi drops an earlier turn's material itself, so her lines keep one session there.
+        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.tap('tap-1')
         self.tap('tap-2')
         self.assertEqual(len(self.sessions), 1)
@@ -219,6 +228,19 @@ class TurnContextTests(unittest.TestCase):
             self.c.delivered(self.server.mouth.history, 'turn-in-b')
         self.assert_a_new_resident_session_after(switch)
 
+    def test_her_lines_on_a_kernel_that_keeps_old_material_each_take_a_new_warmed_session(self):
+        self.server.mouth.history = [[{'role': 'user', 'content': '在吗'}, {'role': 'assistant', 'content': '在。'}]]
+        self.tap('tap-1')
+        self.join_warm()
+        first, warmed = self.sessions
+        self.assertEqual((first.closed > 0, warmed.prewarmed, warmed.calls), (True, 1, []))
+        self.tap('tap-2')
+        self.join_warm()
+        self.assertEqual([len(session.calls) for session in self.sessions], [1, 1, 0])
+        call = warmed.calls[0]
+        self.assertEqual(call['history'][0][0]['content'], '在吗')
+        self.assertNotIn('Turns this session has not seen', call['prompt'])
+
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue
         self.server.mouth.history = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
@@ -226,7 +248,7 @@ class TurnContextTests(unittest.TestCase):
         answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
                                 self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
         self.assertIsNone(answer.error)
-        tail = self.sessions[-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
+        tail = [s for s in self.sessions if s.calls][-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
         self.assertNotIn('token=42', tail)
         self.assertIn('Your last lines on an event opened with: "token=[已', tail)
 

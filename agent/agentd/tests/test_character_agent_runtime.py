@@ -36,6 +36,10 @@ class FakeSession:
         self.closed = 0
         self.interrupt_hook = None
         self.steers = []
+        self.prewarmed = 0
+
+    def prewarm(self):
+        self.prewarmed += 1
 
     def stream(self, prompt, **options):
         self.calls.append({'prompt': prompt, **options})

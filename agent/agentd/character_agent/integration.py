@@ -1935,15 +1935,32 @@ class CharacterAgentController:
             with self._lock:
                 self._side_runtimes.pop(line_id, None)
                 retired = runtime is not self._embodied
+                warm = not retired and runtime.fresh_turns and not self._closing
             if retired:
                 runtime.close()
+            if warm:
+                def warm_next():
+                    # Her lines run without the harness's own tools (_prepare's native).
+                    self._turn.native_tools = False
+                    try:
+                        session = runtime.warm_session(harness_tools=False)
+                        if session is not None:
+                            session.prewarm()
+                    except ValueError as error:
+                        # Closed meanwhile by a route, conversation or shutdown change; the next line starts its own.
+                        if str(error) != 'runtime_changed':
+                            raise
+                    finally:
+                        del self._turn.native_tools
+                threading.Thread(target=warm_next, name='embodied-warm', daemon=True).start()
 
     def _line_runtime(self, config, actor_id, native):
         return PersonalAgentRuntime(paths.character_agent(self.state_dir),
             self._session_factory_bound(config, actor_id, spoken=True),
             self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=self._egress(),
-            **native)
+            # The main session (no actor of its own) keeps its words; Pi drops an earlier turn's material itself.
+            fresh_turns=actor_id is not None and config['backend'] != 'pi', **native)
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share, rebuilt when the route, the native tools or the active

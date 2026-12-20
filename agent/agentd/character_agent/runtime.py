@@ -81,8 +81,12 @@ class PersonalAgentRuntime:
     usable with vendor SDKs and explicitly selected local runtimes alike.
     """
     def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, run_store, tools, tasks=None,
-                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None, egress=None):
+                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None, egress=None,
+                 fresh_turns=False):
+        """fresh_turns: close the session as each run ends, so the next run starts a new one with only its history; for
+        harnesses that cannot drop an earlier turn's material from a session they keep."""
         self.state_dir = Path(state_dir)
+        self.fresh_turns = fresh_turns
         self.session_factory, self.knowledge_factory = session_factory, knowledge_factory
         self.workspace, self.tasks = workspace, tasks
         self.backend, self.model, self.event_sink = backend, model, event_sink
@@ -858,9 +862,15 @@ class PersonalAgentRuntime:
                 if memory_session is not None:
                     memory_session.finish(memory_state, memory_output, actual_model, (sdk_result or {}).get("usage"))
             finally:
+                spent = None
                 with self._lock:
                     if self._active is active:
                         self._active = None
+                    if self.fresh_turns:
+                        spent, self._session = self._session, None
+                        self._session_key, self._warm, self._last_projection = None, None, None
+                if spent is not None:
+                    spent.close()
                 self._serial.release()
                 if answer is not None:
                     answer.ended(reply, bool(memory_session is not None and memory_session.changed))
