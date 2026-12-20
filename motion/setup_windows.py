@@ -8,6 +8,7 @@ llama.cpp's Vulkan llama-server in llama.cpp\\. Files already in place are kept,
 Prints the command run_windows.bat is started with. Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.0.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -24,7 +25,9 @@ ARDY_CODE = 'https://github.com/nv-tlabs/ardy/archive/e706e27acc88070918308a1092
 ARDY_MODEL = ('nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60', 'e6c6804fb6b55636ad927145d74959fd46882ccd')
 PROJECTION = ('Qian2501/kimodo-qwen3-projection', '8b1cb2c951bdf213a523c5a280f694c11a83dfa5', 'qwen3_8b_projection.pt')
 GGUF = ('Qwen/Qwen3-8B-GGUF', '7c41481f57cb95916b40956ab2f0b139b296d974')
-LLAMA = 'https://github.com/ggml-org/llama.cpp/releases/download/b13145/llama-b13145-bin-win-vulkan-x64.zip'
+# The sha256 is the release asset's digest on GitHub.
+LLAMA = ('https://github.com/ggml-org/llama.cpp/releases/download/b13145/llama-b13145-bin-win-vulkan-x64.zip',
+         'fb1c536678ac01fb08246789acf1d80010ff6be6b805fd429e0f13e64db8f0f9')
 CHUNK = 1 << 20
 
 
@@ -32,8 +35,8 @@ def fail(message):
     sys.exit(f'{Path(sys.argv[0]).stem}: {message}')
 
 
-def fetch(url, dest):
-    """url saved at dest through dest.part; an existing dest is kept."""
+def fetch(url, dest, sha256=None):
+    """url saved at dest through dest.part, checked against sha256 when given; an existing dest is kept."""
     if dest.exists():
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -41,9 +44,10 @@ def fetch(url, dest):
     print(f'downloading {url}', flush=True)
     try:
         with urllib.request.urlopen(url, timeout=60) as resp, open(part, 'wb') as f:
-            total, done, shown = int(resp.headers.get('Content-Length') or 0), 0, 0
+            total, done, shown, digest = int(resp.headers.get('Content-Length') or 0), 0, 0, hashlib.sha256()
             while chunk := resp.read(CHUNK):
                 f.write(chunk)
+                digest.update(chunk)
                 done += len(chunk)
                 if total and done - shown >= total // 10:
                     shown = done
@@ -54,6 +58,9 @@ def fetch(url, dest):
     if total and done != total:
         part.unlink(missing_ok=True)
         fail(f'download of {url} ended after {done} of {total} bytes')
+    if sha256 and digest.hexdigest() != sha256:
+        part.unlink()
+        fail(f'download of {url} has sha256 {digest.hexdigest()}, not {sha256}')
     part.replace(dest)
 
 
@@ -61,16 +68,25 @@ def hf_url(repo, revision, name):
     return f'https://huggingface.co/{repo}/resolve/{revision}/{name}'
 
 
-def fetch_hf_repo(repo, revision, dest):
-    """Every file of the Hugging Face repo at revision saved under dest; existing files are kept."""
+def hf_files(repo, revision):
+    """{name: sha256} of the Hugging Face repo's files at revision; None for a file outside LFS, which has none."""
     try:
-        with urllib.request.urlopen(f'https://huggingface.co/api/models/{repo}/revision/{revision}', timeout=60) as resp:
-            names = [s['rfilename'] for s in json.loads(resp.read())['siblings']]
+        with urllib.request.urlopen(f'https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true', timeout=60) as resp:
+            return {s['rfilename']: s.get('lfs', {}).get('sha256') for s in json.loads(resp.read())['siblings']}
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
         fail(f'could not list the files of {repo}: {e}')
-    for name in names:
+
+
+def fetch_hf(repo, revision, name, dest):
+    if not dest.exists():
+        fetch(hf_url(repo, revision, name), dest, hf_files(repo, revision)[name])
+
+
+def fetch_hf_repo(repo, revision, dest):
+    """Every file of the Hugging Face repo at revision saved under dest; existing files are kept."""
+    for name, sha256 in hf_files(repo, revision).items():
         if name != '.gitattributes':
-            fetch(hf_url(repo, revision, name), dest / name)
+            fetch(hf_url(repo, revision, name), dest / name, sha256)
 
 
 def run(step, command, **kwargs):
@@ -119,23 +135,23 @@ def main():
     pt = models / 'kimodo-qwen3-projection' / name
     projection = pt.with_suffix('.safetensors')
     if not projection.exists():
-        fetch(hf_url(repo, revision, name), pt)
+        fetch_hf(repo, revision, name, pt)
         run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
                            'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(projection)])
         pt.unlink()
 
-    fetch(hf_url(*GGUF, f'Qwen3-8B-{args.quant}.gguf'), models / f'Qwen3-8B-{args.quant}.gguf')
+    fetch_hf(*GGUF, f'Qwen3-8B-{args.quant}.gguf', models / f'Qwen3-8B-{args.quant}.gguf')
 
     server = models / 'llama.cpp' / 'llama-server.exe'
     if not server.exists():
-        archive = models / LLAMA.rsplit('/', 1)[1]
-        fetch(LLAMA, archive)
+        archive = models / LLAMA[0].rsplit('/', 1)[1]
+        fetch(LLAMA[0], archive, LLAMA[1])
         with zipfile.ZipFile(archive) as z:
             z.extractall(server.parent)
         archive.unlink()
         if not server.exists():
             shutil.rmtree(server.parent)
-            fail(f'{LLAMA} has no llama-server.exe at its top level')
+            fail(f'{LLAMA[0]} has no llama-server.exe at its top level')
 
     bat = Path(__file__).resolve().parent / 'run_windows.bat'
     extra = '' if args.quant == 'Q4_K_M' else f' --text-model "{models / f"Qwen3-8B-{args.quant}.gguf"}"'

@@ -209,6 +209,7 @@ def make_handler(worker, token):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+        timeout = 30
 
         def log_message(self, format, *args):
             pass
@@ -320,9 +321,24 @@ def make_handler(worker, token):
             except (UnicodeDecodeError, json.JSONDecodeError, BadRequest) as exc:
                 self._json(400, {'error': str(exc)})
                 return
-            for b in worker.router.backends.values():
-                if hasattr(b, 'reset_stream'):
-                    b.reset_stream(stream_id)
+            if not worker.reserve():
+                self._json(503, {'error': 'busy'})
+                return
+
+            def run():
+                # On the worker: the backends' stream dicts are only touched there.
+                for b in worker.router.backends.values():
+                    if hasattr(b, 'reset_stream'):
+                        b.reset_stream(stream_id)
+
+            job = worker.submit(run)
+            if not job.done.wait(timeout=FRAME_TIMEOUT_S):
+                job.cancelled = True
+                self._json(504, {'error': 'timeout'})
+                return
+            if job.error is not None:
+                self._json(500, {'error': str(job.error)})
+                return
             self._json(200, {'ok': True, 'stream_id': stream_id})
 
         def do_POST(self):

@@ -217,8 +217,12 @@ async def install_voice(upload:HttpRequest,voice_id:str=Path(pattern=voice_packs
         incoming=ROOT/'voices/.incoming';incoming.mkdir(parents=True,exist_ok=True)
         if shutil.disk_usage(incoming).free<2*int(length)+256*MIB:return JSONResponse({'error':'disk_full'},507)
         tar=incoming/(uuid.uuid4().hex+'.tar')
+        received=0
         with tar.open('xb') as f:
-            async for chunk in upload.stream():f.write(chunk)
+            async for chunk in upload.stream():
+                received+=len(chunk)
+                if received>int(length):return JSONResponse({'error':'too_large'},413)
+                f.write(chunk)
         try:unpacked=await anyio.to_thread.run_sync(voice_packs.install,ROOT,voice_id,tar,PRETRAINED)
         except voice_packs.PackError as error:return JSONResponse({'error':error.code,'detail':error.detail},PACK_STATUS[error.code])
         await anyio.to_thread.run_sync(swap,voice_id,unpacked)

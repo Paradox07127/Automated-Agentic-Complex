@@ -162,6 +162,35 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(rcode, 200)
         self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
 
+    def test_a_stream_reset_runs_on_the_worker_thread(self):
+        mock_backend = self.router.backends['mock']
+        real_reset, threads = mock_backend.reset_stream, []
+
+        def recording_reset(stream_id='default'):
+            threads.append(threading.current_thread().name)
+            return real_reset(stream_id)
+        mock_backend.reset_stream = recording_reset
+        code, _, raw = self._req('POST', '/v1/stream/reset', body=json.dumps({'stream_id': 'tab1'}).encode('utf-8'))
+        self.assertEqual(code, 200, raw)
+        self.assertEqual(threads, ['mocap-worker'])
+        self.assertEqual(self.worker.inflight, 0)
+
+    def test_the_handler_times_out_a_silent_socket(self):
+        self.assertEqual(make_handler(self.worker, self.token).timeout, 30)
+
+
+class DecodeVideoTests(unittest.TestCase):
+    def test_a_read_that_raises_still_releases_the_capture(self):
+        from mocap import backend_instant
+        cap = mock.Mock()
+        cap.isOpened.return_value = True
+        cap.get.return_value = 30.0
+        cap.read.side_effect = RuntimeError('decoder failed')
+        cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
+        with mock.patch.dict(sys.modules, {'cv2': cv2}), self.assertRaises(RuntimeError):
+            backend_instant._decode_video_frames('clip.mp4')
+        cap.release.assert_called_once_with()
+
 
 class ScriptTests(unittest.TestCase):
     def test_the_script_starts_in_isolated_mode_from_any_directory(self):

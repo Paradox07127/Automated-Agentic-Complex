@@ -162,5 +162,9 @@ class VoiceRoutesTest(unittest.TestCase):
         self.assertEqual(list(incoming.iterdir()),[]);self.assertEqual(sorted(p.name for p in (self.root/'voices').iterdir()),['.incoming'])
         with self.ns['uploading']:self.assertEqual(self.put(body),(503,None,'Busy'))
         self.assertEqual(self.put(body)['version'],'1')
+    def test_a_body_longer_than_its_content_length_is_refused(self):
+        body=pack_bytes(voice_json())
+        self.assertEqual(self.put(body,length=len(body)-1),(413,{'error':'too_large'}))
+        self.assertEqual(list((self.root/'voices/.incoming').iterdir()),[]);self.assertFalse((self.root/'voices/si').exists())
 
 if __name__=='__main__':unittest.main()

@@ -483,5 +483,72 @@ class TextEncoderTest(unittest.TestCase):
         self.assertEqual((text.loaded, FakeQwen.closes), (False, 1))
 
 
+class Download:
+    """urlopen's response for body."""
+    def __init__(self, body):
+        self.stream, self.headers = io.BytesIO(body), {'Content-Length': str(len(body))}
+
+    def read(self, n=-1):
+        return self.stream.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class SetupFetchTest(unittest.TestCase):
+    def setUp(self):
+        import setup_windows
+        self.setup = setup_windows
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def serve(self, files):
+        """urlopen patched to answer each url of files with its bytes."""
+        return mock.patch.object(self.setup.urllib.request, 'urlopen', lambda url, timeout: Download(files[url]))
+
+    def test_a_download_that_does_not_match_its_sha256_is_deleted_and_fails(self):
+        import hashlib
+        dest = self.dir / 'model.gguf'
+        with self.serve({'https://x/model.gguf': b'weights'}), redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                self.setup.fetch('https://x/model.gguf', dest, sha256=hashlib.sha256(b'other').hexdigest())
+            self.assertIn('sha256', str(caught.exception))
+            self.assertEqual(list(self.dir.iterdir()), [])
+            self.setup.fetch('https://x/model.gguf', dest, sha256=hashlib.sha256(b'weights').hexdigest())
+        self.assertEqual(dest.read_bytes(), b'weights')
+
+    def test_a_hugging_face_repo_checks_each_lfs_file_against_its_listed_sha256(self):
+        import hashlib
+        repo, rev = 'org/model', 'abc'
+        listing = {'siblings': [{'rfilename': '.gitattributes'}, {'rfilename': 'config.json'},
+                                {'rfilename': 'model.safetensors', 'lfs': {'sha256': hashlib.sha256(b'weights').hexdigest()}}]}
+        files = {f'https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true': json.dumps(listing).encode(),
+                 self.setup.hf_url(repo, rev, 'config.json'): b'{}', self.setup.hf_url(repo, rev, 'model.safetensors'): b'tampered'}
+        with self.serve(files), redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            self.setup.fetch_hf_repo(repo, rev, self.dir)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ['config.json'])
+        files[self.setup.hf_url(repo, rev, 'model.safetensors')] = b'weights'
+        with self.serve(files), redirect_stdout(io.StringIO()):
+            self.setup.fetch_hf_repo(repo, rev, self.dir)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ['config.json', 'model.safetensors'])
+
+
+class ReadLoraTest(unittest.TestCase):
+    def test_a_lora_without_a_base_checkpoint_hash_loads(self):
+        # backend_kimodo needs torch and kimodo to import; read_lora is taken from its source with pickle as torch.load.
+        import ast
+        import pickle
+        path = Path(__file__).resolve().parents[1] / 'backend_kimodo.py'
+        node = next(n for n in ast.parse(path.read_text(encoding='utf-8')).body if getattr(n, 'name', None) == 'read_lora')
+        torch = types.SimpleNamespace(load=lambda f, map_location, weights_only: pickle.load(f))
+        ns = {'Path': Path, 'io': io, 'torch': torch}
+        exec(compile(ast.Module([node], []), str(path), 'exec'), ns)
+        lora = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'lora.pt'
+        lora.write_bytes(pickle.dumps({'config': {'name': 'style', 'rank': 8}, 'tensors': {'a.A': [1]}}))
+        self.assertEqual(ns['read_lora'](lora), ({'name': 'style', 'rank': 8}, {'a.A': [1]}))
+
+
 if __name__ == '__main__':
     unittest.main()

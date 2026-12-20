@@ -1,7 +1,11 @@
+import contextlib
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -109,6 +113,52 @@ class LlamaEncoderTest(unittest.TestCase):
         rows = rows[:, :HIDDEN - 1]  # hidden states of another model than the projection's
         with self.assertRaises(ValueError):
             enc.embed('wave')
+
+
+# A motion service stand-in: starts the fake llama-server through text_encoder_llama.start, prints its port and pid, waits.
+SERVICE = '''
+import subprocess, sys, types
+sys.path[:0] = sys.argv[1:3]
+import numpy as np
+sys.modules['safetensors'] = types.ModuleType('safetensors')
+sys.modules['safetensors.numpy'] = types.SimpleNamespace(
+    load_file=lambda path: {'weight': np.zeros((4096, 8), np.float32), 'bias': np.zeros(4096, np.float32)})
+import text_encoder_llama
+real, started = subprocess.Popen, []
+def popen(command, **kwargs):
+    started.append((command[command.index('--port') + 1], real([sys.executable, '-I', sys.argv[3], *command[1:]], **kwargs)))
+    return started[-1][1]
+subprocess.Popen = popen
+text_encoder_llama.start('llama-server', sys.argv[4], 'p.safetensors')
+print(started[0][0], started[0][1].pid, flush=True)
+sys.stdin.read()
+'''
+
+
+class KilledServiceTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'win32', 'the Job object is Windows only')
+    def test_llama_server_ends_when_the_service_is_killed(self):
+        import urllib.error
+        import urllib.request
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        here = Path(__file__).resolve().parent
+        service = REAL_POPEN([sys.executable, '-I', '-c', SERVICE, str(here.parent), str(here), str(FAKE), str(tmp / 'q.gguf')],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (service.kill(), service.wait()))
+        port, pid = service.stdout.readline().split()
+        def end_llama_server():
+            with contextlib.suppress(OSError):
+                os.kill(int(pid), signal.SIGTERM)
+        self.addCleanup(end_llama_server)
+        service.kill()  # TerminateProcess: no handler and no stop() runs
+        service.wait()
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=1).close()
+            except (urllib.error.URLError, OSError):
+                return
+            time.sleep(0.2)
+        self.fail('llama-server still answers after the service was killed')
 
 
 if __name__ == '__main__':

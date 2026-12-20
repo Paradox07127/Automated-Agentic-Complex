@@ -89,14 +89,19 @@ def fetch(name, target, env):
 
 
 def check_imports(binaries, env):
-    """Exit unless each of binaries loads only FILES, the VC++ runtime lock.json pins and DLLs Windows has."""
+    """Exit unless each of binaries loads only FILES, the VC++ runtime lock.json pins and DLLs Windows has, and
+    vulkan-1.dll only delay loaded: a PC whose GPU driver brings no Vulkan would not start it otherwise."""
     shipped = {name.lower() for name in (*FILES, *(Path(file).name for file in LOCK['vc_runtime']['files']))}
     system = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'
     for binary in binaries:
         listed = run(['dumpbin', '/nologo', '/dependents', binary], env, capture_output=True, text=True).stdout
-        # The DLL names are the lines between "Image has the following dependencies:" and "Summary".
-        names = [line.strip() for line in listed.split('dependencies:', 1)[1].split('Summary', 1)[0].splitlines() if line.strip()]
-        bad = [name for name in names if name.lower() not in shipped and not name.lower().startswith('api-ms-win-')
+        # The DLL names are the lines after "Image has the following dependencies:", up to the
+        # "Image has the following delay load dependencies:" list, whose names follow up to "Summary".
+        imported, _, delayed = listed.split('following dependencies:', 1)[1].split('Summary', 1)[0].partition(
+            'Image has the following delay load dependencies:')
+        imported, delayed = ([line.strip() for line in part.splitlines() if line.strip()] for part in (imported, delayed))
+        if 'vulkan-1.dll' in map(str.lower, imported): sys.exit(f'{binary.name} imports vulkan-1.dll without /DELAYLOAD')
+        bad = [name for name in imported + delayed if name.lower() not in shipped and not name.lower().startswith('api-ms-win-')
                and not (system / name).is_file()]
         if bad: sys.exit(f'{binary.name} loads DLLs that neither ship beside it nor come with Windows: {", ".join(bad)}')
 
@@ -120,7 +125,9 @@ def main():
     # (build\third_party\ggml\src\ggml-vulkan\vulkan-shaders-gen-prefix\...) pass MAX_PATH, which cl.exe cannot open.
     with tempfile.TemporaryDirectory(prefix='breeze-') as build:
         build = Path(build)
+        # vulkan-1.dll delay loaded: patch 0009 registers the Vulkan backend only when System32 has it.
         logged(['cmake', '-S', source, '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                '-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:vulkan-1.dll delayimp.lib',
                 '-DBREEZE_VULKAN=ON', '-DBREEZE_MP3=OFF', '-DBREEZE_BUILD_SHARED=OFF', '-DBREEZE_BUILD_CLI=OFF',
                 '-DBUILD_SHARED_LIBS=OFF', '-DGGML_NATIVE=OFF', '-DGGML_AVX2=ON', '-DGGML_FMA=ON', '-DGGML_F16C=ON'],
                env, WORK / 'configure.log')

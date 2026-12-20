@@ -1,0 +1,25 @@
+On Windows breeze-server.exe delay-loads vulkan-1.dll (build_windows.py links it with /DELAYLOAD), so a PC whose GPU
+driver brings no Vulkan loader starts it too. ggml's backend registry registers the Vulkan backend only when
+LoadLibraryExW finds vulkan-1.dll in System32; otherwise the first vk call of ggml_backend_vk_reg would fault in the
+delay-load helper, which no C++ catch sees, and the server runs on the CPU backend alone.
+
+--- a/third_party/ggml/src/ggml-backend-reg.cpp
++++ b/third_party/ggml/src/ggml-backend-reg.cpp
+@@ -129,7 +129,17 @@
+ #ifdef GGML_USE_VULKAN
+     // Add runtime disable check
+     if (getenv("GGML_DISABLE_VULKAN") == nullptr) {
++#ifdef _WIN32
++        // vulkan-1.dll is delay loaded: without it the first vk call faults, so the CPU backend is all there is.
++        // The probe stays loaded, so the delay load gets this System32 copy and no other vulkan-1.dll.
++        if (LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
++            register_backend(ggml_backend_vk_reg());
++        } else {
++            GGML_LOG_INFO("no vulkan-1.dll in System32, Vulkan backend not registered\n");
++        }
++#else
+         register_backend(ggml_backend_vk_reg());
++#endif
+     } else {
+         GGML_LOG_DEBUG("Vulkan backend disabled by GGML_DISABLE_VULKAN environment variable\n");
+     }

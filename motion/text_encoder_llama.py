@@ -74,6 +74,53 @@ class LlamaQwen3Encoder:
         self._stop()
 
 
+_job = []  # the Job object of kill_with_this_process, made once; its handle stays open until this process ends
+
+
+def kill_with_this_process(pid):
+    """Windows: puts process pid in a Job object that ends it when this process ends, however that happens. stop() does
+    not run when the motion service is killed, and an orphaned llama-server keeps its GPU memory."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    for name, restype, *argtypes in (
+            ('CreateJobObjectW', wintypes.HANDLE, ctypes.c_void_p, wintypes.LPCWSTR),
+            ('SetInformationJobObject', wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD),
+            ('OpenProcess', wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD),
+            ('AssignProcessToJobObject', wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE),
+            ('CloseHandle', wintypes.BOOL, wintypes.HANDLE)):
+        function = getattr(kernel32, name)
+        function.restype, function.argtypes = restype, argtypes
+
+    class BasicLimit(ctypes.Structure):
+        _fields_ = [('PerProcessUserTimeLimit', ctypes.c_int64), ('PerJobUserTimeLimit', ctypes.c_int64),
+                    ('LimitFlags', wintypes.DWORD), ('MinimumWorkingSetSize', ctypes.c_size_t),
+                    ('MaximumWorkingSetSize', ctypes.c_size_t), ('ActiveProcessLimit', wintypes.DWORD),
+                    ('Affinity', ctypes.c_size_t), ('PriorityClass', wintypes.DWORD), ('SchedulingClass', wintypes.DWORD)]
+
+    class ExtendedLimit(ctypes.Structure):
+        _fields_ = [('BasicLimitInformation', BasicLimit), ('IoInfo', ctypes.c_uint64 * 6),
+                    ('ProcessMemoryLimit', ctypes.c_size_t), ('JobMemoryLimit', ctypes.c_size_t),
+                    ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t)]
+
+    if not _job:
+        job = kernel32.CreateJobObjectW(None, None)
+        info = ExtendedLimit()
+        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        # 9: JobObjectExtendedLimitInformation
+        if not job or not kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        _job.append(job)
+    process = kernel32.OpenProcess(0x0001 | 0x0100, False, pid)  # PROCESS_TERMINATE | PROCESS_SET_QUOTA
+    if not process:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not kernel32.AssignProcessToJobObject(_job[0], process):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel32.CloseHandle(process)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
@@ -94,6 +141,12 @@ def start(server, model, projection):
         proc.kill()
         proc.wait()
 
+    if sys.platform == 'win32':
+        try:
+            kill_with_this_process(proc.pid)
+        except OSError:
+            stop()
+            raise
     t0 = time.perf_counter()
     deadline = time.monotonic() + READY_S
     while True:

@@ -24,7 +24,7 @@ def main():
     args = p.parse_args()
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
-    from setup_windows import ARDY_CODE, ARDY_MODEL, PROJECTION, fail, fetch, fetch_hf_repo, hf_url, run
+    from setup_windows import ARDY_CODE, ARDY_MODEL, PROJECTION, fail, fetch_hf, fetch_hf_repo, run
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         fail('this sets up an Apple Silicon Mac; on Windows use setup_windows.py')
     if sys.version_info[:2] != (3, 12):
@@ -48,7 +48,7 @@ def main():
     pt = models / 'kimodo-qwen3-projection' / name
     projection = pt.with_suffix('.safetensors')
     if not projection.exists():
-        fetch(hf_url(repo, revision, name), pt)
+        fetch_hf(repo, revision, name, pt)
         run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
                            'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(projection)])
         pt.unlink()

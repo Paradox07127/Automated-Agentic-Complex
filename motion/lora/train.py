@@ -346,7 +346,6 @@ def train(args):
     net, mr, diff = model.denoiser.model, model.motion_rep, model.diffusion
     for p in model.parameters():
         p.requires_grad_(False)
-    base_sha = bk.file_sha256(bk.base_checkpoint())
     layers = lora_layers(net)
     entries = lora_entries(layers, args.targets)
     mods = add_lora_entries(net, entries, args.rank, args.alpha)
@@ -510,7 +509,7 @@ def train(args):
         if step % CKPT_EVERY == 0 or step == args.steps:
             checkpoint(step)
     config = {'name': out.name, 'rank': args.rank, 'alpha': args.alpha, 'layers': layers, 'targets': args.targets, 'entries': entries,
-              'base_sha256': base_sha, 'text_encoder': cache['encoder'],
+              'text_encoder': cache['encoder'],
               'data_manifest_sha256': bk.file_sha256(Path(args.data)/'manifest.jsonl'),
               'retain_manifest_sha256': bk.file_sha256(Path(args.retain)/'manifest.jsonl') if args.retain else None,
               'steps': args.steps}

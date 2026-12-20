@@ -13,7 +13,6 @@ import functools
 import hashlib
 import io
 import math
-import os
 import time
 from pathlib import Path
 
@@ -116,24 +115,15 @@ def file_sha256(path):
     return h.hexdigest()
 
 
-def base_checkpoint():
-    """The Kimodo weights load_model reads under CHECKPOINT_DIR."""
-    return Path(os.environ['CHECKPOINT_DIR'])/MODEL/'model.safetensors'
-
-
 def lora_delta(A, B, scale):
     """scale·[B_q A_q; B_k A_k; B_v A_v] for an in_proj_weight [3d, d]; A [3, r, d], B [3, d, r]."""
     return scale*torch.bmm(B, A).reshape(-1, A.shape[-1])
 
 
-def read_lora(path, base_sha256):
-    """(config, tensors '<layer>.A'/'<layer>.B', file sha256) of a lora.pt; refuses one trained on other base weights."""
-    data = Path(path).read_bytes()
-    lora = torch.load(io.BytesIO(data), map_location='cpu', weights_only=True)
-    config = lora['config']
-    if config['base_sha256'] != base_sha256:
-        raise ValueError(f'{path} was trained on base checkpoint sha256 {config["base_sha256"]}, these weights are {base_sha256}')
-    return config, lora['tensors'], hashlib.sha256(data).hexdigest()
+def read_lora(path):
+    """(config, tensors '<layer>.A'/'<layer>.B') of a lora.pt."""
+    lora = torch.load(io.BytesIO(Path(path).read_bytes()), map_location='cpu', weights_only=True)
+    return lora['config'], lora['tensors']
 
 
 def lora_key(entry):
@@ -171,11 +161,11 @@ class KimodoBackend:
         self.half, self.fast_sampler = half, fast_sampler
         self.cache = {}
         self.model = load_on(device, lambda d: load_model(MODEL, device=d, text_encoder=NoText()))
-        self.lora = None  # {'name', 'sha256'} of the merged LoRA
+        self.lora = None  # {'name'} of the merged LoRA
         if lora is not None:
-            config, tensors, sha256 = read_lora(lora, file_sha256(base_checkpoint()))
+            config, tensors = read_lora(lora)
             merge_lora(self.model.denoiser.model, config, tensors)  # before patch_denoiser casts to fp16
-            self.lora = {'name': config['name'], 'sha256': sha256}
+            self.lora = {'name': config['name']}
         patch_denoiser(self.model, half, fast_sampler)
         self.sk = self.model.skeleton
         self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)

@@ -26,20 +26,22 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
     next_target_t = 0.0
     frame_idx = 0
     step_s = 1.0 / max(1, target_fps)
-    while len(frames) < max_frames:
-        ok, bgr = cap.read()
-        if not ok:
-            break
-        t_s = frame_idx / src_fps
-        frame_idx += 1
-        if t_s + 1e-6 >= next_target_t:
-            h, w = bgr.shape[:2]
-            if max(h, w) > 960:
-                scale = 960.0 / max(h, w)
-                bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
-            frames.append(bgr)
-            next_target_t += step_s
-    cap.release()
+    try:
+        while len(frames) < max_frames:
+            ok, bgr = cap.read()
+            if not ok:
+                break
+            t_s = frame_idx / src_fps
+            frame_idx += 1
+            if t_s + 1e-6 >= next_target_t:
+                h, w = bgr.shape[:2]
+                if max(h, w) > 960:
+                    scale = 960.0 / max(h, w)
+                    bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
+                frames.append(bgr)
+                next_target_t += step_s
+    finally:
+        cap.release()
     if len(frames) < 2:
         raise ValueError('video_too_short')
     return frames

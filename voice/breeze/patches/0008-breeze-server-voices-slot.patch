@@ -1,0 +1,63 @@
+POST /v1/voices and the WebSocket speaker give their generation slots back however the encode or the speech ends: they
+released them by hand after sched.exec / gen.speak, so a throw from the codec ("could not allocate inference graph")
+or the generator kept a slot taken for good, and with --parallel 1 every later request was refused as busy.
+
+--- a/apps/server/voices.cpp
++++ b/apps/server/voices.cpp
+@@ -232,8 +232,11 @@
+ 
+         v.text = text;
+         const auto t0 = std::chrono::steady_clock::now();
+-        sched.exec([&] { v.codes = codec.encode(pcm, v.frames); });
+-        sched.release();
++        {
++            // gives the slot back when encode throws too
++            struct Slot { GenScheduler & sched; ~Slot() { sched.release(); } } slot{sched};
++            sched.exec([&] { v.codes = codec.encode(pcm, v.frames); });
++        }
+         v.encode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+ 
+         if (!name.empty()) {
+--- a/apps/server/ws_api.cpp
++++ b/apps/server/ws_api.cpp
+@@ -135,22 +135,26 @@
+             event(conn, "error", "\"message\":\"the model could not be loaded\"");
+             continue;
+         }
+-        if (s.cancel) { sched.release(s.cost); s.cancel = false; continue; }
+-
++        bool ok;
+         {
+-            std::lock_guard<std::mutex> lock(s.mu);
+-            s.gen.set_instruction(piece.instruction);
+-        }
+-        event(conn, "speaking", "\"text\":\"" + esc(piece.text) + "\"");
++            // gives the slots back however this block ends, a throw from speak too
++            struct Slot { GenScheduler & sched; int n; ~Slot() { sched.release(n); } } slot{sched, s.cost};
++            if (s.cancel) { s.cancel = false; continue; }
+ 
+-        int sent = 0;
+-        const bool ok = s.gen.speak(piece.text, [&](const float * a, int n) {
+-            if (s.cancel || !conn.alive()) return false;
+-            std::vector<uint8_t> pcm = to_pcm16(a, n);
+-            sent += n;
+-            return conn.send_binary(pcm.data(), pcm.size());
+-        });
+-        sched.release(s.cost);
++            {
++                std::lock_guard<std::mutex> lock(s.mu);
++                s.gen.set_instruction(piece.instruction);
++            }
++            event(conn, "speaking", "\"text\":\"" + esc(piece.text) + "\"");
++
++            int sent = 0;
++            ok = s.gen.speak(piece.text, [&](const float * a, int n) {
++                if (s.cancel || !conn.alive()) return false;
++                std::vector<uint8_t> pcm = to_pcm16(a, n);
++                sent += n;
++                return conn.send_binary(pcm.data(), pcm.size());
++            });
++        }
+ 
+         if (s.cancel) { event(conn, "cancelled"); s.cancel = false; continue; }
+         if (!ok && !conn.alive()) return;
