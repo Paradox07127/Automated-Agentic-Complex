@@ -105,7 +105,12 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
       info={BAND[id].tip}
       desc={id in LIST_DESC ? t(`featureBoard.listDesc.${id as keyof typeof LIST_DESC}`) : BAND[id].desc}
       on={on}
-      control={<Switch checked={on} label={nameOf(id)} width={100} disabled={disabled} disabledReason={t('bandRow.unread')} onChange={(next) => flip(id, next)} />}
+      control={
+        // A tour frames the switch alone, as in the details.
+        <span data-guide={`set-${key}`} data-guide-switch={on ? 'on' : 'off'}>
+          <Switch checked={on} label={nameOf(id)} width={100} disabled={disabled} disabledReason={t('bandRow.unread')} onChange={(next) => flip(id, next)} />
+        </span>
+      }
       facts={[...baseFacts, ...facts]}
       action={
         absent ? (

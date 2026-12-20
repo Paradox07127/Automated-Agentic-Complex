@@ -101,6 +101,16 @@ describe('strong tour', () => {
     await waitFor(() => expect(card()?.textContent).toContain('二'));
     expect(onEnd).not.toHaveBeenCalled();
   });
+
+  it('reads each new step out through one live region that stays mounted, without the step count', () => {
+    render(<GuideRun tour={{ ...tour, steps: tour.steps.map((s) => ({ ...s, next: true })) }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    const live = card()!.querySelector('[aria-live]')!;
+    expect(live.textContent).toBe('第一步');
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(card()!.querySelector('[aria-live]')).toBe(live);
+    expect(live.textContent).toBe('第二步');
+    expect(screen.getByText('2/2').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
 });
 
 describe('a feature tour on the features board', () => {
@@ -114,9 +124,10 @@ describe('a feature tour on the features board', () => {
 
   beforeEach(() => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-    // The detail's switch key, the voice service picker, and everything else as large as the page.
+    // The detail's switch key or the list card's switch, the voice service picker, and everything else as large as the page.
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const b = this.querySelector('button') && /^(开启|关闭)$/.test(this.textContent ?? '') ? KEY : this.matches('[data-nav-target="set-voiceProvider"]') ? PICKER : PAGE;
+      const sw = (this.querySelector('button') && /^(开启|关闭)$/.test(this.textContent ?? '')) || (this.childElementCount === 1 && this.firstElementChild!.matches('[role="switch"]'));
+      const b = sw ? KEY : this.matches('[data-nav-target="set-voiceProvider"]') ? PICKER : PAGE;
       return { ...b, x: b.left, y: b.top, right: b.left + b.width, bottom: b.top + b.height, toJSON: () => b } as DOMRect;
     });
   });
@@ -126,15 +137,16 @@ describe('a feature tour on the features board', () => {
     window.location.hash = '';
   });
 
-  async function board() {
+  async function board(search = `item=${(teach.start as { item: string }).item}`) {
     await pluginsSaved();
-    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1&item=${(teach.start as { item: string }).item}`] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1&${search}`] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    return screen.findByRole('complementary');
+    // The details show in the board's side panel; the list view has a card per feature.
+    return screen.findByRole(search.startsWith('item=') ? 'complementary' : 'group', search.startsWith('item=') ? {} : { name: '语音' });
   }
 
   it('frames only an off feature\'s switch, offers no 下一步, and moves on once turning it on is saved', async () => {
@@ -169,5 +181,12 @@ describe('a feature tour on the features board', () => {
     render(<GuideRun tour={teach} saved={{}} her={her} voice={null} onEnd={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: '下一步' }));
     await waitFor(() => expect(ringBox()).toEqual(framed(PICKER)));
+  });
+
+  it('frames only the feature\'s switch in the list view too', async () => {
+    setPlugins({ [pluginKey('voice')]: false });
+    await board('view=list');
+    render(<GuideRun tour={{ ...teach, steps: teach.steps.slice(0, 1) }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    await waitFor(() => expect(ringBox()).toEqual(framed(KEY)));
   });
 });
