@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
-import { shellPlatform } from '../../../bridge/platformText';
+import { knowsGsvMemory } from '../../../bridge/platformText';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
@@ -341,7 +341,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   // GPT-SoVITS runs built in when picked so (picking it goes there while its service has no 接法); its estimate is the built-in engine's.
   const gsvBuiltin = picked === 'gsv' ? builtin : cards.tts_api.draft.mode === 'off';
   const estimate = (i: VoiceInterface): string | null => {
-    const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && gsvBuiltin && shellPlatform() === 'windows' ? GSV_SPEAKING_GIB : null;
+    const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && gsvBuiltin && knowsGsvMemory() ? GSV_SPEAKING_GIB : null;
     return gib === null ? null : memoryText(gib);
   };
   const baseFailed = builtin && diag.voice?.reason?.startsWith('base_failed') === true;

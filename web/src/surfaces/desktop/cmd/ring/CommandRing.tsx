@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { shellPlatform } from '../../../../bridge/platformText';
+import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type GameWheelCenter, type WheelPress } from '../../../../ui/game/GameWheel';
 import type { CmdItem } from '../actions';
 
@@ -27,7 +27,7 @@ export interface CommandRingProps {
 function useCommandHeld(): boolean {
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    const [key, down] = shellPlatform() === 'windows' ? (['Control', (e: KeyboardEvent) => e.ctrlKey] as const) : (['Meta', (e: KeyboardEvent) => e.metaKey] as const);
+    const { key, down } = commandKey();
     const on = (e: KeyboardEvent) => setHeld(down(e) || e.key === key);
     const off = (e: KeyboardEvent) => setHeld(e.key === key ? false : down(e));
     const clear = () => setHeld(false);

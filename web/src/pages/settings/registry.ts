@@ -3,6 +3,7 @@ import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import type { Capabilities } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
+import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -324,10 +325,9 @@ const WINDOWS_TEXT: Readonly<Record<string, Pick<RegEntry, 'label' | 'keywords'>
   },
 };
 
-// Not getBridge(): the fake bridge's demo data imports this module, so that import would be circular.
 function onShell(r: RegEntry): RegEntry {
-  const text = WINDOWS_TEXT[r.id];
-  return text && window.agenticComplex?.platform === 'windows' ? { ...r, ...text } : r;
+  const text = windowsOnly(WINDOWS_TEXT[r.id]);
+  return text ? { ...r, ...text } : r;
 }
 
 /** Values another row's control sets (acpAgent's, svc's, a gated kernel's pick, 主动交互's level, 读取窗口文本's detail, a band's own reading): a name in

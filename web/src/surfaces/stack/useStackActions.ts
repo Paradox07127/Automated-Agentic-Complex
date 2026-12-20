@@ -1,6 +1,6 @@
 // Carries out card and key actions through the bridge; every action ends in a visible change or toast.
 import { getBridge, type StackDecision } from '../../bridge';
-import { shellPlatform } from '../../bridge/platformText';
+import { revealedKey } from '../../bridge/platformText';
 import { AgentdCallError, call } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { navRoute } from '../../shell/nav';
@@ -128,7 +128,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         return say(t('surfaces:stack.toast.copied', { text: a.text }));
       case 'reveal':
         Promise.resolve(bridge.open.revealInFinder(a.path)).then(
-          () => say(t(shellPlatform() === 'windows' ? 'surfaces:stack.toast.revealedWindows' : 'surfaces:stack.toast.revealed', { name: a.path.split(/[\\/]/).at(-1) ?? a.path })),
+          () => say(t(revealedKey(), { name: a.path.split(/[\\/]/).at(-1) ?? a.path })),
           (e: unknown) => say(t('surfaces:stack.toast.revealFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
         );
         return;

@@ -116,8 +116,9 @@ function unlaunched(used: readonly ComponentInUse[], body: WireComponents): stri
  * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
  * each action and every second while a job runs. Once no job runs, a finished install or a removal the shell does not launch
  * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 on 关于, the voice card on 功能.
+ * `enabled` false reads nothing.
  */
-export function useComponents() {
+export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const [used, setUsed] = useState<ComponentInUse[] | null>(null);
@@ -152,23 +153,24 @@ export function useComponents() {
   }, [readUsed, load, t]);
 
   useEffect(() => {
+    if (!enabled) return;
     readUsed();
     load();
-  }, [readUsed, load]);
+  }, [enabled, readUsed, load]);
   const running = body?.jobs.some((j) => RUNNING.has(j.state)) ?? false;
   useEffect(() => {
-    if (!running) return;
+    if (!enabled || !running) return;
     const timer = setInterval(() => void read(), POLL_MS);
     return () => clearInterval(timer);
-  }, [running, read]);
+  }, [enabled, running, read]);
   // Install jobs run inside the backend, so a restart waits for the last one.
   useEffect(() => {
-    if (used === null || body === null || running) return;
+    if (!enabled || used === null || body === null || running) return;
     const fresh = unlaunched(used, body).filter((k) => !restarted.current.has(k));
     if (fresh.length === 0) return;
     fresh.forEach((k) => restarted.current.add(k));
     restart();
-  }, [used, body, running, restart]);
+  }, [enabled, used, body, running, restart]);
 
   const act = async (what: string, call: () => Promise<WireComponents>) => {
     setBusy(what);

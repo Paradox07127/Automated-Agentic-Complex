@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type OnboardingStep } from '../../bridge';
+import type { OnboardingStep } from '../../bridge';
 import { tKey } from '../../i18n';
-import { hotkeyText } from '../../bridge/platformText';
+import { hotkeyText, keyStoredText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
@@ -225,7 +225,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
         <SetRow
           id="apikey"
           title={labelOf('apikey')}
-          desc={cfg?.has_key ? (getBridge().platform === 'windows' ? t('chat.keyStoredWin') : t('chat.keyStoredMac')) : t('chat.keyNotSaved')}
+          desc={cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
           descTone={cfg?.has_key ? undefined : 'attention'}
           control={
             cfg?.has_key && !replacing ? (

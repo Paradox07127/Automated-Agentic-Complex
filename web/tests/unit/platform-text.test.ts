@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   capHideText, defaultWorkspaceText, hasDesktopShortcut, hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, loginOnText, pttDescText,
-  reduceMotionInfoText, revealText, winBgInfoText,
+  reduceMotionInfoText, revealText, shortDir, winBgInfoText,
 } from '../../src/bridge/platformText';
 import { helperLacks, rowShown } from '../../src/pages/settings/registry';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
@@ -31,6 +31,11 @@ describe('platform wording', () => {
     expect(revealText('在 Finder 中显示', 'mac')).toBe('在 Finder 中显示');
     expect(revealText('在 Finder 中显示', 'windows')).toBe('在资源管理器中显示');
     expect(revealText('已在 Finder 中显示：a.txt', 'windows')).toBe('已在资源管理器中显示：a.txt');
+  });
+
+  it('shortens a logs folder to %LOCALAPPDATA% on Windows and to ~ on macOS', () => {
+    expect(shortDir('C:\\Users\\u\\AppData\\Local\\AgenticComplex\\logs', 'windows')).toBe('%LOCALAPPDATA%\\AgenticComplex\\logs');
+    expect(shortDir('/Users/u/Library/Logs/Agentic Complex', 'mac')).toBe('~/Library/Logs/Agentic Complex');
   });
 
   it('writes the default workspace in each system\'s home notation and offers the desktop shortcut on Windows only', () => {

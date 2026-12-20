@@ -104,3 +104,38 @@ export function inputSwitchClashText(platform: ShellPlatform = shellPlatform()):
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
   return platform === 'windows' ? text.replace(i18next.t('shell:platform.mac.fileManager'), i18next.t('shell:platform.win.fileManager')) : text;
 }
+
+/** A folder under the user's home, short: `%LOCALAPPDATA%\…` on Windows, `~/Library/…` on macOS. */
+export function shortDir(path: string, platform: ShellPlatform = shellPlatform()): string {
+  return platform === 'windows' ? path.replace(/^.*?\\AppData\\Local(?=\\|$)/i, '%LOCALAPPDATA%') : path.replace(/^.*?(?=Library)/, '~/');
+}
+
+/** The toast after 「在 Finder 中显示」 on a stack card: it names 资源管理器 on Windows. */
+export function revealedKey(platform: ShellPlatform = shellPlatform()): 'surfaces:stack.toast.revealedWindows' | 'surfaces:stack.toast.revealed' {
+  return platform === 'windows' ? 'surfaces:stack.toast.revealedWindows' : 'surfaces:stack.toast.revealed';
+}
+
+/** The key the command wheel's help line waits on: Ctrl on Windows, where ⌘ is the Windows key; ⌘ on macOS. */
+export function commandKey(platform: ShellPlatform = shellPlatform()): { key: 'Control' | 'Meta'; down: (e: KeyboardEvent) => boolean } {
+  return platform === 'windows' ? { key: 'Control', down: (e) => e.ctrlKey } : { key: 'Meta', down: (e) => e.metaKey };
+}
+
+/** 约 X GB 显存 on Windows, 约 X GB 内存 on macOS: a component's or model's memory on this machine. */
+export function memoryGibText(gib: number, platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:breeze.vram' : 'settingsGroups:breeze.ram', { gb: gib.toFixed(1) });
+}
+
+/** Whether built-in GPT-SoVITS' speaking memory is known here: measured on Windows only. */
+export function knowsGsvMemory(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** The guide's API key row once a key is saved, naming where each system keeps it. */
+export function keyStoredText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'onboarding:chat.keyStoredWin' : 'onboarding:chat.keyStoredMac');
+}
+
+/** A settings row's Windows wording, on the Windows shell only; undefined elsewhere. */
+export function windowsOnly<T>(text: T | undefined, platform: ShellPlatform = shellPlatform()): T | undefined {
+  return platform === 'windows' ? text : undefined;
+}

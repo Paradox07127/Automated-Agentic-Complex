@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LogLevel, LogSourceId } from '../../bridge/logs';
-import { keyText } from '../../bridge/platformText';
+import { keyText, shortDir } from '../../bridge/platformText';
 import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { clockOf, dayOf } from './data';
@@ -324,7 +324,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             </div>
             <div className={ra.path} title={dirs.web}>
               <span>
-                <span className={ra.lbl}>{tr('logs.view.uiDir')}</span>{dirs.web.replace(/^.*?(Library|AppData)/, '~/$1')}
+                <span className={ra.lbl}>{tr('logs.view.uiDir')}</span>{shortDir(dirs.web)}
               </span>
               <IconBtn icon="copy" size="sm" label={`${tr('common:actions.copy')} ${tr('logs.view.uiDir')}`} onClick={() => onCopy(dirs.web, tr('logs.view.copiedUiPath'))} />
             </div>

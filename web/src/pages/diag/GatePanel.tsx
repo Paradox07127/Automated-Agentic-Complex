@@ -4,6 +4,7 @@ import { type HeldLines, type WireDiagGate } from '../../domain';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { navigate, type NavTarget } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { MicroLabel, StatusLamp } from '../../ui/game';
 import { readProactiveStats, type ProactiveStats } from '../settings/api';
@@ -41,10 +42,18 @@ const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n 
 export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const dev = useDevMode();
+  const chat = usePlugins().light_ai;
+  const [visible, setVisible] = useState(() => !document.hidden);
   const [stats, setStats] = useState<ProactiveStats | null>(null);
   // Why the last stats read failed; shown only while no stats were read.
   const [failed, setFailed] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    const sync = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
 
   useEffect(() => {
     if (!dev) {
@@ -52,6 +61,8 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       setFailed(null);
       return;
     }
+    // /proactive/stats belongs to light_ai; a hidden page keeps what it read.
+    if (!chat || !visible) return;
     let live = true;
     const load = () => {
       readProactiveStats(7).then(
@@ -69,7 +80,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       live = false;
       window.clearInterval(id);
     };
-  }, [dev, retryKey]);
+  }, [dev, chat, visible, retryKey]);
 
   const entries = stats ? Object.entries(stats) : [];
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);

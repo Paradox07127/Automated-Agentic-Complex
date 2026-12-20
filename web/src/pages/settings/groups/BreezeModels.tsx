@@ -6,7 +6,7 @@ import {
   activateVoiceModel, cancelVoiceBase, cancelVoiceModel, deleteOldVoiceBase, deleteVoiceBase, deleteVoiceModel, downloadVoiceModel, importVoiceBase, importVoiceModel,
   readVoiceBase, readVoiceModels, retryVoiceBase,
 } from '../../../bridge/agentd';
-import { shellPlatform } from '../../../bridge/platformText';
+import { memoryGibText } from '../../../bridge/platformText';
 import type { VisualStateKey } from '../../../domain/states';
 import { downloadSize } from '../../../domain/voiceState';
 import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
@@ -27,8 +27,7 @@ const LICENCE_URL = 'https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LI
 const SOURCES = ['auto', 'huggingface', 'hf_mirror'] as const;
 
 /** 约 X GB 显存 on Windows, 约 X GB 内存 on macOS: a component's or model's memory on this machine. */
-export const memoryText = (gib: number): string =>
-  i18next.t(shellPlatform() === 'windows' ? 'settingsGroups:breeze.vram' : 'settingsGroups:breeze.ram', { gb: gib.toFixed(1) });
+export const memoryText = (gib: number): string => memoryGibText(gib);
 
 /** What Breeze takes: the current model's estimate, else the default model's; null before the library is read. */
 export function breezeEstimate(m: WireVoiceModels | null): number | null {

@@ -170,12 +170,15 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       pausedAt: logs.status === 'ok' ? logs.last : Number.MAX_SAFE_INTEGER }));
     put({ tab: 'logs' });
   };
+  const turnById = useMemo(() => new Map(all.map((r) => [r.turn_id, r])), [all]);
+  // A log line names a turn by its id or by its trace id's prefix.
+  const recordOf = (id: string) => turnById.get(id) ?? all.find((x) => x.trace_id.startsWith(id));
   const turnNo = (id: string) => {
-    const r = all.find((x) => x.turn_id === id || x.trace_id.startsWith(id));
+    const r = recordOf(id);
     return r ? (noOf.get(r.turn_id) ?? null) : null;
   };
   const toTurn = (id: string) => {
-    const r = all.find((x) => x.turn_id === id || x.trace_id.startsWith(id));
+    const r = recordOf(id);
     if (!r) return;
     setRes('all');
     setQ('');

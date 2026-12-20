@@ -61,7 +61,8 @@ export function FeatureBoard() {
   const on = useSavedOn();
   useDanceOffStops(on('dance'));
   const services = useServices();
-  const components = useComponents();
+  // Only the voice card shows a component; a restart for one is 关于's.
+  const components = useComponents({ enabled: on('voice') });
   // A developer plug-in shows only in 开发者模式.
   const items = useMemo(() => PLUGINS.filter((p) => shown(pluginKey(p.id))).map((p) => ({ id: p.id as string, requires: p.requires as readonly string[] })), [shown]);
   const graph = useMemo(() => featureGraph(items, on), [items, on]);
