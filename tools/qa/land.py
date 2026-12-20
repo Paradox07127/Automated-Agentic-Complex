@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Lands worktree branches on main in batches: each run gates its worktree and queues a green request, and the run that
-gets the land lock stacks every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
+"""Lands worktree branches on main in batches: each run queues a request for its worktree, and the run that gets the
+land lock stacks every queued request on main, runs one dev gate on the stack and fast-forwards main to it.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-A run rebases the worktree on main, links it (`gate_daemon.py link`) and runs its own `tools/qa/gate.py --profile dev
---changed main` in the worktree, behind the stack's gate runs, with its output in the log named below; a red there exits
-1 at once and queues nothing. A green run writes a request to <main checkout>/.local/land-queue/ and waits for the
-one-slot `land` lock of tools/platform/fifo_lock.py. A run whose request gets a result, while it waits or once it
+A run rebases the worktree on main, runs no gate there, writes a request to <main checkout>/.local/land-queue/ and
+waits for the one-slot `land` lock of tools/platform/fifo_lock.py. A run whose request gets a result, while it waits or once it
 holds the lock, prints it and exits; any other run holding the lock leads a batch: up to BATCH queued requests, oldest first. The leader stacks them in the runner-linked worktree
 <main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
 cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
@@ -23,10 +21,12 @@ again, and a pass there lands the prefix; it is blamed only if its base alone pa
 (else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
 path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
 else the requests it holds are refused and nothing is merged.
-Exit codes: 0 landed, 1 gate red (the worktree's own run or the stack), 5 blocked (main is red on those suites without any request; for the own run, by the runner's last verdict), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
+Exit codes: 0 landed, 1 the request turns the stack's gate red, 5 blocked (main is red on those suites without any
+request), 2 conflict with main (a rebase left for the session to resolve, or the request does not apply on main in the
+stack), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, the merge failed with main unmoved, the
-stack path is not land.py's worktree, a git step or the link on the stack or the worktree failed, or the gate gave no
+stack path is not land.py's worktree, a git step or the link on the stack failed, or the gate gave no
 verdict).
 """
 import argparse
@@ -60,13 +60,13 @@ class GateError(Exception):
     """The gate gave no verdict: it failed twice with no red suite in a receipt, or wrote none."""
 
 
-def gate(worktree, log, first, only=None):
-    """Runs the worktree's dev gate on the changes since main, or on the suites only names, with first ahead of the
-    waiting gate runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more, then
-    raises GateError."""
+def gate(worktree, log, only=None):
+    """Runs the worktree's dev gate on the changes since main, or on the suites only names, ahead of the waiting gate
+    runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more, then raises
+    GateError."""
+    env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
     for attempt in range(2):
         lines = []
-        env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first or attempt else None
         with open(log, 'a', encoding='utf-8') as f:
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
                                     '--checkout', str(worktree),
@@ -265,7 +265,7 @@ class Batch:
         if linked.returncode:
             raise StackError(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
                              f'{sha[:12]}; nothing merged; log {self.log}')
-        result = gate(self.stack, self.log, True, only)
+        result = gate(self.stack, self.log, only)
         self.runs += 1
         after = rev(self.stack, 'HEAD')
         if after != sha:
@@ -414,37 +414,7 @@ def main(argv=None):
     branch = git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.strip().replace('/', '-')
     log = main_checkout / '.local/gate-logs' / f'land-{branch}-{time.strftime("%Y%m%d-%H%M%S")}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
-    sha, main_sha = rev(worktree, 'HEAD'), rev(main_checkout, 'main')
-    # A request red on its own would turn its batch red and cost the batch a prefix search.
-    with open(log, 'a', encoding='utf-8') as f:
-        f.write(f'== own run: {sha} on main {main_sha}\n')
-        f.flush()
-        linked = subprocess.run([sys.executable, '-I', str(main_checkout / 'tools/qa/gate_daemon.py'), 'link',
-                                 str(worktree)], stdout=f, stderr=subprocess.STDOUT)
-    if linked.returncode:
-        print(f'LAND REFUSED: `gate_daemon.py link {worktree}` exited {linked.returncode}; nothing queued; log {log}',
-              file=sys.stderr)
-        return 4
-    try:
-        passed, red, receipt = gate(worktree, log, False)
-    except GateError as error:
-        print(error, file=sys.stderr)
-        return 4
-    if not passed:
-        # The runner's last verdict, when red on a commit main holds, names the suites main is red on without any request.
-        status = main_checkout / '.local/gate-daemon/status.json'
-        last = (json.loads(status.read_text(encoding='utf-8')).get('last') or {}) if status.is_file() else {}
-        mains = (set(last.get('red', [])) if last.get('result') == 'FAIL' and last.get('sha')
-                 and git(main_checkout, 'merge-base', '--is-ancestor', last['sha'], main_sha).returncode == 0 else set())
-        if red and set(red) <= mains:
-            print(f'LAND BLOCKED: main {last["sha"][:12]} is red on {", ".join(red)} (the runner\'s verdict) without '
-                  f'this request; nothing queued; log {log}. Run land.py again once main is green', file=sys.stderr)
-            return 5
-        also = [suite for suite in red if suite in mains]
-        print(f'LAND RED: {", ".join(suite for suite in red if suite not in mains)} with {branch} on main '
-              f'{main_sha[:12]}; log {log}; receipt {receipt}'
-              + (f'; red on main {last["sha"][:12]} too: {", ".join(also)}' if also else ''), file=sys.stderr)
-        return 1
+    sha = rev(worktree, 'HEAD')
     batch = Batch(main_checkout, log, args.tries, branch)
     batch.queue.mkdir(parents=True, exist_ok=True)
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'

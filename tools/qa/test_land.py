@@ -175,15 +175,14 @@ class LandTest(unittest.TestCase):
         return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
 
     def checkouts(self):
-        """The --checkout of each gate run: each land.py run gates its worktree before it queues."""
+        """The --checkout of each gate run."""
         return [Path(call['argv'][call['argv'].index('--checkout') + 1]) for call in self.calls()]
 
     def test_a_green_gate_on_unmoved_main_lands_on_the_first_try(self):
         result = self.land()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        own, call = self.calls()
-        self.assertEqual(own['argv'], ['--profile', 'dev', '--checkout', str(self.wt), '--changed', 'main'])
+        [call] = self.calls()
         self.assertEqual(call['head'], self.work)
         self.assertEqual(call['argv'], ['--profile', 'dev', '--checkout', str(self.lb), '--changed', 'main'])
         self.assertIn('STUB-SUITE: 3 tests, 0 failed', result.stdout)
@@ -201,7 +200,7 @@ class LandTest(unittest.TestCase):
         release()
         [(code, out)] = self.finish(land)
         self.assertEqual(code, 0, out)
-        _, first, second = self.calls()
+        first, second = self.calls()
         moved = self.git(self.main, 'rev-parse', 'main^')
         self.assertEqual(first['head'], self.work)
         self.assertNotEqual(second['head'], self.work)
@@ -226,7 +225,7 @@ class LandTest(unittest.TestCase):
         release()
         results = self.finish(*lands)
         self.assertEqual([code for code, _ in results], [0, 0], results)
-        self.assertEqual(self.checkouts(), [self.wt, wt2, self.lb])
+        self.assertEqual(self.checkouts(), [self.lb])
         call = self.calls()[-1]
         main = self.git(self.main, 'rev-parse', 'main')
         self.assertEqual(call['head'], main)
@@ -245,9 +244,9 @@ class LandTest(unittest.TestCase):
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (0, 1), out1 + out2)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        # After the two own runs and the stack: its red suites once more, then the prefix without the second request.
-        self.assertEqual(self.calls()[3]['argv'][-2:], ['--only', 'web-unit'])
-        self.assertEqual([c['head'] for c in self.calls()][4:5], [self.work])
+        # After the stack: its red suites once more, then the prefix without the second request.
+        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-unit'])
+        self.assertEqual([c['head'] for c in self.calls()][2:3], [self.work])
         self.assertIn('web-unit', out2)
 
     def test_a_red_that_its_suites_do_not_repeat_blames_no_request(self):
@@ -259,9 +258,9 @@ class LandTest(unittest.TestCase):
         results = self.finish(*lands)
         self.assertEqual([code for code, _ in results], [0, 0], results)
         self.assertEqual(self.git(self.main, 'show', 'main:feature2.txt'), 'feature 2')
-        # Two own runs, the stack, and its red suites once more: no prefix search.
-        self.assertEqual(len(self.calls()), 4)
-        self.assertEqual(self.calls()[3]['argv'][-2:], ['--only', 'web-unit'])
+        # The stack and its red suites once more: no prefix search.
+        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-unit'])
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
         self.assertIn('LAND flaky: web-unit passed on rerun', log.read_text(encoding='utf-8'))
 
@@ -275,7 +274,7 @@ class LandTest(unittest.TestCase):
         release()
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (1, 0), out1 + out2)
-        self.assertEqual(len(self.calls()), 8)
+        self.assertEqual(len(self.calls()), 6)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work2)
         self.assertIn('web-unit', out1)
 
@@ -301,15 +300,15 @@ class LandTest(unittest.TestCase):
         self.assertEqual(code, 4, out)
         self.assertIn('LAND REFUSED', out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
-        self.assertEqual(self.checkouts(), [self.wt])
+        self.assertEqual(self.checkouts(), [])
 
     def test_main_moving_in_every_round_gives_up_with_exit_3(self):
         (self.ctl / 'move').write_text('5', encoding='utf-8')
         result = self.land('--tries', '2')
         self.assertEqual(result.returncode, 3)
-        # The own run moves main once, then each of the two stack runs.
-        self.assertEqual(self.checkouts(), [self.wt, self.lb, self.lb])
-        self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', 'main'), 'moved 3')
+        # Each of the two stack runs moves main.
+        self.assertEqual(self.checkouts(), [self.lb, self.lb])
+        self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', 'main'), 'moved 4')
 
     def test_a_red_gate_exits_1_with_the_log_and_the_red_suites(self):
         release = self.hold_land_lock()
@@ -379,7 +378,7 @@ class LandTest(unittest.TestCase):
         self.assertNotIn('LANDED', result.stdout)
         self.assertIn('LAND REFUSED', result.stderr)
         self.assertIn('feature.txt', result.stderr)
-        self.assertEqual(self.checkouts(), [self.wt])
+        self.assertEqual(self.checkouts(), [])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
         self.assertEqual(self.git(self.wt, 'rev-parse', 'HEAD'), self.work)
 
@@ -440,7 +439,7 @@ class LandTest(unittest.TestCase):
         release()
         [(code, out)] = self.finish(land)
         self.assertEqual(code, 1, out)
-        self.assertEqual(self.calls()[2]['argv'][-2:], ['--only', 'web-ci,web-unit'])
+        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-ci,web-unit'])
         self.assertNotIn('LANDED', out)
         self.assertIn('LAND RED', out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
@@ -448,7 +447,7 @@ class LandTest(unittest.TestCase):
     def test_a_reused_stack_that_does_not_link_refuses_the_batch(self):
         self.assertEqual(self.land().returncode, 0)
         self.assertEqual([json.loads(line) for line in (self.ctl / 'links.jsonl').read_text(encoding='utf-8').splitlines()],
-                         [['link', str(self.wt)], ['link', str(self.lb)]])
+                         [['link', str(self.lb)]])
         self.write(self.wt, 'feature.txt', 'newer\n')
         self.commit(self.wt, 'newer')
         release = self.hold_land_lock()
@@ -458,7 +457,7 @@ class LandTest(unittest.TestCase):
         [(code, out)] = self.finish(land)
         self.assertEqual(code, 4, out)
         self.assertIn(f'LAND REFUSED: `gate_daemon.py link {self.lb}`', out)
-        self.assertEqual(self.checkouts(), [self.wt, self.lb, self.wt])
+        self.assertEqual(self.checkouts(), [self.lb])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
 
     def test_a_gate_that_stops_without_a_failed_suite_or_a_receipt_blames_no_request(self):
@@ -471,7 +470,7 @@ class LandTest(unittest.TestCase):
         self.assertNotIn('LAND RED', out)
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
         self.assertIn(f'log {log}', out)
-        self.assertEqual(self.checkouts(), [self.wt, self.lb, self.lb])
+        self.assertEqual(self.checkouts(), [self.lb, self.lb])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
     def test_a_red_suite_main_does_not_have_yet_blames_the_request_that_adds_it(self):
@@ -484,7 +483,7 @@ class LandTest(unittest.TestCase):
         [(code, out)] = self.finish(land)
         self.assertEqual(code, 1, out)
         self.assertIn('LAND RED: new-suite', out)
-        self.assertEqual(self.checkouts()[1:], [self.lb] * 2)
+        self.assertEqual(self.checkouts(), [self.lb] * 2)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
     def test_main_red_on_a_suite_the_prefix_before_a_request_did_not_select_does_not_blame_it(self):
@@ -501,53 +500,11 @@ class LandTest(unittest.TestCase):
         self.assertNotIn('LAND RED', out2)
         self.assertIn(f'LAND BLOCKED: main {self.work[:12]} is red on web-unit', out2)
 
-    def test_a_red_own_run_exits_1_and_queues_nothing(self):
-        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
-        result = self.land()
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
-        self.assertIn(f'LAND RED: web-unit with work on main {self.base[:12]}; log {log}; receipt ', result.stderr)
-        self.assertIn(f'== own run: {self.work} on main {self.base}', log.read_text(encoding='utf-8'))
-        self.assertNotIn('LAND queued', result.stdout)
-        self.assertEqual(self.checkouts(), [self.wt])
-        self.assertEqual(list((self.main / '.local/land-queue').glob('*')), [])
-        self.assertFalse((self.main / '.local/cache/land.queue').exists())
-        self.assertFalse(self.lb.exists())
-        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
-
-    def runner_red(self, sha, suites):
-        """The runner's last verdict, as gate_daemon.py writes it: red on suites at sha."""
-        self.write(self.main, '.local/gate-daemon/status.json', json.dumps(dict(last=dict(sha=sha, result='FAIL', red=suites))))
-
-    def test_an_own_run_red_only_where_the_runner_found_main_red_is_blocked(self):
-        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
-        self.runner_red(self.base, ['web-unit', 'repo-scan'])
-        result = self.land()
-        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
-        self.assertIn(f'LAND BLOCKED: main {self.base[:12]} is red on web-unit (the runner\'s verdict)', result.stderr)
-        self.assertEqual(list((self.main / '.local/land-queue').glob('*')), [])
-
-    def test_an_own_run_red_beyond_mains_red_is_the_requests_and_names_mains_part(self):
-        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
-        (self.ctl / 'red').write_text('repo-scan', encoding='utf-8')
-        self.runner_red(self.base, ['repo-scan'])
-        result = self.land()
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('LAND RED: web-unit with work', result.stderr)
-        self.assertIn(f'red on main {self.base[:12]} too: repo-scan', result.stderr)
-
-    def test_a_runner_green_or_a_verdict_off_mains_line_blames_the_request(self):
-        (self.ctl / 'red-file').write_text('feature.txt', encoding='utf-8')
-        for last in (dict(sha=self.base, result='PASS', red=[]), dict(sha='f' * 40, result='FAIL', red=['web-unit'])):
-            with self.subTest(last=last):
-                self.write(self.main, '.local/gate-daemon/status.json', json.dumps(dict(last=last)))
-                self.assertEqual(self.land().returncode, 1)
-
-    def test_the_stack_runs_go_ahead_of_the_own_runs(self):
+    def test_a_land_run_queues_its_request_without_gating_its_worktree(self):
         result = self.land()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.checkouts(), [self.wt, self.lb])
-        self.assertEqual([call['first'] for call in self.calls()], [None, 'gate'])
+        self.assertEqual(self.checkouts(), [self.lb])
+        self.assertEqual([call['first'] for call in self.calls()], ['gate'])
 
     def test_a_waiting_run_prints_the_story_of_its_batch_and_its_wait(self):
         wt2, _ = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
@@ -574,9 +531,9 @@ class LandTest(unittest.TestCase):
         self.assertEqual(land.returncode, 0, out)
         self.assertIn('LANDED by another leader', out)
         self.assertEqual([p.name for p in (self.main / '.local/land-queue').glob('*')], [])
-        # Only the holder's ticket is left, and the run gated nothing past its own worktree.
+        # Only the holder's ticket is left, and the run gated nothing.
         self.assertEqual(len([p for p in (self.main / '.local/cache/land.queue').glob('*') if p.name[0].isdigit()]), 1)
-        self.assertEqual(self.checkouts(), [self.wt])
+        self.assertEqual(self.checkouts(), [])
         release()
 
     def test_the_leader_names_each_stack_run_and_leaves_no_leader_file(self):
@@ -586,8 +543,7 @@ class LandTest(unittest.TestCase):
         (self.ctl / 'red-file').write_text('bad.txt', encoding='utf-8')
         release()
         self.assertEqual([code for code, _ in self.finish(*lands)], [0, 1])
-        own, stack = self.calls()[:2], self.calls()[2:]
-        self.assertEqual([call['leader'] for call in own], [None, None])
+        stack = self.calls()
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
         self.assertEqual([(c['leader']['branch'], c['leader']['log'], c['leader']['branches'], c['leader']['run'],
                            c['leader']['step']) for c in stack],
