@@ -14,14 +14,14 @@ import type { Components } from '../settings/groups/Components';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, groupOf, labelOf } from '../settings/registry';
-import { costText, entriesOf, iconOf, nameOf } from './entries';
-import type { FeatureGraph, FeatureItem } from './graph';
+import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
+import type { FeatureGraph } from './graph';
 import styles from './board.module.css';
 
 interface DetailProps {
   id: PluginId;
   graph: FeatureGraph;
-  items: readonly FeatureItem[];
+  items: readonly FeatureEntry[];
   /** The switches as saved. */
   on: (id: string) => boolean;
   services: Services;
@@ -65,6 +65,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const reqs = p.requires as readonly string[];
   const unmet = reqs.filter((r) => !r.split('|').some(on));
   const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
+  const named = (x: string) => nameOf(x, items.find((it) => it.id === x)?.user);
   // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
   const off = new Set(Object.keys(pluginSaveChanges(id, false, pi)));
   const without = (x: string) => !off.has(pluginKey(x as PluginId)) && on(x);
@@ -140,7 +141,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
       key: t('featureBoard.drives'),
       value: drives.map((d) => (
         <button key={d} type="button" className={styles.chip} data-on={on(d) || undefined} onClick={() => onPick(d)}>
-          {nameOf(d)}
+          {named(d)}
         </button>
       )),
     });
@@ -170,7 +171,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           </div>
         )}
         {need.length > 0 && <SideKV look="need" items={need} />}
-        {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map((x) => nameOf(x)).join(t('listSep')) })}</p>}
+        {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map(named).join(t('listSep')) })}</p>}
 
         <h4 className={styles.sec}>
           {t('featureBoard.settings')}

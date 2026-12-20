@@ -211,7 +211,7 @@ export function FeatureBoard() {
             {byId.get(picks)?.user ? (
               <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={items} on={on} onPick={pick} onRemoved={() => pick(null)} />
             ) : (
-              <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={items} on={on} services={services} components={components} onPick={pick} />
+              <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={entries} on={on} services={services} components={components} onPick={pick} />
             )}
           </aside>
         )}

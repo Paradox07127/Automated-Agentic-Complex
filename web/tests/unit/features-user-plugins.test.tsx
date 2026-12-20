@@ -63,6 +63,13 @@ describe('功能 canvas from GET /plugins', () => {
       await waitFor(() => expect(node(USER_PLUGIN.id)).toBeNull());
     });
 
+    it('names a user plug-in by its own name among the features 屏幕识读 drives and stops', async () => {
+      await mount('&item=screen_reading');
+      const panel = await screen.findByRole('complementary');
+      await waitFor(() => expect(within(panel).getByRole('button', { name: '截图翻译' })).toBeTruthy());
+      expect(panel.textContent).not.toContain(USER_PLUGIN.id);
+    });
+
     it('imports a package: the confirm window lists what it needs, and 安装并开启 puts it on the canvas', async () => {
       await mount();
       await waitFor(() => expect(node(USER_PLUGIN.id)).not.toBeNull());
