@@ -2519,9 +2519,9 @@ class ObservationControlTest(FeedServerCase):
                             ("DELETE", {"list": 1, "field": "domains", "value": "x.com"})):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request(method, "/blacklist", bad), (400, {"error": "invalid_payload"}))
-        for bad in ({"mode": "block"}, {}, {"mode": None}, []):
+        for bad, path in (({"mode": "block"}, "mode"), ({}, "$"), ({"mode": None}, "mode"), ([], "$")):
             with self.subTest(bad=bad):
-                self.assertEqual(self.request("POST", "/blacklist/mode", bad), (400, {"error": "invalid_payload"}))
+                self.assertEqual(self.request("POST", "/blacklist/mode", bad), (400, {"error": "invalid_payload", "path": path}))
 
         file.chmod(0o644)
         self.assertEqual(allow("DELETE", "bundle_ids", "x.Code"), (200, {"removed": True}))

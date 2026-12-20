@@ -1,0 +1,634 @@
+{
+  "type": "object",
+  "properties": {
+    "requests": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "data": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "preview": {},
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "question": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "options",
+                        "question"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "scope_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "user_text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "character_id",
+                  "job_id",
+                  "preview",
+                  "questions",
+                  "scope_id",
+                  "user_text"
+                ],
+                "additionalProperties": false
+              },
+              "answer": {},
+              "created_at": {
+                "type": "number"
+              },
+              "expires_at": {
+                "type": "number"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "request_id",
+              "run_id",
+              "kind",
+              "state",
+              "revision",
+              "data",
+              "answer",
+              "created_at",
+              "expires_at",
+              "conversation_id",
+              "generation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "data": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "question",
+                        "options"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "preview": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "server": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "catalog_sha256": {
+                        "type": "string"
+                      },
+                      "arguments": {
+                        "type": "object",
+                        "properties": {
+                          "command": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "command"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "server",
+                      "tool",
+                      "catalog_sha256",
+                      "arguments"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "preview_text": {
+                    "type": "string"
+                  },
+                  "dangerous": {
+                    "type": "boolean"
+                  },
+                  "danger_rule": {
+                    "type": "null"
+                  },
+                  "approval_answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope_id": {},
+                  "user_text": {
+                    "type": "string"
+                  },
+                  "job_id": {}
+                },
+                "required": [
+                  "questions",
+                  "preview",
+                  "preview_text",
+                  "dangerous",
+                  "danger_rule",
+                  "approval_answers",
+                  "character_id",
+                  "scope_id",
+                  "user_text",
+                  "job_id"
+                ],
+                "additionalProperties": false
+              },
+              "answer": {},
+              "created_at": {
+                "type": "number"
+              },
+              "expires_at": {
+                "type": "number"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "request_id",
+              "run_id",
+              "kind",
+              "state",
+              "revision",
+              "data",
+              "answer",
+              "created_at",
+              "expires_at",
+              "conversation_id",
+              "generation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "data": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "question",
+                        "options"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "preview": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "server": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "catalog_sha256": {
+                        "type": "string"
+                      },
+                      "arguments": {
+                        "type": "object",
+                        "properties": {
+                          "command": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "command"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "server",
+                      "tool",
+                      "catalog_sha256",
+                      "arguments"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "preview_text": {
+                    "type": "string"
+                  },
+                  "dangerous": {
+                    "type": "boolean"
+                  },
+                  "danger_rule": {
+                    "type": "string"
+                  },
+                  "approval_answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope_id": {},
+                  "user_text": {
+                    "type": "string"
+                  },
+                  "job_id": {}
+                },
+                "required": [
+                  "questions",
+                  "preview",
+                  "preview_text",
+                  "dangerous",
+                  "danger_rule",
+                  "approval_answers",
+                  "character_id",
+                  "scope_id",
+                  "user_text",
+                  "job_id"
+                ],
+                "additionalProperties": false
+              },
+              "answer": {},
+              "created_at": {
+                "type": "number"
+              },
+              "expires_at": {
+                "type": "number"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "request_id",
+              "run_id",
+              "kind",
+              "state",
+              "revision",
+              "data",
+              "answer",
+              "created_at",
+              "expires_at",
+              "conversation_id",
+              "generation"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "requests"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "requests": [
+        {
+          "request_id": "0123456789abcdef0123456789abcdef",
+          "run_id": "run-8d03",
+          "kind": "question",
+          "state": "pending",
+          "revision": 1,
+          "data": {
+            "character_id": "voice_a",
+            "job_id": "fedcba9876543210fedcba9876543210",
+            "preview": null,
+            "questions": [
+              {
+                "id": "scope",
+                "options": [
+                  {
+                    "label": "包含"
+                  },
+                  {
+                    "label": "不包含",
+                    "description": "只看本对话"
+                  }
+                ],
+                "question": "包含外部会话吗？"
+              }
+            ],
+            "scope_id": "scope-1",
+            "user_text": "整理本周提交"
+          },
+          "answer": null,
+          "created_at": 1793503662.4,
+          "expires_at": 0.0,
+          "conversation_id": "0123456789abcdef0123456789abcdef",
+          "generation": 0
+        },
+        {
+          "request_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "run_id": "run-8d03",
+          "kind": "approval",
+          "state": "pending",
+          "revision": 1,
+          "data": {
+            "questions": [
+              {
+                "id": "decision",
+                "question": "是否允许这一次操作？",
+                "options": [
+                  {
+                    "label": "允许"
+                  },
+                  {
+                    "label": "本对话都允许"
+                  },
+                  {
+                    "label": "拒绝"
+                  }
+                ]
+              }
+            ],
+            "preview": {
+              "server": "remote",
+              "tool": "run",
+              "catalog_sha256": "catalog-a",
+              "arguments": {
+                "command": "ls"
+              }
+            },
+            "preview_text": "{ \"server\": \"remote\", \"tool\": \"run\" }",
+            "dangerous": false,
+            "danger_rule": null,
+            "approval_answers": [
+              "allow",
+              "allow_session",
+              "deny"
+            ],
+            "character_id": "voice_a",
+            "scope_id": null,
+            "user_text": "核查工具结果",
+            "job_id": null
+          },
+          "answer": null,
+          "created_at": 1793503662.4,
+          "expires_at": 1793503842.4,
+          "conversation_id": "0123456789abcdef0123456789abcdef",
+          "generation": 0
+        },
+        {
+          "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "run_id": "run-8d03",
+          "kind": "approval",
+          "state": "pending",
+          "revision": 1,
+          "data": {
+            "questions": [
+              {
+                "id": "decision",
+                "question": "是否允许这一次操作？",
+                "options": [
+                  {
+                    "label": "允许"
+                  },
+                  {
+                    "label": "拒绝"
+                  }
+                ]
+              }
+            ],
+            "preview": {
+              "server": "remote",
+              "tool": "run",
+              "catalog_sha256": "catalog-a",
+              "arguments": {
+                "command": "rm -rf out"
+              }
+            },
+            "preview_text": "{ \"server\": \"remote\", \"tool\": \"run\" }",
+            "dangerous": true,
+            "danger_rule": "rm_recursive",
+            "approval_answers": [
+              "allow",
+              "deny"
+            ],
+            "character_id": "voice_a",
+            "scope_id": null,
+            "user_text": "核查工具结果",
+            "job_id": null
+          },
+          "answer": null,
+          "created_at": 1793503662.4,
+          "expires_at": 1793503842.4,
+          "conversation_id": "0123456789abcdef0123456789abcdef",
+          "generation": 0
+        }
+      ]
+    }
+  ]
+}

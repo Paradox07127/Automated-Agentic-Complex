@@ -62,7 +62,31 @@ def matches(path, value):
     return path == value if isinstance(path, str) else path.fullmatch(value) is not None
 
 
+UNDECLARED = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "undeclared.json"
+
+
+def route_key(route):
+    return f"{route.method} {(route.templates or (route.path,))[0]}"
+
+
+def reads_body(route):
+    return route.method in ("POST", "PUT", "PATCH") and not all(t in route.no_body for t in route.templates or (route.path,))
+
+
 class RouteRegistryTest(unittest.TestCase):
+    def test_new_routes_declare_their_schemas(self):
+        listed = json.loads(UNDECLARED.read_text(encoding="utf-8"))
+        missing = {"response": {route_key(r) for r in REGISTRY if r.response is None},
+                   "request": {route_key(r) for r in REGISTRY if reads_body(r) and r.request is None}}
+        for part, keys in missing.items():
+            with self.subTest(part=part):
+                self.assertEqual(sorted(keys - set(listed[part])), [],
+                                 f"name a protocol/C6-agentd-api/schemas/ file in these routes' {part}= in "
+                                 "agent/agentd/route_registry.py")
+                self.assertEqual(sorted(set(listed[part]) - keys), [],
+                                 f"remove these from \"{part}\" in protocol/C6-agentd-api/undeclared.json")
+                self.assertEqual(listed[part], sorted(listed[part]))
+
     def test_template_samples_match_exactly_one_route(self):
         for route in REGISTRY:
             with self.subTest(method=route.method, path=pattern_of(route.path)):

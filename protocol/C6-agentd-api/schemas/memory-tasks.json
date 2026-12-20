@@ -1,0 +1,140 @@
+{
+  "type": "object",
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "goal_authority": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "string"
+          },
+          "next_step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "first_at": {
+            "type": "number"
+          },
+          "last_at": {
+            "type": "number"
+          },
+          "sessions": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "edited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "title",
+          "goal",
+          "goal_authority",
+          "status",
+          "progress",
+          "next_step",
+          "blockers",
+          "first_at",
+          "last_at",
+          "sessions",
+          "revision",
+          "edited"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "number"
+        },
+        "done": {
+          "type": "number"
+        },
+        "parked": {
+          "type": "number"
+        },
+        "uncertain": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "active",
+        "done",
+        "parked",
+        "uncertain"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "tasks",
+    "counts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "tasks": [
+        {
+          "id": "task-hostlink",
+          "project": "Endfield",
+          "title": "修复 HostLink 断线重连",
+          "goal": "断线后自动恢复会话",
+          "goal_authority": "user_said",
+          "status": "active",
+          "progress": "已定位心跳超时，重连检查通过",
+          "next_step": "补充跨进程验证",
+          "blockers": [
+            "等待主窗口联调"
+          ],
+          "first_at": 1793804400.0,
+          "last_at": 1793805000.0,
+          "sessions": 1,
+          "revision": 1,
+          "edited": false
+        }
+      ],
+      "counts": {
+        "active": 1,
+        "done": 0,
+        "parked": 0,
+        "uncertain": 0
+      }
+    }
+  ]
+}

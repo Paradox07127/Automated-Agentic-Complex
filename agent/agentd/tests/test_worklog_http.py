@@ -15,12 +15,12 @@ from support import enable_plugins
 from infra.store import open_store
 from personal.worklog import WorkLog
 
-FIXTURES = Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures'
+SCHEMAS = Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/schemas'
 DAY = '2026-11-04'
 
 
 def fixture(name):
-    return json.loads((FIXTURES / f'memory-{name}.json').read_text(encoding='utf-8'))
+    return json.loads((SCHEMAS / f'memory-{name}.json').read_text(encoding='utf-8'))['examples'][0]
 
 
 def stored(session):

@@ -1,10 +1,14 @@
-// Work-memory endpoints (worklog_http.py) served from the C6 fixtures; PATCH changes this module's copy.
-import memorySessions from '../../../protocol/C6-agentd-api/fixtures/memory-sessions.json';
-import memoryTasks from '../../../protocol/C6-agentd-api/fixtures/memory-tasks.json';
-import memoryTask from '../../../protocol/C6-agentd-api/fixtures/memory-task.json';
+// Work-memory endpoints (worklog_http.py) served from the C6 schemas' examples; PATCH changes this module's copy.
+import memorySessionsSchema from '../../../protocol/C6-agentd-api/schemas/memory-sessions.json';
+import memoryTaskSchema from '../../../protocol/C6-agentd-api/schemas/memory-task.json';
+import memoryTasksSchema from '../../../protocol/C6-agentd-api/schemas/memory-tasks.json';
 import { paused } from './memory';
 import { bad, obj, ok } from './respond';
 import type { MockResponse, MockRoute } from './types';
+
+const memorySessions = memorySessionsSchema.examples[0]!;
+const memoryTasks = memoryTasksSchema.examples[0]!;
+const memoryTask = memoryTaskSchema.examples[0]!;
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
 /** `?demo=absent`, which the 今天 page sends to the fake bridge only: an agentd without these routes. */

@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "energy": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "valence": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "engagement": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "activity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "energy": {
+          "type": "string"
+        },
+        "mood": {
+          "type": "string"
+        },
+        "engagement": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "energy",
+        "mood",
+        "engagement"
+      ],
+      "additionalProperties": false
+    },
+    "causes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "attr": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attr",
+          "cause",
+          "delta",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "affects_behavior": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "character_id",
+    "energy",
+    "valence",
+    "engagement",
+    "activity",
+    "labels",
+    "causes",
+    "affects_behavior"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "voice_a",
+      "energy": 0.3,
+      "valence": 0.35,
+      "engagement": 0.0,
+      "activity": "sit",
+      "labels": {
+        "energy": "sleepy",
+        "mood": "steady",
+        "engagement": "idle"
+      },
+      "causes": [
+        {
+          "attr": "valence",
+          "cause": "dispatch_done",
+          "delta": 0.15,
+          "at": "2026-10-23T15:20:01.123+08:00"
+        }
+      ],
+      "affects_behavior": true
+    }
+  ]
+}

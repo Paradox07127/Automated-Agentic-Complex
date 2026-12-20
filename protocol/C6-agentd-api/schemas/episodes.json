@@ -1,0 +1,440 @@
+{
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "episodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "progress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "topic": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "blocked": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "source_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "subject": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "goal": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "constraints": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "unresolved": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "next_steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "scope_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "session",
+                "status",
+                "progress",
+                "evidence",
+                "topic",
+                "blocked",
+                "source_ids",
+                "subject",
+                "goal",
+                "constraints",
+                "decisions",
+                "outcome",
+                "unresolved",
+                "next_steps",
+                "requires",
+                "scope_ids"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "open_questions": {
+            "type": "array"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "presence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "text",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "agent_actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "session",
+                "text",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "version": {
+            "type": "number"
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "typed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "title",
+          "description",
+          "threads",
+          "open_questions",
+          "apps",
+          "hosts",
+          "created_at",
+          "presence",
+          "user_actions",
+          "agent_actions",
+          "version",
+          "run_id",
+          "edited",
+          "owner",
+          "outcome",
+          "titles",
+          "typed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "threads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "yours_minutes": {
+            "type": "number"
+          },
+          "agent_minutes": {
+            "type": "number"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "yours_minutes",
+          "agent_minutes",
+          "status",
+          "progress"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "date",
+    "enabled",
+    "episodes",
+    "threads"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "date": "2026-10-31",
+      "enabled": true,
+      "episodes": [
+        {
+          "id": 1,
+          "start": "2026-10-31T09:00:00.000-04:00",
+          "end": "2026-10-31T09:10:00.000-04:00",
+          "title": "写周报",
+          "description": "你在「周报」里发了消息。",
+          "threads": [
+            {
+              "session": "周报",
+              "status": "needs_you",
+              "progress": "待确认分组",
+              "evidence": [
+                3
+              ],
+              "topic": "周报",
+              "blocked": true,
+              "source_ids": [
+                "source-one"
+              ],
+              "subject": "周报",
+              "goal": "核对分组",
+              "constraints": [
+                "按项目"
+              ],
+              "decisions": [
+                {
+                  "decision": "按项目分组",
+                  "reason": "便于核对"
+                }
+              ],
+              "outcome": "待确认",
+              "unresolved": [
+                "分组"
+              ],
+              "next_steps": [
+                "核对来源"
+              ],
+              "requires": [
+                "page_text"
+              ],
+              "scope_ids": [
+                "scope-one"
+              ]
+            }
+          ],
+          "open_questions": [],
+          "apps": [
+            "Code"
+          ],
+          "hosts": [
+            "github.com"
+          ],
+          "created_at": "2026-10-31T09:10:02.000-04:00",
+          "presence": "present",
+          "user_actions": [
+            {
+              "text": "发出消息",
+              "evidence": [
+                1
+              ]
+            }
+          ],
+          "agent_actions": [
+            {
+              "session": "周报",
+              "text": "整理了提交",
+              "evidence": [
+                2
+              ]
+            }
+          ],
+          "version": 3,
+          "run_id": "native-extract",
+          "edited": false,
+          "owner": "voice_a",
+          "outcome": "committed",
+          "titles": [
+            "周报.md"
+          ],
+          "typed": false
+        }
+      ],
+      "threads": [
+        {
+          "session": "周报",
+          "yours_minutes": 10,
+          "agent_minutes": 10,
+          "status": "needs_you",
+          "progress": "待确认分组"
+        }
+      ]
+    }
+  ]
+}

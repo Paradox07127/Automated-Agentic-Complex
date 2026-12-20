@@ -1,0 +1,525 @@
+{
+  "type": "object",
+  "properties": {
+    "token": {
+      "type": "string"
+    },
+    "preview": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "section": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outbound": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cost": {
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "select"
+                  },
+                  "title": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "default": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind",
+                  "title",
+                  "description",
+                  "options",
+                  "default",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "switch"
+                  },
+                  "title": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {},
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "value": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind",
+                  "title",
+                  "description",
+                  "default",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "slider"
+                  },
+                  "title": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {},
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "step": {
+                    "type": "number"
+                  },
+                  "default": {
+                    "type": "number"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind",
+                  "title",
+                  "description",
+                  "min",
+                  "max",
+                  "step",
+                  "default",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "text"
+                  },
+                  "title": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {},
+                  "default": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind",
+                  "title",
+                  "description",
+                  "default",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "inputs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "inputs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "state": {
+          "type": "string"
+        },
+        "reason": {},
+        "requires_unmet": {
+          "type": "array"
+        },
+        "replaces": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "added": {
+              "type": "object",
+              "properties": {
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "outbound": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "requires",
+                "outbound",
+                "permissions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "version",
+            "added"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "icon",
+        "section",
+        "default",
+        "requires",
+        "permissions",
+        "outbound",
+        "cost",
+        "on",
+        "name",
+        "description",
+        "author",
+        "version",
+        "source",
+        "settings",
+        "actions",
+        "state",
+        "reason",
+        "requires_unmet",
+        "replaces"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "token",
+    "preview"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "token": "0123456789abcdef0123456789abcdef",
+      "preview": {
+        "id": "alice.screenshot-translate",
+        "kind": "user",
+        "icon": "data:image/svg+xml;base64,PHN2Zy8+",
+        "section": "custom",
+        "default": true,
+        "requires": [
+          "light_ai|harness_bridge",
+          "screen_reading"
+        ],
+        "permissions": [
+          "screenRecording"
+        ],
+        "outbound": [
+          "kernel",
+          "shot"
+        ],
+        "cost": "model",
+        "on": true,
+        "name": {
+          "zh-Hans": "截图翻译",
+          "en": "Screenshot translate"
+        },
+        "description": {
+          "zh-Hans": "把屏上的字翻成你选的语言",
+          "en": "Translates the text on screen"
+        },
+        "author": "alice",
+        "version": "1.0.0",
+        "source": "file",
+        "settings": [
+          {
+            "key": "target",
+            "kind": "select",
+            "title": {
+              "zh-Hans": "翻成"
+            },
+            "description": {
+              "zh-Hans": "她念出来的语言"
+            },
+            "options": [
+              {
+                "value": "zh-Hans",
+                "label": {
+                  "zh-Hans": "简体中文"
+                }
+              },
+              {
+                "value": "en",
+                "label": "English"
+              }
+            ],
+            "default": "zh-Hans",
+            "value": "en"
+          },
+          {
+            "key": "aloud",
+            "kind": "switch",
+            "title": {
+              "zh-Hans": "念出来"
+            },
+            "description": null,
+            "default": true,
+            "value": false
+          },
+          {
+            "key": "length",
+            "kind": "slider",
+            "title": {
+              "zh-Hans": "长度"
+            },
+            "description": null,
+            "min": 1,
+            "max": 5,
+            "step": 1,
+            "default": 2,
+            "value": 3
+          },
+          {
+            "key": "note",
+            "kind": "text",
+            "title": {
+              "zh-Hans": "补充"
+            },
+            "description": null,
+            "default": "",
+            "value": "简短"
+          }
+        ],
+        "actions": [
+          {
+            "id": "translate",
+            "title": {
+              "zh-Hans": "翻译截图"
+            },
+            "inputs": [
+              "screenshot",
+              "selection",
+              "typed"
+            ]
+          }
+        ],
+        "state": "usable",
+        "reason": null,
+        "requires_unmet": [],
+        "replaces": {
+          "version": "0.9.0",
+          "added": {
+            "requires": [
+              "screen_reading"
+            ],
+            "outbound": [
+              "shot"
+            ],
+            "permissions": [
+              "screenRecording"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

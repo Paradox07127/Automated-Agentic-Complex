@@ -13,7 +13,9 @@ export interface AgentdRoute {
   readonly templates: readonly string[];
   readonly class: AgentdRouteClass;
   readonly surfaces: readonly Surface[];
-  /** A response fixture under protocol/C6-agentd-api/fixtures. */
+  /** The body schema under protocol/C6-agentd-api/schemas; agentd answers 400 to a body it does not fit. */
+  readonly request?: string;
+  /** The response schema under protocol/C6-agentd-api/schemas. */
   readonly response?: string;
   readonly plugin?: PluginId;
   readonly plugins?: readonly PluginId[];
@@ -75,10 +77,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
   { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], response: 'plugins-table.json' },
   { method: 'POST', path: '/plugins/install', templates: ['/plugins/install'], class: 'write', surfaces: ['main'], response: 'plugins-install.json' },
-  { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'], request: 'plugins-install-decision.json' },
   { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
   { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
-  { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main', 'stack'] },
+  { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main', 'stack'], request: 'plugin-action.json' },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
@@ -147,7 +149,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/integration/memory', templates: ['/integration/memory'], class: 'integration_only', surfaces: [], plugin: 'external_access' },
   { method: 'GET', path: '/integration/timeline', templates: ['/integration/timeline'], class: 'integration_only', surfaces: [], plugin: 'external_access' },
   { method: 'POST', path: '/integrations/hooks/disconnect', templates: ['/integrations/hooks/disconnect'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
-  { method: 'POST', path: '/context/privacy/sync', templates: ['/context/privacy/sync'], class: 'native_only', surfaces: [] },
+  { method: 'POST', path: '/context/privacy/sync', templates: ['/context/privacy/sync'], class: 'native_only', surfaces: [], request: 'privacy-sync.json' },
   { method: 'POST', path: '/chat/prewarm', templates: ['/chat/prewarm'], class: 'write', surfaces: ['main'], response: 'chat-prewarm.json' },
   { method: 'POST', path: '/say', templates: ['/say'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'POST', path: '/say/look/preview', templates: ['/say/look/preview'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'look-preview.json' },
@@ -170,7 +172,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/leave'] },
-  { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
+  { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', request: 'voice-test.json' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'write', surfaces: ['main'] },
@@ -203,7 +205,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/feedback', templates: ['/feedback'], class: 'write', surfaces: ['main', 'stack'], plugin: 'light_ai' },
   { method: 'POST', path: '/blacklist', templates: ['/blacklist'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'POST', path: '/blacklist/defaults', templates: ['/blacklist/defaults'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
-  { method: 'POST', path: '/blacklist/mode', templates: ['/blacklist/mode'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
+  { method: 'POST', path: '/blacklist/mode', templates: ['/blacklist/mode'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'blacklist-mode.json' },
   { method: 'POST', path: '/reset', templates: ['/reset'], class: 'confirm_native', surfaces: ['main'] },
   { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/unit_states', templates: ['/behavior/unit_states'], class: 'host_only', surfaces: [] },
@@ -211,7 +213,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/behavior/body_state', templates: ['/behavior/body_state'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [], request: 'behavior-user-play.json' },
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game' },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
@@ -222,7 +224,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/interaction/gift', templates: ['/interaction/gift'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/interaction/record', templates: ['/interaction/record'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/interaction/record', templates: ['/interaction/record'], class: 'host_only', surfaces: [], request: 'interaction-record.json' },
   { method: 'POST', path: '/character/greeting', templates: ['/character/greeting'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/model/settings', templates: ['/model/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/model/catalog', templates: ['/model/catalog'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
@@ -261,7 +263,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/mocap/live/frame', templates: ['/mocap/live/frame'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'POST', path: '/mocap/live/stop', templates: ['/mocap/live/stop'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
-  { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'] },
+  { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'], request: 'observation-meeting.json' },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
@@ -273,8 +275,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [] },
   { method: 'POST', path: '/settings/changed', templates: ['/settings/changed'], class: 'native_only', surfaces: [] },
   { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [] },
-  { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [] },
-  { method: 'PUT', path: '/memory/paused', templates: ['/memory/paused'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
+  { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [], request: 'character-state-switch.json' },
+  { method: 'PUT', path: '/memory/paused', templates: ['/memory/paused'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-paused.json' },
   { method: 'PUT', path: '^/memory/facts/([^/]{1,64})/(locked|quiet)$', templates: ['/memory/facts/:fact_id/locked', '/memory/facts/:fact_id/quiet'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'PUT', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'PUT', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
@@ -303,10 +305,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$', templates: ['/characters/:character_id/voice/references/:clip_id'], class: 'write', surfaces: ['main'] },
 ];
 
-/** protocol/C6-agentd-api/fixtures/health.json */
+/** protocol/C6-agentd-api/schemas/health.json */
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }
 
-/** protocol/C6-agentd-api/fixtures/state.json */
+/** protocol/C6-agentd-api/schemas/state.json */
 export interface StateResponse {
   epoch: number;
   focus: {
@@ -364,7 +366,7 @@ export interface StateResponse {
   avatar: { visible: boolean; reason: string | null; since: string };
 }
 
-/** protocol/C6-agentd-api/fixtures/character-state.json */
+/** protocol/C6-agentd-api/schemas/character-state.json */
 export interface CharacterStateResponse {
   character_id: string | null;
   energy: number | null;
@@ -376,7 +378,7 @@ export interface CharacterStateResponse {
   affects_behavior: boolean;
 }
 
-/** protocol/C6-agentd-api/fixtures/agent-snapshot.json */
+/** protocol/C6-agentd-api/schemas/agent-snapshot.json */
 export interface AgentSnapshotResponse {
   stream_epoch: string;
   seq: number;
@@ -608,7 +610,7 @@ export interface AgentSnapshotResponse {
   } | null;
 }
 
-/** protocol/C6-agentd-api/fixtures/history.json */
+/** protocol/C6-agentd-api/schemas/history.json */
 export interface HistoryResponse {
   turns: Array<{
     id: number;
@@ -628,7 +630,7 @@ export interface HistoryResponse {
   next: number | null;
 }
 
-/** protocol/C6-agentd-api/fixtures/memory.json */
+/** protocol/C6-agentd-api/schemas/memory.json */
 export interface MemoryResponse {
   paused: boolean;
   facts: Array<{
@@ -660,7 +662,7 @@ export interface MemoryResponse {
   };
 }
 
-/** protocol/C6-agentd-api/fixtures/memory-sessions.json */
+/** protocol/C6-agentd-api/schemas/memory-sessions.json */
 export interface MemorySessionsResponse {
   day: string;
   sessions: Array<{
@@ -681,7 +683,7 @@ export interface MemorySessionsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/memory-tasks.json */
+/** protocol/C6-agentd-api/schemas/memory-tasks.json */
 export interface MemoryTasksResponse {
   tasks: Array<{
     id: string;
@@ -702,7 +704,7 @@ export interface MemoryTasksResponse {
   counts: { active: number; done: number; parked: number; uncertain: number };
 }
 
-/** protocol/C6-agentd-api/fixtures/memory-task.json */
+/** protocol/C6-agentd-api/schemas/memory-task.json */
 export interface MemoryTaskResponse {
   task: {
     id: string;
@@ -738,10 +740,10 @@ export interface MemoryTaskResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/memory-versions.json */
+/** protocol/C6-agentd-api/schemas/memory-versions.json */
 export interface MemoryVersionsResponse { versions: Array<{ version: number; text: string; source: string; by: string | null; at: number }> }
 
-/** protocol/C6-agentd-api/fixtures/diag-state.json */
+/** protocol/C6-agentd-api/schemas/diag-state.json */
 export interface DiagStateResponse {
   hooks: { claude: { installed: boolean | null; last_at: string | null }; updated_at: string };
   turn: {
@@ -956,7 +958,7 @@ export interface DiagStateResponse {
   stages: { window_s: number; nodes: Record<string, { p50_ms: number; n: number }>; updated_at: string };
 }
 
-/** protocol/C6-agentd-api/fixtures/desktop-presence.json */
+/** protocol/C6-agentd-api/schemas/desktop-presence.json */
 export interface DesktopPresenceResponse {
   sampled_at: number;
   character_id: string | null;
@@ -1046,7 +1048,7 @@ export interface DesktopPresenceResponse {
   observation: { paused: boolean; active: boolean };
 }
 
-/** protocol/C6-agentd-api/fixtures/model-settings.json */
+/** protocol/C6-agentd-api/schemas/model-settings.json */
 export interface ModelSettingsResponse {
   provider: string;
   backends: {
@@ -1083,7 +1085,7 @@ export interface ModelSettingsResponse {
   mouth_ready: boolean;
 }
 
-/** protocol/C6-agentd-api/fixtures/tasks.json */
+/** protocol/C6-agentd-api/schemas/tasks.json */
 export interface TasksResponse {
   tasks: Array<{
     task_id: string;
@@ -1101,7 +1103,7 @@ export interface TasksResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/capabilities.json */
+/** protocol/C6-agentd-api/schemas/capabilities.json */
 export interface CapabilitiesResponse {
   plugins: {
     light_ai: boolean;
@@ -1135,7 +1137,7 @@ export interface CapabilitiesResponse {
   at: string;
 }
 
-/** protocol/C6-agentd-api/fixtures/plugins-table.json */
+/** protocol/C6-agentd-api/schemas/plugins-table.json */
 export interface PluginsTableResponse {
   plugins: Array<{
     id: string;
@@ -1334,7 +1336,7 @@ export interface PluginsTableResponse {
   at: string;
 }
 
-/** protocol/C6-agentd-api/fixtures/plugins-install.json */
+/** protocol/C6-agentd-api/schemas/plugins-install.json */
 export interface PluginsInstallResponse {
   token: string;
   preview: {
@@ -1394,7 +1396,7 @@ export interface PluginsInstallResponse {
   };
 }
 
-/** protocol/C6-agentd-api/fixtures/day-segments.json */
+/** protocol/C6-agentd-api/schemas/day-segments.json */
 export interface DaySegmentsResponse {
   date: string;
   projects: Array<{
@@ -1421,7 +1423,7 @@ export interface DaySegmentsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/episodes.json */
+/** protocol/C6-agentd-api/schemas/episodes.json */
 export interface EpisodesResponse {
   date: string;
   enabled: boolean;
@@ -1473,7 +1475,7 @@ export interface EpisodesResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/commitments.json */
+/** protocol/C6-agentd-api/schemas/commitments.json */
 export interface CommitmentsResponse {
   commitments: Array<{
     id: string;
@@ -1492,7 +1494,7 @@ export interface CommitmentsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/schedules.json */
+/** protocol/C6-agentd-api/schemas/schedules.json */
 export interface SchedulesResponse {
   schedules: Array<{
     schedule_id: string;
@@ -1561,10 +1563,10 @@ export interface SchedulesResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/focus.json */
+/** protocol/C6-agentd-api/schemas/focus.json */
 export interface FocusResponse { focus: { started_at: number; until: number; minutes: number; started_by: string } | null }
 
-/** protocol/C6-agentd-api/fixtures/summary-runs.json */
+/** protocol/C6-agentd-api/schemas/summary-runs.json */
 export interface SummaryRunsResponse {
   date: string;
   runs: Array<{
@@ -1584,7 +1586,7 @@ export interface SummaryRunsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/trace-turns.json */
+/** protocol/C6-agentd-api/schemas/trace-turns.json */
 export interface TraceTurnsResponse {
   turns: Array<{
     trace_id: string;
@@ -1606,7 +1608,7 @@ export interface TraceTurnsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/trace-events.json */
+/** protocol/C6-agentd-api/schemas/trace-events.json */
 export interface TraceEventsResponse {
   events: Array<{
     v: number;
@@ -1647,7 +1649,7 @@ export interface TraceEventsResponse {
   cursor: string | null;
 }
 
-/** protocol/C6-agentd-api/fixtures/conversations.json */
+/** protocol/C6-agentd-api/schemas/conversations.json */
 export interface ConversationsResponse {
   character: string;
   conversations: Array<{
@@ -1666,7 +1668,7 @@ export interface ConversationsResponse {
   busy: boolean;
 }
 
-/** protocol/C6-agentd-api/fixtures/conversations-turns.json */
+/** protocol/C6-agentd-api/schemas/conversations-turns.json */
 export interface ConversationsTurnsResponse {
   turns: Array<{
     id: number;
@@ -1685,7 +1687,7 @@ export interface ConversationsTurnsResponse {
   before: number | null;
 }
 
-/** protocol/C6-agentd-api/fixtures/character-runtime.json */
+/** protocol/C6-agentd-api/schemas/character-runtime.json */
 export interface CharacterRuntimeResponse {
   backend: string;
   runtime_source: string;
@@ -1862,10 +1864,10 @@ export interface CharacterRuntimeResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/agent-web-search.json */
+/** protocol/C6-agentd-api/schemas/agent-web-search.json */
 export interface AgentWebSearchResponse { provider: string | null; url: string | null; key_set: boolean }
 
-/** protocol/C6-agentd-api/fixtures/agent-goals.json */
+/** protocol/C6-agentd-api/schemas/agent-goals.json */
 export interface AgentGoalsResponse {
   goals: Array<{
     goal_id: string;
@@ -1878,7 +1880,7 @@ export interface AgentGoalsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/agent-jobs.json */
+/** protocol/C6-agentd-api/schemas/agent-jobs.json */
 export interface AgentJobsResponse {
   jobs: Array<{
     job_id: string;
@@ -1896,7 +1898,7 @@ export interface AgentJobsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/agent-tasks.json */
+/** protocol/C6-agentd-api/schemas/agent-tasks.json */
 export interface AgentTasksResponse {
   tasks: Array<{
     run_count: number;
@@ -1960,7 +1962,7 @@ export interface AgentTasksResponse {
   next_cursor: string | null;
 }
 
-/** protocol/C6-agentd-api/fixtures/task-understanding.json */
+/** protocol/C6-agentd-api/schemas/task-understanding.json */
 export interface TaskUnderstandingResponse {
   available: boolean;
   reason: unknown;
@@ -1995,7 +1997,7 @@ export interface TaskUnderstandingResponse {
   uncertainties: unknown[];
 }
 
-/** protocol/C6-agentd-api/fixtures/observation-state.json */
+/** protocol/C6-agentd-api/schemas/observation-state.json */
 export interface ObservationStateResponse {
   available: boolean;
   character_id: string;
@@ -2053,7 +2055,7 @@ export interface ObservationStateResponse {
   not_user_authorization: boolean;
 }
 
-/** protocol/C6-agentd-api/fixtures/observation-sources.json */
+/** protocol/C6-agentd-api/schemas/observation-sources.json */
 export interface ObservationSourcesResponse {
   items: Array<{
     id: string;
@@ -2068,7 +2070,7 @@ export interface ObservationSourcesResponse {
   coverage: string;
 }
 
-/** protocol/C6-agentd-api/fixtures/observation-briefs.json */
+/** protocol/C6-agentd-api/schemas/observation-briefs.json */
 export interface ObservationBriefsResponse {
   settings: { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string };
   reports: Array<{
@@ -2117,10 +2119,10 @@ export interface ObservationBriefsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/observation-briefs-settings.json */
+/** protocol/C6-agentd-api/schemas/observation-briefs-settings.json */
 export interface ObservationBriefsSettingsResponse { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string }
 
-/** protocol/C6-agentd-api/fixtures/agent-interactions.json */
+/** protocol/C6-agentd-api/schemas/agent-interactions.json */
 export interface AgentInteractionsResponse {
   requests: Array<{
     request_id: string;
@@ -2194,16 +2196,16 @@ export interface AgentInteractionsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/fixtures/chat-prewarm.json */
+/** protocol/C6-agentd-api/schemas/chat-prewarm.json */
 export interface ChatPrewarmResponse { ready: boolean }
 
-/** protocol/C6-agentd-api/fixtures/look-preview.json */
+/** protocol/C6-agentd-api/schemas/look-preview.json */
 export interface LookPreviewResponse { items: Array<{ id: string; text: string }> }
 
-/** protocol/C6-agentd-api/fixtures/look.json */
+/** protocol/C6-agentd-api/schemas/look.json */
 export interface LookResponse { text: string; actions: string[] }
 
-/** The response interface of each fixture-backed route. */
+/** The response type of each route with a response schema. */
 export interface AgentdResponses {
   'GET /health': HealthResponse;
   'GET /state': StateResponse;
@@ -2246,4 +2248,51 @@ export interface AgentdResponses {
   'POST /chat/prewarm': ChatPrewarmResponse;
   'POST /say/look/preview': LookPreviewResponse;
   'POST /say/look': LookResponse;
+}
+
+/** protocol/C6-agentd-api/schemas/plugins-install-decision.json */
+export interface PluginsInstallDecisionRequest { confirm: boolean }
+
+/** protocol/C6-agentd-api/schemas/plugin-action.json */
+export interface PluginActionRequest { typed?: unknown; quote?: unknown }
+
+/** protocol/C6-agentd-api/schemas/privacy-sync.json */
+export interface PrivacySyncRequest {
+  revoke?: Array<'window_text' | 'page_text' | 'screenshots' | 'typed_text' | 'agent_sessions'>;
+  dry_run?: boolean;
+}
+
+/** protocol/C6-agentd-api/schemas/voice-test.json */
+export interface VoiceTestRequest { url?: string; token?: string }
+
+/** protocol/C6-agentd-api/schemas/blacklist-mode.json */
+export interface BlacklistModeRequest { mode: 'allow' | 'deny' }
+
+/** protocol/C6-agentd-api/schemas/behavior-user-play.json */
+export interface BehaviorUserPlayRequest { playing: boolean }
+
+/** protocol/C6-agentd-api/schemas/interaction-record.json */
+export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'greet' | 'drag' | 'wheel' }
+
+/** protocol/C6-agentd-api/schemas/observation-meeting.json */
+export interface ObservationMeetingRequest { on: boolean }
+
+/** protocol/C6-agentd-api/schemas/character-state-switch.json */
+export interface CharacterStateSwitchRequest { affects_behavior: boolean }
+
+/** protocol/C6-agentd-api/schemas/memory-paused.json */
+export interface MemoryPausedRequest { paused: boolean }
+
+/** The body type of each route with a request schema. */
+export interface AgentdRequests {
+  'POST /plugins/install/:token': PluginsInstallDecisionRequest;
+  'POST /plugins/:plugin_id/actions/:action_id': PluginActionRequest;
+  'POST /context/privacy/sync': PrivacySyncRequest;
+  'POST /voice/test': VoiceTestRequest;
+  'POST /blacklist/mode': BlacklistModeRequest;
+  'POST /behavior/user_play': BehaviorUserPlayRequest;
+  'POST /interaction/record': InteractionRecordRequest;
+  'PUT /observation/meeting': ObservationMeetingRequest;
+  'PUT /character/state/switch': CharacterStateSwitchRequest;
+  'PUT /memory/paused': MemoryPausedRequest;
 }

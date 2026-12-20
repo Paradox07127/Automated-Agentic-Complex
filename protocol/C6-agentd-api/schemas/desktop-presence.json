@@ -1,0 +1,782 @@
+{
+  "type": "object",
+  "properties": {
+    "sampled_at": {
+      "type": "number"
+    },
+    "character_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "role": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "activity": {
+          "type": "string"
+        },
+        "doing": {
+          "type": "string"
+        },
+        "intention": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "backend": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mood": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "conversation_id": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "number"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "additional_runs": {
+          "type": "number"
+        },
+        "background_runs": {
+          "type": "number"
+        },
+        "background": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "run_id",
+              "generation",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "since": {
+          "type": "number"
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "activity": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mood": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "activity",
+            "mood"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state",
+        "activity",
+        "doing",
+        "intention",
+        "backend",
+        "mood",
+        "run_id",
+        "conversation_id",
+        "generation",
+        "phase",
+        "outcome",
+        "additional_runs",
+        "background_runs",
+        "background",
+        "since",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "backend": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "started_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "tool": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "own_app": {
+                "type": "boolean"
+              },
+              "approvals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "status": {
+                "type": "string"
+              },
+              "activity": {
+                "type": "string"
+              },
+              "doing": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "backend",
+              "title",
+              "state",
+              "updated_at",
+              "started_at",
+              "tool",
+              "target",
+              "own_app",
+              "approvals",
+              "status",
+              "activity",
+              "doing"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "backend": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "started_at": {},
+              "tool": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "own_app": {
+                "type": "boolean"
+              },
+              "approvals": {
+                "type": "array"
+              },
+              "status": {
+                "type": "string"
+              },
+              "activity": {
+                "type": "string"
+              },
+              "doing": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "backend",
+              "title",
+              "state",
+              "updated_at",
+              "started_at",
+              "tool",
+              "target",
+              "own_app",
+              "approvals",
+              "status",
+              "activity",
+              "doing"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "additional_sessions": {
+      "type": "number"
+    },
+    "pending": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "generation",
+              "title",
+              "since"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "generation",
+              "title",
+              "since"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "generation",
+              "title",
+              "since",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              },
+              "state": {
+                "type": "string"
+              },
+              "canonical_task_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "generation",
+              "revision",
+              "title",
+              "since",
+              "state",
+              "canonical_task_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reminders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "number"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "due_at",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "questions_more": {
+          "type": "number"
+        },
+        "approvals_more": {
+          "type": "number"
+        },
+        "tasks_more": {
+          "type": "number"
+        },
+        "results_more": {
+          "type": "number"
+        },
+        "reminders_more": {
+          "type": "number"
+        },
+        "observed_waiting": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "questions",
+        "approvals",
+        "tasks",
+        "results",
+        "reminders",
+        "questions_more",
+        "approvals_more",
+        "tasks_more",
+        "results_more",
+        "reminders_more",
+        "observed_waiting"
+      ],
+      "additionalProperties": false
+    },
+    "ritual": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "since": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "since"
+      ],
+      "additionalProperties": false
+    },
+    "agent": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "since": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "count": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "state",
+        "since",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "focus": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "until": {
+          "type": "number"
+        },
+        "minutes": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "until",
+        "minutes"
+      ],
+      "additionalProperties": false
+    },
+    "proactive_speech": {
+      "type": "boolean"
+    },
+    "thought": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "offer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reply": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "at": {
+          "type": "number"
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "offer",
+        "reply",
+        "reason",
+        "at",
+        "session_id"
+      ],
+      "additionalProperties": false
+    },
+    "voice": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "muted"
+      ],
+      "additionalProperties": false
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "paused": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "paused",
+        "active"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "sampled_at",
+    "character_id",
+    "role",
+    "sessions",
+    "additional_sessions",
+    "pending",
+    "ritual",
+    "agent",
+    "focus",
+    "proactive_speech",
+    "thought",
+    "voice",
+    "observation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "sampled_at": 1793503662.4,
+      "character_id": "voice_a",
+      "role": {
+        "state": "awaiting_input",
+        "activity": "待回答",
+        "doing": "待回答",
+        "intention": "我在等你的回答。",
+        "backend": "codex",
+        "mood": "steady",
+        "run_id": "run-8d03",
+        "conversation_id": "0123456789abcdef0123456789abcdef",
+        "generation": 1,
+        "phase": "waiting_user",
+        "outcome": "needs_review",
+        "additional_runs": 1,
+        "background_runs": 1,
+        "background": [
+          {
+            "run_id": "bg-5e1f",
+            "generation": 0,
+            "title": "汇总会议纪要"
+          }
+        ],
+        "since": 1793503600.2,
+        "body": {
+          "activity": "wait",
+          "mood": "normal"
+        }
+      },
+      "sessions": [
+        {
+          "id": "claude:s1",
+          "backend": "claude",
+          "title": "orbit",
+          "state": "awaiting_approval",
+          "updated_at": 1793503650.1,
+          "started_at": 1793503600.2,
+          "tool": "Read",
+          "target": "README.md",
+          "own_app": false,
+          "approvals": [
+            "5a9a22d4f80890a1"
+          ],
+          "status": "needs_you",
+          "activity": "待批准",
+          "doing": "待批准 README.md"
+        },
+        {
+          "id": "codex:s2",
+          "backend": "codex",
+          "title": "orbit",
+          "state": "stale",
+          "updated_at": 1793503400.0,
+          "started_at": null,
+          "tool": "Bash",
+          "target": "swift test",
+          "own_app": false,
+          "approvals": [],
+          "status": "stale",
+          "activity": "没有新动静",
+          "doing": "4 分钟没动静"
+        }
+      ],
+      "additional_sessions": 0,
+      "pending": {
+        "questions": [
+          {
+            "id": "0123456789abcdef0123456789abcdef",
+            "generation": 0,
+            "title": "包含外部会话吗？",
+            "since": 1793503600.2
+          }
+        ],
+        "approvals": [
+          {
+            "id": "5a9a22d4f80890a1",
+            "generation": 1,
+            "title": "Read: file",
+            "since": 1793503640.7
+          }
+        ],
+        "tasks": [
+          {
+            "id": "fedcba9876543210fedcba9876543210",
+            "generation": 0,
+            "title": "整理本周提交",
+            "since": 1793503600.2,
+            "state": "queued"
+          }
+        ],
+        "results": [
+          {
+            "id": "delivery-00112233445566778899aabbccddeeff",
+            "generation": 1,
+            "revision": 1,
+            "title": "整理周报",
+            "since": 1793503662.4,
+            "state": "produced",
+            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "reminders": [
+          {
+            "id": "c0ffee123456",
+            "text": "16:00 组会：带上周报",
+            "due_at": 1793520000.0,
+            "state": "armed"
+          }
+        ],
+        "questions_more": 0,
+        "approvals_more": 0,
+        "tasks_more": 0,
+        "results_more": 0,
+        "reminders_more": 0,
+        "observed_waiting": 0
+      },
+      "ritual": {
+        "kind": "report",
+        "since": 1793503000.0
+      },
+      "agent": {
+        "state": "waiting_you",
+        "since": 1793503600.2,
+        "count": 2
+      },
+      "focus": {
+        "until": 1793505100.2,
+        "minutes": 25
+      },
+      "proactive_speech": true,
+      "thought": {
+        "id": "th-01",
+        "text": "测试又卡在同一处了。",
+        "offer": "要我看看报错吗？",
+        "reply": "好，帮我看看报错",
+        "reason": "error",
+        "at": 1793503660.0,
+        "session_id": "claude:s1"
+      },
+      "voice": {
+        "state": "unreachable",
+        "muted": false
+      },
+      "observation": {
+        "paused": false,
+        "active": true
+      }
+    }
+  ]
+}

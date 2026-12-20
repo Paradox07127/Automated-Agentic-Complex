@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "character": {
+      "type": "string"
+    },
+    "conversations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "turn_count": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "character_id",
+          "title",
+          "preview",
+          "pinned",
+          "archived",
+          "revision",
+          "created_at",
+          "updated_at",
+          "turn_count",
+          "active"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "busy": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "character",
+    "conversations",
+    "busy"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character": "voice_a",
+      "conversations": [
+        {
+          "id": "0123456789abcdef0123456789abcdef",
+          "character_id": "voice_a",
+          "title": "周报",
+          "preview": "周报已经整理好了。",
+          "pinned": false,
+          "archived": false,
+          "revision": 2,
+          "created_at": 1793500000.5,
+          "updated_at": 1793503662.4,
+          "turn_count": 4,
+          "active": true
+        }
+      ],
+      "busy": false
+    }
+  ]
+}

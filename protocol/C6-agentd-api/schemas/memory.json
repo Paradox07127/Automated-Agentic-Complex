@@ -1,0 +1,205 @@
+{
+  "type": "object",
+  "properties": {
+    "paused": {
+      "type": "boolean"
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "occurred_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "number"
+          },
+          "last_used_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "number"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "quiet": {
+            "type": "boolean"
+          },
+          "uses_today": {
+            "type": "number"
+          },
+          "last_injected_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "last_mentioned_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "recent_uses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line_id": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "number"
+                },
+                "mode": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "line_id",
+                "at",
+                "mode"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "fact_id",
+          "version",
+          "state",
+          "owner",
+          "kind",
+          "text",
+          "source",
+          "evidence",
+          "occurred_at",
+          "recorded_at",
+          "last_used_at",
+          "stale",
+          "score",
+          "locked",
+          "quiet",
+          "uses_today",
+          "last_injected_at",
+          "last_mentioned_at",
+          "recent_uses"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "asserted_by_user": {
+          "type": "number"
+        },
+        "observed_context": {
+          "type": "number"
+        },
+        "inferred_hypothesis": {
+          "type": "number"
+        },
+        "confirmed_by_user": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "asserted_by_user",
+        "observed_context",
+        "inferred_hypothesis",
+        "confirmed_by_user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "paused",
+    "facts",
+    "counts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "paused": false,
+      "facts": [
+        {
+          "fact_id": "5651041b-72d4-4e6f-9c5f-8b6df0b9dd24",
+          "version": 1,
+          "state": "active",
+          "owner": "voice_a",
+          "kind": "preference",
+          "text": "回答先给结论",
+          "source": "asserted_by_user",
+          "evidence": [
+            "episode:1@2026-10-31"
+          ],
+          "occurred_at": 1793500000.5,
+          "recorded_at": 1793500000.5,
+          "last_used_at": 1793503662.4,
+          "stale": false,
+          "score": 0.0,
+          "locked": false,
+          "quiet": false,
+          "uses_today": 1,
+          "last_injected_at": 1793503662.4,
+          "last_mentioned_at": 1793503600.2,
+          "recent_uses": [
+            {
+              "line_id": "line-1",
+              "at": 1793503662.4,
+              "mode": "injected"
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "asserted_by_user": 1,
+        "observed_context": 0,
+        "inferred_hypothesis": 1,
+        "confirmed_by_user": 0
+      }
+    }
+  ]
+}

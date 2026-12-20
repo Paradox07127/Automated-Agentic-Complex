@@ -1,12 +1,13 @@
 // Local schedules (api/sessions.py `_schedules_*`, personal/schedules.py): GET/POST /schedules, PUT/DELETE /schedules/:id, POST /schedules/:id/run.
-import schedulesFixture from '../../../protocol/C6-agentd-api/fixtures/schedules.json';
+import schedulesSchema from '../../../protocol/C6-agentd-api/schemas/schedules.json';
 import type { ScheduleTrigger, WireSchedule } from '../domain/schedules';
 import { NOW } from './fixtures';
 import type { MockRoute } from './types';
 import { bad, ok } from './respond';
 
 const NOW_S = NOW / 1000;
-/** C6's `GET /schedules` first reply; the fixture's other items are type samples, not demo rows. The JSON import widens trigger.kind to string. */
+const schedulesFixture = schedulesSchema.examples[0]!;
+/** C6's `GET /schedules` first reply; the schema example's other items are type samples, not demo rows. The JSON import widens trigger.kind to string. */
 const FIXTURE = schedulesFixture.schedules[0] as WireSchedule;
 const { next_run_at: NEXT_S, created_at: BASE_S } = schedulesFixture.schedules[0]!;
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;

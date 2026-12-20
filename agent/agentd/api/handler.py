@@ -38,6 +38,8 @@ from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, read
 from infra import plugins
 from infra.localtime import midnight, wall
 from infra.numbers import finite_number
+from infra.request_schemas_generated import REQUEST_SCHEMAS
+from infra.schema import first_problem
 from infra.secrets import ModelError
 from infra.store import checkpoint
 from tools import install_hooks
@@ -149,6 +151,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     protocol_version = "HTTP/1.1"
     # True while the request carries a body that no handler has read yet; set per request in parse_request.
     _unread_body = False
+    _checked_body = ()  # (body,) once parse_request has read and checked the body against the route's request schema
     _replied = False
     _error_recorded = False  # _answers_500 recorded this request's error itself
 
@@ -161,6 +164,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def parse_request(self):
         self._error_recorded = False  # one handler serves every request of a keep-alive connection
+        self._checked_body = ()
         if not super().parse_request():
             return False
         hosts = self.headers.get_all("Host", [])
@@ -190,10 +194,24 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                                for name in self.route.tokens):
                 code, error = 401, "unauthorized"
             else:
-                return True
+                return self.route.request is None or self._check_body()
         self.close_connection = True
         self.json(code, {"error": error})
         return False
+
+    def _check_body(self):
+        """Reads the body of a route with a request schema; a body that does not fit answers 400 with its first path."""
+        try:
+            body = self.body()
+        except ValueError as error:
+            self.json(400, {"error": str(error)})
+            return False
+        path = first_problem(REQUEST_SCHEMAS[self.route.request], body)
+        if path is not None:
+            self.json(400, {"error": "invalid_payload", "path": path})
+            return False
+        self._checked_body = (body,)
+        return True
 
     def _route_name(self):
         """`<method> <registry path>`, a pattern's ":param" form; `-` for no route: never a query or an id."""
@@ -266,6 +284,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return True
 
     def body(self):
+        if self._checked_body:
+            return self._checked_body[0]
         size = int(self.headers.get("Content-Length", "0"))
         # RFC 9112 §6.1: a request with both Transfer-Encoding and Content-Length must end the connection.
         if not 0 < size <= MAX_BODY or self.headers.get("Transfer-Encoding"):
@@ -559,12 +579,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
 
     def _privacy_sync(self):
-        body = self.body_or_none()
-        if not isinstance(body, dict) or set(body) - {"revoke", "dry_run"} or \
-                not isinstance(body.get("revoke", []), list) or \
-                any(kind not in ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
-                    for kind in body.get("revoke", [])) or not isinstance(body.get("dry_run", False), bool):
-            return self.json(400, {"error": "invalid_payload"})
+        body = self.body()
         if body.get("dry_run"):
             return self.json(200, {"dry_run": True, "counts": self.server.privacy_preview(body.get("revoke", []))})
         permissions, epoch = self.server.sync_privacy(body.get("revoke", []))
@@ -628,9 +643,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if found is None:
             return
         memory, body = found
-        paused = body.get("paused") if isinstance(body, dict) else None
-        if not isinstance(paused, bool):
-            return self.json(400, {"error": "invalid_payload"})
+        paused = body["paused"]
         memory.set_paused(paused)
         self.json(200, {"paused": paused})
 

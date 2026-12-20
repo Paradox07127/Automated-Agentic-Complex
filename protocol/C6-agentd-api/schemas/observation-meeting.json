@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "on"
+  ],
+  "examples": [
+    {
+      "on": true
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "span_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "span_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "episode_id": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "attempt": {
+            "type": "number"
+          },
+          "duration_ms": {
+            "type": "number"
+          },
+          "reasons": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "kind",
+          "backend",
+          "model",
+          "started_at",
+          "span_start",
+          "span_end",
+          "episode_id",
+          "outcome",
+          "error",
+          "attempt",
+          "duration_ms",
+          "reasons"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "date",
+    "runs"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "date": "2026-10-31",
+      "runs": [
+        {
+          "run_id": "native-extract",
+          "kind": "memory_extract",
+          "backend": "codex",
+          "model": "gpt-5-mini",
+          "started_at": "2026-10-31T09:10:00.000-04:00",
+          "span_start": "2026-10-31T09:00:00.000-04:00",
+          "span_end": "2026-10-31T09:10:00.000-04:00",
+          "episode_id": 1,
+          "outcome": "committed",
+          "error": null,
+          "attempt": 1,
+          "duration_ms": 6400,
+          "reasons": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "type": "object",
+  "properties": {
+    "commitments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "created_line": {},
+          "delivered_line": {},
+          "updated_at": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "repeat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trigger": {},
+          "seen_at": {},
+          "handled_at": {}
+        },
+        "required": [
+          "id",
+          "text",
+          "due_at",
+          "state",
+          "created_at",
+          "created_line",
+          "delivered_line",
+          "updated_at",
+          "revision",
+          "repeat",
+          "trigger",
+          "seen_at",
+          "handled_at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "commitments"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "commitments": [
+        {
+          "id": "9ce9e4d787a0",
+          "text": "提醒喝水",
+          "due_at": 1793507262.4,
+          "state": "armed",
+          "created_at": 1793503662.4,
+          "created_line": null,
+          "delivered_line": null,
+          "updated_at": 1793503662.4,
+          "revision": 1,
+          "repeat": "daily",
+          "trigger": null,
+          "seen_at": null,
+          "handled_at": null
+        }
+      ]
+    }
+  ]
+}

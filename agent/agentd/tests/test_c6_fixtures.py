@@ -1,6 +1,6 @@
-"""The GET body of each route_registry entry with a `response` fixture has the keys and JSON types an in-process agentd answers with."""
+"""The GET body of each route_registry entry with a `response` schema fits it as an in-process agentd answers, and a body
+that breaks a route's `request` schema is answered 400."""
 import datetime
-from fnmatch import fnmatch
 import io
 import json
 from pathlib import Path
@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from infra.schema import problems
 from infra.secrets import MemorySecrets
 from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
@@ -45,6 +46,7 @@ from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from test_plugin_routes import request
+from test_route_registry import concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
@@ -53,60 +55,43 @@ from voice.speech import SpeechRelay  # noqa: E402
 from api.handler import Handler  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
+SCHEMAS = FIXTURES.parent / "schemas"
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 TOKENS = {"hook_token": HOOK, "ui_token": UI, "events_token": EVENTS}
 PROFILE = "00000000-0000-4000-8000-000000000001"
 
 
-def kind(value):
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, (int, float)):
-        return "number"
-    return {str: "string", list: "array", dict: "object"}[type(value)]
+def schema(name):
+    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
 
 
-def mismatches(fixture, real, nullable, free_keys, path="", *, nonempty=()):
-    """Compare JSON shapes. Each real array item may match any fixture item."""
-    name = path or "$"
-    # "[" escaped: fnmatch reads "[]" as a character class, so "turns[].id" would never match.
-    if (fixture is None or real is None) and path not in nonempty and any(
-        fnmatch(path, p.replace("[", "[[]")) for p in nullable
-    ):
-        return []
-    if kind(fixture) != kind(real):
-        return [f"{name}: fixture {kind(fixture)}, agentd {kind(real)}"]
-    if isinstance(fixture, list):
-        if not real and path in nonempty:
-            return [f"{name}: expected a nonempty array, agentd returned an empty array"]
-        if not fixture:
-            return []
-        found = []
-        item_path = path + "[]"
-        for index, item in enumerate(real):
-            problems = min((mismatches(sample, item, nullable, free_keys, item_path, nonempty=nonempty)
-                            for sample in fixture), key=len)
-            found.extend(problem.replace(item_path, f"{path}[{index}]", 1) for problem in problems)
-        return found
-    if not isinstance(fixture, dict):
-        return []
-    if path in free_keys:
-        sample = next(iter(fixture.values()), None)
-        return [problem for key, value in real.items() if sample is not None
-                for problem in mismatches(sample, value, nullable, free_keys, f"{path}.{key}", nonempty=nonempty)]
-    found = []
-    if set(fixture) != set(real):
-        found.append(f"{name}: keys only in fixture {sorted(set(fixture) - set(real))}, "
-                     f"only in agentd {sorted(set(real) - set(fixture))}")
-    for key in sorted(set(fixture) & set(real)):
-        found += mismatches(fixture[key], real[key], nullable, free_keys, f"{path}.{key}" if path else key,
-                            nonempty=nonempty)
-    return found
+def at(value, path):
+    """The values at a dotted path; a "[]" part steps into each array item."""
+    values = [value]
+    for part in path.split("."):
+        name = part.removesuffix("[]")
+        values = [v[name] for v in values if isinstance(v, dict) and name in v]
+        if part.endswith("[]"):
+            values = [item for v in values if isinstance(v, list) for item in v]
+    return values
 
 
-class C6FixtureTest(unittest.TestCase):
+# One body per request schema that breaks it, and the first path agentd names.
+BAD_BODIES = {
+    "plugins-install-decision.json": ({"confirm": "yes"}, "confirm"),
+    "plugin-action.json": ({"typed": "hi", "tools": True}, "tools"),
+    "privacy-sync.json": ({"revoke": ["camera"]}, "revoke[0]"),
+    "voice-test.json": ({"url": 9880}, "url"),
+    "blacklist-mode.json": ({"mode": "block"}, "mode"),
+    "behavior-user-play.json": ({}, "$"),
+    "interaction-record.json": ({"kind": "kick"}, "kind"),
+    "observation-meeting.json": ({"on": 1}, "on"),
+    "character-state-switch.json": ({"affects_behavior": None}, "affects_behavior"),
+    "memory-paused.json": ([], "$"),
+}
+
+
+class C6SchemaTest(unittest.TestCase):
     # Lists explicitly populated by setUp's shared seed. Other responses may legitimately be empty.
     seeded_arrays = {
         "agent-goals.json": ("goals",),
@@ -302,39 +287,56 @@ class C6FixtureTest(unittest.TestCase):
         self.assertEqual(controller.observation_briefs.run_once("daily", yesterday)["state"], "completed")
         controller.session_factory_override = None
 
-    def assert_fixture(self, name, real, *, nonempty=None):
-        fixture = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
-        if nonempty is None:
-            nonempty = self.seeded_arrays.get(name, ())
-        self.assertEqual(mismatches(fixture, real, loose["nullable"].get(name, []),
-                                    loose["free_keys"].get(name, []), nonempty=nonempty), [])
+    def assert_schema(self, name, real, *, nonempty=None):
+        found = [f"{path or '$'}: {what}" for path, what in problems(schema(name), real)]
+        for path in self.seeded_arrays.get(name, ()) if nonempty is None else nonempty:
+            found += [f"{path}: expected a nonempty array" for value in at(real, path)
+                      if not (isinstance(value, list) and value)]
+        self.assertEqual(found, [])
+
+    def test_schema_examples_fit_their_schemas(self):
+        for path in sorted(SCHEMAS.glob("*.json")):
+            with self.subTest(schema=path.name):
+                examples = schema(path.name)["examples"]
+                self.assertTrue(examples)
+                for example in examples:
+                    self.assertEqual(list(problems(schema(path.name), example)), [])
+
+    def test_a_body_that_breaks_the_request_schema_is_answered_400(self):
+        declared = [r for r in REGISTRY if r.request is not None]
+        self.assertEqual(sorted({r.request for r in declared}), sorted(BAD_BODIES))
+        for route in declared:
+            body, path = BAD_BODIES[route.request]
+            with self.subTest(route=f"{route.method} {route.templates or route.path}"):
+                self.assertEqual(list(problems(schema(route.request), body))[0][0] or "$", path)
+                self.assertEqual(request(self.server, route.method, concretise((route.templates or (route.path,))[0]), body),
+                                 (400, {"error": "invalid_payload", "path": path}))
 
     def test_seeded_memory_validates_later_rows_and_requires_facts(self):
         status, real = self.get("/memory", UI)
         self.assertEqual(status, 200)
         first, second = real["facts"]
-        self.assert_fixture("memory.json", {**real, "facts": [first, {**second, "last_used_at": None}]})
+        self.assert_schema("memory.json", {**real, "facts": [first, {**second, "last_used_at": None}]})
         for changed_row in ({**second, "state": 0}, {k: v for k, v in second.items() if k != "state"}):
             with self.subTest(second_state=changed_row.get("state")):
                 with self.assertRaisesRegex(AssertionError, r"facts\[1\].*state"):
-                    self.assert_fixture("memory.json", {**real, "facts": [first, changed_row]})
+                    self.assert_schema("memory.json", {**real, "facts": [first, changed_row]})
         with self.assertRaisesRegex(AssertionError, r"facts:.*empty"):
-            self.assert_fixture("memory.json", {**real, "facts": []})
+            self.assert_schema("memory.json", {**real, "facts": []})
 
     def test_healthy_response_allows_empty_degraded_list(self):
         status, real = self.get("/health", None)
         self.assertEqual(status, 200)
         self.assertEqual(real["degraded"], [])
-        self.assert_fixture("health.json", real)
+        self.assert_schema("health.json", real)
 
     def test_interaction_rows_allow_question_and_approval_shapes_in_any_order(self):
-        fixture = json.loads((FIXTURES / "agent-interactions.json").read_text(encoding="utf-8"))
+        fixture = schema("agent-interactions.json")["examples"][0]
         question, approval, dangerous = fixture["requests"]
-        self.assert_fixture("agent-interactions.json", {"requests": [approval, question, dangerous]})
+        self.assert_schema("agent-interactions.json", {"requests": [approval, question, dangerous]})
         changed_approval = {**dangerous, "data": {**dangerous["data"], "dangerous": "true"}}
         with self.assertRaisesRegex(AssertionError, r"requests\[2\].*dangerous"):
-            self.assert_fixture("agent-interactions.json", {"requests": [question, approval, changed_approval]})
+            self.assert_schema("agent-interactions.json", {"requests": [question, approval, changed_approval]})
 
     def test_observation_state_unauthorized_matches_fixture(self):
         self.server.share_page_text = False
@@ -343,12 +345,12 @@ class C6FixtureTest(unittest.TestCase):
         fixture = FIXTURES / "observation-state-unauthorized.json"
         self.assertEqual(real, json.loads(fixture.read_text(encoding="utf-8")))
 
-    def test_task_understanding_with_observation_frames_matches_fixture(self):
+    def test_task_understanding_with_observation_frames_matches_schema(self):
         status, real = self.get("/task-understanding", UI)
         self.assertEqual(status, 200)
-        self.assert_fixture("task-understanding.json", real)
+        self.assert_schema("task-understanding.json", real)
 
-    def test_state_and_presence_idle_and_running_match_fixtures(self):
+    def test_state_and_presence_idle_and_running_match_schemas(self):
         controller = self.server.character_agent
         # Retire the seeded question before testing an active tool run and then idle.
         controller.interactions.invalidate(run_ids=["run-1"])
@@ -365,10 +367,10 @@ class C6FixtureTest(unittest.TestCase):
                     status, real = self.get(path, UI)
                     self.assertEqual(status, 200)
                     self.assertEqual(real[key]["state"], "idle" if idle else "running_tool")
-                    self.assert_fixture(stem + ("-idle" if idle else "") + ".json", {key: real[key]} if idle else real)
+                    self.assert_schema(stem + ("-idle" if idle else "") + ".json", {key: real[key]} if idle else real)
 
-    def test_episode_threads_match_fixture(self):
-        fixture = json.loads((FIXTURES / "episodes.json").read_text(encoding="utf-8"))["episodes"][0]
+    def test_episode_threads_match_schema(self):
+        fixture = schema("episodes.json")["examples"][0]["episodes"][0]
         start = datetime.datetime.combine(datetime.date.today(), datetime.time(10)).timestamp()
         project = {k: v for k, v in fixture["threads"][0].items()
                    if k in ("subject", "goal", "constraints", "decisions", "outcome", "unresolved", "next_steps")}
@@ -378,14 +380,14 @@ class C6FixtureTest(unittest.TestCase):
         self.assertEqual(status, 200)
         [episode] = [episode for episode in real["episodes"] if episode["id"] == ident]
         self.assertEqual(episode["version"], 3)
-        self.assert_fixture("episodes.json", {**real, "episodes": [episode]})
+        self.assert_schema("episodes.json", {**real, "episodes": [episode]})
 
     def test_day_segments_compares_own_session_rows(self):
         with patch.object(self.server, "share_agent_sessions", True):
             status, real = self.get("/day/segments", UI)
         self.assertEqual(status, 200)
         self.assertTrue(any(project["own"] for project in real["projects"]))
-        self.assert_fixture("day-segments.json", real)
+        self.assert_schema("day-segments.json", real)
 
     def get(self, path, token):
         auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
@@ -454,8 +456,8 @@ class C6FixtureTest(unittest.TestCase):
             "walk": {"left_pt": 0, "right_pt": 100, "free_left": 0, "free_right": 0}}})
 
     @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
-    def test_diag_state_matches_fixture(self):
-        """diag-state.json was captured from this seed through Handler._diag_state with socket transport stubbed."""
+    def test_diag_state_matches_schema(self):
+        """diag-state.json's example was captured from this seed through Handler._diag_state with socket transport stubbed."""
         for populated in (False, True):
             with self.subTest(populated=populated):
                 if populated:
@@ -466,7 +468,7 @@ class C6FixtureTest(unittest.TestCase):
                 self.assertIn("held", real["proactive"])
                 nonempty = ("observation.pending", "observation.recent", "context.items", "behavior.running",
                             "rituals.today") if populated else ()
-                self.assert_fixture("diag-state.json", real, nonempty=nonempty)
+                self.assert_schema("diag-state.json", real, nonempty=nonempty)
 
     def test_user_coarse_fixtures(self):
         policy = Path(self.tmp.name) / "privacy.json"
@@ -486,7 +488,7 @@ class C6FixtureTest(unittest.TestCase):
         unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
 
-    def test_get_bodies_match_fixtures(self):
+    def test_get_bodies_match_schemas(self):
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]
         self.assertTrue(backed)
         for route in backed:
@@ -496,7 +498,7 @@ class C6FixtureTest(unittest.TestCase):
                 self.assertEqual(route.method, "GET")
                 status, real = self.get(path, TOKENS[route.tokens[0]] if route.tokens else None)
                 self.assertEqual(status, 200)
-                self.assert_fixture(name, real)
+                self.assert_schema(name, real)
 
 
 if __name__ == "__main__":

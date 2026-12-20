@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "focus": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "started_at": {
+          "type": "number"
+        },
+        "until": {
+          "type": "number"
+        },
+        "minutes": {
+          "type": "number"
+        },
+        "started_by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "started_at",
+        "until",
+        "minutes",
+        "started_by"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "focus"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "focus": {
+        "started_at": 1793503662.4,
+        "until": 1793505162.4,
+        "minutes": 25,
+        "started_by": "user"
+      }
+    }
+  ]
+}

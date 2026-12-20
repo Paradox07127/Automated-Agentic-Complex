@@ -38,8 +38,6 @@ class PluginsMixin:
             return self.json(400, {"error": str(error)})
 
     def _plugins_install_decision(self, token, body):
-        if not isinstance(body, dict) or set(body) != {"confirm"} or not isinstance(body["confirm"], bool):
-            return self.json(400, {"error": "invalid_payload"})
         store = self.server.user_plugins
         if not body["confirm"]:
             return self.json(200, {"cancelled": True}) if store.cancel(token) else self.json(404, {"error": "unknown_token"})
@@ -67,6 +65,4 @@ class PluginsMixin:
         return self.json(200, {"removed": plugin_id})
 
     def _plugin_action(self, plugin_id, action_id, body):
-        if not isinstance(body, dict) or not set(body) <= {"typed", "quote"}:
-            return self.json(400, {"error": "invalid_payload"})
         return self.json(*actions.run(self.server, plugin_id, action_id, typed=body.get("typed"), quote=body.get("quote")))

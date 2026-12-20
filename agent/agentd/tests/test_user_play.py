@@ -90,9 +90,11 @@ class UserPlayTest(SpatialCase):
 class UserPlayServerTest(ServerCase):
     def test_bad_bodies_are_400_and_other_tokens_401_and_reach_nothing(self):
         with unittest.mock.patch.object(self.server.spatial, "user_play") as user_play:
-            for body in [{}, {"playing": 1}, {"playing": None}, {"playing": True, "extra": 1}, [True], True]:
+            for body, path in [({}, "$"), ({"playing": 1}, "playing"), ({"playing": None}, "playing"),
+                               ({"playing": True, "extra": 1}, "extra"), ([True], "$"), (True, "$")]:
                 with self.subTest(body=body):
-                    self.assertEqual(self.request("POST", "/behavior/user_play", body), (400, {"error": "invalid_payload"}))
+                    self.assertEqual(self.request("POST", "/behavior/user_play", body),
+                                     (400, {"error": "invalid_payload", "path": path}))
             for token in (None, HOOK, EVENTS):
                 self.assertEqual(self.request("POST", "/behavior/user_play", {"playing": True}, token=token)[0], 401)
         user_play.assert_not_called()

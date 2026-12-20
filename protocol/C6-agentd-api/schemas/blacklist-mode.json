@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "mode": {
+      "enum": [
+        "allow",
+        "deny"
+      ]
+    }
+  },
+  "required": [
+    "mode"
+  ],
+  "examples": [
+    {
+      "mode": "deny"
+    }
+  ]
+}

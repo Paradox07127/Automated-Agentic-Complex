@@ -1,0 +1,1473 @@
+{
+  "type": "object",
+  "properties": {
+    "stream_epoch": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "number"
+    },
+    "conversations": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "character": {
+          "type": "string"
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "character_id": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "turn_count": {
+                "type": "number"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "preview": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "pinned",
+              "archived",
+              "revision",
+              "created_at",
+              "character_id",
+              "updated_at",
+              "turn_count",
+              "active",
+              "preview"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "busy": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "character",
+        "conversations",
+        "busy"
+      ],
+      "additionalProperties": false
+    },
+    "interactions": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "data": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "preview": {},
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "question": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "options",
+                        "question"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "scope_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "user_text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "character_id",
+                  "job_id",
+                  "preview",
+                  "questions",
+                  "scope_id",
+                  "user_text"
+                ],
+                "additionalProperties": false
+              },
+              "answer": {},
+              "created_at": {
+                "type": "number"
+              },
+              "expires_at": {
+                "type": "number"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "request_id",
+              "run_id",
+              "kind",
+              "state",
+              "revision",
+              "data",
+              "answer",
+              "created_at",
+              "expires_at",
+              "conversation_id",
+              "generation"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "requests"
+      ],
+      "additionalProperties": false
+    },
+    "jobs": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "job_id": {
+                "type": "string"
+              },
+              "goal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "previous_run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "result": {},
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_turn_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "job_id",
+              "goal_id",
+              "title",
+              "state",
+              "run_id",
+              "previous_run_id",
+              "result",
+              "created_at",
+              "updated_at",
+              "conversation_id",
+              "source_turn_id",
+              "generation"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "jobs"
+      ],
+      "additionalProperties": false
+    },
+    "tasks": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "cwd": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "verify_cmd": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "result": {},
+              "requested_by": {}
+            },
+            "required": [
+              "task_id",
+              "target",
+              "cwd",
+              "title",
+              "mode",
+              "state",
+              "verify_cmd",
+              "session_id",
+              "created_at",
+              "updated_at",
+              "result",
+              "requested_by"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "additionalProperties": false
+    },
+    "personal_tasks": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "canonical_task_id": {
+                "type": "string"
+              },
+              "task_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "goal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parent_run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "character_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              },
+              "run_count": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "delivery": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "delivery_version": {
+                    "type": "number"
+                  },
+                  "delivery_id": {
+                    "type": "string"
+                  },
+                  "canonical_task_id": {
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "task_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "goal_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "conversation_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source_run_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent_run_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "generation": {
+                    "type": "number"
+                  },
+                  "revision": {
+                    "type": "number"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "verification_source": {
+                    "type": "string"
+                  },
+                  "decision_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "produced_at": {
+                    "type": "number"
+                  },
+                  "presented_at": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "viewed_at": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "decided_at": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "redacted": {
+                    "type": "boolean"
+                  },
+                  "schema_version": {
+                    "type": "number"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "artifacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "artifact_id": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "absolute_path": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "number"
+                        },
+                        "self_checked": {
+                          "type": "boolean"
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "opened_at": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "artifact_id",
+                        "path",
+                        "absolute_path",
+                        "version",
+                        "self_checked",
+                        "sha256",
+                        "opened_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "material_is_instruction": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "delivery_version",
+                  "delivery_id",
+                  "canonical_task_id",
+                  "run_id",
+                  "task_id",
+                  "job_id",
+                  "goal_id",
+                  "conversation_id",
+                  "character_id",
+                  "source_run_id",
+                  "parent_run_id",
+                  "scope_id",
+                  "generation",
+                  "revision",
+                  "state",
+                  "outcome",
+                  "verification_source",
+                  "decision_source",
+                  "title",
+                  "produced_at",
+                  "presented_at",
+                  "viewed_at",
+                  "decided_at",
+                  "redacted",
+                  "schema_version",
+                  "summary",
+                  "artifacts",
+                  "kind",
+                  "material_is_instruction"
+                ],
+                "additionalProperties": false
+              },
+              "revision": {
+                "type": "number"
+              },
+              "verification_source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redacted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "canonical_task_id",
+              "task_id",
+              "job_id",
+              "goal_id",
+              "run_id",
+              "source_run_id",
+              "parent_run_id",
+              "conversation_id",
+              "character_id",
+              "generation",
+              "run_count",
+              "title",
+              "state",
+              "created_at",
+              "updated_at",
+              "delivery",
+              "revision",
+              "verification_source",
+              "redacted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "tasks",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "deliveries": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "deliveries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "delivery_version": {
+                "type": "number"
+              },
+              "delivery_id": {
+                "type": "string"
+              },
+              "canonical_task_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "task_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "goal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "character_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parent_run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "number"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "state": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "verification_source": {
+                "type": "string"
+              },
+              "decision_source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "produced_at": {
+                "type": "number"
+              },
+              "presented_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "viewed_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "decided_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "redacted": {
+                "type": "boolean"
+              },
+              "schema_version": {
+                "type": "number"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "artifact_id": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "absolute_path": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "number"
+                    },
+                    "self_checked": {
+                      "type": "boolean"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "opened_at": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "artifact_id",
+                    "path",
+                    "absolute_path",
+                    "version",
+                    "self_checked",
+                    "sha256",
+                    "opened_at"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "kind": {
+                "type": "string"
+              },
+              "material_is_instruction": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "delivery_version",
+              "delivery_id",
+              "canonical_task_id",
+              "run_id",
+              "task_id",
+              "job_id",
+              "goal_id",
+              "conversation_id",
+              "character_id",
+              "source_run_id",
+              "parent_run_id",
+              "scope_id",
+              "generation",
+              "revision",
+              "state",
+              "outcome",
+              "verification_source",
+              "decision_source",
+              "title",
+              "produced_at",
+              "presented_at",
+              "viewed_at",
+              "decided_at",
+              "redacted",
+              "schema_version",
+              "summary",
+              "artifacts",
+              "kind",
+              "material_is_instruction"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "deliveries",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "task_understanding": {},
+    "commitments": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "commitments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "created_line": {},
+              "delivered_line": {},
+              "updated_at": {
+                "type": "number"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "repeat": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trigger": {},
+              "seen_at": {},
+              "handled_at": {}
+            },
+            "required": [
+              "id",
+              "text",
+              "due_at",
+              "state",
+              "created_at",
+              "created_line",
+              "delivered_line",
+              "updated_at",
+              "revision",
+              "repeat",
+              "trigger",
+              "seen_at",
+              "handled_at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "commitments"
+      ],
+      "additionalProperties": false
+    },
+    "approvals": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "number"
+              },
+              "display_session": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string"
+              },
+              "session_id": {
+                "type": "string"
+              },
+              "agent_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tool_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tool_summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string"
+              },
+              "dispatch": {},
+              "summary_truncated": {
+                "type": "boolean"
+              },
+              "summary_length": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "content_preview": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "content_preview_truncated": {
+                "type": "boolean"
+              },
+              "content_preview_length": {
+                "type": "number"
+              },
+              "cwd": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dangerous": {
+                "type": "boolean"
+              },
+              "danger_rule": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trace_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "session_scope": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ],
+                "additionalProperties": false
+              },
+              "status": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "window_s": {
+                "type": "number"
+              },
+              "seconds_left": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "request_id",
+              "generation",
+              "display_session",
+              "source",
+              "session_id",
+              "agent_id",
+              "tool_name",
+              "tool_summary",
+              "kind",
+              "dispatch",
+              "summary_truncated",
+              "summary_length",
+              "content_preview",
+              "content_preview_truncated",
+              "content_preview_length",
+              "cwd",
+              "dangerous",
+              "danger_rule",
+              "trace_id",
+              "options",
+              "session_scope",
+              "status",
+              "created_at",
+              "window_s",
+              "seconds_left"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "approvals"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "stream_epoch",
+    "seq",
+    "conversations",
+    "interactions",
+    "jobs",
+    "tasks",
+    "personal_tasks",
+    "deliveries",
+    "task_understanding",
+    "commitments",
+    "approvals"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "stream_epoch": "378abfa5",
+      "seq": 18422,
+      "conversations": {
+        "character": "voice_a",
+        "conversations": [
+          {
+            "id": "0123456789abcdef0123456789abcdef",
+            "title": "周报",
+            "pinned": false,
+            "archived": false,
+            "revision": 2,
+            "created_at": 1793500000.5,
+            "character_id": "voice_a",
+            "updated_at": 1793503662.4,
+            "turn_count": 4,
+            "active": true,
+            "preview": "好，这个要动电脑，我交给内核"
+          }
+        ],
+        "busy": false
+      },
+      "interactions": {
+        "requests": [
+          {
+            "request_id": "0123456789abcdef0123456789abcdef",
+            "run_id": "run-8d03",
+            "kind": "question",
+            "state": "pending",
+            "revision": 1,
+            "data": {
+              "character_id": "voice_a",
+              "job_id": "fedcba9876543210fedcba9876543210",
+              "preview": null,
+              "questions": [
+                {
+                  "id": "scope",
+                  "options": [
+                    {
+                      "label": "包含"
+                    },
+                    {
+                      "label": "不包含",
+                      "description": "只看本对话"
+                    }
+                  ],
+                  "question": "包含外部会话吗？"
+                }
+              ],
+              "scope_id": "scope-1",
+              "user_text": "整理本周提交"
+            },
+            "answer": null,
+            "created_at": 1793503662.4,
+            "expires_at": 0.0,
+            "conversation_id": "0123456789abcdef0123456789abcdef",
+            "generation": 0
+          }
+        ]
+      },
+      "jobs": {
+        "jobs": [
+          {
+            "job_id": "0123456789abcdef0123456789abcdef",
+            "goal_id": "fedcba9876543210fedcba9876543210",
+            "title": "整理本周提交",
+            "state": "queued",
+            "run_id": "bg-00112233445566778899aabbccddeeff",
+            "previous_run_id": "bg-ffeeddccbbaa99887766554433221100",
+            "result": null,
+            "created_at": 1793503600.2,
+            "updated_at": 1793503662.4,
+            "conversation_id": "0123456789abcdef0123456789abcdef",
+            "source_turn_id": "tr41",
+            "generation": 0
+          }
+        ]
+      },
+      "tasks": {
+        "tasks": [
+          {
+            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "target": "character",
+            "cwd": "/Users/me/Documents",
+            "title": "整理周报",
+            "mode": "workspace_write",
+            "state": "needs_review",
+            "verify_cmd": "make check",
+            "session_id": "own:0123456789ab",
+            "created_at": 1793503600.2,
+            "updated_at": 1793503662.4,
+            "result": null,
+            "requested_by": null
+          }
+        ]
+      },
+      "personal_tasks": {
+        "tasks": [
+          {
+            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job_id": "0123456789abcdef0123456789abcdef",
+            "goal_id": "fedcba9876543210fedcba9876543210",
+            "run_id": "run-8d03",
+            "source_run_id": "run-7c02",
+            "parent_run_id": "run-7c01",
+            "conversation_id": "0123456789abcdef0123456789abcdef",
+            "character_id": "voice_a",
+            "generation": 1,
+            "run_count": 1,
+            "title": "整理周报",
+            "state": "needs_review",
+            "created_at": 1793503600.2,
+            "updated_at": 1793503662.4,
+            "delivery": {
+              "delivery_version": 1,
+              "delivery_id": "delivery-0123456789abcdef0123456789abcdef",
+              "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "run_id": "run-8d03",
+              "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "job_id": "0123456789abcdef0123456789abcdef",
+              "goal_id": "fedcba9876543210fedcba9876543210",
+              "conversation_id": "0123456789abcdef0123456789abcdef",
+              "character_id": "voice_a",
+              "source_run_id": "run-7c02",
+              "parent_run_id": "run-7c01",
+              "scope_id": "scope-1",
+              "generation": 1,
+              "revision": 2,
+              "state": "presented",
+              "outcome": "needs_review",
+              "verification_source": "unverified",
+              "decision_source": "user",
+              "title": "整理周报",
+              "produced_at": 1793503662.4,
+              "presented_at": 1793503663.0,
+              "viewed_at": 1793503664.0,
+              "decided_at": 1793503665.0,
+              "redacted": false,
+              "schema_version": 1,
+              "summary": "按项目整理了本周提交。",
+              "artifacts": [
+                {
+                  "artifact_id": "art-1",
+                  "path": "周报.md",
+                  "absolute_path": "/Users/me/Documents/周报.md",
+                  "version": 1,
+                  "self_checked": true,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "opened_at": 1793503664.0
+                }
+              ],
+              "kind": "task_notice",
+              "material_is_instruction": false
+            },
+            "revision": 2,
+            "verification_source": "unverified",
+            "redacted": false
+          }
+        ],
+        "next_cursor": "eyJvZmZzZXQiOiA1MH0"
+      },
+      "deliveries": {
+        "deliveries": [
+          {
+            "delivery_version": 1,
+            "delivery_id": "delivery-0123456789abcdef0123456789abcdef",
+            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "run_id": "run-8d03",
+            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job_id": "0123456789abcdef0123456789abcdef",
+            "goal_id": "fedcba9876543210fedcba9876543210",
+            "conversation_id": "0123456789abcdef0123456789abcdef",
+            "character_id": "voice_a",
+            "source_run_id": "run-7c02",
+            "parent_run_id": "run-7c01",
+            "scope_id": "scope-1",
+            "generation": 1,
+            "revision": 2,
+            "state": "presented",
+            "outcome": "needs_review",
+            "verification_source": "unverified",
+            "decision_source": "user",
+            "title": "整理周报",
+            "produced_at": 1793503662.4,
+            "presented_at": 1793503663.0,
+            "viewed_at": 1793503664.0,
+            "decided_at": 1793503665.0,
+            "redacted": false,
+            "schema_version": 1,
+            "summary": "按项目整理了本周提交。",
+            "artifacts": [
+              {
+                "artifact_id": "art-1",
+                "path": "周报.md",
+                "absolute_path": "/Users/me/Documents/周报.md",
+                "version": 1,
+                "self_checked": true,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+                "opened_at": 1793503664.0
+              }
+            ],
+            "kind": "task_notice",
+            "material_is_instruction": false
+          }
+        ],
+        "next_cursor": "eyJvZmZzZXQiOiA1MH0"
+      },
+      "task_understanding": null,
+      "commitments": {
+        "commitments": [
+          {
+            "id": "9ce9e4d787a0",
+            "text": "提醒喝水",
+            "due_at": 1793507262.4,
+            "state": "armed",
+            "created_at": 1793503662.4,
+            "created_line": null,
+            "delivered_line": null,
+            "updated_at": 1793503662.4,
+            "revision": 1,
+            "repeat": "daily",
+            "trigger": null,
+            "seen_at": null,
+            "handled_at": null
+          }
+        ]
+      },
+      "approvals": {
+        "approvals": [
+          {
+            "request_id": "7efc71b83fa92692",
+            "generation": 1,
+            "display_session": "claude:session",
+            "source": "claude",
+            "session_id": "session",
+            "agent_id": "agent-1",
+            "tool_name": "Read",
+            "tool_summary": "README.md",
+            "kind": "tool",
+            "dispatch": null,
+            "summary_truncated": false,
+            "summary_length": 9,
+            "content_preview": "# Endfield",
+            "content_preview_truncated": false,
+            "content_preview_length": 10,
+            "cwd": "/Users/me/Endfield",
+            "dangerous": false,
+            "danger_rule": "rm_recursive",
+            "trace_id": "0123456789abcdef0123456789abcdef",
+            "options": [
+              "allow",
+              "deny"
+            ],
+            "session_scope": {
+              "kind": "tool",
+              "detail": "Read"
+            },
+            "status": "pending",
+            "created_at": 1793503662.4,
+            "window_s": 55.0,
+            "seconds_left": 54.9
+          }
+        ]
+      }
+    }
+  ]
+}

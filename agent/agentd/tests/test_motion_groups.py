@@ -17,10 +17,10 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from motion.groups import propose  # noqa: E402
 import support  # noqa: E402
-from test_c6_fixtures import mismatches  # noqa: E402
+from test_c6_fixtures import schema  # noqa: E402
+from infra.schema import problems  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"
-FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
 # name -> (length, loop, stance start, stance end, next, the graph group)
 ADDED = {
     "hero_battle_stance": (2.0, True, "stand", "stand", None, "unwired"),  # an exclusion rule
@@ -138,12 +138,9 @@ class MotionGroupsRouteTest(unittest.TestCase):
         headers, body = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(body)
 
-    def test_the_body_matches_the_c6_fixture(self):
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
-        fixture = json.loads((FIXTURES / "motion-groups.json").read_text(encoding="utf-8"))
+    def test_the_body_fits_the_c6_schema(self):
         body = self.request("/characters/hero/motion-groups")[1]
-        self.assertEqual(mismatches(fixture, body, loose["nullable"].get("motion-groups.json", []),
-                                    loose["free_keys"].get("motion-groups.json", [])), [])
+        self.assertEqual(list(problems(schema("motion-groups.json"), body)), [])
 
     def test_a_switch_that_drops_the_chooser_mid_request_does_not_fail_it(self):
         from observation.spatial import Spatial

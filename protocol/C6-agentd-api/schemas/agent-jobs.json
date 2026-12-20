@@ -1,0 +1,98 @@
+{
+  "type": "object",
+  "properties": {
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "previous_run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {},
+          "created_at": {
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_turn_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generation": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "job_id",
+          "goal_id",
+          "title",
+          "state",
+          "run_id",
+          "previous_run_id",
+          "result",
+          "created_at",
+          "updated_at",
+          "conversation_id",
+          "source_turn_id",
+          "generation"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "jobs"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "jobs": [
+        {
+          "job_id": "0123456789abcdef0123456789abcdef",
+          "goal_id": "fedcba9876543210fedcba9876543210",
+          "title": "整理本周提交",
+          "state": "queued",
+          "run_id": "bg-00112233445566778899aabbccddeeff",
+          "previous_run_id": "bg-ffeeddccbbaa99887766554433221100",
+          "result": null,
+          "created_at": 1793503600.2,
+          "updated_at": 1793503662.4,
+          "conversation_id": "0123456789abcdef0123456789abcdef",
+          "source_turn_id": "tr41",
+          "generation": 0
+        }
+      ]
+    }
+  ]
+}

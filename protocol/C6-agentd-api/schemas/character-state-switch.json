@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "affects_behavior": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "affects_behavior"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "affects_behavior": false
+    }
+  ]
+}

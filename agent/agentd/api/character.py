@@ -2,7 +2,6 @@
 from urllib.parse import parse_qs, urlparse
 
 import c1
-from character.desk_log import COUNTED
 from infra.numbers import finite_number
 
 
@@ -210,11 +209,7 @@ class CharacterMixin:
     def _state_switch_put(self):
         """PUT /character/state/switch {affects_behavior}:off, her state is still recorded but changes nothing
         she does or says; kept in memory only."""
-        body = self.body_or_none()
-        if not isinstance(body, dict) or set(body) != {"affects_behavior"} \
-                or not isinstance(body["affects_behavior"], bool):
-            return self.json(400, {"error": "invalid_payload"})
-        self.server.state_affects = body["affects_behavior"]
+        self.server.state_affects = self.body()["affects_behavior"]
         self.json(200, {"affects_behavior": self.server.state_affects})
 
     def _behavior_receipt(self, body):
@@ -319,8 +314,6 @@ class CharacterMixin:
     def _behavior_user_play(self, body):
         """POST /behavior/user_play {playing}: the Companion asks the renderer for the user's own play, or none is asked
         for or plays any more; her body behaviors give way to it until then."""
-        if not isinstance(body, dict) or set(body) != {"playing"} or not isinstance(body["playing"], bool):
-            return self.json(400, {"error": "invalid_payload"})
         self.server.spatial.user_play(body["playing"])
         self._no_content()
 
@@ -364,8 +357,6 @@ class CharacterMixin:
 
     def _record(self, body):
         """POST /interaction/record {kind}: one touch of hers or greeting for the daily brief, forwarded by the Companion."""
-        if not isinstance(body, dict) or set(body) != {"kind"} or body["kind"] not in COUNTED:
-            return self.json(400, {"error": "invalid_payload"})
         if self.server.desk is None:
             return self.json(503, {"error": "no_desk_log"})
         self.server.desk.count(body["kind"])

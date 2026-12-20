@@ -1,0 +1,527 @@
+{
+  "type": "object",
+  "properties": {
+    "schedules": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instruction": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "daily"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "at",
+                  "weekdays"
+                ],
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "created_from": {
+                "type": "string"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": "null"
+              },
+              "next_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "type": "null"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "accepted_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "schedule_id",
+              "title",
+              "instruction",
+              "trigger",
+              "enabled",
+              "created_from",
+              "conversation_id",
+              "scope_id",
+              "next_run_at",
+              "last_run_at",
+              "last_job_id",
+              "last_error",
+              "created_at",
+              "updated_at",
+              "accepted_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schedule_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instruction": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "weekly"
+                  },
+                  "weekday": {
+                    "type": "number"
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "weekday",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "created_from": {
+                "type": "string"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": "null"
+              },
+              "next_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "type": "null"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "accepted_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "schedule_id",
+              "title",
+              "instruction",
+              "trigger",
+              "enabled",
+              "created_from",
+              "conversation_id",
+              "scope_id",
+              "next_run_at",
+              "last_run_at",
+              "last_job_id",
+              "last_error",
+              "created_at",
+              "updated_at",
+              "accepted_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schedule_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instruction": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "session_done"
+                  },
+                  "target": {
+                    "enum": [
+                      "claude",
+                      null
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target",
+                  "project"
+                ],
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "created_from": {
+                "type": "string"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": "null"
+              },
+              "next_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "type": "null"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "accepted_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "schedule_id",
+              "title",
+              "instruction",
+              "trigger",
+              "enabled",
+              "created_from",
+              "conversation_id",
+              "scope_id",
+              "next_run_at",
+              "last_run_at",
+              "last_job_id",
+              "last_error",
+              "created_at",
+              "updated_at",
+              "accepted_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schedule_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instruction": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "session_done"
+                  },
+                  "target": {
+                    "enum": [
+                      "codex",
+                      null
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target",
+                  "project"
+                ],
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "created_from": {
+                "type": "string"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": "null"
+              },
+              "next_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_run_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "last_job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "type": "null"
+              },
+              "created_at": {
+                "type": "number"
+              },
+              "updated_at": {
+                "type": "number"
+              },
+              "accepted_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "schedule_id",
+              "title",
+              "instruction",
+              "trigger",
+              "enabled",
+              "created_from",
+              "conversation_id",
+              "scope_id",
+              "next_run_at",
+              "last_run_at",
+              "last_job_id",
+              "last_error",
+              "created_at",
+              "updated_at",
+              "accepted_at"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schedules"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "schedules": [
+        {
+          "schedule_id": "schedule-1",
+          "title": "日报",
+          "instruction": "总结仓库变化",
+          "trigger": {
+            "kind": "daily",
+            "at": "18:30",
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "enabled": true,
+          "created_from": "user",
+          "conversation_id": "conversation-1",
+          "scope_id": null,
+          "next_run_at": 1793269800.0,
+          "last_run_at": 1793183400.0,
+          "last_job_id": "job-1",
+          "last_error": null,
+          "created_at": 1792976400.0,
+          "updated_at": 1792976400.0,
+          "accepted_at": 1792976400.0
+        },
+        {
+          "schedule_id": "schedule-weekly",
+          "title": "周报",
+          "instruction": "汇总本周完成的任务",
+          "trigger": {
+            "kind": "weekly",
+            "weekday": 5,
+            "at": "17:00"
+          },
+          "enabled": true,
+          "created_from": "agent_proposal",
+          "conversation_id": "conversation-1",
+          "scope_id": null,
+          "next_run_at": 1793269800.0,
+          "last_run_at": 1793183400.0,
+          "last_job_id": "job-1",
+          "last_error": null,
+          "created_at": 1792976400.0,
+          "updated_at": 1792976400.0,
+          "accepted_at": 1792976400.0
+        },
+        {
+          "schedule_id": "schedule-after-claude",
+          "title": "收尾检查",
+          "instruction": "检查改动是否通过测试",
+          "trigger": {
+            "kind": "session_done",
+            "target": "claude",
+            "project": "/Users/me/repo"
+          },
+          "enabled": true,
+          "created_from": "user",
+          "conversation_id": "conversation-1",
+          "scope_id": null,
+          "next_run_at": 1793269800.0,
+          "last_run_at": 1793183400.0,
+          "last_job_id": "job-1",
+          "last_error": null,
+          "created_at": 1792976400.0,
+          "updated_at": 1792976400.0,
+          "accepted_at": 1792976400.0
+        },
+        {
+          "schedule_id": "schedule-after-codex",
+          "title": "收尾检查",
+          "instruction": "检查改动是否通过测试",
+          "trigger": {
+            "kind": "session_done",
+            "target": "codex",
+            "project": "/Users/me/repo"
+          },
+          "enabled": true,
+          "created_from": "user",
+          "conversation_id": "conversation-1",
+          "scope_id": null,
+          "next_run_at": 1793269800.0,
+          "last_run_at": 1793183400.0,
+          "last_job_id": "job-1",
+          "last_error": null,
+          "created_at": 1792976400.0,
+          "updated_at": 1792976400.0,
+          "accepted_at": 1792976400.0
+        }
+      ]
+    }
+  ]
+}

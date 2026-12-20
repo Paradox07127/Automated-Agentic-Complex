@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "revoke": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "window_text",
+          "page_text",
+          "screenshots",
+          "typed_text",
+          "agent_sessions"
+        ]
+      }
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "revoke": [
+        "page_text"
+      ],
+      "dry_run": true
+    }
+  ]
+}

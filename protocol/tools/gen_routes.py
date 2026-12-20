@@ -1,8 +1,8 @@
-"""Write or check the files generated from agent/agentd/route_registry.py."""
-from fnmatch import fnmatch
+"""Write or check the files generated from agent/agentd/route_registry.py and the schemas its routes name."""
 from pathlib import Path
 import argparse
 import json
+import pprint
 import re
 import sys
 
@@ -13,7 +13,8 @@ from route_registry import REGISTRY  # noqa: E402
 
 ROUTES_JSON = ROOT / "protocol" / "ui-bridge" / "routes.json"
 TS_ROUTES = ROOT / "web" / "src" / "bridge" / "agentd-routes.generated.ts"
-FIXTURES = ROOT / "protocol" / "C6-agentd-api" / "fixtures"
+PY_REQUESTS = ROOT / "agent" / "agentd" / "infra" / "request_schemas_generated.py"
+SCHEMAS = ROOT / "protocol" / "C6-agentd-api" / "schemas"
 
 
 def render_routes_json():
@@ -37,59 +38,74 @@ def _ts_str(text):
     return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def _ts_type(value, path, loose, indent):
-    """The TS type agentd/tests/test_c6_fixtures.py `mismatches` accepts for `value` at `path`.
-
-    A string at a `literal` path types as its own value, so per-item samples make a discriminated union."""
-    # "[" escaped as in the test: fnmatch reads the "[]" of two lists as one character class
-    nullable = any(fnmatch(path, p.replace("[", "[[]")) for p in loose["nullable"])
-    if value is None:
-        return "unknown" if nullable else "null"
-    if isinstance(value, bool):
-        text = "boolean"
-    elif isinstance(value, (int, float)):
-        text = "number"
-    elif isinstance(value, str):
-        text = _ts_str(value) if path in loose["literal"] else "string"
-    elif isinstance(value, list):
-        item = " | ".join(dict.fromkeys(_ts_type(v, path + "[]", loose, indent) for v in value)) or "unknown"
-        text = item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
-    elif path in loose["free_keys"]:
-        key, sample = next(iter(value.items()), ("", None))
-        text = f"Record<string, {_ts_type(sample, f'{path}.{key}', loose, indent) if sample is not None else 'unknown'}>"
-    else:
-        text = _ts_object(value, path, loose, indent)
-    return text + " | null" if nullable else text
+def _ts_literal(value):
+    return _ts_str(value) if isinstance(value, str) else json.dumps(value)
 
 
-def _ts_object(value, path, loose, indent):
+def _ts_type(schema, indent):
+    """The TS type of a schema in the subset protocol/C6-agentd-api/schemas/README.md lists."""
+    if "anyOf" in schema:
+        return " | ".join(dict.fromkeys(_ts_type(branch, indent) for branch in schema["anyOf"]))
+    if "const" in schema:
+        return _ts_literal(schema["const"])
+    if "enum" in schema:
+        return " | ".join(_ts_literal(value) for value in schema["enum"])
+    kinds = schema.get("type")
+    if kinds is None:
+        return "unknown"
+    kinds = [kinds] if isinstance(kinds, str) else kinds
+    text = " | ".join(_ts_kind(kind, schema, indent) for kind in kinds if kind != "null")
+    return (text + " | null" if text else "null") if "null" in kinds else text
+
+
+def _ts_kind(kind, schema, indent):
+    if kind == "array":
+        item = _ts_type(schema["items"], indent) if "items" in schema else "unknown"
+        return item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
+    if kind == "object":
+        if "properties" in schema:
+            return _ts_object(schema, indent)
+        extra = schema.get("additionalProperties")
+        return f"Record<string, {_ts_type(extra, indent) if isinstance(extra, dict) else 'unknown'}>"
+    return {"string": "string", "number": "number", "integer": "number", "boolean": "boolean"}[kind]
+
+
+def _ts_object(schema, indent):
     fields = []
-    for key, item in value.items():
+    for key, item in schema["properties"].items():
         name = key if re.fullmatch(r"[A-Za-z_$][\w$]*", key) else _ts_str(key)
-        fields.append(f"{name}: {_ts_type(item, f'{path}.{key}' if path else key, loose, indent + '  ')}")
+        optional = "" if key in schema.get("required", ()) else "?"
+        fields.append(f"{name}{optional}: {_ts_type(item, indent + '  ')}")
     inline = "{ " + "; ".join(fields) + " }"
     if len(indent) + len(inline) <= 110 and "\n" not in inline:
         return inline
     return "{\n" + "".join(f"{indent}  {f};\n" for f in fields) + indent + "}"
 
 
-def _ts_responses():
-    """One interface per response fixture, and the route key to interface map."""
+def _schema(name):
+    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+
+
+def _type_name(name, suffix):
+    return "".join(w.capitalize() for w in re.split(r"[^A-Za-z0-9]+", name.removesuffix(".json"))) + suffix
+
+
+def _ts_schemas(part, suffix, comment):
+    """One type per schema the routes name in `part`, and the route key to type map."""
     out, names, entries = [], {}, []
-    fields = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
     for r in REGISTRY:
-        if r.response is None:
+        name = getattr(r, part)
+        if name is None:
             continue
-        if r.response not in names:
-            names[r.response] = "".join(w.capitalize() for w in re.split(r"[^A-Za-z0-9]+", r.response[:-5])) + "Response"
-            loose = {k: fields[k].get(r.response, []) for k in ("nullable", "free_keys", "literal")}
-            body = _ts_type(json.loads((FIXTURES / r.response).read_text(encoding="utf-8")), "", loose, "")
-            out += ["", f"/** protocol/C6-agentd-api/fixtures/{r.response} */",
-                    f"export interface {names[r.response]} {body}" if body.startswith("{") else
-                    f"export type {names[r.response]} = {body};"]
+        if name not in names:
+            names[name] = _type_name(name, suffix)
+            body = _ts_type(_schema(name), "")
+            out += ["", f"/** protocol/C6-agentd-api/schemas/{name} */",
+                    f"export interface {names[name]} {body}" if body.startswith("{") else
+                    f"export type {names[name]} = {body};"]
         for t in r.templates or (r.path,):
-            entries.append(f"  {_ts_str(f'{r.method} {t}')}: {names[r.response]};")
-    return out + ["", "/** The response interface of each fixture-backed route. */", "export interface AgentdResponses {"] + entries + ["}"]
+            entries.append(f"  {_ts_str(f'{r.method} {t}')}: {names[name]};")
+    return out + ["", comment, f"export interface Agentd{suffix}s {{"] + entries + ["}"]
 
 
 def render_ts_routes():
@@ -111,7 +127,9 @@ def render_ts_routes():
         "  readonly templates: readonly string[];",
         "  readonly class: AgentdRouteClass;",
         "  readonly surfaces: readonly Surface[];",
-        "  /** A response fixture under protocol/C6-agentd-api/fixtures. */",
+        "  /** The body schema under protocol/C6-agentd-api/schemas; agentd answers 400 to a body it does not fit. */",
+        "  readonly request?: string;",
+        "  /** The response schema under protocol/C6-agentd-api/schemas. */",
         "  readonly response?: string;",
         "  readonly plugin?: PluginId;",
         "  readonly plugins?: readonly PluginId[];",
@@ -128,13 +146,25 @@ def render_ts_routes():
                    f" class: {_ts_str(r.ui_class)}, surfaces: [{', '.join(map(_ts_str, r.surfaces))}]"
                    + (f", plugin: {_ts_str(r.plugin)}" if r.plugin
                       else f", plugins: [{', '.join(map(_ts_str, r.shared_plugins))}]" if r.shared_plugins else "")
+                   + (f", request: {_ts_str(r.request)}" if r.request else "")
                    + (f", response: {_ts_str(r.response)}" if r.response else "")
                    + (f", noBody: [{', '.join(map(_ts_str, r.no_body))}]" if r.no_body else "") + " },")
     out.append("];")
-    return "\n".join(out + _ts_responses() + [""])
+    return "\n".join(out + _ts_schemas("response", "Response", "/** The response type of each route with a response schema. */")
+                     + _ts_schemas("request", "Request", "/** The body type of each route with a request schema. */") + [""])
 
 
-OUTPUTS = ((ROUTES_JSON, render_routes_json), (TS_ROUTES, render_ts_routes))
+def render_py_requests():
+    """The request schemas without their examples, for agentd's parse_request: the packaged app ships no protocol/."""
+    schemas = {}
+    for r in REGISTRY:
+        if r.request is not None and r.request not in schemas:
+            schemas[r.request] = {k: v for k, v in _schema(r.request).items() if k != "examples"}
+    return ("# Generated by protocol/tools/gen_routes.py from protocol/C6-agentd-api/schemas; do not edit.\n"
+            "REQUEST_SCHEMAS = " + pprint.pformat(dict(sorted(schemas.items())), sort_dicts=False, width=110) + "\n")
+
+
+OUTPUTS = ((ROUTES_JSON, render_routes_json), (TS_ROUTES, render_ts_routes), (PY_REQUESTS, render_py_requests))
 
 
 def main(argv=None):

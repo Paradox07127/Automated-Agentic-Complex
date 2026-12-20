@@ -1,0 +1,227 @@
+{
+  "type": "object",
+  "properties": {
+    "character": {
+      "type": "string"
+    },
+    "pools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "posture": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "clip",
+                "weight"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "proposal": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "clip",
+                "weight",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "clip",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "posture",
+          "pack",
+          "proposal",
+          "rejected"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "clip": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clip",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "unclassified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "clips": {
+          "type": "number"
+        },
+        "pooled": {
+          "type": "number"
+        },
+        "proposed": {
+          "type": "number"
+        },
+        "rejected": {
+          "type": "number"
+        },
+        "excluded": {
+          "type": "number"
+        },
+        "unclassified": {
+          "type": "number"
+        },
+        "proposals": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "clips",
+        "pooled",
+        "proposed",
+        "rejected",
+        "excluded",
+        "unclassified",
+        "proposals"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "character",
+    "pools",
+    "excluded",
+    "unclassified",
+    "counts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character": "aster",
+      "pools": {
+        "idle.t1": {
+          "posture": "stand",
+          "pack": [
+            {
+              "clip": "nod",
+              "weight": 2
+            }
+          ],
+          "proposal": [
+            {
+              "clip": "dialog_single_bow",
+              "weight": 1,
+              "why": "token:dialog_single"
+            }
+          ],
+          "rejected": [
+            {
+              "clip": "dialog_single_kneel",
+              "reason": "no_return"
+            }
+          ]
+        },
+        "user.greet": {
+          "posture": "stand",
+          "pack": [],
+          "proposal": [
+            {
+              "clip": "dialog_single_bow",
+              "weight": 1,
+              "why": "meaning:greet"
+            }
+          ],
+          "rejected": []
+        },
+        "session.done": {
+          "posture": "stand",
+          "pack": [],
+          "proposal": [
+            {
+              "clip": "nod",
+              "weight": 1,
+              "why": "meaning:nod"
+            }
+          ],
+          "rejected": []
+        }
+      },
+      "excluded": [
+        {
+          "clip": "battle_loop",
+          "reason": "battle"
+        }
+      ],
+      "unclassified": [
+        "long_kneel"
+      ],
+      "counts": {
+        "clips": 5,
+        "pooled": 1,
+        "proposed": 1,
+        "rejected": 1,
+        "excluded": 1,
+        "unclassified": 1,
+        "proposals": 3
+      }
+    }
+  ]
+}

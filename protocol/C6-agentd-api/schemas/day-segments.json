@@ -1,0 +1,179 @@
+{
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string"
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session_id": {
+                  "type": "string"
+                },
+                "started_at": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ended_at": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "agents_done": {
+                  "type": "number"
+                },
+                "agents_failed": {
+                  "type": "number"
+                },
+                "last_gate": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "at": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "passed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "passed"
+                  ],
+                  "additionalProperties": false
+                },
+                "guard_blocks": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "session_id",
+                "started_at",
+                "ended_at",
+                "agents_done",
+                "agents_failed",
+                "last_gate",
+                "guard_blocks"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session_id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "last_line": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "started_at": {
+                  "type": "number"
+                },
+                "updated_at": {
+                  "type": "number"
+                },
+                "task_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "session_id",
+                "title",
+                "state",
+                "last_line",
+                "started_at",
+                "updated_at",
+                "task_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "sessions",
+          "own"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "date",
+    "projects"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "date": "2026-10-31",
+      "projects": [
+        {
+          "project": "-Users-demo-work-orbit",
+          "name": "orbit",
+          "sessions": [
+            {
+              "session_id": "s1",
+              "started_at": 1793451600.0,
+              "ended_at": 1793455200.0,
+              "agents_done": 1,
+              "agents_failed": 0,
+              "last_gate": {
+                "at": 1793455200.0,
+                "passed": true
+              },
+              "guard_blocks": 0
+            }
+          ],
+          "own": [
+            {
+              "session_id": "own:0123456789ab",
+              "title": "修端口",
+              "state": "awaiting_input",
+              "last_line": "改好了",
+              "started_at": 1793451600.0,
+              "updated_at": 1793455200.0,
+              "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

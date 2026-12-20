@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version",
+          "text",
+          "source",
+          "by",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "versions"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "versions": [
+        {
+          "version": 1,
+          "text": "回答先给结论",
+          "source": "asserted_by_user",
+          "by": "user",
+          "at": 1793500000.5
+        }
+      ]
+    }
+  ]
+}

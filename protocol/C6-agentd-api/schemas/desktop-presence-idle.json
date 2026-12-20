@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "activity": {
+          "type": "string"
+        },
+        "doing": {
+          "type": "string"
+        },
+        "intention": {
+          "type": "null"
+        },
+        "backend": {
+          "type": "null"
+        },
+        "mood": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "background_runs": {
+          "type": "number"
+        },
+        "background": {
+          "type": "array"
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "activity": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mood": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "activity",
+            "mood"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state",
+        "activity",
+        "doing",
+        "intention",
+        "backend",
+        "mood",
+        "background_runs",
+        "background",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "role"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "role": {
+        "state": "idle",
+        "activity": "空闲",
+        "doing": "空闲",
+        "intention": null,
+        "backend": null,
+        "mood": "steady",
+        "background_runs": 0,
+        "background": [],
+        "body": {
+          "activity": "relax",
+          "mood": "normal"
+        }
+      }
+    }
+  ]
+}

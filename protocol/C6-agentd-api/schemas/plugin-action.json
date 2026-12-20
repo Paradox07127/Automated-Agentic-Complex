@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "typed": {},
+    "quote": {}
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "typed": "把这段翻译成英文"
+    }
+  ]
+}

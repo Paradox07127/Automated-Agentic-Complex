@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "playing": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "playing"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "playing": true
+    }
+  ]
+}

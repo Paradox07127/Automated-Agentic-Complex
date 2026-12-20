@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "key_set": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "provider",
+    "url",
+    "key_set"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "provider": "searxng",
+      "url": "https://search.example.org",
+      "key_set": false
+    }
+  ]
+}

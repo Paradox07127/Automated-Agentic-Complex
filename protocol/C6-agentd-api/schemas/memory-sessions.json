@@ -1,0 +1,141 @@
+{
+  "type": "object",
+  "properties": {
+    "day": {
+      "type": "string"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "did": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "authority": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "authority"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next_steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "agent",
+          "agent_name",
+          "project",
+          "title",
+          "start",
+          "end",
+          "status",
+          "goal",
+          "outcome",
+          "did",
+          "next_steps",
+          "task_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "day",
+    "sessions"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "day": "2026-11-04",
+      "sessions": [
+        {
+          "id": "ses-db554f65c0e6dc6a48babfe7d883bd1f",
+          "kind": "agent_session",
+          "agent": "claude",
+          "agent_name": "Claude Code",
+          "project": "Endfield",
+          "title": "验证断线恢复",
+          "start": 1793804400.0,
+          "end": 1793805000.0,
+          "status": "done",
+          "goal": "断线后自动恢复会话",
+          "outcome": "重连检查通过",
+          "did": [
+            {
+              "text": "补齐心跳超时回归",
+              "authority": "tool_verified"
+            }
+          ],
+          "next_steps": [
+            "验证主窗口展示"
+          ],
+          "task_id": "task-hostlink"
+        }
+      ]
+    }
+  ]
+}

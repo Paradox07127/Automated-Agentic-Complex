@@ -1,0 +1,134 @@
+{
+  "type": "object",
+  "properties": {
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "trace_id": {
+            "type": "string"
+          },
+          "turn_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "len": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "producers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "number"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {},
+          "turn_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turn_outcome": {},
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "trace_id",
+          "turn_id",
+          "source",
+          "head",
+          "len",
+          "producers",
+          "started_at",
+          "result",
+          "duration_ms",
+          "provider",
+          "account_label",
+          "model",
+          "error_code",
+          "turn_state",
+          "turn_outcome",
+          "conversation_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "turns"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "turns": [
+        {
+          "trace_id": "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
+          "turn_id": "tr41",
+          "source": "text",
+          "head": "帮我整理这周的提",
+          "len": 12,
+          "producers": [
+            "agentd",
+            "avatar"
+          ],
+          "started_at": "2026-10-31T09:00:00.000-04:00",
+          "result": "completed",
+          "duration_ms": 1800,
+          "provider": "codex_login",
+          "account_label": "codex_login",
+          "model": "gpt-5.4",
+          "error_code": null,
+          "turn_state": "completed",
+          "turn_outcome": null,
+          "conversation_id": "c-0a1b2c3d"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1305 @@
+{
+  "type": "object",
+  "properties": {
+    "backend": {
+      "type": "string"
+    },
+    "runtime_source": {
+      "type": "string"
+    },
+    "executable": {},
+    "auth_source": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "max_budget_usd": {
+      "type": "number"
+    },
+    "scope_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "interactive_tools": {
+      "type": "boolean"
+    },
+    "history_retention": {
+      "type": "string"
+    },
+    "web_access": {
+      "type": "string"
+    },
+    "routes": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {},
+            "effort": {},
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {}
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "background": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {}
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "judge": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "understand": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {},
+            "effort": {},
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {}
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "memory": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {},
+            "effort": {},
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {}
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "computer": {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "type": "string"
+            },
+            "acp_agent": {},
+            "model": {},
+            "effort": {},
+            "follows_main": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "error": {}
+          },
+          "required": [
+            "backend",
+            "acp_agent",
+            "model",
+            "effort",
+            "follows_main",
+            "ready",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "chat",
+        "background",
+        "judge",
+        "understand",
+        "memory",
+        "computer"
+      ],
+      "additionalProperties": false
+    },
+    "acp_agent": {
+      "type": "null"
+    },
+    "acp_launcher": {
+      "type": "string"
+    },
+    "workspace_dir": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reply_language": {
+      "type": "string"
+    },
+    "pi_tool_approval": {
+      "type": "boolean"
+    },
+    "daily_budget_usd": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "daily_token_cap": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "unpriced_usd_per_mtok": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "input",
+        "output"
+      ],
+      "additionalProperties": false
+    },
+    "ready": {
+      "type": "boolean"
+    },
+    "error": {},
+    "auto_selected": {
+      "type": "boolean"
+    },
+    "available_backends": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "available",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "reason": {}
+            },
+            "required": [
+              "id",
+              "title",
+              "available",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "installed_runtimes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "runtime_source": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "entry_supported": {
+            "type": "boolean"
+          },
+          "boundary_verified": {
+            "type": "null"
+          },
+          "reason": {},
+          "compatibility": {
+            "type": "object",
+            "properties": {
+              "strategy": {
+                "type": "string"
+              },
+              "version_required": {
+                "type": "boolean"
+              },
+              "policy_verification": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "strategy",
+              "version_required",
+              "policy_verification"
+            ],
+            "additionalProperties": false
+          },
+          "authenticated": {
+            "type": "boolean"
+          },
+          "auth_mode": {
+            "type": "string"
+          },
+          "auth_method": {
+            "type": "string"
+          },
+          "login_command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "backend",
+          "runtime_source",
+          "path",
+          "version",
+          "entry_supported",
+          "boundary_verified",
+          "reason",
+          "compatibility",
+          "authenticated",
+          "auth_mode",
+          "auth_method",
+          "login_command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "selected_runtime": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "runtime_source": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "entry_supported": {
+          "type": "boolean"
+        },
+        "boundary_verified": {
+          "type": "null"
+        },
+        "reason": {},
+        "compatibility": {
+          "type": "object",
+          "properties": {
+            "strategy": {
+              "type": "string"
+            },
+            "version_required": {
+              "type": "boolean"
+            },
+            "policy_verification": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "strategy",
+            "version_required",
+            "policy_verification"
+          ],
+          "additionalProperties": false
+        },
+        "authenticated": {
+          "type": "boolean"
+        },
+        "auth_mode": {
+          "type": "string"
+        },
+        "auth_method": {
+          "type": "string"
+        },
+        "login_command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "backend",
+        "runtime_source",
+        "path",
+        "version",
+        "entry_supported",
+        "boundary_verified",
+        "reason",
+        "compatibility",
+        "authenticated",
+        "auth_mode",
+        "auth_method",
+        "login_command"
+      ],
+      "additionalProperties": false
+    },
+    "busy": {
+      "type": "boolean"
+    },
+    "capability_flags": {
+      "type": "object",
+      "properties": {
+        "product_checkpoint": {
+          "type": "boolean"
+        },
+        "cost_limit_supported": {
+          "type": "boolean"
+        },
+        "catalog_priced": {
+          "type": "boolean"
+        },
+        "native_images": {
+          "type": "boolean"
+        },
+        "custom_tools": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "product_checkpoint",
+        "cost_limit_supported",
+        "catalog_priced",
+        "native_images",
+        "custom_tools"
+      ],
+      "additionalProperties": false
+    },
+    "pi_session": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "sdk_version": {
+          "type": "string"
+        },
+        "builtin_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "builtin_tools_unavailable": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "shell": {
+          "type": "object",
+          "properties": {
+            "bash": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "powershell": {}
+          },
+          "required": [
+            "bash",
+            "powershell"
+          ],
+          "additionalProperties": false
+        },
+        "tool_approval": {
+          "type": "boolean"
+        },
+        "workspace_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sdk_version",
+        "builtin_tools",
+        "builtin_tools_unavailable",
+        "shell",
+        "tool_approval",
+        "workspace_dir"
+      ],
+      "additionalProperties": false
+    },
+    "product_login": {
+      "type": "object",
+      "properties": {
+        "pending": {},
+        "error": {},
+        "detail": {},
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "signed_in": {
+                "type": "boolean"
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "plan": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "signed_in",
+              "email",
+              "plan"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "pending",
+        "error",
+        "detail",
+        "accounts"
+      ],
+      "additionalProperties": false
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "discovered": {
+          "type": "boolean"
+        },
+        "authenticated": {
+          "type": "boolean"
+        },
+        "entry_supported": {
+          "type": "boolean"
+        },
+        "boundary_verified": {
+          "type": "boolean"
+        },
+        "tool_inventory_verified": {},
+        "task_verified": {},
+        "features": {
+          "type": "object",
+          "properties": {
+            "domain_tools": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {}
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "automatic_memory_observation_proactive": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {}
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "observation_briefs": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "goal_and_job_interaction": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {}
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "persistent_reminder_tools": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "embodied_response": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "memory_write_and_journal": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {}
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "web_access": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "reason": {},
+                "search_via": {},
+                "fetch_via": {},
+                "backend_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "implemented",
+                "enabled",
+                "mode",
+                "reason",
+                "search_via",
+                "fetch_via",
+                "backend_required"
+              ],
+              "additionalProperties": false
+            },
+            "native_shell": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "enabled",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "clarification_and_approval": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "enabled",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "native_resume": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "parallel_background_tasks": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {}
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "native_computer_use": {
+              "type": "object",
+              "properties": {
+                "implemented": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "implemented",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "domain_tools",
+            "automatic_memory_observation_proactive",
+            "observation_briefs",
+            "goal_and_job_interaction",
+            "persistent_reminder_tools",
+            "embodied_response",
+            "memory_write_and_journal",
+            "web_access",
+            "native_shell",
+            "clarification_and_approval",
+            "native_resume",
+            "parallel_background_tasks",
+            "native_computer_use"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "backend",
+        "discovered",
+        "authenticated",
+        "entry_supported",
+        "boundary_verified",
+        "tool_inventory_verified",
+        "task_verified",
+        "features"
+      ],
+      "additionalProperties": false
+    },
+    "provider_profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "credential_backend": {
+            "type": "string"
+          },
+          "auth_source": {
+            "type": "string"
+          },
+          "model_required": {
+            "type": "boolean"
+          },
+          "live_provider_verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "base_url",
+          "docs",
+          "harness",
+          "credential_backend",
+          "auth_source",
+          "model_required",
+          "live_provider_verified"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "backend",
+    "runtime_source",
+    "executable",
+    "auth_source",
+    "provider",
+    "model",
+    "effort",
+    "max_budget_usd",
+    "scope_id",
+    "interactive_tools",
+    "history_retention",
+    "web_access",
+    "routes",
+    "acp_agent",
+    "acp_launcher",
+    "workspace_dir",
+    "reply_language",
+    "pi_tool_approval",
+    "daily_budget_usd",
+    "daily_token_cap",
+    "unpriced_usd_per_mtok",
+    "ready",
+    "error",
+    "auto_selected",
+    "available_backends",
+    "installed_runtimes",
+    "selected_runtime",
+    "busy",
+    "capability_flags",
+    "pi_session",
+    "product_login",
+    "capabilities",
+    "provider_profiles"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "backend": "codex",
+      "runtime_source": "local",
+      "executable": null,
+      "auth_source": "existing_login",
+      "provider": "",
+      "model": "",
+      "effort": "xhigh",
+      "max_budget_usd": 1.0,
+      "scope_id": "scope-0123456789abcdef",
+      "interactive_tools": true,
+      "history_retention": "keep",
+      "web_access": "off",
+      "routes": {
+        "chat": {
+          "backend": "codex",
+          "acp_agent": null,
+          "model": null,
+          "effort": null,
+          "follows_main": true,
+          "ready": true,
+          "error": null
+        },
+        "background": {
+          "backend": "codex",
+          "acp_agent": null,
+          "model": "gpt-5.5",
+          "effort": "high",
+          "follows_main": false,
+          "ready": true,
+          "error": null
+        },
+        "judge": {
+          "backend": "claude",
+          "acp_agent": null,
+          "model": "sonnet",
+          "effort": "low",
+          "follows_main": false,
+          "ready": false,
+          "error": "native_login_required"
+        },
+        "understand": {
+          "backend": "codex",
+          "acp_agent": null,
+          "model": null,
+          "effort": null,
+          "follows_main": true,
+          "ready": true,
+          "error": null
+        },
+        "memory": {
+          "backend": "codex",
+          "acp_agent": null,
+          "model": null,
+          "effort": null,
+          "follows_main": true,
+          "ready": true,
+          "error": null
+        },
+        "computer": {
+          "backend": "codex",
+          "acp_agent": null,
+          "model": null,
+          "effort": null,
+          "follows_main": true,
+          "ready": true,
+          "error": null
+        }
+      },
+      "acp_agent": null,
+      "acp_launcher": "local",
+      "workspace_dir": "/Users/demo/AgenticComplex",
+      "reply_language": "auto",
+      "pi_tool_approval": true,
+      "daily_budget_usd": 5.0,
+      "daily_token_cap": 2000000,
+      "unpriced_usd_per_mtok": {
+        "input": 3.0,
+        "output": 15.0
+      },
+      "ready": true,
+      "error": null,
+      "auto_selected": true,
+      "available_backends": [
+        {
+          "id": "pi",
+          "title": "Pi",
+          "available": false,
+          "reason": "runtime_missing"
+        },
+        {
+          "id": "claude",
+          "title": "Claude Code",
+          "available": true,
+          "reason": null
+        }
+      ],
+      "installed_runtimes": [
+        {
+          "backend": "codex",
+          "runtime_source": "local_cli",
+          "path": "/opt/homebrew/bin/codex",
+          "version": "0.50.0",
+          "entry_supported": true,
+          "boundary_verified": null,
+          "reason": null,
+          "compatibility": {
+            "strategy": "runtime_capabilities",
+            "version_required": false,
+            "policy_verification": "on_session_start"
+          },
+          "authenticated": true,
+          "auth_mode": "existing_login",
+          "auth_method": "chatgpt",
+          "login_command": "/opt/homebrew/bin/codex login"
+        },
+        {
+          "backend": "claude",
+          "runtime_source": "local_cli",
+          "path": "/Users/demo/.local/bin/claude",
+          "version": "2.1.327",
+          "entry_supported": true,
+          "boundary_verified": null,
+          "reason": null,
+          "compatibility": {
+            "strategy": "runtime_capabilities",
+            "version_required": false,
+            "policy_verification": "on_session_start"
+          },
+          "authenticated": false,
+          "auth_mode": "none",
+          "auth_method": "none",
+          "login_command": "/Users/demo/.local/bin/claude auth login"
+        }
+      ],
+      "selected_runtime": {
+        "backend": "codex",
+        "runtime_source": "local_cli",
+        "path": "/opt/homebrew/bin/codex",
+        "version": "0.50.0",
+        "entry_supported": true,
+        "boundary_verified": null,
+        "reason": null,
+        "compatibility": {
+          "strategy": "runtime_capabilities",
+          "version_required": false,
+          "policy_verification": "on_session_start"
+        },
+        "authenticated": true,
+        "auth_mode": "existing_login",
+        "auth_method": "chatgpt",
+        "login_command": "/opt/homebrew/bin/codex login"
+      },
+      "busy": false,
+      "capability_flags": {
+        "product_checkpoint": true,
+        "cost_limit_supported": false,
+        "catalog_priced": false,
+        "native_images": false,
+        "custom_tools": true
+      },
+      "pi_session": {
+        "sdk_version": "1.4.0",
+        "builtin_tools": [
+          "read",
+          "bash",
+          "edit",
+          "write",
+          "ls"
+        ],
+        "builtin_tools_unavailable": {
+          "grep": "rg_not_found",
+          "find": "fd_not_found"
+        },
+        "shell": {
+          "bash": "/bin/bash",
+          "powershell": null
+        },
+        "tool_approval": true,
+        "workspace_dir": "/Users/demo/AgenticComplex"
+      },
+      "product_login": {
+        "pending": null,
+        "error": null,
+        "detail": null,
+        "accounts": {
+          "codex": {
+            "signed_in": true,
+            "email": "demo@example.com",
+            "plan": "plus"
+          }
+        }
+      },
+      "capabilities": {
+        "backend": "codex",
+        "discovered": true,
+        "authenticated": true,
+        "entry_supported": true,
+        "boundary_verified": false,
+        "tool_inventory_verified": null,
+        "task_verified": null,
+        "features": {
+          "domain_tools": {
+            "implemented": true,
+            "reason": null
+          },
+          "automatic_memory_observation_proactive": {
+            "implemented": true,
+            "reason": null
+          },
+          "observation_briefs": {
+            "implemented": true,
+            "reason": "evidence_bound_daily_weekly_backend"
+          },
+          "goal_and_job_interaction": {
+            "implemented": true,
+            "reason": null
+          },
+          "persistent_reminder_tools": {
+            "implemented": true,
+            "reason": "explicit_user_instruction_and_versioned_receipts"
+          },
+          "embodied_response": {
+            "implemented": true,
+            "reason": "request_and_actor_receipt_separate"
+          },
+          "memory_write_and_journal": {
+            "implemented": true,
+            "reason": null
+          },
+          "web_access": {
+            "implemented": true,
+            "enabled": false,
+            "mode": "off",
+            "reason": null,
+            "search_via": null,
+            "fetch_via": null,
+            "backend_required": false
+          },
+          "native_shell": {
+            "implemented": true,
+            "enabled": true,
+            "reason": "kernel_own_tools"
+          },
+          "clarification_and_approval": {
+            "implemented": true,
+            "enabled": true,
+            "reason": "product_request_inbox"
+          },
+          "native_resume": {
+            "implemented": false,
+            "reason": "product_checkpoints_only"
+          },
+          "parallel_background_tasks": {
+            "implemented": true,
+            "reason": null
+          },
+          "native_computer_use": {
+            "implemented": false,
+            "reason": "computer_route_unavailable"
+          }
+        }
+      },
+      "provider_profiles": [
+        {
+          "id": "deepseek",
+          "title": "DeepSeek",
+          "base_url": "https://api.deepseek.com",
+          "docs": "https://api-docs.deepseek.com/",
+          "harness": "pi",
+          "credential_backend": "deepseek",
+          "auth_source": "api_key",
+          "model_required": true,
+          "live_provider_verified": false
+        }
+      ]
+    }
+  ]
+}

@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import idna
 
 from observation import activity
-from observation.blacklist import ALLOW_FIELDS, FIELDS, MODES, bare_host, entry_hides, normal_host
+from observation.blacklist import ALLOW_FIELDS, FIELDS, bare_host, entry_hides, normal_host
 from observation.privacy import PAUSE_MAX
 from daemon.constants import CLEARABLE, SEEN
 from infra.store import checkpoint
@@ -53,9 +53,7 @@ class ObservationMixin:
             self.server.set_quiet_until(until)
             return self.json(200, {"quiet_until": self.server.observation_state()["quiet_until"]})
         if path == "/observation/meeting":
-            on = body.get("on") if isinstance(body, dict) else None
-            if not isinstance(on, bool):
-                return self.json(400, {"error": "invalid_payload"})
+            on = body["on"]
             self.server.set_meeting(on)
             return self.json(200, {"meeting": on})
         minutes = body.get("minutes") if isinstance(body, dict) else None
@@ -215,9 +213,7 @@ class ObservationMixin:
 
     def _blacklist_mode(self, body):
         """POST /blacklist/mode {mode}: reads only the allow list or everything but the blacklist; records stay."""
-        mode = body.get("mode") if isinstance(body, dict) else None
-        if mode not in MODES:
-            return self.json(400, {"error": "invalid_payload"})
+        mode = body["mode"]
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist

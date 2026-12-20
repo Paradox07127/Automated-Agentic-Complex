@@ -1,0 +1,90 @@
+{
+  "type": "object",
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "verify_cmd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "result": {},
+          "requested_by": {}
+        },
+        "required": [
+          "task_id",
+          "target",
+          "cwd",
+          "title",
+          "mode",
+          "state",
+          "verify_cmd",
+          "session_id",
+          "created_at",
+          "updated_at",
+          "result",
+          "requested_by"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "tasks"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "tasks": [
+        {
+          "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": "character",
+          "cwd": "/Users/me/Documents",
+          "title": "整理周报",
+          "mode": "workspace_write",
+          "state": "needs_review",
+          "verify_cmd": "make check",
+          "session_id": "own:0123456789ab",
+          "created_at": 1793503600.2,
+          "updated_at": 1793503662.4,
+          "result": null,
+          "requested_by": null
+        }
+      ]
+    }
+  ]
+}

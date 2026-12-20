@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "token": {
+      "type": "string"
+    }
+  },
+  "examples": [
+    {
+      "url": "http://127.0.0.1:9880"
+    }
+  ]
+}

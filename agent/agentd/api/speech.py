@@ -337,9 +337,6 @@ class SpeechMixin:
         self._base_reply(base)
 
     def _voice_test(self, body):
-        if not isinstance(body, dict) or any(key in body and not isinstance(body[key], str)
-                                             for key in ("url", "token")):
-            return self.json(400, {"error": "invalid_payload"})
         relay = self.server.speech
         if relay is None:
             return self.json(503, {"error": "no_tts"})

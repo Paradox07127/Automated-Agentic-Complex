@@ -1,0 +1,1380 @@
+{
+  "type": "object",
+  "properties": {
+    "plugins": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array"
+              },
+              "permissions": {
+                "type": "array"
+              },
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cost": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "builtin"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "requires_unmet": {
+                "type": "array"
+              },
+              "account": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "error": {}
+                },
+                "required": [
+                  "ready",
+                  "error"
+                ],
+                "additionalProperties": false
+              },
+              "services": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "icon",
+              "section",
+              "entries",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "kind",
+              "on",
+              "running",
+              "state",
+              "requires_unmet",
+              "account",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array"
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cost": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "builtin"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "requires_unmet": {
+                "type": "array"
+              },
+              "account": {},
+              "services": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "reason": {}
+                  },
+                  "required": [
+                    "state",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "icon",
+              "section",
+              "entries",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "kind",
+              "on",
+              "running",
+              "state",
+              "requires_unmet",
+              "account",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "permissions": {
+                "type": "array"
+              },
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cost": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "builtin"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "requires_unmet": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "account": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "error": {}
+                },
+                "required": [
+                  "ready",
+                  "error"
+                ],
+                "additionalProperties": false
+              },
+              "services": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "icon",
+              "section",
+              "entries",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "kind",
+              "on",
+              "running",
+              "state",
+              "requires_unmet",
+              "account",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cost": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "builtin"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "requires_unmet": {
+                "type": "array"
+              },
+              "account": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "error": {},
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ready",
+                  "error",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              "services": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "icon",
+              "section",
+              "entries",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "kind",
+              "on",
+              "running",
+              "state",
+              "requires_unmet",
+              "account",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "user"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "section": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cost": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "description": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string"
+              },
+              "settings": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "select"
+                        },
+                        "title": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "description": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "default": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "kind",
+                        "title",
+                        "description",
+                        "options",
+                        "default",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "switch"
+                        },
+                        "title": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "description": {},
+                        "default": {
+                          "type": "boolean"
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "kind",
+                        "title",
+                        "description",
+                        "default",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "slider"
+                        },
+                        "title": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "description": {},
+                        "min": {
+                          "type": "number"
+                        },
+                        "max": {
+                          "type": "number"
+                        },
+                        "step": {
+                          "type": "number"
+                        },
+                        "default": {
+                          "type": "number"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "kind",
+                        "title",
+                        "description",
+                        "min",
+                        "max",
+                        "step",
+                        "default",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "text"
+                        },
+                        "title": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "description": {},
+                        "default": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "kind",
+                        "title",
+                        "description",
+                        "default",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "inputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "inputs"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "state": {
+                "type": "string"
+              },
+              "reason": {},
+              "requires_unmet": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "icon",
+              "section",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "on",
+              "name",
+              "description",
+              "author",
+              "version",
+              "source",
+              "settings",
+              "actions",
+              "state",
+              "reason",
+              "requires_unmet"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "user"
+              },
+              "icon": {},
+              "section": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "requires": {
+                "type": "array"
+              },
+              "permissions": {
+                "type": "array"
+              },
+              "outbound": {
+                "type": "array"
+              },
+              "cost": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {},
+              "author": {},
+              "version": {},
+              "source": {
+                "type": "string"
+              },
+              "settings": {
+                "type": "array"
+              },
+              "actions": {
+                "type": "array"
+              },
+              "state": {
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requires_unmet": {
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "icon",
+              "section",
+              "default",
+              "requires",
+              "permissions",
+              "outbound",
+              "cost",
+              "on",
+              "name",
+              "description",
+              "author",
+              "version",
+              "source",
+              "settings",
+              "actions",
+              "state",
+              "reason",
+              "requires_unmet"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "number"
+        },
+        "input_tokens": {
+          "type": "number"
+        },
+        "cache_creation_input_tokens": {
+          "type": "number"
+        },
+        "cache_read_input_tokens": {
+          "type": "number"
+        },
+        "output_tokens": {
+          "type": "number"
+        },
+        "cost_usd": {
+          "type": "number"
+        },
+        "unpriced": {
+          "type": "number"
+        },
+        "incomplete": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "cancelled": {
+          "type": "number"
+        },
+        "local": {
+          "type": "number"
+        },
+        "usage_missing": {
+          "type": "number"
+        },
+        "pricing_unverified": {
+          "type": "number"
+        },
+        "estimated_usd": {
+          "type": "number"
+        },
+        "by_call": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {
+                "type": "number"
+              },
+              "input_tokens": {
+                "type": "number"
+              },
+              "cache_creation_input_tokens": {
+                "type": "number"
+              },
+              "cache_read_input_tokens": {
+                "type": "number"
+              },
+              "output_tokens": {
+                "type": "number"
+              },
+              "cost_usd": {
+                "type": "number"
+              },
+              "unpriced": {
+                "type": "number"
+              },
+              "incomplete": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              },
+              "cancelled": {
+                "type": "number"
+              },
+              "local": {
+                "type": "number"
+              },
+              "usage_missing": {
+                "type": "number"
+              },
+              "pricing_unverified": {
+                "type": "number"
+              },
+              "estimated_usd": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "calls",
+              "input_tokens",
+              "cache_creation_input_tokens",
+              "cache_read_input_tokens",
+              "output_tokens",
+              "cost_usd",
+              "unpriced",
+              "incomplete",
+              "failed",
+              "cancelled",
+              "local",
+              "usage_missing",
+              "pricing_unverified",
+              "estimated_usd"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "by_channel": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {
+                "type": "number"
+              },
+              "input_tokens": {
+                "type": "number"
+              },
+              "cache_creation_input_tokens": {
+                "type": "number"
+              },
+              "cache_read_input_tokens": {
+                "type": "number"
+              },
+              "output_tokens": {
+                "type": "number"
+              },
+              "cost_usd": {
+                "type": "number"
+              },
+              "unpriced": {
+                "type": "number"
+              },
+              "incomplete": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              },
+              "cancelled": {
+                "type": "number"
+              },
+              "local": {
+                "type": "number"
+              },
+              "usage_missing": {
+                "type": "number"
+              },
+              "pricing_unverified": {
+                "type": "number"
+              },
+              "estimated_usd": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "calls",
+              "input_tokens",
+              "cache_creation_input_tokens",
+              "cache_read_input_tokens",
+              "output_tokens",
+              "cost_usd",
+              "unpriced",
+              "incomplete",
+              "failed",
+              "cancelled",
+              "local",
+              "usage_missing",
+              "pricing_unverified",
+              "estimated_usd"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "over_daily_cap": {
+          "type": "boolean"
+        },
+        "daily_budget_usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "daily_token_cap": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "calls",
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "unpriced",
+        "incomplete",
+        "failed",
+        "cancelled",
+        "local",
+        "usage_missing",
+        "pricing_unverified",
+        "estimated_usd",
+        "by_call",
+        "by_channel",
+        "over_daily_cap",
+        "daily_budget_usd",
+        "daily_token_cap"
+      ],
+      "additionalProperties": false
+    },
+    "at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "plugins",
+    "usage",
+    "at"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "plugins": [
+        {
+          "id": "light_ai",
+          "icon": "g-chat",
+          "section": "chat",
+          "entries": [
+            "chat.page",
+            "memory.profile",
+            "home.keys",
+            "ring.ring",
+            "palette.palette"
+          ],
+          "default": true,
+          "requires": [],
+          "permissions": [],
+          "outbound": [
+            "kernel"
+          ],
+          "cost": "model",
+          "kind": "builtin",
+          "on": true,
+          "running": true,
+          "state": "usable",
+          "requires_unmet": [],
+          "account": {
+            "ready": true,
+            "error": null
+          },
+          "services": {}
+        },
+        {
+          "id": "voice",
+          "icon": "voice",
+          "section": "chat",
+          "entries": [
+            "chat.mic",
+            "operator.pane",
+            "quick.quick",
+            "dock.dock",
+            "home.stop",
+            "hotkey.hotkey"
+          ],
+          "default": true,
+          "requires": [],
+          "permissions": [
+            "microphone"
+          ],
+          "outbound": [
+            "tts"
+          ],
+          "cost": "local",
+          "kind": "builtin",
+          "on": true,
+          "running": true,
+          "state": "usable",
+          "requires_unmet": [],
+          "account": null,
+          "services": {
+            "tts": {
+              "state": "ready",
+              "reason": null
+            }
+          }
+        },
+        {
+          "id": "daily_brief",
+          "icon": "history",
+          "section": "screen",
+          "entries": [
+            "dailyReport.page",
+            "home.keys",
+            "memory.projects"
+          ],
+          "default": true,
+          "requires": [
+            "screen_awareness"
+          ],
+          "permissions": [],
+          "outbound": [
+            "kernel"
+          ],
+          "cost": "model",
+          "kind": "builtin",
+          "on": true,
+          "running": true,
+          "state": "missing_prerequisite",
+          "requires_unmet": [
+            "screen_awareness"
+          ],
+          "account": {
+            "ready": true,
+            "error": null
+          },
+          "services": {}
+        },
+        {
+          "id": "computer_use",
+          "icon": "hand",
+          "section": "tasks",
+          "entries": [
+            "topbar.banner",
+            "elsewhere.none"
+          ],
+          "default": true,
+          "requires": [
+            "light_ai|harness_bridge|screen_live"
+          ],
+          "permissions": [
+            "accessibility"
+          ],
+          "outbound": [
+            "shot"
+          ],
+          "cost": "model",
+          "kind": "builtin",
+          "on": false,
+          "running": false,
+          "state": "off",
+          "requires_unmet": [],
+          "account": {
+            "ready": true,
+            "error": null,
+            "source": "kernel"
+          },
+          "services": {}
+        },
+        {
+          "id": "alice.screenshot-translate",
+          "kind": "user",
+          "icon": "data:image/svg+xml;base64,PHN2Zy8+",
+          "section": "custom",
+          "default": true,
+          "requires": [
+            "light_ai|harness_bridge",
+            "screen_reading"
+          ],
+          "permissions": [
+            "screenRecording"
+          ],
+          "outbound": [
+            "kernel",
+            "shot"
+          ],
+          "cost": "model",
+          "on": true,
+          "name": {
+            "zh-Hans": "截图翻译",
+            "en": "Screenshot translate"
+          },
+          "description": {
+            "zh-Hans": "把屏上的字翻成你选的语言",
+            "en": "Translates the text on screen"
+          },
+          "author": "alice",
+          "version": "1.0.0",
+          "source": "file",
+          "settings": [
+            {
+              "key": "target",
+              "kind": "select",
+              "title": {
+                "zh-Hans": "翻成"
+              },
+              "description": {
+                "zh-Hans": "她念出来的语言"
+              },
+              "options": [
+                {
+                  "value": "zh-Hans",
+                  "label": {
+                    "zh-Hans": "简体中文"
+                  }
+                },
+                {
+                  "value": "en",
+                  "label": "English"
+                }
+              ],
+              "default": "zh-Hans",
+              "value": "en"
+            },
+            {
+              "key": "aloud",
+              "kind": "switch",
+              "title": {
+                "zh-Hans": "念出来"
+              },
+              "description": null,
+              "default": true,
+              "value": false
+            },
+            {
+              "key": "length",
+              "kind": "slider",
+              "title": {
+                "zh-Hans": "长度"
+              },
+              "description": null,
+              "min": 1,
+              "max": 5,
+              "step": 1,
+              "default": 2,
+              "value": 3
+            },
+            {
+              "key": "note",
+              "kind": "text",
+              "title": {
+                "zh-Hans": "补充"
+              },
+              "description": null,
+              "default": "",
+              "value": "简短"
+            }
+          ],
+          "actions": [
+            {
+              "id": "translate",
+              "title": {
+                "zh-Hans": "翻译截图"
+              },
+              "inputs": [
+                "screenshot",
+                "selection",
+                "typed"
+              ]
+            }
+          ],
+          "state": "missing_prerequisite",
+          "reason": null,
+          "requires_unmet": [
+            "screen_reading"
+          ]
+        },
+        {
+          "id": "bob.broken",
+          "kind": "user",
+          "icon": null,
+          "section": "custom",
+          "default": true,
+          "requires": [],
+          "permissions": [],
+          "outbound": [],
+          "cost": "model",
+          "on": true,
+          "name": "bob.broken",
+          "description": null,
+          "author": null,
+          "version": null,
+          "source": "file",
+          "settings": [],
+          "actions": [],
+          "state": "broken",
+          "reason": "invalid_manifest: plugin.json",
+          "requires_unmet": []
+        }
+      ],
+      "usage": {
+        "calls": 1,
+        "input_tokens": 100,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 20,
+        "output_tokens": 10,
+        "cost_usd": 0,
+        "unpriced": 1,
+        "incomplete": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "local": 0,
+        "usage_missing": 0,
+        "pricing_unverified": 0,
+        "estimated_usd": 0.00051,
+        "by_call": {
+          "mouth": {
+            "calls": 1,
+            "input_tokens": 100,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 20,
+            "output_tokens": 10,
+            "cost_usd": 0,
+            "unpriced": 1,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "local": 0,
+            "usage_missing": 0,
+            "pricing_unverified": 0,
+            "estimated_usd": 0.00051
+          }
+        },
+        "by_channel": {
+          "anthropic_api": {
+            "calls": 1,
+            "input_tokens": 100,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 20,
+            "output_tokens": 10,
+            "cost_usd": 0,
+            "unpriced": 1,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "local": 0,
+            "usage_missing": 0,
+            "pricing_unverified": 0,
+            "estimated_usd": 0.00051
+          }
+        },
+        "over_daily_cap": false,
+        "daily_budget_usd": 1.5,
+        "daily_token_cap": 200000
+      },
+      "at": "2026-10-23T15:20:01.123+08:00"
+    }
+  ]
+}
