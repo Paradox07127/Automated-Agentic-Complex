@@ -43,6 +43,7 @@ class StoreTest(unittest.TestCase):
     def write_index(self, rows):
         (self.root / "pkg" / "1.0.0").mkdir(parents=True, exist_ok=True)
         (self.root / "pkg" / "1.0.0" / "index.json").write_text(json.dumps(rows), encoding="utf-8")
+        self.store = TriedStore(self.root)  # a store reads its index from disk only once
 
     def test_the_newest_loose_rows_stay_and_kept_ones_take_no_slot(self):
         self.assertEqual(LIBRARY_LOOSE, 10)

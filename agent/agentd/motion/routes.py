@@ -62,7 +62,7 @@ def _library_item(h, motion, method, motion_id):
 
 
 def route(h, method, path):
-    motion = getattr(h.server, "motion", None)
+    motion = h.server.motion
     file = MOTION_FILE_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
     item = MOTION_LIBRARY_PATH.fullmatch(path)

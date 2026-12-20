@@ -8,11 +8,9 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from motion.ambient import AMBIENT_PROMPTS, Ambient  # noqa: E402
 from motion.performer import Performer  # noqa: E402
@@ -79,9 +77,7 @@ class TickTest(base.MotionCase):
         self.assertEqual(self.behaviors(), [])
         self.assertFalse(self.server.motion.generating())
 
-    def test_with_the_plugin_off_or_offstage_nothing_happens_at_all(self):
-        with patch.dict(plugins.resolved, {"motion_generation": False}):
-            self.tick()
+    def test_offstage_nothing_happens_at_all(self):
         self.tick(level="offstage")
         threading.Event().wait(0.05)
         self.assertEqual((self.client.calls, self.traced), ([], []))

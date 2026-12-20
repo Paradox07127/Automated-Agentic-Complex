@@ -18,12 +18,12 @@ FRAME = 1 / 60
 
 def replay(chooser, seconds, inputs=()):
     """Inputs at the frame their t_s (from now) rounds up to, then the frame's tick; the choices made."""
-    inputs, start = sorted(inputs, key=lambda i: i["t_s"]), len(chooser.choices)
+    inputs, made = sorted(inputs, key=lambda i: i["t_s"]), []
     for n in range(round(seconds * 60)):
         while inputs and math.ceil(inputs[0]["t_s"] * 60 - 1e-6) <= n:
-            chooser.send(inputs.pop(0))
-        chooser.tick(FRAME)
-    return chooser.choices[start:]
+            made += chooser.send(inputs.pop(0))
+        made += chooser.tick(FRAME)
+    return made
 
 
 def named(choices):

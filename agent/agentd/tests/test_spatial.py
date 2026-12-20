@@ -845,11 +845,14 @@ class ChooserTest(SpatialCase):
 
     def test_offstage_keeps_only_the_rest_loop_and_the_chooser_draws_nothing(self):
         self.stage = "offstage"
-        chooser = self.spatial.chooser
+        chooser, made = self.spatial.chooser, []
+        for name in ("send", "tick"):
+            call = getattr(chooser, name)
+            setattr(chooser, name, lambda *args, call=call, **kwargs: made.extend(out := call(*args, **kwargs)) or out)
         self.run_clock(spatial.REST_TTL)
         self.assertEqual({m["clip"]["id"] for m in self.performs()}, {"base_loop"})
         self.assertTrue(any(self.renewal(m) for m in self.performs()))
-        self.assertEqual([c for c in chooser.choices if c["why"] == "idle.t1"], [])  # nothing drawn to hold back
+        self.assertEqual([c for c in made if c["why"] == "idle.t1"], [])  # nothing drawn to hold back
         self.assertEqual(self.spatial.diag()["refused"], {})
         self.assertEqual(chooser.playhead()[0], "base_loop")
         self.assertValid()

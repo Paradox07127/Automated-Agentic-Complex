@@ -18,8 +18,13 @@ GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encodin
 def load(package_root):
     """{action_id: {length_s, clips, gestures}} of the package's gestures, in actions.json row order; {} when the package
     has no animation files. package_root: the package's root, a Traversable."""
+    return gestures(playable(package_root))
+
+
+def gestures(found):
+    """load's dict of playable's rows found."""
     return {action["id"]: {"length_s": length, "clips": action["clips"], "gestures": action.get("gestures") or []}
-            for action, length in playable(package_root)}
+            for action, length in found}
 
 
 def playable(package_root):

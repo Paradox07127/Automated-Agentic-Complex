@@ -51,11 +51,6 @@ def _matches(clip, tokens):
     return False
 
 
-def _words(clip):
-    """The clip name's `_`-separated words, lower case, without trailing digits."""
-    return set(_word_seq(clip))
-
-
 def _target(postures, targets, posture):
     """The pool key for targets (keys; `idle.*` is every idle tier in order); None when the chooser knows none."""
     known = []
@@ -66,9 +61,9 @@ def _target(postures, targets, posture):
     return next((k for k in known if postures[k] == posture), known[0] if known else None)
 
 
-def _meant(postures, words, posture):
+def _meant(postures, clip, posture):
     """(key, why) for each meaning rule a word of the clip matches, each key in the clip's posture."""
-    out = []
+    words, out = set(_word_seq(clip)), []
     for r in RULES["meanings"]:
         if words & set(r["words"]):
             for k in r["pools"]:
@@ -82,7 +77,7 @@ def _structure(p, clip, postures):
     """`chain` (a chain with a loop after its start), `loop` (a loop that ends in the posture it starts in, which an
     idle tier has), `one_shot` (a standing one-shot shorter than one_shot_max_s whose chain comes to rest standing) or
     None."""
-    if clip not in p.rules or clip not in p.lengths:
+    if clip not in p.rules:
         return None
     chain, start = p.chain(clip), p.start_posture(clip)
     if len(chain) > 1 and any(p.loop(c) for c in chain[1:]):
@@ -98,7 +93,7 @@ def _structure(p, clip, postures):
 def propose(pack, graph):
     p = pack
     keys = list(EVENT_RULES) + ["idle.t%d" % (i + 1) for i in range(len(p.tiers or []))]
-    postures = {k: p.pool_posture(k) for k in keys if p.pool_posture(k) is not None}
+    postures = {k: v for k in keys if (v := p.pool_posture(k)) is not None}
     pools, pooled, own = {}, set(), {}
     for k, posture in postures.items():
         rows = _pack_rows(p, k)
@@ -123,7 +118,7 @@ def propose(pack, graph):
         rule = next((r["reason"] for r in RULES["exclude"] if _matches(c, r["tokens"])), None)
         if c in pooled:
             targets = [] if rule or c not in starts else [
-                (k, why) for k, why in _meant(postures, _words(c), start) if k not in own.get(c, ())]
+                (k, why) for k, why in _meant(postures, c, start) if k not in own.get(c, ())]
         else:
             reason = "wired" if row["group"] != "unwired" else rule or (None if c in starts else "in_chain")
             if reason:
@@ -137,7 +132,7 @@ def propose(pack, graph):
                     if key:
                         targets.append((key, "token:" + r["id"]))
                         break
-            targets += _meant(postures, _words(c), start)
+            targets += _meant(postures, c, start)
             if not targets:
                 kind = _structure(p, c, postures)
                 key = kind and _target(postures, RULES["structure"][kind], start)

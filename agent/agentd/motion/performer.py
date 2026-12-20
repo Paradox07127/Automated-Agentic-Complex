@@ -72,7 +72,7 @@ MOTION_TOOL = {"name": "avatar_motion", "description":
 
 def request_trace(request_id):
     """The trace_id of a geometry request's steps: a stable UUID, since trace events refuse other ids."""
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, "endfield-motion-request:" + request_id))
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "agentic-complex-motion-request:" + request_id))
 
 
 def live_retarget(package, cache_dir):
@@ -103,8 +103,7 @@ class Performer:
         self._ran = set()  # motion ids the renderer ran before _perform put their library row
         self._retarget = retarget
         self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton; the last one only
-        self._gesture_cache = (None, {})  # (Package.key, catalog.load of it): current character's game gestures
-        self._motion_cache = (None, [])  # (Package.key, motions() of it)
+        self._catalog = (None, {}, [])  # (Package.key, its game gestures as catalog.load, motions() of it)
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
         self._varying = False  # a library variant is generated in the background
@@ -155,31 +154,29 @@ class Performer:
         """The phrases gesture() plays for the current character, in table order."""
         return catalog.phrases(self._gestures())
 
+    def _catalogued(self):
+        """(gestures, motions) of the current character's catalog.playable, read again only when her Package.key
+        changes; ({}, []) without a loadable package, which leaves every motion to generation."""
+        package = self._current()
+        if package is None:
+            return {}, []
+        with self._lock:
+            if self._catalog[0] != package.key:
+                playable = catalog.playable(package.root)
+                self._catalog = (package.key, catalog.gestures(playable), [
+                    {"id": row["id"], "name": row.get("name"), "description": row.get("description"),
+                     "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
+                    for row, length in playable])
+            return self._catalog[1:]
+
     def _gestures(self):
-        """The current character's catalog, read again only when her Package.key changes; {} when unreadable."""
-        try:
-            package = self.package()
-            with self._lock:
-                if self._gesture_cache[0] != package.key:
-                    self._gesture_cache = (package.key, catalog.load(package.root))
-                return self._gesture_cache[1]
-        except Exception:  # this runs on the turn's thread: an unreadable package leaves every motion to generation
-            return {}
+        """The current character's game gestures as catalog.load reads them; {} without a loadable package."""
+        return self._catalogued()[0]
 
     def motions(self):
         """avatar_motions_list's rows of the current character, [{id, name, description, section, tags, length_s}] of
-        catalog.playable, read again only when her Package.key changes; [] when unreadable."""
-        try:
-            package = self.package()
-            with self._lock:
-                if self._motion_cache[0] != package.key:
-                    self._motion_cache = (package.key, [
-                        {"id": row["id"], "name": row.get("name"), "description": row.get("description"),
-                         "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
-                        for row, length in catalog.playable(package.root)])
-                return self._motion_cache[1]
-        except Exception:  # this runs on the turn's thread, like _gestures
-            return []
+        catalog.playable; [] without a loadable package."""
+        return self._catalogued()[1]
 
     def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None, group="tool"):
         """avatar_motion: offers the motions() row action_id at its own length, never generated. Returns
@@ -198,12 +195,8 @@ class Performer:
 
     def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, linkage=None):
         """(behavior_id, None) of the perform Spatial admitted, else (None, its reason)."""
-        spec = {"behavior_id": "b-ga-" + secrets.token_hex(8), "type": "perform", "target": None,
-                "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
-                "turn_generation": generation, "priority": PRIORITY,
-                "expires_at_ms": int((time.time() + length_s + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
-                "channels": ["full_body"], "exit": [], "trace_id": trace_id,
-                "action": {"id": action_id, "length_s": length_s}, **(linkage or {})}
+        spec = _perform_spec("b-ga-" + secrets.token_hex(8), "action", {"id": action_id, "length_s": length_s},
+                             generation, trace_id, linkage=linkage)
 
         def receipt(phase, reason):  # an offer that waited for her body may be refused once it may go out
             if phase == "rejected":
@@ -223,15 +216,12 @@ class Performer:
         """Offers the library's motion of the prompt's key, topping the key up to VARIANTS in the background; False
         when the library has none and the prompt goes to generation."""
         began = self.clock()
-        try:
-            package = self.package()
-            chosen = self.tried.choose((package.id, package.version), prompt_key(prompt))
-        except Exception:  # this runs on the turn's thread, like _gestures
-            return False
+        package = self._current()
+        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(prompt))
         if chosen is None:
             return False
         row, variants = chosen
-        spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(package, row), generation, trace_id)
+        spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation, trace_id)
         if "prompt" in texts:
             spec["receipt"] = self._count((package.id, package.version), row["id"])
         self.tried.offered(row["id"])
@@ -287,11 +277,8 @@ class Performer:
         constraints = self._stand_constraints(url, retarget, seconds)
         npz = self._background_generate(lambda: self.client.generate(
             url, token, prompt, seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET, **constraints))
-        motion_id = "gm-" + secrets.token_hex(8)
-        meta, keys, _ = retarget.clip(npz, motion_id, model=model)
-        length = meta.get("length")
-        if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH \
-                or _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform"):
+        motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
+        if _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform"):
             raise ServiceError("quality")
         if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
                              source=source, length_s=length, checks=[]):
@@ -381,19 +368,27 @@ class Performer:
         kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds))) if kf is not None]
         return {"constraints": {"keyframes": kfs}} if kfs else {}
 
+    def _current(self):
+        """The current character's Package, or None without one or when hers does not load."""
+        try:
+            return self.package()
+        except ValueError:  # no current character, or a PackageError
+            return None
+
     def _library(self):
         """(the current character's Package, its library key), or None without a loadable one."""
-        try:
-            package = self.package()
-        except Exception:  # no current character, or her package does not load, as clip()
-            return None
-        return package, (package.id, package.version)
+        package = self._current()
+        return None if package is None else (package, (package.id, package.version))
+
+    def _row(self, motion_id):
+        """(_library(), the current package version's row of motion_id), the row None when it has none."""
+        found = self._library()
+        return found, None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
 
     def library(self):
         """GET /motions/library: the current package version's rows, newest first."""
-        found = self._library()
-        rows = [] if found is None else self.tried.rows(found[1])
-        return [{key: row[key] for key in LIBRARY_FIELDS} for row in sorted(rows, key=lambda row: row["created"], reverse=True)]
+        return [{key: row[key] for key in LIBRARY_FIELDS}
+                for row in sorted(self.library_rows(), key=lambda row: row["created"], reverse=True)]
 
     def library_rows(self):
         """The current package version's rows as TriedStore keeps them, oldest first; [] without a loadable package."""
@@ -407,10 +402,8 @@ class Performer:
     def library_prompts(self):
         """The prompts a generated turn names: of her library's rows that pass the checks, kept first, then the most
         played, one per key, leaving out the keys of recent_prompts."""
-        found = self._library()
-        rows = [] if found is None else self.tried.rows(found[1])
         seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []
-        for row in sorted(rows, key=lambda row: (not row["kept"], -row["plays"])):
+        for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
             if row["prompt"] and row["checks"] == [] and row["key"] not in seen:
                 seen.add(row["key"])
                 prompts.append(row["prompt"])
@@ -435,8 +428,7 @@ class Performer:
         """POST /motions/library/<id>/table: motion_tool's import of the library motion into the current character's motion
         table in library, the character library's directory: its result line, its {ok: False, reason, detail}, or None for a
         motion the current package version lacks."""
-        found = self._library()
-        row = None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
+        found, row = self._row(motion_id)
         clip = None if row is None else self.tried.get(found[1], motion_id)
         if clip is None:
             return None
@@ -462,12 +454,11 @@ class Performer:
         (motion.ambient), offered through offer, by default Spatial.offer. {accepted: True}, {accepted: False, reason}
         for the offer's refusal or, for the user's, the renderer's rejection in its first receipt within RECEIPT_WAIT;
         None for a motion the current package version lacks. Her own never waits: it runs on the Director's thread."""
-        found = self._library()
-        row = None if found is None else next((r for r in self.tried.rows(found[1]) if r["id"] == motion_id), None)
+        found, row = self._row(motion_id)
         if row is None:
             return None
-        spec = _perform_spec("b-ml-" + secrets.token_hex(8), _library_motion(found[0], row), generation, new_trace_id(),
-                             source=source)
+        spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(found[0], row), generation,
+                             new_trace_id(), source=source)
         heard, answered, count = [], threading.Event(), self._count(found[1], motion_id)
 
         def receipt(phase, reason):
@@ -627,10 +618,7 @@ class Performer:
                                             self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
                                                                  timeout=timeout))
             stage = "retarget"
-            meta, _, _ = retarget.clip(npz, "gm-" + secrets.token_hex(8), model=model)
-            length = meta.get("length")
-            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
-                raise ServiceError("retarget_failed")
+            _retargeted(retarget, npz, model)
             self._in_time(began, TRY_BUDGET)
         except Exception as error:
             return {"ok": False, "reason": error.reason if isinstance(error, ServiceError) else f"{stage}_failed"}
@@ -642,11 +630,8 @@ class Performer:
         found = self.store.get(motion_id)
         if found is not None:
             return found
-        try:
-            package = self.package()
-        except Exception:  # no current character, or her package does not load: an unknown motion as before
-            return None
-        return self.tried.get((package.id, package.version), motion_id)
+        found = self._library()
+        return None if found is None else self.tried.get(found[1], motion_id)
 
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted for the current character and stored, also
@@ -670,11 +655,7 @@ class Performer:
                 npz = self._foreground_generate(lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
                     url, token, prompt, seconds, seed=seed, timeout=timeout, **constraints))
                 stage = "retarget"
-                motion_id = "gm-" + secrets.token_hex(8)
-                meta, keys, _ = retarget.clip(npz, motion_id, model=model)
-                length = meta.get("length")
-                if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
-                    raise ServiceError("retarget_failed")
+                motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
                 checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
                 if "skin" not in checks:
                     break
@@ -682,10 +663,10 @@ class Performer:
                     raise ServiceError("retarget_failed")
             else:  # a stretched or twitching motion is not shown even by hand
                 raise ServiceError("retarget_failed")
-        except ServiceError:
-            raise
         except Exception as error:
-            raise ServiceError(f"{stage}_failed") from error
+            if not isinstance(error, ServiceError):
+                raise ServiceError(f"{stage}_failed") from error
+            raise
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
         # kept even when it fails the other checks: the user may play it by hand, chat and her ambient motions never do
@@ -719,13 +700,9 @@ class Performer:
                 generated = self.clock()
                 self._in_time(began, self.perform_budget)
                 stage = "retarget"
-                motion_id = "gm-" + secrets.token_hex(8)
-                meta, keys, _ = retarget.clip(npz, motion_id, model=model)
+                motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
                 retargeted = self.clock()
                 self._in_time(began, self.perform_budget)
-                length = meta.get("length")
-                if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
-                    raise ServiceError("retarget_failed")
                 quality = meta["curve_provenance"]["quality"]
                 checks = _failed_checks(quality, prompt, "perform")
                 if not checks:
@@ -743,8 +720,8 @@ class Performer:
                 self.trace("motion.fallback", trace_id, attrs=attrs, texts=texts)
                 return
             meta_bytes = json.dumps(meta).encode()
-            spec = _perform_spec(f"b-{motion_id}", {"id": motion_id, "package": retarget.rig_package, "length_s": length},
-                                 generation, trace_id)
+            spec = _perform_spec(f"b-{motion_id}", "motion",
+                                 {"id": motion_id, "package": retarget.rig_package, "length_s": length}, generation, trace_id)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
             self.store.put(motion_id, meta_bytes, keys)
@@ -814,13 +791,9 @@ class Performer:
             if problems:
                 raise ServiceError("off_heading")
             stage = "retarget"
-            motion_id = "gm-" + secrets.token_hex(8)
-            meta, keys, tracks = retarget.clip(npz, motion_id, body["kind"], geometry=body["geometry"], model=model)
+            motion_id, meta, keys, tracks, length = _retargeted(retarget, npz, model, body["kind"], geometry=body["geometry"])
             retargeted = self.clock()
             self._in_time(began, self.request_budget)
-            length = meta.get("length")
-            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
-                raise ServiceError("retarget_failed")
             quality = meta["curve_provenance"]["quality"]
             checks = _failed_checks(quality, prompt, body["kind"])
             if checks:  # no second try: the host's budget has no room for one
@@ -871,30 +844,31 @@ class TriedStore:
     listing that package version's rows {id, prompt, key, source (try, chat, ambient), length_s, checks (the quality
     checks it fails; chat and her ambient motions play only a row with none), created, played, plays, kept},
     oldest first. Another version sees none of them. package: (character id, version). Each write and the first read of
-    a package version in this process keep LIBRARY_LOOSE rows not kept; clock() spares a row offered within HOST_WAIT."""
+    a package version in this process keep LIBRARY_LOOSE rows not kept; clock() spares a row offered within HOST_WAIT.
+    It is the index's only writer: each index is read from disk once."""
 
     def __init__(self, root, clock=time.monotonic):
         self.root, self.clock = Path(root), clock
         self._lock = threading.Lock()
-        self._read = set()  # the package folders read in this process
+        self._rows = {}  # package folder -> its index rows, read once in this process, then as this store wrote them
         self._offered = {}  # motion id -> clock() it was offered, for HOST_WAIT
 
     def _dir(self, package):
         return self.root / package[0] / package[1]
 
     def _index(self, folder):
-        try:
-            rows = fsutil.read_json(folder / "index.json")
-        except (OSError, ValueError):
-            return []
-        if any(not ROW_KEYS <= row.keys() for row in rows):  # an index with a row short of a field is unreadable too
-            return []
-        if folder not in self._read:
-            self._read.add(folder)
+        """A copy of folder's rows; [] while its index is missing or unreadable."""
+        if folder not in self._rows:
+            try:
+                rows = fsutil.read_json(folder / "index.json")
+            except (OSError, ValueError):
+                return []
+            if any(not ROW_KEYS <= row.keys() for row in rows):  # an index with a row short of a field is unreadable too
+                return []
+            self._rows[folder] = rows
             if dropped := self._excess(rows):
                 self._drop(folder, rows, dropped)
-                rows = [row for row in rows if row["id"] not in dropped]
-        return rows
+        return [dict(row) for row in self._rows[folder]]
 
     def _excess(self, index):
         """The ids of the oldest made rows not kept past LIBRARY_LOOSE, but for one offered within HOST_WAIT: the host
@@ -929,9 +903,12 @@ class TriedStore:
                     if dropped := {row["id"] for row in rows if not row["kept"]}:
                         self._drop(other, rows, dropped)
 
-    @staticmethod
-    def _drop(folder, index, dropped):
-        fsutil.atomic_write_json(folder / "index.json", [row for row in index if row["id"] not in dropped])
+    def _write(self, folder, index):
+        fsutil.atomic_write_json(folder / "index.json", index)
+        self._rows[folder] = index
+
+    def _drop(self, folder, index, dropped):
+        self._write(folder, [row for row in index if row["id"] not in dropped])
         for motion in dropped:
             shutil.rmtree(folder / motion, ignore_errors=True)
 
@@ -953,7 +930,7 @@ class TriedStore:
         with self._lock:
             if self.root.exists():
                 shutil.rmtree(self.root)
-            self._read.clear()
+            self._rows.clear()
             self._offered.clear()
 
     def rows(self, package):
@@ -988,7 +965,7 @@ class TriedStore:
             left = [row for row in index if row["id"] != motion_id]
             if len(left) == len(index):
                 return False
-            fsutil.atomic_write_json(folder / "index.json", left)
+            self._write(folder, left)
             shutil.rmtree(folder / motion_id, ignore_errors=True)
             return True
 
@@ -1075,18 +1052,30 @@ def _failed_checks(quality, prompt, kind="perform"):
     return [name for name, failed in failures if failed]
 
 
+def _retargeted(retarget, npz, model, *args, **kwargs):
+    """(motion_id, meta, keys, tracks, length) of retarget.clip of npz under a new gm- id; ServiceError retarget_failed
+    for a length C1 does not play."""
+    motion_id = "gm-" + secrets.token_hex(8)
+    meta, keys, tracks = retarget.clip(npz, motion_id, *args, model=model, **kwargs)
+    length = meta.get("length")
+    if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+        raise ServiceError("retarget_failed")
+    return motion_id, meta, keys, tracks, length
+
+
 def _skin_attrs(quality):
     """A failed motion's trace attrs naming how far its worst bone went."""
     return {key: quality[key] for key in ("skin_offset_ratio", "skin_step_deg", "skin_node")}
 
 
-def _perform_spec(behavior_id, motion, generation, trace_id, source="agent"):
-    """The perform behavior Spatial.offer takes for a generated motion {id, package, length_s}."""
+def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agent", linkage=None):
+    """The perform behavior Spatial.offer takes for payload: kind action, a game action {id, length_s}, or motion, a
+    generated motion {id, package, length_s}. linkage: the turn that records it, as Spatial.request_facing takes it."""
     return {"behavior_id": behavior_id, "type": "perform", "target": None,
             "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
-            "expires_at_ms": int((time.time() + motion["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
-            "channels": ["full_body"], "exit": [], "trace_id": trace_id, "motion": motion}
+            "expires_at_ms": int((time.time() + payload["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
+            "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **(linkage or {})}
 
 
 def _library_motion(package, row):
@@ -1226,17 +1215,17 @@ def build(kind, seconds, geometry, to_soma):
 HEADED = ("walk", "turn")  # the kinds heading_problems checks
 
 
-def heading_problems(kind, seconds, constraints, heading, fps=30):
-    """What is wrong with a generated walk's or turn's heading (degrees per frame from frame 0, positive to her left)
-    against the yaw of its constraints' root keys; [] when it passes or kind is not in HEADED."""
-    if kind not in HEADED or not heading:
+def heading_problems(kind, seconds, constraints, heading):
+    """What is wrong with a generated walk's or turn's heading (degrees per frame from frame 0, positive to her left, at
+    30 fps) against the yaw of its constraints' root keys, kind in HEADED; [] when it passes."""
+    if not heading:
         return []
     keys = sorted(constraints["root"], key=lambda k: k["t"])
     plan = [(k["t"], math.degrees(k["yaw"])) for k in keys]
     end_yaw, peak, problems = plan[-1][1], max(abs(h) for h in heading), []
     if kind == "walk":
         for t, yaw in plan:
-            at = heading[min(round(t * fps), len(heading) - 1)]
+            at = heading[min(round(t * 30), len(heading) - 1)]
             # Only the key at T/2: the thresholds were measured with that inner key alone.
             if abs(t - seconds / 2) <= 1e-6 and abs(_angle_diff(at, yaw)) > 60:
                 problems.append(f"heading {at:.0f}° at {t:g} s is over 60° from {yaw:.0f}°")

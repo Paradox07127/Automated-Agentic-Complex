@@ -50,8 +50,7 @@ class _MotionRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class HttpMotionProvider:
-    def __init__(self, timeout=GENERATE_TIMEOUT, skeleton_timeout=SKELETON_TIMEOUT):
-        self.timeout, self.skeleton_timeout = timeout, skeleton_timeout
+    def __init__(self):
         self._skeletons = {}  # service URL -> its skeleton document
         self._capabilities = {}  # service URL -> the capabilities its latest health declared
         self._lock = threading.Lock()
@@ -78,7 +77,7 @@ class HttpMotionProvider:
         body = {"prompt": prompt, "seconds": seconds}
         body.update({k: v for k, v in (("seed", seed), ("steps", steps), ("constraints", constraints), ("style", style))
                      if v is not None})
-        raw = self._call(url, "/v1/generate", token, self.timeout if timeout is None else timeout,
+        raw = self._call(url, "/v1/generate", token, GENERATE_TIMEOUT if timeout is None else timeout,
                          json.dumps(body).encode(), limit=MAX_MOTION_BYTES)
         try:
             with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -126,7 +125,7 @@ class HttpMotionProvider:
 
     def _document(self, url, path, token):
         try:
-            doc = json.loads(self._call(url, path, token, self.skeleton_timeout))
+            doc = json.loads(self._call(url, path, token, SKELETON_TIMEOUT))
         except (ValueError, UnicodeError) as error:
             raise ServiceError("invalid_motion_format") from error
         if not isinstance(doc, dict):

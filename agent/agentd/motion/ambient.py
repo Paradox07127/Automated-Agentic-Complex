@@ -1,11 +1,10 @@
 """Her ambient motions: with the generated backend, while the user is there and idle and the machine is on AC power,
 she pre-generates one idle motion into her library now and then, never played at once; a restless fidget of the
 Director's then plays one of them in place of the pack's fidget. The Director ticks it at each of Spatial's polls, which
-stop while she is hidden; with motion_generation off it does nothing."""
+stop while she is hidden; it is built only with motion_generation on."""
 import random
 import time
 
-from infra import plugins
 from infra.platform import on_ac_power
 from motion.performer import prompt_key
 from traces.trace_store import new_trace_id
@@ -49,7 +48,7 @@ class Ambient:
     def tick(self, s, facts, level):
         """One of Spatial's polls: s its observe(), facts the server's situation(), level the Director's."""
         self._level = level
-        if not plugins.on("motion_generation") or level == "offstage":
+        if level == "offstage":
             return
         if self._tried is not None and self.clock() - self._tried < AMBIENT_EVERY:
             return
@@ -76,7 +75,7 @@ class Ambient:
     def _kept(self):
         """Whether a generation tick started may go on, asked while the service starts, which can take minutes, and
         once it is up."""
-        return plugins.on("motion_generation") and self._level != "offstage" and self.stage() != "offstage" \
+        return self._level != "offstage" and self.stage() != "offstage" \
             and self._driver() == "generated" and self.performer.settings.ambient
 
     def _skip(self, s, facts):
@@ -109,7 +108,7 @@ class Ambient:
         """A restless fidget's library motion, with AMBIENT_SHARE: her ambient or kept row that passes the quality checks
         played longest ago (never played first), offered through offer(spec) -> (admitted, reason) as her own perform.
         Whether it went out; the Director plays the pack's fidget when the renderer rejects it."""
-        if not plugins.on("motion_generation") or self._driver() != "generated" or not self.performer.settings.ambient:
+        if self._driver() != "generated" or not self.performer.settings.ambient:
             return False
         rows = [row for row in self.performer.library_rows()
                 if (row["source"] == SOURCE or row["kept"]) and row["checks"] == []]
