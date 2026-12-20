@@ -168,10 +168,10 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     stage.addEventListener('transitionend', end);
     stage.addEventListener('transitioncancel', end);
     window.addEventListener('resize', schedule);
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-    ro?.observe(stage);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(stage);
     const layer = document.querySelector(PREVIEW_LAYER);
-    if (layer) ro?.observe(layer);
+    if (layer) ro.observe(layer);
     return () => {
       grip.removeEventListener('pointerdown', down);
       grip.removeEventListener('pointermove', move);
@@ -183,7 +183,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       stage.removeEventListener('transitionend', end);
       stage.removeEventListener('transitioncancel', end);
       window.removeEventListener('resize', schedule);
-      ro?.disconnect();
+      ro.disconnect();
       cancelAnimationFrame(frame);
       reset.current = () => {};
       update.current = () => {};

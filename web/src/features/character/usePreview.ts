@@ -222,10 +222,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     const later = () => schedule.current();
     lookListeners.add(later);
     report();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
-    ro?.observe(stage);
+    const ro = new ResizeObserver(later);
+    ro.observe(stage);
     const layer = document.querySelector(PREVIEW_LAYER);
-    if (layer) ro?.observe(layer);
+    if (layer) ro.observe(layer);
     window.addEventListener('resize', later);
     document.addEventListener('scroll', later, true);
     document.addEventListener('transitionend', later, true);
@@ -236,7 +236,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
       retry.current = () => {};
       lookListeners.delete(later);
       cancelAnimationFrame(frame);
-      ro?.disconnect();
+      ro.disconnect();
       window.removeEventListener('resize', later);
       document.removeEventListener('scroll', later, true);
       document.removeEventListener('transitionend', later, true);

@@ -243,7 +243,7 @@ export function Canvas({
 
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const measure = () => {
       setSize({ w: el.clientWidth, h: el.clientHeight });
       setLegendH(legendRef.current?.offsetHeight ?? 0);

@@ -106,7 +106,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
       if (step.target) {
         if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) {
           anchor.current = anchorOf(step.target);
-          anchor.current?.scrollIntoView?.({ block: 'nearest' });
+          anchor.current?.scrollIntoView({ block: 'nearest' });
         }
         if (anchor.current) {
           lost = null;

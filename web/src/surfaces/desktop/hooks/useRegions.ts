@@ -52,9 +52,8 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
       queued = true;
       queueMicrotask(report);
     };
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    const ro = new ResizeObserver(later);
     const watch = () => {
-      if (!ro) return;
       ro.disconnect();
       ro.observe(root);
       root.querySelectorAll(`${SELECTOR}, ${GLASS}`).forEach((el) => ro.observe(el));
@@ -72,7 +71,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     report();
     return () => {
       live = false;
-      ro?.disconnect();
+      ro.disconnect();
       mo.disconnect();
       window.removeEventListener('resize', later);
       SETTLED.forEach((type) => root.removeEventListener(type, later));

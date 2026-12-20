@@ -63,7 +63,6 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
     const el = ref.current!;
     const measure = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();

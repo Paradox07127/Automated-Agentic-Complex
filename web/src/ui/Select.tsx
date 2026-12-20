@@ -80,7 +80,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   }, [disabled]);
 
   useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
   const show = () => {

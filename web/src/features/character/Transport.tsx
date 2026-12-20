@@ -76,7 +76,7 @@ export function Transport({ progress, onControl }: TransportProps) {
   const toggle = () => onControl(paused ? 'resume' : 'pause');
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
     held.current = true;
     setDrag(at(e.clientX));

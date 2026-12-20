@@ -45,7 +45,7 @@ function useWholeTabs(tab: Tab) {
     if (el) fitRail(el, el.querySelector('[role="tab"][aria-selected="true"]'));
   }, [el, tab]);
   useLayoutEffect(() => {
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const fit = () => fitRail(el);
     const ro = new ResizeObserver(fit);
     if (el.parentElement) ro.observe(el.parentElement);

@@ -6,7 +6,7 @@ export function useFit<T extends HTMLElement>(w: number, h: number, pad: number,
   const [k, setK] = useState(1);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const measure = () => {
       const s = Math.min((el.clientWidth - 2 * pad) / w, (el.clientHeight - 2 * pad) / h);
       if (s <= 0) return;

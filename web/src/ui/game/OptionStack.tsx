@@ -74,7 +74,7 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
     releasedOff.current = false;
     pressedRect.current = e.currentTarget.getBoundingClientRect();
     if (e.button !== 0 || it.off) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     pressed.current = it.id;
     onPressStart?.(it.id);
   };

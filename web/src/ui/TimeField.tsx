@@ -133,7 +133,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
 
   useEffect(() => {
     if (!open) return;
-    for (const sel of pop.current?.querySelectorAll('[aria-selected="true"]') ?? []) sel.scrollIntoView?.({ block: 'center' });
+    for (const sel of pop.current?.querySelectorAll('[aria-selected="true"]') ?? []) sel.scrollIntoView({ block: 'center' });
   }, [open, parts.h, parts.m]);
 
   /** Focus leaving the field and its picker saves what was typed. */

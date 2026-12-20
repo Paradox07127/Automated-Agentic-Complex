@@ -66,7 +66,7 @@ export function Timeline(p: TimelineProps) {
   const toggle = () => now && control(now.paused ? 'resume' : 'pause');
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (!now || e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
     held.current = true;
     setDrag(at(e.clientX));

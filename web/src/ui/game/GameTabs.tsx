@@ -104,9 +104,9 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
       setKeep((k) => (all ? null : k && k.length === next.length && k.every((x, i) => x === next[i]) ? k : next));
     };
     fit();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-    ro?.observe(row);
-    return () => ro?.disconnect();
+    const ro = new ResizeObserver(fit);
+    ro.observe(row);
+    return () => ro.disconnect();
   }, [shape, sel]);
   const shown = (i: number) => keep == null || keep[i] === true;
   const away = tabs.filter((_, i) => !shown(i));

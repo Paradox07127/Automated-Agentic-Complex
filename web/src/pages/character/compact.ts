@@ -21,7 +21,6 @@ export function useCompactScene(ref: RefObject<HTMLElement | null>): boolean {
       setOn(r.width + r.height > 0 && (r.width <= 1100 || r.height <= 560));
     };
     read();
-    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(read);
     ro.observe(scene);
     return () => ro.disconnect();

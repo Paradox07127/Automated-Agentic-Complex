@@ -172,10 +172,10 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     read();
     const mo = new MutationObserver(read);
     mo.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'data-on'] });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
-    ro?.observe(host);
+    const ro = new ResizeObserver(read);
+    ro.observe(host);
     // A wider window may leave the tabs as they are and still have room to unfold the menu.
-    if (host.parentElement) ro?.observe(host.parentElement);
+    if (host.parentElement) ro.observe(host.parentElement);
     // A mouse wheel scrolls tabs that do not fit sideways; a native listener, as the tabs are portalled in from the page.
     const onWheel = (e: WheelEvent) => {
       if (plate && e.deltaX === 0 && plate.scrollWidth > plate.clientWidth) plate.scrollLeft += e.deltaY;
@@ -185,7 +185,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     plate?.addEventListener('scroll', ends, { capture: true, passive: true });
     return () => {
       mo.disconnect();
-      ro?.disconnect();
+      ro.disconnect();
       plate?.removeEventListener('wheel', onWheel);
       plate?.removeEventListener('scroll', ends, { capture: true });
     };
@@ -222,10 +222,10 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       slot.dataset.cut = slot.clientWidth < FOLD_BELOW ? 'fold' : 'end';
       setStarved(slot.dataset.cut === 'fold' || cssFlag(slot, '--bar-cut-folds-menu'));
     };
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    const ro = new ResizeObserver(fit);
     const watch = () => {
-      ro?.observe(slot);
-      for (const c of slot.children) ro?.observe(c);
+      ro.observe(slot);
+      for (const c of slot.children) ro.observe(c);
       fit();
     };
     watch();
@@ -233,7 +233,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     mo.observe(slot, { subtree: true, childList: true, characterData: true });
     return () => {
       mo.disconnect();
-      ro?.disconnect();
+      ro.disconnect();
     };
   }, []);
 
