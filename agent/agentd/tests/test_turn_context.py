@@ -94,10 +94,32 @@ class TurnContextTests(unittest.TestCase):
                           'all_characters', 'processing_character_id'):
             self.assertNotIn(telemetry, prompt)
         self.assertIn('- 打包 1.1.3 [waiting] now: 等待签名; next: 核对产物; 推送\n'
-                      'Seen:\n- 终端显示签名中\nWindows now:\n- Terminal — zsh: 签名中 请稍候', material)
-        for checked in ('hyp-0123', 'obs-1', '0.3', '产物路径未知', '是否已推送', '"quote"', 'r9', 'pid'):
+                      'Seen:\n- 终端显示签名中\nWindows now:\n- Terminal — zsh: 签名中 请稍候 (id obs-1)', material)  # observation_read takes it
+        for checked in ('hyp-0123', '0.3', '产物路径未知', '是否已推送', '"quote"', 'r9', 'pid'):
             self.assertNotIn(checked, material)
         self.assertNotIn('Your last turn of your body', prompt)
+
+    def test_the_users_preferences_and_her_lore_topics_sit_in_the_system_prompt_unchanged_between_turns(self):
+        self.server.memory.add('先给结论，再给表格。', 'asserted_by_user', kind='preference')
+        topic = self.server.mouth.lore.entries[0]['keys'][0]
+        def read_lore(session, prompt, options):
+            yield from session.use(options, 'lore_read', {'topic': topic})
+            yield from session.use(options, 'lore_read', {'topic': '没有这个话题'})
+            yield from chat(session, prompt, options)
+        self.fixture.script = read_lore
+        self.prepare('你好')
+        first = self.sessions[-1].calls[-1]
+        self.prepare('再见')
+        second = self.sessions[-1].calls[-1]
+        self.assertEqual(first['system_prompt'], second['system_prompt'])
+        self.assertIn('\nWhat you know about the user (their own stated preferences and agreements; follow the agreements):'
+                      '\n- 先给结论，再给表格。\nTopics of your own past and world', first['system_prompt'])
+        self.assertIn('\n- ' + topic + '\n', first['system_prompt'])
+        self.assertNotIn('先给结论', first['prompt'])
+        [(_, _, found), (_, _, missing)] = self.sessions[-1].responses[-2:]
+        self.assertEqual(found, {'text': self.server.mouth.lore.entries[0]['text']})
+        self.assertEqual(missing['error'], 'unknown_topic')
+        self.assertIn(topic, missing['topics'])
 
     def waiting_card(self, run_id, title, character_id=None):
         """A run of character_id (hers by default) waiting on an approval card titled title until the test ends."""

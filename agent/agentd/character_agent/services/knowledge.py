@@ -111,6 +111,7 @@ class KnowledgeService:
         self.observation_briefs = observation_briefs
         self.observations = observations
         self.worklog = worklog
+        self.lore = None  # the mouth's Lorebook lore_read reads, set by the turn (turn_context.build_turn_prompts)
         self.observation_images = set()
         self._dependencies, self._overflow = {}, False
         self._lock = threading.RLock()
@@ -149,6 +150,10 @@ class KnowledgeService:
                 "Use it to choose your tone, timing or body facing so you fit what they are doing. "
                 "It is provisional, never proof of feelings, intention or permission, and may be empty or expired; never present it to the user as a diagnosis. No arguments.",
              "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}},
+            {"name": "lore_read", "description": "Read one note of your own background lore (your past and world) by its topic, "
+                "copied exactly from the topic list in your instructions. It is your own setting, not the user's; never recite it unasked.",
+             "input_schema": {"type": "object", "properties": {"topic": {"type": "string", "minLength": 1, "maxLength": 200,
+                 "description": "A topic exactly as the topic list names it."}}, "required": ["topic"], "additionalProperties": False}},
         ] + ObservationService.tools()
 
     def _allowed(self, source, row=None):
@@ -549,6 +554,10 @@ class KnowledgeService:
                 if 'content' in result: self.observation_images.add(source_id)
                 return result
             if name=='observation_refresh': return self.observations.refresh(args.get('mode','text'),source_id)
+        if name == "lore_read":
+            entries = self.lore.entries if self.lore is not None else []
+            entry = next((e for e in entries if e["keys"][0] == args["topic"]), None)
+            return {"text": entry["text"]} if entry else {"error": "unknown_topic", "topics": [e["keys"][0] for e in entries]}
         if name == "knowledge_read":
             source, ident = args["source"], args["id"]
             if not self._allowed(source):

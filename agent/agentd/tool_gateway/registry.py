@@ -43,11 +43,12 @@ def _family(family, modes, callers, tools):
 _FOREGROUND = ("character",)
 _WORK = ("character", "character_background")
 BUILTIN = {
-    **_family("knowledge", MODES, ("character", "character_side", "character_background"), [
+    # Her own lines (embodied_only) carry no knowledge tool: the turn's material is all they draw on.
+    **_family("knowledge", ("actions", "read_only", "background"), ("character", "character_side", "character_background"), [
         (name, "none", False) for name in (
             "personal_profile", "knowledge_search", "knowledge_read", "task_context", "behavior_context",
             "observation_status", "observation_search", "observation_read", "observation_changes",
-            "observation_image", "observation_refresh")]),
+            "observation_image", "observation_refresh", "lore_read")]),
     **_family("desktop", ("actions",), ("character", "own_session"), [
         ("desktop_status", "none", False), ("desktop_observe", "native_panel", False),
         ("desktop_act", "native_panel", True), ("desktop_verify", "native_panel", False),

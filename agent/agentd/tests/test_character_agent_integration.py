@@ -487,7 +487,7 @@ class IntegrationTests(IntegrationFixture):
         events = self.lines_until_final(response); conn.close()
         self.assertFalse(events[-1].get('error'), events)
         names = {d['name'] for d in self.definitions[-1]}
-        self.assertIn('knowledge_search', names)
+        self.assertNotIn('knowledge_search', names)  # her own lines carry their material, not the knowledge tools
         self.assertEqual(names & set(results), set())  # she sees only the tools her mode allows
         self.assertEqual({name: result['error']['code'] for name, result in results.items()},
                          {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',

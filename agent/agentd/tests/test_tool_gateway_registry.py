@@ -54,6 +54,9 @@ class RegistryOfferTests(integration.IntegrationFixture):
             self.assertEqual(acting & set(offered[mode]), set(), mode)
         # a gift offers what typing does that its mode allows
         self.assertEqual(offered['embodied_only'], [n for n in offered['actions'] if 'embodied_only' in BUILTIN[n].modes])
+        # her own lines draw on the turn's material only
+        self.assertEqual([n for n in offered['embodied_only'] if BUILTIN[n].family == 'knowledge'], [])
+        self.assertIn('lore_read', offered['actions'])
         self.assertLessEqual(set(DESKTOP) | set(EMBODIED) | set(ORCHESTRATION), set(offered['actions']))
         for mode, names in offered.items():
             with self.subTest(mode):

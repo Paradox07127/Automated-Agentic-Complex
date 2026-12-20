@@ -353,9 +353,9 @@ class RuntimeTests(unittest.TestCase):
         # Each mode's session sees only the tools it allows; a call outside them is still refused.
         named = {'knowledge_search', 'avatar_face', 'desktop_act', 'artifact_write', 'task_plan'}
         self.assertEqual([named & {t['name'] for t in d} for d in self.definitions],
-                         [named, {'knowledge_search'}, {'knowledge_search', 'avatar_face'}])
+                         [named, {'knowledge_search'}, {'avatar_face'}])
         for calls, mode, allowed in ((self.sessions[1].responses, 'read_only', {'knowledge_search'}),
-                                     (self.sessions[2].responses, 'embodied_only', {'knowledge_search', 'avatar_face'})):
+                                     (self.sessions[2].responses, 'embodied_only', {'avatar_face'})):
             for name, _args, result in calls:
                 with self.subTest(mode=mode, tool=name):
                     if name in allowed:

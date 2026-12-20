@@ -283,7 +283,8 @@ class SemanticService:
             context = knowledge.sanitize(context,part='semantic_context',
                 complete=purpose=='observation_interpret')
             prompt = json.dumps(context, ensure_ascii=False, allow_nan=False)
-            tools = [] if purpose in NO_TOOLS else knowledge.tool_definitions()
+            # A background run plays no character, so her own background (lore_read) is not offered.
+            tools = [] if purpose in NO_TOOLS else [tool for tool in knowledge.tool_definitions() if tool['name'] != 'lore_read']
             if purpose == 'memory_extract':
                 tools = [tool for tool in tools if tool['name'] != 'task_context']
             if image is not None:

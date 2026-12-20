@@ -173,10 +173,13 @@ LORE_LABELS = {
     "fanon": f"Lore (your desktop life on {USER_MACHINE}, apart from the game story)",
 }
 
-PROFILE_LIMIT = 12  # stated/confirmed preferences & agreements injected per turn
-PROFILE_CHARS = 6000
-RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
-RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
+PROFILE_LIMIT = 12  # stated/confirmed preferences & agreements the system prompt carries
+PROFILE_CHARS = 2000
+PROFILE_NOTE = "What you know about the user (their own stated preferences and agreements; follow the agreements):"
+LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in the turn's material when it comes up{}; "
+                    "never recite one unasked):")
+RELATED_FACTS = 4  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
+RELATED_FACTS_CHARS = 1200  # characters of those facts' JSON (summed per item), the introducing sentence excluded
 RECALLED_EPISODE_CHARS = 1500  # characters of the JSON of the one episode a line that recalls an earlier time brings along
 SOURCE_PREVIEW_CHARS = 600  # characters of each current window's text in the observation block
 OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
@@ -240,16 +243,16 @@ def _egressed(history, egress):
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                          source, side, resume_run_id, lore, egress, card, offered):
-    """Build turn context string, knowledge service, and outside-context runtime directives.
-    offered: the tool names this turn's run offers the model."""
+                          source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
+    """Build turn context string and outside-context runtime directives.
+    offered: the tool names this turn's run offers the model; profile: the personal_profile items the system prompt
+    carries, which the related facts leave out."""
     used = []
     directives = []
     if not side and source in ("text", "voice") and trace.get("remember", True) and not resume_run_id:
         hint = execution_hint(text, offered)
         if hint:
             directives.append(hint)
-    server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
     observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None
     # The mouth's copy of the front window's text goes when a current source of the observation context is that text.
@@ -362,11 +365,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
     server._line_context[cancel] = (line_id, {kind for kind, _ in used})
-    knowledge = controller.knowledge(temporary=not trace.get("remember", True))
-    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
-    # Stable material (profile, lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
-    parts = ["The user's stated preferences and agreements:\n" + "\n".join(f"- {item['text']}" for item in profile)] \
-        if profile else []
+    # Stable material (lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
+    parts = []
     if lore_block:
         parts.append(lore_block)
     if dynamic_context:
@@ -395,7 +395,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         parts.append(local_time_line)
     context = "\n".join(parts)
     server._context_assembled(trace, used, lore)
-    return context, knowledge, directives_text
+    return context, directives_text
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -403,18 +403,28 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
                        history, lore, unheard, egress, offered, mode):
     """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives.
     offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
-    whose embodied_only turns get neither session's rules."""
+    whose embodied_only turns get neither session's rules nor the personal instructions."""
     phrases = getattr(mouth, "motion_phrases", None)
+    server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
+    knowledge = controller.knowledge(temporary=not trace.get("remember", True))
+    knowledge.lore = mouth.lore
+    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
     sounds = server.speech is not None and server.speech.engine.provider in ("breeze_cpp", "breeze_api") \
         and saved_switch(server.privacy_config, "voice_inline_sounds")
     system = render_persona(card, motion, phrases, embodied=embodied,
-                            sounds=controller.reply_language.current(setting) if sounds else None) + "\n\n" + \
-        PERSONAL_INSTRUCTIONS + \
+                            sounds=controller.reply_language.current(setting) if sounds else None) + \
+        ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \
         ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
                    "those, ask them to switch back to a normal conversation first.")
+    # Stable for one character and one memory, so the prompt prefix stays cached across turns.
+    if profile:
+        system += "\n" + PROFILE_NOTE + "".join(f"\n- {item['text']}" for item in profile)
+    if mouth.lore is not None and mouth.lore.entries:
+        system += "\n" + LORE_TOPICS_NOTE.format(", or read it with lore_read" if "lore_read" in offered else "") + \
+            "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
     # The card's style note, the reply language and her state come last, right before the user's words.
@@ -439,9 +449,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None
-    context, knowledge, directives = assemble_turn_context(
+    context, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-        source, side, resume_run_id, lore, egress, card, offered)
+        source, side, resume_run_id, lore, egress, card, offered, knowledge, profile)
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]

@@ -2084,7 +2084,8 @@ class CharacterAgentController:
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
         mode = turn_mode(trace, source, main_session, native)
-        offered = {d['name'] for d in self.tools.registry.offer(mode, [*runtime.native_tools, *runtime.task_tool_definitions(),
+        offered = {d['name'] for d in self.tools.registry.offer(mode, [*KnowledgeService.tool_definitions(), *runtime.native_tools,
+            *runtime.task_tool_definitions(),
             *(orchestration.tool_definitions() if orchestration else []),
             *(question.tool_definitions() if question else [])]).definitions}
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
