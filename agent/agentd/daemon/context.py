@@ -29,6 +29,7 @@ TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running"
                "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
                "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}  # where on_mind was typed
+FRONT_WINDOW_CHARS = 3000  # characters of the front window's text in the mouth's context
 class ContextMixin:
     _scene = None  # the scene spatial_situation() last read, for situation()
     _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
@@ -136,7 +137,7 @@ class ContextMixin:
         ended = self.broker.recent(APPROVAL_RECENT)[-APPROVAL_SHOWN:]
         names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
-            f"{card(r, 200)} ({'dangerous, ' if r['dangerous'] else ''}{int(r['seconds_left'])} s left)" for r in pending)) \
+            card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) \
             if pending else "Pending approvals: none"
         if ended:
             now = time.time()
@@ -246,14 +247,13 @@ class ContextMixin:
         window = self.capture.window_text() if window and self.capture is not None else None
         if window:
             content=window['text']
-            text += f"\nText in the user's front window ({window['app']} \"{window['title'] or ''}\"; a preview, observation_read has all of it): {content[:12000]}"
-            if len(content)>12000: text+=f"\n{len(content)} characters in all; the end: {content[-4000:]}"
+            text += f"\nText in the user's front window ({window['app']} \"{window['title'] or ''}\"; a preview, observation_read has all of it): {content[:FRONT_WINDOW_CHARS]}"
             note(("window_text", None))
         return text
 
     def _screen_context(self, said, note, directives=None):
         scene = self.activity()
-        text = f"Scene: {scene['activity']} (confidence {scene['confidence']})"
+        text = f"Scene: {scene['activity']}"
         if self.page_text_allowed():  # subject and facts carry window titles
             text += f", subject: {scene['subject'] or 'none'}; {'; '.join(f['text'] for f in scene['facts'])}"
         note(("activity", None))
@@ -263,7 +263,7 @@ class ContextMixin:
         if scene["on_mind"]:
             mind = scene["on_mind"]
             text += (f"; recently typed: \"{mind['text']}\" ({SOURCES[mind['source']]}, "
-                     f"{round(self.attention.clock() - mind['ts'])} s ago)")
+                     (f"{minutes} min ago" if (minutes := round((self.attention.clock() - mind['ts']) / 60)) else "just now") + ")")
         text += f"; stuck on: \"{scene['blocker']}\"" if scene["blocker"] else ""
         if scene["mode"] == "relaxing":
             relax_note = "The user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work."
@@ -274,7 +274,7 @@ class ContextMixin:
         current = scene["now"]
         if current is not None and current["basis"]:
             def clock(ts):
-                return datetime.datetime.fromtimestamp(ts).strftime("%H:%M:%S")
+                return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
             where = current["app"] and (current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "")
                                         + f" since {clock(current['since'])}")
             actions = "; ".join(
@@ -282,9 +282,18 @@ class ContextMixin:
                 + (f" on {a['target']}" if a["target"] else "") + (f" in {a['app']}" if a["app"] != current["app"] else "")
                 + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"])
             text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
-        summary = self.attention.summary(midnight(), datetime.datetime.now().timestamp(), "app")
+        today, clock_now = midnight(), datetime.datetime.now().timestamp()
+        summary = self.attention.summary(today, clock_now, "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
+        # How long since a break, for her own call on a drink or a rest.
+        runs = self.attention.afk_runs(today, clock_now)
+        away = [run for run in runs if run[2] == "afk"]
+        if away:
+            start, end, _ = away[-1]
+            text += f"\nAt the computer for {round((clock_now - end) / 60)} min since a break of {round((end - start) / 60)} min."
+        elif runs:
+            text += f"\nAt the computer for {round((clock_now - runs[0][0]) / 60)} min today."
         selection = self.attention.latest_selection() if self.page_text_allowed() else None
         if selection:
             text += f"\nText the user selected in {selection['url_host'] or 'the browser'}: {selection['text'][:500]}"

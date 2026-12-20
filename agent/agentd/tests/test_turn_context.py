@@ -53,11 +53,18 @@ class TurnContextTests(unittest.TestCase):
         self.server.speech = SimpleNamespace(interrupted=lambda: 'prev-line', language=None,
                                              engine=SimpleNamespace(provider='gsv_remote'))
         self.server.attention = SimpleNamespace(
-            idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []},
+            idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []}, afk_runs=lambda *a: [],
             latest_selection=lambda: None, current_page=lambda: None, recent_page=lambda: None)
         observed = {
             'available': True, 'character_id': 'aster', 'processing_character_id': 'aster',
-            'tasks': [], 'current_sources': [],
+            'tasks': [{'id': 'hyp-0123', 'revision': 2, 'confidence': 0.3, 'title': '打包 1.1.3', 'objective': '打包 1.1.3',
+                       'state': 'waiting', 'current_step': '等待签名', 'next_steps': ['核对产物', '推送', '发版'],
+                       'evidence': [{'observation_id': 'obs-1', 'quote': '签名中'}], 'unresolved': ['产物路径未知']}],
+            'observed_facts': [{'text': '终端显示签名中', 'evidence': [{'observation_id': 'obs-1', 'quote': '签名中'}]}],
+            'uncertainties': ['是否已推送'],
+            'current_sources': [{'id': 'obs-1', 'origin': 'native_ax', 'revision': 'r9', 'total_chars': 9,
+                                 'metadata': {'app': 'Terminal', 'title': 'zsh', 'pid': 7}, 'preview': '签名中\n  请稍候',
+                                 'preview_complete': True}],
             'queue': {'by_origin': {}, 'oldest_pending_age_seconds': 0, 'all_characters': {'aster': 0},
                       'exact_replay_aliases': 3, 'expired_fresh': 2, 'batch_source_limit': 12, 'batch_char_budget': 40000},
         }
@@ -86,7 +93,11 @@ class TurnContextTests(unittest.TestCase):
                           'exact_replay_aliases', 'expired_fresh', 'batch_source_limit', 'batch_char_budget',
                           'all_characters', 'processing_character_id'):
             self.assertNotIn(telemetry, prompt)
-        self.assertNotIn('Last body receipt', prompt)
+        self.assertIn('- 打包 1.1.3 [waiting] now: 等待签名; next: 核对产物; 推送\n'
+                      'Seen:\n- 终端显示签名中\nWindows now:\n- Terminal — zsh: 签名中 请稍候', material)
+        for checked in ('hyp-0123', 'obs-1', '0.3', '产物路径未知', '是否已推送', '"quote"', 'r9', 'pid'):
+            self.assertNotIn(checked, material)
+        self.assertNotIn('Your last turn of your body', prompt)
 
     def waiting_card(self, run_id, title, character_id=None):
         """A run of character_id (hers by default) waiting on an approval card titled title until the test ends."""

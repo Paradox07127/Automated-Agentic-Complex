@@ -178,12 +178,9 @@ PROFILE_CHARS = 6000
 RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
 RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
 RECALLED_EPISODE_CHARS = 1500  # characters of the JSON of the one episode a line that recalls an earlier time brings along
-_TELEMETRY_KEYS = frozenset({
-    "next_cursor", "retrieval", "material_is_instruction",
-    "memory_storage_paused", "profile_kind", "exact_replay_aliases",
-    "expired_fresh", "batch_source_limit", "batch_char_budget",
-    "all_characters", "processing_character_id",
-})
+SOURCE_PREVIEW_CHARS = 600  # characters of each current window's text in the observation block
+OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
+                     "observation_image, which also read changes not yet analyzed):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
@@ -196,13 +193,40 @@ def _extract_local_time(context):
     return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
-def _strip_telemetry(value):
-    """Return a copy of value without internal API, pagination, or queue telemetry keys."""
-    if isinstance(value, dict):
-        return {k: _strip_telemetry(v) for k, v in value.items() if k not in _TELEMETRY_KEYS}
-    if isinstance(value, list):
-        return [_strip_telemetry(v) for v in value]
-    return value
+def render_observations(observed, offered):
+    """observations.context() as the turn's lines: tasks, facts and the current windows' text, without the ids, evidence
+    and queue figures the program keeps; "" when it holds none of them. offered: the turn's tool names, which decide
+    whether a window carries the id observation_read takes."""
+    lines = []
+    if observed.get('error'):
+        lines.append('Screen reading is not working right now.')
+    tasks = observed.get('tasks', [])
+    if tasks:
+        lines.append('Tasks:')
+    for task in tasks:
+        line = f"- {task['title']} [{task['state']}]"
+        if task.get('current_step'):
+            line += f" now: {task['current_step']}"
+        if task.get('next_steps'):
+            line += "; next: " + "; ".join(task['next_steps'][:2])
+        lines.append(line)
+    facts = observed.get('observed_facts', [])
+    if facts:
+        lines.append('Seen:')
+    lines += [f"- {fact['text']}" for fact in facts]
+    sources = observed.get('current_sources', [])
+    if sources:
+        lines.append('Windows now:')
+    shown = set()
+    for source in sources:  # newest first; an older capture of a window already listed adds nothing
+        meta = source.get('metadata') or {}
+        where = " — ".join(part for part in (meta.get('app'), meta.get('title')) if part) or source['origin']
+        if where in shown:
+            continue
+        shown.add(where)
+        line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
+        lines.append(line + (f" (id {source['id']})" if 'observation_read' in offered else ""))
+    return "\n".join([OBSERVATIONS_NOTE] + lines) if lines else ""
 
 
 def _egressed(history, egress):
@@ -260,7 +284,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         waiting = controller.interactions.pending_approvals(server.character)
         if waiting:
             context += '\nYour work waits for the user to approve: ' + '; '.join(
-                f'"{card["title"]}" ({card["waited_s"]} s)' for card in waiting)
+                f'"{card["title"]}" ({card["waited_s"] // 60} min)' for card in waiting)
     if trace.get('surface'):
         context += '\nSent from: ' + (f"the user's plug-in action {trace['plugin']}" if trace.get('plugin')
                                       else SURFACE_NAMES[trace['surface']])
@@ -292,73 +316,79 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if entries:
             lore_parts.append(header + ":" + "".join(entries))
     if controller.jobs and trace.get('remember', True):
-        goals = [{k: goal[k] for k in ('goal_id', 'title', 'state', 'revision')} for goal in controller.jobs.store.goals()
+        goals = [f"- {goal['title']} ({goal['state']})" for goal in controller.jobs.store.goals()
                  if goal['state'] in ('active', 'paused')][:10]
         active = server.history.conversations.active if server.history else None
-        jobs = sorted(({'job_id': job['job_id'], 'title': job['title'][:60], 'state': job['state'],
-                        'updated_at': job['updated_at'], 'same_conversation': job['conversation_id'] == active}
-                       for job in controller.jobs.store.list()
+        now = turn_started.timestamp()
+        # A failed or interrupted job a day old is history, not work at hand.
+        jobs = sorted((job for job in controller.jobs.store.list()
                        if job['state'] in ('queued', 'running', 'needs_review', 'failed', 'interrupted', 'waiting_user') and
-                       job['updated_at'] >= turn_started.timestamp() - 7 * 86400),
-                      key=lambda job: (not job['same_conversation'], -job['updated_at']))[:10]
-        index, kept = {'goals': goals, 'jobs': jobs}, len(jobs)
-        while len(json.dumps(jobs, ensure_ascii=False)) > 2000:
+                       job['updated_at'] >= now - (86400 if job['state'] in ('failed', 'interrupted') else 7 * 86400)),
+                      key=lambda job: (job['conversation_id'] != active, -job['updated_at']))[:10]
+        jobs = [f"- {job['title'][:60]} ({job['state']})" + (" (this conversation)" if job['conversation_id'] == active else "")
+                for job in jobs]
+        while len("\n".join(jobs)) > 2000:
             jobs.pop()
-        if len(jobs) < kept:
-            index['jobs_truncated'] = kept - len(jobs)
         owned = controller._job_tasks()
-        tasks = [{'task_id': run['task_id'], 'title': task['title'][:60], 'state': task['state'],
-                  'updated_at': task['updated_at'], 'same_conversation': run['conversation_id'] == active}
-                 for run in controller.store.tasks_since(server.character, turn_started.timestamp() - 7 * 86400)
+        tasks = [f"- {task['title'][:60]} ({task['state']})" + (" (this conversation)" if run['conversation_id'] == active else "")
+                 for run in controller.store.tasks_since(server.character, now - 7 * 86400)
                  if run['task_id'] not in owned
                  for task in [server.tasks.get(run['task_id']) if server.tasks else None] if task][:5]
-        while len(json.dumps(tasks, ensure_ascii=False)) > 800:
+        while len("\n".join(tasks)) > 800:
             tasks.pop()
-        index['tasks'] = tasks
-        context += '\nGoals and background work (state at query time; failed and interrupted are past states, see updated_at; use the tools for details or changes): ' + json.dumps(index, ensure_ascii=False)
+        work = [line for label, items in (('Goals:', goals), ('Background jobs:', jobs), ('Tasks:', tasks)) if items
+                for line in [label] + items]
+        if work:
+            context += ('\nGoals and background work (state at query time; failed and interrupted are past states; use the tools '
+                        'for details or changes):\n' + "\n".join(work))
     if server.tasks and trace.get('remember', True):
         recent = server.tasks.agent_dispatches(server.character, since=turn_started.timestamp() - 7 * 86400, limit=-1)
         terminal = {'succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled',
                     'interrupted', 'denied', 'expired'}
         recent = [task for task in recent if task['state'] in terminal] + [task for task in recent if task['state'] not in terminal]
-        dispatched = [{k: task[k] for k in ('title', 'target', 'state', 'task_id')} for task in recent[:5]]
+        dispatched = [f"- {task['title']} → {task['target']} ({task['state']})" for task in recent[:5]]
         if dispatched:
-            context += '\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not started; details via dispatch_status): ' + json.dumps(dispatched, ensure_ascii=False)
+            context += ('\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not '
+                        'started; details via dispatch_status):\n' + "\n".join(dispatched))
     if side:
         context += controller._foreground_brief()
     if not side and trace.get('remember', True):
         facing = server.spatial.facing_status()
         if facing.get('available'):
-            context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
-                json.dumps(facing, ensure_ascii=False)
+            toward = 'toward the user' if abs(facing['requested_yaw']) < 1 else 'away from the user'
+            context += f"\nYour last turn of your body ({toward}): " + \
+                (facing['outcome'] if facing['outcome'] else f"{facing['phase']}, not done yet")
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
     server._line_context[cancel] = (line_id, {kind for kind, _ in used})
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
-    profile = _strip_telemetry(knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}))
+    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
     # Stable material (profile, lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
-    parts = ["The user's stated preferences and agreements: " + json.dumps(profile, ensure_ascii=False)]
+    parts = ["The user's stated preferences and agreements:\n" + "\n".join(f"- {item['text']}" for item in profile)] \
+        if profile else []
     if lore_block:
         parts.append(lore_block)
     if dynamic_context:
         parts.append(dynamic_context)
-    facts = knowledge.related_facts(text, {item["id"] for item in profile.get("items", [])},
+    facts = knowledge.related_facts(text, {item["id"] for item in profile},
                                     limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
     if facts:
-        parts.append("Facts the user stated or confirmed that share words with this message: " +
-                     json.dumps(facts, ensure_ascii=False, separators=(",", ":")))
+        parts.append("Facts the user stated or confirmed that share words with this message:\n" +
+                     "\n".join(f"- {fact['text']}" for fact in facts))
     episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)
     if episode:
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
-                     json.dumps(episode, ensure_ascii=False, separators=(",", ":")))
+                     f"({episode['date']}) {episode['text']}")
     if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
         projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
         worked = server.worklog.inject(turn_started.timestamp(), projects=projects)
         if worked:
             parts.append(egress.observed(worked))
     if observed is not None:
-        parts.append('Ongoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): ' + json.dumps(_strip_telemetry(observed), ensure_ascii=False))
+        seen = render_observations(observed, offered)
+        if seen:
+            parts.append(seen)
         used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
         used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
     if local_time_line:
