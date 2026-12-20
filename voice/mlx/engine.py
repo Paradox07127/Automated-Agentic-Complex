@@ -85,6 +85,13 @@ def end_stop(text):
     return text if text[-1:] in tuple(UP_SPLITS) else text + "。"
 
 
+def text_segments(text):
+    """text's streamed segments as gsv_server cuts them: split first, then pad the first segment, end each."""
+    segs = split_text_stream(text.strip("\n"))
+    segs[0] = upstream_text(segs[0])
+    return [end_stop(s) for s in segs]
+
+
 class LRU(OrderedDict):
     def __init__(self, size):
         super().__init__()
@@ -288,7 +295,7 @@ class Engine:
                     raise RuntimeError("no voice loaded")
                 p["key"] = mx.random.key(p["seed"] if p["seed"] >= 0 else random.getrandbits(31))
                 return self.ref_prep(p["ref_audio_path"], p["prompt_text"], p["prompt_lang"])
-            segs = [end_stop(s) for s in split_text_stream(upstream_text(p["text"]))]
+            segs = text_segments(p["text"])
             timing["segments"] = len(segs)
             lang = p["text_lang"]
             g2ps = [None if (seg, lang) in self.texts else self._g2p.submit(self.g2p, seg, lang) for seg in segs]
