@@ -31,7 +31,10 @@ class ApprovalSessionTest(unittest.TestCase):
         self.cards.append(card)
         if self.answer == 'allow_session':
             self.assertIn('allow_session', card['data'].get('approval_answers', []))
-        self.service.respond(card['request_id'], card['revision'], {'decision': [self.answer]})
+        self.respond(card['request_id'], card['revision'], {'decision': [self.answer]})
+
+    def respond(self, ident, revision, answers):
+        return self.service.resume_answer(self.service.record_answer(ident, revision, answers))
 
     def approve(self, run='run', **changes):
         preview = {'server': 'remote', 'tool': 'run', 'catalog_sha256': 'catalog-a', 'arguments': {'command': 'ls'}}
@@ -56,18 +59,18 @@ class ApprovalSessionTest(unittest.TestCase):
     def test_danger_still_asks_and_rejects_forged_session_answer(self):
         self.approve()
         self.answer = 'allow'
-        respond = self.service.respond
+        respond = self.respond
         def single_only(ident, revision, answers):
             card = self.service.get(ident)
             self.assertNotIn('allow_session', card['data']['approval_answers'])
             with self.assertRaisesRegex(ValueError, 'invalid_approval'):
                 respond(ident, revision, {'decision': ['allow_session']})
             return respond(ident, revision, answers)
-        with patch.object(self.service, 'respond', side_effect=single_only):
+        with patch.object(self, 'respond', side_effect=single_only):
             self.approve(arguments={'command': 'rm -rf out'})
         self.assertEqual(len(self.cards), 2)
         self.assertTrue(self.cards[-1]['data']['dangerous'])
-        with patch.object(self.service, 'respond', side_effect=single_only):
+        with patch.object(self, 'respond', side_effect=single_only):
             self.service.approve('run', {'server':'remote','tool':'run','catalog_sha256':'catalog-a'},
                                  valid=lambda: True, character_id='role', single_only=True)
         self.assertEqual(len(self.cards), 3)

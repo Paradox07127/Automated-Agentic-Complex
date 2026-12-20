@@ -5,6 +5,7 @@ authoritative for execution and verification; startup reconciles their outcome.
 No SDK call is made while a database or scheduler lock is held.
 """
 import json
+import logging
 import threading
 import time
 import uuid
@@ -14,6 +15,7 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
+LOG = logging.getLogger(__name__)
 IDLE_WAIT = 5  # seconds an idle worker waits for a change before it looks again (retries, leases, goal changes)
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
                'payload', 'result', 'created_at', 'updated_at', 'conversation_id', 'source_turn_id', 'generation')
@@ -154,14 +156,11 @@ class JobStore:
             row = self.db.execute('SELECT expires_at FROM personal_job_leases WHERE job_id=?', (ident,)).fetchone()
         return bool(row and row[0] > self.clock())
 
-    def heartbeat(self, owner, run_ids=None):
+    def heartbeat(self, owner, run_ids):
         with self.lock:
-            sql = 'UPDATE personal_job_leases SET expires_at=? WHERE owner=?'
-            args = [self.clock() + 30, owner]
-            if run_ids is not None:
-                sql += ' AND job_id IN (SELECT job_id FROM personal_jobs WHERE run_id IN (' + ','.join('?' for _ in run_ids) + '))'
-                args.extend(run_ids)
-            self.db.execute(sql, args)
+            self.db.execute('UPDATE personal_job_leases SET expires_at=? WHERE owner=? AND job_id IN '
+                            '(SELECT job_id FROM personal_jobs WHERE run_id IN (' + ','.join('?' for _ in run_ids) + '))',
+                            [self.clock() + 30, owner, *run_ids])
             self.db.commit()
 
     def claim(self, owner='local'):
@@ -302,6 +301,7 @@ class JobCoordinator:
                     with self.lock: self.cancels.pop(job['run_id'], None)
                 self.publish()
             except Exception:
+                LOG.exception('job worker step failed')
                 with self.store.lock: self.store.db.rollback()
                 self.stopped.wait(.25)
 
@@ -316,6 +316,7 @@ class JobCoordinator:
                         self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'}, expected_run_id=job['run_id'])
                     self.publish()
             except Exception:
+                LOG.exception('job lease heartbeat failed')
                 with self.store.lock: self.store.db.rollback()
                 self.stopped.wait(.25)
 

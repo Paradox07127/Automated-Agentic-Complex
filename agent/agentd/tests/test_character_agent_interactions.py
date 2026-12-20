@@ -24,7 +24,7 @@ class OwnershipTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             service.ask('run', [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         row = service.list()[0]
-        answered = service.respond(row['request_id'], row['revision'], {'q': ['核查']})
+        answered = service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
         service.claim(row['request_id'], answered['revision'])
         before = service.get(row['request_id'])
         service.settle(row['request_id'], False)
@@ -37,7 +37,7 @@ class OwnershipTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             service.ask('run', [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         row = service.list()[0]
-        answered = service.respond(row['request_id'], row['revision'], {'q': ['核查']})
+        answered = service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
         service.claim(row['request_id'], answered['revision'])
         before = service.get(row['request_id'])
         self.store.close()
@@ -62,7 +62,7 @@ class OwnershipTest(unittest.TestCase):
         for ident, run in rows:
             self.assertEqual(service.get(ident) is None, run == 'affected')
         card = service.list()[0]
-        self.assertEqual(service.respond(card['request_id'], card['revision'], {'q': ['核查']})['state'], 'answered')
+        self.assertEqual(service.resume_answer(service.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))['state'], 'answered')
 
     def unlocked_recorder(self):
         events = []

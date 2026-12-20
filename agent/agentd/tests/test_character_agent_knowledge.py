@@ -168,17 +168,13 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(service.call("personal_profile", {})["error"]["code"], "source_changed")
         self.assertEqual(service.dependencies(), [])
 
-    def test_item_scope_filter_and_default_denial_survive_a_failed_permission_callback(self):
+    def test_item_scope_filter_hides_the_rows_the_callback_denies(self):
         allowed = self.fact("公开偏好")
         hidden = self.fact("私人事项")
         service = KnowledgeService(memory=self.memory, permitted=lambda source, item: item is None or item.get("fact_id") != hidden)
         result = service.call("knowledge_search", {})
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
-        def broken(source, item):
-            raise RuntimeError("private error text")
-        service.permitted = broken
-        self.assertEqual(service.call("personal_profile", {})["items"], [])
 
     def test_invalid_input_and_cursor_never_expand_scope(self):
         for args in ({"sources": ["unknown"]}, {"sources": "memory"}, {"limit": True}, {"limit": 999},

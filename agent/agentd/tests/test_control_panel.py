@@ -132,7 +132,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         task_db = open_store(self.path)
         self.addCleanup(task_db.close)
         tasks = TaskLedger(task_db)
-        deliveries = DeliveryService(memory, runs, tasks, jobs)
+        deliveries = DeliveryService(memory, runs, tasks, jobs, validate_scope=lambda scope_id: None)
         for ident, target in (('chat', 'character'), ('coding', 'codex')):
             tasks.create(ident, target, self.tmp.name, ident.upper(), 'workspace_write')
             for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):

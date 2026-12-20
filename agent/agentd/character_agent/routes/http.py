@@ -196,7 +196,9 @@ def route(handler, method, path):
             ident, action = interaction.groups()
             required = {'expected_version', 'answers'} if action == 'answer' else {'expected_version'}
             if set(body) != required or type(body.get('expected_version')) is not int: raise ValueError('invalid_interaction')
-            if action == 'answer': return reply(200, controller.interactions.respond(ident, body['expected_version'], body['answers']))
+            if action == 'answer':
+                answered = controller.interactions.record_answer(ident, body['expected_version'], body['answers'])
+                return reply(200, controller.interactions.resume_answer(answered))
             if action == 'continue':
                 try:
                     status, value = controller.continue_interaction(ident, body['expected_version'])

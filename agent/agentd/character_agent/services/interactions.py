@@ -188,9 +188,6 @@ class InteractionService:
                                          'request_id':result['request_id']}
         return {'request_id':result['request_id'],'input_sha256':digest}
 
-    def respond(self,ident,revision,answers):
-        return self.resume_answer(self.record_answer(ident,revision,answers))
-
     def record_answer(self,ident,revision,answers):
         row=self.get(ident)
         if not row or row['state']!='pending' or row['revision']!=revision:raise ValueError('interaction_version_changed')

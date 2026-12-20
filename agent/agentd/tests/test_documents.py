@@ -3,9 +3,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.services import documents
 from character_agent.services.documents import DocumentError, extract
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'documents'
@@ -45,7 +47,8 @@ class DocumentsTest(unittest.TestCase):
                                               {'index': 2, 'name': None, 'text': 'Risks\nLate parts'}])
 
     def test_zip_that_inflates_past_the_limit_is_refused_before_parsing(self):
-        self.assertCode('document_too_large', FIXTURES / 'inflates.docx', max_unzipped_bytes=4 * 1024 * 1024)
+        with patch.object(documents, 'MAX_UNZIPPED_BYTES', 4 * 1024 * 1024):
+            self.assertCode('document_too_large', FIXTURES / 'inflates.docx')
 
     def test_file_over_the_byte_limit_is_refused(self):
         self.assertCode('document_too_large', FIXTURES / 'three-pages.pdf', max_bytes=1000)

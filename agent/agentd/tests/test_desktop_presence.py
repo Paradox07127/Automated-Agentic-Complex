@@ -152,7 +152,8 @@ class PendingPresenceTests(unittest.TestCase):
 
     def test_pending_results_count_viewed_but_undecided_deliveries(self):
         from character_agent.services.deliveries import DeliveryService
-        deliveries = DeliveryService(Memory(self.db), self.store, self.server.tasks, self.jobs, clock=lambda: self.now)
+        deliveries = DeliveryService(Memory(self.db), self.store, self.server.tasks, self.jobs,
+                                     validate_scope=lambda scope_id: None, clock=lambda: self.now)
         self.server.character_agent.deliveries = deliveries
         produced = {}
         for ident in ('kept', 'decided'):

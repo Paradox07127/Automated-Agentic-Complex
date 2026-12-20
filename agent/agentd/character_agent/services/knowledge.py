@@ -16,6 +16,7 @@ from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import tool_error
 from character_agent.services.personal import activity_assessment
+from character_agent.services.workspace import _validate_arguments
 
 
 SOURCES = ("memory", "history", "episodes", "commitments", "behavior", "task_context", "briefs", "observations", "tasks", "days")
@@ -117,7 +118,7 @@ class KnowledgeService:
     @staticmethod
     def tool_definitions():
         from character_agent.services.observation import ObservationService
-        sources = {"type": "array", "items": {"type": "string", "enum": list(SOURCES)}, "maxItems": len(SOURCES)}
+        sources = {"type": "array", "items": {"type": "string", "enum": list(SOURCES)}, "minItems": 1, "maxItems": len(SOURCES)}
         properties = {"query": {"type": "string", "maxLength": 2000, "description": "A few concrete words likely to appear in the record (person, project, topic, date); matching is by shared words. Empty lists the most recent items."},
                       "sources": {**sources, "description": "Limit the search to these sources; omit to search all permitted ones. commitments are reminders."},
                       "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": "Items per page."},
@@ -158,10 +159,7 @@ class KnowledgeService:
         if source == "history" and row is not None and self.character_id is not None and row["character_id"] != self.character_id:
             return False
         if self.permitted is not None:
-            try:
-                return self.permitted(source, row) is True
-            except Exception:
-                return False
+            return self.permitted(source, row) is True
         return source not in DERIVED
 
     def sanitize(self, value, part="knowledge", depth=0, *, complete=False):
@@ -230,8 +228,7 @@ class KnowledgeService:
     def _behavior(self):
         if self.behavior_context is None:
             return None
-        raw = self.behavior_context() if callable(self.behavior_context) else self.behavior_context
-        assessment = activity_assessment(raw, self.clock())
+        assessment = activity_assessment(self.behavior_context(), self.clock())
         if not assessment["available"]:
             return None
         return self._record("behavior", "current", text="Recent activity cues; not a judgement of the user's psychology or personality.",
@@ -240,7 +237,7 @@ class KnowledgeService:
 
     def _task_context(self):
         if self.task_understanding is None: return None
-        context = self.task_understanding() if callable(self.task_understanding) else self.task_understanding.context()
+        context = self.task_understanding()
         if not context.get('available'): return None
         # Task evidence changes when the hypothesis changes, not every time an
         # unrelated frame arrives or a queue-age timer advances. Live capture
@@ -254,25 +251,35 @@ class KnowledgeService:
             evidence=[ref for row in hypotheses for ref in row.get('source_refs', [])], details=context)
 
     def _memory_fts_scores(self, query):
-        if not query.strip() or self.memory is None or not hasattr(self.memory, "search"):
+        if not query.strip() or self.memory is None:
             return {}
         return dict(self.memory.search(query, character_id=self.character_id, states=("active",), k=MAX_SCAN))
 
-    def _raw_rows(self, source, query="", profile=False):
-        """Yield a bounded candidate set. Item permission is checked before serialization."""
+    def _visible_fact(self, row):
+        """The record of a Memory.visible row that may be read here; None for no row or one that may not."""
+        if row is not None and self._allowed("memory", row) and (row["source"] in TRUSTED or self.permitted is not None):
+            return self._fact(row)
+        return None
+
+    def _raw_rows(self, source, query="", profile=False, visible=None, fts_scores=None):
+        """Yield a bounded candidate set. Item permission is checked before serialization.
+        visible and fts_scores: memory's Memory.visible rows and FTS scores for query, when the caller already read them."""
         if not self._allowed(source):
             return
         if source == "memory" and self.memory is not None:
-            fts_scores = {} if profile else self._memory_fts_scores(query)
+            if visible is None:
+                visible = self.memory.visible(self.character_id)
+                fts_scores = {} if profile else self._memory_fts_scores(query)
             candidates = []
-            for row in reversed(self.memory.visible(self.character_id)):
-                if self._allowed(source, row) and (row["source"] in TRUSTED or self.permitted is not None):
-                    item = self._fact(row)
-                    if profile and (item["kind"] not in PROFILE_KINDS or item["authority"] not in TRUSTED or row["quiet"]):
-                        continue
-                    if query.strip() and item["id"] not in fts_scores and _related(query, item) == 0:
-                        continue
-                    candidates.append(item)
+            for row in reversed(visible):
+                item = self._visible_fact(row)
+                if item is None:
+                    continue
+                if profile and (item["kind"] not in PROFILE_KINDS or item["authority"] not in TRUSTED or row["quiet"]):
+                    continue
+                if query.strip() and item["id"] not in fts_scores and _related(query, item) == 0:
+                    continue
+                candidates.append(item)
             yield from candidates[:MAX_SCAN]
         elif source == "history" and self.history is not None:
             if query.strip():
@@ -379,8 +386,7 @@ class KnowledgeService:
             row = self.episodes.get(ident)
             return self._episode(row) if row is not None and self._allowed(source, row) else None
         if source == "memory" and self.memory is not None:
-            return next((self._fact(row) for row in self.memory.visible(self.character_id) if row["fact_id"] == ident
-                         and self._allowed(source, row) and (row["source"] in TRUSTED or self.permitted is not None)), None)
+            return self._visible_fact(next((row for row in self.memory.visible(self.character_id) if row["fact_id"] == ident), None))
         return next((row for row in self._raw_rows(source) if row["id"] == ident), None)
 
     def _dependency(self, row):
@@ -466,8 +472,8 @@ class KnowledgeService:
         return (item if len(_json(item)) <= budget else None), True
 
     def _page(self, rows, args, query_key):
-        limit = _bounded_int(args.get("limit"), 8, 1, MAX_LIMIT)
-        budget = _bounded_int(args.get("max_chars"), 6000, 1024, MAX_CHARS)
+        limit = args.get("limit", 8)
+        budget = args.get("max_chars", 6000)
         snapshot = _digest([self._dependency(row) for row in rows])
         offset = 0
         cursor = args.get("cursor")
@@ -483,6 +489,7 @@ class KnowledgeService:
                 return tool_error("invalid_cursor")
         items, truncated = [], False
         next_offset = offset
+        memory = None  # fact_id -> Memory.visible row, read once per page
         for row in rows[offset:]:
             if len(items) >= limit or budget < 256:
                 break
@@ -493,7 +500,14 @@ class KnowledgeService:
                 break
             # Permission is rechecked immediately before material leaves. A
             # concurrent deletion is also detected by valid() at dispatch.
-            if self._raw_read(row["source"], row["id"]) != row:
+            if row["source"] == "memory" and self.memory is not None:
+                if memory is None:
+                    memory = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id)} \
+                        if self._allowed("memory") else {}
+                current = self._visible_fact(memory.get(row["id"]))
+            else:
+                current = self._raw_read(row["source"], row["id"])
+            if current != row:
                 return tool_error("source_changed")
             items.append(clean)
             self._remember(row, full_clean)
@@ -517,8 +531,7 @@ class KnowledgeService:
         schemas = {d["name"]: d["input_schema"] for d in self.tool_definitions()}
         if name not in schemas:
             return tool_error("unknown_tool")
-        if not isinstance(args, dict) or set(args) - schemas[name]["properties"].keys():
-            return tool_error("invalid_arguments")
+        _validate_arguments(args, schemas[name])
         if name.startswith('observation_'):
             if self.observations is None or not self._allowed('observations'): return tool_error('source_not_permitted')
             source_id=args.get('observation_id')
@@ -537,9 +550,7 @@ class KnowledgeService:
                 return result
             if name=='observation_refresh': return self.observations.refresh(args.get('mode','text'),source_id)
         if name == "knowledge_read":
-            source, ident = args.get("source"), args.get("id")
-            if source not in SOURCES or not isinstance(ident, str) or not 1 <= len(ident) <= 256:
-                return tool_error("invalid_arguments")
+            source, ident = args["source"], args["id"]
             if not self._allowed(source):
                 return tool_error("source_not_permitted")
             row = self._raw_read(source, ident)
@@ -561,21 +572,17 @@ class KnowledgeService:
                     "memory_storage_paused": bool(self.memory is not None and self.memory.paused()),
                     "profile_kind": "user_confirmed_preferences_not_inferred_personality"}
         query = args.get("query", "")
-        sources = args.get("sources", list(SOURCES))
-        if not isinstance(query, str) or len(query) > 2000 or not isinstance(sources, list) or not sources \
-                or len(sources) > len(SOURCES) or any(s not in SOURCES for s in sources):
-            return tool_error("invalid_arguments")
-        sources = list(dict.fromkeys(sources))
+        sources = list(dict.fromkeys(args.get("sources", SOURCES)))
         return self._page(self._ranked(query, sources), args, _digest([name, query, sources]))
 
     def _ranked(self, query, sources):
-        fts_scores = self._memory_fts_scores(query) if "memory" in sources else {}
+        visible = self.memory.visible(self.character_id) if "memory" in sources and self.memory is not None else None
+        fts_scores = self._memory_fts_scores(query) if visible is not None else {}
         # Memory.visible's evidence score: what the user said again weighs more, halving every REINFORCE_HALF_LIFE.
-        evidence = {f["fact_id"]: f["score"] for f in self.memory.visible(self.character_id)} \
-            if "memory" in sources and self.memory is not None else {}
+        evidence = {f["fact_id"]: f["score"] for f in visible or ()}
         ranked = []
         for source in sources:
-            for row in self._raw_rows(source, query=query):
+            for row in self._raw_rows(source, query=query, visible=visible, fts_scores=fts_scores):
                 score = _related(query, row)
                 if source == "memory":
                     bm25 = fts_scores.get(row["id"], 0.0)

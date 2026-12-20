@@ -154,7 +154,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.client.writes, [{'id': 11, 'error': {
                     'code': -32601, 'message': 'Agentic Complex denied this request'}}])
                 [card] = service.list()
-                answered = service.respond(card['request_id'], card['revision'], {'q': ['A']})
+                answered = service.resume_answer(service.record_answer(card['request_id'], card['revision'], {'q': ['A']}))
                 self.assertTrue(answered['resume_required'])
                 self.assertEqual(service.claim(card['request_id'], answered['revision'])['answer'], {'answers': {'q': ['A']}})
             finally:

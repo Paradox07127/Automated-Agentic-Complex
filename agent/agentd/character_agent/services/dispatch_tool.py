@@ -85,10 +85,6 @@ class DispatchTurn:
         return {'cwd': self._directory(str(self.controller.settings.workspace())),
                 'cwd_from': {'source': 'agent', 'project': project, 'matched': 'workspace'}}
 
-    def _status(self, args):
-        return {'tasks': self.controller.server.tasks.agent_dispatches(self.character_id,
-            task_id=args.get('task_id'), limit=args.get('limit', 5))}
-
     def call(self, name, args, _tool_call_id=None):
         try:
             definitions = {t['name']: t['input_schema'] for t in self.tool_definitions()}
@@ -101,7 +97,8 @@ class DispatchTurn:
             if name == 'dispatch_status':
                 if not self.current():
                     raise ValueError('run_cancelled')
-                return self._status(args)
+                return {'tasks': server.tasks.agent_dispatches(self.character_id,
+                    task_id=args.get('task_id'), limit=args.get('limit', 5))}
             if not args['prompt'].strip():
                 raise ValueError('invalid_arguments')
             # Outside broker.cv: the permission hook takes registry.cv before broker.cv.

@@ -78,7 +78,7 @@ class AcpSessionTest(AcpHarnessCase):
             return
         row = self.interactions.get(event["request_id"])
         self.cards.append(row)
-        self.interactions.respond(event["request_id"], row["revision"], {"decision": [self.decision]})
+        self.interactions.resume_answer(self.interactions.record_answer(event["request_id"], row["revision"], {"decision": [self.decision]}))
 
     def session(self):
         config = {**DEFAULTS, **ACP, "_turn_effort": None}

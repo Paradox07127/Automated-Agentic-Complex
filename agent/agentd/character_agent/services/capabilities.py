@@ -12,7 +12,7 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
     """kernel_web: the chat kernel's own web tools ("search", "fetch"); search_ready: agentd's search backend is set."""
     backend = config["backend"]
     native = backend in HARNESSES
-    mode = config.get("web_access", "off")
+    mode = config["web_access"]
     search_via = None if mode == "off" else "kernel" if "search" in kernel_web else "agentd"
     fetch_via = None if mode != "search_and_fetch" else "kernel" if "fetch" in kernel_web else "agentd"
     value = {
@@ -42,7 +42,7 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
             "memory_write_and_journal": {"implemented": native, "reason": None if native else "native_harness_required"},
             # Every kernel runs its own shell and file tools in conversations, with their own MCP servers and Skills.
             "native_shell": {"implemented": native, "enabled": native, "reason": "kernel_own_tools"},
-            "clarification_and_approval": {"implemented": native, "enabled": config.get("interactive_tools", True), "reason": "product_request_inbox"},
+            "clarification_and_approval": {"implemented": native, "enabled": config["interactive_tools"], "reason": "product_request_inbox"},
             "native_resume": {"implemented": False, "reason": "product_checkpoints_only"},
             "parallel_background_tasks": {"implemented": native, "reason": None if native else "native_harness_required"},
             "native_computer_use": {"implemented": True, "via": "kernel_sub_run"} if computer_use_ready
@@ -56,6 +56,6 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
     if backend == "pi":
         # Pi's own shell and file tools in the Workspace; pi_tool_approval puts bash, powershell, write and edit on cards.
         value["features"]["native_shell"] = {"implemented": True, "enabled": True,
-            "reason": "approval_cards" if config.get("pi_tool_approval", True) else "runs_without_approval"} \
+            "reason": "approval_cards" if config["pi_tool_approval"] else "runs_without_approval"} \
             if own_tools_in_chat(backend) else {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"}
     return value

@@ -63,7 +63,8 @@ class AgentSnapshotTest(unittest.TestCase):
         jobs.submit("job", {"user_request": "private input"})
         self.server.character_agent = SimpleNamespace(interactions=interactions,
             jobs=SimpleNamespace(store=jobs), _recover_jobs=Mock(), busy=lambda: False, close=Mock(),
-            deliveries=DeliveryService(SimpleNamespace(db=self.db,lock=lock), self.runs, self.server.tasks, jobs),
+            deliveries=DeliveryService(SimpleNamespace(db=self.db,lock=lock), self.runs, self.server.tasks, jobs,
+                validate_scope=lambda scope_id: None),
             observations=SimpleNamespace(task_understanding_context=lambda:{"available":False,"hypotheses":[],"segments":[]}))
         self.server.broker.clock = lambda: 100
         self.server.broker.open("claude", "session", tool_name="Read", tool_summary="file")

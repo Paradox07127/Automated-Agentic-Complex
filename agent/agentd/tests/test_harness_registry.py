@@ -7,21 +7,21 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.integration import CharacterAgentController
-from character_agent.services.settings import RuntimeSettings
+from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from support import enable_plugins
 from character_agent.services.capabilities import describe
 
 
 class DescribeGuardTest(unittest.TestCase):
     def test_pi_shell_row_is_off_while_the_tasks_plugin_is(self):
-        actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": True})
+        actual = describe({**DEFAULTS, "auth_source": "api_key"})
         self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"})
 
     def test_pi_shell_row_says_whether_its_tools_wait_for_a_card(self):
         enable_plugins(self, "personal_agent")
         for setting, reason in ((True, "approval_cards"), (False, "runs_without_approval")):
             with self.subTest(setting=setting):
-                actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": setting})
+                actual = describe({**DEFAULTS, "auth_source": "api_key", "pi_tool_approval": setting})
                 self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": True, "reason": reason})
 
 class SessionConfigTests(unittest.TestCase):

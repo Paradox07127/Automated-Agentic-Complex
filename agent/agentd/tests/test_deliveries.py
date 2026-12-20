@@ -29,7 +29,7 @@ class DeliveryTests(unittest.TestCase):
         self.runs = RunStore(self.root / 'runs.sqlite')
         self.now = 100.; self.events = []
         self.service = DeliveryService(self.memory, self.runs, self.tasks, self.jobs,
-            clock=lambda: self.now, emit=self.events.append)
+            validate_scope=lambda scope_id: None, clock=lambda: self.now, emit=self.events.append)
         self.server = SimpleNamespace(ui_token='ui', resetting=False, closing=False,
                                       character_agent=SimpleNamespace(deliveries=self.service))
 
@@ -157,7 +157,7 @@ class DeliveryTests(unittest.TestCase):
         self.runs.redact_items([job['run_id']])
         self.runs.close()
         self.runs=RunStore(self.root/'runs.sqlite')
-        self.service=DeliveryService(self.memory,self.runs,self.tasks,self.jobs)
+        self.service=DeliveryService(self.memory,self.runs,self.tasks,self.jobs,validate_scope=lambda scope_id: None)
         self.assertTrue(self.runs.get(job['run_id'])['delivery_revoked'])
         self.assertIsNone(self.service.produce(job['run_id']))
         self.runs.begin('legacy-private','conversation','aster',1)

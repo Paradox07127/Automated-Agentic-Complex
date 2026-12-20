@@ -97,7 +97,7 @@ def signed_in(command, timeout=20):
     return any(value != selected for value in asyncio.run(_account_models(list(command), timeout)))
 
 
-def wait_for_desktop_login(command, cancel, is_signed_in, login_failed_cls, *, poll_interval=DEEPSEEK_POLL, timeout=300,
+def wait_for_desktop_login(command, cancel, is_signed_in, login_failed_cls, *, timeout, poll_interval=DEEPSEEK_POLL,
                            run=subprocess.run):
     """Open the DeepSeek desktop client, or raise login_failed_cls('deepseek_desktop_missing'), and wait until
     `is_signed_in(command)` reports signed in."""

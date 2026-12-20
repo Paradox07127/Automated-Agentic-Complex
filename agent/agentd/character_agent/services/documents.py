@@ -30,7 +30,7 @@ class DocumentError(ValueError):
         super().__init__(self.message)
 
 
-def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES, max_unzipped_bytes=MAX_UNZIPPED_BYTES):
+def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
     """{format, title, unit, count, sections: [{index, name, text}], truncated} of the file at path.
 
     pages is a 1-based inclusive (first, last) range of pages, sheets or slides; a last past the end
@@ -46,7 +46,7 @@ def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES, max_u
     except OSError as error:
         raise DocumentError('document_unreadable') from error
     if len(data) > max_bytes: raise DocumentError('document_too_large')
-    if kind != 'pdf': data = _checked_zip(data, max_unzipped_bytes)
+    if kind != 'pdf': data = _checked_zip(data, MAX_UNZIPPED_BYTES)
     try:
         if kind == 'pdf':
             with _PDFIUM: return _pdf(data, pages, max_chars)

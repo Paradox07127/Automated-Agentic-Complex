@@ -135,7 +135,7 @@ class ProductEmbodimentTests(unittest.TestCase):
         self.assertEqual(self.server.registry.focus()['state'], 'awaiting_input')
         card = self.controller.interactions.list()[0]
         self.assertEqual(card['expires_at'], 0)
-        receipt = self.controller.interactions.respond(card['request_id'], card['revision'], {'choice': ['Report']})
+        receipt = self.controller.interactions.resume_answer(self.controller.interactions.record_answer(card['request_id'], card['revision'], {'choice': ['Report']}))
         self.assertFalse(receipt['resume_required'])
         deadline = time.monotonic() + 3
         while self.controller.jobs.store.get(job['job_id'])['state'] != 'needs_review' and time.monotonic() < deadline:

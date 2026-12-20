@@ -755,7 +755,7 @@ class ScopedCancelTests(unittest.TestCase):
         with patch.object(self.c.store, 'checkpoint', side_effect=cancel_after_save), \
                 patch.object(self.server, 'say', return_value=(202, {'run_id': 'unwanted-resume', 'generation': 1})) as say:
             with self.assertRaisesRegex(ValueError, 'interaction_cancelled'):
-                self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['answer']})
+                self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
         say.assert_not_called()
         self.assertEqual(self.c.store.get(card['run_id'])['state'], 'cancelled')
         self.assertIsNone(self.c.interactions.get(card['request_id']))
@@ -770,7 +770,7 @@ class ScopedCancelTests(unittest.TestCase):
         with patch.object(self.c.store, 'checkpoint', side_effect=revoke_after_save), \
                 patch.object(self.server, 'say', return_value=(202, {'run_id': 'unwanted-resume', 'generation': 1})) as say:
             with self.assertRaisesRegex(ValueError, 'interaction_cancelled'):
-                self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['answer']})
+                self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
         say.assert_not_called()
         self.assertIsNone(self.c.interactions.get(card['request_id']))
 
@@ -786,7 +786,7 @@ class ScopedCancelTests(unittest.TestCase):
             entered.set(); release.wait(3)
             return run(*args, **kwargs)
         with patch.object(self.server, '_run_character_line', side_effect=delayed):
-            self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['answer']})
+            self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
             self.assertTrue(entered.wait(2))
             continuation = self.c.store.get(card['run_id'])['result']['continuation']
             self.assertIsNone(self.c.store.get(continuation['run_id']))
@@ -810,7 +810,7 @@ class ScopedCancelTests(unittest.TestCase):
         job = self.c.submit_job('report', 'prepare report', 'prepare report')
         self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
         card = self.c.interactions.list()[0]
-        self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['answer']})
+        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
         self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'needs_review')
         retry = self.c.resume_job(job['job_id'])
         self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
@@ -823,7 +823,7 @@ class ScopedCancelTests(unittest.TestCase):
         card = self.waiting_question(conversation=self.a if active == self.b else self.b)
         self.server.say = Mock(return_value=(202, {'run_id': 'wrong-conversation'}))
         with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
-            self.c.interactions.respond(card['request_id'], card['revision'], {'q': ['answer']})
+            self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
         self.server.say.assert_not_called()
         self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'answered')
 

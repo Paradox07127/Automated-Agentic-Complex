@@ -168,7 +168,7 @@ class RuntimeTests(unittest.TestCase):
         restarted = InteractionService(self.runtime.store, clock=lambda: now[0])
         self.addCleanup(restarted.close)
         card = restarted.list()[0]
-        answered = restarted.respond(card['request_id'], card['revision'], {'q': ['real-answer']})
+        answered = restarted.resume_answer(restarted.record_answer(card['request_id'], card['revision'], {'q': ['real-answer']}))
         row = restarted.claim(card['request_id'], answered['revision'])
         checkpoint['pending_tool']['result'] = row['answer']
         self.runtime.store.checkpoint('run-1', None, checkpoint)

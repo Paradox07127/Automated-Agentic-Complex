@@ -4,6 +4,7 @@ Execution truth remains in TaskLedger/JobStore. This ledger records what reached
 the UI and what the user accepted; merely viewing a result grants no authority.
 """
 import base64
+from collections import Counter
 import hashlib
 import json
 import re
@@ -75,29 +76,29 @@ def _page(rows, cursor, limit, scope, key):
     return selected, next_cursor
 
 
+def _delivery(cursor, row):
+    value = dict(zip((column[0] for column in cursor.description), row))
+    value.update(json.loads(value.pop('payload')))
+    value.setdefault('summary', '')
+    value.setdefault('artifacts', [])
+    for artifact in value['artifacts']: artifact.setdefault('opened_at', None)
+    value['redacted'] = bool(value['redacted'])
+    value['kind'] = 'task_notice'
+    value['material_is_instruction'] = False
+    return value
+
+
 class DeliveryService:
-    def __init__(self, memory, run_store, tasks, jobs=None, *, clock=time.time, emit=lambda event: None, validate_scope=None):
+    def __init__(self, memory, run_store, tasks, jobs, *, validate_scope, clock=time.time, emit=lambda event: None):
         self.db, self.lock = memory.db, memory.lock
         self.runs, self.tasks, self.jobs = run_store, tasks, jobs
         self.clock, self.emit = clock, emit
         self.validate_scope = validate_scope
-        from infra.store import path_of
-        if tasks is not None and path_of(tasks.db) != path_of(self.db) or jobs is not None and jobs.db is not self.db:
-            raise ValueError('delivery_shared_store_required')
 
     def _row(self, delivery_id):
-        row = self.db.execute('SELECT * FROM personal_deliveries WHERE delivery_id=?', (delivery_id,)).fetchone()
-        if row is None: return None
-        columns = [column[1] for column in self.db.execute('PRAGMA table_info(personal_deliveries)')]
-        value = dict(zip(columns, row))
-        value.update(json.loads(value.pop('payload')))
-        value.setdefault('summary', '')
-        value.setdefault('artifacts', [])
-        for artifact in value['artifacts']: artifact.setdefault('opened_at', None)
-        value['redacted'] = bool(value['redacted'])
-        value['kind'] = 'task_notice'
-        value['material_is_instruction'] = False
-        return value
+        cursor = self.db.execute('SELECT * FROM personal_deliveries WHERE delivery_id=?', (delivery_id,))
+        row = cursor.fetchone()
+        return None if row is None else _delivery(cursor, row)
 
     def _emit(self, value):
         # Durable state commits before this notification. Snapshot is authoritative.
@@ -122,7 +123,7 @@ class DeliveryService:
 
     def _job_rows(self):
         from character_agent.services.jobs import job_record
-        return [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')] if self.jobs else []
+        return [job_record(row, private=True) for row in self.db.execute('SELECT * FROM personal_jobs')]
 
     def _ownership(self):
         """Called with RunStore then shared-store lock, matching produce/decision ordering."""
@@ -148,7 +149,9 @@ class DeliveryService:
         for run in runs.values(): task_runs.setdefault(run['task_id'], []).append(run)
         from sessions.tasks import SELECT, _row
         task_rows = [_row(row) for row in self.db.execute(SELECT)] if self.tasks else []
-        deliveries = [self._row(row[0]) for row in self.db.execute('SELECT delivery_id FROM personal_deliveries')]
+        cursor = self.db.execute('SELECT * FROM personal_deliveries')
+        deliveries = {(row['canonical_task_id'], row['run_id'], row['generation']): row
+                      for row in (_delivery(cursor, raw) for raw in cursor.fetchall())}
         values = []
         for job in jobs:
             run = runs.get(job['run_id'])
@@ -169,11 +172,10 @@ class DeliveryService:
                 'conversation_id': run['conversation_id'] if run else None, 'character_id': run['character_id'] if run else None,
                 'generation': run['generation'] if run else 0, 'title': task['title'], 'state': task['state'],
                 'created_at': task['created_at'], 'updated_at': task['updated_at']})
+        job_run_counts = Counter(job_runs[run_id] for run_id in runs if run_id in job_runs)
         for value in values:
-            value['run_count'] = sum(1 for run in runs.values() if job_runs.get(run['run_id']) == value['job_id']) \
-                if value['job_id'] else len(task_runs.get(value['task_id'], ()))
-            delivery = next((row for row in deliveries if row['canonical_task_id'] == value['canonical_task_id'] and
-                             row['run_id'] == value['run_id'] and row['generation'] == value['generation']), None)
+            value['run_count'] = job_run_counts[value['job_id']] if value['job_id'] else len(task_runs.get(value['task_id'], ()))
+            delivery = deliveries.get((value['canonical_task_id'], value['run_id'], value['generation']))
             value['delivery'] = delivery
             value['revision'] = delivery['revision'] if delivery else 0
             value['verification_source'] = delivery['verification_source'] if delivery else None
@@ -209,7 +211,7 @@ class DeliveryService:
             if run_id in self.runs._redacted_runs: return None
             run = self.runs.get(run_id)
             if run is None or run['state'] not in ('completed', 'failed') or not run.get('delivery_eligible') or run.get('delivery_revoked'): return None
-            if run['scope_id'] and self.validate_scope:
+            if run['scope_id']:
                 try: self.validate_scope(run['scope_id'])
                 except ValueError: return None
             old = self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=?', (run_id,)).fetchone()
@@ -221,7 +223,9 @@ class DeliveryService:
                 raise DeliveryError('delivery_owner_changed')
             self._sources([task])
             result = run.get('result') or {}
-            job = next((row for row in self._job_rows() if row['job_id'] == task['job_id']), None)
+            from character_agent.services.jobs import job_record
+            job = job_record(self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (task['job_id'],)).fetchone(),
+                             private=True) if task['job_id'] else None
             if not summary and job: summary = (job.get('result') or {}).get('reply') or ''
             if not isinstance(summary, str): raise DeliveryError('invalid_delivery_summary', 400)
             artifacts = [{key: item[key] for key in ARTIFACT_FIELDS if key in item}
@@ -312,7 +316,7 @@ class DeliveryService:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
             self._version(value, expected_revision, generation)
-            if value['scope_id'] and self.validate_scope:
+            if value['scope_id']:
                 try: self.validate_scope(value['scope_id'])
                 except ValueError: raise DeliveryError('delivery_scope_revoked') from None
             tasks, _, _ = self._canonical()
@@ -329,7 +333,7 @@ class DeliveryService:
             try:
                 if value['task_id'] and self.tasks:
                     self.tasks.review_in_transaction(self.db, value['task_id'], state, decision, now)
-                if value['job_id'] and self.jobs:
+                if value['job_id']:
                     self.jobs._review_result(value['job_id'], value['run_id'], generation, state, decision, now)
                 if value['goal_id']:
                     self.db.execute('UPDATE personal_goals SET revision=revision+1,updated_at=? WHERE goal_id=?', (now, value['goal_id']))

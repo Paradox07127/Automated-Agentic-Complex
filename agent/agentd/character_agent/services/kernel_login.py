@@ -19,7 +19,6 @@ from infra.platform import make_private_dir, new_group_options, release_group, s
 TIMEOUT = 300  # seconds a sign-in waits for the browser
 EXIT_WAIT = 5  # seconds a sign-in CLI has to exit by itself once its output ends
 STATUS_SECONDS = 60  # how long a probed sign-in state holds
-DEEPSEEK_POLL = deepseek.DEEPSEEK_POLL  # seconds between sign-in probes while the DeepSeek desktop client is open
 # Codex otherwise writes its tokens to CODEX_HOME/auth.json; "keyring" fails instead of falling back to the file.
 CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
@@ -189,7 +188,7 @@ class KernelLogin:
         # The desktop client signs in to the ~/.dsh it shares with dsh; this waits until dsh sees that account.
         deepseek.wait_for_desktop_login(
             command, self._cancel(), lambda cmd: self._probe("deepseek", cmd)["signed_in"],
-            LoginFailed, poll_interval=DEEPSEEK_POLL, timeout=TIMEOUT, run=subprocess.run)
+            LoginFailed, timeout=TIMEOUT, run=subprocess.run)
 
     def _acp(self, agent, method):
         if method.get("type") == "terminal":
