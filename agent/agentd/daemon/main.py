@@ -911,7 +911,7 @@ def main(secret_store=None):
     signal.signal(signal.SIGINT, stop)
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
-    if server.character_agent is not None:
+    if chat and args.character is not None and server.character_agent is not None:
         warm_chat(server.character_agent)
     step(server.startup_stage)
     server.startup_stage = "publishing"

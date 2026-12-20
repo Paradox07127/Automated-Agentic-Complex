@@ -345,6 +345,14 @@ class DailyPassTests(unittest.TestCase):
         self.pipeline.run_day()
         self.assertEqual(len(self.calls), 1)
 
+    def test_a_pending_turn_of_today_does_not_hold_yesterday(self):
+        self.turn('yesterday', '我平时用 Blender', self.day)
+        self.caught_up()
+        self.turn('today', '今天说的话', datetime.datetime(2026, 12, 17, 4, 30).timestamp())
+        self.run_previous_day()
+        self.assertEqual(len(self.calls), 1, 'yesterday waits only for its own sources')
+        self.assertEqual(self.sent(), ['history:yesterday'])
+
     def test_a_long_day_sends_at_most_a_hundred_sources(self):
         for i in range(105): self.turn(f't{i}', f'第{i}句话', self.day + i)
         self.caught_up()

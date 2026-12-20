@@ -150,6 +150,7 @@ class Timeline:
                 self._drop_summaries("rowid > ?", (since - SEGMENT_S,))  # the segments that end after since
             self._save(now_rules.EMPTY)
             self.db.commit()
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return deleted
 
     def delete_hidden(self, hides):
@@ -167,6 +168,7 @@ class Timeline:
                 # Each later summary can carry earlier summaries forward through its context.
                 self._drop_summaries("rowid >= ?", (min([segment for _, segment in gone] + made),))
             self.db.commit()
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return len(gone)
 
     def clear_typed_text(self, dry=False):
@@ -180,6 +182,7 @@ class Timeline:
                             " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END")
             self._drop_summaries("typed = 1", ())
             self.db.commit()
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the revoked text must leave the -wal too
 
     def clear_trees(self):
         """window_text revoked or not allowed: every tree and clicked text's label goes; the rows stay."""
@@ -190,6 +193,7 @@ class Timeline:
                             " ELSE target END")  # a clicked text is named by the text itself
             self._drop_summaries("screen = 1", ())
             self.db.commit()
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def add_summary(self, segment, text, revision):
         """The summary of the segment that starts at segment, in place of an older one, when no summaries were dropped

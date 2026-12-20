@@ -134,6 +134,16 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(records[0]["target"]["title"], "Run")
         self.assertEqual(records[0]["tree"], {"mode": "diff", "text": "+ AXButton Run"})
 
+    def test_cleared_typed_text_is_left_in_neither_the_wal_nor_the_main_file(self):
+        target = {**row(0)["target"], "value": "SECRET-VALUE-42"}
+        self.timeline.ingest([row(self.now - 5, kind="type", text="SECRET-TYPED-42", target=target)])
+        self.timeline.db.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        self.timeline.clear_typed_text()
+        wal = self.root / "timeline.sqlite-wal"
+        for data in (wal.read_bytes() if wal.exists() else b"", (self.root / "timeline.sqlite").read_bytes()):
+            self.assertNotIn(b"SECRET-TYPED-42", data)
+            self.assertNotIn(b"SECRET-VALUE-42", data)
+
     def test_delete_hidden(self):
         self.timeline.ingest([row(T0 + 1), row(T0 + 2, app="Notes", bundle_id="com.apple.Notes")])
         self.assertEqual(self.timeline.delete_hidden(lambda window: window["app"] == "Notes"), 1)

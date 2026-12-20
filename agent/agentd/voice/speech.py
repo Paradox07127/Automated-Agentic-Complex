@@ -11,7 +11,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from brain.markers import Unsounded, unsounded
+from brain.markers import unsounded
 from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
@@ -443,6 +443,8 @@ class SpeechRelay:
                 state = "unknown"
             elif state == "interrupted":
                 speech.interrupted = True
+            elif state == "ended":
+                speech.interrupted = False  # it played to its end before a cut that marked it
             speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
             return True, None
@@ -468,9 +470,9 @@ class SpeechRelay:
                 return "", text
             total = max(speech.sent_samples, SpeechRelay._estimated_samples(text))
             share = min(1.0, max(0.0, speech.played_samples / total)) if total > 0 else 0.0
-            return Unsounded().feed(speech.text[:round(len(speech.text) * share)]), text
+            return text[:round(len(text) * share)], text
         share = min(1.0, max(0.0, speech.played_samples / speech.total_samples)) if speech.total_samples else 0.0
-        return Unsounded().feed(speech.text[:round(len(speech.text) * share)]), text  # without a sound cut in two
+        return text[:round(len(text) * share)], text
 
     def _expire(self, speech):
         if speech.played not in PLAYING:

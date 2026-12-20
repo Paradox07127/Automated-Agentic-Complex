@@ -420,9 +420,10 @@ class MemoryPipeline:
         if s.character in cursors:
             day = max(day, dt.date.fromisoformat(cursors[s.character]) + dt.timedelta(days=1))
         if day > last: return None
-        # The batch pass may still be writing the day's episodes.
-        if self.sources(): return None
+        # The batch pass may still be writing the day's episodes: a day waits for its own and earlier sources.
+        pending = min((dt.datetime.fromtimestamp(item['at']).date() for item in self.sources()), default=None)
         while True:
+            if pending is not None and pending <= day: return None
             mark_id = f'day:{day.isoformat()}:{s.character}'
             with memory.lock:
                 marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()

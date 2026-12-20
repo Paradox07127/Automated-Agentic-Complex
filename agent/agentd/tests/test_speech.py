@@ -877,6 +877,27 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(relay.heard_utterance(utterance_id), "甲乙，一二")
         self.assertEqual(relay.heard(ids[0]), ("甲乙，", "甲乙，"))
 
+    def test_a_clause_that_ended_after_the_cut_was_heard_whole(self):
+        _, relay = self.relay(segments=1)
+        utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四五六"])
+        self.collect(relay, 2)
+        relay.receipt(ids[0], "started", 0, 48000)
+        relay.receipt(ids[1], "started", 0, 48000)
+        relay.cancel_utterance(utterance_id, "client_cancel", immediate=True)  # clause 0's ended receipt still on its way
+        relay.receipt(ids[0], "ended", 44800, 48000)
+        relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
+        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，一二三")
+
+    def test_the_heard_share_is_of_the_words_not_of_the_inline_sounds(self):
+        for raw, heard in (("(clears throat)一二三四", "一二"), ("一二(clears throat)三四五六", "一二三")):
+            for total in (48000, None):
+                with self.subTest(raw=raw, total=total):
+                    speech = Namespace(text=raw, interrupted=True, total_samples=total, played_samples=24000,
+                                       sent_samples=48000 if total is None else 0)
+                    if total is None:
+                        speech.played_samples = SpeechRelay._estimated_samples(heard * 2) // 2
+                    self.assertEqual(SpeechRelay._heard_locked(speech)[0], heard)
+
     def test_clause_end_supersede_keeps_the_streaming_clause_across_a_generation_bump(self):
         # The clause streaming now goes on to its end although turn_generation moved.
         tts, relay, release = self.held(0, segments=10)

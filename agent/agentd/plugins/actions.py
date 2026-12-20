@@ -1,5 +1,7 @@
 """A user plug-in's action run as one line of hers: its prompt with the plug-in's settings filled in, plus what the user
 handed over. The turn offers no tool and writes no memory (character_agent.integration turn_mode)."""
+import re
+
 from plugins.manifest import text as pick
 
 MAX_TYPED = 2000  # characters of typed text, as a desktop /say
@@ -33,8 +35,9 @@ def run(server, plugin_id, action_id, typed=None, quote=None):
     if "selection" in inputs and not _quote(quote):
         return 400, {"error": "input_missing", "input": "selection"}
     prompt = pick(action["prompt"], server.reply_language_now())
-    for key, value in store.values(plugin_id).items():
-        prompt = prompt.replace("{" + key + "}", str(value))
+    values = store.values(plugin_id)
+    # One pass: a value holding "{key}" stays as it is.
+    prompt = re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], prompt)
     if "typed" in inputs:
         prompt += "\n\n" + typed
     name = f"{plugin_id}.{action_id}"

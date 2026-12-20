@@ -384,10 +384,20 @@ class RoutesTest(Scratch):
 
     def test_an_action_of_a_plug_in_that_is_off(self):
         self.install()
-        with running("light_ai"):
+        with running("light_ai"), patch.object(self.server.errors, "record") as record:
             self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
                              (409, {"error": "plugin_off", "plugin": ID}))
         self.assertEqual(self.said, [])
+        record.assert_not_called()  # a switch the user turned off, not an agentd error
+
+    def test_a_setting_value_is_not_expanded_again(self):
+        action = {"id": "ask", "title": "Ask", "inputs": [], "prompt": "{target} {other} {unknown}"}
+        settings = [{**EXAMPLE["settings"][0], "options": [{"value": "{other}", "label": "x"}], "default": "{other}"},
+                    {**EXAMPLE["settings"][0], "key": "other", "options": [{"value": "B", "label": "B"}], "default": "B"}]
+        self.install(changed(actions=[action], settings=settings))
+        with running("light_ai"):
+            request(self.server, "POST", f"/plugins/{ID}/actions/ask", {})
+        self.assertEqual(self.said[0][0], "{other} B {unknown}")
 
     def test_an_action_missing_its_input(self):
         action = {"id": "explain", "title": "Explain", "inputs": ["selection", "typed"], "prompt": "Explain."}

@@ -203,8 +203,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
-        # A request made for a character no longer current is an expected race, not an agentd error.
-        if code >= 400 and not self._error_recorded and reply != "character_changed":
+        # A request made for a character no longer current is an expected race, not an agentd error; a plug-in switched
+        # off or no character chosen is a state.
+        if code >= 400 and not self._error_recorded and reply not in ("character_changed", "plugin_off", "no_character"):
             route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
             detail = data.get("detail") if isinstance(data, dict) else None

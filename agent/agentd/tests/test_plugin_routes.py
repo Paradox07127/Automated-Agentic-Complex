@@ -47,6 +47,12 @@ class PluginRoutesTest(unittest.TestCase):
         server.mouth = object()
         self.assertEqual(request(server, "POST", "/interaction/tap", {}), (200, {"kind": None}))
 
+    def test_no_character_is_a_state_not_an_error(self):
+        self.server.no_character = True
+        with patch.object(self.server.errors, "record") as record:
+            self.assertEqual(request(self.server, "GET", "/character/state"), (409, {"error": "no_character"}))
+        record.assert_not_called()
+
     def test_quiet_and_meeting_without_any_plugin(self):
         server = self.server
         with patch.dict(plugins.resolved, dict.fromkeys(plugins.resolved, False)):
