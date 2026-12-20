@@ -13,7 +13,12 @@ from support import enable_plugins
 
 
 class DescribeGuardTest(unittest.TestCase):
+    def test_pi_shell_row_is_off_while_the_tasks_plugin_is(self):
+        actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": True})
+        self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"})
+
     def test_pi_shell_row_says_whether_its_tools_wait_for_a_card(self):
+        enable_plugins(self, "personal_agent")
         for setting, reason in ((True, "approval_cards"), (False, "runs_without_approval")):
             with self.subTest(setting=setting):
                 actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": setting})

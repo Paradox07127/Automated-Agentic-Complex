@@ -304,7 +304,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 工具、MCP、Skills 与问题
 
-`services/interactions.py` 管理持久问题、答案版本和单次审批。内核在对话里用自己的工具、MCP 服务和 Skills；Pi 读用户自己的 Pi 配置（见 `pi-runtime/RUNTIME.md`）。agentd 不另设 MCP 或 Skills 网关。工具授权见[工具网关](tool-gateway.md)。
+`services/interactions.py` 管理持久问题、答案版本和单次审批。内核在对话里用自己的工具、MCP 服务和 Skills；Pi 只在「派发任务与定时任务」（`personal_agent`）开着时这样，并读用户自己的 Pi 配置（见 `pi-runtime/RUNTIME.md`），关着时 Pi 的对话回合只带产品工具。agentd 不另设 MCP 或 Skills 网关。工具授权见[工具网关](tool-gateway.md)。
 
 ### 任务、取消与续接
 

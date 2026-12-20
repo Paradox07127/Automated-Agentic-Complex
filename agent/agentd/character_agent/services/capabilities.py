@@ -1,5 +1,11 @@
 """Implementation facts, separate from discovery, login and real-task evidence."""
 from character_agent.harness.registry import HARNESSES
+from infra import plugins
+
+
+def own_tools_in_chat(backend):
+    """Whether the main chat gets the kernel's own tools: Pi's only while 「派发任务与定时任务」 is on."""
+    return backend != "pi" or plugins.on("personal_agent")
 
 
 def describe(config, selected=None, *, computer_use_ready=False, kernel_web=frozenset(), search_ready=False):
@@ -50,5 +56,6 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
     if backend == "pi":
         # Pi's own shell and file tools in the Workspace; pi_tool_approval puts bash, powershell, write and edit on cards.
         value["features"]["native_shell"] = {"implemented": True, "enabled": True,
-            "reason": "approval_cards" if config.get("pi_tool_approval", True) else "runs_without_approval"}
+            "reason": "approval_cards" if config.get("pi_tool_approval", True) else "runs_without_approval"} \
+            if own_tools_in_chat(backend) else {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"}
     return value

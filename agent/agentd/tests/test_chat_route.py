@@ -83,6 +83,28 @@ class ChatRouteTests(unittest.TestCase):
         self.assertTrue(self.sessions[0].calls)
         self.assertTrue(self.sessions[0].tool_definitions)
 
+    def test_pi_own_tools_join_the_main_chat_only_with_the_tasks_plugin(self):
+        from infra import plugins
+        seen, factory = [], self.c.session_factory_override
+        self.c.session_factory_override = lambda d: seen.append(getattr(self.c._turn, 'native_tools', None)) or factory(d)
+        for backend, tasks, own in (('pi', False, False), ('pi', True, True), ('claude', False, True),
+                                    ('codex', False, True)):
+            with self.subTest(backend=backend, tasks=tasks), patch.dict(plugins.resolved, {'personal_agent': tasks}):
+                config = {'backend': backend, 'runtime_source': 'bundled' if backend == 'pi' else 'local'}
+                self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
+                self.c.configure(config)
+                del seen[:]
+                self.say('早上好')
+                self.assertEqual(seen, [own])
+                self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
+                self.c.configure(config)
+                del seen[:]
+                self.c.prewarm()
+                started = len(self.sessions)
+                self.say('早上好')
+                # The main session, then the side spare without own tools; the turn takes the warm one over.
+                self.assertEqual((seen, len(self.sessions)), ([own, False], started))
+
     def test_a_codex_prewarm_is_the_session_the_first_typed_turn_runs_on(self):
         self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
         self.c.prewarm()

@@ -19,7 +19,7 @@ from character.binding import bound, effective, motion_service_available
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
-from character_agent.services.capabilities import describe as describe_capabilities
+from character_agent.services.capabilities import describe as describe_capabilities, own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
@@ -1376,7 +1376,7 @@ class CharacterAgentController:
             return
         # The tools a remembered typed turn on the main session runs with (_prepare's native).
         native = True
-        self._turn.native_tools = native
+        self._turn.native_tools = native and own_tools_in_chat(backend)
         try:
             session = runtime.warm_session(harness_tools=native)
         finally:
@@ -2064,7 +2064,7 @@ class CharacterAgentController:
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
         # Only the user's own remembered turn gets the harness's own file and shell tools; no other turn reuses its session.
-        self._turn.native_tools = native
+        self._turn.native_tools = native and own_tools_in_chat(runtime.backend)
         try:
             # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.
             with self.tools.session(SessionKey("character", line_id,

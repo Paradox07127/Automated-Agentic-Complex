@@ -443,6 +443,17 @@ describe("Pi's own section of 角色内核", () => {
     expect(sent('PUT', '/character/runtime')).toEqual({ pi_tool_approval: false });
   });
 
+  it('locks 工作区 and the approval switch while 派发任务与定时任务 is off', () => {
+    pluginsOn('light_ai');
+    render(<Harness d={pi()}><KernelGroup /></Harness>);
+    openSteps();
+    for (const id of ['workspace', 'piApproval']) {
+      const r = row(id)!;
+      expect(r.closest('[aria-disabled="true"]') ?? r.querySelector('[aria-disabled="true"]')).not.toBeNull();
+      expect(r.textContent).toContain('开启「派发任务与定时任务」后可用');
+    }
+  });
+
   it("reads 未启动 before a Pi session started, and the kernel table, not the card, shows the SDK version once one did", async () => {
     const piRow = () => within(screen.getByRole('grid', { name: '内核' })).getByRole('row', { name: /Pi/ });
     render(<Harness d={pi({ pi_session: null })}><KernelGroup /></Harness>);

@@ -609,7 +609,8 @@
     "path": "パス",
     "approvalHead": "承認",
     "needsApproval": "承認が必要",
-    "notStarted": "未起動"
+    "notStarted": "未起動",
+    "tasksOff": "「タスクとスケジュール」をオンにすると使えます"
   },
   "kernelRoutes": {
     "purpose": {

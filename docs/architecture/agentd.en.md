@@ -304,7 +304,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Tools, MCP, Skills, and questions
 
-`services/interactions.py` manages persistent questions, answer versions, and one-time approvals. In conversations the AI Engine uses its own tools, MCP servers, and Skills; Pi reads the user's own Pi config (see `pi-runtime/RUNTIME.md`). agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
+`services/interactions.py` manages persistent questions, answer versions, and one-time approvals. In conversations the AI Engine uses its own tools, MCP servers, and Skills; Pi does so only while **Tasks & Schedules** (`personal_agent`) is on, and then reads the user's own Pi config (see `pi-runtime/RUNTIME.md`); with it off, Pi's chat turns get only product tools. agentd adds no MCP or Skills gateway of its own. Tool authorization is in the [tool gateway](tool-gateway.en.md).
 
 ### Tasks, cancellation, and resumption
 

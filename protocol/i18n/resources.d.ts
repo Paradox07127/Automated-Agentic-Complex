@@ -8950,7 +8950,8 @@ export interface Resources {
       "path": "路径",
       "approvalHead": "审批",
       "needsApproval": "需审批",
-      "notStarted": "未启动"
+      "notStarted": "未启动",
+      "tasksOff": "开启「派发任务与定时任务」后可用"
     },
     "kernelRoutes": {
       "purpose": {

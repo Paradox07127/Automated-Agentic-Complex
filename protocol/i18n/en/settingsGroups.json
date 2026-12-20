@@ -613,7 +613,8 @@
     "path": "Path",
     "approvalHead": "Approval",
     "needsApproval": "Needs approval",
-    "notStarted": "Not started"
+    "notStarted": "Not started",
+    "tasksOff": "Available once Tasks & Schedules is on"
   },
   "kernelRoutes": {
     "purpose": {

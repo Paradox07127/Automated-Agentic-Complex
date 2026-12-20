@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { defaultWorkspaceText } from '../../../bridge/platformText';
 import i18next from '../../../i18n';
+import { usePlugins } from '../../../shell/plugins';
 import { Btn, Missing, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
@@ -20,8 +21,8 @@ const PI_APPROVED: ReadonlySet<string> = new Set(['bash', 'powershell', 'write',
 const PI_TOOL_MISSING = ['bash_not_found', 'powershell_not_found', 'rg_not_found', 'fd_not_found'] as const;
 const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (PI_TOOL_MISSING as readonly string[]).includes(why);
 
-/** 工作区: where her files go; a picked folder is a draft. */
-export function WorkspaceRow({ indent }: { indent?: boolean }) {
+/** 工作区: where her files go; a picked folder is a draft. `off`: why the row is unavailable. */
+export function WorkspaceRow({ indent, off }: { indent?: boolean; off?: string }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, caps } = useSettings();
   const bridge = getBridge();
@@ -40,8 +41,10 @@ export function WorkspaceRow({ indent }: { indent?: boolean }) {
     <SetRow
       id="workspace"
       title={labelOf('workspace')}
-      desc={t('kernelPi.workspaceDesc')}
+      desc={off ?? t('kernelPi.workspaceDesc')}
       indent={indent}
+      disabled={off != null}
+      disabledReason={off}
       control={
         <>
           <code className={styles.path}>{workspace ? String(workspace) : defaultWorkspaceText()}</code>
@@ -65,6 +68,8 @@ export function KernelPi({ children }: { children?: ReactNode }) {
     ? [...piSession.builtin_tools.map((t): [string, null] => [t, null]), ...Object.entries(piSession.builtin_tools_unavailable)]
     : [];
   const piApproval = model.value('piApproval') === true;
+  // Pi's own tools join the chat only while 派发任务与定时任务 runs.
+  const toolsOff = usePlugins().personal_agent ? undefined : t('kernelPi.tasksOff');
   // Only a saved, ready Pi knows its model has no catalog price; the cap then never stops a run.
   const unpriced = runtime!.selected === 'pi' && runtime!.ready && runtime!.wire.capability_flags?.catalog_priced === false;
   return (
@@ -72,9 +77,11 @@ export function KernelPi({ children }: { children?: ReactNode }) {
       <SetRow
         id="piApproval"
         title={labelOf('piApproval')}
-        desc={piApproval ? t('kernelPi.approval.descOn') : t('kernelPi.approval.descOff')}
-        descTone={piApproval ? undefined : 'attention'}
+        desc={toolsOff ?? (piApproval ? t('kernelPi.approval.descOn') : t('kernelPi.approval.descOff'))}
+        descTone={piApproval || toolsOff ? undefined : 'attention'}
         info={t('kernelPi.approval.info')}
+        disabled={toolsOff != null}
+        disabledReason={toolsOff}
         control={c.toggle('piApproval', labelOf('piApproval'))}
       />
       <SetRow
@@ -83,7 +90,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         desc={unpriced ? t('kernelPi.maxCost.unpriced') : t('kernelPi.maxCost.desc')}
         control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true }, unpriced, t('kernelPi.maxCost.unpricedShort'))}
       />
-      <WorkspaceRow />
+      <WorkspaceRow off={toolsOff} />
       <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />
       {children}
       {shown('piTools') &&
