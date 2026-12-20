@@ -204,15 +204,16 @@ class VmdImportTests(unittest.TestCase):
         toes_q=bake['Q'][:,rig.humanoid['leftToes']]
         self.assertGreater(np.max(np.abs(toes_q[30]-toes_q[0])),0.05)
 
-    def package(self,face=None):
-        """The authored rig as a package (agentd's motion fixture), with face as its original-face-controls.json."""
+    def package(self,face=None,extra=()):
+        """The authored rig as a package (agentd's motion fixture), with face as its original-face-controls.json and each
+        (name, document) of extra in its animation folder."""
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
         from test_motion_tool import motion_fixture
         from support import pack
         from character_library import Package
         tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
         if face:
-            for name,doc in [('original-face-controls.json',face),('emotion-lipsync.json',dict(default='normal'))]:
+            for name,doc in [('original-face-controls.json',face),('emotion-lipsync.json',dict(default='normal')),*extra]:
                 (tree/'animation'/name).write_text(json.dumps(doc),encoding='utf-8')
         return Package(pack(tree))
     def imported(self,package,vmd,**options):
@@ -241,9 +242,48 @@ class VmdImportTests(unittest.TestCase):
             with self.subTest(**options):
                 stage,report=self.imported(package,body,duration=2,camera=camera,**options)
                 doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
-                rate=doc['frame_rate'];self.assertEqual(len(doc['cuts']),1)
+                rate=doc['frame_rate'];self.assertEqual((rate,len(doc['cuts']),doc['frames']),(30,1,61))
                 self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
                 self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
+    def testATwistRollPast180DegreesDoesNotFlipItsShareAcrossBlocks(self):
+        from types import SimpleNamespace
+        from agentic_complex_build.mmd import rotation
+        conv=VmdToNative.__new__(VmdToNative);x=np.array([1.,0,0])
+        conv.rig=SimpleNamespace(q0=np.array([[0.,0,0,1]]*2));conv.twist=[(0,x,1,[(1,x)],[.25])]
+        lq=rotation.from_rotvec(np.deg2rad([[[179.,0,0]],[[181.,0,0]]]));last={};rolls=[]
+        for f in range(2):
+            q=np.array([[[0.,0,0,1]]*2]);conv.spread_twists(q,lq[f:f+1],last);rolls.append(np.rad2deg(rotation.as_rotvec(q[0,1])[0]))
+        np.testing.assert_allclose(rolls,[44.75,45.25])
+    def testAPairedMorphTrackOfTheSameLengthKeepsADenseLongDanceAt30Fps(self):
+        from agentic_complex_build.mmd.io import detect_source_fps
+        dense=Vmd(bones=[BoneKey('a',i,(),()) for i in range(3601)])
+        self.assertEqual(detect_source_fps(dense,Vmd(morphs=[MorphKey('a',3600,1)])),30.0)
+        self.assertEqual(detect_source_fps(dense),60.0)
+    def testCameraEasingIsSolvedOncePerInterpolationGroup(self):
+        from unittest import mock
+        from agentic_complex_build.mmd import camera as mmd_camera
+        keys=[(i,float(i),(0,0,0),(0,0,0),bytes([20,107,20,107]*6),30,0) for i in range(100)]
+        with mock.patch.object(mmd_camera,'bezier',wraps=mmd_camera.bezier) as eased:
+            sampled=mmd_camera.sample(keys,0,100,frame_times=np.arange(100)+.5)
+        self.assertEqual(eased.call_count,6)
+        np.testing.assert_allclose(sampled['distance'][:99],np.arange(99)+.5,atol=1e-3)
+    def testPrerollDelaysTheMusicAndTheCameraWithTheBody(self):
+        body,camera,music=self.root/'body.vmd',self.root/'camera.vmd',self.root/'music.wav'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',90,(0,0,0),(0,0,0,1))]),body)
+        lin=bytes([20,107,20,107]*6)
+        write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),(31,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
+        with wave.open(str(music),'wb')as w:
+            w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*3))
+        stage,report=self.imported(self.package(),body,duration=2,camera=camera,bgm=music,preroll=.5)
+        doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
+        self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
+        self.assertEqual(report['bgm']['source_start_seconds'],-.5)
+    def testFaceInputsNeedNoSchemaAndThePaletteMayLackBlink(self):
+        from agentic_complex_build.import_vmd import package_face
+        # A palette at the fixed name the presentation does not list.
+        package=self.package(dict(controls=[],poses=[],lipsync_groups=[]),[('palette-contract.json',dict(clips=[]))])
+        controls,_,_,blink=package_face(package)
+        self.assertEqual((controls['controls'],blink),([],None))
 
 
 if __name__=='__main__':unittest.main()

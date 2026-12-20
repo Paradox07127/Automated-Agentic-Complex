@@ -8,7 +8,7 @@ import io
 import numpy as np
 from character import pack_rows
 from character_library import read_json
-from .common import canonical_json, need, sha256_bytes
+from .common import need
 from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
@@ -54,14 +54,15 @@ def skin_quality(model, rig_doc, q, t, loop=False):
 
 def seat_offset(package):
     """Unity rig root offset from the pelvis to the seat centre, averaged over the authored seat loop; None without seat anchors
-    or an affordance seat use."""
+    of that loop, an affordance seat use or rig-profile.json."""
     files = set(pack_rows.names(read_json(package.resolve(package.native_entry['presentation'])), 'interaction'))
     if 'interaction/seat-anchors.json' not in files or 'interaction/affordance-uses.json' not in files: return None
     interaction = package.root/'interaction'; anchors = read_json(interaction/'seat-anchors.json')
     # The host's choice of the loop: the affordance seat use's.
     loop = next((u['loop'] for u in read_json(interaction/'affordance-uses.json')['uses'] if u['surface'] == 'seat'), None)
     if loop is None: return None
-    samples = next(c['samples'] for c in anchors['clips'] if c['name'] == loop)
+    samples = next((c['samples'] for c in anchors['clips'] if c['name'] == loop), None)
+    if not samples or not (interaction/'rig-profile.json').is_file(): return None
     offset = np.mean([np.subtract(s['seat_centre'], s['pelvis']) for s in samples], 0)
     frame = read_json(interaction/'rig-profile.json')['frame']
     # The anchors' axes are the profile's left/up/forward rows in Unity rig coordinates.
@@ -79,7 +80,7 @@ class LiveRetarget:
     def __init__(self, package, cache_dir):
         """package: the character_library Package of the target character."""
         self.rig_doc, self.rig_package = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
-        self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_dir)
+        self.secondary, _ = secondary_fit.load(package, cache_dir)
         # None when the package has no usable idle clip.
         self.reference = style_retarget.load_reference(package, cache_dir); self.stand = style_retarget.load_stand()
         self.seat_offset = seat_offset(package)
@@ -87,7 +88,6 @@ class LiveRetarget:
 
     def skeleton(self, doc):
         self.sk = check_skeleton(doc); self.convert = SomaToRig(self.rig, doc, self.stand, self.reference)
-        self.skeleton_sha256 = sha256_bytes(canonical_json(doc))
         # The character's stand pose on the rig (Q, T), each (1, N, 4/3); None without a matching stand reference.
         key = self.stand_keyframe(0.0); self.stand_pose = None
         if key is not None:
@@ -232,10 +232,8 @@ class LiveRetarget:
             # Approximation: the seat centre keeps the authored seat loop's offset from the pelvis instead of a skinned measure.
             pelvis = t[:, hips]
             tracks.update(seat_centre=(pelvis+self.seat_offset).tolist(), pelvis=pelvis[:, 1].tolist())
-        provenance = dict(kind=KIND, npz_sha256=sha256_bytes(npz_bytes), slot=0, model=model, foot_lock=True,
-                          skeleton_sha256=self.skeleton_sha256, rig_package=self.rig_package,
-                          coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX',
-                          secondary_sha256=self.secondary_sha256, removed_travel_m=removed,
+        provenance = dict(kind=KIND, slot=0, model=model, foot_lock=True, rig_package=self.rig_package,
+                          coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX', removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
                                        pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm,
                                        **skin_quality(self.secondary, self.rig_doc, q, t, loop=kind in ('window_loop', 'sit_loop'))),

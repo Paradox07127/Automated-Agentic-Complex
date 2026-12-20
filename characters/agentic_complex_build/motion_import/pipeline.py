@@ -24,7 +24,9 @@ def import_file(package, path, fmt, stage, *, take=0, title=None, bgm=None, bgm_
         return vmd.import_file(package, path, stage, title=title, bgm=bgm, bgm_start=bgm_start, foot_lock=foot_lock,
                                camera=camera, morph=morph, progress=progress, identity=identity)
     if camera is not None or morph is not None: raise bad_source('a camera or face VMD goes only with a VMD body motion')
-    if fmt == 'generated': return generated.import_file(package, path, stage, title=title)
+    if fmt == 'generated':
+        if take != 0 or bgm or bone_map or not foot_lock: raise bad_source('a generated motion takes no take, music, bone map or foot lock setting')
+        return generated.import_file(package, path, stage, title=title)
     module = formats.importer(fmt)
     motion = module.load(path, take, {'bone_map': bone_map})
     return import_take(package, motion, stage, title=title, bgm=bgm, bgm_start=bgm_start, foot_lock=foot_lock,

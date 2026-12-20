@@ -133,12 +133,11 @@ def _optional_object(x): return x is None or isinstance(x, dict)
 def _strings(x): return isinstance(x, list) and all(map(_string, x))
 
 
-def _check(kind, path, doc, spec, optional=None):
-    """doc has exactly spec's keys plus any of optional's, each passing its test; the error names the first key that does not."""
+def _check(kind, path, doc, spec):
+    """doc has spec's keys, each passing its test, and any others; the error names the first key that does not."""
     if not isinstance(doc, dict): raise ValueError('invalid_%s: %s' % (kind, path or 'document'))
-    allowed = dict(spec, **(optional or {}))
-    for key in [*spec, *doc]:
-        if key not in doc or key not in allowed or not allowed[key](doc[key]):
+    for key in spec:
+        if key not in doc or not spec[key](doc[key]):
             raise ValueError('invalid_%s: %s' % (kind, path + '.' + key if path else key))
 
 
@@ -154,7 +153,7 @@ _FILES = dict(source=dict(file=_string, name=_optional_string),
 
 
 def check_index(doc):
-    _check('index', '', doc, dict(schema=lambda x: x == INDEX_SCHEMA, imports=lambda x: isinstance(x, list)))
+    _check('index', '', doc, dict(imports=lambda x: isinstance(x, list)))
     for n, entry in enumerate(doc['imports']):
         path = 'imports[%d]' % n
         _check('index', path, entry, _ENTRY)
@@ -170,7 +169,7 @@ _PROJECT = dict(title=_string, role=_optional_string, place_frame=lambda x: x is
 
 
 def check_mmd_index(doc):
-    _check('index', '', doc, dict(schema=_string, entries=lambda x: isinstance(x, list)))
+    _check('index', '', doc, dict(entries=lambda x: isinstance(x, list)))
     spec = dict(id=_string, title=_string, duration_s=_number, created_at=_string, removed_at=_optional_string,
                 source=_object, morph=_optional_object, camera=_optional_object, bgm=_optional_object, foot_lock=_bool,
                 has_face=_bool, project=_optional_object, failures=_object)

@@ -101,6 +101,20 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.slots, {(0, 'ps-t0'): ('Textures/a.dds', [('plain', 1, None)])})
         self.assertEqual(plan.used(), ['plain'])
 
+    def test_a_texture_only_two_switches_together_choose_is_warned(self):
+        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\n'+key('A', '$a')+key('B', '$b')+
+               '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$both = ($a == 1 && $b == 1)\n'+COMPONENT+
+               '\n[CommandList_Draw0]\nif $both\n    ps-t0 = ResourceA\nendif\ndrawindexed = 3, 0, 0\n\n[ResourceA]\nfilename = Textures/a.dds\n')
+        plan = self.plan(self.mod(ini, {'Textures/a.dds': dds()}))
+        self.assertEqual(plan.warnings, ['condition_unsupported:TextureOverride_Component0'])
+
+    def test_a_menu_picture_of_one_byte_per_channel_pixels_is_downsampled_without_the_block_path(self):
+        header = bytearray(124)
+        struct.pack_into('<7I', header, 0, 124, 0x1007, 128, 128, 0, 0, 1)
+        struct.pack_into('<2I4s', header, 72, 32, 0x4, b'DX10')
+        (self.root/'menu.dds').write_bytes(b'DDS '+bytes(header)+struct.pack('<5I', 28, 3, 0, 1, 0)+bytes(128*128*4))
+        self.assertTrue(mod_settings.picture(self.root/'menu.dds').startswith('data:image/png;base64,'))
+
 
 if __name__ == '__main__':
     unittest.main()

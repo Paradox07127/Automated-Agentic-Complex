@@ -57,10 +57,10 @@ GROUPS = [
 POOL_TYPES = {'event', 'tier', 'activity', 'speech', 'intent', 'fidget', 'click_reaction', 'point', 'idle_variant', 'seat', 'chain',
               'base', 'bridge', 'binding'}
 # Archive clip curve_provenance kinds a clip's origin reads: import_vmd.encode_clip and motion_import.bake.KIND write the
-# imported ones, import_generated.KIND the generated; every other kind is the game's own frames (or a retarget of another
+# imported ones, import_generated.KIND and the builder's weight transfers the generated; every other kind is the game's own frames (or a retarget of another
 # character's). A window takes its source clip's origin.
 IMPORTED_KINDS = {'external-vmd-retargeted-linear-samples', 'humanoid-retargeted-linear-samples'}
-GENERATED_KINDS = {'generated-soma-retargeted-linear-samples'}
+GENERATED_KINDS = {'generated-soma-retargeted-linear-samples', 'authored-weight-transfer'}
 ACTIVITY_GROUP = {'relax': 'rest', 'sleep': 'rest', 'yawn': 'rest', 'fidget': 'idle', 'think': 'session.thinking',
                   'wait': 'speech', 'react': 'speech', 'welcome_back': 'click', 'seat': 'seat'}
 
@@ -983,7 +983,7 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
         ends, meta, failed = archive_frames(archive_path, list(clips), humanoid)
     else:
         ends, failed = {}, [n for n in clips if n not in previous['poses']]
-        meta = {n: read(root/r['file']) for n, r in clips.items() if n not in failed}
+        meta = {n: read(root/r['file']) for n, r in clips.items()}
     clips.update({n: r for n, r in (added or {}).items() if n not in clips})
     return graph(character, documents, clips, read(root/archive['rig']['file']), ends, meta,
                  failed + [n for n in (added or {}) if n not in ends], previous, humanoid)

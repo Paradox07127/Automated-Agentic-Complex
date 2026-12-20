@@ -20,7 +20,7 @@ CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map 
 }
 
 
-def built(clips=CLIPS, moves=None):
+def built(clips=CLIPS, moves=None, meta=None):
     documents = {
         "animation/intent-motion-map.json": {"crossfade_seconds": 0.25, "clips": {n: r[4] for n, r in clips.items()},
                                              "activities": {"fly": {"*": ["fly_start"]}, "fidget": {"*": ["nod"]}}},
@@ -31,7 +31,7 @@ def built(clips=CLIPS, moves=None):
     }
     for move, source in (moves or {}).items():
         documents["interaction/motion-metadata.json"]["clips"][move]["transition_from"] = source
-    return graph("demo", documents, {n: {"length": r[0], "loop": r[1]} for n, r in clips.items()}, None, {})
+    return graph("demo", documents, {n: {"length": r[0], "loop": r[1]} for n, r in clips.items()}, None, {}, meta)
 
 
 class RestingEdgeTest(unittest.TestCase):
@@ -46,6 +46,10 @@ class RestingEdgeTest(unittest.TestCase):
         """The runtime does not blend her from the air down to her base: no edge stands for that, a note does."""
         doc = built()
         self.assertEqual([(e["from"], e["to"]) for e in doc["edges"] if e["from"] == "fly_loop"], [])
+
+    def test_a_weight_transfer_clip_is_generated(self):
+        doc = built(meta={"nod": {"curve_provenance": {"kind": "authored-weight-transfer"}}})
+        self.assertEqual({c["name"]: c["origin"] for c in doc["clips"]}["nod"], "generated")
 
 
 class ChainEditExitTest(unittest.TestCase):
@@ -62,6 +66,13 @@ class ChainEditExitTest(unittest.TestCase):
                 apply({"op": "set", "clip": "nod", key: "fly_loop"}, entries, {}, clips, {}, set())
                 found = problems_of({"clips": entries}, before, metadata, None, [], {}, clips, ({"chains": {}}, {"chains": {}}))
                 self.assertIn("stance_breaks:nod>fly_loop", found)
+
+    def test_a_pooled_clip_s_chain_follows_its_source_return_before_its_next(self):
+        from agentic_complex_build.motion_families import check_families
+        families = {"hub": "stand", "bridges": [], "bases": ["stand"],
+                    "clips": {"wave": {"start": "stand", "end": "lean"}, "base_loop": {"start": "stand", "end": "stand"}}}
+        mapping = {"clips": {"wave": {"next": "wave"}}}
+        self.assertEqual(check_families(families, mapping, {"wave": {"stance_start": "stand"}}, {"wave"}, {"wave": "base_loop"}), {})
 
 
 class ChainProposalTest(unittest.TestCase):
@@ -104,6 +115,7 @@ class ChainProposalTest(unittest.TestCase):
     def test_a_game_clip_keeps_the_game_s_hold_and_blend(self):
         self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": 3.0}), ["game_clip:game_loop"])
         self.assertEqual(self.chain({"op": "blend", "clip": "game_loop", "seconds": 0.5}), ["game_clip:game_loop"])
+        self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": None}), ["game_clip:game_loop"])
 
     def test_an_imported_clip_takes_a_new_hold_and_blend(self):
         stage = self.chain({"op": "set", "clip": "own_loop", "hold": 3.0},

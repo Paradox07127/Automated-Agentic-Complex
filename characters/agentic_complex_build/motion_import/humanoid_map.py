@@ -131,7 +131,7 @@ def finger_arrays(mapping, xyz, R):
 def canonical_arrays(mapping, chain, xyz, R):
     """Source positions (F, S, 3) and global rotations (F, S, 3, 3) on CANONICAL; frame 0 must be the neutral pose.
 
-    With an empty chain mapping has Spine1, Spine2 and Chest or they go between Hips and Neck1 by SPINE_HEIGHTS; a missing
+    Spine1, Spine2 and Chest that mapping lacks come from the chain, or without one go between Hips and Neck1 by SPINE_HEIGHTS; a missing
     Neck1 goes between Head and the chain's end (Hips without a chain). Finger names in mapping are left out."""
     xyz = np.asarray(xyz, float); R = np.asarray(R, float)
     F = len(xyz); at = {name: j for j, name in enumerate(CANONICAL)}
@@ -154,12 +154,13 @@ def canonical_arrays(mapping, chain, xyz, R):
     neck = out[:, at['Neck1']]
     if n == 0 and all(name in mapping for name in ('Spine1', 'Spine2', 'Chest')): spine = []
     elif n == 0:
-        hips = mapping['Hips']; synthesized += ['Spine1', 'Spine2', 'Chest']
+        hips = mapping['Hips']; synthesized += [name for name in ('Spine1', 'Spine2', 'Chest') if name not in mapping]
         spine = [(_between('Hips', 'Neck1', name, xyz[:, hips], neck), R[:, hips]) for name in ('Spine1', 'Spine2', 'Chest')]
     elif n == 1: spine = [(c[0], r[0]), (c[0] + (neck - c[0]) / 3, r[0]), (c[0] + 2 * (neck - c[0]) / 3, r[0])]
     elif n == 2: spine = [(c[0], r[0]), ((c[0] + c[1]) / 2, r[0]), (c[1], r[1])]
     else: spine = [(c[0], r[0]), (c[n // 2], r[n // 2]), (c[n - 1], r[n - 1])]
-    for name, (position, rotation) in zip(('Spine1', 'Spine2', 'Chest'), spine): put(name, position, rotation)
+    for name, (position, rotation) in zip(('Spine1', 'Spine2', 'Chest'), spine):
+        if name not in mapping: put(name, position, rotation)
     warnings += _synthesized(synthesized)
     for side in ('Left', 'Right'):
         if side + 'Shoulder' not in mapping:

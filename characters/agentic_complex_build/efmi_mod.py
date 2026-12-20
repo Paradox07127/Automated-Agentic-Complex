@@ -118,6 +118,7 @@ class Draw:
     count: int | None
     first: int | None
     entry: Entry
+    base: int = 0
 
 
 @dataclass
@@ -174,6 +175,8 @@ class Segment:
     split: tuple = ()
     # The innermost custom shader of EfmiMod.shader_states the call is drawn under.
     state: str | None = None
+    # The base vertex added to each index the call draws.
+    base: int = 0
 
 
 @dataclass
@@ -192,6 +195,8 @@ class Component:
     custom_shaders: list
     # The RW buffers a reached line binds as a vertex stream, the custom shaders writing them, and whether one is bound at the draw.
     deform: dict | None
+    # Whether a later geometry draw binds other buffers than the first, whose streams are the ones read.
+    mixed_buffers: bool = False
 
 
 @dataclass
@@ -216,7 +221,8 @@ class EfmiMod:
     skeleton: dict[int, tuple[int, int]] = field(default_factory=dict)
     bones_count: int | None = None
     # Meshes/Components.buf: buffer name -> its semantics.
-    layouts: dict = field(default_factory=dict)
+    # None when Meshes/Components.buf does not read as a JSON object.
+    layouts: dict | None = field(default_factory=dict)
     # Each variable after [Constants], the EFMI registration and one [Present] ran, as numbers.
     defaults: dict = field(default_factory=dict)
     components: dict[int, Component] = field(default_factory=dict)
@@ -318,16 +324,16 @@ def target(value):
 
 
 def reach(entries, by_name, seen):
-    """`entries` with the lines of each command list they run or ref spliced in after the line, under that line's blocks."""
+    """`entries` with the lines of each command list they run or ref spliced in after the line, under that line's blocks; `seen`
+    holds the sections on the way here, which are not entered again."""
     out = []
     for e in entries:
         out.append(e)
         name = target(e.value)
         if (e.key in ('run', 'pre run', 'post run') or e.value.lower().startswith('ref ')) and name.startswith('commandlist') and \
                 name in by_name and name not in seen:
-            seen.add(name)
             out += [Entry(c.key, c.value, e.conditions+c.conditions, c.part, e.blocks+c.blocks)
-                    for c in reach(by_name[name].entries, by_name, seen)]
+                    for c in reach(by_name[name].entries, by_name, seen | {name})]
     return out
 
 
@@ -339,9 +345,9 @@ def is_draw(key, value):
 def draw_call(entry):
     """drawindexed = count, first, base; drawindexedinstanced = count, INSTANCE_COUNT, first, base, FIRST_INSTANCE."""
     if entry.key == 'draw':return Draw(None, None, entry)
-    values = [v.strip() for v in entry.value.split(',')]
-    count, first = (values[0], values[1]) if entry.key == 'drawindexed' else (values[0], values[2])
-    if count.isdigit() and first.isdigit():return Draw(int(count), int(first), entry)
+    values = [v.strip() for v in entry.value.split(',')]+['', '', '']
+    count, first, base = (values[0], values[1], values[2]) if entry.key == 'drawindexed' else (values[0], values[2], values[3])
+    if count.isdigit() and first.isdigit() and (base.isdigit() or not base):return Draw(int(count), int(first), entry, int(base or 0))
     return Draw(None, None, entry)
 
 
@@ -498,6 +504,7 @@ class Overrun(Exception):
 
 # A slot or saved resource that holds the game's own texture.
 ORIGINAL = object()
+MISSING = object()
 
 
 class Scene:
@@ -558,8 +565,12 @@ class Scene:
             lower = section.name.lower()
             names.append(section.name[len('resource_') if lower.startswith('resource_') else len('resource') if lower.startswith('resource') else 0:])
         if file:names.append(Path(file).stem)
+        if self.mod.layouts is None:return []
         for name in names:
-            if (found := json_layout(self.mod.layouts.get(name))) is not None:return found
+            if name not in self.mod.layouts:continue
+            if (found := json_layout(self.mod.layouts[name])) is not None:return found
+            if 'layout_invalid:'+name not in self.mod.warnings:self.mod.warnings.append('layout_invalid:'+name)
+            return []
         # The stride family's elements; vb3 carries positions like vb0.
         return list(STRIDE_LAYOUTS.get(('vb0' if slot == 'vb3' else slot, stride), []))
 
@@ -589,22 +600,8 @@ class Scene:
         fmt = plain_format(section.get('format') or '') if section else ''
         return dict(file=self.file(name), format=fmt or {2: 'R16_UINT', 4: 'R32_UINT'}.get(stride, ''))
 
-    def shape_keys(self, start):
-        """Component id -> shape key id -> value of each call of the command list that runs EFMI's shape key setter."""
-        setters = {n for n, s in self.by_name.items() if any(phase_key(e.key) == 'run' and target(e.value) == SHAPEKEY_SETTER for e in s.entries)}
-        found = {}
-        for s in self.mod.sections:
-            local = {}
-            def lookup(name):return local[name] if name in local else start.get(name)
-            for e in s.entries:
-                key = phase_key(e.key)
-                if key in ('$component_id', '$shapekey_id', '$shapekey_value'):local[key] = calculate(e.value, lookup)[0]
-                elif key == 'run' and target(e.value) in setters:
-                    cid, sid, value = (lookup(n) for n in ('$component_id', '$shapekey_id', '$shapekey_value'))
-                    if cid is not None and sid is not None:found.setdefault(int(cid), {})[int(sid)] = value
-        return found
-
     def component(self, override, run, shape_keys):
+        """The Component `run` evaluated of `override`, with `shape_keys` (shape key id -> value) set for it."""
         bound, formats = run.drawn or (run.bound, run.element_formats)
         cid = override.component
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
@@ -615,7 +612,7 @@ class Scene:
         deform = dict(resources=[self.by_name[n].name for n in rw], writers=sorted({self.by_name[w].name for n in rw for w in self.writers.get(n, ())}),
                       active=any(s.rw for s in streams)) if rw else None
         return Component(cid, override.section, override.hash, override.index_count, streams, self.index_buffer(bound.get('ib')),
-                         run.segments, shape_keys.get(cid, {}), [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform)
+                         run.segments, shape_keys, [(self.by_name[n].name, self.kinds[n], n in run.ran) for n in shaders], deform, run.mixed)
 
 
 def json_layout(entry):
@@ -671,8 +668,12 @@ class Run:
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
         # (RW buffer, $component_id) -> the section this pass copied into its pool slot.
         self.copies = {}
-        self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded = [], [], [], None, 0, False
+        self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded, self.mixed = [], [], [], None, 0, False, False
         self.states = []
+        # Component id -> shape key id -> value of each call of EFMI's shape key setter this pass ran.
+        self.shape_keys = {}
+        # Variable -> its value before the innermost called list declared it local (MISSING for none), one dict a call.
+        self.frames = []
         # `hash:<h>` -> candidates of the `this` of texture hash h a texture check decided; `this` is the hash being checked.
         self.hashes, self.this = {}, None
 
@@ -740,6 +741,7 @@ class Run:
         elif match := ELEMENT_FORMAT.fullmatch(key):self.element_formats[match.group(1), match.group(2).upper()+match.group(3)] = plain_format(value)
         elif words and words[-1].startswith('$') and set(words[:-1]) <= {'global', 'local', 'persist'}:
             if '[' in words[-1]:return
+            if 'local' in words and self.frames and words[-1] not in self.frames[-1]:self.frames[-1][words[-1]] = self.values.get(words[-1], MISSING)
             number = calculate(value, self.lookup)[0] if value else 0.0
             if number is None or words[-1] in self.scene.routed:self.values.pop(words[-1], None)
             else:self.values[words[-1]] = number
@@ -756,6 +758,9 @@ class Run:
             name = self.lists[name]
             if name is None:return
         if name == OVERRIDE_TEXTURES:return self.check(conditions, fork, depth)
+        if name == SHAPEKEY_SETTER:
+            cid, sid = self.values.get('$component_id'), self.values.get('$shapekey_id')
+            if cid is not None and sid is not None:self.shape_keys.setdefault(int(cid), {})[int(sid)] = self.values.get('$shapekey_value')
         # Variants such as Component_DrawInstances_NoDecomposition call back alike.
         for callback in next((v for k, v in CALLBACKS.items() if name.startswith(k)), ()):
             if not self.lists.get(callback):continue
@@ -770,10 +775,14 @@ class Run:
         if kind in UNRUN and self.cb_sizes is not None:self.shaded = True
         if kind not in (None, 'state'):self.shader.append(section.name)
         if name in self.scene.states:self.states.append(section.name)
+        self.frames.append({})
         try:self.section(section.entries, conditions, fork, depth+1)
         finally:
             if kind not in (None, 'state'):self.shader.pop()
             if name in self.scene.states:self.states.pop()
+            for variable, before in self.frames.pop().items():
+                if before is MISSING:self.values.pop(variable, None)
+                else:self.values[variable] = before
 
     def buffer(self, value):
         name = resource_name(value)
@@ -816,16 +825,21 @@ class Run:
         else:into.pop(slot, None)
 
     def draw(self, key, value, conditions):
-        args = [a.strip() for a in value.split(',')]+['', '']
+        args = [a.strip() for a in value.split(',')]+['', '', '']
         count, first = (None, None) if key == 'draw' else \
             (calculate(a, self.lookup)[0] if a else None for a in (args[0], args[1 if key == 'drawindexed' else 2]))
+        base = args[2 if key == 'drawindexed' else 3] if key != 'draw' else ''
+        base = calculate(base, self.lookup)[0] if base else 0.0
+        if base is None:count, first = None, None
         shader = self.shader[-1] if self.shader else None
         textures = dict(self.slots, **self.hashes)
         self.segments.append(Segment(None if first is None else int(first), None if count is None else int(count),
                                      tuple(c for c in conditions if self.scene.marks(c)), textures, shader,
-                                     state=self.states[-1] if self.states else None))
+                                     state=self.states[-1] if self.states else None, base=int(base or 0)))
         self.shaded = False
-        if shader is None and self.drawn is None:self.drawn = (dict(self.bound), dict(self.element_formats))
+        if shader is None:
+            if self.drawn is None:self.drawn = (dict(self.bound), dict(self.element_formats))
+            elif self.drawn != (self.bound, self.element_formats):self.mixed = True
 
 
 def startup(scene, values=None):
@@ -867,7 +881,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
     for o in mod.overrides:
         if o.component is not None and (o.component not in chosen or (o.index_count or -1) > (chosen[o.component].index_count or -1)):
             chosen[o.component] = o
-    shape_keys, out = scene.shape_keys(start), {}
+    out = {}
     for cid, o in sorted(chosen.items()):
         if cids is not None and cid not in cids:continue
         run = Run(scene, start, slot_formats, o, cb_sizes)
@@ -875,7 +889,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         run.copies = dict(first.copies)
         try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
         except Overrun:pass
-        out[cid] = scene.component(o, run, shape_keys)
+        out[cid] = scene.component(o, run, {**first.shape_keys.get(cid, {}), **run.shape_keys.get(cid, {})})
     return out
 
 
@@ -1010,7 +1024,7 @@ def load_mod(root):
     layouts = {}
     if (root/'Meshes').is_dir() and (path := checked_path(root, 'Meshes/Components.buf')).is_file() and path.stat().st_size <= MAX_FILE_BYTES:
         try:layouts = json.loads(path.read_bytes())
-        except ValueError:layouts = {}
+        except ValueError:layouts = None
     # EFMI's guide says there is no merged skeleton, but its template and exporter emit these pools and remap buffers.
     merged = any(s.name.lower().startswith('pool_mergedskeleton') or
                  (s.name.lower().startswith('resource_') and s.name.lower().endswith('_blendremap')) for s in sections) or \
@@ -1043,10 +1057,11 @@ def load_mod(root):
         return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
                    for s in sections for e in s.entries if target(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
+    if not isinstance(layouts, dict):layouts = None; warnings.append('layout_invalid:Components.buf')
     mod = EfmiMod(root=root, ini=inis[0], sections=sections, name=name, buffers=buffers,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
-                  bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts if isinstance(layouts, dict) else {},
+                  bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts,
                   warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)
     scene = Scene(mod)
     mod.custom_shaders = {by_name[n].name: kind for n, kind in scene.kinds.items()}

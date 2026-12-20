@@ -611,7 +611,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
         first = min((int(s[4:]) for m in meshes for s in slots.get((filename, m), ()) if s.startswith('ps-t')), default=0) if rank == 1 else 0
         placing.append((rank, first, i, row, places, blob, own, fits))
     # Guesses that could take one texture of a mesh have nothing but their order to choose between them: none is placed.
-    guesses = [(row['file'], {(p[0], n) for p, c in zip(places, fits) for n in c})
+    guesses = [(row['file'], {(p, n) for p, c in zip(places, fits) for n in c})
                for rank, _, _, row, places, _, _, fits in placing if rank and row['file'] in guessed]
     contested = {f for f, keys in guesses for g, other in guesses if f != g and keys & other}
     for rank, _, i, row, places, blob, own, choice in sorted(placing, key=lambda p: p[:3]):
@@ -1002,11 +1002,11 @@ def compose_eff(mod, copy, name):
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     bones = rig_bones(copy.rig)
     warnings = list(mod.warnings)
-    rows, geometry, results, hidden, placed, blobs, short = [], [], {}, set(), {}, {}, {}
+    rows, geometry, results, hidden, placed, blobs, short = [], [], {}, set(), {}, {}, {False: {}, True: {}}
     def texture(t):
-        if t.dds not in blobs:
-            blobs[t.dds] = efmi_mod.read_dds(t.dds, 'linear' if t.linear else 'srgb')
-        return blobs[t.dds]
+        if (t.dds, t.linear) not in blobs:
+            blobs[t.dds, t.linear] = efmi_mod.read_dds(t.dds, 'linear' if t.linear else 'srgb')
+        return blobs[t.dds, t.linear]
     drawn = {p.name: p for r in mod.replaces if r.target_asset in meshes and not r.skip for p in r.parts}
     plan, conditions = eff_plan(mod, list(drawn.values()))
     for r in mod.replaces:
@@ -1040,7 +1040,7 @@ def compose_eff(mod, copy, name):
                     meshes_of.add(r.target_asset); resources.add(slot)
                     for m in fits:
                         bound[(m, slot)] = texture(t)
-                        if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short.setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
+                        if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short[t.linear].setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
                 if unbound:warnings.append('eff_material_other:'+p.name)
             groups.append(dataclasses.replace(g, textures=bound, condition=conditions[p.name]))
         results[r.target_asset] = dataclasses.replace(result.replacement, groups=groups)
@@ -1050,7 +1050,8 @@ def compose_eff(mod, copy, name):
                              vertices=result.replacement.vertex_count, groups=len(groups), bones_appended=len(result.replacement.extra_bones),
                              warnings=result.warnings))
     if not results and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
-    fill_mips(short, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds] for t in mod.textures.values() if t.dds in blobs}.get, warnings)
+    for linear, pending in short.items():
+        fill_mips(pending, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds, linear] for t in mod.textures.values() if (t.dds, linear) in blobs}.get, warnings)
     # A file another part binds is used, whatever slot this part's target lacks.
     warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and placed[w[16:]][0])]
     appearance = new_appearance(pack, name or mod.id or mod.root.name, 'eff', mod.id, mod.root.name)
@@ -1188,9 +1189,6 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
     texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping, values, hints,
                                                       components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
     warnings = mod.warnings+warnings
-    if not assigned and not hidden and not geometric:raise ValueError('unsupported_mod:nothing_to_import')
-    if not assigned and not geometric and not any(r.get('geometry') in ('subset_of_original', 'modified') for r in rows):
-        raise ValueError('nothing_to_import:只隐藏了组件 '+', '.join(sorted(hidden))+'，贴图都没套上')
     cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
     for row in rows:
         if row['action'] == 'kept' and row.get('component') in geometric:row['action'] = 'geometry'
@@ -1283,6 +1281,10 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
         found = mod_settings.block_runs(mod, components[cid], int(first_index) if first_index.isdigit() else 0,
                                         [d for d in source['draws'] if d['mesh'] == mesh], read_blob, spans, plan.warn)
         if found is not None:template_runs[cid] = found; cloned.add(mesh)
+    # cloned holds every mesh the import changes: placed textures, mod geometry, switch variants and template segment runs.
+    if not cloned and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
+    if not cloned and not any(r.get('geometry') in ('subset_of_original', 'modified') for r in rows):
+        raise ValueError('nothing_to_import:只隐藏了组件 '+', '.join(sorted(hidden))+'，贴图都没套上')
     clones, group_blocks, approximated = [], {}, []
     for mesh in [m['mesh'] for m in palette['meshes'] if m['mesh'] in cloned]:
         textures = assigned.get((mesh, None), {})

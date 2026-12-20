@@ -211,6 +211,8 @@ def detect_source_fps(v, morph_vmd=None):
         morph_max = max(k.frame for k in morph_vmd.morphs)
         if body_max >= 120 and morph_max >= 30 and 1.75 <= (body_max / morph_max) <= 2.25:
             return 60.0
+        if body_max >= 120 and morph_max >= 30 and 0.75 <= (body_max / morph_max) <= 1.25:
+            return float(FPS)
     by = {}
     for k in v.bones:
         by.setdefault(k.name, []).append(k.frame)

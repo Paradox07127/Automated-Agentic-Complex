@@ -30,6 +30,8 @@ FLOAT_TBN = ('R32G32B32_SFLOAT', 12)
 NORMAL_BITS = (1 << 20)-1
 # Exporters round UV0 of a kept vertex by up to 3e-8; a texel of an 8192 texture is 1.2e-4.
 UV_TOLERANCE = 1e-6
+# One step of a 16-bit UNORM weight.
+WEIGHT_TOLERANCE = 1/65535
 
 
 def crc_table():
@@ -166,6 +168,7 @@ def stream_file(mod, component, stream, warnings):
 
 def read_streams(mod, component, warnings):
     """(semantic -> (components, format), vertex count of each stream, whether COLOR0 came) of the component's vb0, vb1 and vb2."""
+    if component.mixed_buffers:raise ValueError('unsupported_geometry:mixed_buffers:'+component.section)
     streams = {s.slot: s for s in component.streams}
     found, counts, color = {}, [], False
     for slot in ('vb0', 'vb1', 'vb2'):
@@ -229,11 +232,11 @@ def index_groups(mod, component, vertex_count):
     if not keep:raise ValueError('unsupported_geometry:no_draw:'+component.section)
     # Each group joins a part of these draws, so their sum bounds every list below; a negative count cannot offset it.
     if sum(abs(s.count) for s in keep) > MAX_INDICES:raise ValueError(f'geometry_too_large:{component.id}')
-    try:drawn = mesh_codec.concat_ranges(indices, [(s.first, s.count, 0) for s in keep], vertex_count)
+    try:drawn = mesh_codec.concat_ranges(indices, [(s.first, s.count, s.base) for s in keep], vertex_count)
     except ValueError:raise ValueError('geometry_invalid:index_range:'+component.section) from None
     groups = {}
     for s in keep:groups.setdefault((tuple(sorted(s.textures.items())), s.condition, s.split), []).append(s)
-    return [(mesh_codec.concat_ranges(indices, [(s.first, s.count, 0) for s in segments], vertex_count), slot_files(segments[0].textures))
+    return [(mesh_codec.concat_ranges(indices, [(s.first, s.count, s.base) for s in segments], vertex_count), slot_files(segments[0].textures))
             for segments in groups.values()], drawn, [segments[0].state for segments in groups.values()]
 
 
@@ -256,7 +259,7 @@ def floats_of(raw):
 
 def read_component(mod, component, mesh, source, read_blob):
     """The Parts of `component` drawn over template `mesh`, with whether it is the template's own geometry (numerically equal
-    positions, so ±0.0 match, and the same indices)."""
+    positions, so ±0.0 match, UV0 within UV_TOLERANCE and the same indices)."""
     warnings = []
     draws = [d for d in source['draws'] if d['mesh'] == mesh]
     if not draws:raise ValueError('absent_template_mesh')
@@ -282,7 +285,10 @@ def read_component(mod, component, mesh, source, read_blob):
         if ran and kind != 'state' and name not in writers and name not in states:warnings.append('custom_shader_ignored:'+name)
     t_positions = floats_of(read_blob(template[0]))
     t_uvs = floats_of(read_blob(template[4])) if (template.get(4, {}).get('format'), template.get(4, {}).get('stride')) == WRITTEN[4] else None
-    unmodified = found['POSITION0'][0] == t_positions and drawn == mesh_codec.widen_indices(read_blob(hit['indices']), hit['index_component_bytes'])
+    uvs = found.get('TEXCOORD0', (None,))[0]
+    same_uvs = uvs is None or t_uvs is None or (len(uvs) == len(t_uvs) and bool(np.all(np.abs(np.asarray(uvs)-np.asarray(t_uvs)) <= UV_TOLERANCE)))
+    unmodified = (found['POSITION0'][0] == t_positions and same_uvs and
+                  drawn == mesh_codec.widen_indices(read_blob(hit['indices']), hit['index_component_bytes']))
     return Parts(mesh, submesh, n, found, color, groups, template, t_positions, t_uvs,
                  any(d['pass_name'] == 'CharacterOutline' for d in draws), unmodified, warnings, states)
 
@@ -374,6 +380,19 @@ def skin(parts, palette, rig_ids, bone, warnings):
     return weights, out, extra
 
 
+def same_skin(parts, palette, rig_ids, bone, read_blob):
+    """Whether the skin `build` writes is the template's: weights within WEIGHT_TOLERANCE and the same bone wherever a weight
+    is not zero; `bone` is skin's."""
+    t = parts.template
+    if any((t.get(c, {}).get('format'), t.get(c, {}).get('stride')) != WRITTEN[c] for c in (12, 13)):return True
+    if (skinned := skin(parts, palette, rig_ids, bone, [])) is None:return True
+    weights, bones, extra = skinned
+    w, b = np.frombuffer(weights, np.float32), np.frombuffer(bones, np.uint32)
+    tw, tb = np.frombuffer(read_blob(t[12]), np.float32), np.frombuffer(read_blob(t[13]), np.uint32)
+    if extra or w.shape != tw.shape or b.shape != tb.shape:return False
+    return bool(np.all(np.abs(w-tw) <= WEIGHT_TOLERANCE) and np.all((b == tb) | (w == 0)))
+
+
 def build(parts, palette, read_blob, rig_ids, bone):
     """The GeometryResult of `parts`, each channel the template draws written in the template's format at the mod's vertex count;
     `bone` is skin's."""
@@ -455,5 +474,6 @@ def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids
     component of another LOD whose bone l is the mesh's bone order[l]; `rig_ids` holds the rig's
     source transform ids; `read_blob(ref)` reads a source blob."""
     parts = read_component(mod, component, mesh, source, read_blob)
-    if parts.unmodified:return None
-    return build(parts, palette, read_blob, rig_ids, component_bones(parts, mod, component, palette, mesh_of_component))
+    bone = component_bones(parts, mod, component, palette, mesh_of_component)
+    if parts.unmodified and same_skin(parts, palette, rig_ids, bone, read_blob):return None
+    return build(parts, palette, read_blob, rig_ids, bone)

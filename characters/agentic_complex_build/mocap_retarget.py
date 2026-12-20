@@ -21,7 +21,7 @@ import numpy as np
 from character import pack_rows
 from character_library import read_json
 from . import secondary_fit, style_retarget
-from .common import need, sha256_bytes
+from .common import need
 from .import_generated import contact_intervals, lock_ankles
 from .import_vmd import encode_clip, package_rig
 from .mmd import rotation
@@ -222,8 +222,8 @@ def _build_bone_meta(rig):
                     hinge_world = unit(np.cross(rest_dir_world, hand_R @ unit(palm_fwd)))
                 else:
                     hinge_world = unit(np.cross(palm_n_world, rest_dir_world))
-                par_R = rig.restR[rig.parent[j_idx]]
-                hinge_local = unit(par_R.T @ hinge_world)
+                # q = q0 * delta turns delta about an axis of the joint's own rest frame.
+                hinge_local = unit(rig.restR[j_idx].T @ hinge_world)
                 chains.append((j_idx, next_idx, rest_dir_world, hinge_local))
             finger_chains[(side, dname)] = chains
 
@@ -340,7 +340,7 @@ class MocapRetarget:
 
         cache_path = Path(cache_dir)
         cache_path.mkdir(parents=True, exist_ok=True)
-        self.secondary, self.secondary_sha256 = secondary_fit.load(package, cache_path)
+        self.secondary, _ = secondary_fit.load(package, cache_path)
 
         self.reference = style_retarget.load_reference(package, cache_path)
 
@@ -388,12 +388,14 @@ class MocapRetarget:
         w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
         return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + self.rig_hip_y_off * 0.1
 
-    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height, *, include_hands):
+    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height, *, include_hands, root0_xz):
         rig = self.rig
         child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd = self.meta
 
         q = rig.q0.copy()
         t = rig.t0.copy()
+        # The world rotation `end` has now, which a later limb solve keeps.
+        def held(end):return rig.rotations(rig.fk(q, t, [end])[end])
 
         hip_lat = unit(pts['rightUpperLeg'] - pts['leftUpperLeg'])
         torso_up = unit(pts['neck'] - pts['hips'])
@@ -408,8 +410,8 @@ class MocapRetarget:
         rig.set_world_rotation(q, t, rig.hips, target_hip_R)
 
         # Pelvis horizontal XZ motion (root centered at frame 0) + smoothed continuous floor-supported hip height
-        t[rig.hips, 0] = float(np.clip(pts['hips'][0] * scale, -1.5, 1.5))
-        t[rig.hips, 2] = float(np.clip(pts['hips'][2] * scale, -1.5, 1.5))
+        t[rig.hips, 0] = float(np.clip((pts['hips'][0] - root0_xz[0]) * scale, -1.5, 1.5))
+        t[rig.hips, 2] = float(np.clip((pts['hips'][2] - root0_xz[1]) * scale, -1.5, 1.5))
         t[rig.hips, 1] = float(np.clip(hip_height, 0.35, 1.35))
 
         for hname, child_key in (('spine', 'chest'), ('chest', 'upperChest'), ('upperChest', 'neck'), ('neck', 'head')):
@@ -536,7 +538,7 @@ class MocapRetarget:
                     clamp_toe = False
 
                 hint = _leg_hint(world_now[th, :3, 3], world_now[ca, :3, 3], desired_ankle)
-                overshoot = rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
+                overshoot = rig.solve_limb(q, t, (th, ca, fo), desired_ankle, endR=held(fo), hint=hint)
                 max_overshoot = max(max_overshoot, float(overshoot))
                 leg_targets[side] = (th, ca, fo, to, desired_ankle, clamp_toe)
 
@@ -546,7 +548,7 @@ class MocapRetarget:
             for side in ('L', 'R'):
                 th, ca, fo, to, desired_ankle, clamp_toe = leg_targets[side]
                 hint = _leg_hint(world_adj[th, :3, 3], world_adj[ca, :3, 3], desired_ankle)
-                rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
+                rig.solve_limb(q, t, (th, ca, fo), desired_ankle, endR=held(fo), hint=hint)
                 if clamp_toe and to is not None:
                     w_ft = rig.fk(q, t, [fo, to])
                     t_fwd = w_ft[to, :3, 3] - w_ft[fo, :3, 3]
@@ -572,7 +574,7 @@ class MocapRetarget:
                 dist = float(np.linalg.norm(diff))
                 if dist < min_clear:
                     push = unit(diff) * (min_clear - dist) if dist > 1e-4 else np.array([0.0, 0.0, 0.05])
-                    rig.solve_limb(q, t, (sh, el, ha), hpos + push, hint=world_v3[el, :3, 3] - world_v3[sh, :3, 3])
+                    rig.solve_limb(q, t, (sh, el, ha), hpos + push, endR=held(ha), hint=world_v3[el, :3, 3] - world_v3[sh, :3, 3])
 
             world_v3 = rig.fk(q, t)
             lh_n, rh_n = rig.humanoid['leftHand'], rig.humanoid['rightHand']
@@ -581,8 +583,8 @@ class MocapRetarget:
             h_dist = float(np.linalg.norm(h_diff))
             if h_dist < 0.068:
                 sep = unit(h_diff if h_dist > 1e-4 else np.array([1.0, 0.0, 0.0])) * (0.068 - h_dist) * 0.5
-                rig.solve_limb(q, t, (rig.humanoid['leftUpperArm'], rig.humanoid['leftLowerArm'], lh_n), lh_p + sep)
-                rig.solve_limb(q, t, (rig.humanoid['rightUpperArm'], rig.humanoid['rightLowerArm'], rh_n), rh_p - sep)
+                rig.solve_limb(q, t, (rig.humanoid['leftUpperArm'], rig.humanoid['leftLowerArm'], lh_n), lh_p + sep, endR=held(lh_n))
+                rig.solve_limb(q, t, (rig.humanoid['rightUpperArm'], rig.humanoid['rightLowerArm'], rh_n), rh_p - sep, endR=held(rh_n))
 
         # Finger retargeting + V3 1-DoF PIP/DIP hinge & resting micro-curl
         # Whole-body keypoints can drive fingers even when the service sent no separate hand tracks.
@@ -754,13 +756,9 @@ class MocapRetarget:
                     face_doc = self._filter_face_doc(parsed_face, motion_id)
 
         flip_yz = _torso_dy(joints3d[0], fmt) < 0
-        # Center root horizontal offset relative to frame 0
+        # The root's horizontal offset is relative to frame 0's hips.
         body_seq = [_body_points(joints3d[f], fmt) for f in range(F)]
         root0_xz = body_seq[0][0]['hips'][[0, 2]].copy()
-        for p, _ in body_seq:
-            p['hips'] = p['hips'].copy()
-            p['hips'][0] -= root0_xz[0]
-            p['hips'][2] -= root0_xz[1]
 
         # Sequence-constant median leg scale and zero-phase pre-smoothing of lower-body landmarks
         rig = self.rig
@@ -801,6 +799,7 @@ class MocapRetarget:
             Q[f], T[f], tracked = self._solve_frame(
                 body_seq[f][0], body_seq[f][1], fmt, hl, hr,
                 c_pair, anime_style, flip_yz, ankle_anchor, scale, float(hip_heights[f]), include_hands=include_hands,
+                root0_xz=root0_xz,
             )
             hand_frames += int(tracked)
 
@@ -832,11 +831,9 @@ class MocapRetarget:
 
         provenance = dict(
             kind=CLIP_KIND,
-            npz_sha256=sha256_bytes(npz_bytes),
             source_format=fmt,
             anime_style=bool(anime_style),
             rig_package=self.rig_package,
-            secondary_sha256=self.secondary_sha256,
             coordinate_boundary=f'Mocap {fmt} -> V3 NativeRig RH -> Unity mirrorX',
             quality=quality,
         )
@@ -942,9 +939,6 @@ class MocapRetarget:
         p, norm_j = _body_points(raw_j, fmt)
         if state.root0_xz is None:
             state.root0_xz = p['hips'][[0, 2]].copy()
-        p['hips'] = p['hips'].copy()
-        p['hips'][0] -= state.root0_xz[0]
-        p['hips'][2] -= state.root0_xz[1]
 
         # Running causal leg scale: adapt fast over first 15 frames, then very slow EMA
         state.src_leg_samples.append(max(self._source_leg(p), 0.2))
@@ -999,6 +993,7 @@ class MocapRetarget:
         q_raw, t_raw, state.has_hands = self._solve_frame(
             p, norm_j, fmt, hl, hr, c_pair,
             bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height, include_hands=include_hands,
+            root0_xz=state.root0_xz,
         )
 
         rest_fingers = q_raw[finger_nodes].copy()

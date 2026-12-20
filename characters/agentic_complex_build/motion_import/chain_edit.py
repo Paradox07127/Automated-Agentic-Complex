@@ -50,7 +50,7 @@ def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
             if edit.get(key) is not None:
                 need(isinstance(edit[key], str), 'bad_edit'); need(edit[key] in clips, 'unknown_clip:' + edit[key])
         need(edit.get('next') is None or clip not in returns, 'source_return:' + clip)
-        need(edit.get('hold') is None or clip not in game_clips, 'game_clip:' + clip)
+        need('hold' not in edit or clip not in game_clips, 'game_clip:' + clip)
         hold = edit.get('hold')
         need(hold is None or number(hold) and hold >= 0 and clips[clip]['loop'], 'bad_hold')
         entry = entries.setdefault(clip, {})
@@ -104,7 +104,7 @@ def problems_of(mapping, before, metadata, families, actions, returns, clips, gr
         if stance(path[-1], 'stance_end') != stance(start, 'stance_start'):
             add('no_return:' + start)
         elif families and start in drawn and start in metadata:
-            try: check_families(families, mapping, metadata, {start})
+            try: check_families(families, mapping, metadata, {start}, returns)
             except ValueError as error: add(str(error))
     # A clip with a next leaves by its exit only when interrupted, which the walks above do not take.
     for a in sorted(names):

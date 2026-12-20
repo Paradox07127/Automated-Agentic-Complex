@@ -34,14 +34,13 @@ def sample(keys, first, count, frame_times=None):
         i1 = np.clip(np.searchsorted(kf, f, side='right'), 1, len(ks) - 1)
         i0 = i1 - 1
         t = np.clip((f - kf[i0]) / (kf[i1] - kf[i0]), 0, 1)
+        interp = np.array([list(k[4]) for k in ks], float)[i1]
+        eased = {}
         for name, v in values.items():
             res = np.empty((out_frames, v.shape[1]))
             for axis, channel in enumerate(CHANNELS[name]):
-                u = np.empty(out_frames)
-                for seg in np.unique(i1):
-                    m = i1 == seg
-                    u[m] = bezier(t[m], channel_points(ks[seg][4], channel))
-                res[:, axis] = v[i0, axis] + (v[i1, axis] - v[i0, axis]) * u
+                if channel not in eased:eased[channel] = bezier(t, np.stack(channel_points(interp.T, channel), -1))
+                res[:, axis] = v[i0, axis] + (v[i1, axis] - v[i0, axis]) * eased[channel]
             out[name] = res
     out['distance'] = out['distance'][:, 0]
     out['fov_deg'] = out['fov_deg'][:, 0]
@@ -57,9 +56,10 @@ def sample(keys, first, count, frame_times=None):
     return out
 
 
-def document(clip, sampled, to_rig, frame_rate=30):
-    """The endfield-motion-camera/v1 document: VMD values (euler in radians) plus the retarget's to_rig."""
-    return dict(schema=SCHEMA, clip=clip, frame_rate=frame_rate, frames=len(sampled['distance']), space='mmd-source',
+def document(clip, sampled, to_rig):
+    """The endfield-motion-camera/v1 document of `sampled` at 30 fps, the one rate the renderer plays: VMD values (euler in
+    radians) plus the retarget's to_rig."""
+    return dict(schema=SCHEMA, clip=clip, frame_rate=30, frames=len(sampled['distance']), space='mmd-source',
                 center=np.asarray(sampled['center']).tolist(), euler=np.asarray(sampled['euler']).tolist(),
                 distance=np.asarray(sampled['distance']).tolist(), fov_deg=np.asarray(sampled['fov_deg']).tolist(),
                 perspective=list(sampled['perspective']), cuts=list(sampled['cuts']), to_rig=to_rig)

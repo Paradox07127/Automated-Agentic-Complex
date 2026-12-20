@@ -138,6 +138,24 @@ class BvhTests(unittest.TestCase):
         take=self.load(text,bone_map={'LeftLeg':'L_UpLeg'})
         np.testing.assert_array_equal(take.xyz,self.load(cmu_bvh_text()).xyz)
 
+    def test_a_mapped_spine_joint_keeps_its_own_position(self):
+        take=self.load(cmu_bvh_text(),bone_map={'Spine2':'LowerBack'})
+        np.testing.assert_allclose(take.neutral[J['Spine2']],[0,10,0],atol=1e-12)
+
+    def test_a_generated_motion_refuses_the_options_it_cannot_take(self):
+        from agentic_complex_build.motion_import import pipeline
+        for options in (dict(take=1),dict(bgm='a.wav'),dict(bone_map={'Hips':'pelvis'}),dict(foot_lock=False)):
+            with self.subTest(**options),self.assertRaisesRegex(ValueError,'^bad_source'):
+                pipeline.import_file(None,'walk.efgen','generated',None,**options)
+
+    def test_a_stored_index_of_another_schema_label_or_with_more_keys_reads(self):
+        from agentic_complex_build.motion_import import take
+        entry=dict(action=None,clip=None,format='bvh',title='walk',source=dict(file='a.bvh',name=None,size=3),take=0,foot_lock=True,
+                   bgm=None,camera=None,zip=None,morphs_mapped=[],morphs_unmapped=[],created_at='t',removed_at=None,note='x')
+        take.check_index(dict(schema='endfield-motion-imports/v3',imports=[entry],extra=1))
+        take.check_mmd_index(dict(entries=[]))
+        with self.assertRaisesRegex(ValueError,r'^invalid_index: imports\[0\]\.take$'):take.check_index(dict(imports=[dict(entry,take='0')]))
+
     def test_resampling_keeps_the_last_source_pose(self):
         """A take whose length is no multiple of 1/30 s ends on its own last pose, and a 2-frame take stays animated."""
         from agentic_complex_build.motion_import.bake import import_take

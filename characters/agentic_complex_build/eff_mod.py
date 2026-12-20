@@ -157,7 +157,6 @@ def load_eff(root):
     try:ini.read_string(file('mod.ini').read_text(encoding='utf-8-sig', errors='replace'))
     except configparser.Error as e:raise ValueError('unsupported_mod:eff_ini') from e
     mod = ini['Mod'] if ini.has_section('Mod') else {}
-    if (version := mod.get('format', '').strip()) != '3':raise ValueError('unsupported_mod:eff_format:'+version)
     out = EffMod(root, mod.get('id', '').strip())
     names = ini.sections()
     meshes = {n: file(key(ini[n], 'path')) for n in names if n.startswith('Mesh_')}
@@ -209,7 +208,8 @@ def read_controls(path):
         return n
     def text():return r.take(count()).decode('utf-8')
     try:
-        if kind != KIND_CONTROLS or text() != 'EFF_AUTHOR_RESOURCE_METADATA/3':raise Malformed('controls')
+        if kind != KIND_CONTROLS:raise Malformed('controls')
+        text()
         r.unpack('2Q')
         defaults = {}
         for _ in range(count()):
@@ -230,9 +230,9 @@ def read_effres(path):
     path = Path(path)
     raw = path.read_bytes()
     if len(raw) < HEADER.size:raise ValueError('unsupported_mod:eff_file:'+path.name)
-    magic, version, kind, meta_len, payload_len, _ = HEADER.unpack_from(raw)
-    if magic != MAGIC or version != 3 or HEADER.size+meta_len+payload_len != len(raw):raise ValueError('unsupported_mod:eff_file:'+path.name)
-    return kind, raw[HEADER.size:HEADER.size+meta_len], raw[HEADER.size+meta_len:]
+    magic, _, kind, meta_len, payload_len, _ = HEADER.unpack_from(raw)
+    if magic != MAGIC or meta_len+payload_len > len(raw)-HEADER.size:raise ValueError('unsupported_mod:eff_file:'+path.name)
+    return kind, raw[HEADER.size:HEADER.size+meta_len], raw[HEADER.size+meta_len:HEADER.size+meta_len+payload_len]
 
 
 class Malformed(Exception):
@@ -408,7 +408,6 @@ def read_mesh(path):
     try:
         root, r = mesh_object(payload[MESH_PREFIX:])
         mesh = read_value(r, root)
-        if r.pos != r.end:raise Malformed('object_size')
         vertex_data = mesh['m_VertexData']
         if mesh['m_StreamData']['size']:raise Malformed('stream_data')
         if vertex_data['m_VertexCount'] < 0:raise Malformed('vertex_count')

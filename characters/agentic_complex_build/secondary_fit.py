@@ -26,6 +26,7 @@ from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, TWIST_SHARES, bone, humanoid_ids, pack_humanoid
 from .mmd.skeleton import qconj, qmat, qmul
+from .motion_graph import GENERATED_KINDS, IMPORTED_KINDS
 
 SCHEMA = 'endfield-secondary-fit-v2'
 # The body bones: the anatomical pelvis, rig-profile.json's PELVIS slot (no humanoid bone is it; the hips carry the
@@ -36,9 +37,9 @@ BODY =('spine', 'chest', 'upperChest', 'neck', 'head') + tuple(
     for part in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'))
 CORRECTIVE = re.compile(r'^corrective_|_t[yz]_(plus|minus)$|_bend_jnt$')
 FINGERS = {side: tuple(bone(side, digit+segment) for digit, segments in DIGITS for segment in segments) for side in 'LR'}
-# Clips whose secondary bones are not the character's own animation: retargets from another rig, and time windows
-# that repeat a source clip already in the set.
-FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window')
+# Clips whose secondary bones are not the character's own animation: retargets from another rig, time windows
+# that repeat a source clip already in the set, the user's imports and generated motions, and mocap_retarget.CLIP_KIND.
+FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window', 'mocap-retargeted-v3', *sorted(IMPORTED_KINDS), *sorted(GENERATED_KINDS))
 RATE = 15.0
 FOLDS = 5
 BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sample widens it to that distance

@@ -316,6 +316,14 @@ class EffModTest(unittest.TestCase):
         raw = bytearray(path.read_bytes()); struct.pack_into('<Q', raw, 32, struct.unpack_from('<Q', raw, 32)[0]+1); path.write_bytes(raw)
         with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
 
+    def test_reads_a_file_with_another_version_a_stale_digest_and_trailing_bytes(self):
+        path = self.root/'meshes/body.effres'
+        raw = bytearray(path.read_bytes()+b'trailing'); struct.pack_into('<I', raw, 16, 4); raw[40:72] = bytes(32); path.write_bytes(raw)
+        mod_fixture(self.root, MOD_INI.replace('format=3\n', ''))
+        (self.root/'meshes/body.effres').write_bytes(raw)
+        self.assertEqual(eff_mod.load_eff(self.root).parts['PartBody'].mesh, path)
+        self.assertEqual([list(s) for s in eff_mod.read_mesh(path).submeshes], [[0, 1, 2]])
+
     def test_rejects_path_escaping_the_mod(self):
         (self.dir/'x.effres').write_bytes(mesh_effres())
         mod_fixture(self.root, MOD_INI.replace('path=meshes/extra.effres', 'path=../x.effres'))

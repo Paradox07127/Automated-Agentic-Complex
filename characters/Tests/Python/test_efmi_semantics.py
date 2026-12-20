@@ -1,4 +1,5 @@
 """Which texture a draw of an EFMI mod sees, by the XXMI runtime's rules; synthetic inis only: no byte of a user mod or of game data."""
+from array import array
 from pathlib import Path
 import struct
 import sys
@@ -347,6 +348,33 @@ endif
         with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:4$'):bone(4, {})
         with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:bone_unresolved:1:6$'):bone(6, {'CustomShaderSkirtPhysics': 'compute'})
 
+    def test_a_component_with_the_template_s_positions_and_indices_but_other_uvs_or_skin_is_modified(self):
+        positions, uvs = array('f', [0, 0, 0, 1, 0, 0, 0, 1, 0]), array('f', [0, 0, 1, 0, 0, 1])
+        weights, bones = array('f', [1, 0, 0, 0]*3), array('I', [0, 0, 0, 0]*3)
+        blobs = {'p': positions.tobytes(), 'uv': uvs.tobytes(), 'i': array('H', [0, 1, 2]).tobytes(), 'w': weights.tobytes(), 'b': bones.tobytes()}
+        def attribute(c, fmt, stride, file):return dict(source_channel=c, format=fmt, stride=stride, file=file)
+        draw = dict(mesh='m', indices=dict(file='i'), index_component_bytes=2, index_count=3, pass_name='Lit',
+                    attributes=[attribute(0, 'R32G32B32_SFLOAT', 12, 'p'), attribute(4, 'R32G32_SFLOAT', 8, 'uv'),
+                                attribute(12, 'R32G32B32A32_SFLOAT', 16, 'w'), attribute(13, 'R32G32B32A32_UINT', 16, 'b')])
+        component = SimpleNamespace(deform=None, custom_shaders=[], section='TextureOverride_Component0', id=0)
+        def unmodified(mod_uvs):
+            found = {'POSITION0': (positions, 'R32G32B32_FLOAT'), 'TEXCOORD0': (mod_uvs, 'R32G32_FLOAT')}
+            with mock.patch.object(efmi_geometry, 'read_streams', return_value=(found, [3], False)), \
+                    mock.patch.object(efmi_geometry, 'index_groups', return_value=([], array('I', [0, 1, 2]), [])):
+                return efmi_geometry.read_component(None, component, 'm', {'draws': [draw]}, lambda ref: blobs[ref['file']]).unmodified
+        self.assertTrue(unmodified(uvs))
+        self.assertFalse(unmodified(array('f', [0.5, 0, 1, 0, 0, 1])))
+        palette = {'meshes': [{'mesh': 'm', 'bones': [dict(source_transform_id=1), dict(source_transform_id=2)]}]}
+        def same(mod_weights, mod_ids):
+            parts = SimpleNamespace(template={a['source_channel']: a for a in draw['attributes']}, vertex_count=3, mesh='m',
+                                    elements={'BLENDWEIGHTS0': (array('f', mod_weights), 'R32G32B32A32_FLOAT'),
+                                              'BLENDINDICES0': (array('I', mod_ids), 'R32G32B32A32_UINT')})
+            bone = lambda g:palette['meshes'][0]['bones'][g]
+            return efmi_geometry.same_skin(parts, palette, {1, 2}, bone, lambda ref: blobs[ref['file']])
+        self.assertTrue(same(weights, bones))
+        self.assertFalse(same([0.5, 0.5, 0, 0]+[1, 0, 0, 0]*2, [0, 1, 0, 0]+[0]*8))
+        self.assertFalse(same(weights, [1, 0, 0, 0]+[0]*8))
+
     def test_a_shape_keyed_pool_slot_draws_the_positions_constants_copied_into_it_for_that_component(self):
         ini = '''[Constants]
 global $component_id = 0
@@ -354,6 +382,7 @@ global $shapekey_id = 0
 global $shapekey_value = 0
 global $uid = 0
 run = CommandListInitializeShapeKeys
+run = CommandListShapes
 
 [CommandListInitializeShapeKeys]
 $component_id = 0
@@ -392,6 +421,52 @@ filename = Meshes/vb0.buf
         # Component 1's slot of the pool was never copied into: what it draws is the shader's alone.
         with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:custom_shader_output:Pool_PositionsRW$'):
             efmi_geometry.read_streams(mod, mod.components[1], [])
+
+    def test_a_command_list_called_from_both_branches_draws_under_each(self):
+        ini = '[Constants]\nglobal $x = 0\n'+component('if $x == 1\n    run = CommandListB\nelse\n    run = CommandListB\nendif')+'\n[CommandListB]\ndrawindexed = 30, 0, 0\n'
+        draws = self.mod(ini).overrides[0].draws
+        self.assertEqual([len(d.entry.conditions) for d in draws], [1, 1])
+
+    def test_a_shape_key_set_under_a_branch_not_taken_is_not_set(self):
+        ini = ('[Constants]\nglobal $component_id = 0\nglobal $shapekey_id = 0\nglobal $shapekey_value = 0\nif 0\n    run = CommandListShapes\nendif\n'
+               '\n[CommandListSetShapeKey]\nrun = CustomShader\\EFMIv1\\ShapeKeySetter\n'
+               '\n[CommandListShapes]\n$component_id = 0\n$shapekey_id = 0\n$shapekey_value = 1\nrun = CommandListSetShapeKey\n'
+               + component('drawindexed = 3, 0, 0', count=3))
+        self.assertEqual(self.mod(ini).components[0].shape_keys, {})
+        taken = self.mod(ini.replace('if 0\n    run = CommandListShapes\nendif', 'run = CommandListShapes'), name='taken')
+        self.assertEqual(taken.components[0].shape_keys, {0: 1.0})
+
+    def test_a_draw_s_base_vertex_offsets_its_indices(self):
+        mod = self.mod(component('drawindexed = 3, 0, 5\ndrawindexedinstanced = 3, 1, 0, 2, 0'))
+        self.assertEqual([(d.first, d.count, d.base) for d in mod.overrides[0].draws], [(0, 3, 5), (0, 3, 2)])
+        self.assertEqual([s.base for s in mod.components[0].segments], [5, 2])
+        (self.root/'ib.buf').write_bytes(struct.pack('<3I', 0, 1, 2))
+        shell = SimpleNamespace(files={'ib.buf': self.root/'ib.buf'}, custom_shaders={})
+        part = SimpleNamespace(ib={'file': 'ib.buf', 'format': 'R32_UINT'}, section='TextureOverride_Component0', id=0,
+                               segments=[efmi_mod.Segment(0, 3, (), {}, base=5)])
+        _, drawn, _ = efmi_geometry.index_groups(shell, part, 8)
+        self.assertEqual(list(drawn), [5, 6, 7])
+
+    def test_a_local_variable_of_a_called_list_does_not_change_the_caller_s(self):
+        ini = ('[Constants]\nglobal $x = 1\n'+component('run = CommandListL\nif $x == 1\n    drawindexed = 3, 0, 0\nendif', count=3)
+               + '\n[CommandListL]\nlocal $x = 2\n')
+        self.assertEqual(self.spans(self.mod(ini).components), [(0, 3)])
+
+    def test_draws_of_one_component_over_different_vertex_buffers_are_refused(self):
+        buffers = ''.join(f'\n[Resource{n}]\ntype = Buffer\nstride = 12\nfilename = {n.lower()}.buf\n' for n in 'AB')
+        ini = component('vb0 = ResourceA\ndrawindexed = 3, 0, 0\nvb0 = ResourceB\ndrawindexed = 3, 3, 0', count=6)+buffers
+        mod = self.mod(ini, extra=[('a.buf', ''), ('b.buf', '')])
+        with self.assertRaisesRegex(ValueError, r'^unsupported_geometry:mixed_buffers:TextureOverride_Component0$'):
+            efmi_geometry.read_streams(mod, mod.components[0], [])
+
+    def test_a_malformed_explicit_layout_is_not_guessed_from_the_stride(self):
+        ini = component('vb0 = Resource_VB0\ndrawindexed = 3, 0, 0', count=3)+'\n[Resource_VB0]\ntype = Buffer\nstride = 12\nfilename = Meshes/vb0.buf\n'
+        for name, text, reason in (('broken', 'not json', 'layout_invalid:Components.buf'),
+                                   ('entry', '{"VB0": {"semantics": [{"name": "POSITION"}]}}', 'layout_invalid:VB0')):
+            with self.subTest(name):
+                mod = self.mod(ini, name=name, extra=[('Meshes/vb0.buf', ''), ('Meshes/Components.buf', text)])
+                self.assertEqual([s.layout for s in mod.components[0].streams], [[]])
+                self.assertIn(reason, mod.warnings)
 
     def test_the_inis_past_the_total_size_are_refused_before_they_are_read(self):
         root = self.root/'inis'; root.mkdir()

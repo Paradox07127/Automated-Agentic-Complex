@@ -50,7 +50,6 @@ def references(doc,kind):
     Other absolute paths are provenance, not silently treated as runtime inputs.
     """
     if kind=='source':
-        require(doc.get('schema')=='endfield-native-character-manifest-v1','unknown source schema')
         for i,draw in enumerate(doc['draws']):
             yield ('draws',i,'indices'),draw['indices'],'blob'
             for j,r in enumerate(draw['attributes']):yield ('draws',i,'attributes',j),r,'blob'
@@ -61,26 +60,21 @@ def references(doc,kind):
         for j,r in enumerate(doc.get('texture_variants') or []):yield ('texture_variants',j),r,'blob'
         if doc.get('original_cube'):yield ('original_cube',),doc['original_cube'],'blob'
     elif kind=='library':
-        require(doc.get('schema')=='metal-program-library-v1','unknown program schema')
         # A Windows package leaves the Metal artifacts out and keeps the manifest.
         for i,p in enumerate(doc['programs']):
             for artifact in ['library','msl','air','reflection']:
                 if p.get(artifact):yield ('programs',i,artifact),p[artifact],'optional_blob'
     elif kind=='graph':
-        require(doc.get('schema')=='metal-frame-graph-v1','unknown graph schema')
         for key in ['textures','passes','frame_inputs']:
             for p,r in pointers(doc.get(key),(key,)):yield p,r,'blob'
     elif kind=='archive':
-        require(doc.get('schema')=='metal-actor-source-export-v1','unknown actor schema')
         yield ('rig',),doc['rig'],'opaque'
         for i,r in enumerate(doc['clips']):yield ('clips',i),r,'actor_clip'
     elif kind=='actor_clip':
-        require(doc.get('schema') in ('metal-actor-clip-v1','metal-actor-clip-v2') and (doc['schema']=='metal-actor-clip-v2')==('base' in doc),'unknown actor clip schema')
         # The oracle file is test and build-time evidence; a release bundle may leave it out.
         yield ('keys',),doc['keys'],'blob';yield ('oracle',),doc['oracle'],'optional_blob'
         if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob';yield ('base','bones'),doc['base']['bones'],'blob'
     elif kind=='presentation':
-        require(doc.get('schema')=='endfield-character-pack/v1','unknown presentation document schema')
         typed={'animation/motion-media.json':'motion_media','animation/facial-animations.json':'facial_library','interaction/composites.json':'composites'}
         for section in ['render','animation','interaction']:
             for p,r in pointers(doc.get(section),(section,),pinned=False):
@@ -88,30 +82,22 @@ def references(doc,kind):
                 if p==('render','manifest'):continue
                 yield p,r,typed.get(r['file'],'opaque')
     elif kind=='facial_library':
-        require(doc.get('schema')=='endfield-runtime-facial-library/v1','unknown facial library schema')
         for i,row in enumerate(doc['clips']):yield ('clips',i,'animation'),row['animation'],'opaque'
     elif kind=='composites':
-        require(doc.get('schema')=='endfield-runtime-composites/v1','unknown composite schema')
         for i,row in enumerate(doc['entities']):
             yield ('entities',i,'archive'),row['archive'],'archive'
             yield ('entities',i,'palette'),row['palette'],'opaque'
     elif kind=='motion_media':
-        require(doc.get('schema') in ['endfield-motion-media/v1','endfield-motion-media/v2'],'unknown motion media schema')
         for i,track in enumerate(doc['tracks']):
-            # v2 tracks without BGM carry no audio.
-            if doc['schema']=='endfield-motion-media/v1' or 'audio' in track:yield ('tracks',i,'audio'),track['audio'],'blob'
-            if doc['schema']=='endfield-motion-media/v2' and 'camera' in track:yield ('tracks',i,'camera'),track['camera'],'blob'
+            if 'audio' in track:yield ('tracks',i,'audio'),track['audio'],'blob'
+            if 'camera' in track:yield ('tracks',i,'camera'),track['camera'],'blob'
     elif kind=='lighting':
-        require(doc.get('schema')=='metal-product-lighting/v1','unknown lighting schema')
         yield ('sphere_source',),doc['sphere_source'],'opaque'
         if doc.get('environment'):yield ('environment',),doc['environment'],'hdri'
     elif kind=='hdri':
-        require(doc.get('schema')=='metal-product-hdri-environment-input-v1','unknown HDRI schema')
         for key in ['source_manifest','probe_evidence']:yield (key,),doc[key],'opaque'
         yield ('reflection_cube',),doc['reflection_cube'],'blob'
-    elif kind=='scene_objects':
-        require(doc.get('schema')=='endfield-scene-objects-v1','unknown scene objects schema')
-    elif kind not in ['blob','optional_blob','opaque']:raise BundleError('unknown component kind: '+kind)
+    elif kind not in ['blob','optional_blob','opaque','scene_objects']:raise BundleError('unknown component kind: '+kind)
 
 @dataclass
 class Copied:
@@ -138,7 +124,6 @@ class Builder:
         require(expected is None or sha==expected,'source SHA mismatch: '+str(source));require(expected_size is None or size==expected_size,'source byte count mismatch: '+str(source))
         out=self.target(target)
         if not out.exists():clone_or_copy(source,out)
-        require(digest(out)==sha and out.stat().st_size==size,'copied bytes mismatch: '+str(out))
         return self.record(target,sha,size,role)
     def component(self,source,target,kind,expected=None,expected_size=None,actor_source_root=None,actor_target_root=None,pool=None):
         """pool: for a graph, (source Files directory, its bundle path), where a blob absent under graph/ is read by SHA, as verify does."""
@@ -188,8 +173,7 @@ def character_coverage(root,entry,required=(),package=False):
     aliases={}
     shared=pack_rows.find(presentation,pack,'interaction','shared-interactions.json')
     if shared:
-        doc=load(shared);require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
-        aliases=doc['visibility_aliases']
+        aliases=load(shared)['visibility_aliases']
         original={c['name'] for c in contract['clips']};playable={c['name'] for c in archive['clips']}
         require(set(aliases).issubset(playable) and all(v in original and k not in original for k,v in aliases.items()),'invalid derived visibility aliases')
     prepared={i for p in graph['passes'] for i in p.get('draws',[])};by_mesh={}
@@ -208,12 +192,11 @@ def character_coverage(root,entry,required=(),package=False):
     if composite_path:
         base=presentation/'interaction'
         def checked(ref):
-            # A package names the entry from its root; a bundle directory pins it by SHA beside composites.json.
+            # A package names the entry from its root; a bundle directory names it beside composites.json.
             path=(presentation if package else base)/str(relative(ref['file']))
-            require(path.resolve().is_relative_to(root.resolve()) and (package or digest(path)==ref['sha256']),'composite dependency identity mismatch')
+            require(path.resolve().is_relative_to(root.resolve()),'composite dependency escapes the bundle')
             return load(path)
         doc=load(composite_path)
-        require(doc.get('schema')=='endfield-runtime-composites/v1','invalid composite owner')
         entities={}
         for entity in doc['entities']:
             require(entity['id'] not in entities,'duplicate composite entity')
@@ -259,7 +242,7 @@ def motion_media_faces(root,entry):
         if path is None:return None
         return load(path)
     media=checked('motion-media.json')
-    if media is None or media['schema']!='endfield-motion-media/v2':return
+    if media is None:return
     faces=[t['face'] for t in media['tracks'] if 'face' in t]
     if not faces:return
     library=checked('facial-animations.json');ids={row.get('id') for row in library['clips']} if library else set()
@@ -380,7 +363,7 @@ def verify(root,required=None):
     """root: an extracted package or a bundle directory build writes. required: {character id: appearances besides its default
     that must show its default clip fully prepared}."""
     required=required or {}
-    root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json');require(manifest.get('schema')=='metal-native-character-bundle/v1','unknown bundle')
+    root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json')
     require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
     sizes={p.relative_to(root).as_posix():p.stat().st_size for p in root.rglob('*') if p.is_file() and p!=root/'bundle.json'}
     indexed={rel:dict(file=rel) for rel in sizes};bytes_total=sum(sizes.values())

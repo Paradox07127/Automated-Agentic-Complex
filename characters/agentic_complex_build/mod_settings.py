@@ -278,7 +278,7 @@ def picture(path):
     if fmt not in texture_mips.CODECS or texture_mips.CODECS[fmt][5]:return None
     m = next((m for m in blob.mips if max(m['width'], m['height']) <= ICON_SIZE), blob.mips[0])
     data, w, h = blob.data[m['offset']:m['offset']+m['size']], m['width'], m['height']
-    if max(w, h) > ICON_SIZE and w % 4 == 0 and h % 4 == 0:texels, w, h = texture_mips.first_level(fmt, data, w, h)
+    if texture_mips.CODECS[fmt][0] == 4 and max(w, h) > ICON_SIZE and w % 4 == 0 and h % 4 == 0:texels, w, h = texture_mips.first_level(fmt, data, w, h)
     else:texels = texture_mips.decode_level(fmt, data, w, h)
     while max(w, h) > ICON_SIZE:texels, w, h = texture_mips.downsample(fmt, texels, w, h)
     rows = b''.join(b'\0'+bytes(min(255, max(0, int(c+0.5))) for t in texels[y*w:(y+1)*w] for c in texture_mips.from_filter(fmt, t)) for y in range(h))
@@ -499,7 +499,7 @@ class Switches:
         # Each switch's values alone, then the combinations of the values of switches decided together.
         points = [{s.id: v} for s in plan.settings for v in range(1, size[s.id])]
         points += [dict(zip(g, p)) for g in joint for p in itertools.product(*(range(size[i]) for i in g)) if sum(map(bool, p)) > 1]
-        seen, found, slots, this = {}, {}, {}, {}
+        seen, found, slots, this, alone = {}, {}, {}, {}, {}
         for point in points:
             values = self.at(base, {k: x for i, v in point.items() for k, x in states[i][v].items()})
             components = evaluate(values)
@@ -518,7 +518,12 @@ class Switches:
             at = tuple(point.get(i, 0) for i in g)
             for k, seg in now.items():
                 seen.setdefault(k, {}).setdefault(g, set()).add(at); found.setdefault(k, seg)
-            if len(point) > 1:continue
+            if len(point) > 1:
+                # A file only switches together bind has no single-switch condition to carry it.
+                for key in sorted(k for k, fs in bound(now).items() if fs - files.get(k, set()) - alone.get(k, set())):
+                    plan.warn('condition_unsupported:'+sections[key[0]])
+                continue
+            for key, fs in bound(now).items():alone.setdefault(key, set()).update(fs)
             for key in {*bound(now), *files}:
                 fs = bound(now).get(key, set())
                 # A component the defaults do not draw has no texture to vary: its own groups bind its files.

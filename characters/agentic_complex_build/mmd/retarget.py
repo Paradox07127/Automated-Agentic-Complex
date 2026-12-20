@@ -203,12 +203,15 @@ class VmdToNative:
             world[:, j] = pw @ local[:, j]
         return world
 
-    def spread_twists(self, q, lq):
-        """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll. q (F,N,4), lq (F,B,4)."""
+    def spread_twists(self, q, lq, last):
+        """Roll each VoiceA twist node (still at its rest local rotation) by its share of the roll. q (F,N,4), lq (F,B,4).
+        The roll is unwrapped over frames from `last` (twist entry -> the roll of the frame before q's), which takes q's last."""
         r = self.rig
-        for m, u, E, nodes, shares in self.twist:
+        for i, (m, u, E, nodes, shares) in enumerate(self.twist):
             d = lq[:, m] if m is not None else rotation.compose(q[:, E], rotation.inv(r.q0[E]))
-            spread_roll(nodes, shares, twist_angle(d, u), q)
+            tau = np.unwrap(np.concatenate([[last[i]] if i in last else [], twist_angle(d, u)]))[1 if i in last else 0:]
+            last[i] = tau[-1]
+            spread_roll(nodes, shares, tau, q)
 
     def bake(self, ev, foot_ik=False, frames=None, init=None, progress=None):
         """ev: MmdSkeleton.evaluate output. init: source hips position the root offset is measured from (None = frame 0;
@@ -226,7 +229,7 @@ class VmdToNative:
         Q = np.zeros((F, r.N, 4))
         T = np.zeros((F, r.N, 3))
         P = np.zeros((F, r.N, 3))
-        overshoot = 0.0
+        overshoot, rolls = 0.0, {}
         # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles.
         step = max(1, F // 50)
         for first in range(0, F, step):
@@ -251,7 +254,7 @@ class VmdToNative:
                     fwd[:, 1] = 0
                     hint = (w[:, ca, :3, 3] - w[:, th, :3, 3]) + .05 * units(fwd)
                     overshoot = max(overshoot, r.solve_limb_frames(q, t, (th, ca, fo), goal, endR=Rw[:, fo], hints=hint))
-            self.spread_twists(q, ev['lq'][s])
+            self.spread_twists(q, ev['lq'][s], rolls)
             Q[s], T[s] = q, t
             P[s] = r.fk(q, t)[..., :3, 3]
             if progress is not None:

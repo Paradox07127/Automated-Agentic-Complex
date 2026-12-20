@@ -5,7 +5,7 @@ stage (package_copy.overlay_stage).
 The command line writes a NEW offline library generation with those overlays, never mutating the input library or a package
 file; replacing an existing ID is performed offline, not during a live character switch.
 """
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import argparse
 import json
 import math
@@ -185,7 +185,7 @@ def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, 
     import numpy as np
     archive = read_json(package.root/archive_name)
     need(name not in {c['name'] for c in archive['clips']}, 'motion_already_imported')
-    clips = archive_name.rpartition('/')[0]+'/clips'; folder = package.root/clips; folded = clip_name(name).casefold()
+    clips = str(PurePosixPath(archive_name).parent/'clips'); folder = package.root/clips; folded = clip_name(name).casefold()
     need(not folder.is_dir() or all(p.name.rpartition('.')[0].casefold() != folded for p in folder.iterdir()), 'clip_name_collision:'+name)
     metadata, keys = encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode=tangent_mode)
     frames, nodes = q.shape[:2]; times = np.arange(frames)/sample_rate
@@ -481,17 +481,20 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
                     **({'preroll_seconds': preroll_seconds} if preroll_frames > 0 else {}))
     clip=dict(name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
               sample_rate=sample_rate,tangent_mode=tangent_mode,
-              bgm=dict(source=bgm,start=start if bgm_start is None else bgm_start,file=identity+'.wav') if bgm else None)
+              bgm=dict(source=bgm,start=(start if bgm_start is None else bgm_start)-preroll_seconds,file=identity+'.wav') if bgm else None)
     if camera_vmd:
         from .mmd import camera as mmd_camera
-        # A camera VMD counts 30 fps frames whatever the body's source fps.
-        camera_times=first_src*30/src_fps + np.arange(count, dtype=float)*(30/sample_rate)
-        sampled=mmd_camera.sample(camera_vmd.cameras,first_src,count,frame_times=camera_times)
+        # A camera VMD counts 30 fps frames whatever the body's source fps; the track is written at the renderer's 30 fps.
+        count30=round(seconds*30)+1
+        sampled=mmd_camera.sample(camera_vmd.cameras,first_src,count30,frame_times=first_src*30/src_fps+np.arange(count30,dtype=float))
+        if (preroll30:=round(preroll_seconds*30)):
+            sampled={k:([v[0]]*preroll30+list(v) if k=='perspective' else [c+preroll30 for c in v] if k=='cuts' else
+                        np.concatenate([np.repeat(np.asarray(v)[:1],preroll30,0),v])) for k,v in sampled.items()}
         # The source hips the bake measures the root offset from (VmdToNative.bake's init).
         source_origin=conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']]
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
-        clip['camera']=mmd_camera.document(name,sampled,to_rig,frame_rate=sample_rate)
+        clip['camera']=mmd_camera.document(name,sampled,to_rig)
     warnings=[];has_any_morph=bool(vmd.morphs) or bool(extra_morph and extra_morph.morphs)
     inputs=package_face(package) if face and has_any_morph else None
     if inputs:
@@ -530,7 +533,7 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
                        scope='retargeted body/fingers; mapped morphs→face controls; source camera/light/physics are not applied')
         if warnings:doc.update(face=None,warnings=warnings)
         # The camera track is stored for the host, which does not play it (scope: source camera is not applied).
-        if camera_vmd:doc.update(camera=dict(keys=len(camera_vmd.cameras),frames=count,cuts=clip['camera']['cuts'],
+        if camera_vmd:doc.update(camera=dict(keys=len(camera_vmd.cameras),frames=clip['camera']['frames'],cuts=clip['camera']['cuts'],
             file='animation/camera/'+name+'.json',source=Path(camera).name,perspective=all(clip['camera']['perspective']),
             coordinate_boundary=provenance['coordinate_boundary'],applied=False))
         return doc
@@ -549,14 +552,16 @@ def package_rig(package):
 
 def package_face(package):
     """(face controls, emotion map, morph map or None, blink or None) from the package's animation folder; None without
-    the first two. blink is {control: its peak in the palette contract's blink curves}, the value with the eyes closed."""
+    the first two. blink is {control: its peak in the blink curves of the palette the presentation lists}, the value with the
+    eyes closed."""
     animation=package.root/'animation'
-    controls,emotion,override,palette=(animation/x for x in ['original-face-controls.json','emotion-lipsync.json','mmd-morph-map.json','palette-contract.json'])
+    controls,emotion,override=(animation/x for x in ['original-face-controls.json','emotion-lipsync.json','mmd-morph-map.json'])
     if not (controls.is_file() and emotion.is_file()):return None
-    face_controls=read_json(controls)
-    if face_controls.get('schema')!='endfield-original-face-controls-v2':return None
-    blink={c['control']:max(k['value'] for k in c['curve']['m_Curve']) for c in read_json(palette)['blink']['curves']} if palette.is_file() else None
-    return face_controls,read_json(emotion),read_json(override) if override.is_file() else None,blink
+    pack=read_json(package.root/package.native_entry['presentation']['file'])
+    palette=read_json(pack_rows.resolve(package.root,pack_rows.single(pack,'animation','palette_contract')))
+    curves=palette.get('blink',{}).get('curves')
+    blink={c['control']:max(k['value'] for k in c['curve']['m_Curve']) for c in curves} if curves else None
+    return read_json(controls),read_json(emotion),read_json(override) if override.is_file() else None,blink
 
 
 def load_media(root):

@@ -13,7 +13,6 @@ import re
 
 import numpy as np
 from character_library import read_json, write_json
-from .common import sha256_file
 from . import import_generated, secondary_fit
 from .import_vmd import package_rig
 from .mmd import rotation
@@ -160,7 +159,7 @@ def stand_reference(skeleton_doc, npz_paths):
     body = mean_rot(np.array([basis(x[si['RightLeg']]-x[si['LeftLeg']], x[si['Neck1']]-x[si['Hips']]) for x in xs]))
     return dict(schema=STAND_SCHEMA, model=import_generated.DEFAULT_MODEL,
                 skeleton={k: sk[k] for k in ('names', 'parents', 'neutral_joints')},
-                sources=[dict(file=Path(p).name, sha256=sha256_file(p)) for p in npz_paths],
+                sources=[dict(file=Path(p).name) for p in npz_paths],
                 rotations={name: mean_rot(Rs[:, k]).tolist() for k, name in enumerate(sk['names'])},
                 body_basis=body.tolist())
 
