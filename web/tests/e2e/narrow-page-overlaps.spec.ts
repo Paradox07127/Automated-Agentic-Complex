@@ -66,7 +66,7 @@ test('chain timeline keeps each joint value clear of the next joint in ja', asyn
 });
 
 test('a group head keeps its micro label clear of the end ticks', async ({ page }) => {
-  await open(page, 900, 600, 'tests/fixtures/catalog/index.html#?c=SecHead&d=running&still=1');
+  await open(page, 900, 600, 'tests/fixtures/catalog/index.html#?c=SecHead&d=numbered&still=1');
   const head = page.locator('[data-stub="SecHead"]');
   const micro = (await head.locator('[data-stub="MicroLabel"]').boundingBox())!;
   const end = (await head.locator('i:last-child').boundingBox())!;
