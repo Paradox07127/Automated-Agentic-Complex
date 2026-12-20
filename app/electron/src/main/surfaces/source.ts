@@ -32,7 +32,7 @@ export interface SurfaceLink {
   sendSurface(s: SurfaceUpdate): boolean;
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean;
   sendPassThrough(rects: Box[]): boolean;
-  sendWindowPlay?(pose: WindowPose): boolean;
+  sendWindowPlay(pose: WindowPose): boolean;
   /** Where `cursor.hit` stays false. */
   setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean;
   /** The next cursor sample goes out even if the pointer stood still. */
@@ -49,10 +49,10 @@ export interface SurfacePorts {
   /** This shell's processes, whose windows never count. */
   ownPids(): readonly number[];
   /** Locked or asleep (HostLink setSystemPaused). */
-  systemPaused?(): boolean;
-  pointerDown?(): boolean;
+  systemPaused(): boolean;
+  pointerDown(): boolean;
   /** Where the press that is down began, in C3 global points; null while no button is down. */
-  press?(): { x: number; y: number } | null;
+  press(): { x: number; y: number } | null;
   /** agentd's `POST /behavior/window_scene`; status 0 when agentd could not be reached. */
   windowScene?(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
   /** The helper's CG y → C3's (`helperYFor`). */
@@ -117,9 +117,13 @@ class Connection {
   }
 }
 
-/** On a window's title band (32 pt from its top or bottom line, whichever is up) or within 8 pt of a side. */
+/** On a window's title band: 32 pt from its top or bottom line, whichever is up. */
+const onTitleBand = (r: Box, p: { x: number; y: number }) =>
+  p.x >= r.x && p.x <= r.x + r.w && Math.min(Math.abs(p.y - r.y), Math.abs(p.y - r.y - r.h)) < 32;
+
+/** On a window's title band or within 8 pt of a side. */
 const onFrame = (r: Box, p: { x: number; y: number }) =>
-  (p.x >= r.x && p.x <= r.x + r.w && Math.min(Math.abs(p.y - r.y), Math.abs(p.y - r.y - r.h)) < 32)
+  onTitleBand(r, p)
   || (p.y >= r.y && p.y <= r.y + r.h && Math.min(Math.abs(p.x - r.x), Math.abs(p.x - r.x - r.w)) < 8);
 
 export class SurfaceSource {
@@ -290,14 +294,11 @@ export class SurfaceSource {
     if (m.type === 'hit_capsules') {
       c.capsules = readCapsules(m.capsules);
       c.capsulesGlobal = m.space === 'global';
-      const st = m.stand;
-      c.stand = c.capsulesGlobal && Array.isArray(st) && st.length === 4 &&
-        st.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && st[2] > 0 && st[3] > 0
-        ? { x: st[0], y: st[1], w: st[2], h: st[3] } : null;
-      const v = m.visual;
-      c.visual = c.capsulesGlobal && Array.isArray(v) && v.length === 4 &&
-        v.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && v[2] > 0 && v[3] > 0
-        ? { x: v[0], y: v[1], w: v[2], h: v[3] } : null;
+      const box = (a: unknown): Box | null => Array.isArray(a) && a.length === 4 &&
+        a.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && a[2] > 0 && a[3] > 0
+        ? { x: a[0], y: a[1], w: a[2], h: a[3] } : null;
+      c.stand = c.capsulesGlobal ? box(m.stand) : null;
+      c.visual = c.capsulesGlobal ? box(m.visual) : null;
     } else if (m.type === 'window_frame') {
       if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
         c.displayId = m.display_id;
@@ -333,16 +334,13 @@ export class SurfaceSource {
     const fresh = c.inputFresh;
     let latest: SurfaceInput | null = null;
     const body = this.body(c);
-    const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
+    const coverPaused = (this.ports.systemPaused()) || c.dragging || link.hidden || c.tracking?.attached != null;
     let interval = Infinity;
     if (this.playing() && body) {
       // Geometry notifications can be unavailable without Accessibility. Follow a moving pointer near her or a title bar.
       const p = this.ports.cursor();
       if (c.pointer && (p.x !== c.pointer.x || p.y !== c.pointer.y)) {
-        const near = boxContains(boxGrow(body, 60), p) || c.coverSurfaces.all.some(w => {
-          const r = w.frame;
-          return p.x >= r.x && p.x <= r.x + r.w && Math.min(Math.abs(p.y - r.y), Math.abs(p.y - r.y - r.h)) < 32;
-        });
+        const near = boxContains(boxGrow(body, 60), p) || c.coverSurfaces.all.some(w => onTitleBand(w.frame, p));
         if (near) c.geometryUntil = now + 0.16;
       }
       c.pointer = p;
@@ -354,7 +352,7 @@ export class SurfaceSource {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;
     }
-    if (!link.hidden && !this.ports.systemPaused?.()) this.read(c, now, interval);
+    if (!link.hidden && !this.ports.systemPaused()) this.read(c, now, interval);
     if (c.input !== null) {
       const snapshot = c.input;
       c.inputFresh = false;
@@ -387,14 +385,13 @@ export class SurfaceSource {
 
   /** Depth play: the setting on and the renderer listing `window_play`. */
   private playing(): boolean {
-    const link = this.ports.link;
-    return !!link.sendWindowPlay && link.capabilities.includes('window_play');
+    return this.ports.link.capabilities.includes('window_play');
   }
 
   /** The listed window the press that is down began on, on its frame or title band within reach of her; null without.
    *  Chosen when the press begins: the window then moves away from the press point while it is dragged. */
   private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
-    const p = this.ports.press?.() ?? null;
+    const p = this.ports.press();
     if (p !== c.press) {
       c.press = p;
       c.pressMoved = false;
@@ -435,7 +432,7 @@ export class SurfaceSource {
       c.restart = false;
       return null;
     }
-    if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused?.()
+    if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused()
       || !(play || link.capabilities.includes('opacity'))) return null;
     const visual = c.visual ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
@@ -523,12 +520,12 @@ export class SurfaceSource {
     const link = this.ports.link;
     const d = this.late(now) ? restDecision : c.decision;
     let pose = restWindowPose;
-    if (this.playing() && body && c.input && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached) {
+    if (this.playing() && body && c.input && !link.hidden && !this.ports.systemPaused() && !c.tracking?.attached) {
       const windows = c.coverSurfaces.all;
       pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
         : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
       const p = c.pendingPush;
-      if (p && (!pose.push || this.ports.pointerDown?.())) c.pendingPush = null;
+      if (p && (!pose.push || this.ports.pointerDown())) c.pendingPush = null;
       else if (p && now >= p.due) {
         c.pendingPush = null;
         const target = c.coverSurfaces.presence(p.id);
@@ -542,7 +539,7 @@ export class SurfaceSource {
         }
       }
     } else c.pendingPush = null;
-    if (link.sendWindowPlay && link.capabilities.includes('window_play') && JSON.stringify(pose) !== JSON.stringify(c.playPose)
+    if (this.playing() && JSON.stringify(pose) !== JSON.stringify(c.playPose)
       && link.sendWindowPlay(pose)) {
       c.playPose = pose;
       link.cursorMoved();
@@ -660,7 +657,3 @@ export class SurfaceSource {
   }
 }
 
-/** The source, reading once `helper(true)` and a renderer's hello. */
-export function startSurfaces(ports: SurfacePorts): SurfaceSource {
-  return new SurfaceSource(ports);
-}

@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { BridgeFailure } from '../src/common/bridge.ts';
 import { PREVIEW_HIDE, PREVIEW_PLACE } from '../src/common/channels.ts';
 import { PushSource } from '../src/common/push.ts';
 import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
-import { PreviewFailure, PreviewSession, type PreviewSelection, type StageControl, type StagePosition } from '../src/main/preview/session.ts';
+import { PreviewSession, type PreviewSelection, type StageControl, type StagePosition } from '../src/main/preview/session.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 import { settle } from './wait.ts';
 
@@ -15,11 +16,11 @@ type Message = Record<string, unknown>;
 
 /** The addon's client end as a test drives it: each start is one connection, the last one current. */
 class FakeTransport {
-  connections: ((json: string, surface: string | null, sequence: number) => void)[] = [];
+  connections: ((message: Message, surface: string | null, sequence: number) => void)[] = [];
   sent: Message[] = [];
   stops = 0;
   rejectAcks = 0;
-  start(_service: string, onMessage: (json: string, surface: string | null, sequence: number) => void): void {
+  start(_service: string, onMessage: (message: Message, surface: string | null, sequence: number) => void): void {
     this.connections.push(onMessage);
   }
   send(json: string): boolean {
@@ -35,7 +36,7 @@ class FakeTransport {
     this.stops += 1;
   }
   emit(message: Message, surface: string | null = null, sequence = 0, connection = this.connections.length - 1): void {
-    this.connections[connection]!(JSON.stringify(message), surface, sequence);
+    this.connections[connection]!(message, surface, sequence);
   }
   ops(): unknown[] {
     return this.sent.map((m) => m.op);
@@ -159,7 +160,7 @@ test('when the service goes away the load fails, and the next load connects agai
   const { s, transport, presenter } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'disconnected' });
-  await assert.rejects(loaded, new PreviewFailure('preview_disconnected', 'the preview service went away'));
+  await assert.rejects(loaded, new BridgeFailure('preview_disconnected', 'the preview service went away'));
   const again = s.load(selection());
   assert.equal(transport.connections.length, 2, 'a new connection');
   // The first connection's late messages are dropped.
@@ -177,7 +178,7 @@ test('closing the window ends the connection: the pending load fails, its messag
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 5);
   s.disconnect();
   assert.equal(transport.stops, 1);
-  await assert.rejects(loaded, new PreviewFailure('preview_disconnected', 'the window closed'));
+  await assert.rejects(loaded, new BridgeFailure('preview_disconnected', 'the window closed'));
   const before = transport.sent.length;
   presenter.finish();
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 6, 0);
@@ -194,7 +195,7 @@ test('closing the window ends the connection: the pending load fails, its messag
 
 test('a load whose first frame never comes fails after the timeout', async () => {
   const { s } = session(20);
-  await assert.rejects(s.load(selection()), new PreviewFailure('preview_first_frame_timeout', 'no first frame within 20 ms'));
+  await assert.rejects(s.load(selection()), new BridgeFailure('preview_first_frame_timeout', 'no first frame within 20 ms'));
   s.disconnect();
 });
 

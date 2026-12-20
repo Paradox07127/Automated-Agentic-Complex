@@ -6,14 +6,14 @@ import { shellPlatform } from '../platform/index.ts';
 import { afterSeconds } from '../../common/sleep.ts';
 import type { HostLink } from './link.ts';
 
-export const WEATHER_TIMING = {
+const WEATHER_TIMING = {
   /** `valid_for_seconds`: C3's maximum. */
   hold: 3600,
   /** Seconds after a send that it is sent again, inside `hold`. */
   renew: 3000,
 } as const;
 
-export interface WeatherPorts {
+interface WeatherPorts {
   /** config.json as saved now. */
   settings(): Record<string, unknown>;
   link: Pick<HostLink, 'connected' | 'currentCharacter' | 'sendSetPresentation' | 'on'>;

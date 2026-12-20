@@ -7,6 +7,7 @@ import type { ControlTarget } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
+import { sameBounds } from './window-notes.ts';
 
 export interface DesktopFrame {
   picture: Picture;
@@ -28,32 +29,34 @@ interface Ports {
   blacklist(): BlacklistRules;
   ownPids(): readonly number[];
   /** The shell's dedicated text-free drawing canvas. No other overlay qualifies. */
-  drawing?(): number | null;
-  panelBounds?(): Rect | null;
-  avatar?(): DesktopFrame['target'];
+  drawing(): number | null;
+  panelBounds(): Rect | null;
+  avatar(): DesktopFrame['target'];
   /** Asks the capture to leave out `windowIds` and returns those of them that every shown picture already leaves out:
    *  no pixel of them to mask. macOS leaves any window out (ScreenCaptureKit); Windows only her player surface (display affinity). */
-  uncaptured?(windowIds: number[]): number[];
+  uncaptured(windowIds: number[]): number[];
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
   panelFocused(): boolean;
 }
 
-/** The focus probe never asks for the content of a field. Treat an old or unavailable helper as unknown. */
-export async function focusClear(helper: Ports['helper']): Promise<boolean> {
+/** The focus probe's answer when the helper answers and there is no lock or secure input; null otherwise. */
+async function guardSample(helper: Ports['helper']): Promise<Record<string, unknown> | null> {
   const check = await helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true })
     .catch(() => null);
-  return !!check?.ok && check.result.focus_clear === true && check.result.locked === false && check.result.secure_input === false;
+  return check?.ok && check.result.locked === false && check.result.secure_input === false ? check.result : null;
+}
+
+/** The focus probe never asks for the content of a field. Treat an old or unavailable helper as unknown. */
+export async function focusClear(helper: Ports['helper']): Promise<boolean> {
+  return (await guardSample(helper))?.focus_clear === true;
 }
 
 /** While the panel holds the focus: no lock or secure input, and the focused element is in one of `own`. Never reads a field. */
 export async function barFocusSafe(helper: Ports['helper'], own: readonly number[]): Promise<boolean> {
-  const [check, focused] = await Promise.all([
-    helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true }).catch(() => null),
-    helper.request('ax.focused', {}).catch(() => null),
-  ]);
-  if (!check?.ok || check.result.locked !== false || check.result.secure_input !== false || !focused?.ok) return false;
+  const [check, focused] = await Promise.all([guardSample(helper), helper.request('ax.focused', {}).catch(() => null)]);
+  if (check === null || !focused?.ok) return false;
   const focus = asObject(focused.result.focus);
   // The app (macOS only) and its focused element are two reads: the focus can move between them.
   const pids = [focused.result.app_pid, focus?.pid].filter(pid => pid !== undefined);
@@ -90,7 +93,7 @@ interface Snapshot {
   source: DesktopFrame['left'];
 }
 async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
-  const canvas = p.drawing?.(), barFocused = p.panelFocused();
+  const canvas = p.drawing(), barFocused = p.panelFocused();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
     barFocused ? barFocusSafe(p.helper, p.ownPids()) : focusClear(p.helper),
@@ -102,7 +105,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
     || !Array.isArray(list.result.windows)) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
-  const drawing = p.drawing?.(), surface = p.avatar?.(), own = p.ownPids();
+  const drawing = p.drawing(), surface = p.avatar(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
   // and never use that mismatched list to decide that the left document disappeared.
   if (retryCanvas && canvas !== drawing) return snapshot(p, retained, false);
@@ -136,9 +139,9 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
   }
-  const leftOut = p.uncaptured?.([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]) ?? [];
+  const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]);
   const masks: Rect[] = [], whole: Rect[] = [];
-  const panel = p.panelBounds?.();
+  const panel = p.panelBounds();
   if (panel) masks.push(panel);
   if (avatar && !leftOut.includes(avatar.windowId)) {
     // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
@@ -277,7 +280,7 @@ export class FrameHub {
       };
       await open();
       let last = '', covered = '', force = true, gap = false;
-      let canvas = this.p.drawing?.();
+      let canvas = this.p.drawing();
       const desktopSnapshot = async () => {
         const view = await snapshot(this.p, this.focus).catch((e: unknown) => {
           if (e instanceof Error && e.message === 'paused' && !this.p.paused() &&
@@ -286,7 +289,7 @@ export class FrameHub {
         });
         if (!view || view.panel !== this.p.panelFocused()) return null;
         const previous = canvas;
-        canvas = this.p.drawing?.();
+        canvas = this.p.drawing();
         // The compositor can list the old surface after destroy(). Discard that list and
         // sample again next frame. An old id never grants a window permission to be captured.
         if (previous && canvas !== previous && view.windows.some(w => w.pid === process.pid && w.windowId === previous)) {
@@ -472,7 +475,7 @@ export class FrameHub {
     const valid = (s: Snapshot) => {
       const index = s.windows.findIndex(w => w.windowId === target.windowId && w.pid === target.pid);
       return this.desktop === view && view.epoch === this.epoch && index >= 0 && s.target?.windowId === target.windowId
-        && s.target.pid === target.pid && JSON.stringify(s.target.bounds) === JSON.stringify(target.frame)
+        && s.target.pid === target.pid && sameBounds(s.target.bounds, target.frame)
         && !s.windows.slice(0, index).some(w => overlaps(w.bounds, target.frame))
         && !s.whole.some(b => overlaps(b, target.frame));
     };

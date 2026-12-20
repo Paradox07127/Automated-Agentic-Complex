@@ -10,21 +10,21 @@ import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import type { PanelRequest } from '../../common/capture.ts';
+import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
 import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
 export interface LiveStreamPorts {
-  changed?(state: CollaborationState): void;
-  pixels?: DecodePixels;
-  measurePage?(at: PageAnchor, surface: PageSurface): PageFit | undefined;
-  windowScreen?(bounds: Rect): string | null;
+  changed(state: CollaborationState): void;
+  pixels: DecodePixels;
+  measurePage(at: PageAnchor, surface: PageSurface): PageFit | undefined;
+  windowScreen(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
-  panel?(id: string | null, desktop: boolean, standby?: boolean): void;
-  panelFocused?(): boolean;
-  allowText?(): boolean;
-  notice?(code: string, request?: PanelRequest): void;
+  panel(id: string | null, desktop: boolean, standby?: boolean): void;
+  panelFocused(): boolean;
+  allowText(): boolean;
+  notice(code: string, request?: PanelRequest): void;
   helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
@@ -48,7 +48,7 @@ const ESCAPE_TWICE_S = 0.4;
 interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; data: string }
 
 /** A `stream.frame` event's data, or null when a field is missing or of another type. */
-export function streamFrame(data: Record<string, unknown>, video: boolean): Frame | null {
+function streamFrame(data: Record<string, unknown>, video: boolean): Frame | null {
   const payload = video ? data.avc : data.jpeg;
   const bounds = decodeRect(data.bounds);
   const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio } = data;
@@ -73,7 +73,7 @@ export class LiveStream {
     const next = collaborationState(state);
     if (!force && JSON.stringify(this.summary) === JSON.stringify(next)) return;
     this.summary = next;
-    this.ports.changed?.(next);
+    this.ports.changed(next);
   }
   private readonly own = new OwnCapture();
   private readonly reader = new FrameReader();
@@ -184,8 +184,8 @@ export class LiveStream {
     if (!id || !monitor || this.acknowledged === token) return;
     const ready = await monitor;
     if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor) return;
-    if (ready && this.ports.panelFocused && (this.target || this.release) && (this.ports.panelFocused()
-      ? !await this.barFocusSafe() || !this.ports.panelFocused()
+    if (ready && (this.target || this.release) && (this.ports.panelFocused()
+      ? !await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !this.ports.panelFocused()
       : !await focusClear(this.ports.helper) || this.ports.panelFocused())) {
       if (this.sessionId === id && this.inputToken === token) {
         if (this.desktop) this.invalidateDesktop();
@@ -205,7 +205,7 @@ export class LiveStream {
     this.failed = error ?? 'connection_failed';
     this.withdrawn = cause;
     this.logEnded(cause);
-    this.ports.panel?.(null, false);
+    this.ports.panel(null, false);
     this.watch(false);
     this.stopDesktop(error);
     if (this.target) this.stopStream(error);
@@ -229,21 +229,17 @@ export class LiveStream {
       !this.sample.asleep && !this.sample.secureInput && (this.desktop ? !!this.release : !!this.front());
   }
 
-  private barFocusSafe() {
-    return barFocusSafe(this.ports.helper, this.ports.ownPids());
-  }
-
   private async safeWindow(target: Target) {
     const front = this.sample?.front;
     const browser = front && mayBePrivate(front.bundleId);
-    const panel = !!this.ports.panelFocused?.();
-    const [clear, tab] = await Promise.all([panel ? this.barFocusSafe() : focusClear(this.ports.helper), browser
+    const panel = this.ports.panelFocused();
+    const [clear, tab] = await Promise.all([panel ? barFocusSafe(this.ports.helper, this.ports.ownPids()) : focusClear(this.ports.helper), browser
       ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
     if (target !== this.target || target.stopped || !this.policy()) return false;
     const current = this.front(), page = browser && browserState(front.bundleId, tab);
     // A focus check answers only for the panel focus it was taken under. The sample of a browser is frozen while the
     // panel has the focus, so a page change on the same host could not be seen: no frame of a browser then.
-    if (panel !== !!this.ports.panelFocused?.() || (panel && (!clear || browser))) {
+    if (panel !== this.ports.panelFocused() || (panel && (!clear || browser))) {
       this.windowGap = true;
       return false;
     }
@@ -271,7 +267,7 @@ export class LiveStream {
     this.states += 1;
     this.on = false;
     this.watch(false);
-    this.ports.panel?.(null, false);
+    this.ports.panel(null, false);
     this.stopDesktop();
     this.layouts.clear();
     this.captureSource = this.captureId = this.sessionId = this.inputToken = this.practiceToken = this.panelPhase = null;
@@ -299,7 +295,7 @@ export class LiveStream {
   sampled(sample: AttentionSample): void {
     if (!this.active) return;
     const old = this.sample?.front;
-    const typing = !this.desktop && this.ports.panelFocused?.() && this.sample?.front && this.target;
+    const typing = !this.desktop && this.ports.panelFocused() && this.sample?.front && this.target;
     this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
     const front = this.sample.front;
     const view = this.windowImage, box = this.sample.frontBounds;
@@ -323,7 +319,7 @@ export class LiveStream {
 
   /** Bind a potential edit to the window at dictation start, without taking a screenshot. */
   async draftTarget() {
-    if (!this.policy() || !this.helperUp || !this.needsMonitor || this.ports.panelFocused?.()) return null;
+    if (!this.policy() || !this.helperUp || !this.needsMonitor || this.ports.panelFocused()) return null;
     const target = this.front(), bounds = this.sample?.frontBounds;
     if (!target || !bounds || mayBePrivate(this.sample?.front?.bundleId)) return null;
     const id = this.sessionId, title = this.sample?.front?.title;
@@ -333,7 +329,7 @@ export class LiveStream {
       AbortSignal.timeout(180)).catch(() => null);
     const current = this.front(), box = this.sample?.frontBounds;
     if (!this.policy() || !this.helperUp || id !== this.sessionId || current?.pid !== pid || current.windowId !== windowId ||
-        this.ports.panelFocused?.() || !box || !sameBounds(box, bounds) || this.sample?.front?.title !== title) return null;
+        this.ports.panelFocused() || !box || !sameBounds(box, bounds) || this.sample?.front?.title !== title) return null;
     const view = { pid, window_id: windowId, bounds };
     const focus = result?.ok ? asObject(result.result.focus) : null;
     if (!focus || focus.pid !== pid || typeof focus.element_key !== 'string' || !focus.element_key) return null;
@@ -358,7 +354,7 @@ export class LiveStream {
       return;
     }
     if (name === 'input.activity' && this.practiceToken && this.active && this.sessionId &&
-        (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused?.()) {
+        (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused()) {
       const token = this.practiceToken;
       this.practiceToken = null;
       // Local readback only. Do not forward a position, key or key state to a provider.
@@ -408,10 +404,6 @@ export class LiveStream {
     return this.own.recent(this.ports.now());
   }
 
-  stop(): void {
-    this.agentd(false);
-  }
-
   private feed(e: { event: string; data: string }): void {
     if (e.event === 'annotations' && this.windowImage && !this.desktop) {
       try {
@@ -430,7 +422,7 @@ export class LiveStream {
         const surface = this.pageSurface();
         if (!surface) return;
         const at: PageAnchor = { rect: { x, y }, ...(window_id !== null && { window_id }) };
-        const fit = this.ports.measurePage?.(at, surface);
+        const fit = this.ports.measurePage(at, surface);
         if (fit) this.layouts.set(this.layoutKey(at), fit);
       } catch { /* An unusable patch cannot change the requested layout. */ }
       return;
@@ -474,8 +466,7 @@ export class LiveStream {
   }
 
   private waitingForHost(code: string) {
-    return ['acting', 'yielding', 'transcribing', 'practice', 'manual', 'review', 'readingView',
-      'choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code);
+    return ['acting', 'yielding', 'transcribing', 'practice', 'manual', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
   }
 
   private notice(data: Record<string, unknown>, privateCard: boolean) {
@@ -502,24 +493,23 @@ export class LiveStream {
       return;
     }
     if (code === 'answer' && privateCard && typeof token === 'string' && typeof label === 'string') {
-      this.ports.notice?.('answer', { token, label });
+      this.ports.notice('answer', { token, label });
       return;
     }
     if (code === 'transcribing') return; // Guard physical takeover without implying permission to act.
     if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
         !['review', 'manual', 'practice'].includes(code)))) {
       if (code === 'acting') void this.arm(token);
-      this.ports.notice?.(code, { token, label: typeof hint === 'string' ? hint : '' });
-    } else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
-    else if (!privateCard) {
-      if (this.ports.notice) void this.refreshPanel();
-    } else if (typeof token === 'string' && typeof label === 'string') {
-      this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
+      this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : '' });
+    } else if (code !== 'review' && code !== 'manual') this.ports.notice(code);
+    else if (!privateCard) void this.refreshPanel();
+    else if (typeof token === 'string' && typeof label === 'string') {
+      this.ports.notice(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
     }
   }
 
   private async readEvidence(id: string, seq: number, token: string, measure?: 'bars') {
-    const safe = () => this.sessionId === id && this.allowed() && !!this.ports.allowText?.();
+    const safe = () => this.sessionId === id && this.allowed() && this.ports.allowText();
     if (safe()) {
       if (this.desktop) {
         const release = this.release;
@@ -623,7 +613,7 @@ export class LiveStream {
       this.video = s.video === true;
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && (s.ended === 'connection_failed' || s.ended === 'connection_lost');
-      this.ports.panel?.(id, s.scope === 'desktop' || s.scope === 'display', standby);
+      this.ports.panel(id, s.scope === 'desktop' || s.scope === 'display', standby);
     }
     const on = id !== null;
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
@@ -666,8 +656,8 @@ export class LiveStream {
   private async desktopFrame({ picture, captureMs, screens, bounds, target, left, gap }: DesktopFrame) {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
-    if (!this.allowed() || (this.ports.panelFocused?.() &&
-        (!await this.barFocusSafe() || !current() || !this.allowed() || !this.ports.panelFocused?.()))) return;
+    if (!this.allowed() || (this.ports.panelFocused() &&
+        (!await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !current() || !this.allowed() || !this.ports.panelFocused()))) return;
     const seq = ++this.seq;
     const compared = performance.now();
     const regions = this.changes.offer(seq, picture, gap);
@@ -703,7 +693,7 @@ export class LiveStream {
     // Don't wait out the camera startup timeout on a known privacy refusal. Never switch
     // to a later, unrelated window. Ignore transient focus on our own panel during handoff.
     const sample = this.sample;
-    if (this.awaitingFirstFrame && !this.target && !this.release && sample && !this.ports.panelFocused?.()) {
+    if (this.awaitingFirstFrame && !this.target && !this.release && sample && !this.ports.panelFocused()) {
       const w = sample.front, own = this.ports.ownPids();
       const blocked = !this.desktop && w?.pid && !own.includes(w.pid) &&
         captureBlockReason({ window: w, incognito: sample.frontIncognito, secureInput: sample.secureInput }, this.ports.blacklist(), own);
@@ -889,7 +879,7 @@ export class LiveStream {
         this.decoder?.close();
         this.decoder = null;
         void this.ports.helper.request('stream.stop', {});
-        this.ports.notice?.('capture_failed');
+        this.ports.notice('capture_failed');
         return;
       }
       const front = this.front();

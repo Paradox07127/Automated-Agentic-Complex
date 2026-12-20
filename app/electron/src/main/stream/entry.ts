@@ -6,7 +6,7 @@ import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
 export type Scope = 'display' | 'window' | 'desktop';
-export type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied';
+type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;
   enabled(): boolean;

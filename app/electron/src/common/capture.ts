@@ -130,5 +130,7 @@ export type DraftEvent = { id: string } & (
 export const PANEL_ACTION = 'collaboration:action';
 export const PANEL_STATE = 'collaboration:state';
 export interface PanelRequest { token: string; label: string; proposal?: string }
+/** agentd's live sub-phases that the panel shows as `responding`. */
+export const RESPONDING_PHASES: readonly string[] = ['readingView', 'choosing', 'lookingUp', 'readingResult', 'retryTool'];
 export const MEDIA_ROLE = '--aac-capture-worker';
 export const PANEL_ROLE = '--aac-collaboration-panel';

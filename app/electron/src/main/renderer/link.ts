@@ -53,12 +53,12 @@ export interface ActionProgress { playId: string; id: string; t: number; duratio
 export type TransportOp = 'pause' | 'resume' | 'seek';
 
 /** HostLink's AppearanceEvent: the list of a hello or `character_changed`, or the reply to an open `set_appearance`. */
-export type AppearanceEvent =
+type AppearanceEvent =
   | { kind: 'list'; character: string; current: string | null; options: AppearanceOption[]; atHello: boolean }
   | { kind: 'changed'; id: string }
   | { kind: 'failed'; id: string; reason: string };
 /** HostLink's LayersEvent. */
-export type LayersEvent =
+type LayersEvent =
   | { kind: 'list'; character: string; layers: LayerOption[]; hidden: string[]; atHello: boolean }
   | { kind: 'changed'; hidden: string[] }
   | { kind: 'failed'; hidden: string[]; reason: string };
@@ -212,7 +212,7 @@ export interface LinkOptions {
   /** Each `set_action_switches` and `set_motion_overrides` written, with the character it is for. */
   onMotionSettings?(character: string): void;
   /** Fallback character id when `hello.character` is omitted or empty (from the character library / config). */
-  defaultCharacter?: string | (() => string | null);
+  defaultCharacter?: () => string | null;
   /** Listed after the others, for a caller that sends their messages. */
   offers?: readonly OfferedCapability[];
 }
@@ -849,7 +849,7 @@ export class HostLink {
     c.hello = hello;
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
     this.lastTickAt = null;
-    const fallback = typeof this.options.defaultCharacter === 'function' ? this.options.defaultCharacter() : (this.options.defaultCharacter ?? null);
+    const fallback = this.options.defaultCharacter?.() ?? null;
     this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : (fallback || null);
     const character = this.character;
     const capabilities = this.companionCapabilities;

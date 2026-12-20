@@ -46,8 +46,6 @@ interface PreviewControllerOptions {
   renderArgs(): string[];
 }
 
-const hostError = (text: string) => new BridgeFailure('failed', text);
-
 /** The `preview_failed` record of a failed `avatar.preview.*` op whose code is one of protocol/errors/errors.json's; null for
  *  another op, a success, a superseded show or a bridge refusal. */
 export function previewFailureRecord(op: unknown, reply: Reply, character: string | null): ErrorInput | null {
@@ -143,7 +141,7 @@ export class PreviewController implements PreviewHost {
     let clip: string | null = null;
     if (action !== null) {
       const found = library.clips.find((c) => c.actionID === action);
-      if (!found) throw hostError(i18n.t('appMain:preview.notPreviewable'));
+      if (!found) throw new BridgeFailure('failed', i18n.t('appMain:preview.notPreviewable'));
       if (generated === null) clip = found.clip;
     }
     // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when

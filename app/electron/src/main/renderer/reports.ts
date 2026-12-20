@@ -16,7 +16,7 @@ export interface ReportPorts {
   agentd: Pick<AgentdApi, 'request'>;
   /** agentd is running. */
   agentdRunning(): boolean;
-  /** config.json as saved now. */
+  /** config.json as saved now, {} for none; does not throw. */
   settings(): Record<string, unknown>;
   /** Her hover buttons are open (DesktopAssembly.dockShown); absent is false. */
   dockOpen?(): boolean;
@@ -40,7 +40,7 @@ type Capabilities = Record<string, string | null>;
 
 /** Where her voice is in an utterance (agentd's utterance_id, which the `/feed` line carries too): `playing` from a clause's
  *  started, `ended` at its ended, `stopped` at interrupted or failed. */
-export type UtterancePlayback = 'playing' | 'ended' | 'stopped';
+type UtterancePlayback = 'playing' | 'ended' | 'stopped';
 const PLAYBACK: Readonly<Record<string, UtterancePlayback>> = { started: 'playing', ended: 'ended', interrupted: 'stopped', failed: 'stopped' };
 /** The latest utterances `playback()` keeps. */
 const UTTERANCES = 16;
@@ -57,6 +57,20 @@ export function rendererReports(o: ReportPorts) {
     }
   };
   const wait = o.wait ?? sleep;
+  /** `attempt` until `again` is false for its answer, `line` logged before the first retry and the pause from 250 ms doubling
+   *  to 5 s; null when `current` is false after a pause. */
+  const retry = async <T>(attempt: () => Promise<T>, again: (answer: T) => boolean, current: () => boolean, line: string) => {
+    let tries = 0, pause = 250;
+    for (;;) {
+      const answer = await attempt();
+      tries += 1;
+      if (!again(answer)) return { answer, tries };
+      if (tries === 1) o.log(line);
+      await wait(pause);
+      pause = Math.min(pause * 2, 5000);
+      if (!current()) return null;
+    }
+  };
 
   // The latest table, put again in each agentd run until one answers 2xx.
   let latest: { character: string; capabilities: Capabilities } | null = null;
@@ -74,16 +88,11 @@ export function rendererReports(o: ReportPorts) {
       const sent = latest, sentRun = run, sentLink = linkGeneration;
       if (delivered?.run === sentRun && delivered.key === key(sent)) return;
       // A 409 (agentd's character switch has not committed) is tried again until this link ends or a newer table comes.
-      let answer = 0, tries = 0, pause = 250;
-      for (;;) {
-        answer = await status('PUT', '/behavior/capabilities', { character_id: sent.character, capabilities: sent.capabilities });
-        tries += 1;
-        if (answer !== 409) break;
-        if (tries === 1) o.log(`capabilities ${sent.character}: agentd answers 409, trying again until it takes them`);
-        await wait(pause);
-        pause = Math.min(pause * 2, 5000);
-        if (sentLink !== linkGeneration || latest === null || key(latest) !== key(sent)) return;
-      }
+      const done = await retry(() => status('PUT', '/behavior/capabilities', { character_id: sent.character, capabilities: sent.capabilities }),
+        (answer) => answer === 409, () => sentLink === linkGeneration && latest !== null && key(latest) === key(sent),
+        `capabilities ${sent.character}: agentd answers 409, trying again until it takes them`);
+      if (done === null) return;
+      const { answer, tries } = done;
       if (tries > 1 && answer >= 200 && answer < 300) o.log(`capabilities ${sent.character}: delivered after ${tries} tries`);
       if (answer >= 200 && answer < 300 && sentLink === linkGeneration) {
         delivered = { run: sentRun, key: key(sent) };
@@ -98,10 +107,7 @@ export function rendererReports(o: ReportPorts) {
   let motionDelivered: { run: number; key: string } | null = null;
   let motionTail: Promise<void> = Promise.resolve();
   const motionPrefs = (id: string) => {
-    let raw: Record<string, unknown> = {};
-    try {
-      raw = o.settings();
-    } catch { /* nothing stored for an unreadable file */ }
+    const raw = o.settings();
     const overrides = loadOverrides(raw, id);
     return { character_id: id, action_switches: storedSwitches(raw, id) ?? {},
       motion_overrides: overrides ? sentOverrides(overrides) : { chains: {}, pools: {}, blend_in: {} } };
@@ -112,22 +118,19 @@ export function rendererReports(o: ReportPorts) {
       if (character === null || !o.agentdRunning()) return;
       const body = motionPrefs(character), sentRun = run, sentKey = JSON.stringify(body), sentLink = linkGeneration;
       if (motionDelivered?.run === sentRun && motionDelivered.key === sentKey) return;
-      let answer = { status: 0, reply: {} as Record<string, unknown> }, tries = 0, pause = 250;
-      for (;;) {
+      const done = await retry(async () => {
         try {
           const r = await o.agentd.request('PUT', '/behavior/motion_prefs', body);
-          answer = { status: r.status, reply: JSON.parse(Buffer.from(r.body).toString('utf8')) };
+          return { status: r.status, reply: JSON.parse(Buffer.from(r.body).toString('utf8')) as Record<string, unknown> };
         } catch {
-          answer = { status: 0, reply: {} };
+          return { status: 0, reply: {} as Record<string, unknown> };
         }
-        tries += 1;
-        if (answer.reply.error !== 'character_changed') break;
-        if (tries === 1) o.log(`motion_prefs ${body.character_id}: agentd is switching character, trying again until it takes them`);
-        await wait(pause);
-        pause = Math.min(pause * 2, 5000);
-        // agentd's next run, the next renderer, or the newer body, sends its own.
-        if (!o.agentdRunning() || sentLink !== linkGeneration || character !== body.character_id || JSON.stringify(motionPrefs(character)) !== sentKey) return;
-      }
+      }, (answer) => answer.reply.error === 'character_changed',
+      // agentd's next run, the next renderer, or the newer body, sends its own.
+      () => o.agentdRunning() && sentLink === linkGeneration && character === body.character_id && JSON.stringify(motionPrefs(character)) === sentKey,
+      `motion_prefs ${body.character_id}: agentd is switching character, trying again until it takes them`);
+      if (done === null) return;
+      const { answer, tries } = done;
       if (answer.status !== 200) return o.log(`motion_prefs ${body.character_id} status=${answer.status}`);
       if (tries > 1) o.log(`motion_prefs ${body.character_id}: went through after ${tries} tries`);
       if (sentLink === linkGeneration) motionDelivered = { run: sentRun, key: sentKey };
@@ -166,9 +169,11 @@ export function rendererReports(o: ReportPorts) {
     o.playbackChanged?.();
   };
 
-  const putSwitches = async (raw: Record<string, unknown>) => {
+  const putSwitches = async () => {
+    const raw = o.settings();
     const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, shellPlatform(), o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false));
     if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
+    return raw;
   };
 
   return {
@@ -223,11 +228,7 @@ export function rendererReports(o: ReportPorts) {
       putVisibility();
       // agentd keeps both in memory only.
       visibilityTail = visibilityTail.then(async () => {
-        let raw: Record<string, unknown> = {};
-        try {
-          raw = o.settings();
-        } catch { /* agentd's defaults for an unreadable file */ }
-        await putSwitches(raw);
+        const raw = await putSwitches();
         const affects = typeof raw.state_affects_behavior === 'boolean' ? raw.state_affects_behavior : true;
         const state = await status('PUT', '/character/state/switch', { affects_behavior: affects });
         if (state !== 200) o.log(`state switch put status=${state}`);
@@ -241,11 +242,7 @@ export function rendererReports(o: ReportPorts) {
     dockChanged: () => {
       if (!o.agentdRunning()) return;
       visibilityTail = visibilityTail.then(async () => {
-        let raw: Record<string, unknown> = {};
-        try {
-          raw = o.settings();
-        } catch { /* agentd's defaults for an unreadable file */ }
-        await putSwitches(raw);
+        await putSwitches();
       });
     },
   };

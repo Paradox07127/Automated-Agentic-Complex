@@ -38,7 +38,7 @@ const DICTATION: DictationPorts = {
   request: async () => ({ ok: false, error: { code: 'unsupported', message: '' } }), locale: async () => 'zh-CN', device: () => '', missing: () => {},
 };
 const services = { dictation: DICTATION as DictationPorts | undefined, restart: async () => { posts.push({ path: 'restart' }); },
-  withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); } };
+  withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel = new CollaborationPanel(preload, client as never, null, () => {}, () => true, undefined, () => [], services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, fps: 30, video: false,

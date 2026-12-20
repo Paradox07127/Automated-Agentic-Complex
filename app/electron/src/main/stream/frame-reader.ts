@@ -24,14 +24,12 @@ export class FrameReader {
     this.recent.clear();
   }
 
-  bars(decode: DecodePixels | undefined, seq: number, token: string, allowed: () => boolean) {
+  bars(decode: DecodePixels, seq: number, token: string, allowed: () => boolean) {
     if (!token || this.last === token) return null;
     const source = this.recent.get(seq);
-    if (!source || this.running || !allowed() || !decode) return [];
+    if (!source || this.running || !allowed()) return [];
     this.last = token;
-    try {
-      return measureBars(decode(source), source.width, source.height);
-    } catch { return []; }
+    return measureBars(decode(source), source.width, source.height);
   }
 
   async read(helper: Helper, seq: number, token: string, allowed: () => boolean): Promise<unknown[] | null> {

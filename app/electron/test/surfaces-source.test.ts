@@ -8,7 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
-import { type SurfaceLink, startSurfaces } from '../src/main/surfaces/source.ts';
+import { type SurfaceLink, SurfaceSource } from '../src/main/surfaces/source.ts';
 import { restDecision, type WindowDecision, type WindowPose, type WindowScene } from '../src/common/window-scene.ts';
 import { settle } from './wait.ts';
 
@@ -79,7 +79,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
     },
   };
   const workspace = new WorkspaceWatch(helper);
-  const source = startSurfaces({
+  const source = new SurfaceSource({
     helper, workspace,
     link, cursor: () => cursor, ownPids: () => [77],
     windowScene: async (seq, scene) => {
@@ -88,7 +88,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
       const r = scene === null ? {} : decide(scene);
       return typeof r === 'number' ? { status: r, body: null } : { status: 200, body: { ...restDecision, ...r, seq } };
     },
-    pointerDown: () => press !== null, press: () => press,
+    pointerDown: () => press !== null, press: () => press, systemPaused: () => false,
     helperY: o.helperY ?? appKitY,
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },

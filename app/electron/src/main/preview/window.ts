@@ -5,6 +5,7 @@ import { type BrowserWindow, screen, sharedTexture } from 'electron';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
 import type { ShellPlatform } from '../../common/config.ts';
+import { isObject } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import { sharedTextureHandle } from '../platform/index.ts';
@@ -20,13 +21,35 @@ export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
   rendezvous(): string | null;
 }
 
-/** The macOS addon (native/mac/preview.m): the Mach bootstrap name, and windows that must not activate the app. */
-export interface MacAddon extends PreviewAddon {
+/** The macOS addon (native/mac/preview.m): the Mach bootstrap name, each line as its text, and windows that must not activate
+ *  the app. */
+export interface MacAddon {
   rendezvous(): string;
+  start(service: string, onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void;
+  send(json: string): boolean;
+  stop(): void;
   setPreventsActivation(nativeWindowHandle: Buffer, brushCanvas?: boolean): boolean;
 }
 
-export interface WindowPreviewOptions {
+/** The macOS addon as the preview's transport: each line parsed once, a line that is not a JSON object dropped. */
+export function macTransport(addon: MacAddon): PreviewAddon {
+  return {
+    rendezvous: () => addon.rendezvous(),
+    start: (service, onMessage) => addon.start(service, (json, surface, sequence) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(json);
+      } catch {
+        return;
+      }
+      if (isObject(message)) onMessage(message, surface, sequence);
+    }),
+    send: (json) => addon.send(json),
+    stop: () => addon.stop(),
+  };
+}
+
+interface WindowPreviewOptions {
   addon: PreviewTransport<PreviewSurface>;
   /** The addon's rendezvous. */
   service: string;

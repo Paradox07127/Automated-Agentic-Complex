@@ -63,8 +63,8 @@ async function spawnEfw(name: string): Promise<Efw> {
 }
 
 interface Got { message: Record<string, unknown>; surface: PreviewSurface | null; sequence: number }
-const listen = (into: Got[]) => (json: string, surface: PreviewSurface | null, sequence: number) => {
-  into.push({ message: JSON.parse(json) as Record<string, unknown>, surface, sequence });
+const listen = (into: Got[]) => (message: Record<string, unknown>, surface: PreviewSurface | null, sequence: number) => {
+  into.push({ message, surface, sequence });
 };
 const ops = (efw: Efw) => efw.out().filter((l) => l.startsWith('op ')).map((l) => l.slice(3));
 

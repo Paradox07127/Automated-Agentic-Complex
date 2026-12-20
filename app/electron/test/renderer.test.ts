@@ -44,7 +44,7 @@ function setup(body: string, extra: Record<string, unknown> = {}) {
   const states: string[] = [];
   const count = () => (existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').filter(Boolean).length : 0);
   const prefix = [script];
-  const supervisor = (timeScale = 0.01, startupTimeScale = 1) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}),
+  const supervisor = (timeScale = 0.01, startupTimeScale = 1) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), platform: 'mac',
     character: () => 'aster', link: null, captureDir: join(dir, 'captures'), timeScale, startupTimeScale, prefix,
     onStatus: (s: ChildState) => states.push(stateText(s)) });
   const rewrite = (next: string) => writeFileSync(script, fakeRenderer(launches, next));
@@ -72,7 +72,7 @@ test('on Windows the renderer always gets --agentic-complex-hide-on-screen-captu
     assert.equal(value(args('windows', { hide_on_screen_capture: true })), '1');
     assert.equal(value(args('mac', { hide_on_screen_capture: true })), null);
     assert.deepEqual(args('mac', {}), rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x',
-      socketPath: '\\\\.\\pipe\\p', captureDir: '/p', settings: {}, state: {} }));
+      socketPath: '\\\\.\\pipe\\p', captureDir: '/p', settings: {}, state: {}, platform: 'mac' }));
     // The frame package comes through avatar_args; the pipe stays last.
     assert.deepEqual(args('windows', {}).slice(-4), ['--package', 'C:\\p', '--agentic-complex-host-socket', '\\\\.\\pipe\\p']);
   } finally {
@@ -114,7 +114,7 @@ setTimeout(() => process.exit(78), 1500);`);
   try {
     const { link, failures } = fakeLink(s.dir);
     const loading: unknown[] = [];
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
       captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l) });
     r.start();
     const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
@@ -135,7 +135,7 @@ test('a crash carries its code into the backoff state, host_exit without one; th
 process.exit(1);`);
   try {
     const states: ChildState[] = [];
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null,
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
       captureDir: s.dir, prefix: s.prefix, timeScale: 0.01, onStatus: (x) => states.push(x) });
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'));
@@ -201,7 +201,7 @@ test('a renderer that writes no ready status within the startup deadline is kill
 test('a text-only character or none leaves the renderer stopped', async () => {
   const s = setup('process.exit(0);');
   try {
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => '', link: null, captureDir: s.dir });
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => '', link: null, captureDir: s.dir });
     r.start();
     await sleep(200);
     assert.equal(r.state.kind, 'stopped');
@@ -496,7 +496,7 @@ test('pipe link: dials only while the supervisor\'s renderer runs, not before it
   const pipe = createServer((socket) => { dials += 1; socket.destroy(); });
   await new Promise<void>((resolve) => pipe.listen(path, resolve));
   const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
-  const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+  const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
     captureDir: s.dir, prefix: s.prefix });
   try {
     await link.start();

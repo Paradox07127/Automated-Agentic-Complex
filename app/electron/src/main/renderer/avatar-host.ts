@@ -1,6 +1,6 @@
 // The host link as index.ts hands it to the ops, and the stored motion settings sent again on her lists.
 import { mkdirSync } from 'node:fs';
-import { type AvatarHost, resendOverrides } from '../ops/avatar.ts';
+import type { AvatarHost } from '../ops/avatar.ts';
 import type { OfferedCapability } from './link.ts';
 
 /** What of HostLink the ops reach; `setVisible` goes through the shell's own. */
@@ -13,7 +13,7 @@ export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 
 export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 
 /** What the shell does around the link's own. */
-export interface AvatarShell {
+interface AvatarShell {
   /** The renderer's `--agentic-complex-capture-dir`; without it there is no capture. */
   captureDir?: string;
   /** notifyCaptureSaved: 已保存截图 with the file name. */
@@ -46,10 +46,4 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
       },
     }),
   };
-}
-
-/** The stored motion overrides sent on each of the link's events; the returned function stops it. */
-export function resendStoredOverrides(link: Pick<AvatarLink, 'setMotionOverrides' | 'on'>, configPath: string,
-  log: (line: string) => void): () => void {
-  return link.on((e) => resendOverrides(link, configPath, e, log));
 }

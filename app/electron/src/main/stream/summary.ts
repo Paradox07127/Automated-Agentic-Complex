@@ -1,4 +1,6 @@
 // Only these fields reach the desktop panels. No action token, request, audio, image, proposal or cost ledger.
+import { RESPONDING_PHASES } from '../../common/capture.ts';
+
 export interface CollaborationState {
   on: boolean;
   scope: 'display' | 'desktop' | 'window';
@@ -20,7 +22,7 @@ const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_faile
 export function collaborationState(s: Record<string, unknown>): CollaborationState {
   const on = s.on === true && typeof s.session_id === 'string' && !!s.session_id;
   const receiving = on && s.receiving === true && s.wanted === true && !s.capture_error;
-  const phase = typeof s.phase === 'string' && ['readingView', 'choosing', 'lookingUp', 'readingResult', 'retryTool'].includes(s.phase)
+  const phase = typeof s.phase === 'string' && RESPONDING_PHASES.includes(s.phase)
     ? 'responding' : s.phase === 'yielding' ? 'acting' : phases.find(key => key === s.phase);
   const ended = !on && typeof s.ended === 'string' ? (reasons.has(s.ended) ? s.ended : 'connection_failed') : null;
   return {

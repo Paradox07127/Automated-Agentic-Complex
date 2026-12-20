@@ -86,6 +86,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
       sendSurface: (s) => { sent.push({ type: 'surface', body: s }); return true; },
       sendCovered: (w) => { sent.push({ type: 'covered', body: w }); return true; },
       sendPassThrough: (rects: Box[]) => { sent.push({ type: 'pass_through', body: rects }); return true; },
+      sendWindowPlay: () => false,
       setHitExclusions: () => true,
       cursorMoved: () => {},
     },

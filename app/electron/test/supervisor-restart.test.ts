@@ -257,7 +257,7 @@ test('restarting the renderer passes config.json as saved since launch; an unrea
   const base = { characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], avatar_executable: process.execPath, agentd_dir: dir, python: '/usr/bin/false',
     agentd_port: 1, support_dir: support, agentd_state_dir: join(dir, 'state') };
   writeFileSync(configPath, JSON.stringify(base));
-  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => ({}), state: () => ({}),
+  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => ({}), state: () => ({}), platform: 'mac',
     character: () => 'aster', link: null, captureDir: join(dir, 'captures'), prefix: [script], reload: () => loadConfig(configPath) });
   try {
     renderer.start();
@@ -289,7 +289,7 @@ function fakeRenderer(prefix: string) {
   writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }],
     avatar_executable: process.execPath, agentd_dir: dir, python: '/usr/bin/false', agentd_port: 1, support_dir: support,
     agentd_state_dir: join(dir, 'state') }));
-  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => ({}), state: () => ({}),
+  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => ({}), state: () => ({}), platform: 'mac',
     character: () => 'aster', link: null, captureDir: join(dir, 'captures'), prefix: [script] });
   return { dir, support, launches, renderer };
 }

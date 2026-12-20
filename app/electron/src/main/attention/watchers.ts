@@ -18,7 +18,7 @@ import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
-import { type SurfaceLink, type SurfacePorts, startSurfaces } from '../surfaces/source.ts';
+import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
@@ -140,7 +140,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const surfaces = startSurfaces({
+  const surfaces = new SurfaceSource({
     helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
     pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),

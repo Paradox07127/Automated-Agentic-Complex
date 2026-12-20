@@ -43,7 +43,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, panelBounds,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, panelBounds: panelBounds ?? (() => null),
     panelFocused: () => h.panel, paused: () => h.paused,
     blacklist: () => h.rules,
     front: () => h.front,

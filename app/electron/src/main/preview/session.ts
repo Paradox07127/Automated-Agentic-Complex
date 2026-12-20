@@ -18,7 +18,7 @@ export interface PreviewSurface {
 /** The addon's client end of the service; a connection that fails or ends reports `{"event":"disconnected"}`, with a `reason`
  *  for the page when the service is there but cannot serve this process. */
 export interface PreviewTransport<S> {
-  start(service: string, onMessage: (json: string, surface: S | null, sequence: number) => void): void;
+  start(service: string, onMessage: (message: Record<string, unknown>, surface: S | null, sequence: number) => void): void;
   send(json: string): boolean;
   stop(): void;
 }
@@ -90,13 +90,6 @@ export function previewOutput(rect: { w: number; h: number }, scale: number): [n
   const width = Math.max(240, Math.ceil((height * rect.w) / rect.h / 16) * 16);
   if (width <= OUTPUT_MAX) return [width, height];
   return [OUTPUT_MAX, Math.max(240, Math.floor((OUTPUT_MAX * rect.h) / rect.w / 16) * 16)];
-}
-
-/** The preview could not play: `code` from protocol/errors/errors.json, `detail` the original text, as the page gets them. */
-export class PreviewFailure extends BridgeFailure {
-  constructor(code: string, detail = '') {
-    super(code, detail);
-  }
 }
 
 export interface SessionOptions<S> {
@@ -233,7 +226,7 @@ export class PreviewSession<S> {
 
   /** Preview `sequence` on top of the drawn load. */
   async sequence(clips: string[], blendSeconds: number[]): Promise<void> {
-    if (!this.connected || this.selection === null || this.phase.kind !== 'live') throw new PreviewFailure('preview_disconnected', 'no drawn load to sequence on');
+    if (!this.connected || this.selection === null || this.phase.kind !== 'live') throw new BridgeFailure('preview_disconnected', 'no drawn load to sequence on');
     this.phase = { kind: 'loading' };
     this.played = true;
     this.sequenced = true;
@@ -310,7 +303,7 @@ export class PreviewSession<S> {
     this.phase = { kind: 'idle' };
     const ended = this.waiters;
     this.waiters = [];
-    for (const w of ended) w.reject(new PreviewFailure('preview_disconnected', 'released off screen'));
+    for (const w of ended) w.reject(new BridgeFailure('preview_disconnected', 'released off screen'));
   }
 
   private endConnection(): void {
@@ -326,7 +319,7 @@ export class PreviewSession<S> {
   private settled(): Promise<void> {
     switch (this.phase.kind) {
       case 'live': return Promise.resolve();
-      case 'failed': return Promise.reject(new PreviewFailure(this.phase.failure.code, this.phase.failure.detail));
+      case 'failed': return Promise.reject(new BridgeFailure(this.phase.failure.code, this.phase.failure.detail ?? ''));
       default: return new Promise((resolve, reject) => this.waiters.push({ load: this.loadID, resolve, reject }));
     }
   }
@@ -340,7 +333,7 @@ export class PreviewSession<S> {
     this.endPosition();
     const replaced = this.waiters;
     this.waiters = [];
-    for (const w of replaced) w.reject(new PreviewFailure('superseded', 'replaced by a newer request'));
+    for (const w of replaced) w.reject(new BridgeFailure('superseded', 'replaced by a newer request'));
     return this.loadID;
   }
 
@@ -348,8 +341,8 @@ export class PreviewSession<S> {
   private connect(): boolean {
     if (this.connected) return false;
     const id = ++this.connectionID;
-    this.options.transport.start(this.options.service, (json, surface, sequence) => {
-      if (id === this.connectionID) this.receive(json, surface, sequence);
+    this.options.transport.start(this.options.service, (message, surface, sequence) => {
+      if (id === this.connectionID) this.receive(message, surface, sequence);
     });
     this.connected = true;
     return true;
@@ -395,7 +388,7 @@ export class PreviewSession<S> {
     this.phase = { kind: 'failed', failure };
     const ended = this.waiters;
     this.waiters = [];
-    for (const w of ended) w.reject(new PreviewFailure(failure.code, failure.detail));
+    for (const w of ended) w.reject(new BridgeFailure(failure.code, failure.detail ?? ''));
   }
 
   private reportProgress(fraction: number): void {
@@ -454,15 +447,7 @@ export class PreviewSession<S> {
     } else this.fail({ code: 'preview_disconnected', detail: 'frame acknowledgment could not be sent' });
   }
 
-  private receive(json: string, surface: S | null, sequence: number): void {
-    let message: Record<string, unknown>;
-    try {
-      const v: unknown = JSON.parse(json);
-      if (typeof v !== 'object' || v === null || Array.isArray(v)) return;
-      message = v as Record<string, unknown>;
-    } catch {
-      return;
-    }
+  private receive(message: Record<string, unknown>, surface: S | null, sequence: number): void {
     switch (message.event) {
       case 'error': {
         if (message.load_id !== this.loadID) return;

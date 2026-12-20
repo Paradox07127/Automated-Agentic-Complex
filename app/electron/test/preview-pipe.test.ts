@@ -3,8 +3,9 @@
 // `disconnected`, the ring's handles and the frames of an older ring.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BridgeFailure } from '../src/common/bridge.ts';
 import { type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
-import { PreviewFailure, PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
+import { PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
 import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
@@ -76,7 +77,7 @@ function transport(gpu: GpuDevice | null | (() => Promise<GpuDevice | null>) = G
   const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1',
     gpu: typeof gpu === 'function' ? gpu : async () => gpu, log: (line) => logs.push(line) });
   const got: Got[] = [];
-  const listen = (json: string, surface: PreviewSurface | null, sequence: number) => { got.push({ message: JSON.parse(json) as Message, surface, sequence }); };
+  const listen = (message: Message, surface: PreviewSurface | null, sequence: number) => { got.push({ message, surface, sequence }); };
   return { t, pipe, got, listen, logs };
 }
 
@@ -117,7 +118,7 @@ test('under the session, an adapter mismatch fails the load with the page\'s rea
   const s = new PreviewSession<PreviewSurface>({ transport: t, service: t.rendezvous()!, presenter, log: () => {} });
   const loaded = s.load(selection());
   pipe.lines(pipe.connect(), hello());
-  await assert.rejects(loaded, new PreviewFailure('preview_adapter_mismatch'));
+  await assert.rejects(loaded, new BridgeFailure('preview_adapter_mismatch', ''));
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {

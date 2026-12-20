@@ -7,8 +7,8 @@ import {
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
-import { recordError } from '../log.ts';
 import { configStore } from '../config-store.ts';
+import { recordError } from '../log.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 import { errorText } from '../../common/error-text.ts';
@@ -17,15 +17,6 @@ type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' 
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
 
 const failed = (text: string) => new ActionFailure('failed', text);
-
-/** config.json as an object; `{}` when it does not read as one. For reads only: a write goes over `configStore.readStrict`. */
-function readConfig(path: string): Record<string, unknown> {
-  try {
-    return configStore.readStrict(path);
-  } catch {
-    return {};
-  }
-}
 
 export function lastAppearance(supportDir: string, character: string): string | null {
   return savedAppearance(readState(supportDir), character);
@@ -40,8 +31,8 @@ function hiddenLayers(supportDir: string, character: string): string[] | null {
 export function rememberedLooks(supportDir: string, configPath: string): Remembered {
   return {
     hiddenLayers: (character) => hiddenLayers(supportDir, character),
-    modSettings: (character) => storedModSettings(readConfig(configPath), character),
-    switches: (character) => storedSwitches(readConfig(configPath), character),
+    modSettings: (character) => storedModSettings(configStore.read(configPath) ?? {}, character),
+    switches: (character) => storedSwitches(configStore.read(configPath) ?? {}, character),
   };
 }
 
@@ -173,7 +164,7 @@ export class AvatarLooks {
   }
 
   modSettings(character: string): Record<string, ModValues> {
-    return storedModSettings(readConfig(this.o.configPath), character);
+    return storedModSettings(configStore.read(this.o.configPath) ?? {}, character);
   }
 
   /** Sends one appearance's whole set and stores what she reports drawing. */

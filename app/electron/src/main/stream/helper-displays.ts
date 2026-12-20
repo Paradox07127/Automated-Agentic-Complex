@@ -4,7 +4,7 @@ import type { Rect } from '../../common/attention.ts';
 import { PUSHED_FEED, type MediaReader, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
-export interface DisplayPage extends MediaReader {
+interface DisplayPage extends MediaReader {
   /** Draws one display's key frame on its feed, or ends the feed (null); resolves once it is drawn. */
   push(id: string, frame: VideoPicture | null): Promise<void>;
 }

@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron';
-import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, type DraftEvent, type PanelRequest } from '../common/capture.ts';
+import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, RESPONDING_PHASES, type DraftEvent, type PanelRequest } from '../common/capture.ts';
 
 export function installCollaboration() {
   let notify = (_state: string, _review?: PanelRequest, _press?: string, _tap?: boolean) => {};
@@ -308,7 +308,7 @@ export function installCollaboration() {
         return;
       }
       if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) return;
-      if (['readingView', 'choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code)) {
+      if ([...RESPONDING_PHASES, 'responding'].includes(code)) {
         if (!recording && (!draft || sending) && !reviewToken && manual.hidden && !finished) {
           setActive(request?.token);
           status(labels[code], 'progress');

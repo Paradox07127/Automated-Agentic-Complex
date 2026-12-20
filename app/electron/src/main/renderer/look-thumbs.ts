@@ -10,7 +10,7 @@ import { HOST, SCHEME } from '../../common/ui.ts';
 import type { LooksRequest } from './link.ts';
 
 /** The pixels of a picture: twice the wardrobe's 138×128 cell. */
-export const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
+const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
 
 /** What of HostLink the pictures need. */
 export interface ThumbsLink {
@@ -22,7 +22,7 @@ export interface ThumbsLink {
 }
 
 /** A character's looks as the list gives them, with the package and overlay directory they are drawn from. */
-export interface LookSource {
+interface LookSource {
   character: string;
   /** The package file, an absolute path; another version is another file. */
   package: string;
@@ -33,7 +33,7 @@ export interface LookSource {
   modSettings?: Record<string, ModValues>;
 }
 
-export interface LookThumbsOptions {
+interface LookThumbsOptions {
   dir: string;
   link: ThumbsLink;
   log(line: string): void;

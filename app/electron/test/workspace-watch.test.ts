@@ -55,7 +55,7 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
     link: {
       hello: null, capabilities: [], hidden: false, lastCursorHit: false,
       on: () => () => {},
-      sendSurfaces: () => true, sendSurface: () => true, sendCovered: () => true, sendPassThrough: () => true,
+      sendSurfaces: () => true, sendSurface: () => true, sendCovered: () => true, sendPassThrough: () => true, sendWindowPlay: () => false,
       setHitExclusions: () => true, cursorMoved: () => {},
     },
     cursor: () => ({ x: 0, y: 0 }),

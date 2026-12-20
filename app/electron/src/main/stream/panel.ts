@@ -97,10 +97,10 @@ const WIDTH = 420, REST = 46, TALLEST = 170;
 
 interface PanelServices {
   dictation?: DictationPorts;
-  draftTarget?(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
-  log?(message: string): void;
+  draftTarget(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
+  log(message: string): void;
   /** The end did not reach agentd: stop sharing here. */
-  withdraw?(cause: string): void;
+  withdraw(cause: string): void;
   restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
 }
 
@@ -109,7 +109,7 @@ export class CollaborationPanel {
   private ready = false;
   private standby = false;
   private dictation?: PanelDictation;
-  private readonly services?: PanelServices;
+  private readonly services: PanelServices;
   private quality = { fps: 30 as 30 | 60, video: false };
   private sharedVoice = false;
   private receiving = false;
@@ -129,9 +129,9 @@ export class CollaborationPanel {
   private readonly preload: string;
   private readonly client: Pick<AgentdApi, 'json'>;
   private readonly addon: Pick<MacAddon, 'setPreventsActivation'> | null;
-  constructor(preload: string, client: Pick<AgentdApi, 'json'>, addon: Pick<MacAddon, 'setPreventsActivation'> | null = null,
-              changed: () => void = () => {}, voiceAvailable: () => boolean = () => false, verifyFocus?: () => Promise<boolean>,
-              avoid: () => Rectangle[] = () => [], services?: PanelServices) {
+  constructor(preload: string, client: Pick<AgentdApi, 'json'>, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
+              changed: () => void, voiceAvailable: () => boolean, verifyFocus: (() => Promise<boolean>) | undefined,
+              avoid: () => Rectangle[], services: PanelServices) {
     this.services = services;
     this.avoid = avoid;
     this.verifyFocus = verifyFocus;
@@ -152,12 +152,6 @@ export class CollaborationPanel {
 
   event(name: string, data: Record<string, unknown>) {
     this.dictation?.event(name, data);
-  }
-
-  hidden() {
-    // The service revokes sharing on hide. Drop the window immediately so an outstanding
-    // draft_begin reply cannot open the microphone after the character disappears.
-    this.show(null, false);
   }
 
   state(s: CollaborationState) {
@@ -278,7 +272,7 @@ export class CollaborationPanel {
     const old = this.win;
     this.dictation?.cancel();
     this.dictation = undefined;
-    if (!id && standby && old && !old.isDestroyed() && this.services) {
+    if (!id && standby && old && !old.isDestroyed()) {
       this.standby = true;
       this.voice(false);
       this.handoff = null;
@@ -321,9 +315,9 @@ export class CollaborationPanel {
         for (let attempt = 0; attempt < 2; attempt++) {
           const r = await this.client.json('POST', '/live/input', { session_id: id, phase: 'end', mode: 'ask' }).catch(() => null);
           if (r?.status === 200) return;
-          this.services?.log?.('end ' + (r ? 'status=' + r.status : 'connection failed'));
+          this.services.log('end ' + (r ? 'status=' + r.status : 'connection failed'));
         }
-        this.services?.withdraw?.('panel_end_failed');
+        this.services.withdraw('panel_end_failed');
       })();
     };
     win.setAlwaysOnTop(true, 'floating');
@@ -339,11 +333,11 @@ export class CollaborationPanel {
     win.on('closed', end);
     win.webContents.once('render-process-gone', end);
     const current = () => this.win === win && !win.isDestroyed();
-    if (this.services?.dictation) {
+    if (this.services.dictation) {
       this.dictation = new PanelDictation(this.services.dictation, event => {
         if (!current() || this.standby) return;
         if (event.kind !== 'partial' && event.kind !== 'level') {
-          this.services?.log?.('dictation ' + (event.kind === 'error' ? event.reason : event.kind));
+          this.services.log('dictation ' + (event.kind === 'error' ? event.reason : event.kind));
         }
         win.webContents.send(PANEL_DRAFT, event);
       });
@@ -355,7 +349,7 @@ export class CollaborationPanel {
       if (data.phase === 'size') { this.fit(win, Number(data.height)); return; }
       if (data.phase === 'end' || queued >= 48) { end(); return; }
       if (this.standby) {
-        if (data.phase === 'restart' && this.services && !restarting) {
+        if (data.phase === 'restart' && !restarting) {
           restarting = true;
           void this.services.restart(desktop ? 'desktop' : 'window', { ...this.quality, current })
             .finally(() => {
@@ -399,7 +393,7 @@ export class CollaborationPanel {
       }
       if (data.phase === 'draft_begin') {
         recording = data.draft_id;
-        this.services?.log?.('dictation requested');
+        this.services.log('dictation requested');
       } else if (data.phase === 'draft_discard' || data.phase === 'draft_ready') {
         if (recording === data.draft_id) recording = '';
         this.dictation?.cancel(data.draft_id);
@@ -411,7 +405,7 @@ export class CollaborationPanel {
         if (data.phase === 'confirm' || data.phase === 'text' || data.phase === 'draft_begin') {
           releaseFocus();
           if (this.handoff && !await this.handoff) {
-            this.services?.log?.(data.phase + ' focus not restored');
+            this.services.log(data.phase + ' focus not restored');
             // Local dictation needs no target. A failed handoff cannot authorize a later edit.
             if (data.phase === 'draft_begin') unbound = true;
             else if (current() && !this.standby) {
@@ -425,14 +419,14 @@ export class CollaborationPanel {
         }
         if (data.phase === 'draft_begin' && data.draft_id !== recording) return;
         const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
-          !unbound && await this.services?.draftTarget?.();
+          !unbound && await this.services.draftTarget();
         if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== recording)) return;
         const { tap, ...fields } = data;
         const r = await this.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });
         if (!current() || this.standby) return;
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
-        this.services?.log?.(data.phase + ' status=' + r.status);
+        this.services.log(data.phase + ' status=' + r.status);
         if (r.status !== 200) {
           if (data.phase === 'text') win.webContents.send(PANEL_STATE,
             r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery', undefined, undefined, data.request_id);
@@ -443,7 +437,7 @@ export class CollaborationPanel {
         } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
       }).catch(() => {
         if (!current() || this.standby) return;
-        this.services?.log?.(data.phase + ' connection failed');
+        this.services.log(data.phase + ' connection failed');
         if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'uncertainDelivery', undefined, undefined, data.request_id);
         this.notice('connectionError');
       }).finally(() => { queued--; });

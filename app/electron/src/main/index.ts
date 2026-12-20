@@ -98,7 +98,7 @@ import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { processUsageReader } from './ops/avatar.ts';
+import { processUsageReader, resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, importDroppedMotion, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
@@ -129,14 +129,14 @@ import { placementScale, type PlacementSpace } from './platform/screens.ts';
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
-import { type PreviewAddon, WindowPreview } from './preview/window.ts';
-import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS, resendStoredOverrides } from './renderer/avatar-host.ts';
+import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
+import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS } from './renderer/avatar-host.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
 import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
-import { liveSaved } from './renderer/saved.ts';
+import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
@@ -428,7 +428,7 @@ const hostLink = config && new HostLink({
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 // The stored motion overrides again on each list she sends.
-if (config && hostLink) resendStoredOverrides(hostLink, configPath, (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`));
+if (config && hostLink) hostLink.on((e) => resendOverrides(hostLink, configPath, e, (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`)));
 /** Her appearance, layers, action switches and mod settings, remembered in state.json and config.json. */
 const looks = config && hostLink && new AvatarLooks({ link: hostLink, supportDir: config.supportDir, configPath,
   log: (line) => appendLog(config!.supportDir, 'companion', line) });
@@ -603,7 +603,7 @@ const nativeAddon = config ? previewAddon(join(import.meta.dirname, 'native/prev
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
 /** The preview's transport to the renderer. */
-const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? nativeAddon.mac : new PipeTransport({
+const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
   addon: nativeAddon.pipe, name: previewPipePath(config!.supportDir, process.pid), log: (line) => log(line),
   gpu: async () => {
     // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
@@ -1345,10 +1345,13 @@ function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate' | 'grant
 }
 
 function opsContext(surface: Surface): OpsContext {
-  const savedRender = liveSaved({
-    link: hostLink, settings: () => readObject(configPath), restartAvatar: () => { void renderer?.restart(); },
-    log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line),
-  });
+  const savedRender = {
+    /** The link reads the switches from config.json again. */
+    touch: () => { hostLink?.touchSettingsChanged(); },
+    /** `keys`: the changed live render settings. */
+    renderLive: (keys: string[]) => sendLiveRender(hostLink, readObject(configPath), keys, () => { void renderer?.restart(); },
+      (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line)),
+  };
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
     config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null,
@@ -1641,7 +1644,9 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   renderer?.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
-    collaboration?.hidden();
+    // The service revokes sharing on hide. Drop the window immediately so an outstanding
+    // draft_begin reply cannot open the microphone after the character disappears.
+    collaboration?.show(null, false);
     cardTable?.hidden();
     frames?.stopMotion();
   }
@@ -1964,7 +1969,7 @@ app.on('will-quit', (e) => {
   watchers?.stop();
   recorders?.stop();
   context?.stop();
-  live?.stop();
+  live?.agentd(false);
   frames?.stopMotion();
   media.dispose();
   if (mocapLiveActive) {

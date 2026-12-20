@@ -169,7 +169,7 @@ class Stack {
       mainWindow: () => null, log, space: { screens: () => [SCREEN], fromDip: () => SCREEN.frame, rectFromC3: (r) => r, rectToC3: (r) => r,
         pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id } });
     placer.start();
-    this.avatar = new RendererSupervisor({ config: this.config,
+    this.avatar = new RendererSupervisor({ config: this.config, platform: 'mac',
       settings: () => JSON.parse(readFileSync(this.configPath, 'utf8')) as Record<string, unknown>, state: () => readState(support),
       character: () => launchCharacter(this.config, lastCharacter(support)), placement: (c) => placer.launchPlacement(c), link: this.link,
       captureDir: join(this.dir, 'captures'),

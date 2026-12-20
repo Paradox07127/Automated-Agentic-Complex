@@ -21,9 +21,9 @@ import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../plat
 import { errorText } from '../../common/error-text.ts';
 
 /** Seconds. */
-export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
+const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
 
-export type LoadingStage = 'starting' | 'loading_character' | 'loading_animations' | 'preparing_graphics' | 'connecting' | 'ready' | 'failed';
+type LoadingStage = 'starting' | 'loading_character' | 'loading_animations' | 'preparing_graphics' | 'connecting' | 'ready' | 'failed';
 
 /** What the loading panel shows; `code` and `detail` the failure's, where known. */
 export type Loading =
@@ -34,7 +34,7 @@ export type Loading =
 
 /** Null when the file is missing, over 4096 bytes, not the schema or another pid's; `code` and `detail` the failure's
  *  (protocol/errors/README.md) when the file has them. */
-export function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
+function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
   let text: string;
   try {
     const data = readFileSync(path);
@@ -115,7 +115,7 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   ];
 }
 
-export interface LaunchInput {
+interface LaunchInput {
   config: Config;
   /** config.json as read. */
   settings: Record<string, unknown>;
@@ -129,8 +129,7 @@ export interface LaunchInput {
   captureDir: string;
   /** `--agentic-complex-placement`'s value for a fullscreen launch; null or absent without a remembered placement. */
   placement?: string | null;
-  /** Absent is macOS. */
-  platform?: ShellPlatform;
+  platform: ShellPlatform;
   /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
   previewRendezvous?: string;
   /** The card table's props package file (commands/table.ts propsPackage); null or absent without one. */
@@ -139,7 +138,7 @@ export interface LaunchInput {
 
 /** The renderer's launch arguments. */
 export function rendererArguments(o: LaunchInput): string[] {
-  const { config, settings, state, character, platform = 'mac' } = o;
+  const { config, settings, state, character, platform } = o;
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
     '--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`,
     '--agentic-complex-character', character, '--agentic-complex-startup-status', o.startupPath];
@@ -165,7 +164,7 @@ export function rendererArguments(o: LaunchInput): string[] {
 }
 
 /** `<avatar_app>/Contents/MacOS/<CFBundleExecutable>` from an XML Info.plist; null when it names none. */
-export function bundleExecutable(avatarApp: string): string | null {
+function bundleExecutable(avatarApp: string): string | null {
   let plist: string;
   try {
     plist = readFileSync(join(avatarApp, 'Contents/Info.plist'), 'utf8');
@@ -178,7 +177,7 @@ export function bundleExecutable(avatarApp: string): string | null {
 
 /** The last line of `path` from byte `from` on that starts with `error:`, cut to 300 characters; null without one. A log
  *  emptied by rotation since is read from its start. */
-export function lastErrorLine(path: string, from: number): string | null {
+function lastErrorLine(path: string, from: number): string | null {
   let fd: number;
   try {
     fd = openSync(path, 'r');
@@ -221,7 +220,7 @@ export interface RendererLink {
   rendererStopped(): void;
 }
 
-export interface RendererOptions {
+interface RendererOptions {
   config: Config;
   /** config.json read again for each restart; throws when it does not load.
    *  Absent restarts with `config`. */
@@ -236,8 +235,8 @@ export interface RendererOptions {
   /** null runs the renderer without C3. */
   link: RendererLink | null;
   captureDir: string;
-  /** Absent is macOS. Windows has no .app bundle to find the executable in. */
-  platform?: ShellPlatform;
+  /** Windows has no .app bundle to find the executable in. */
+  platform: ShellPlatform;
   /** `LaunchInput.previewRendezvous`, read at each launch. */
   previewRendezvous?(): string | undefined;
   /** `LaunchInput.props`, read at each launch. */
@@ -405,9 +404,8 @@ export class RendererSupervisor {
     }
     const link = this.options.link;
     if (link !== null && !link.listening) return this.setState(failedState(link.startFailure ?? { code: 'link_start_failed' }, 'link_start_failed'));
-    const { platform = 'mac' } = this.options;
     const { executable, missing } = this.config.avatarExecutable !== null ? { executable: this.config.avatarExecutable, missing: '' }
-      : bundledRenderer(() => bundleExecutable(this.config.avatarApp), platform);
+      : bundledRenderer(() => bundleExecutable(this.config.avatarApp), this.options.platform);
     if (executable === null) return this.setState({ kind: 'failed', reason: missing });
     this.clearStartupStatus();
     const run = join(this.config.supportDir, 'run');

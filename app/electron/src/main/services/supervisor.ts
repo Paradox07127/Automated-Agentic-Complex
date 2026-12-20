@@ -46,18 +46,18 @@ export function tunnelArguments(host: string, ports: number[], platform: ShellPl
 }
 
 /** ssh's argv running `script action` on `host`. */
-export function remoteArguments(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
+function remoteArguments(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
   env: NodeJS.ProcessEnv = process.env): string[] {
   return [sshPath(platform, env), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action];
 }
 
 /** `python`'s arguments running `script` around `command`, after `pythonFlags` (platform/index.ts `pythonFlags`, as agentd's). */
-export function watcherArguments(script: string, command: string[], pythonFlags: string[] = []): string[] {
+function watcherArguments(script: string, command: string[], pythonFlags: string[] = []): string[] {
   return [...pythonFlags, script, '--parent-pid', String(process.pid), '--', ...command];
 }
 
 /** Whether something accepts a TCP connection at `url`'s host and port. */
-export function urlListens(url: string, port: number): Promise<boolean> {
+function urlListens(url: string, port: number): Promise<boolean> {
   const host = (URL.parse(url)?.hostname ?? '127.0.0.1').replace(/^\[(.*)\]$/, '$1');
   return new Promise((resolve) => {
     const socket = connect({ host, port });
@@ -68,14 +68,14 @@ export function urlListens(url: string, port: number): Promise<boolean> {
   });
 }
 
-export type RemoteAction = 'ensure' | 'stop' | 'status';
+type RemoteAction = 'ensure' | 'stop' | 'status';
 /** The first stdout line of a remote action; `ok` when ssh exited 0 and the line starts with the action's success word. */
-export interface RemoteReply { ok: boolean; line: string }
+interface RemoteReply { ok: boolean; line: string }
 const SUCCESS: Record<RemoteAction, string[]> = { ensure: ['ready'], stop: ['stopped'], status: ['running', 'stopped'] };
 
 /** Runs `script action` on `host` over ssh, killed when `signal` aborts; a timeout, an abort or a missing ssh reads as a
  *  failed line. */
-export function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
+function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
   signal?: AbortSignal): Promise<RemoteReply> {
   const [file, ...args] = remoteArguments(host, script, action, platform);
   const timeout = (action === 'ensure' ? SERVICE_TIMING.ensure : SERVICE_TIMING.remote) * 1000;
@@ -176,11 +176,6 @@ export class ServiceSupervisor {
   private get pluginOff(): boolean {
     const owner = OWNER.get(this.id);
     return owner !== undefined && !this.current.plugins[owner];
-  }
-
-  /** The config the service runs with: the launch's, then the last `restart`'s. */
-  get config(): Config {
-    return this.current;
   }
 
   /** parent_watch.py's pid while the service is running. */

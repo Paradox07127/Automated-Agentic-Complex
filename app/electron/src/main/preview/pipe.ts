@@ -135,7 +135,7 @@ export class PipeTransport implements PreviewAddon {
   private reader = new LineReader();
   private readerConnection = 0;
   private peer: Peer | null = null;
-  private receiver: ((json: string, surface: PreviewSurface | null, sequence: number) => void) | null = null;
+  private receiver: ((message: Json, surface: PreviewSurface | null, sequence: number) => void) | null = null;
   private started = false;
   private pending: string[] = [];
   /** Bumped by start and stop; a disconnect of an older connection is not delivered. */
@@ -151,7 +151,7 @@ export class PipeTransport implements PreviewAddon {
     return this.listening ? this.options.name : null;
   }
 
-  start(_service: string, onMessage: (json: string, surface: PreviewSurface | null, sequence: number) => void): void {
+  start(_service: string, onMessage: (message: Json, surface: PreviewSurface | null, sequence: number) => void): void {
     this.rendezvous();
     this.generation += 1;
     this.receiver = onMessage;
@@ -205,8 +205,8 @@ export class PipeTransport implements PreviewAddon {
     const peer = this.peer;
     if (!this.started || peer?.connection !== connection || peer.adapter !== 'same') return;
     if (message.event === 'ring') return this.ring(peer, message);
-    if (message.event === 'frame') return this.frame(peer, text, message);
-    this.receiver!(text, null, 0);
+    if (message.event === 'frame') return this.frame(peer, message);
+    this.receiver!(message, null, 0);
   }
 
   private hello(connection: number, message: Json): void {
@@ -261,12 +261,12 @@ export class PipeTransport implements PreviewAddon {
   }
 
   /** Delivers the frame with its slot's surface; a frame of no current ring goes without one, so the session acks and drops it. */
-  private frame(peer: Peer, text: string, message: Json): void {
+  private frame(peer: Peer, message: Json): void {
     const { sequence, slot } = message;
     if (!Number.isSafeInteger(sequence) || (sequence as number) < 0) return;
     const ring = peer.ring;
     const current = ring !== null && message.ring === ring.id && Number.isInteger(slot) && (slot as number) >= 0 && (slot as number) < SLOTS;
-    this.receiver!(text, current ? surfaceOf(ring, slot as number) : null, sequence as number);
+    this.receiver!(message, current ? surfaceOf(ring, slot as number) : null, sequence as number);
   }
 
   private closeRing(peer: Peer): void {
@@ -287,9 +287,9 @@ export class PipeTransport implements PreviewAddon {
     this.started = false;
     this.pending = [];
     const receiver = this.receiver!, generation = this.generation;
-    const json = reason === undefined ? DISCONNECTED : JSON.stringify({ event: 'disconnected', reason });
+    const message = reason === undefined ? { event: 'disconnected' } : { event: 'disconnected', reason };
     // As the macOS addon delivers it: after the call that caused it, so a start's caller has seen start return.
-    queueMicrotask(() => { if (generation === this.generation) receiver(json, null, 0); });
+    queueMicrotask(() => { if (generation === this.generation) receiver(message, null, 0); });
   }
 }
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CommandResult } from '../src/main/renderer/link.ts';
-import { liveSaved } from '../src/main/renderer/saved.ts';
+import { sendLiveRender } from '../src/main/renderer/saved.ts';
 
 function setup(f: { sent?: boolean; link?: boolean } = {}) {
   const renders: Record<string, unknown>[] = [], results: ((r: CommandResult) => void)[] = [], log: string[] = [];
@@ -14,10 +14,11 @@ function setup(f: { sent?: boolean; link?: boolean } = {}) {
       results.push(onResult!);
       return f.sent ?? true;
     },
-    touchSettingsChanged: () => true,
   };
-  const saved = liveSaved({ link: f.link === false ? null : link, settings: () => ({ render_outline: 'subtle', framing: 'bust', bust_camera_fov: 45 }),
-    restartAvatar: () => { restarts += 1; }, log: (line) => log.push(line) });
+  const saved = {
+    renderLive: (keys: string[]) => sendLiveRender(f.link === false ? null : link, { render_outline: 'subtle', framing: 'bust', bust_camera_fov: 45 },
+      keys, () => { restarts += 1; }, (line) => log.push(line)),
+  };
   return { saved, renders, results, log, restarts: () => restarts };
 }
 
