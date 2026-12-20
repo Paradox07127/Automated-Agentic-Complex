@@ -470,13 +470,15 @@ export function c3Dip(screen: ElectronScreen): (r: Rect) => Rectangle {
 /**
  * A desktop panel's window: transparent, borderless, without a shadow; on macOS a non-activating panel, on Windows
  * unfocusable (`WS_EX_NOACTIVATE`), so a click in it activates nothing. A panel that takes typing turns focusable only
- * while it does (DesktopPanel's `makeKey`); every overlay shows with `showInactive`.
+ * while it does (DesktopPanel's `makeKey`); every overlay shows with `showInactive`. On Windows it is also a tool window
+ * (`WS_EX_TOOLWINDOW`): `skipTaskbar` alone does not hold, since Electron's `setFocusable(true)` drops `WS_EX_NOACTIVATE` and
+ * adds a taskbar button, and a focusable window without the tool style is in the taskbar and Alt+Tab whenever it shows.
  */
 export function overlayOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
   return {
     show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, enableLargerThanScreen: true,
-    ...(platform === 'mac' ? { type: 'panel', roundedCorners: false } : { focusable: false }),
+    ...(platform === 'mac' ? { type: 'panel', roundedCorners: false } : { type: 'toolbar', focusable: false }),
   };
 }
 

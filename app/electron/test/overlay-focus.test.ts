@@ -56,11 +56,12 @@ test('overlay: on Windows each overlay that shows or takes key raises the shown 
   for (const w of [cmd, resize, mac]) w.emit('closed');
 });
 
-test('overlay: on Windows a panel window is made unfocusable and kept out of the taskbar; on the Mac it is a panel', () => {
+test('overlay: on Windows a panel window is made unfocusable and a tool window, out of the taskbar and Alt+Tab even while it takes key; on the Mac it is a panel', () => {
   const windows = overlayOptions('windows');
   assert.equal(windows.focusable, false);
   assert.equal(windows.skipTaskbar, true);
-  assert.equal(windows.type, undefined);
+  // Electron's only way to WS_EX_TOOLWINDOW; skipTaskbar is undone by setFocusable(true).
+  assert.equal(windows.type, 'toolbar');
   const mac = overlayOptions('mac');
   assert.equal(mac.type, 'panel');
   assert.equal(mac.focusable, undefined);
