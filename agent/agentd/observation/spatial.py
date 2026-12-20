@@ -40,8 +40,6 @@ GIVE_WAY_CLEAR = 9.0
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
 # body_state holders of a seat; with no seated behavior of agentd's running, the renderer seated her itself (a drop)
 SEATS = ("seat", "window_seat")
-# body_state holder of the renderer's in-place turn: a chosen perform sent meanwhile cuts the turn short and it starts over
-TURNING = "turn"
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 CLIPS_OPEN = 32  # started clips clip_played waits on the end of
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
@@ -439,6 +437,11 @@ class Spatial:
         says the renderer gives way."""
         return self.window_scene.covering() or self.body_state.holder == "give_way"
 
+    def _blocked(self, block):
+        """Whether the latest body_state has block (c1.BODY_BLOCKS) on: the renderer refuses what it blocks."""
+        state = self.body_state.read()[0]
+        return state is not None and block in state["blocks"]
+
     def gives_way(self, s):
         """Whether she gives way now: over a fullscreen app, or to a covering window until the polls have seen none
         cover her for GIVE_WAY_CLEAR."""
@@ -575,14 +578,11 @@ class Spatial:
 
     def set_switches(self, switches):
         """PUT /behavior/switches (body checked by c1.check_switches): a running behavior they now forbid gets
-        `behavior_cancel` / `switch_off`, but an expired sit the renderer stands her up from; `bust_framing` also limits
-        the chooser to standing activities; `hold_free_walks` only stops new ones (Director._free). Returns the stored values."""
+        `behavior_cancel` / `switch_off`, but an expired sit the renderer stands her up from; `hold_free_walks` only
+        stops new ones (Director._free). Returns the stored values."""
         with self._lock:
             self.switches = dict(switches)
             self._trace_input("behavior.switches", {"switches": dict(switches)})
-            if self.chooser is not None:
-                self.chooser.set_framing(self._framing())
-                self._publish_reactions()
             for record in list(self.active.values()):
                 behavior = record["behavior"]
                 if not record.get("exiting") and self.forbidden(behavior["type"], behavior["target"], False):
@@ -779,7 +779,8 @@ class Spatial:
         (one that holds her body while the user's own
         play is asked for or plays, and any while it plays a dance), table (any but the card table's own performs while its seat holds her body), local
         (a chosen perform while the renderer's local reaction holds her body),
-        give_way (a chosen base perform but the rest loop while she gives way, gives_way), stage, typing,
+        give_way (one that needs her body while the body_state's blocks say her give-way locks it, and a chosen base perform
+        but the rest loop while she gives way, gives_way), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
         renderer has stood her up; or the renderer rejected its key busy and her body has not come free since).
@@ -801,7 +802,8 @@ class Spatial:
                 return False, "table"
             if spec.get("chosen") and self._taken_from_chooser():
                 return False, "local"
-            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
+            if body and kind not in IN_PLACE and self._blocked("body_locked:give_way") \
+                    or spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
                     and self.gives_way(s):
                 return False, "give_way"
             stage = self.stage()
@@ -1115,8 +1117,8 @@ class Spatial:
             return {**registry.current_intent, "seq": registry.intent_seq, **snapshot}
 
     def _framing(self):
-        """The chooser's framing as the bust_framing switch sets it."""
-        return "bust" if self.switches.get("bust_framing") else "full"
+        """The chooser's framing as the renderer's body_state fixes it; full without one."""
+        return "bust" if self._blocked("framing_fixed") else "full"
 
     def stage_level(self):
         """C1 snapshot `stage`: user_now's stage and how many times it changed."""
@@ -1403,6 +1405,9 @@ class Spatial:
                 return
             if traced:
                 self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
+            if self.chooser is not None:
+                self.chooser.set_framing(self._framing())
+                self._publish_reactions()
             if before == "user" and state["holder"] != "user" and self._user_play:
                 self._came_free()
                 self._user_play_over()
@@ -1574,22 +1579,23 @@ class Spatial:
 
     def _due(self, at):
         """Whether the first queued input goes in at clock time at (_advance): none while a committed perform plays on
-        her base layer (performing) or she gives way standing, as admit would refuse what it draws; the return
+        her base layer (performing), she gives way standing or her give-way locks her body, as admit would refuse what it draws; the return
         performance takes one within its start clip and plays its end clip after it (_return_left)."""
         if not self._intents or self._intents[0][0] > at or self.chooser.moving \
                 or self._return is None and self.performing() \
+                or self._blocked("body_locked:give_way") \
                 or self._seen is not None and not self._seated and self.gives_way(self._seen):
             return False
         return self._intents[0][1]["kind"] != "quiet" or not self.returning()
 
     def _gate(self):
         """The chooser's tick gate (GATED): stage while admit would refuse whatever it chooses, so it runs no frame:
-        offstage, where admit lets only her rest loop run, the card table, the user's play, her local reaction or turn,
-        and the give-way while she stands (within her sit it lets her seated clips run); speech while her reply is
+        offstage, where admit lets only her rest loop run, the card table, the user's play, her local reaction, and
+        the give-way while she stands or it locks her body; speech while her reply is
         generated or her voice plays before the chooser hears of it, where admit holds her own picks back."""
         s = self._seen
         if self.stage() == "offstage" or self._table is not None or self._user_play or self._taken_from_chooser() \
-                or s is not None and not self._seated and self.gives_way(s):
+                or self._blocked("body_locked:give_way") or s is not None and not self._seated and self.gives_way(s):
             return "stage"
         if s is not None and self.speaking(s) and not self.chooser.speaking:
             return "speech"
@@ -1798,11 +1804,11 @@ class Spatial:
     def _hold(self, s, now):
         """Renews the chosen base loop, or the chain perform that holds a loop, before its ttl_s runs out, and proposes
         the chooser's loop when the base layer does not play it (at the start, after another owner or the stage took the
-        body), with the playhead's blend. Nothing while her local reaction, the card table or the renderer's exit from a
-        sit holds the body, and no proposal while a chain perform the chooser plays or released holds the base layer or,
-        but for a rest loop, while she gives way."""
+        body), with the playhead's blend. Nothing while her local reaction, the card table, her give-way or the
+        renderer's exit from a sit holds the body, and no proposal while a chain perform the chooser plays or released
+        holds the base layer or, but for a rest loop, while she gives way."""
         if self._user_play or self._table is not None or self._taken_from_chooser() \
-                or any(r.get("exiting") for r in self.active.values()):
+                or self._blocked("body_locked:give_way") or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
         steps = self._steps(base)
@@ -2143,11 +2149,11 @@ class Spatial:
         self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})
 
     def _taken_from_chooser(self):
-        """What keeps the chooser's performs off her body: with a body_state a holder that takes her body or her
-        in-place turn; else her local reaction as its motion states tell."""
+        """What keeps the chooser's performs off her body: with a body_state a holder that takes her body; else her
+        local reaction as its motion states tell."""
         state = self.body_state.read()[0]
         if state is not None:
-            return state["holder"] in TAKEN or state["holder"] == TURNING
+            return state["holder"] in TAKEN
         return self._local_busy
 
     def returning(self):

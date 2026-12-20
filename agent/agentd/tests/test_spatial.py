@@ -1692,6 +1692,7 @@ class HandoverTest(SpatialCase):
         self.step(0, fullscreen=True)
         self.assertIn((chain, "fullscreen", None), self.cancels())
         self.assertNotIn(chain, self.spatial.active)
+        self.spatial.body_report({**BODY, "holder": "give_way", "blocks": ["body_locked:give_way"]})  # its walk starts
         count = len(self.performs())
         for _ in range(30):
             self.step(0)
@@ -1701,7 +1702,8 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.spatial.diag()["refused"], {})  # the chooser chose nothing to refuse meanwhile
         self.assertEqual(self.spatial.chooser.pending[:2], ("held", "think1_start"))  # her session still thinks
         self.step(0, fullscreen=False)
-        self.run_clock(2)
+        self.spatial.body_report({**BODY, "rev": 2})  # the renderer's give-way ends after the fullscreen app does
+        self.run_clock(spatial.GIVE_WAY_CLEAR + 2 * spatial.POLL)  # its give_way holder keeps gives_way on that long after, seen at a poll
         again = self.performs()[-1]  # from its start, not into its loop
         self.assertEqual((again["clip"]["id"], again["clip"].get("hold"), again["layer"]),
                          ("think1_start", "think1_loop", "base"))
@@ -1795,6 +1797,7 @@ class HandoverTest(SpatialCase):
         chooser = self.spatial.chooser
         self.run_clock(2)
         self.step(0, fullscreen=True)
+        self.spatial.body_report({**BODY, "holder": "give_way", "blocks": ["body_locked:give_way"]})
         self.run_clock(5)
         refused, count = dict(self.spatial.diag()["refused"]), len(self.performs())
         for _ in range(60):
@@ -1802,12 +1805,14 @@ class HandoverTest(SpatialCase):
             self.spatial.motion_step()
             self.flush()
         self.assertEqual(self.spatial.diag()["refused"], refused)
-        self.assertEqual({m["clip"]["id"] for m in self.performs()[count:]}, {"base_loop"})  # her rest loop only
+        self.assertEqual(self.performs()[count:], [])  # not even her rest loop: the give-way locks her body
         self.assertEqual(chooser.pending[:2], ("held", "think1_start"))
         count = len(self.performs())
         self.step(0, fullscreen=False)
-        self.run_clock(0.5)
-        start = self.performs()[count]  # its loop goes on from its start, not cut in
+        self.spatial.body_report({**BODY, "rev": 2})  # the renderer's give-way ends after the fullscreen app does
+        self.run_clock(spatial.GIVE_WAY_CLEAR + 2 * spatial.POLL)  # its give_way holder keeps gives_way on that long after, seen at a poll
+        # her rest loop may come back first; her request's loop goes on from its start, not cut in
+        start = next(m for m in self.performs()[count:] if m["clip"]["id"] != "base_loop")
         self.assertEqual((start["clip"]["id"], start["layer"]), ("think1_start", "base"))
         self.assertIn(start["behavior_id"], self.spatial.active)
         self.assertValid()
@@ -1841,6 +1846,42 @@ class BodyHolderTest(SpatialCase):
         self.body(None)
         self.run_clock(spatial.HOLD_RETRY + spatial.MOTION_WAKE)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
+        self.assertValid()
+
+    def test_while_the_renderer_s_give_way_locks_her_body_nothing_that_needs_it_goes_out(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.body("give_way", ["body_locked:give_way"])
+        self.receipt(loop["behavior_id"], "cancelled")
+        self.sent.clear()
+        self.assertEqual(self.spatial.offer(perform(self.generation)), (False, "give_way"))
+        walk = spatial._spec("short_walk", STEP, "tick", None, 0, ("full_body",), (), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (False, "give_way"))
+        self.choose("wave", "user.greet")
+        self.run_clock(5)
+        self.assertEqual(self.performs(), [])  # neither her pick nor her loop held again
+        self.body(None)
+        self.run_clock(spatial.HOLD_RETRY + spatial.MOTION_WAKE)
+        self.assertTrue(self.performs())
+        self.assertValid()
+
+    def test_the_chooser_frames_as_the_renderer_s_framing_fixed_block_says(self):
+        chooser = self.spatial.chooser
+        self.spatial.set_switches({**SWITCHES, "bust_framing": True})
+        self.assertEqual(chooser.framing, "full")  # no body_state: the renderer has fixed no framing
+        self.spatial.body_report({**BODY, "blocks": ["framing_fixed"]})
+        self.assertEqual(chooser.framing, "bust")
+        self.spatial.body_report({**BODY, "rev": 2})
+        self.assertEqual(chooser.framing, "full")
+
+    def test_her_in_place_turn_leaves_the_chooser_s_picks_going_out(self):
+        self.run_clock(1)
+        self.body("turn")
+        self.sent.clear()
+        self.choose("wave", "user.greet")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertIn({"id": "wave"}, [m["clip"] for m in self.performs()])
+        self.assertNotIn("local", self.spatial.diag()["refused"])
         self.assertValid()
 
 
