@@ -87,10 +87,12 @@ public sealed class Fixture : Form {
         label.Text = "Step " + step + " of " + total;
     }
 
+    // The harness takes the foreground itself, only while the desktop's user is idle.
+    protected override bool ShowWithoutActivation { get { return true; } }
+
     protected override void OnShown(EventArgs e) {
         base.OnShown(e);
         ActiveControl = null;
-        Front();
         Record("ready", "\"pid\":" + Process.GetCurrentProcess().Id + ",\"window\":" + Handle.ToInt64());
         Thread reader = new Thread(Commands);
         reader.IsBackground = true;
@@ -144,7 +146,6 @@ public sealed class Fixture : Form {
             Record("reset", null);
         } else if (command == "poke") {
             Poke();
-            Record("poke", null);
         } else if (command.StartsWith("shot ")) {
             Shot(command.Substring(5));
         } else if (command == "quit") {
@@ -161,12 +162,25 @@ public sealed class Fixture : Form {
     static extern uint SendInput(uint count, MouseInput[] inputs, int size);
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")]
+    static extern IntPtr WindowFromPoint(Point at);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     const int MOVE = 0x1, LEFTDOWN = 0x2, LEFTUP = 0x4, ABSOLUTE = 0x8000, VIRTUALDESK = 0x4000;
+    const uint GA_ROOT = 2;
 
     // The user's own input as the helper's Raw Input watch sees it (no control.act dwExtraInfo marker): the pointer moves
-    // to a blank corner of this window and clicks once there.
+    // to a blank corner of this window and clicks once there, only while this window is in front and owns that point.
     void Poke() {
         Point at = PointToScreen(new Point(14, ClientSize.Height - 14));
+        if (GetForegroundWindow() != Handle) {
+            Record("poke_refused", "\"check\":\"front\"");
+            return;
+        }
+        if (GetAncestor(WindowFromPoint(at), GA_ROOT) != Handle) {
+            Record("poke_refused", "\"check\":\"point\"");
+            return;
+        }
         int left = GetSystemMetrics(76), top = GetSystemMetrics(77), width = GetSystemMetrics(78), height = GetSystemMetrics(79);
         int x = (int)((at.X - left) * 65535L / Math.Max(1, width - 1)), y = (int)((at.Y - top) * 65535L / Math.Max(1, height - 1));
         MouseInput[] inputs = new MouseInput[3];
@@ -176,7 +190,9 @@ public sealed class Fixture : Form {
             inputs[i].mi.dy = y;
             inputs[i].mi.dwFlags = flags[i] | ABSOLUTE | VIRTUALDESK;
         }
-        SendInput(3, inputs, Marshal.SizeOf(typeof(MouseInput)));
+        uint sent = SendInput(3, inputs, Marshal.SizeOf(typeof(MouseInput)));
+        if (sent == 3) Record("poke", null);
+        else Record("poke_refused", "\"sent\":" + sent);
     }
 
     // This window alone, drawn by itself; never the screen.
@@ -185,8 +201,8 @@ public sealed class Fixture : Form {
             DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));
             string partial = path + ".partial";
             bitmap.Save(partial, ImageFormat.Png);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(partial, path);
+            if (File.Exists(path)) File.Replace(partial, path, null);
+            else File.Move(partial, path);
         }
     }
 
@@ -210,8 +226,8 @@ public sealed class Fixture : Form {
         File.WriteAllText(partial, state, new UTF8Encoding(false));
         for (int attempt = 0; ; attempt++) {
             try {
-                if (File.Exists(statePath)) File.Delete(statePath);
-                File.Move(partial, statePath);
+                if (File.Exists(statePath)) File.Replace(partial, statePath, null);
+                else File.Move(partial, statePath);
                 return;
             } catch (Exception error) {
                 if (!(error is IOException || error is UnauthorizedAccessException) || attempt == 50) throw;

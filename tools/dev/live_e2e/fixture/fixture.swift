@@ -71,20 +71,29 @@ final class Fixture: NSObject, NSApplicationDelegate {
     }
 
     /// The user's own input as the helper's watch sees it (no control.act marker): the pointer moves to a blank corner
-    /// of this window and clicks once there.
+    /// of this window and clicks once there, only while this app is in front and this window owns that point.
     func poke() {
         let frame = window.frame, top = NSScreen.screens[0].frame.maxY
-        let at = CGPoint(x: frame.minX + 14, y: top - frame.minY - 14)
+        let corner = NSPoint(x: frame.minX + 14, y: frame.minY + 14)
+        let at = CGPoint(x: corner.x, y: top - corner.y)
+        guard NSApp.isActive else { return record("poke_refused", ["check": "front"]) }
+        guard NSWindow.windowNumber(at: corner, belowWindowWithWindowNumber: 0) == window.windowNumber else {
+            return record("poke_refused", ["check": "point"])
+        }
         let from = NSEvent.mouseLocation
         let source = CGEventSource(stateID: .hidSystemState)
-        if let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) {
-            move.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - from.x))
-            move.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - (top - from.y)))
-            move.post(tap: .cghidEventTap)
+        guard let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) else {
+            return record("poke_refused", ["failed": "move"])
         }
-        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+        guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left) else {
+            return record("poke_refused", ["failed": "down"])
         }
+        guard let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left) else {
+            return record("poke_refused", ["failed": "up"])
+        }
+        move.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - from.x))
+        move.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - (top - from.y)))
+        for event in [move, down, up] { event.post(tap: .cghidEventTap) }
         record("poke")
     }
 
