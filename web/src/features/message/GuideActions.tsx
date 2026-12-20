@@ -29,7 +29,8 @@ export function GuideActions({ actions }: { actions: readonly GuideActionItem[] 
 
   const run = (a: GuideActionItem) => {
     if (a.kind === 'open_page' && a.target) {
-      navigate(a.target);
+      if ((a.target as { page?: string }).page === 'codex') openHelp({});
+      else navigate(a.target);
     } else if (a.kind === 'start_tour' && a.tour_id) {
       startTour(a.tour_id);
     } else if (a.kind === 'open_codex') {

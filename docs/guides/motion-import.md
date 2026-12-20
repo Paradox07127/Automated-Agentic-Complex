@@ -6,7 +6,7 @@
 
 `characters/build.py import_motion`（`characters/agentic_complex_build/import_motion.py`）把 VMD、BVH、glTF/GLB、VRMA、FBX 动作离线导入现有角色包，发布一个新的离线角色库。每个角色都走 `motion_import.pipeline.import_file`；App 里的 `agent/agentd/motion_tool.py import` 用同一个 Python 入口，结果是同一种 `endfield-motion-import/v1`。`build.py import_vmd` 是 VMD 专用的离线入口，多了音乐片段和源模型骨架等选项，见「VMD 导入」。
 
-在 App 里，在「角色 › 导入」导入动作，或把 VMD、ZIP 文件直接拖到角色身上。
+在 App 里，在「角色 › 动作」导入动作，或直接把 `.vmd`（进舞蹈库）、`.bvh` / `.vrma`（进当前角色动作）拖到桌面角色身上。
 
 ## 桌面窗口动作
 

@@ -20,15 +20,10 @@ from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
 VALID_PLUGIN_IDS = frozenset(entry["id"] for entry in PLUGINS)
-VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features", "codex"))
-VALID_CODEX_TABS = frozenset(("showcase", "manual", "guides", "notice"))
+VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features"))
+VALID_CODEX_TABS = frozenset(("start", "showcase", "manual", "guides", "notice"))
 VALID_ACTION_KINDS = frozenset(("open_page", "start_tour", "open_codex", "ask_followup"))
-VALID_VOICE_PROVIDERS = ("breeze", "openai", "custom", "none")
-VOICE_PROVIDER_TO_CONFIG = {
-    "breeze": "breeze_cpp",
-    "openai": "openai_speech",
-    "custom": "breeze_api",
-}
+VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
 SAFE_SCALAR_SETTINGS = frozenset(("voice_provider", "companion_mode", "quiet_enabled", "reply_language", "mute"))
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
@@ -78,7 +73,7 @@ def tool_definitions():
                        "description": "Manual document id from app_docs_search to open in the codex."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
                          "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension) to open in the codex."},
-            "tab": {"type": "string", "enum": ["showcase", "manual", "guides", "notice"]},
+            "tab": {"type": "string", "enum": ["start", "showcase", "manual", "guides", "notice"]},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
                        "description": "Suggested follow-up user message for ask_followup."},
         },
@@ -130,8 +125,9 @@ def tool_definitions():
         ),
         tool(
             "app_config_propose",
-            "Propose a safe configuration change (only plugins.<id>, voice_provider, companion_mode, quiet_enabled, "
-            "reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
+            "Propose a safe configuration change (only plugins.<id>, voice_provider in "
+            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], companion_mode, "
+            "quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
             "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
             {
                 "changes": {"type": "object", "minProperties": 1, "maxProperties": 10},
@@ -642,10 +638,7 @@ def apply_config_changes(controller, changes):
             plugin_updates[plugin_id] = value
             restart_needed = True
         elif key == "voice_provider":
-            if value == "none":
-                plugin_updates["voice"] = False
-            else:
-                file_scalars["voice_provider"] = VOICE_PROVIDER_TO_CONFIG[value]
+            file_scalars["voice_provider"] = value
             restart_needed = True
         elif key == "companion_mode":
             server.gate.set_companion(value)

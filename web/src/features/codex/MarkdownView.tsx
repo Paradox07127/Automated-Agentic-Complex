@@ -8,6 +8,51 @@ const BULLET = /^[-*]\s+/;
 const NUMBERED = /^\d+\.\s+/;
 const HEADING = /^(#{1,4})\s+(.*)$/;
 const FENCE = /^```([a-zA-Z0-9_-]*)\s*$/;
+const QUOTE = /^>\s?(.*)$/;
+const CALLOUT_TAG = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$/i;
+const KEY_LEAD = /^\*\*(做什么|怎么开|怎么用|要准备什么|开了会怎样|花费|规则|隐私与权限|效果|说明)\*\*[：:]\s*(.+)$/;
+
+export interface HeadingItem {
+  id: string;
+  level: number;
+  text: string;
+}
+
+export function slugifyHeading(text: string, idx: number): string {
+  const clean = text
+    .toLowerCase()
+    .replace(/[`*_[\]()]/g, '')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .slice(0, 48);
+  return clean ? `sec-${clean}-${idx}` : `sec-${idx}`;
+}
+
+export function extractHeadings(src: string): HeadingItem[] {
+  const lines = src.replace(/\r\n/g, '\n').split('\n');
+  const out: HeadingItem[] = [];
+  let inFence = false;
+  let idx = 0;
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (FENCE.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = HEADING.exec(trimmed);
+    if (m) {
+      const level = m[1]!.length;
+      if (level >= 2 && level <= 3) {
+        const text = m[2]!.replace(/\*\*/g, '').replace(/`/g, '').trim();
+        out.push({ id: slugifyHeading(text, idx), level, text });
+        idx += 1;
+      }
+    }
+  }
+  return out;
+}
 
 interface MarkdownViewProps {
   text: string;
@@ -107,7 +152,7 @@ function CodeBlock({ lang, code, en }: { lang: string; code: string; en?: boolea
       <div className={styles.codeHead}>
         <span className={styles.codeLang}>{lang ? lang.toUpperCase() : 'CMD'}</span>
         <button type="button" className={styles.copyMini} onClick={copy}>
-          {copied ? (en ? 'COPIED' : '已复制') : en ? 'COPY' : '复制'}
+          {copied ? (en ? 'COPIED ✓' : '已复制 ✓') : en ? 'COPY' : '复制'}
         </button>
       </div>
       <pre className={styles.codePre}>
@@ -118,8 +163,10 @@ function CodeBlock({ lang, code, en }: { lang: string; code: string; en?: boolea
 }
 
 type Block =
-  | { kind: 'h'; level: number; text: string }
+  | { kind: 'h'; level: number; text: string; id?: string }
   | { kind: 'p'; lines: string[] }
+  | { kind: 'lead'; label: string; body: string }
+  | { kind: 'callout'; tone: 'note' | 'tip' | 'warn'; title: string; lines: string[] }
   | { kind: 'ul' | 'ol'; items: string[] }
   | { kind: 'code'; lang: string; code: string }
   | { kind: 'table'; head: string[]; rows: string[][] };
@@ -141,6 +188,7 @@ function parseBlocks(src: string): Block[] {
   const lines = src.replace(/\r\n/g, '\n').split('\n');
   const out: Block[] = [];
   let i = 0;
+  let hIdx = 0;
   while (i < lines.length) {
     const raw = lines[i]!;
     const trimmed = raw.trim();
@@ -163,8 +211,33 @@ function parseBlocks(src: string): Block[] {
     }
     const heading = HEADING.exec(trimmed);
     if (heading) {
-      out.push({ kind: 'h', level: heading[1]!.length, text: heading[2]! });
+      const level = heading[1]!.length;
+      const text = heading[2]!;
+      let id: string | undefined;
+      if (level >= 2 && level <= 3) {
+        id = slugifyHeading(text.replace(/\*\*/g, '').replace(/`/g, '').trim(), hIdx);
+        hIdx += 1;
+      }
+      out.push({ kind: 'h', level, text, ...(id ? { id } : {}) });
       i += 1;
+      continue;
+    }
+    if (QUOTE.test(trimmed)) {
+      const qLines: string[] = [];
+      while (i < lines.length && QUOTE.test(lines[i]!.trim())) {
+        qLines.push(lines[i]!.trim().replace(QUOTE, '$1').trim());
+        i += 1;
+      }
+      const first = qLines[0] ?? '';
+      const tag = CALLOUT_TAG.exec(first);
+      if (tag) {
+        const rawTone = tag[1]!.toUpperCase();
+        const tone = rawTone === 'WARNING' || rawTone === 'CAUTION' ? 'warn' : rawTone === 'TIP' ? 'tip' : 'note';
+        const rest = [tag[2]!, ...qLines.slice(1)].filter(Boolean);
+        out.push({ kind: 'callout', tone, title: rawTone, lines: rest });
+      } else {
+        out.push({ kind: 'callout', tone: 'note', title: 'NOTE', lines: qLines.filter(Boolean) });
+      }
       continue;
     }
     if (trimmed.includes('|') && i + 1 < lines.length && isSepRow(lines[i + 1]!)) {
@@ -202,13 +275,20 @@ function parseBlocks(src: string): Block[] {
       lines[i]!.trim() !== '' &&
       !FENCE.test(lines[i]!.trim()) &&
       !HEADING.test(lines[i]!.trim()) &&
+      !QUOTE.test(lines[i]!.trim()) &&
       !BULLET.test(lines[i]!.trim()) &&
       !NUMBERED.test(lines[i]!.trim())
     ) {
       para.push(lines[i]!.trim());
       i += 1;
     }
-    out.push({ kind: 'p', lines: para });
+    const joined = para.join(' ');
+    const lead = KEY_LEAD.exec(joined);
+    if (lead) {
+      out.push({ kind: 'lead', label: lead[1]!, body: lead[2]! });
+    } else {
+      out.push({ kind: 'p', lines: para });
+    }
   }
   return out;
 }
@@ -221,12 +301,32 @@ export function MarkdownView({ text, onOpenEntry, onOpenGuide, en }: MarkdownVie
         if (b.kind === 'h') {
           const Tag = b.level <= 2 ? 'h3' : 'h4';
           return (
-            <Tag key={i} className={b.level <= 2 ? styles.mdH2 : styles.mdH3}>
+            <Tag key={i} id={b.id} className={b.level <= 2 ? styles.mdH2 : styles.mdH3}>
               <span className={styles.mdHMark} aria-hidden="true">
                 //
               </span>
               {renderInline(b.text, `h-${i}`, onOpenEntry, onOpenGuide)}
             </Tag>
+          );
+        }
+        if (b.kind === 'lead') {
+          return (
+            <div key={i} className={styles.leadCard}>
+              <span className={styles.leadBadge}>{b.label}</span>
+              <p className={styles.leadText}>{renderInline(b.body, `ld-${i}`, onOpenEntry, onOpenGuide)}</p>
+            </div>
+          );
+        }
+        if (b.kind === 'callout') {
+          return (
+            <aside key={i} className={styles.callout} data-tone={b.tone}>
+              <div className={styles.calloutHead}>{b.title}</div>
+              <div className={styles.calloutBody}>
+                {b.lines.map((line, j) => (
+                  <p key={j}>{renderInline(line, `co-${i}-${j}`, onOpenEntry, onOpenGuide)}</p>
+                ))}
+              </div>
+            </aside>
           );
         }
         if (b.kind === 'code') return <CodeBlock key={i} lang={b.lang} code={b.code} en={en} />;

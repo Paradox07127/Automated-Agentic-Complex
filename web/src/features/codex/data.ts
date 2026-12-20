@@ -15,6 +15,8 @@ import type {
   SetupTier,
 } from './types';
 
+import localGuideZh from '../../../../docs/guides/local-models.md?raw';
+import localGuideEn from '../../../../docs/guides/local-models.en.md?raw';
 import ttsGuideZh from '../../../../docs/guides/tts-deploy.md?raw';
 import ttsGuideEn from '../../../../docs/guides/tts-deploy.en.md?raw';
 import motionGuideZh from '../../../../docs/guides/motion-import.md?raw';
@@ -93,70 +95,6 @@ export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.entries(manualFiles
   .map(([path, text]) => entryOf(parseManual(path.slice(path.indexOf('docs/manual/') + 'docs/manual/'.length), text)))
   .sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order);
 
-const LOCAL_MODEL_GUIDE_ZH = `# 本地模型与主流接口快速接入
-
-不想每次对话都消耗云端额度，或希望在局域网 / 本机离线推理？应用自带的 Pi 内核原生兼容 **Ollama**、**LM Studio** 及所有 OpenAI 兼容接口。
-
-## 硬件建议
-
-- **轻量日常陪聊（7B–9B 量化模型）**：16 GB 统一内存（Apple Silicon）或 8 GB 显存独立显卡。
-- **看屏幕 + 工具调用 + 复杂规划（14B–32B）**：32 GB 统一内存或 16–24 GB 显存。
-
-## 方式一：Ollama（推荐，2 分钟完成）
-
-1. 前往 [ollama.com](https://ollama.com) 安装 Ollama。
-2. 在终端拉取并启动支持工具调用的模型：
-
-\`\`\`bash
-ollama pull qwen2.5:14b
-ollama serve
-\`\`\`
-
-3. 打开应用 **「设置 › AI 引擎」**，在第 ② 步「模型提供方」选择 **兼容 API**，点击预设按钮 **「填入 Ollama」**（地址自动填为 \`http://127.0.0.1:11434/v1\`，认证自动切为「本机免密钥」）。
-4. 点击 **「刷新列表」** 选中模型，点 **「测试连接」** 通过后保存即可。
-
-## 方式二：LM Studio
-
-1. 在 LM Studio 中下载模型后，切换到左侧 **Local Server** 页签，点击 **Start Server**（默认端口 \`1234\`）。
-2. 在 **「设置 › AI 引擎」** 选择 **兼容 API**，点击 **「填入 LM Studio」**（\`http://127.0.0.1:1234/v1\`），刷新并选中模型后测试通过即可。
-
-## 方式三：直接复用你已有的 Claude Code / Codex
-
-如果你本机已经安装并登录了 **Claude Code** 或 **Codex**，无需单独填 API Key：
-1. 进入 **「设置 › AI 引擎」**，在第 ① 步点 **「更换内核」**。
-2. 选择对应的外部内核并应用，系统会自动检测是否已安装和已登录。`;
-
-const LOCAL_MODEL_GUIDE_EN = `# Local Models & OpenAI-Compatible API Setup
-
-Prefer local inference or your own gateway without cloud API billing? The built-in Pi kernel works directly with **Ollama**, **LM Studio**, and any OpenAI-compatible endpoint.
-
-## Hardware Baseline
-
-- **Everyday chat (7B–9B quantized)**: 16 GB unified memory (Apple Silicon) or 8 GB VRAM GPU.
-- **Screen reading & tool calling (14B–32B)**: 32 GB unified memory or 16–24 GB VRAM GPU.
-
-## Option 1: Ollama (Recommended, ~2 min)
-
-1. Install Ollama from [ollama.com](https://ollama.com).
-2. Pull a tool-capable model and start the local server:
-
-\`\`\`bash
-ollama pull qwen2.5:14b
-ollama serve
-\`\`\`
-
-3. Open **Settings › AI Engine**, choose **Compatible API** in Step ②, and click the **Ollama** quick preset (\`http://127.0.0.1:11434/v1\`, local keyless mode).
-4. Click **Refresh List**, select the model, run **Test Connection**, and apply.
-
-## Option 2: LM Studio
-
-1. Load a model in LM Studio and start **Local Server** on default port \`1234\`.
-2. Pick **Compatible API** in **Settings › AI Engine**, click the **LM Studio** quick preset (\`http://127.0.0.1:1234/v1\`), refresh models, and test.
-
-## Option 3: Reuse Existing Claude Code / Codex
-
-If Claude Code or Codex is already installed and signed in on your machine, switch the kernel in Step ① of **Settings › AI Engine**—no extra API key required.`;
-
 export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   {
     id: 'local-models',
@@ -168,8 +106,8 @@ export const BUILTIN_GUIDES: readonly CodexGuide[] = [
     tier: 'account',
     hardware: '16 GB 内存 / 8 GB 显存起（7B+ 本地模型）',
     hardwareEn: '16 GB RAM / 8 GB VRAM+ for 7B+ local models',
-    bodyZh: LOCAL_MODEL_GUIDE_ZH,
-    bodyEn: LOCAL_MODEL_GUIDE_EN,
+    bodyZh: localGuideZh.trim(),
+    bodyEn: localGuideEn.trim(),
     target: { page: 'settings', group: 'kernel', item: 'svc' },
     tour: 'teach-model',
   },
@@ -252,12 +190,12 @@ export const BUILTIN_NOTICES: readonly CodexNotice[] = [
       '很多功能标有「需自建服务」（如文本生成动作、视频动捕、自建 GPT-SoVITS 声线训练），它们是面向有独立显卡且喜欢折腾的进阶玩法，**不开启完全不影响核心陪伴体验**。\n\n' +
       '- **零配置即用**：桌面触碰与窗沿互动、切换角色与外观、导入 MMD 舞蹈、和她打 21 点。\n' +
       '- **只需一个模型账号（或本机 Ollama）**：AI 对话、自动记忆、屏幕识读与「指着教」、派发任务、每日简报。\n' +
-      '- **开箱本机语音**：默认 Breeze 语音在首次使用时自动下载底模，无需自己部署服务器。',
+      '- **开箱本机语音**：默认内置 Breeze 引擎，在「功能 › 语音」点一次下载（约 3.6 GB）或导入本地 `.gguf` 即可发声，无需自建服务器。',
     bodyEn:
       'Features marked **Self-Hosted** (motion generation, video mocap, custom GPT-SoVITS training) are optional advanced extensions—**leaving them off does not affect core companionship**.\n\n' +
       '- **Ready out of the box**: Desktop touch & window play, character/outfit switching, MMD dance playback, 21-point card game.\n' +
       '- **Model account (or local Ollama) only**: AI chat, memory, screen reading & pointer guidance, tasks, daily briefs.\n' +
-      '- **Built-in local voice**: Breeze downloads its base model automatically on first use.',
+      '- **Built-in local voice**: Breeze runs locally—click Download once (~3.6 GB) or import a local `.gguf` under Features › Voice, no server needed.',
     guideId: 'local-models',
   },
 ];
@@ -330,8 +268,8 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
     titleEn: 'Desktop Card Game',
     tagline: '在桌面展开实景牌桌，与她一起玩带商店增强和道具的 21 点对局',
     taglineEn: 'Play an on-desktop 21-point tabletop match with shop upgrades and items',
-    triggers: ['快捷轮盘 › 打牌', '在对话里说「陪我打一局牌」'],
-    triggersEn: ['Quick wheel › Card game', 'Ask her to play a round'],
+    triggers: ['快捷轮盘 › 玩法 › 打牌'],
+    triggersEn: ['Quick wheel › Play › Card Game'],
   },
   screen_reading: {
     code: 'CAP-05',
@@ -356,8 +294,8 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
     titleEn: 'Live Desktop Collaboration',
     tagline: '连续看你的屏幕并实时语音互动，适合边做设计/文档/游戏边实时搭把手',
     taglineEn: 'Continuous live screen view with real-time duplex voice collaboration',
-    triggers: ['快捷轮盘 › 实时协作', '对话里说「陪我一起看屏幕」'],
-    triggersEn: ['Quick wheel › Live collab', 'Ask to watch your screen live'],
+    triggers: ['快捷轮盘 › 玩法 › 协作', '悬停打开协作栏（共享中）'],
+    triggersEn: ['Quick wheel › Play › Live Collab', 'Hover bar during session'],
   },
   screen_awareness: {
     code: 'CAP-07',
@@ -381,8 +319,8 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
     titleEn: 'Daily Brief',
     tagline: '把一天做过的事和待办整理成清晰时间段回顾，不再忘掉做到哪了',
     taglineEn: 'Summarizes your daily sessions, projects, and unfinished threads',
-    triggers: ['主页底部 › 每日简报', '打开简报 {key:hk_page_overview}'],
-    triggersEn: ['Home bottom bar › Daily Brief', 'Open brief {key:hk_page_overview}'],
+    triggers: ['主页 › 每日简报', '打开简报 {key:hk_page_overview}'],
+    triggersEn: ['Home › Daily Brief', 'Open brief {key:hk_page_overview}'],
   },
   personal_agent: {
     code: 'CAP-09',

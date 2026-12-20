@@ -51,6 +51,7 @@ function collectDocs() {
 
   const readGuide = (name) => (existsSync(join(GUIDES_DIR, name)) ? readFileSync(join(GUIDES_DIR, name), 'utf8').trim() : '');
   const guides = [
+    { id: 'local-models', title: '本地模型与外部内核快速接入', bodyZh: readGuide('local-models.md'), bodyEn: readGuide('local-models.en.md') },
     { id: 'tts-deploy', title: '语音服务部署与声线微调指南', bodyZh: readGuide('tts-deploy.md'), bodyEn: readGuide('tts-deploy.en.md') },
     { id: 'motion-import', title: '外部动作、舞蹈工程与 MMD 导入', bodyZh: readGuide('motion-import.md'), bodyEn: readGuide('motion-import.en.md') },
     { id: 'browser-extension', title: '浏览器扩展安装与隐私过滤', bodyZh: readGuide('browser-extension.md'), bodyEn: readGuide('browser-extension.en.md') },

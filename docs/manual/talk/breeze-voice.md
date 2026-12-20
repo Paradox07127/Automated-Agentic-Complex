@@ -4,6 +4,7 @@ group: talk
 title: Breeze 语音：模型、声线和情绪
 order: 3
 plugin: voice
+target: {"page":"features","item":"voiceProvider"}
 related: voice, no-voice
 ---
 
@@ -17,4 +18,4 @@ related: voice, no-voice
 
 **日语声线**：Breeze 只会说中文和英文。声线是日语的角色在 Breeze 下只显示文字，要听就在「功能 › 语音」换成 GPT-SoVITS。
 
-**行内声音**：用 Breeze 时她偶尔会在台词里带上笑、叹气、咳嗽、清嗓子的声音。你看到的文字里没有它们。不想听到，就关掉语音设置里的「行内声音」开关，下一句起生效。
+**句中声音**：用 Breeze 时她偶尔会在台词里带上笑、叹气、咳嗽、清嗓子的声音。你看到的文字里没有它们。不想听到，就关掉语音设置里的「句中声音」开关，下一句起生效。

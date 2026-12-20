@@ -7,7 +7,7 @@ function readParams() {
   const params = new URLSearchParams(window.location.search || window.location.hash.split('?')[1] || '');
   const tabRaw = params.get('tab');
   const tab: CodexTab | undefined =
-    tabRaw === 'showcase' || tabRaw === 'manual' || tabRaw === 'guides' || tabRaw === 'notice' ? tabRaw : undefined;
+    tabRaw === 'start' || tabRaw === 'showcase' || tabRaw === 'manual' || tabRaw === 'guides' || tabRaw === 'notice' ? tabRaw : undefined;
   const entryId = params.get('entry') ?? undefined;
   const guideId = params.get('guide') ?? undefined;
   const query = params.get('q') ?? undefined;

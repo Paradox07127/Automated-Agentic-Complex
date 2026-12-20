@@ -163,7 +163,7 @@ export function CodexModal({
     window.dispatchEvent(new Event(REPLAY_GUIDE));
   };
 
-  const defaultTab: CodexTab = detail.tab ?? (detail.entryId ? 'manual' : detail.guideId ? 'guides' : page === 'diag' ? 'notice' : 'showcase');
+  const defaultTab: CodexTab = detail.tab ?? (detail.entryId ? 'manual' : detail.guideId ? 'guides' : page === 'diag' ? 'notice' : 'start');
 
   const diagnosticsSlot = (
     <div className={styles.fixes}>
@@ -194,6 +194,7 @@ export function CodexModal({
           initialGuideId={detail.guideId}
           initialGoal={detail.goal}
           initialQuery={detail.query}
+          initialSection={detail.section}
           plugins={plugins}
           formatKeys={(text) => fillKeys(text, saved)}
           remoteBundle={remoteBundle}

@@ -1,7 +1,7 @@
 import type { NavTarget } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 
-export type CodexTab = 'showcase' | 'manual' | 'guides' | 'notice';
+export type CodexTab = 'start' | 'showcase' | 'manual' | 'guides' | 'notice';
 
 export type CodexGoal = 'all' | 'companion' | 'screen' | 'coding' | 'creative';
 
@@ -98,4 +98,5 @@ export interface CodexOpenDetail {
   guideId?: string;
   goal?: CodexGoal;
   query?: string;
+  section?: string;
 }

@@ -1,5 +1,5 @@
 // The tour engine's DOM-free parts and its anchor lookup: which step shows next, where the card goes, the key names in the text.
-import { hotkeyText } from '../bridge/platformText';
+import { hotkeyText, keyText } from '../bridge/platformText';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
 import type { GuideStep, GuideTour } from './tours';
@@ -64,11 +64,28 @@ export function canOpen(tour: GuideTour): boolean {
   return first == null || stepShown(first);
 }
 
-/** `{key:<setting id>}` as the key saved for that setting, written as the 快捷键 page writes it; an unset key reads the word for 快捷键. */
+const FIXED_KEYS: Readonly<Record<string, string>> = {
+  hk_cmdk: '⌘K',
+  hk_new: '⌘N',
+  hk_find: '⌘F',
+  hk_page_home: '⌘0',
+  hk_page_overview: '⌘1',
+  hk_page_chat: '⌘2',
+  hk_page_memory: '⌘3',
+  hk_page_character: '⌘4',
+  hk_page_tasks: '⌘5',
+  hk_page_features: '⌘6',
+  hk_page_settings: '⌘,',
+};
+
+/** `{key:<setting id>}` as the key saved for that setting (or fixed window shortcut), written as the 快捷键 page writes it. */
 export function fillKeys(text: string, saved: Readonly<Record<string, unknown>>): string {
   return text.replace(/\{key:([\w.]+)\}/g, (_, id: string) => {
     const combo = saved[id];
-    return typeof combo === 'string' && combo !== '' ? hotkeyText(combo) : i18next.t('guide:key');
+    if (typeof combo === 'string' && combo !== '') return hotkeyText(combo);
+    const fixed = FIXED_KEYS[id];
+    if (fixed) return keyText(fixed);
+    return i18next.t('guide:key');
   });
 }
 

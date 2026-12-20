@@ -468,7 +468,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 results["allowed"] = options["tool_handler"]("app_config_propose", {
                     "changes": {
                         "plugins.daily_brief": True,
-                        "voice_provider": "openai",
+                        "voice_provider": "openai_speech",
                         "companion_mode": False,
                         "mute": True,
                     },
