@@ -10,6 +10,7 @@ import support
 import c1  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 from observation import spatial, window_scene  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
@@ -739,8 +740,11 @@ class RouteTest(unittest.TestCase):
         for body in bad:
             with self.subTest(body=body):
                 self.assertEqual(self.request("POST", "/behavior/window_scene", body), (400, {"error": "invalid_scene"}))
+        records = []
+        self.server.errors = ErrorLog(records.append)
         self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "a", "seq": 5, "scene": None}),
                          (409, {"error": "stale_seq"}))
+        self.assertEqual(records, [])  # a late request the client gave up on is an expected race
         self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "b", "seq": 5, "scene": None})[0], 200)
         self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "b", "seq": 8, "scene": None},
                                       token=None)[0], 401)

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler
 from importlib import import_module
 import json
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -128,6 +129,9 @@ def _answers_500(method):
         except Exception as error:
             if self._replied:
                 raise
+            if isinstance(error, sqlite3.ProgrammingError) and self.server.closing:
+                self._error_recorded = True  # shutdown closed a store this in-flight request still used
+                return self._json(503, {"error": "shutting_down"})
             self.server.handle_error(self.request, self.client_address)
             route = self._route_name()
             from brain.egress import redact

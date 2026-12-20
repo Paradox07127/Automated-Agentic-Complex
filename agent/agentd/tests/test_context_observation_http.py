@@ -14,6 +14,7 @@ from support import deny_blacklist
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from daemon.constants import SEEN
+from daemon.error_record import ErrorLog
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
@@ -71,6 +72,17 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         beat={'ts':time.time(),'idle_s':0,'front':{'app':'Fixture'},'input':{'keys_10s':4}}
         self.assertEqual(self.request('POST','/context/attention',beat),(200,{}))
         self.assertEqual([e for e in self.server.attention.inputs() if 'input' in e],[])
+
+    def test_attention_on_a_closed_store_while_closing_answers_shutting_down_without_an_error(self):
+        records=[];errors=self.server.errors;self.server.errors=ErrorLog(records.append)
+        self.server.closing=True;self.server.attention.close()
+        try:
+            beat={'ts':time.time(),'idle_s':0,'front':{'app':'Fixture'}}
+            self.assertEqual(self.request('POST','/context/attention',beat),(503,{'error':'shutting_down'}))
+            self.assertEqual(records,[])
+        finally:
+            self.server.closing=False;self.server.errors=errors
+            self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
 
     def test_attention_delete_takes_the_observed_page_text(self):
         self.assertEqual(self.page('PAGE_SECRET')[0],200)

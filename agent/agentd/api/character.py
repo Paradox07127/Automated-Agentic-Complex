@@ -326,6 +326,7 @@ class CharacterMixin:
             return self._json(400, {"error": "invalid_scene"})
         reply = self.server.spatial.window_scene.post(body["seq"], body["scene"], body["session"])
         if reply is None:
+            self._error_recorded = True  # a late request the client gave up on is an expected race
             return self._json(409, {"error": "stale_seq"})
         self._json(200, reply)
 
