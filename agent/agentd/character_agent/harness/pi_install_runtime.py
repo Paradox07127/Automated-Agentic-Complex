@@ -8,6 +8,7 @@ The locked esbuild bundles the installed tree into Pi's own package directory;
 the rest of node_modules goes, and its license files are joined into one file.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/qui
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
 ESBUILD = {'darwin-arm64': 'node_modules/@esbuild/darwin-arm64/bin/esbuild', 'win32-x64': 'node_modules/@esbuild/win32-x64/esbuild.exe'}
 # CommonJS dependencies call require() inside the ESM bundle.
-BANNER = 'import { createRequire as __agenticComplexRequire } from "node:module"; const require = __agenticComplexRequire(import.meta.url);'
+BANNER = 'import { createRequire as __endfieldRequire } from "node:module"; const require = __endfieldRequire(import.meta.url);'
 LICENSES = 'THIRD-PARTY-LICENSES.txt'
 
 
@@ -61,7 +62,7 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
     env = {key: value for key, value in os.environ.items() if key.upper() in keep}
     env['npm_config_ignore_scripts'] = 'true'
     # --ignore-scripts also prevents a dependency from running postinstall code.
-    with tempfile.TemporaryDirectory(prefix='.agentic-complex-npm-config-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='endfield-npm-config-') as temporary:
         for kind in ('user', 'global'):
             config = Path(temporary) / (kind + '.npmrc'); config.write_text('', encoding='utf-8')
             env['npm_config_' + kind + 'config'] = str(config)
@@ -70,24 +71,36 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
                         '--registry', 'https://registry.npmjs.org/'],
                        env=env, check=True, timeout=180)
     lock = json.loads((source / 'package-lock.json').read_text(encoding='utf-8'))
-    notices = []
+    packages, notices = [], []
     for relative, info in lock['packages'].items():
         if not relative: continue
         # Bedrock and Gemini/Vertex SDKs; pi_config only accepts OpenAI and Anthropic APIs.
         if relative.startswith(tuple('node_modules/' + scope + '/' for scope in PRUNED_SCOPES)): continue
         directory = destination / relative
         if not directory.exists() and info.get('optional'): continue
+        actual = json.loads((directory / 'package.json').read_text(encoding='utf-8'))
+        if actual['version'] != info['version']:
+            raise ValueError('installed_dependency_version_mismatch')
         # The bundler does not ship.
         if info.get('dev'): continue
-        actual = json.loads((directory / 'package.json').read_text(encoding='utf-8'))
-        # The original notice files, byte for byte, under each package's name and version.
+        # The original notice files, byte for byte, under each package's name and version; the inventory keeps their hashes.
+        licenses = []
         notices.append(f"{'=' * 79}\n{actual.get('name')} {actual['version']} (license: {actual.get('license')})\n".encode())
         for candidate in sorted(directory.iterdir()):
             if candidate.is_file() and candidate.name.lower().startswith(('license', 'licence', 'copying', 'notice')):
-                notices.append(f"\n--- {candidate.name}\n\n".encode() + candidate.read_bytes() + b"\n")
+                data = candidate.read_bytes()
+                licenses.append({'name': candidate.name, 'sha256': hashlib.sha256(data).hexdigest()})
+                notices.append(f"\n--- {candidate.name}\n\n".encode() + data + b"\n")
         notices.append(b'\n')
+        packages.append({'name': actual.get('name'), 'version': actual['version'], 'path': relative,
+                         'license': actual.get('license'), 'license_files': licenses})
     (destination / LICENSES).write_bytes(b''.join(notices))
     bundle_runtime(destination, platform)
+    manifest = {'pi_version': lock['packages'][PI]['version'], 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
+                'lock_sha256': hashlib.sha256((source / 'package-lock.json').read_bytes()).hexdigest(),
+                'licenses': LICENSES, 'packages': packages}
+    (destination / 'runtime-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
+    return manifest
 
 
 def bundle_runtime(destination, platform):
@@ -127,5 +140,5 @@ if __name__ == '__main__':
     parser.add_argument('--node')
     parser.add_argument('--platform', required=True, choices=sorted(ESBUILD))
     args = parser.parse_args()
-    install_runtime(args.destination, args.npm, platform=args.platform, node=args.node)
-    print(json.loads((Path(args.destination) / PI / 'package.json').read_text(encoding='utf-8'))['version'])
+    result = install_runtime(args.destination, args.npm, platform=args.platform, node=args.node)
+    print(json.dumps({'pi_version': result['pi_version'], 'package_count': len(result['packages']), 'lock_sha256': result['lock_sha256']}))
