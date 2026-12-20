@@ -10,6 +10,7 @@ is started with.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,9 +58,11 @@ def main():
     bits = 6 if memsize <= SMALL_MAC else 8
     mlx = models / f'Qwen3-8B-{bits}bit'
     if not mlx.exists():
-        # mlx_lm.convert's command line has no --revision; its function does.
-        run('qwen', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[3], '
-                     'quantize=True, q_group_size=64, q_bits=int(sys.argv[4]), revision=sys.argv[2])', *QWEN, str(mlx), str(bits)])
+        source = models / QWEN[0].split('/')[1]
+        fetch_hf_repo(*QWEN, source)
+        run('qwen', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[2], '
+                     'quantize=True, q_group_size=64, q_bits=int(sys.argv[3]))', str(source), str(mlx), str(bits)])
+        shutil.rmtree(source)
 
     print('\nready. Local command for the motion service (TOKEN_FILE holds the token entered in the settings):')
     print(f'"{here / "run_mac.sh"}" "{python}" "{models}" "TOKEN_FILE" 48830')

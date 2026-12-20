@@ -352,6 +352,38 @@ class SetupFetchTest(unittest.TestCase):
             self.setup.fetch_hf_repo(repo, rev, self.dir)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ['config.json', 'model.safetensors'])
 
+    def test_setup_mac_converts_qwen_from_a_checked_download_at_the_pinned_revision(self):
+        import setup_mac
+        models = self.dir.resolve() / 'models'
+        (self.dir / 'venv' / 'bin').mkdir(parents=True)
+        (self.dir / 'venv' / 'bin' / 'python3').touch()
+        projection = (models / 'kimodo-qwen3-projection' / self.setup.PROJECTION[2]).with_suffix('.safetensors')
+        projection.parent.mkdir(parents=True)
+        projection.touch()
+        fetched, commands = [], []
+
+        def fetch_hf_repo(repo, revision, dest):
+            fetched.append((repo, revision, dest))
+            (dest / 'config.json').parent.mkdir(parents=True, exist_ok=True)
+            (dest / 'config.json').write_text('{}', encoding='utf-8')
+
+        memsize = types.SimpleNamespace(stdout=str(32 * 1024 ** 3))
+        with mock.patch.object(sys, 'argv', ['setup_mac.py', str(self.dir)]), \
+                mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(sys, 'version_info', (3, 12)), \
+                mock.patch.object(setup_mac.os, 'uname', lambda: types.SimpleNamespace(machine='arm64')), \
+                mock.patch.object(setup_mac.subprocess, 'run', lambda *a, **k: memsize), \
+                mock.patch.object(self.setup, 'fetch_hf_repo', fetch_hf_repo), \
+                mock.patch.object(self.setup, 'run', lambda step, command, **k: commands.append((step, command))), \
+                redirect_stdout(io.StringIO()):
+            setup_mac.main()
+        source = models / 'Qwen3-8B'
+        self.assertIn((*setup_mac.QWEN, source), fetched)
+        qwen = next(command for step, command in commands if step == 'qwen')
+        self.assertIn(str(source), qwen)
+        self.assertNotIn(setup_mac.QWEN[0], qwen)
+        self.assertIn(str(models / 'Qwen3-8B-8bit'), qwen)
+        self.assertFalse(source.exists())
+
 
 class ReadLoraTest(unittest.TestCase):
     def test_a_lora_without_a_base_checkpoint_hash_loads(self):
