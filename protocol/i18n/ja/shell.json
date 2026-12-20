@@ -82,7 +82,9 @@
       "open": "{{name}}を開く",
       "on": "{{name}}をONにする",
       "off": "{{name}}をOFFにする",
-      "words": "plugin feature プラグイン 機能 スイッチ オン オフ",
+      "words": "plugin feature プラグイン 機能 スイッチ",
+      "wordsOn": "on enable オン 有効",
+      "wordsOff": "off disable オフ 無効",
       "turnedOn": "「{{name}}」をONにしました。バックグラウンドサービスの再起動後に有効になります",
       "turnedOff": "「{{name}}」をOFFにしました。バックグラウンドサービスの再起動後に有効になります",
       "fail": "「{{name}}」を保存できませんでした：{{reason}}"
@@ -130,7 +132,7 @@
     "help": "ヘルプ",
     "searchAll": "すべてを検索",
     "use": {
-      "search": "ページ、設定、操作をここから探せます",
+      "search": "ページ、機能、タスク、記憶、操作をここから探せます",
       "home": "キャラクターのいまの様子と、すべての入り口",
       "overview": "その日にキャラクターがしたこと、起きたこと",
       "character": "キャラクター切替、衣装、モーション、声質、人物設定",

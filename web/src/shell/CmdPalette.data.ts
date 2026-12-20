@@ -77,8 +77,6 @@ export type PaletteRun =
   | { kind: 'recheck' }
   /** Saves a plug-in's switch as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
   | { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
-  /** 重新首次设置, as 设置 › 关于 opens it. */
-  | { kind: 'onboarding' }
   /** The query as the user's line in her current topic. */
   | { kind: 'ask'; text: string }
   /** The query as a background task. */
@@ -99,6 +97,9 @@ export interface PaletteItem {
 }
 
 const MAX_HITS = 5;
+
+/** 重新运行首次设置's row in 设置 › 关于, where its one confirm is. */
+export const ONBOARDING_ROW: NavTarget = { page: 'settings', group: 'about', item: 'onb' };
 
 /** The task page's rule, without own sessions' turn states (the index keeps their tasks only); a task stops through its job, its
  *  character ledger row or its run. */
@@ -196,12 +197,14 @@ export function paletteItems(
     ]);
   pages.push(...inside.filter((p) => p.key !== 'place-mmd'));
   const name = (id: PluginId) => t(`plugins:${id}`);
+  // A switch's words are its direction's: 「关闭」 finds no 开启 row.
   const flip = (id: PluginId) => {
-    if (!saved) return { label: name(id), ...closed(t('settings:bandRow.unread')) };
-    if (saved[id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
+    const words = `${id} ${t('shell:palette.plugin.words')}`;
+    if (!saved) return { label: name(id), words, ...closed(t('settings:bandRow.unread')) };
+    if (saved[id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOff')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
     const withIds = unmetRequires(id, saved).map((r) => r.split('|')[0] as PluginId);
     const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
-    return { label: t('shell:palette.plugin.on', { name: name(id) }), hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
+    return { label: t('shell:palette.plugin.on', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOn')}`, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
   // Each plug-in's place and switch, found by a query: its place greyed while it is off; its switch works either way.
   const features = q
@@ -210,7 +213,7 @@ export function paletteItems(
         return [
           ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...gated(p.id, plugins, () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
           ...(switchable(p.id)
-            ? [{ key: `flip-${p.id}`, group: actionGroup, words: `${p.id} ${t('shell:palette.plugin.words')}`, ...flip(p.id) }]
+            ? [{ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) }]
             : []),
         ];
       })
@@ -223,7 +226,8 @@ export function paletteItems(
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...gated('personal_agent', plugins, () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
-    { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: t('common:nav.firstTimeSetup'), run: { kind: 'onboarding' as const } },
+    // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
+    { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
       key: `stop-${task.id}`,
       group: actionGroup,

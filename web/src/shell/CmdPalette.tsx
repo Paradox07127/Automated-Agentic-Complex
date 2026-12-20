@@ -111,16 +111,6 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
   }
 }
 
-/** 重新首次设置 from 设置 › 关于, without its confirm: ⌘K's pick, or the help panel's, is the ask. */
-export async function onboarding() {
-  try {
-    await getBridge().app.action('open_onboarding');
-    toast(i18next.t('settingsGroups:about.onboarding.done'));
-  } catch {
-    toast(i18next.t('settingsGroups:about.onboarding.unsupported'), { severity: 'warning' });
-  }
-}
-
 /** By id prefix: a role job cancels its job, a character ledger row its task, any other row its run. External sessions are never offered. */
 export async function stopTask(task: Task) {
   const { kind, raw } = splitCanonical(task.id);
@@ -224,7 +214,6 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
-    else if (r.kind === 'onboarding') void onboarding();
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(r.text);
     else void recheck(qc);

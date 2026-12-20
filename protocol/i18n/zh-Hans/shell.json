@@ -82,7 +82,9 @@
       "open": "打开 {{name}}",
       "on": "开启 {{name}}",
       "off": "关闭 {{name}}",
-      "words": "plugin feature 功能 开关 开启 关闭",
+      "words": "plugin feature 功能 开关",
+      "wordsOn": "on enable 开启 启用",
+      "wordsOff": "off disable 关闭 停用 禁用",
       "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
       "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
       "fail": "「{{name}}」未能保存：{{reason}}"
@@ -130,7 +132,7 @@
     "help": "帮助",
     "searchAll": "搜索全部",
     "use": {
-      "search": "可搜索所有页面、设置与操作",
+      "search": "可搜索页面、功能、任务、记忆与操作",
       "home": "查看角色当前状态与全部功能入口",
       "overview": "查看当日活动记录与角色动态",
       "character": "切换角色、外观、动作、声线与设定",

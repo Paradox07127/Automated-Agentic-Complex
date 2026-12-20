@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
@@ -12,11 +12,14 @@ import { T1, T3 } from '../../src/mock/fixtures/ids';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { toast as pushToast } from '../../src/shell/toast';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
-import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
+import { CommandBar } from '../../src/shell/CommandBar';
+import i18next from '../../src/i18n';
+import { navRoute } from '../../src/shell/nav';
+import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data';
 import { look as runLook, resetDesktopOff } from '../../src/shell/desktopOps';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
 import type { SettingValue } from '../../src/bridge';
 import type { SettingsSaveResult } from '../../src/bridge/settings';
 import { WIRE_SESSIONS } from '../../src/mock/fixtures/wire/work';
@@ -137,6 +140,26 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+
+  it('a word for turning off finds the 关闭 switches and none of the 开启 ones, in Chinese and English', async () => {
+    const plugins = { ...getPlugins(), voice: false, dance: false };
+    const flips = (q: string) => paletteItems(q, visibleRoutes(true), undefined, {}, {}, plugins, { saved: plugins }).filter((i) => i.key.startsWith('flip-')).map((i) => i.label);
+    const zh = flips('关闭');
+    expect(zh.length).toBeGreaterThan(0);
+    expect(zh.filter((l) => !l.startsWith('关闭 '))).toEqual([]);
+    expect(flips('开启').filter((l) => !l.startsWith('开启 '))).toEqual([]);
+    await act(() => i18next.changeLanguage('en'));
+    try {
+      const off = flips('disable');
+      expect(off.length).toBeGreaterThan(0);
+      expect(off.filter((l) => !l.startsWith('Turn Off '))).toEqual([]);
+      expect(flips('enable')).toEqual(expect.arrayContaining(['Turn On Voice']));
+      expect(flips('enable').filter((l) => !l.startsWith('Turn On '))).toEqual([]);
+    } finally {
+      await act(() => i18next.changeLanguage('zh-Hans'));
+    }
+  });
+
   describe('turning 语音 on', () => {
     afterEach(() => void (window.location.hash = ''));
 
@@ -193,6 +216,32 @@ describe('⌘K index reads only what each page reads', () => {
     const index = await loadPaletteIndex();
     expect(index.tasks.map((t) => t.id)).toEqual([own.session_id]);
   });
+
+  it('on the dance pane the top bar marks 舞蹈 as where the user is, not 角色', () => {
+    window.location.hash = '#/character?pane=mmd';
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <CommandBar routes={visibleRoutes(false)} activeId="character" title="角色" tabsRef={() => {}} rightRef={() => {}} actionRef={() => {}} onSearch={() => {}} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '角色' }));
+    const item = (name: string) => within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === name)!;
+    expect(item('舞蹈').getAttribute('aria-current')).toBe('true');
+    expect(item('角色').hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('the top bar\'s search row names what ⌘K searches, and no settings', () => {
+    serve();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <CommandBar routes={visibleRoutes(false)} activeId="overview" title="每日简报" tabsRef={() => {}} rightRef={() => {}} actionRef={() => {}} onSearch={() => {}} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '每日简报' }));
+    const row = within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === '搜索全部')!;
+    expect(row.textContent).toMatch(/页面.*功能.*任务.*记忆.*操作/);
+    expect(row.textContent).not.toContain('设置');
+  });
 });
 
 describe('⌘K keys and reads', () => {
@@ -205,6 +254,19 @@ describe('⌘K keys and reads', () => {
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('重新运行首次设置 lands on its row in 设置 › 关于 and starts nothing itself', async () => {
+    serve();
+    const action = vi.spyOn(getBridge().app, 'action').mockResolvedValue();
+    const onClose = vi.fn();
+    mount(onClose);
+    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '首次设置' } });
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^重新运行首次设置/ })));
+    expect(onClose).toHaveBeenCalled();
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'about', item: 'onb' })}`);
+    expect(action).not.toHaveBeenCalled();
+    window.location.hash = '';
   });
 });
 

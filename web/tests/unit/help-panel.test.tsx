@@ -44,7 +44,7 @@ describe('HelpPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('closes and opens first-run setup from 重新运行首次设置 on every tab, with no confirm', async () => {
+  it('重新运行首次设置 on every tab closes the panel on its row in 设置 › 关于 and starts nothing itself', () => {
     const action = vi.spyOn(bridge.app, 'action').mockResolvedValue();
     show();
     for (const name of ['手册', '排障']) {
@@ -53,7 +53,7 @@ describe('HelpPanel', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: /重新运行首次设置/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => expect(action).toHaveBeenCalledWith('open_onboarding'));
-    expect(action).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'about', item: 'onb' })}`);
+    expect(action).not.toHaveBeenCalled();
   });
 });

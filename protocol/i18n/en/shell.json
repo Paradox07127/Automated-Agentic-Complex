@@ -82,7 +82,9 @@
       "open": "Open {{name}}",
       "on": "Turn On {{name}}",
       "off": "Turn Off {{name}}",
-      "words": "plugin feature switch on off enable disable",
+      "words": "plugin feature switch",
+      "wordsOn": "on enable",
+      "wordsOff": "off disable",
       "turnedOn": "{{name}} is on; it takes effect after the background service restarts",
       "turnedOff": "{{name}} is off; it takes effect after the background service restarts",
       "fail": "Couldn’t save {{name}}: {{reason}}"
@@ -132,7 +134,7 @@
     "help": "Help",
     "searchAll": "Search everything",
     "use": {
-      "search": "Find any page, setting or action here",
+      "search": "Find pages, features, tasks, memory and actions here",
       "home": "Current character status and quick entry points",
       "overview": "What your character did and what happened that day",
       "character": "Switch characters, outfits, motions, voice and persona",

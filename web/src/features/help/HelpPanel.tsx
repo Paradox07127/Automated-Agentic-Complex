@@ -6,7 +6,7 @@ import type { ErrorRecordRow } from '../../bridge/logs';
 import { fillKeys, stepShown } from '../../guide/engine';
 import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
-import { onboarding } from '../../shell/CmdPalette';
+import { ONBOARDING_ROW } from '../../shell/CmdPalette.data';
 import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -204,7 +204,7 @@ export function HelpPanel({ page, startOpen = false }: { page: string | undefine
   };
   const setup = () => {
     setOpen(false);
-    void onboarding();
+    navigate(ONBOARDING_ROW);
   };
   const entry = entryId ? manualEntry(entryId) : undefined;
   const tabs: Array<{ id: HelpTab; label: string }> = [
