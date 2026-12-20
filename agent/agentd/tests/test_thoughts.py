@@ -193,10 +193,13 @@ class ThoughtsTest(unittest.TestCase):
     def test_a_near_repeat_of_a_recent_thought_is_not_shown(self):
         self.client.replies = [json.dumps({"thought": t, "offer": None}, ensure_ascii=False)
                                for t in ("遮挡触发条件又在改了，别太累。", "遮挡触发条件又在改了，别太累啊。")]
+        decided = []
+        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
         self.assertTrue(self.notice(0))
         self.assertFalse(self.notice(LATER, "done", "finished"))
         self.assertEqual(len(self.client.calls), 2)
         self.assertEqual([d["text"] for d in self.thoughts()], ["遮挡触发条件又在改了，别太累。"])
+        self.assertEqual(decided, [("thought.dropped", {"reason": "similar"})])
 
 
 class ThoughtWiringTest(unittest.TestCase):

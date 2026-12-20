@@ -23,7 +23,7 @@ FRESH = 600.0  # seconds a thought stays the latest
 VALUES = {"started": .5, "finished": .6, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
           "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
-HOLD = 120.0  # seconds a trigger or made thought waits for typing to stop, or a trigger for its gate event; then dropped
+HOLD = 120.0  # seconds a trigger waits for typing to stop or for its gate event; then dropped
 MAX_CHARS = 120  # a longer thought is clipped, one over twice this rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60  # a longer offer or reply is rejected; room() as MAX_CHARS
 RECENT = 5  # newest shown thoughts a new one is told about and may not repeat
@@ -163,6 +163,7 @@ class Thoughts:
         self._pending = None  # the newest trigger that came while a thought ran; it runs once that one ends
         self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
         self._unsent = None  # (clock time, feed data, subject, value, newest kept id) of a thought made as typing began
+        self.on_decision = None  # callable(kind, attrs, key): thought.dropped for a made thought that is not shown
         self._day, self._count = None, 0
         self._seen = None  # the activity observe() last saw
         self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
@@ -187,11 +188,16 @@ class Thoughts:
         with self._lock:
             now = self.clock()
             typing = self.gate.typing
-            if self._unsent is not None and (not typing or now - self._unsent[0] >= HOLD):
+            if self._unsent is not None and (not typing or now - self._unsent[0] >= FRESH):
                 (at, data, subject, value, newest), self._unsent = self._unsent, None
+                if now - at >= FRESH:
+                    self._dropped("typing_expired", data)
                 # A thought shown in the wait is newer than this one, which is dropped.
-                if now - at < HOLD and (self._kept and self._kept[-1][1]["id"]) == newest \
-                        and self._showable(now, subject, value):
+                elif (self._kept and self._kept[-1][1]["id"]) != newest:
+                    self._dropped("newer", data)
+                elif not self._showable(now, subject, value):
+                    self._dropped("not_showable", data)
+                else:
                     self._show(now, data, subject, value)
             if self._deferred is not None and now - self._deferred[3] >= HOLD:
                 self._deferred = None
@@ -319,8 +325,11 @@ class Thoughts:
                     "reply": result["reply"], "reason": reason, "session_id": detail.get("session_id")}
             with self._lock:
                 # A thought shown while this one was made is newer than its facts: this one is dropped.
-                if generation != self._generation or (self._kept and self._kept[-1][1]["id"]) != newest \
-                        or any(_similar(data["text"], text) for text in self._recent):
+                dropped = "reset" if generation != self._generation \
+                    else "newer" if (self._kept and self._kept[-1][1]["id"]) != newest \
+                    else "similar" if any(_similar(data["text"], text) for text in self._recent) else None
+                if dropped is not None:
+                    self._dropped(dropped, data)
                     return
                 later = self.clock()
                 if self.gate.typing:
@@ -328,6 +337,8 @@ class Thoughts:
                     return
                 if self._showable(later, subject, value):
                     self._show(later, data, subject, value)
+                else:
+                    self._dropped("not_showable", data)
         finally:
             with self._lock:
                 pending = self._pending
@@ -354,8 +365,10 @@ class Thoughts:
     def _show(self, now, data, subject, value):
         """Keeps and publishes a made thought at now, the gate taking its subject and its id for feedback, and
         counts it in the daily cap; the caller holds the lock."""
-        if not self.gate.admit(CATEGORY, LEVEL, datetime.datetime.fromtimestamp(now), key=data["id"], commit=False,
-                               subject=subject, value=value)[0]:
+        admitted, reason = self.gate.admit(CATEGORY, LEVEL, datetime.datetime.fromtimestamp(now), key=data["id"],
+                                           commit=False, subject=subject, value=value)
+        if not admitted:
+            self._dropped(f"refused:{reason}", data)
             return
         self.gate.voiced(data["id"])
         day = datetime.date.fromtimestamp(now)
@@ -366,6 +379,11 @@ class Thoughts:
         self._kept.append((now, data))
         self._recent.append(data["text"])
         self.publish("thought", data)
+
+    def _dropped(self, reason, data):
+        """A made thought is not shown, for reason."""
+        if self.on_decision is not None:
+            self.on_decision("thought.dropped", {"reason": reason}, data["id"])
 
     def _prompt(self, reason, detail, scene, rows):
         work, seen, recent = "", "", ()

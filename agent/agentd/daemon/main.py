@@ -841,7 +841,6 @@ def main(secret_store=None):
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
                                                  paths.proactive_judge_log(state_dir)), activity=server.activity, claim=server.claim_line,
                                      sessions=server.registry.snapshot,
-                                     break_minutes=60, water_minutes=90,
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
                                      absence=lambda: server.user_now.snapshot()["absence"],
@@ -857,6 +856,7 @@ def main(secret_store=None):
                                    egress=egress, work=(lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) if server.worklog else None,
                                    log=server.proactive_log, user=server.user_title,
                                    presence=lambda: server.user_now.snapshot()["presence"])
+        server.thoughts.on_decision = server._decision
 
     def interpreted(character, body):
         """The continuous interpreter's committed analysis of the shown character reaches her thoughts and lines."""

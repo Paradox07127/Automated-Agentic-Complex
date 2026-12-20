@@ -1,5 +1,5 @@
-"""Proactive nudges on /feed (C6): an alert for a dialog window, a comment after a long dwell, and back, break,
-water, stuck and result lines."""
+"""Proactive nudges on /feed (C6): an alert for a dialog window, a comment after a long dwell, and back, care (break),
+stuck and result lines."""
 import collections
 import datetime
 import json
@@ -35,7 +35,12 @@ RESPONSE_WINDOW = 60.0  # seconds after a proactive line ends in which a /say an
 ENDED = {"done": "finished", "error": "hit an error"}  # registry outcome kinds a back report names
 WAITING = {"awaiting_approval": "waiting for approval", "awaiting_input": "waiting for a reply"}
 SESSION_NAME_MAX = 60  # characters of a session name a back report quotes; the name comes from outside agentd
-BREAK_INPUT = 20  # keys_60s + 6 x clicks_10s a beat needs for a break line
+CARE_EVERY = 30  # minutes of a present run between the judge's care questions
+WANT_CARE = {"id": "want_care", "type": "yes_no",
+             "text": "{user_title} has been at the computer this long; is now a good moment for the desktop character to "
+                     "suggest in passing a short break or a drink of water? From the given minutes at the computer, "
+                     "minutes since they were last away (null: unknown), hour, activity and the care lines already said "
+                     "today, weigh how much a word of care helps against interrupting or nagging. Answer yes or no."}
 BEFORE_AWAY = 600  # away seconds after which a back line may name only what came before
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
 BACK_HELD = 600  # seconds after the return a back line the gate held may still be said
@@ -55,24 +60,24 @@ WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
 MUTABLE = ("comment", "back", "break", "water", "stuck", "thought", "session", "task", "repeat")  # gate categories the user may mute; thought: character.thoughts
 # How much each line matters when it comes up, against the 主动程度 bar (Gate.bar); a comment's is divided by factor.
-VALUES = {"back": .7, "break": .7, "water": .6, "stuck": .6, "result": .8, "comment": .75}
+VALUES = {"back": .7, "break": .7, "stuck": .6, "result": .8, "comment": .75}
 ALERTED = 20  # dialog windows alerted since the user's last turn that are not alerted again
 # A line's "why now" text, shown with it, by reply language code; "harness" (None) takes the Chinese one.
 REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "break": "已连续使用电脑 {minutes} 分钟",
-                       "water": "建议补充水分", "stuck": "当前任务疑似已停滞 {minutes} 分钟",
+                       "stuck": "当前任务疑似已停滞 {minutes} 分钟",
                        "result": "等待的任务已有新进展", "long_dwell": "已在当前窗口停留 {minutes} 分钟"},
            "en": {"back": "You were away for {minutes} min and just came back",
-                  "break": "You have been at the computer for {minutes} min straight", "water": "Time for some water",
+                  "break": "You have been at the computer for {minutes} min straight",
                   "stuck": "You seem to have been stuck on a problem for {minutes} min",
                   "result": "Something you were waiting for has a result",
                   "long_dwell": "You have been in this window for {minutes} min"},
            "ja": {"back": "{minutes} 分離れていて、戻ってきたところ", "break": "もう {minutes} 分続けてパソコンを使っている",
-                  "water": "そろそろ水を一口", "stuck": "{minutes} 分ほど問題で手が止まっているみたい",
+                  "stuck": "{minutes} 分ほど問題で手が止まっているみたい",
                   "result": "待っていたことに結果が出た", "long_dwell": "このウィンドウに {minutes} 分いる"}}
 
 
 def _care(scene):
-    """May a care line (back, break, water) be said over scene: an app the rules do not recognise holds none."""
+    """May a care line (back, break) be said over scene: an app the rules do not recognise holds none."""
     return scene is None or scene["can_interrupt"] or scene["activity"] == "unknown" and not scene["holds"]
 
 
@@ -82,20 +87,20 @@ def _version(scene):
 
 class Proactive:
     def __init__(self, store, gate, publish, busy, *, claim, activity, sessions, log, judge=None, clock=time.time,
-                 spawn=_thread, break_minutes=0, water_minutes=0,
+                 spawn=_thread,
                  user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=None,
                  monotonic=time.monotonic, presence=lambda: "unknown"):
-        """publish(event, data) -> /feed; busy() -> a line or speech is in progress; judge None turns comments off.
+        """publish(event, data) -> /feed; busy() -> a line or speech is in progress; judge None turns comments and care
+        lines off.
         activity() -> activity.assemble's result or None; claim(line_id, text, recheck, reason, material=) -> True
         when it started the line on an idle mouth, material (observed text or None) going to its live context only;
         recheck() -> may the line still be voiced. Whoever runs the line calls gate.commit() and voiced() once it is
-        voiced. sessions() -> Registry.snapshot(). break_minutes: active minutes before a break line; 0 turns it off.
-        water_minutes: active minutes before a water line, which waits for a quiet moment; 0 turns it off.
+        voiced. sessions() -> Registry.snapshot().
         log: the ProactiveLog unanswered lines are marked ignored in.
         user() -> the shown character's user_title, which the lines and judge questions name the user by.
         language() -> the reply language code, None under "harness"; the lines' reason texts are in it.
-        absence() -> user_now's open absence or None: the break and water clocks stand still through it and start
-        over at its return (back). work(cwds) -> a short work-memory text for the sessions' cwds, or "", which a back
+        absence() -> user_now's open absence or None: the care clock stands still through it and starts over at its
+        return (back). work(cwds) -> a short work-memory text for the sessions' cwds, or "", which a back
         line without a concrete before_away welcomes from; None: none. presence() -> user_now's presence; comments at
         an app no activity is recognised for wait for "present"."""
         self.store, self.gate, self.publish, self.busy = store, gate, publish, busy
@@ -104,12 +109,10 @@ class Proactive:
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.monotonic = monotonic  # Local timers use elapsed seconds. Observations and logs use clock().
         self.activity, self.claim, self.sessions = activity, claim, sessions
-        self.break_minutes, self.water_minutes = break_minutes, water_minutes
-        self._water_s = 0.0  # active seconds since the last water reminder
-        self._water_beat = None  # monotonic() time of the last active heartbeat; None after an inactive one
-        self._water_round = 0  # water reminders said; each due one is its own subject
-        self._active_since = None  # monotonic() time the user's present run began; None while away
-        self._break_due = None  # monotonic() time the next break line is due
+        self._run_since = None  # monotonic() time the user's present run began; None while away
+        self._care_due = None  # monotonic() time the judge is next asked about a care line
+        self._rested = None  # monotonic() time the user's last absence ended; None: none seen
+        self._cared = (None, 0)  # (local date, care lines started that day)
         self._stuck_since = None  # monotonic() time the scene became stuck on _stuck_key; None while it is not
         self._stuck_key = None  # (thread, blocker without digits) of the present stuck run
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)  # (thread, blocker without digits) asked about
@@ -118,7 +121,7 @@ class Proactive:
         self._work_states = {}  # task_key -> state in the interpreter's last analysis
         self._work_blocked = {}  # task_key -> {"title", "summary", "since", "runs", "seen"} reported blocked
         self._lock = threading.Lock()
-        self._rest_lock = threading.Lock()  # the break and water clocks and their minutes
+        self._rest_lock = threading.Lock()  # the care clock and its count
         self._alerted = collections.deque(maxlen=ALERTED)  # dialog window ids alerted since the user's last turn
         self._seen = None  # what the last beat saw of the scene that decides whether she may interrupt
         self._asked = None  # start of the focus run the judge was asked about
@@ -223,8 +226,9 @@ class Proactive:
         self.gate.refresh(speaking=self.busy())
         self._alert(body)
         with self._rest_lock:
-            self._break(body)
-            self._water(body)
+            care = self._rest(body)
+        if care is not None:
+            self.spawn(lambda: self._ask_care(*care))
         self._stuck()
         if self.judge is not None:
             self._dwell(body)
@@ -233,11 +237,10 @@ class Proactive:
         """The user is back after away_s seconds: one line naming the sessions that ended, failed or began to
         wait meanwhile, by name and state only, then the scene's before_away when it was in effect up to
         BEFORE_FRESH seconds before leaving; without such sessions, before_away alone after BEFORE_AWAY seconds away,
-        else silent. The break and water clocks skip the absence even when no beat saw it open."""
+        else silent. The care clock starts over even when no beat saw the absence open."""
         with self._rest_lock:
-            if self.break_minutes:
-                self._break_reset()
-            self._water_beat = None
+            self._run_since = self._care_due = None
+            self._rested = self.monotonic()
         with self._lock:
             self._returns += 1
             if away_s > WORK_FRESH:  # monotonic() stands still while the Mac sleeps: its blocked tasks look fresh
@@ -311,36 +314,54 @@ class Proactive:
 
         self._say("back", "back", None, key, subject, _care(scene), text, recheck, line_reason, material, retry)
 
-    def _break(self, body):
-        """One line naming how long the user has been at the computer, due break_minutes into a present run and
-        break_minutes after the last one, voiced or not, on a beat with typing or clicking."""
-        if not self.break_minutes:
-            return
+    def _rest(self, body):
+        """(minutes at the computer, minutes since the last absence or None) to ask the judge about a care line with,
+        every CARE_EVERY minutes of a present run at a pause the gate and the scene let through, else None."""
+        if self.judge is None:
+            return None
         now = self.monotonic()
         if self.absence() is not None:
-            self._break_reset()
-            return
-        if self._active_since is None:
-            self._active_since, self._break_due = now, now + self.break_minutes * 60
-        counts = body.get("input") or {}
-        if now < self._break_due \
-                or counts.get("keys_60s", 0) + 6 * counts.get("clicks_10s", 0) < BREAK_INPUT:
-            return
-        minutes = round((now - self._active_since) / 60)
-        subject = f"break:{round(self._break_due)}"
-        if body["idle_s"] is not None and body["idle_s"] < 3 or self.gate.waiting("break", subject):
+            self._run_since = self._care_due = None
+            return None
+        if self._run_since is None:
+            self._run_since, self._care_due = now, now + CARE_EVERY * 60
+        if now < self._care_due or body["idle_s"] is not None and body["idle_s"] < 3 or self.busy() \
+                or not _care(self._scene()) or self.gate.check(
+                    "break", datetime.datetime.fromtimestamp(self.clock()), value=self._value("break")) is not None:
+            return None
+        self._care_due = now + CARE_EVERY * 60
+        return round((now - self._run_since) / 60), None if self._rested is None else round((now - self._rested) / 60)
+
+    def _ask_care(self, minutes, since):
+        """The judge decides whether she says a care line; she picks a break or water herself, water only while
+        its category is not muted."""
+        key = secrets.token_hex(6)  # the judge, the gate and the line they start share one trace
+        now = self.clock()
+        today = datetime.date.fromtimestamp(now)
+        scene = self._scene()
+        with self._rest_lock:
+            said = self._cared[1] if self._cared[0] == today else 0
+        # No title, app name or text reaches the judge.
+        state = {"at_computer_min": minutes, "since_break_min": since, "hour": datetime.datetime.fromtimestamp(now).hour,
+                 "activity": scene and scene["activity"], "said_care_today": said}
+        judged = self.judge.ask(state, self._questions(WANT_CARE), key=key,
+                                valid=lambda: self.absence() is None and self._judge_valid())
+        if judged is None or {a["id"]: a["value"] for a in judged["answers"]}[WANT_CARE["id"]] is not True:
             return
         user = self.user()
+        aim = ("Suggest a short break; do not bring up drinking water" if "water" in self.gate.muted else
+               "Decide yourself whether a short break or a drink of water fits now and suggest that one")
         text = cue("break", f"{user} has been at the computer for {minutes} minutes straight.",
-                   "Tell them this length of time with care, like someone nearby mentioning it in passing, not "
-                   "announcing the time; do not push, do not lecture.")
+                   f"{aim}, like someone nearby mentioning it in passing; do not give the time, do not push, do not "
+                   "lecture.")
         line_reason = {"code": "break", "kind": "break", "text": self._reason("break", minutes=minutes),
                        "minutes": minutes}
-        if self._offer_rest(text, line_reason, subject):
-            self._break_due = now + self.break_minutes * 60
+        if self._offer_rest(text, line_reason, f"care:{key}", key, judged["judge_id"]):
+            with self._rest_lock:
+                day, count = self._cared
+                self._cared = (today, count + 1 if day == today else 1)
 
-    def _offer_rest(self, text, line_reason, subject):
-        key = secrets.token_hex(6)
+    def _offer_rest(self, text, line_reason, subject, key, judge_id):
         scene = self._scene()
         kind = line_reason["kind"]
 
@@ -348,7 +369,8 @@ class Proactive:
             return _care(self._scene()) and self.gate.check(
                 kind, datetime.datetime.fromtimestamp(self.clock())) is None
 
-        return self._say(kind, kind, None, key, subject, _care(scene), text, recheck, line_reason)
+        return self._say(kind, kind, None, key, subject, _care(scene), text, recheck, line_reason,
+                         judge_id=judge_id)
 
     def _decide(self, kind, key, subject, interruptible, retry=None):
         """(speak, reason) of a candidate of kind (a result is a comment to the gate): refused by its source while
@@ -381,36 +403,6 @@ class Proactive:
             if self.busy():  # a turn that ends before the next beat still ends in speech_ends
                 self.gate.seen_speaking()
         return claimed
-
-    def _break_reset(self):
-        """The user was away: the break clock starts over."""
-        self._active_since = self._break_due = None
-
-    def _water(self, body):
-        """Active time between heartbeats adds up, across absences, to a water reminder every water_minutes."""
-        if not self.water_minutes:
-            return
-        now = self.monotonic()
-        if self.absence() is not None:
-            self._water_beat = None
-            return
-        if self._water_beat is not None:
-            self._water_s += now - self._water_beat
-        self._water_beat = now
-        if self._water_s < self.water_minutes * 60:
-            return
-        subject = f"water:{self._water_round}"
-        # Wait for a short pause in input; a refused reminder waits for its gate event.
-        if body["idle_s"] is not None and body["idle_s"] < 3 or self.gate.waiting("water", subject):
-            return
-        user = self.user()
-        text = cue("water", f"{user} has been sitting for quite a while, and you remember it is time they had some "
-                            "water.",
-                   "Gently remind them to drink water, like a passing word of care; do "
-                   "not give the time, do not ask questions.")
-        if self._offer_rest(text, {"code": "water", "kind": "water", "text": self._reason("water")}, subject):
-            self._water_s = 0.0
-            self._water_round += 1
 
     def _stuck(self):
         """One line asking whether to help, once per blocker, at a pause after the scene has been stuck for

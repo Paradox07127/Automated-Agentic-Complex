@@ -250,58 +250,46 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual([n["gate"] for n in self.nudges("back")], ["offstage"])
         self.assertEqual(self.lines, [])
 
-    def breaking(self, **kwargs):
-        """A proactive without a judge whose claims are kept in self.claims as (line_id, text, reason)."""
+    def caring(self):
+        """A proactive whose claims are kept in self.claims as (line_id, text, reason)."""
         self.claims = []
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
                            lambda: self.busy, clock=self.clock, monotonic=self.clock, sessions=NO_SESSIONS, log=NO_LOG,
+                           judge=Judge(self.backend), spawn=lambda f: f(), activity=lambda: None,
                            claim=lambda line_id, text, recheck, reason, material=None:
-                           self.claims.append((line_id, text, reason)) or True,
-                           **{"activity": lambda: None, **kwargs})
+                           self.claims.append((line_id, text, reason)) or True)
 
-    def desk(self, minutes, idle_s=4.0, keys=30, clicks=0):
-        """A heartbeat every 30 s for `minutes` minutes."""
+    def desk(self, minutes, idle_s=4.0):
+        """A heartbeat every 30 s for `minutes` minutes, without input: watching a video moves no mouse."""
         for _ in range(round(minutes * 2)):
             self.now += 30.0
-            self.p.beat(beat(self.now, CODE, idle_s=idle_s, input={"keys_60s": keys, "clicks_10s": clicks}))
+            self.p.beat(beat(self.now, CODE, idle_s=idle_s))
 
-    def test_water_waits_for_a_pause_and_respects_meeting(self):
-        self.breaking(water_minutes=1)
-        self.desk(1.5, idle_s=0)
-        self.assertEqual((self.nudges("water"), self.claims), ([], []))
-        self.gate.meeting = True
-        self.desk(0.5, idle_s=4)
-        self.assertEqual(self.nudges("water")[-1]["gate"], "meeting")
-        self.assertEqual(self.claims, [])
-        self.gate.meeting = False
-        self.desk(0.5, idle_s=4)
-        [(line_id, text, reason)] = self.claims
-        self.assertIn("drink water", text)
-        self.assertEqual(reason["code"], "water")
-        self.p.voiced(line_id)
-        self.assertEqual(self.gate.check("water", subject="water:0"), "said")
-        self.desk(0.5, idle_s=4)
-        self.assertEqual(len(self.claims), 1)
-
-    def test_break_after_n_active_minutes_once(self):
-        self.breaking(break_minutes=45)
-        self.desk(45)  # the clock starts at the first beat: 44 min 30 s so far
-        self.assertEqual(self.nudges("break"), [])
+    def test_every_30_present_minutes_the_judge_decides_a_care_line(self):
+        self.caring()
+        self.desk(30)  # the clock starts at the first beat: 29 min 30 s so far
+        self.assertEqual(self.backend.states, [])
         self.desk(0.5)
-        [nudge] = self.nudges("break")
+        [state] = self.backend.states
+        self.assertEqual(state, {"at_computer_min": 30, "since_break_min": None, "hour": state["hour"],
+                                 "activity": None, "said_care_today": 0})
         [(line_id, text, reason)] = self.claims
-        self.assertEqual({k: nudge[k] for k in ("level", "line_id", "speak", "gate")},
-                         {"level": "P2", "line_id": line_id, "speak": True, "gate": None})
-        self.assertEqual(reason, {"code": "break", "kind": "break", "text": "已连续使用电脑 45 分钟", "minutes": 45})
-        self.assertIn("45 minutes", text)
+        self.assertEqual([n["line_id"] for n in self.nudges("break")], [line_id])
+        self.assertEqual(reason, {"code": "break", "kind": "break", "text": "已连续使用电脑 30 分钟", "minutes": 30})
+        self.assertIn("break or a drink of water", text)
         self.assertNotIn("SECRET-TITLE", text)
-        self.desk(1)  # the clock started again
-        self.assertEqual(len(self.claims), 1)
-        self.p.voiced(line_id)
-        self.desk(43)  # the next one is due 45 minutes after this one
-        self.assertEqual(len(self.claims), 1)
-        self.desk(1.5)
+        self.backend.want = False  # no: nothing until the next 30 minutes
+        self.desk(30)
+        self.assertEqual((len(self.backend.states), len(self.claims)), (2, 1))
+        self.assertEqual(self.backend.states[-1]["said_care_today"], 1)
+        self.backend.want = True
+        self.gate.set_muted(["water"])
+        self.desk(30)
         self.assertEqual(len(self.claims), 2)
+        self.assertIn("do not bring up drinking water", self.claims[-1][1])
+        self.gate.set_muted(["break"])  # muted: the judge is not asked
+        self.desk(60)
+        self.assertEqual((len(self.backend.states), len(self.claims)), (3, 2))
 
 
 class StuckTest(unittest.TestCase):
