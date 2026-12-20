@@ -38,6 +38,10 @@ export class PanelDictation {
       if (data.heard === true) return void this.finish(t.id);
       this.discard(t);
       this.fail(t, 'transcription_failed');
+    } else if (name === 'mic.lost') {
+      // The microphone the user picked is gone: the take ends with nothing sent.
+      this.discard(t);
+      this.fail(t, 'noDevice');
     }
   }
 

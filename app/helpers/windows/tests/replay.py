@@ -124,8 +124,8 @@ the front and records; right_click records the
 move and the secondary button, double_click the primary twice, drag the primary down, drag_steps moves to its end
 and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down and up and the modifiers up, key
 right an extended key, and insert_text into the button, which has no text value, KEYEVENTF_UNICODE units; every
-record carries INPUT_MARKER. Typed line breaks (CR LF, LF) are Enter keys of their own between the KEYEVENTF_UNICODE
-units; a key of TAKEN_COMBO while the replay holds it with RegisterHotKey, and of the push-to-talk combo while
+record carries INPUT_MARKER. insert_text of lines (CR LF, LF) into that button is action_refused and types no Enter
+key; a key of TAKEN_COMBO while the replay holds it with RegisterHotKey, and of the push-to-talk combo while
 ptt.register holds it, is own_shortcut and is sent once free; a scroll over the check box with the edit focused, where
 SPI_GETMOUSEWHEELROUTING routes the wheel to the focus, gives the check box the focus first (else leaves it on the edit),
 and one over the Send button while it hands the focus on is wheel_route there (else sent); a click and a key while a
@@ -3102,7 +3102,7 @@ def other_desktop():
 
 
 def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, bounds):
-    """control.act's typed line breaks and its refusals of input Windows would not deliver, on the test window in front,
+    """control.act's refusals of typed line breaks and of input Windows would not deliver, on the test window in front,
     recorded (see the module docstring); the refusals record nothing."""
     me = os.getpid()
     middle = {'x': bounds['width'] // 2, 'y': bounds['height'] // 2}
@@ -3130,12 +3130,10 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
     time.sleep(0.2)
     snap, button = observe_button()
     got = ask('control.act', snapshot_id=snap, action='insert_text', text='a\r\nb\nc', element_id=button)
-    typed = [(k[0], k[1] if k[0] == 0 else None, k[2]) if k else k for k in keys(sent(10))]
+    typed = keys(sent(10))
     window.focus_control(EDIT_ID)
-    unit = lambda c: [(0, ord(c), 4), (0, ord(c), 6)]  # KEYEVENTF_UNICODE, and KEYEVENTF_KEYUP
-    enter = [(0x0D, None, 0), (0x0D, None, 2)]  # VK_RETURN down and up
-    checks.expect(got.get('result') == {'effect': 'unverifiable'} and typed == unit('a') + enter + unit('b') + enter + unit('c'),
-                  'desktop control.act insert_text types each line break (CR LF or LF) as an Enter key of its own',
+    checks.expect(code(got) == 'action_refused' and not any(typed),
+                  'desktop control.act insert_text of lines into a control without a text value is refused, no Enter typed',
                   f'answer {got!r:.300}, records {typed!r:.400}')
 
     from ctypes import wintypes

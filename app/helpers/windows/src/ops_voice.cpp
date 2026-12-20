@@ -565,19 +565,21 @@ std::wstring friendly_name(IMMDevice* device) {
     return name;
 }
 
-// The capture endpoint asked names while it is active, else the default console one.
+// The capture endpoint asked names while it is active, ERROR_NOT_FOUND when it is not; the default console one when
+// asked is empty.
 HRESULT open_endpoint(IMMDeviceEnumerator* devices, const std::string& asked, IMMDevice** device) {
+    if (asked.empty()) return devices->GetDefaultAudioEndpoint(eCapture, eConsole, device);
     ComPtr<IMMDevice> found;
     ComPtr<IMMEndpoint> endpoint;
     EDataFlow flow = eRender;
     DWORD state = 0;
-    if (!asked.empty() && SUCCEEDED(devices->GetDevice(wide(asked).c_str(), &found)) &&
-        SUCCEEDED(found.As(&endpoint)) && SUCCEEDED(endpoint->GetDataFlow(&flow)) && flow == eCapture &&
-        SUCCEEDED(found->GetState(&state)) && state == DEVICE_STATE_ACTIVE) {
+    if (SUCCEEDED(devices->GetDevice(wide(asked).c_str(), &found)) && SUCCEEDED(found.As(&endpoint)) &&
+        SUCCEEDED(endpoint->GetDataFlow(&flow)) && flow == eCapture && SUCCEEDED(found->GetState(&state)) &&
+        state == DEVICE_STATE_ACTIVE) {
         *device = found.Detach();
         return S_OK;
     }
-    return devices->GetDefaultAudioEndpoint(eCapture, eConsole, device);
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 
 // One session from mic.start until mic.stop takes it.
@@ -590,6 +592,7 @@ struct Session {
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
     std::atomic<bool> stream_lost{false};  // capture_thread could not recover the audio device
+    std::atomic<bool> device_gone{false};  // with stream_lost: the asked device went, so mic.lost, no mic.silence
     HANDLE go = CreateEventW(nullptr, TRUE, FALSE, nullptr);    // set when it may record, or with stop to end
     HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // set with stop
     std::thread capture, level_sender, partial_sender;
@@ -649,7 +652,8 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     api->free_wave(wave);
 }
 
-// Activates and initializes the asked capture endpoint, or the default console one, for 16 kHz mono float.
+// Activates and initializes the asked capture endpoint, or with asked empty the default console one, for 16 kHz mono
+// float.
 // Sets endpoint_found once open_endpoint succeeds, and endpoint_out to its endpoint id when requested.
 HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HANDLE ready,
                      ComPtr<IAudioClient>& client, ComPtr<IAudioCaptureClient>& reader,
@@ -687,8 +691,8 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
 }
 
 // Initializes the asked capture endpoint, or the default one, for 16 kHz mono float, tells mic.start how that went,
-// waits for go and records until stop. Recovers from device hot-swap/invalidation when a default input is available,
-// or signals stream_lost so the session ends cleanly. All WASAPI calls stay on this thread.
+// waits for go and records until stop. Recovers from device hot-swap/invalidation on the asked input, or without one
+// on the default input, or signals stream_lost so the session ends cleanly. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     std::wstring wav(32768, L'\0');
     wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
@@ -708,6 +712,11 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
             hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
             if (SUCCEEDED(hr)) {
                 hr = open_capture(devices.Get(), s->device, ready, client, reader, &endpoint_found, &result.device);
+                // At the start an asked input that is not there records the default one, as mic.start's result says.
+                if (FAILED(hr) && !endpoint_found && !s->device.empty()) {
+                    hr = open_capture(devices.Get(), std::string(), ready, client, reader, &endpoint_found,
+                                      &result.device);
+                }
                 if (FAILED(hr) && !endpoint_found) result = {"no_audio_device", "there is no default audio input device"};
             }
             if (FAILED(hr) && result.code.empty()) {
@@ -736,7 +745,7 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                     if (client) client->Stop();
                     reader.Reset();
                     client.Reset();
-                    bool recovered = false;
+                    bool recovered = false, gone = false;
                     if (reopens_without_audio < kMaxEmptyReopens) {
                         ++reopens_without_audio;
                         for (DWORD delay : kReopenDelaysMs) {
@@ -752,7 +761,9 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                                 }
                             }
                             ResetEvent(ready);
-                            hr = open_capture(devices.Get(), s->device, ready, client, reader);
+                            bool found = false;
+                            hr = open_capture(devices.Get(), s->device, ready, client, reader, &found);
+                            gone = !found && !s->device.empty();
                             if (SUCCEEDED(hr)) hr = client->Start();
                             if (SUCCEEDED(hr)) {
                                 recovered = true;
@@ -766,14 +777,23 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                     }
                     if (!recovered) {
                         if (!s->stop) {
-                            std::fprintf(stderr, "ac-helper: microphone lost (%s)\n", hresult_text(lost_hr).c_str());
+                            if (gone) {
+                                std::fprintf(stderr, "ac-helper: the asked microphone is gone; no other is taken\n");
+                            } else {
+                                std::fprintf(stderr, "ac-helper: microphone lost (%s)\n", hresult_text(lost_hr).c_str());
+                            }
                             std::fflush(stderr);
+                            s->device_gone = gone;
                             s->stream_lost = true;
-                            if (!s->transcribe) {
+                            if (gone || !s->transcribe) {
                                 while (!s->stop && !s->live) {
                                     if (WaitForSingleObject(s->done, 50) != WAIT_TIMEOUT) break;
                                 }
-                                if (!s->stop && s->live && !s->silence_sent) {
+                                if (gone && !s->stop && s->live) {
+                                    json::Value data = json::object();
+                                    data.set("session", json::str(s->id));
+                                    send_event("mic.lost", std::move(data), s->live);
+                                } else if (!gone && !s->stop && s->live && !s->silence_sent) {
                                     s->silence_sent = true;
                                     json::Value data = json::object();
                                     data.set("session", json::str(s->id));
@@ -869,7 +889,7 @@ void send_partials(std::shared_ptr<Session> s) {
             send_silence(*s, segments);
         }
         if (lost) {
-            if (!s->silence_sent) {
+            if (!s->silence_sent && !s->device_gone) {
                 s->silence_sent = true;
                 json::Value data = json::object();
                 data.set("session", json::str(s->id));

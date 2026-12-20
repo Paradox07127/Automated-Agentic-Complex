@@ -313,12 +313,12 @@
     },
     "mic.start": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 120000,
-      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. The result's device is the id of the input recorded, null when none is (a test input). end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. Each comes at most once and leaves the session recording until mic.stop; Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview requests prompt partial results for an editable draft. Windows already decodes partials on a timer, macOS opts into fast reporting for this recording only.",
+      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. When the input device names goes while recording, mic.lost comes in place of mic.silence and no other input is taken; the session records nothing more until mic.stop. Without device the recording follows the system's default input as it changes. The result's device is the id of the input recorded, null when none is (a test input). end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. Each comes at most once and leaves the session recording until mic.stop; Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview requests prompt partial results for an editable draft. Windows already decodes partials on a timer, macOS opts into fast reporting for this recording only.",
       "params": {"session": "str+", "locale": "str+"},
       "params_optional": {"transcribe": "bool", "live_preview": "bool", "level_events": "bool", "device": "str+", "end_silence_ms": "int+", "no_speech_ms": "int+"},
       "result": {"session": "str+", "locale": "str", "sample_rate": "int+", "device": "str?"},
       "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
-      "events": ["mic.level", "speech.partial", "mic.silence"]
+      "events": ["mic.level", "speech.partial", "mic.silence", "mic.lost"]
     },
     "mic.stop": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 10000,
@@ -500,6 +500,7 @@
     "mic.level": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "rms": "num"}},
     "speech.partial": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "text": "str"}},
     "mic.silence": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "heard": "bool"}},
+    "mic.lost": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+"}},
     "ptt.down": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "ptt.up": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "ptt.typed": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},

@@ -782,7 +782,8 @@ bool key_records(const std::string& key, const std::vector<std::string>& modifie
 }
 
 // Each UTF-16 unit of text down and up as KEYEVENTF_UNICODE, which types it whatever the keyboard layout, one group
-// each; a line break (CR LF, CR or LF) is a group of its own, the Enter key's down and up.
+// each; a line break (CR LF, CR or LF) is a group of its own, the Enter key's down and up. keyboard_on types no text
+// that holds one.
 std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
     std::vector<std::vector<INPUT>> units;
     WORD enter = static_cast<WORD>(MapVirtualKeyW(VK_RETURN, MAPVK_VK_TO_VSC));
@@ -1201,8 +1202,8 @@ bool composing(IUIAutomationElement* control, Reads& reads) {
 }
 
 // key, and insert_text: the text goes in by splice into the element (or the focused control) when it can, else, as
-// key, by SendInput to the snapshot's window, which must be in front, its focus first moved to the element by SetFocus.
-// The focus must be in that window and no password control.
+// key, by SendInput to the snapshot's window, which must be in front, its focus first moved to the element by SetFocus;
+// text with a line break goes in only by splice. The focus must be in that window and no password control.
 Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool key,
                     const std::string& name, const std::vector<std::string>& modifiers, const std::wstring& text,
                     Request& request) {
@@ -1229,6 +1230,10 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (!key && !element) {
         if (!focus) return failure("element_required", "insert_text needs an element_id or a focused control");
         if (splice(focus.Get(), text, reads, request, spliced)) return spliced;
+    }
+    // Typed, a line break would be an Enter key, which may send or submit what is typed so far.
+    if (!key && text.find_first_of(L"\r\n") != std::wstring::npos) {
+        return failure("action_refused", "multi-line text goes in only as the field's value");
     }
     if (reads.timed_out) return late(true);
     std::vector<INPUT> records;

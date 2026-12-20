@@ -110,7 +110,8 @@
       "notSent": "消息未发送",
       "micAllowed": "麦克风已授权，可重新按住语音输入",
       "recognitionFailed": "语音识别出错，消息未发送",
-      "notStarted": "语音输入未能启动"
+      "notStarted": "语音输入未能启动",
+      "micLost": "你选的麦克风已断开，请在设置里换一个或重新插上，再按一次"
     },
     "startFailed": {
       "mic_busy": "麦克风被其他应用占用",

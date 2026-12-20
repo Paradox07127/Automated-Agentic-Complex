@@ -117,6 +117,7 @@ inline const std::vector<Event>& events() {
         {"mic.level", Platforms::both, "mic.start"},
         {"speech.partial", Platforms::both, "mic.start"},
         {"mic.silence", Platforms::both, "mic.start"},
+        {"mic.lost", Platforms::both, "mic.start"},
         {"ptt.down", Platforms::both, "ptt.register"},
         {"ptt.up", Platforms::both, "ptt.register"},
         {"ptt.typed", Platforms::both, "ptt.register"},

@@ -111,7 +111,8 @@
       "notSent": "Message not sent",
       "micAllowed": "Microphone access granted; hold to talk again",
       "recognitionFailed": "Speech recognition failed; message not sent",
-      "notStarted": "Voice input couldn’t start"
+      "notStarted": "Voice input couldn’t start",
+      "micLost": "The microphone you chose is gone; pick another in Settings or plug it back in, then press again"
     },
     "startFailed": {
       "mic_busy": "Another app is using the microphone",

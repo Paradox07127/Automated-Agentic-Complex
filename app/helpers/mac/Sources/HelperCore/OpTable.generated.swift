@@ -98,6 +98,7 @@ enum C12Ops {
         Event(name: "mic.level", platforms: .both, op: "mic.start"),
         Event(name: "speech.partial", platforms: .both, op: "mic.start"),
         Event(name: "mic.silence", platforms: .both, op: "mic.start"),
+        Event(name: "mic.lost", platforms: .both, op: "mic.start"),
         Event(name: "ptt.down", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.up", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),

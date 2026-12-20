@@ -105,6 +105,17 @@ enum MicInputs {
         inputs.first { $0.id == asked } ?? inputs.first { $0.isDefault }
     }
 
+    /// The input mic.start was asked for is no longer there or no longer takes the engine.
+    struct Gone: Error {}
+
+    /// The input a recording reopens on: the one `asked` names, else, with none asked, the default; nil when there is no
+    /// default. Throws Gone when `asked` is not there.
+    static func reopen(_ asked: String?, from inputs: [Input]) throws -> Input? {
+        guard let asked else { return inputs.first { $0.isDefault } }
+        guard let input = inputs.first(where: { $0.id == asked }) else { throw Gone() }
+        return input
+    }
+
     static func devices(_ params: [String: Any]) -> Outcome {
         .success(["devices": list().map { ["id": $0.id, "name": $0.name, "default": $0.isDefault] }])
     }
@@ -304,6 +315,9 @@ enum Mic {
         var answered = false
         /// Set when the input stream dies permanently before mic.start's answer is out (guarded by Mic's lock).
         var pendingSilence: Bool?
+        /// Set when the asked input goes before mic.start's answer is out; mic.lost then goes in place of pendingSilence
+        /// (guarded by Mic's lock).
+        var pendingLost = false
         var running = false
         var startedAt: TimeInterval = 0
         var engine: AVAudioEngine?
@@ -350,18 +364,23 @@ enum Mic {
 
     /// The session's events go out from now on: mic.start's answer has been written.
     static func answered(_ params: [String: Any]) {
-        let pending: (Recording, Bool)? = lock.withLock {
+        let pending: (Recording, Bool?)? = lock.withLock {
             guard let recording = current, recording.id == params["session"] as? String else { return nil }
             recording.answered = true
             recording.feed?.resetLastBufferAt()
-            if let heard = recording.pendingSilence {
-                recording.pendingSilence = nil
-                return (recording, heard)
+            let heard = recording.pendingSilence
+            recording.pendingSilence = nil
+            if recording.pendingLost {
+                recording.pendingLost = false
+                return (recording, nil)
             }
-            return nil
+            return heard.map { (recording, $0) }
         }
-        if let (recording, heard) = pending {
+        guard let (recording, heard) = pending else { return }
+        if let heard {
             emitSilence(recording, heard: heard)
+        } else {
+            emitLost(recording)
         }
     }
 
@@ -383,7 +402,7 @@ enum Mic {
     }
 
     private enum Failure: Error {
-        case localeUnsupported, modelMissing, noFormat, noConverter, noDevice
+        case localeUnsupported, modelMissing, noFormat, noConverter, noDevice, inputRefused
     }
 
     static func start(_ params: [String: Any], _ request: Request) -> Outcome {
@@ -410,7 +429,7 @@ enum Mic {
         let got = waitFor(115, cancelled: request.cancelled) {
             try await begin(recording, locale: asked, transcribe: transcribe, preview: flag(params, "live_preview"), levels: levels, watch: watch,
                             askedDevice: params["device"] as? String,
-                            input: MicInputs.choose(params["device"] as? String, from: inputs), inputs: inputs)
+                            input: MicInputs.choose(params["device"] as? String, from: inputs))
         }
         switch got {
         case nil:
@@ -426,6 +445,8 @@ enum Mic {
                 return .failure(code: "model_missing", message: "the speech assets are not installed; speech.fetch installs them")
             case Failure.noDevice:
                 return .failure(code: "no_audio_device", message: "the audio input has no format")
+            case Failure.inputRefused:
+                return .failure(code: "no_audio_device", message: "the asked audio input did not take the recording")
             case Failure.noFormat, Failure.noConverter:
                 return asrUnavailable("the analyzer takes no format the input converts to")
             default:
@@ -447,10 +468,10 @@ enum Mic {
         return false
     }
 
-    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when the HAL
-    /// refuses it.
+    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when it is
+    /// nil.
     private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, preview: Bool, levels: Bool, watch: SilenceWatch?,
-                              askedDevice: String?, input: MicInputs.Input?, inputs: [MicInputs.Input]) async throws -> (locale: String, sampleRate: Int, device: String?) {
+                              askedDevice: String?, input: MicInputs.Input?) async throws -> (locale: String, sampleRate: Int, device: String?) {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var locale = Locale(identifier: asked).identifier(.bcp47)
@@ -497,8 +518,7 @@ enum Mic {
         }
         let source = synthetic ? Tone.format : nil
         let engine = synthetic ? nil : AVAudioEngine()
-        var used = input
-        if let engine, let input, !input.isDefault, !MicInputs.select(input, on: engine) { used = MicInputs.choose(nil, from: inputs) }
+        if let engine, let input, !input.isDefault, !MicInputs.select(input, on: engine) { throw Failure.inputRefused }
         guard let inputFormat = source ?? engine?.inputNode.outputFormat(forBus: 0), inputFormat.sampleRate > 0 else {
             throw Failure.noDevice
         }
@@ -530,7 +550,7 @@ enum Mic {
             let stallTimer = watch != nil ? startStallWatch(for: recording) : nil
             return (engine, observer, stallTimer, nil)
         }
-        return (locale, Int(inputFormat.sampleRate), used?.id)
+        return (locale, Int(inputFormat.sampleRate), input?.id)
     }
 
     /// Opens the input with `start` and keeps what it opened; a session mic.start no longer waits for opens nothing.
@@ -609,10 +629,9 @@ enum Mic {
         failedEngine.stop()
         guard isCurrent(recording), let feed else { return }
         reconfigure(recording) {
-            let inputs = MicInputs.list()
-            guard let chosen = MicInputs.choose(askedDevice, from: inputs) else { return nil }
+            guard let chosen = try MicInputs.reopen(askedDevice, from: MicInputs.list()) else { return nil }
             let newEngine = AVAudioEngine()
-            if !chosen.isDefault { _ = MicInputs.select(chosen, on: newEngine) }
+            if !chosen.isDefault, !MicInputs.select(chosen, on: newEngine) { throw MicInputs.Gone() }
             let newFormat = newEngine.inputNode.outputFormat(forBus: 0)
             guard newFormat.sampleRate > 0, newFormat.channelCount > 0 else { return nil }
             var newConverter: AVAudioConverter?
@@ -672,6 +691,10 @@ enum Mic {
             }
         }
         guard isCurrent(recording), recording.lock.withLock({ recording.running }) else { return }
+        if lastError is MicInputs.Gone {
+            FileHandle.standardError.write(Data("ac-helper: the asked microphone is gone; no other input is taken\n".utf8))
+            return loseStream(recording)
+        }
         if let lastError {
             FileHandle.standardError.write(Data("ac-helper: microphone lost after configuration change: \(lastError)\n".utf8))
         } else {
@@ -691,6 +714,26 @@ enum Mic {
         }
         if sendNow {
             emitSilence(recording, heard: heard)
+        }
+    }
+
+    /// Ends the stream for good with mic.lost, and no mic.silence after it.
+    private static func loseStream(_ recording: Recording) {
+        _ = recording.lock.withLock({ recording.feed })?.endStream()
+        let sendNow = lock.withLock { () -> Bool in
+            guard current === recording else { return false }
+            if recording.answered { return true }
+            recording.pendingLost = true
+            return false
+        }
+        if sendNow {
+            emitLost(recording)
+        }
+    }
+
+    private static func emitLost(_ recording: Recording) {
+        levelWriter.async {
+            Events.emit("mic.lost", ["session": recording.id], live: { live(recording) })
         }
     }
 

@@ -399,6 +399,33 @@ test('按一下说话: no speech by no_speech_ms (mic.silence unheard) drops the
   assert.equal(s.ptt.held, false);
 });
 
+test('mic.lost ends a hold or a 按一下说话 recording without sending it and says the chosen microphone is gone', async () => {
+  const s = setup({ micDevice: () => 'usb-mic' });
+  await s.up();
+  await s.event('ptt.down');
+  await s.advance(900);
+  const start = s.requests.find(([op]) => op === 'mic.start')!;
+  await s.event('mic.lost', { session: 'other' });
+  assert.ok(!s.ops().includes('mic.stop'), 'another session\'s');
+  await s.event('mic.lost', { session: start[1].session });
+  assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p), [{ session: start[1].session, discard: true }]);
+  assert.deepEqual(s.last(), { phase: 'error', error: HINT.micLost });
+  await s.event('ptt.up');
+  assert.equal(s.ops().filter((op) => op === 'mic.stop').length, 1, 'the release stops nothing more');
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+
+  const tap = setup({ micDevice: () => 'usb-mic' });
+  await tap.up();
+  tap.ptt.tap();
+  await tap.advance(900);
+  const tapped = tap.requests.find(([op]) => op === 'mic.start')!;
+  await tap.event('mic.lost', { session: tapped[1].session });
+  assert.deepEqual(tap.requests.find(([op]) => op === 'mic.stop')![1], { session: tapped[1].session, discard: true });
+  assert.ok(!tap.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(tap.last(), { phase: 'error', error: HINT.micLost });
+  assert.deepEqual(tap.escape.calls, ['hold', 'release']);
+});
+
 test('a release while the microphone starts stops it once it runs; a press again before that keeps it going', async () => {
   let started = later<HelperAnswer>();
   const s = setup({ helper: { 'mic.start': () => started.promise } });

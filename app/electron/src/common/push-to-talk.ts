@@ -38,6 +38,7 @@ export const HINT = {
   get micAllowed() { return i18n.t('appCommon:pushToTalk.hint.micAllowed'); },
   get recognitionFailed() { return i18n.t('appCommon:pushToTalk.hint.recognitionFailed'); },
   get notStarted() { return i18n.t('appCommon:pushToTalk.hint.notStarted'); },
+  get micLost() { return i18n.t('appCommon:pushToTalk.hint.micLost'); },
 };
 
 const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
@@ -446,6 +447,13 @@ export class PushToTalk {
     this.released();
   }
 
+  /** The microphone mic.start named went while it recorded: the recording ends without /say, held or tapped. */
+  private lost(): void {
+    this.ports.log('VOICE mic_lost');
+    this.dropAs = HINT.micLost;
+    this.released();
+  }
+
   /** 下载 or 重试 on the model's ask or failure: speech.fetch for the locale asked about, the download hint while it runs,
    *  then the result. Nothing while one runs or no ask is shown. */
   async download(): Promise<void> {
@@ -488,6 +496,7 @@ export class PushToTalk {
     if (data.session !== this.session || this.session === null) return;
     const now = this.ports.now();
     if (name === 'mic.silence') return data.heard === true ? this.released() : this.drop(HINT.nothingHeard);
+    if (name === 'mic.lost') return this.lost();
     if (name === 'mic.level' && typeof data.rms === 'number') this.emit((h) => h.level(data.rms as number, now));
     else if (name === 'speech.partial' && typeof data.text === 'string') {
       this.emit((h) => h.transcript(data.text as string, now));
