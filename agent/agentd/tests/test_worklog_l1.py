@@ -94,9 +94,10 @@ class WorkLogL1Test(unittest.TestCase):
         self.now = T0
         self.obs = Observations(self.db, self.lock)
         self.paused = False
+        self.stage = "normal"
         memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None)
+                         models=None, attention=None, spatial=NS(stage=lambda: self.stage))
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.sanitized = []
 
@@ -189,6 +190,20 @@ class WorkLogL1Test(unittest.TestCase):
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual(self.rows(), [])
+
+    def test_while_the_user_is_away_a_long_session_is_one_segment_until_it_idles(self):
+        self.server.attention = NS(afk_runs=lambda since, now: [(T0 - MIN, now, "afk")])
+        self.service.client = Client([summary(), summary()])
+        self.obs.add(T0, "prompt_submit", {"prompt": "请修好 HostLink 断线重连"})
+        for minute in range(0, 125, 5):
+            self.now = T0 + minute * MIN
+            if 0 < minute < 100:
+                self.obs.add(self.now, "tool_end", {"tool_input": {"command": f"echo {minute}"}}, tool="Bash")
+            elif minute == 100:
+                self.obs.add(self.now, "stop", {"last_assistant_message": "加了重连"})
+            self.service.tick(self.now)
+        self.assertEqual([(r["start"], r["end"]) for r in self.rows()], [(T0, T0 + 100 * MIN)])
+        self.assertEqual(len(self.service.client.calls), 1)
 
     def test_a_delete_after_the_frames_are_read_keeps_their_segment_out(self):
         self.session()

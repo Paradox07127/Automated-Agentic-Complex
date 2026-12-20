@@ -39,9 +39,10 @@ class WorkLogL3Test(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
         self.now = T0
+        self.stage = "normal"
         memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None)
+                         models=None, attention=None, spatial=NS(stage=lambda: self.stage))
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.language = "zh-Hans"
         controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: self.language), server=self.server, observations=Observations(self.db, self.lock),
@@ -66,6 +67,16 @@ class WorkLogL3Test(unittest.TestCase):
         self.service.deep = Client(replies)
         self.service.tick(self.now)
         return self.service.deep
+
+    def test_offstage_holds_todays_partial_summary(self):
+        for i in range(3):
+            self.l1(f"s{i}", T0 - (3 - i) * HOUR, "修 HostLink 断线")
+        self.stage = "offstage"
+        self.assertEqual(self.tick(reply()).calls, [])
+        self.stage = "normal"
+        self.now += MIN
+        self.assertEqual(len(self.tick(reply()).calls), 1)
+        self.assertTrue(self.log.day(DAY)["partial"])
 
     def test_the_week_is_summarized_on_friday_after_the_report_time(self):
         friday = datetime.datetime(2026, 11, 6, 17, 0).timestamp()

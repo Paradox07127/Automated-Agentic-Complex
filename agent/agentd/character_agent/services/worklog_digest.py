@@ -9,7 +9,7 @@ from sessions.events import command_text, tool_category
 from sessions.check_result import COUNT, TEST_CMD
 
 IDLE = 15 * 60  # a segment closes after this long without a frame of its session
-LONG = 90 * 60  # and at this length, as a phase the next segment continues from
+LONG = 90 * 60  # and at this length, as a phase the next segment continues from, unless the user is away
 SMALL_SPAN, SMALL_FRAMES = 3 * 60, 10  # a shorter segment with fewer frames and no prompt joins the next one
 WORKER_SPAN = 15 * 60  # a finished session shorter than this with one prompt is a worker
 WORKER = re.compile(r"^(?P<repo>.+)-\d{8}-\d{6}-[0-9a-f]{3,}$")
@@ -70,16 +70,16 @@ def _small(frames):
             and not any(_role(f) == "prompt_submit" for f in frames))
 
 
-def _pieces(rows, now):
-    """One session's frames cut at idle gaps, its end, local midnight and LONG; a small piece joins the next one
-    unless midnight cut it, and goes when none follows."""
+def _pieces(rows, now, offstage):
+    """One session's frames cut at idle gaps, its end, local midnight and LONG, which a frame at an offstage time
+    does not cut at; a small piece joins the next one unless midnight cut it, and goes when none follows."""
     pieces, piece = [], []
     for frame in rows:
         if piece:
             first, last = piece[0], piece[-1]
             cut = ("end" if _role(last) == "session_end" else "idle" if frame["at"] - last["at"] >= IDLE
                    else "midnight" if _day(frame["at"]) != _day(first["at"])
-                   else "length" if frame["at"] - first["at"] >= LONG else None)
+                   else "length" if frame["at"] - first["at"] >= LONG and not offstage(frame["at"]) else None)
             if cut:
                 pieces.append({"frames": piece, "closed": True, "cut": cut})
                 piece = []
@@ -112,16 +112,17 @@ def _segment(kind, agent, key, cwd, frames, closed, cut, runs, sessions=1):
             "requires": sorted({r for f in frames for r in f["requires"]}), "sources": [f["id"] for f in frames]}
 
 
-def segments(frames, attention_runs, now):
+def segments(frames, attention_runs, now, offstage=lambda at: False):
     """The agent-session segments and worker batches of frames by start; a closed one is ready for its L1 summary.
-    attention_runs: (start, end, "afk" | "not-afk") of the user's presence. A subagent's frames carry its parent's
-    session id, so they are in its parent's segments."""
+    attention_runs: (start, end, "afk" | "not-afk") of the user's presence. offstage(at): whether the user was away
+    at the time at; it must give the same answer for a time on every call, or stored segments are cut
+    anew. A subagent's frames carry its parent's session id, so they are in its parent's segments."""
     sessions = {}
     for frame in sorted(frames, key=lambda f: (f["at"], f["id"])):
         sessions.setdefault((frame["metadata"].get("app"), frame["metadata"].get("label")), []).append(frame)
     result, batches = [], {}
     for (agent, key), rows in sessions.items():
-        pieces = _pieces(rows, now)
+        pieces = _pieces(rows, now, offstage)
         cwd = next((f["metadata"]["doc"] for f in reversed(rows) if f["metadata"].get("doc")), None)
         finished = _role(rows[-1]) == "session_end" or now - rows[-1]["at"] >= IDLE
         if cwd and _worker(cwd)[1] or finished and (

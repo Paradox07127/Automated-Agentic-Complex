@@ -81,9 +81,10 @@ class WorkLogL2Test(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
         self.now = T0 + 3 * HOUR
+        self.stage = "normal"
         memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None)
+                         models=None, attention=None, spatial=NS(stage=lambda: self.stage))
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.language = "zh-Hans"
         controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: self.language), server=self.server, observations=Observations(self.db, self.lock),
@@ -118,6 +119,30 @@ class WorkLogL2Test(unittest.TestCase):
                          {link[0]: "user_said", link[1]: "inferred", port[0]: "inferred"})
         self.assertEqual({c["title"]: c["goal_authority"] for c in self.log.tasks()},
                          {"修 HostLink 断线": "user_said", "换 agentd 端口": "inferred"})
+
+    def test_offstage_holds_the_round_until_the_user_is_back(self):
+        self.stage = "offstage"
+        self.round()  # the first tick starts the service's state
+        self.service.tasks_at = self.now - 40 * MIN
+        done = self.l1("s1", T0, "修 HostLink 断线", status="done")
+        self.assertEqual(self.round(reply(assign=[(done, "new:1")], new_tasks=[("new:1", "修 HostLink 断线")])).calls,
+                         [])
+        self.stage = "normal"
+        self.now += MIN
+        deep = self.round(reply(assign=[(done, "new:1")], new_tasks=[("new:1", "修 HostLink 断线")]))
+        self.assertEqual(len(deep.calls), 1)
+        self.assertEqual(self.log.pending_sessions(), [])
+
+    def test_the_users_return_starts_a_round_that_is_not_due_otherwise(self):
+        self.stage = "offstage"
+        self.round()
+        self.service.tasks_at = self.now - 10 * MIN
+        ongoing = self.l1("s1", T0, "修 HostLink 断线")
+        self.assertEqual(self.round().calls, [])
+        self.stage = "normal"
+        self.now += MIN
+        self.assertEqual(len(self.round(reply(assign=[(ongoing, "new:1")],
+                                              new_tasks=[("new:1", "修 HostLink 断线")])).calls), 1)
 
     def test_an_edited_card_keeps_the_users_status(self):
         ident = self.log.upsert_task(card("修 HostLink 断线"))

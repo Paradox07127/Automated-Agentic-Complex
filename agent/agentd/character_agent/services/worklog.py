@@ -39,6 +39,7 @@ GOAL_AUTHORITIES = ("user_said", "inferred")
 TASKS_EVERY = 30 * 60  # unassigned summaries wait at most this long for a round
 TASKS_SOON = ("done", "needs_you")  # a summary with one of these starts a round at once
 TASKS_BATCH = 5  # as many unassigned summaries start a round at once
+TASKS_AWAY = 2 * 3600  # while the user is offstage, the only round is this long after the last one
 ROUND_SESSIONS = 8
 ROUND_CARDS = 20
 PARKED_SHOWN = 7 * 86400  # parked cards the round still sees
@@ -177,6 +178,8 @@ class WorkLogService:
         # Summaries a round was asked about start another only after TASKS_EVERY, so a rejected round is not
         # repeated each tick.
         self.tasks_at, self.tasks_asked = 0.0, set()
+        # Whether the last tick saw the stage offstage, and when the stage last left offstage, after which one round is due.
+        self.away, self.back_at = False, 0.0
         self.refreshed = (None, 0)  # (local date, partial summaries made of it)
         self.days_tried = {}  # (period, date, partial) -> (failed calls, when the last was asked)
         self.capped = {}  # purpose -> the time before which a purpose the usage cap refused is not asked again
@@ -210,6 +213,10 @@ class WorkLogService:
             if self.held_generation != self.log.generation:
                 self.held, self.tasks_at, self.tasks_asked = {}, 0.0, set()
                 self.days_tried, self.refreshed, self.held_generation = {}, (None, 0), self.log.generation
+            away = self.server.spatial.stage() == "offstage"
+            if self.away and not away:
+                self.back_at = now
+            self.away = away
             observations = self.controller.observations
             if observations is None or self.server.memory.paused() \
                     or not observations.allowed(("agent_sessions",)):
@@ -223,7 +230,10 @@ class WorkLogService:
             self.days_tried = {key: value for key, value in self.days_tried.items() if key[1] >= oldest}
             attention = self.server.attention
             runs = attention.afk_runs(since, now) if attention is not None else []
-            for segment in segments(self._frames(observations, since), runs, now):
+            # The stored away runs, not the live stage: a restart must cut the same segments, or stored ones go pending again.
+            away_runs = [(start, end) for start, end, kind in runs if kind == "afk"]
+            for segment in segments(self._frames(observations, since), runs, now,
+                                    lambda at: any(start <= at <= end for start, end in away_runs)):
                 if not segment["closed"] or segment["end"] < now - RECENT:
                     continue
                 if self.stopped.is_set() or self.server.memory.paused():
@@ -393,12 +403,15 @@ class WorkLogService:
                 "project": _clean(value.get("project")), "user_facts": facts[:MOST["user_facts"]]}
 
     def _tasks_due(self, now):
-        """Whether a task round is due: summaries wait for a card and TASKS_EVERY has passed since the last round,
-        or the summaries no round was asked about yet are TASKS_BATCH or hold one with a TASKS_SOON status."""
+        """Whether a task round is due: summaries wait for a card and, while the user is offstage, TASKS_AWAY has
+        passed since the last round; else no round came since the stage left offstage, TASKS_EVERY has passed, or
+        the summaries no round was asked about yet are TASKS_BATCH or hold one with a TASKS_SOON status."""
         pending = self.log.pending_sessions()
         fresh = [s for s in pending if s["id"] not in self.tasks_asked]
-        return bool(pending) and (now - self.tasks_at >= TASKS_EVERY or len(fresh) >= TASKS_BATCH
-                                  or any(s["status"] in TASKS_SOON for s in fresh))
+        if self.away:
+            return bool(pending) and now - self.tasks_at >= TASKS_AWAY
+        return bool(pending) and (self.tasks_at < self.back_at or now - self.tasks_at >= TASKS_EVERY
+                                  or len(fresh) >= TASKS_BATCH or any(s["status"] in TASKS_SOON for s in fresh))
 
     def merge_tasks(self, now):
         """One task round: the ROUND_SESSIONS oldest summaries waiting for a card go to cards by one model call,
@@ -549,8 +562,8 @@ class WorkLogService:
 
     def _days_due(self, now):
         """(period, date, partial) of the summaries due at now: from BACKFILL_HOUR the day before while it has no
-        final summary; today once REFRESH[0] completed summaries are in no summary of it, REFRESH[1] after the last
-        and at most REFRESH[2] times; the week of the latest Friday past its report time while it has none. A day
+        final summary; today, while the user is not offstage, once REFRESH[0] completed summaries are in no summary of
+        it, REFRESH[1] after the last and at most REFRESH[2] times; the week of the latest Friday past its report time while it has none. A day
         waits while one of its summaries waits for a card."""
         local = datetime.datetime.fromtimestamp(now)
         today = local.date()
@@ -569,7 +582,7 @@ class WorkLogService:
         seen = set(row["sources"]) if row is not None else set()
         fresh = [s for s in completed(today.isoformat()) or [] if s["id"] not in seen]
         made = self.refreshed[1] if self.refreshed[0] == today.isoformat() else 0
-        if len(fresh) >= REFRESH[0] and (row is None or now - row["generated_at"] >= REFRESH[1]) and made < REFRESH[2]:
+        if not self.away and len(fresh) >= REFRESH[0] and (row is None or now - row["generated_at"] >= REFRESH[1]) and made < REFRESH[2]:
             due.append(("day", today.isoformat(), True))
         hour, minute = REPORT_TIME
         monday = today - datetime.timedelta(days=today.weekday())
