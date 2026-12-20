@@ -19,7 +19,7 @@ import { usePlugins, type PluginId } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Menu, SearchField } from '../../ui';
-import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
+import { GameSeg, PowerState, WikiTabs } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
@@ -302,12 +302,6 @@ export function MemoryPage() {
         action={view !== 'pipeline' && plugins.light_ai && tools}
         {...(view === 'about' ? {} : { title: [t('common:nav.memory'), tabs.find((x) => x.id === view)?.label ?? ''] })}
       />
-      <span className={styles.paper}>
-        <Ground tone="paper" />
-      </span>
-      <span className={styles.dark}>
-        <Ground tone="dark" />
-      </span>
       {tabs.length > 1 && (
         <span className={styles.tabs}>
           <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />

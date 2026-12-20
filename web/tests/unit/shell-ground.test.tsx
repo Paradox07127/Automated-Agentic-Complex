@@ -21,12 +21,23 @@ async function mountAt(path: string) {
   return {
     underTop: document.querySelector('main')!.hasAttribute('data-under-top'),
     panel: document.querySelector('[data-stub="DecoLayer"]')!.hasAttribute('data-panel'),
+    ground: document.querySelector('main [data-stub="Ground"]')?.getAttribute('data-tone') ?? null,
   };
 }
 
 afterEach(cleanup);
 
 describe('the shell ground', () => {
+  it('lays one ground under every page from the window top down, so the top has no band of its own; 角色 keeps its stage', async () => {
+    const seen: Record<string, string | null> = {};
+    for (const path of ['/memory', '/chat', '/settings', '/features', '/tasks', '/character']) {
+      seen[path] = (await mountAt(path)).ground;
+      cleanup();
+    }
+    // The test window is dark: the dark ground (the light theme's is paper).
+    expect(seen).toEqual({ '/memory': 'dark', '/chat': 'dark', '/settings': 'dark', '/features': 'dark', '/tasks': 'dark', '/character': null });
+  });
+
   it('runs 设置 and 功能 under the top, as the stage of 角色, so no band of the shell ground sits over their own', async () => {
     const seen: Record<string, boolean> = {};
     for (const path of ['/settings', '/features', '/character', '/tasks']) {

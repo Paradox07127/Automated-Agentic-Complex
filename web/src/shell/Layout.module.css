@@ -69,6 +69,23 @@
   background: color-mix(in srgb, var(--ef-base) var(--ef-glass-alpha), transparent);
 }
 
+/* The page ground: the whole of <main>, its top padding too, under the content. */
+.main[data-ground] {
+  isolation: isolate;
+  background: none;
+}
+
+.ground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+:global(html[data-window-glass]) .ground {
+  opacity: var(--ef-glass-alpha);
+}
+
 /* Container `page` for the pages' @container queries; the whole window wide, never scrolling sideways. */
 .content {
   flex: 1;

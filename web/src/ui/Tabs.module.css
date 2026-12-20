@@ -223,8 +223,13 @@
   margin: 0 0 0 var(--ef-sp-1);
   padding: 0 var(--ef-sp-6);
   border-radius: 0;
-  background: var(--ef-kit-tab);
+  background: transparent;
   color: var(--ef-kit-tab-ink);
+}
+
+/* Between two cells, as the game's icon strip: a short rule at the left edge, off the lit cell and the one after it. */
+.tab[data-icon]:not([data-gap], [aria-selected='true']) + .tab[data-icon]:not([data-gap], [aria-selected='true']) {
+  background: linear-gradient(var(--ef-line-strong), var(--ef-line-strong)) left center / 1px 16px no-repeat;
 }
 
 /* A new group: a wider gap with a rule in it. */
@@ -283,24 +288,36 @@
   background: url('/game-ui/kit/tab_slc_pc_03.png') center top / 100% 100% no-repeat;
 }
 
-/* The icon strip: a faint plate under the game's hatch (tab_bg_1), 1 px past the last cell. */
+/* The icon strip: a faint plate under the game's hatch (tab_bg_1), 1 px past the last cell; both fade out over the end
+   cells, as the game's strip does, so the strip has no hard ends on the page ground. */
 .tabs:has(> .tab[data-icon]) {
+  --strip-fade: linear-gradient(90deg, transparent, currentColor 64px, currentColor calc(100% - 64px), transparent);
   position: relative;
+  isolation: isolate;
   padding-right: var(--ef-sp-1);
+}
+
+.tabs:has(> .tab[data-icon])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
   background: var(--ef-kit-tab-strip);
+  -webkit-mask: var(--strip-fade);
+  mask: var(--strip-fade);
+  pointer-events: none;
 }
 
 :global(html[data-kit]) .tabs:has(> .tab[data-icon])::before {
   content: '';
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   z-index: -1;
   background: var(--ef-kit-tab-hatch);
-  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
-  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
+  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-fade);
+  -webkit-mask-composite: source-in;
+  mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-fade);
+  mask-composite: intersect;
   pointer-events: none;
 }
 
