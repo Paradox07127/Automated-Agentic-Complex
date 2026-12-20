@@ -60,7 +60,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `POST /v1/frame` (causal single-frame streaming), `POST /v1/stream/reset`; all require `Authorization: Bearer <token>` |
+| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `POST /v1/frame` (causal single-frame streaming), `POST /v1/stream/reset`; started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
 | `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body plus MediaPipe face blendshapes; clips also get FAH fingers |
 | `backend_gemx_fah.py` | High-accuracy GPU backend adapter (GEM-X body + FAH hands) |
 | `fah_hands.py` | FAH hands shared by both backends: loading, device choice, and per-frame hands converted to wrist-relative Y-up coordinates |
@@ -69,7 +69,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 Start the service (`instant` example):
 
 ```sh
-python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
+python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840
 ```
 
 The Mac dependencies are in the hash-pinned `mocap/requirements-mac.lock`: make a Python 3.12 virtual environment and run `pip install --require-hashes -r mocap/requirements-mac.lock` in it. The GEM-X, FAH and InstantHMR code is not installed with pip; `--gemx-repo`, `--fah-repo` and `--instanthmr-dir` point at it.

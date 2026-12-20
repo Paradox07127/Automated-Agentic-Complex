@@ -62,6 +62,38 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(doc['backend'], 'mock')
         self.assertEqual(doc['schema'], 'endfield-mocap-sequence/v1')
 
+    def _serve_main(self, *argv):
+        handlers = []
+
+        class Started(ThreadingHTTPServer):
+            def __init__(srv, address, handler):
+                handlers.append(handler)
+                super().__init__(('127.0.0.1', 0), handler)
+
+            def serve_forever(srv, poll_interval=0.5):
+                raise KeyboardInterrupt
+        with mock.patch.object(server, 'ThreadingHTTPServer', Started), mock.patch('builtins.print'):
+            self.assertEqual(server.main(['--backend', 'mock', '--port', '0', *argv]), 0)
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), handlers[0])
+        threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.port = srv.server_address[1]
+
+    def test_service_started_without_a_token_file_takes_requests_without_authorization(self):
+        self._serve_main()
+        self.assertEqual(self._req('GET', '/v1/health', token='')[0], 200)
+        self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', token='')[0], 200)
+
+    def test_service_started_with_a_token_file_checks_authorization(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            token_file = Path(tmp) / 'token'
+            token_file.write_text(self.token + '\n', encoding='utf-8')
+            self._serve_main('--token-file', str(token_file))
+        self.assertEqual(self._req('GET', '/v1/health', token='')[0], 401)
+        self.assertEqual(self._req('GET', '/v1/health', token='wrong')[0], 401)
+        self.assertEqual(self._req('GET', '/v1/health')[0], 200)
+
     def test_analyze_honours_the_query_flags(self):
         code, hdrs, raw = self._req(
             'POST',

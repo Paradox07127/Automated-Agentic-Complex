@@ -60,7 +60,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`，均校验 `Authorization: Bearer <token>` |
+| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
 | `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体 + MediaPipe 面部表情；整段视频另用 FAH 算手指 |
 | `backend_gemx_fah.py` | 高精度 GPU 后端接口适配（GEM-X 身体 + FAH 手） |
 | `fah_hands.py` | 两个后端共用的 FAH 手部：加载、选设备、每帧取手并换成相对手腕的 Y 向上坐标 |
@@ -69,12 +69,12 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 起服务（本机 `instant` 示例）：
 
 ```sh
-python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
+python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840
 ```
 
 Mac 上的依赖在带 hash 的 `mocap/requirements-mac.lock`：用 Python 3.12 建虚拟环境后执行 `pip install --require-hashes -r mocap/requirements-mac.lock`。GEM-X、FAH、InstantHMR 的代码不经 pip 安装，由 `--gemx-repo`、`--fah-repo`、`--instanthmr-dir` 指向。
 
-Windows 本机（NVIDIA 显卡，驱动 580 或更新）用 Python 3.12 运行一次 `mocap/setup_windows.py <部署目录>`：它建 `<部署目录>\venv`，按 hash 装 `mocap/requirements-windows.lock`（与 Mac 同一组直接依赖，不含 Core ML；torch 来自 PyTorch 官方的 CUDA 13.2 索引，`onnxruntime` 换成同为 CUDA 13 的 `onnxruntime-gpu`），建 `<部署目录>\weights` 和只有当前用户可读的令牌文件 `<部署目录>\token`；再次运行保留已有的虚拟环境和令牌，最后打印本机命令。GEM-X、FAH、InstantHMR 的代码与 Mac 一样不经 pip 安装，放到打印的命令所指的 `<部署目录>` 下。`mocap/run_windows.bat <python> <权重目录> <令牌文件> <端口> [server.py 选项]` 以 `--device cuda` 运行 `server.py`。设置中本机命令一栏填打印的那一行（路径带引号），令牌填令牌文件里的那一行；外壳像启动动作生成的 `run_windows.bat` 一样启动它，两个系统走同一流程。锁的生成命令写在 `mocap/requirements-windows.in` 开头。
+Windows 本机（NVIDIA 显卡，驱动 580 或更新）用 Python 3.12 运行一次 `mocap/setup_windows.py <部署目录>`：它建 `<部署目录>\venv`，按 hash 装 `mocap/requirements-windows.lock`（与 Mac 同一组直接依赖，不含 Core ML；torch 来自 PyTorch 官方的 CUDA 13.2 索引，`onnxruntime` 换成同为 CUDA 13 的 `onnxruntime-gpu`），建 `<部署目录>\weights`；再次运行保留已有的虚拟环境，最后打印本机命令。GEM-X、FAH、InstantHMR 的代码与 Mac 一样不经 pip 安装，放到打印的命令所指的 `<部署目录>` 下。`mocap/run_windows.bat <python> <权重目录> <端口> [server.py 选项]` 以 `--device cuda` 运行 `server.py`。设置中本机命令一栏填打印的那一行（路径带引号）；要校验令牌时在命令末尾加 `--token-file <令牌文件>`，设置里填同一个令牌；外壳像启动动作生成的 `run_windows.bat` 一样启动它，两个系统走同一流程。锁的生成命令写在 `mocap/requirements-windows.in` 开头。
 
 `auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
 

@@ -750,7 +750,7 @@
     "tokenStored": "令牌仅保存于后台服务，不予回显",
     "motionTokenInfo": "令牌仅保存于后台服务；更改动作生成服务地址后将自动清除旧令牌。",
     "motionTokenLabel": "动作生成服务令牌",
-    "mocapTokenStored": "令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
+    "mocapTokenStored": "可不填；填了才会校验。令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
     "mocapTokenLabel": "动捕服务令牌",
     "mocapOff": "视频动捕未开启",
     "llmKeyLabel": "自建模型接口 API Key",

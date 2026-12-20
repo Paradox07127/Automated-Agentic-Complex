@@ -754,7 +754,7 @@
     "tokenStored": "The token is kept only in the background service and never shown again",
     "motionTokenInfo": "The token is kept only in the background service; changing the motion generation service address clears the old token.",
     "motionTokenLabel": "Motion generation service token",
-    "mocapTokenStored": "The token is kept only in the background service and never shown again; save it again after changing the address",
+    "mocapTokenStored": "Optional; the service checks it only when one is set. The token is kept only in the background service and never shown again; save it again after changing the address",
     "mocapTokenLabel": "Motion capture service token",
     "mocapOff": "Video Motion Capture is off",
     "llmKeyLabel": "Self-Hosted Model API key",

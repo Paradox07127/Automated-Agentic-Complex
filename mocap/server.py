@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """External video motion-capture HTTP service for Agentic Complex.
 
-Endpoints (all require Authorization: Bearer <token>):
+Endpoints (all require Authorization: Bearer <token> when started with --token-file; without it none is checked):
 - GET /v1/health
 - POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
 """
@@ -205,7 +205,7 @@ class Worker:
 
 
 def make_handler(worker, token):
-    expected = f'Bearer {token}'.encode('utf-8')
+    expected = f'Bearer {token}'.encode('utf-8') if token else None
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -228,7 +228,7 @@ def make_handler(worker, token):
 
         def _authorized(self):
             auth = self.headers.get('Authorization', '').encode('utf-8')
-            if hmac.compare_digest(auth, expected):
+            if expected is None or hmac.compare_digest(auth, expected):
                 return True
             self._json(401, {'error': 'unauthorized'})
             return False
@@ -419,7 +419,7 @@ def make_handler(worker, token):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--token-file', type=Path, required=True)
+    p.add_argument('--token-file', type=Path)
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48840)
     p.add_argument('--backend', choices=ENGINES, default='auto')
@@ -432,10 +432,12 @@ def main(argv=None):
     p.add_argument('--face-task', type=Path, default=os.environ.get('AAC_FACE_TASK'))
     args = p.parse_args(argv)
 
-    token = args.token_file.read_text(encoding='utf-8').strip()
-    if not token:
-        print('empty token file', file=sys.stderr)
-        return 2
+    token = None
+    if args.token_file is not None:
+        token = args.token_file.read_text(encoding='utf-8').strip()
+        if not token:
+            print('empty token file', file=sys.stderr)
+            return 2
 
     router = BackendRouter(
         mode=args.backend,
