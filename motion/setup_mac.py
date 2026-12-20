@@ -50,8 +50,10 @@ def main():
     projection = pt.with_suffix('.safetensors')
     if not projection.exists():
         fetch_hf(repo, revision, name, pt)
+        part = projection.with_name(projection.name + '.part')
         run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
-                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(projection)])
+                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
+        part.replace(projection)
         pt.unlink()
 
     memsize = int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, check=True).stdout)
@@ -60,8 +62,12 @@ def main():
     if not mlx.exists():
         source = models / QWEN[0].split('/')[1]
         fetch_hf_repo(*QWEN, source)
+        part = mlx.with_name(mlx.name + '.part')
+        if part.exists():
+            shutil.rmtree(part)
         run('qwen', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[2], '
-                     'quantize=True, q_group_size=64, q_bits=int(sys.argv[3]))', str(source), str(mlx), str(bits)])
+                     'quantize=True, q_group_size=64, q_bits=int(sys.argv[3]))', str(source), str(part), str(bits)])
+        part.rename(mlx)
         shutil.rmtree(source)
 
     print('\nready. Local command for the motion service (TOKEN_FILE holds the token entered in the settings):')

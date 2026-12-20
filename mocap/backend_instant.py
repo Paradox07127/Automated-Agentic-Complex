@@ -1,6 +1,7 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + FAH clip hands + Head-ROI MediaPipe facial tracker backend."""
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ DEFAULT_FPS = 30
 
 
 def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
+    """Yields the resized BGR frames one at a time; close it to release the capture early."""
     import cv2
 
     cap = cv2.VideoCapture(str(video_path))
@@ -22,12 +24,12 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
     if src_fps <= 1e-3 or not np.isfinite(src_fps):
         src_fps = float(target_fps)
     max_frames = max(2, int(round(max_seconds * target_fps)))
-    frames = []
+    count = 0
     next_target_t = 0.0
     frame_idx = 0
     step_s = 1.0 / max(1, target_fps)
     try:
-        while len(frames) < max_frames:
+        while count < max_frames:
             ok, bgr = cap.read()
             if not ok:
                 break
@@ -38,13 +40,13 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
                 if max(h, w) > 960:
                     scale = 960.0 / max(h, w)
                     bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
-                frames.append(bgr)
+                count += 1
                 next_target_t += step_s
+                yield bgr
     finally:
         cap.release()
-    if len(frames) < 2:
+    if count < 2:
         raise ValueError('video_too_short')
-    return frames
 
 
 class InstantHmrBackend:
@@ -98,8 +100,6 @@ class InstantHmrBackend:
         self._pose_filter_cls = None
         self._fah_model = None
         self._streams = {}
-        if self.weights_ready:
-            self._ensure_loaded()
 
     @staticmethod
     def _find_first(*candidates):
@@ -298,8 +298,6 @@ class InstantHmrBackend:
         if use_hands and self._fah_model is None:
             self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         t0 = time.perf_counter()
-        frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
-        F = len(frames)
         pose_filter = self._pose_filter_cls('one-euro')
         self._face_tracker.reset()
 
@@ -310,17 +308,19 @@ class InstantHmrBackend:
         smooth_bbox = None
         dt = 1.0 / max(1, fps)
 
-        for i, bgr in enumerate(frames):
-            xyz_rh, cam_xy, bbox, smooth_bbox, _ = self._frame_joints(bgr, smooth_bbox, pose_filter, i * dt)
-            seq_xyz.append(xyz_rh)
-            cam_trans_xy.append(cam_xy)
+        with closing(_decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)) as frames:
+            for i, bgr in enumerate(frames):
+                xyz_rh, cam_xy, bbox, smooth_bbox, _ = self._frame_joints(bgr, smooth_bbox, pose_filter, i * dt)
+                seq_xyz.append(xyz_rh)
+                cam_trans_xy.append(cam_xy)
 
-            if use_hands:
-                hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
+                if use_hands:
+                    hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
 
-            if include_face:
-                face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=bbox, dt=dt, t=i * dt))
+                if include_face:
+                    face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=bbox, dt=dt, t=i * dt))
 
+        F = len(seq_xyz)
         trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32), passes=2)
         joints3d = np.stack(seq_xyz, axis=0)
         joints3d[:, :, 0] += trans_smooth[:, 0:1]
@@ -362,7 +362,7 @@ class InstantHmrBackend:
                 'contact_r': False,
                 'hold_l': 0,
                 'hold_r': 0,
-                'face': HeadRoiFaceTracker(self.face_task_path),
+                'face': None,
             }
             streams[stream_id] = st
         st['last_mono'] = now_mono
@@ -429,6 +429,8 @@ class InstantHmrBackend:
         face_sem = {}
         detected_face = False
         if include_face:
+            if st['face'] is None:
+                st['face'] = HeadRoiFaceTracker(self.face_task_path)
             f_row = st['face'].step_bgr(bgr, person_bbox=bbox, dt=dt, t=st['t_sim'])
             detected_face = bool(f_row.get('detected', False))
             face_sem = f_row.get('semantic') or {}

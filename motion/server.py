@@ -340,6 +340,10 @@ def main():
     args = p.parse_args()
     if args.backend == 'ardy' and (args.fast_sampler == 'on' or args.lora):
         p.error('--fast-sampler and --lora are kimodo only')
+    if args.backend == 'kimodo' and args.text_encoder != 'torch':
+        p.error('--backend kimodo has its own text encoder: --text-encoder mlx and llama are ardy only')
+    if args.text_encoder == 'torch' and (args.text_model or args.text_projection or args.llama_server or args.embed_cache):
+        p.error('--text-model, --text-projection, --llama-server and --embed-cache are for --text-encoder mlx or llama')
     text_encoder = args.text_encoder
     if text_encoder in ('mlx', 'llama') and not (args.text_model and args.text_projection):
         p.error(f'--text-encoder {text_encoder} needs --text-model and --text-projection')

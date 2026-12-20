@@ -124,28 +124,31 @@ class HeadRoiFaceTracker:
         self.cv2 = None
         self.mapper = RealToAnimeFacialMapper()
         self.last_box = None
-        if face_task_path is not None and Path(face_task_path).is_file():
-            try:
-                import cv2
-                import mediapipe as mp
-                from mediapipe.tasks import python as mp_python
-                from mediapipe.tasks.python import vision as mp_vision
-            except ImportError as exc:
-                print(f'mocap: no face tracking: {exc}', file=sys.stderr, flush=True)
-                return
+        self._task = Path(face_task_path) if face_task_path is not None and Path(face_task_path).is_file() else None
+
+    def _load(self):
+        task, self._task = self._task, None
+        try:
+            import cv2
+            import mediapipe as mp
+            from mediapipe.tasks import python as mp_python
+            from mediapipe.tasks.python import vision as mp_vision
             opts = mp_vision.FaceLandmarkerOptions(
-                base_options=mp_python.BaseOptions(model_asset_path=str(face_task_path)),
+                base_options=mp_python.BaseOptions(model_asset_path=str(task)),
                 output_face_blendshapes=True,
                 output_facial_transformation_matrixes=False,
                 num_faces=1,
             )
             self.landmarker = mp_vision.FaceLandmarker.create_from_options(opts)
-            self.mp = mp
-            self.cv2 = cv2
+        except Exception as exc:
+            print(f'mocap: no face tracking: {exc}', file=sys.stderr, flush=True)
+            return
+        self.mp = mp
+        self.cv2 = cv2
 
     @property
     def ready(self):
-        return self.landmarker is not None
+        return self.landmarker is not None or self._task is not None
 
     def reset(self):
         self.last_box = None
@@ -154,7 +157,9 @@ class HeadRoiFaceTracker:
 
     def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0, t=0.0):
         """Track one BGR frame -> {t, detected, semantic}."""
-        res = self._detect(bgr, person_bbox) if self.landmarker is not None else None
+        if self._task is not None:
+            self._load()
+        res =self._detect(bgr, person_bbox) if self.landmarker is not None else None
         if res is not None and res.face_landmarks and res.face_blendshapes:
             bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
             gaze = extract_iris_gaze(res.face_landmarks[0], bs)

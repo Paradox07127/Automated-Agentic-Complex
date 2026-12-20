@@ -10,6 +10,7 @@ import re
 import sys
 import threading
 import time
+import zipfile
 from collections import OrderedDict
 from pathlib import Path
 
@@ -70,9 +71,13 @@ class EmbedCache:
         self._write_lock = threading.Lock()
         self._timer = None
         if self.path is not None and self.path.exists():
-            with np.load(self.path, allow_pickle=False) as z:
-                for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
-                    self._items[prompt] = vec
+            try:
+                with np.load(self.path, allow_pickle=False) as z:
+                    for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
+                        self._items[prompt] = vec
+            except (OSError, ValueError, zipfile.BadZipFile, KeyError) as exc:
+                self._items.clear()
+                print(f'embed cache {self.path} unreadable, starting empty: {exc}', file=sys.stderr, flush=True)
 
     def __len__(self):
         return len(self._items)

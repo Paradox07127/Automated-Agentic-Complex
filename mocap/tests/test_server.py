@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -12,6 +13,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.request
+import weakref
 from http.server import ThreadingHTTPServer
 
 import numpy as np
@@ -204,6 +206,30 @@ class MocapServerTests(unittest.TestCase):
         self.assertIs(inference, reset)
         self.assertEqual(self.worker.inflight, 0)
 
+    def test_an_auto_frame_streams_when_the_clip_default_cannot(self):
+        mock_backend = self.router.backends['mock']
+        self.router.backends = {'gemx_fah': types.SimpleNamespace(name='gemx_fah'), 'mock': mock_backend}
+        self.router.default_backend = 'gemx_fah'
+        code, _, raw = self._req('POST', '/v1/frame?engine=auto', body=b'\xff\xd8fake-jpeg')
+        self.assertEqual(code, 200, raw)
+        self.assertEqual(json.loads(raw.decode('utf-8'))['engine'], 'mock')
+        self.assertEqual(self._req('POST', '/v1/frame?engine=gemx_fah', body=b'\xff\xd8fake-jpeg')[0], 400)
+
+    def test_an_idle_worker_keeps_no_finished_upload(self):
+        class Upload:
+            pass
+        upload = Upload()
+        kept = weakref.ref(upload)
+        self.assertTrue(self.worker.reserve())
+        job = self.worker.submit(lambda raw=upload: raw is not None)
+        self.assertTrue(job.done.wait(5))
+        del upload, job
+        for _ in range(250):
+            if kept() is None:
+                break
+            time.sleep(0.02)
+        self.assertIsNone(kept())
+
 
 class DecodeVideoTests(unittest.TestCase):
     def test_a_read_that_raises_still_releases_the_capture(self):
@@ -214,28 +240,88 @@ class DecodeVideoTests(unittest.TestCase):
         cap.read.side_effect = RuntimeError('decoder failed')
         cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
         with mock.patch.dict(sys.modules, {'cv2': cv2}), self.assertRaises(RuntimeError):
-            backend_instant._decode_video_frames('clip.mp4')
+            list(backend_instant._decode_video_frames('clip.mp4'))
+        cap.release.assert_called_once_with()
+
+    def test_frames_are_decoded_one_at_a_time(self):
+        from mocap import backend_instant
+        cap = mock.Mock()
+        cap.isOpened.return_value = True
+        cap.get.return_value = 30.0
+        cap.read.return_value = (True, np.zeros((8, 8, 3), np.uint8))
+        cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
+        with mock.patch.dict(sys.modules, {'cv2': cv2}):
+            frames = backend_instant._decode_video_frames('clip.mp4', max_seconds=1.0)
+            next(frames)
+            self.assertEqual(cap.read.call_count, 1)
+            frames.close()
         cap.release.assert_called_once_with()
 
 
 class FaceTrackerTests(unittest.TestCase):
-    def test_a_missing_mediapipe_is_reported_and_a_bad_task_file_is_an_error(self):
+    def test_a_missing_mediapipe_or_a_bad_task_file_is_reported_on_first_use(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = Path(tmp) / 'face_landmarker.task'
             task.write_bytes(b'not a model')
+            frame = np.zeros((8, 8, 3), np.uint8)
             with mock.patch.dict(sys.modules, {'mediapipe': None}), mock.patch('sys.stderr', io.StringIO()) as err:
                 tracker = HeadRoiFaceTracker(task)
+                self.assertEqual(err.getvalue(), '')
+                self.assertEqual(set(tracker.step_bgr(frame)), {'t', 'detected', 'semantic'})
             self.assertFalse(tracker.ready)
             self.assertIn('no face tracking', err.getvalue())
-            self.assertEqual(set(tracker.step_bgr(np.zeros((8, 8, 3), np.uint8))), {'t', 'detected', 'semantic'})
-            vision = types.SimpleNamespace(FaceLandmarkerOptions=lambda **kw: kw,
-                                           FaceLandmarker=types.SimpleNamespace(create_from_options=mock.Mock(side_effect=RuntimeError('bad task file'))))
+            create = mock.Mock(side_effect=RuntimeError('bad task file'))
+            vision = types.SimpleNamespace(FaceLandmarkerOptions=lambda **kw: kw, FaceLandmarker=types.SimpleNamespace(create_from_options=create))
             tasks_python = types.SimpleNamespace(BaseOptions=lambda **kw: kw, vision=vision)
             fake = {'cv2': types.ModuleType('cv2'), 'mediapipe': types.ModuleType('mediapipe'),
                     'mediapipe.tasks': types.SimpleNamespace(python=tasks_python), 'mediapipe.tasks.python': tasks_python,
                     'mediapipe.tasks.python.vision': vision}
-            with mock.patch.dict(sys.modules, fake), self.assertRaisesRegex(RuntimeError, 'bad task file'):
-                HeadRoiFaceTracker(task)
+            with mock.patch.dict(sys.modules, fake), mock.patch('sys.stderr', io.StringIO()) as err:
+                tracker = HeadRoiFaceTracker(task)
+                create.assert_not_called()
+                self.assertFalse(tracker.step_bgr(frame)['detected'])
+                tracker.step_bgr(frame)
+            create.assert_called_once()
+            self.assertFalse(tracker.ready)
+            self.assertIn('bad task file', err.getvalue())
+
+    def test_a_live_stream_builds_no_face_tracker_until_a_frame_asks_for_face(self):
+        from mocap.backend_instant import InstantHmrBackend
+        with tempfile.TemporaryDirectory() as empty:
+            be = InstantHmrBackend(weights_dir=empty)
+        be._pose_filter_cls = lambda kind: None
+        self.assertIsNone(be._get_stream('tab1', 0.0)['face'])
+
+
+class BackendConstructionTests(unittest.TestCase):
+    def test_instant_backend_loads_no_model_before_its_first_use(self):
+        from mocap.backend_instant import InstantHmrBackend
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('instanthmr-medium-fit1.onnx', 'mhr-body.onnx', 'yolox_tiny.onnx'):
+                (Path(tmp) / name).write_bytes(b'')
+            with mock.patch.dict(sys.modules, {'cv2': None, 'onnxruntime': None}):
+                be = InstantHmrBackend(weights_dir=tmp)
+        self.assertTrue(be.weights_ready)
+        self.assertFalse(be._loaded)
+
+    def test_gemx_is_ready_with_the_body_inputs_it_opens_and_without_fah(self):
+        from mocap.backend_gemx_fah import GemxFahBackend
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'gemx').mkdir()
+            (root / 'gemx/motion_native77_e774_s292175.ckpt').write_bytes(b'')
+            for rel in ('fah/fah/model.pt', 'fah/fah/config.json', 'sam-3d-body-dinov3/model_config.yaml'):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_bytes(b'')
+            self.assertFalse(GemxFahBackend(weights_dir=root).weights_ready)
+            (root / 'gemx/body_s240000.ckpt').write_bytes(b'')
+            self.assertFalse(GemxFahBackend(weights_dir=root).weights_ready)
+            (root / 'gemx/yolox_humanart.onnx').write_bytes(b'')
+            (root / 'soma').mkdir()
+            shutil.rmtree(root / 'fah')
+            gx = GemxFahBackend(weights_dir=root)
+            self.assertTrue(gx.weights_ready)
+            self.assertFalse(gx.hands_ready)
 
 
 class NoWeightsTests(unittest.TestCase):

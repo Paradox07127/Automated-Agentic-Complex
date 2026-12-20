@@ -1,6 +1,7 @@
-"""CUDA high-precision GEM-X (Body Motion + Contact/IK) + FAH (3D Hands) + FaceTracker backend."""
+"""CUDA high-precision GEM-X (Body + Contact) + FAH (3D Hands) + FaceTracker backend."""
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ class GemxFahBackend:
         self.fah_repo = Path(fah_repo) if fah_repo else None
         self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
         self.face_task_path = Path(face_task) if face_task else (self.weights_dir / 'face_landmarker.task')
+        self.device_pref = device
         self._device = device
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
         self._loaded = False
@@ -35,8 +37,12 @@ class GemxFahBackend:
         return self.weights_dir / 'gemx/body_s240000.ckpt'
 
     @property
-    def motion_ckpt(self):
-        return self.weights_dir / 'gemx/motion_native77_e774_s292175.ckpt'
+    def det_model(self):
+        return self.weights_dir / 'gemx/yolox_humanart.onnx'
+
+    @property
+    def soma_dir(self):
+        return self.weights_dir / 'soma'
 
     @property
     def fah_dir(self):
@@ -44,8 +50,7 @@ class GemxFahBackend:
 
     @property
     def weights_ready(self):
-        has_gemx = self.body_ckpt.is_file() or self.motion_ckpt.is_file()
-        return has_gemx and self.hands_ready
+        return self.body_ckpt.is_file() and self.det_model.is_file() and self.soma_dir.is_dir()
 
     @property
     def hands_ready(self):
@@ -72,19 +77,15 @@ class GemxFahBackend:
         from gem.common.detectors import YOLOXONNX
         from gem.pose.api import body_config, load_pose_predictor
 
-        det_model = self.weights_dir / 'gemx/yolox_humanart.onnx'
-        soma_dir = self.weights_dir / 'soma'
         dev = 'cuda' if self._device != 'cpu' and torch.cuda.is_available() else 'cpu'
 
-        self._detector = YOLOXONNX(str(det_model), device='cpu')
+        self._detector = YOLOXONNX(str(self.det_model), device='cpu')
         self._predictor = load_pose_predictor(
             self.body_ckpt,
             body_config(),
-            soma_assets=soma_dir,
+            soma_assets=self.soma_dir,
             device=dev,
         )
-        # GEM-X stays on CUDA or the CPU; FAH alone also runs on Core ML / MPS.
-        self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self._device)
         self._torch = torch
         self._device = dev
         self._loaded = True
@@ -103,9 +104,12 @@ class GemxFahBackend:
         return [float(x0 + x1) * 0.5, float(y0 + y1) * 0.5, max(float(max(x1 - x0, y1 - y0)) * 1.2, 16.0)]
 
     def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
+        use_hands = include_hands and self.hands_ready
         self._ensure_loaded()
+        if use_hands and self._fah_model is None:
+            # GEM-X stays on CUDA or the CPU; FAH alone also runs on Core ML / MPS.
+            self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         t0 = time.perf_counter()
-        frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
         dt = 1.0 / max(1, fps)
         self._face_tracker.reset()
 
@@ -113,22 +117,23 @@ class GemxFahBackend:
         hand_frames = []
         face_frames = []
 
-        for f_idx, bgr in enumerate(frames):
-            box_xys = self._detect_box_xys(self._detector, bgr)
-            rgb = np.ascontiguousarray(bgr[..., ::-1])
-            with self._torch.inference_mode():
-                pred = self._predictor.predict(rgb, [box_xys])
-            j3 = pred.joints_camera[0].detach().cpu().numpy().astype(np.float32)
-            # OpenCV camera coords are Y-down / Z-forward -> canonical RH Y-up (x, -y, -z)
-            j3[:, 1] *= -1.0
-            j3[:, 2] *= -1.0
-            seq_joints.append(j3)
+        with closing(_decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)) as frames:
+            for f_idx, bgr in enumerate(frames):
+                box_xys = self._detect_box_xys(self._detector, bgr)
+                rgb = np.ascontiguousarray(bgr[..., ::-1])
+                with self._torch.inference_mode():
+                    pred = self._predictor.predict(rgb, [box_xys])
+                j3 = pred.joints_camera[0].detach().cpu().numpy().astype(np.float32)
+                # OpenCV camera coords are Y-down / Z-forward -> canonical RH Y-up (x, -y, -z)
+                j3[:, 1] *= -1.0
+                j3[:, 2] *= -1.0
+                seq_joints.append(j3)
 
-            if include_hands:
-                hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
+                if use_hands:
+                    hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
 
-            if include_face:
-                face_frames.append(self._face_tracker.step_bgr(bgr, dt=dt, t=f_idx * dt))
+                if include_face:
+                    face_frames.append(self._face_tracker.step_bgr(bgr, dt=dt, t=f_idx * dt))
 
         joints3d = np.stack(seq_joints, axis=0)
         vl = np.linalg.norm(np.diff(joints3d[:, 69], axis=0, prepend=joints3d[:1, 69]), axis=-1) * fps
@@ -138,5 +143,5 @@ class GemxFahBackend:
         cr = ((vr < 0.30) & (joints3d[:, 74, 1] <= min_y + 0.14)).astype(np.float32)
         contacts = np.column_stack([cl, cl, cr, cr])
 
-        return pack_sequence('soma77', joints3d, contacts, fps, 'gemx_fah', t0, hands=stack_hands(hand_frames) if include_hands else None,
+        return pack_sequence('soma77', joints3d, contacts, fps, 'gemx_fah', t0, hands=stack_hands(hand_frames) if use_hands else None,
                              face_frames=face_frames if include_face else None)

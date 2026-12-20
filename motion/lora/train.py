@@ -421,7 +421,18 @@ def train(args):
     base = []
 
     def evaluate(step):
+        # generation seeds the global torch RNG per request: without the restore every training interval would replay one stream
+        rng, cuda_rng, training = torch.get_rng_state(), torch.cuda.get_rng_state(), net.training
+        try:
+            evaluate_isolated(step)
+        finally:
+            torch.set_rng_state(rng)
+            torch.cuda.set_rng_state(cuda_rng)
+            net.train(training)
+
+    def evaluate_isolated(step):
         swap_ema()
+        model.eval()
         res = {'step': step, **{f'val_{name}': val_losses(s['val']) for name, s in sets.items() if s['val']}}
         tuned = generate_all()
         swap_ema()
@@ -500,10 +511,7 @@ def train(args):
         if step % CKPT_EVERY == 0 or step == args.steps:
             checkpoint(step)
     config = {'name': out.name, 'rank': args.rank, 'alpha': args.alpha, 'layers': layers, 'targets': args.targets, 'entries': entries,
-              'text_encoder': cache['encoder'],
-              'data_manifest_sha256': bk.file_sha256(Path(args.data)/'manifest.jsonl'),
-              'retain_manifest_sha256': bk.file_sha256(Path(args.retain)/'manifest.jsonl') if args.retain else None,
-              'steps': args.steps}
+              'text_encoder': cache['encoder'], 'steps': args.steps}
     save_replace({'config': config, 'tensors': {k: v.detach().cpu() for k, v in ema.items()}}, out/'lora.pt')
     print('DONE', json.dumps({k: v for k, v in config.items() if k not in ('layers', 'entries')}), flush=True)
 

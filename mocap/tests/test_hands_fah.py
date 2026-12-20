@@ -84,7 +84,7 @@ def _weights(root, *, fah=True, coreml=False, gemx=False):
 
 
 def _frames():
-    return [np.zeros((48, 64, 3), dtype=np.uint8) for _ in range(FRAMES)]
+    return (np.zeros((48, 64, 3), dtype=np.uint8) for _ in range(FRAMES))
 
 
 def _instant(weights_dir):

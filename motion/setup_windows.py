@@ -136,8 +136,10 @@ def main():
     projection = pt.with_suffix('.safetensors')
     if not projection.exists():
         fetch_hf(repo, revision, name, pt)
+        part = projection.with_name(projection.name + '.part')
         run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
-                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(projection)])
+                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
+        part.replace(projection)
         pt.unlink()
 
     fetch_hf(*GGUF, f'Qwen3-8B-{args.quant}.gguf', models / f'Qwen3-8B-{args.quant}.gguf')
@@ -146,12 +148,18 @@ def main():
     if not server.exists():
         archive = models / LLAMA[0].rsplit('/', 1)[1]
         fetch(LLAMA[0], archive, LLAMA[1])
+        part = server.parent.with_name(server.parent.name + '.part')
+        if part.exists():
+            shutil.rmtree(part)
         with zipfile.ZipFile(archive) as z:
-            z.extractall(server.parent)
+            z.extractall(part)
         archive.unlink()
-        if not server.exists():
-            shutil.rmtree(server.parent)
+        if not (part / server.name).exists():
+            shutil.rmtree(part)
             fail(f'{LLAMA[0]} has no llama-server.exe at its top level')
+        if server.parent.exists():  # left by an extraction that stopped before llama-server.exe
+            shutil.rmtree(server.parent)
+        part.rename(server.parent)
 
     bat = Path(__file__).resolve().parent / 'run_windows.bat'
     extra = '' if args.quant == 'Q4_K_M' else f' --text-model "{models / f"Qwen3-8B-{args.quant}.gguf"}"'

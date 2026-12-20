@@ -135,6 +135,14 @@ class BackendRouter:
             return self.backends[requested]
         raise BadRequest(f'engine_unavailable:{requested}')
 
+    def pick_stream(self, requested):
+        """pick for live frames: auto takes the first backend that streams, the default one first."""
+        if requested in (None, '', 'auto'):
+            for backend in (self.backends[self.default_backend], *self.backends.values()):
+                if hasattr(backend, 'step_frame'):
+                    return backend
+        return self.pick(requested)
+
     def health(self):
         active = self.backends[self.default_backend]
         return {
@@ -200,8 +208,10 @@ class Worker:
                 if not isinstance(exc, ValueError):
                     traceback.print_exc()
             finally:
+                job.fn = None
                 self.release()
                 job.done.set()
+                del job
 
 
 def make_handler(worker, token):
@@ -289,7 +299,7 @@ def make_handler(worker, token):
                 if not math.isfinite(dt):
                     raise BadRequest('dt must be a finite number')
                 dt = min(max(dt, 1.0 / 60.0), 0.25)
-                backend = worker.router.pick(engine)
+                backend = worker.router.pick_stream(engine)
                 if not hasattr(backend, 'step_frame'):
                     raise BadRequest(f'streaming_unsupported:{backend.name}')
             except ValueError as exc:

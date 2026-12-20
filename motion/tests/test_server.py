@@ -108,6 +108,23 @@ class ServerTest(unittest.TestCase):
 
         self.assertNotEqual(cache('model-q4.gguf'), cache('model-q6.gguf'))
 
+    def test_a_text_encoder_option_the_backend_would_ignore_is_refused(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        token = tmp / 'token'
+        token.write_text(TOKEN, encoding='utf-8')
+        for extra in (['--backend', 'kimodo', '--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p'],
+                      ['--backend', 'kimodo', '--text-model', 'm'], ['--backend', 'kimodo', '--llama-server', 'l'],
+                      ['--backend', 'ardy', '--text-projection', 'p'], ['--backend', 'ardy', '--embed-cache', 'c']):
+            with self.subTest(extra=extra):
+                argv = ['server.py', '--token-file', str(token), *extra]
+                with mock.patch.object(sys, 'argv', argv), mock.patch.object(server, 'serve'), \
+                        mock.patch('sys.stderr', io.StringIO()) as err, redirect_stdout(io.StringIO()), \
+                        mock.patch.dict(sys.modules, {'backend_kimodo': types.SimpleNamespace(KimodoBackend=mock.Mock(return_value=FakeBackend()))}), \
+                        self.assertRaises(SystemExit) as caught:
+                    server.main()
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn('text', err.getvalue())
+
     def test_missing_or_wrong_token_is_401(self):
         self.start(FakeBackend())
         for token in [None, 'wrong', TOKEN+'x']:
@@ -301,6 +318,49 @@ class TextEncoderTest(unittest.TestCase):
         self.assertIsNotNone(lazy.cache.get('wave'))
         self.assertEqual(list(self.tmp.iterdir()), [])
 
+    def test_an_unreadable_cache_file_starts_an_empty_cache(self):
+        path = self.tmp / 'embed-cache.npz'
+        path.write_bytes(b'not a zip')
+        with mock.patch('sys.stderr', io.StringIO()) as err:
+            cache = self.mod.EmbedCache(path)
+        self.assertEqual(len(cache), 0)
+        self.assertIn(str(path), err.getvalue())
+
+
+class BenchTest(unittest.TestCase):
+    def test_a_redirect_to_another_origin_drops_the_token(self):
+        import bench
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = []
+
+        class Target(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                seen.append(self.headers.get('Authorization'))
+                self.send_response(200)
+                self.send_header('Content-Length', '2')
+                self.end_headers()
+                self.wfile.write(b'{}')
+
+        target = ThreadingHTTPServer(('127.0.0.1', 0), Target)
+
+        class Origin(Target):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header('Location', f'http://localhost:{target.server_address[1]}/v1/health')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+        origin = ThreadingHTTPServer(('127.0.0.1', 0), Origin)
+        for srv in (target, origin):
+            threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+        bench.Client(f'http://127.0.0.1:{origin.server_address[1]}', TOKEN).request('/v1/health', timeout=5)
+        self.assertEqual(seen, [None])
+
 
 class Download:
     """urlopen's response for body."""
@@ -359,8 +419,8 @@ class SetupFetchTest(unittest.TestCase):
         (self.dir / 'venv' / 'bin').mkdir(parents=True)
         (self.dir / 'venv' / 'bin' / 'python3').touch()
         projection = (models / 'kimodo-qwen3-projection' / self.setup.PROJECTION[2]).with_suffix('.safetensors')
-        projection.parent.mkdir(parents=True)
-        projection.touch()
+        mlx = models / 'Qwen3-8B-8bit'
+        (mlx.with_name(mlx.name + '.part') / 'stale').mkdir(parents=True)
         fetched, commands = [], []
 
         def fetch_hf_repo(repo, revision, dest):
@@ -368,13 +428,26 @@ class SetupFetchTest(unittest.TestCase):
             (dest / 'config.json').parent.mkdir(parents=True, exist_ok=True)
             (dest / 'config.json').write_text('{}', encoding='utf-8')
 
+        def fetch_hf(repo, revision, name, dest):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.touch()
+
+        def run(step, command, **kwargs):
+            # mlx_lm convert refuses an existing directory; save_file writes one file
+            commands.append((step, command))
+            if step == 'qwen':
+                Path(command[5]).mkdir()
+            if step == 'projection':
+                Path(command[-1]).touch()
+
         memsize = types.SimpleNamespace(stdout=str(32 * 1024 ** 3))
         with mock.patch.object(sys, 'argv', ['setup_mac.py', str(self.dir)]), \
                 mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(sys, 'version_info', (3, 12)), \
                 mock.patch.object(setup_mac.os, 'uname', lambda: types.SimpleNamespace(machine='arm64')), \
                 mock.patch.object(setup_mac.subprocess, 'run', lambda *a, **k: memsize), \
                 mock.patch.object(self.setup, 'fetch_hf_repo', fetch_hf_repo), \
-                mock.patch.object(self.setup, 'run', lambda step, command, **k: commands.append((step, command))), \
+                mock.patch.object(self.setup, 'fetch_hf', fetch_hf), \
+                mock.patch.object(self.setup, 'run', run), \
                 redirect_stdout(io.StringIO()):
             setup_mac.main()
         source = models / 'Qwen3-8B'
@@ -382,8 +455,13 @@ class SetupFetchTest(unittest.TestCase):
         qwen = next(command for step, command in commands if step == 'qwen')
         self.assertIn(str(source), qwen)
         self.assertNotIn(setup_mac.QWEN[0], qwen)
-        self.assertIn(str(models / 'Qwen3-8B-8bit'), qwen)
+        self.assertNotIn(str(mlx), qwen)
         self.assertFalse(source.exists())
+        projection_command = next(command for step, command in commands if step == 'projection')
+        self.assertNotIn(str(projection), projection_command)
+        self.assertEqual([p.name for p in models.iterdir() if p.name.endswith('.part')], [])
+        self.assertEqual([p.name for p in projection.parent.iterdir()], [projection.name])
+        self.assertEqual(list(mlx.iterdir()), [])
 
 
 class ReadLoraTest(unittest.TestCase):
