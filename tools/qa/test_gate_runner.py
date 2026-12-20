@@ -863,7 +863,8 @@ class SuiteTimeout(unittest.TestCase):
             log = (root / 'logs/mods/test_a.py.log').read_text(encoding='utf-8')
         self.assertLess(time.monotonic() - start, 20)
         self.assertEqual(result.status, 'FAIL')
-        self.assertIn('timed out after 1 s', log)
+        # The limit is 10 times the module's first run, at least MODULE_FLOOR.
+        self.assertRegex(log, r'timed out after [0-9.]+ s')
         # faulthandler's dump on SIGABRT: where each thread stood when the module was stopped.
         self.assertIn('Fatal Python error: Aborted', log)
         self.assertIn('File "<string>", line 1', log)
