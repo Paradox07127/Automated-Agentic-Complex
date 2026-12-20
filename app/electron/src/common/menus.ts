@@ -1,10 +1,94 @@
 // What the tray menu, the character menu and the menu bar icon are built from.
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { asObject, errorText, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 import type { ChildState } from './agentd.ts';
+import type { AgentdApi } from './c6.ts';
+import { parseJson } from './json.ts';
+import type { StreamEvent } from './page.ts';
 
 export interface MenuOption { id: string; name: string }
 
 /** A 最近消息 entry. */
 export interface MenuAnnouncement { id: string; text: string; time: string; unread: boolean }
+
+/** Her line or thought the bubble put away unseen, as agentd hands it back for the bubble to show again. */
+export interface UnreadItem { kind: 'line' | 'thought'; id: string; text: string }
+
+/** agentd's `UnreadItem`, null when `v` is not one. */
+export function unreadItem(v: unknown): UnreadItem | null {
+  const o = asObject(v);
+  return o && (o.kind === 'line' || o.kind === 'thought') && typeof o.id === 'string' && typeof o.text === 'string'
+    ? { kind: o.kind, id: o.id, text: o.text } : null;
+}
+
+interface InboxRow { id: string; text: string; at: number; sessionId: string | null; unread: boolean }
+
+/** agentd's `/desktop/inbox` as it last answered or its feed `inbox` event last carried it: 最近消息's rows and the status
+ *  chip's 未读. A pick and 全部标为已读 go to agentd, and show once its next `inbox` event comes. */
+export class Inbox {
+  private rowsNow: InboxRow[] = [];
+  private unreadNow: { count: number; text: string } | null = null;
+  /** Called after each change. */
+  onChange: (() => void) | null = null;
+  private readonly agentd: Pick<AgentdApi, 'json'> | null;
+  private readonly log: (line: string) => void;
+
+  constructor(agentd: Pick<AgentdApi, 'json'> | null, log: (line: string) => void) {
+    this.agentd = agentd;
+    this.log = log;
+  }
+
+  /** A `/feed` event: an `inbox` is taken, and each connection's opening `stream` reads it again. */
+  receive(e: StreamEvent): void {
+    if (e.event === 'inbox') this.take(parseJson(e.data));
+    else if (e.event === 'stream') void this.send('GET', '/desktop/inbox').then((body) => { if (body) this.take(body); });
+  }
+
+  /** The submenu's rows, newest first, at the local `HH:mm` each came. */
+  rows(): MenuAnnouncement[] {
+    return this.rowsNow.map((x) => ({ id: x.id, text: x.text, time: formatClock(x.at * 1000), unread: x.unread }));
+  }
+
+  /** `desktop.onState`'s `unread`: how many, and the newest one's text; null with none. */
+  unread(): { count: number; text: string } | null {
+    return this.unreadNow;
+  }
+
+  /** Marks it read; the session it selects, null without one or when it is gone. */
+  open(id: string): string | null {
+    void this.send('POST', '/desktop/inbox/read', { id });
+    return this.rowsNow.find((x) => x.id === id)?.sessionId ?? null;
+  }
+
+  markAllRead(): void {
+    void this.send('POST', '/desktop/inbox/read', { all: true });
+  }
+
+  private take(v: unknown): void {
+    const o = asObject(v), unread = asObject(o?.unread);
+    if (!o || !Array.isArray(o.recent)) return;
+    this.rowsNow = o.recent.flatMap((r) => {
+      const x = asObject(r), at = finiteNumber(x?.at);
+      return x && typeof x.id === 'string' && typeof x.text === 'string' && at !== null && typeof x.unread === 'boolean'
+        ? [{ id: x.id, text: x.text, at, sessionId: typeof x.session_id === 'string' ? x.session_id : null, unread: x.unread }] : [];
+    });
+    this.unreadNow = unread && typeof unread.count === 'number' && typeof unread.text === 'string' ? { count: unread.count, text: unread.text } : null;
+    this.onChange?.();
+  }
+
+  /** The 200 body, else null with the failure logged. */
+  private async send(method: string, path: string, body?: unknown): Promise<Record<string, unknown> | null> {
+    if (!this.agentd) return null;
+    try {
+      const reply = await this.agentd.json(method, path, body);
+      if (reply.status === 200) return reply.body;
+      this.log(`inbox ${method} ${path} answered ${reply.status}`);
+    } catch (e) {
+      this.log(`inbox ${method} ${path} failed: ${errorText(e)}`);
+    }
+    return null;
+  }
+}
 
 export interface MenuState {
   recent: MenuAnnouncement[];

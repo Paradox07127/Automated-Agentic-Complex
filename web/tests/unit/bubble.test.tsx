@@ -487,6 +487,13 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
   });
 });
 
+/** The bodies the bubble posted to agentd's `/desktop/inbox/unread`, one call each, read from a pass-through spy. */
+const unreadCalls = (request: { mock: { calls: unknown[][] } }) => ({
+  get mock() {
+    return { calls: request.mock.calls.filter((c) => c[1] === '/desktop/inbox/unread').map((c) => [c[2]]) };
+  },
+});
+
 describe('her own line or thought put away unseen goes unread for the status chip', () => {
   const OWN = { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 };
   const ASK = '要不要我帮你把报错整理一下？';
@@ -495,7 +502,7 @@ describe('her own line or thought put away unseen goes unread for the status chi
   it('a thought or her own line its timer put away is reported; a reply to the user and a line in the subtitle bar are not', async () => {
     vi.useFakeTimers();
     const b = mountBubble();
-    const unread = vi.spyOn(b.bridge.desktop, 'unread');
+    const unread = unreadCalls(vi.spyOn(b.bridge.agentd, 'request'));
     await b.presence(presenceOf());
     await run(lingerMs(THOUGHT.text) + 100);
     expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }]]);
@@ -508,7 +515,7 @@ describe('her own line or thought put away unseen goes unread for the status chi
     b.dock();
     await b.line('d-2', ASK, true, OWN);
     await run(lingerMs(ASK) + 100);
-    expect(unread).toHaveBeenCalledTimes(2);
+    expect(unread.mock.calls).toHaveLength(2);
   });
 });
 

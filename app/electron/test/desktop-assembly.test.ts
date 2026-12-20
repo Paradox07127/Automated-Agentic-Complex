@@ -52,7 +52,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
   cursorDip?: () => { x: number; y: number }; clickThroughAll?: () => boolean; systemPaused?: () => boolean;
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
-  recent?: DesktopOptions['recent']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect;
+  unread?: DesktopOptions['unread']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect;
   hidden?: () => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
@@ -83,7 +83,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     cursorDip: o.cursorDip ?? (() => ({ x: 0, y: 0 })), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: o.clickThroughAll ?? (() => false),
     systemPaused: o.systemPaused ?? (() => false),
     mouseDowns: o.mouseDowns ?? (() => () => {}),
-    recent: o.recent ?? { rows: () => [], open() {}, markAllRead() {} },
+    unread: o.unread ?? (() => null),
     dockChanged: o.dockChanged ?? (() => {}),
     ringOpened: o.ringOpened ?? (() => {}),
     notifier: { post: async () => true, withdraw() {} },
@@ -176,25 +176,31 @@ test('the 快速输入 hot key at start is the one the shell\'s config cache hol
   }
 });
 
-test('desktop.unread from the bubble starts the chip and counts in desktop.onState; openUnread reopens the newest in the bubble; a reply drops one', async () => {
-  const h = setup(['--no-attention'], { request: async () => ({ status: 202, body: JSON.stringify({ line_id: 'u1', trace_id: 't1', generation: 1 }) }) });
+test('agentd\'s 未读 counts in desktop.onState and starts the chip; openUnread reopens in the bubble the item agentd hands back', async () => {
+  let unread: { count: number; text: string } | null = null;
+  let item: unknown = { kind: 'thought', id: 't2', text: '想到一件事。' };
+  const posts: string[] = [];
+  const h = setup(['--no-attention'], { unread: () => unread, request: async (method, path) => {
+    posts.push(`${method} ${path}`);
+    return path === '/desktop/inbox/unread/open' ? { status: 200, body: JSON.stringify({ item }) } : { status: 503, body: '{}' };
+  } });
   h.desktop.start();
   h.desktop.notice('开始');
   const states = h.watchState();
-  const unread = () => (states.at(-1) as { unread: unknown }).unread;
-  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'line', id: 'l1', text: '第一句。' }]), null);
-  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'thought', id: 't2', text: '想到一件事。' }]), null);
-  assert.deepEqual(unread(), { count: 2, text: '想到一件事。' });
+  unread = { count: 2, text: '想到一件事。' };
+  h.desktop.inboxChanged();
+  assert.deepEqual((states.at(-1) as { unread: unknown }).unread, { count: 2, text: '想到一件事。' });
   assert.deepEqual(h.watch('/chip', 'desktop.onState').map((s) => (s as { unread: unknown }).unread), [{ count: 2, text: '想到一件事。' }]);
   const commands = h.watch('/bubble', 'desktop.onCommand');
+  const reopened = () => commands.filter((c) => (c as { kind: string }).kind === 'reopen');
   assert.equal(await h.call('/chip', 'desktop.action', ['openUnread']), null);
-  assert.deepEqual(commands.filter((c) => (c as { kind: string }).kind === 'reopen'), [{ kind: 'reopen', item: { kind: 'thought', id: 't2', text: '想到一件事。' } }]);
-  assert.deepEqual(unread(), { count: 1, text: '第一句。' });
-  assert.deepEqual(await h.call('/bubble', 'desktop.say', [{ text: '好', attachWindow: false, noMemory: false, replyTo: { kind: 'line', id: 'l1' } }]), { ok: true });
-  assert.equal(unread(), null);
+  await settle();
+  assert.deepEqual(reopened(), [{ kind: 'reopen', item: { kind: 'thought', id: 't2', text: '想到一件事。' } }]);
+  item = null;
   assert.equal(await h.call('/chip', 'desktop.action', ['openUnread']), null);
-  assert.equal(commands.filter((c) => (c as { kind: string }).kind === 'reopen').length, 1);
-  await assert.rejects(async () => h.call('/bubble', 'desktop.unread', [{ kind: 'card', id: 'c1', text: 'x' }]), /invalid_args/);
+  await settle();
+  assert.equal(reopened().length, 1);
+  assert.deepEqual(posts.filter((p) => p.includes('/desktop/inbox')), ['POST /desktop/inbox/unread/open', 'POST /desktop/inbox/unread/open']);
   h.done();
 });
 
@@ -203,12 +209,12 @@ test('with 状态图标 off neither a presence nor an unread starts the chip; tu
   let showPresence = false;
   const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
   const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }),
-    state: () => ({ showPresence }) });
+    state: () => ({ showPresence }), unread: () => ({ count: 1, text: '第一句。' }) });
   h.desktop.start();
   h.desktop.pushState();
   await settle();
   h.desktop.notice('开始');
-  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'line', id: 'l1', text: '第一句。' }]), null);
+  h.desktop.inboxChanged();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), []);
   showPresence = true;
   h.desktop.pushState();

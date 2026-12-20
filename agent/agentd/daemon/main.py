@@ -586,6 +586,8 @@ def main(secret_store=None):
     server.user_plugins.scan()
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
+    server.inbox.keep(state_dir / "inbox.json", os.environ.get("AGENTD_SHELL_LAUNCH"))
+    threading.Thread(target=server.inbox.follow, args=(server.feed, server._stopped), name="inbox", daemon=True).start()
     step("open.server")
     server.startup_stage, server.degraded = "init", []
     # A previous run's files would hand clients its tokens until publishing writes this run's.

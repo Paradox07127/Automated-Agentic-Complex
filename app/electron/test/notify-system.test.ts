@@ -2,7 +2,7 @@
 // notifications: no test posts a real one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
+import { Inbox } from '../src/common/menus.ts';
 import { type SystemNote, StackSource } from '../src/common/stack-source.ts';
 import type { NoteContent } from '../src/common/notify.ts';
 import { SystemNotifier } from '../src/main/notify/system.ts';
@@ -35,7 +35,9 @@ class Harness {
   answer: 'show' | 'failed' | null = 'show';
   /** Whether the system's notification setting reads as allowed. */
   granted = true;
-  recent = new RecentAnnouncements();
+  /** The inbox reads asked of agentd. */
+  reads: unknown[] = [];
+  recent = new Inbox({ json: async (_method, _path, body) => { this.reads.push(body); return { status: 200, body: { session_id: null } }; } }, () => {});
   notifier = new SystemNotifier({
     supported: () => this.supported,
     granted: async () => this.granted,
@@ -74,10 +76,8 @@ test('post: false when the system refused it (notifications turned off) or has n
 
 test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
   const h = new Harness();
-  const announce = (seq: number, extra: Record<string, unknown> = {}) => h.recent.receive({ event: 'announce', id: String(seq),
-    data: JSON.stringify({ seq, level: 'P1', kind: 'task', headline: `第 ${seq} 条`, speak: false, ...extra }) }, 0);
-  announce(1, { session_id: 's 1' });
-  announce(2);
+  const row = (seq: number, session: string | null) => ({ id: `announce-${seq}`, text: `第 ${seq} 条`, at: 0, session_id: session, unread: true });
+  h.recent.receive({ event: 'inbox', id: '1', data: JSON.stringify({ seq: 1, unread: null, recent: [row(2, null), row(1, 's 1')] }) });
   await h.notifier.post(note({ id: 'announce-1', sessionId: 'other', traceId: 't-1' }));
   await h.notifier.post(note({ id: 'announce-2', traceId: 't-2' }));
   await h.notifier.post(note({ id: 'announce-3', sessionId: 's-3' }));
@@ -85,7 +85,7 @@ test('click: its 最近消息 entry first, marked read, selecting its session; o
   for (const n of h.notes) n.emit('click', {});
   assert.deepEqual(h.opened, ['/overview?sel=s%201&focus=task-s%201', '/diag?tab=turns&turn=t-2',
     '/overview?sel=s-3&focus=task-s-3']);
-  assert.deepEqual(h.recent.rows().map((r) => [r.id, r.unread]), [['announce-2', false], ['announce-1', false]]);
+  assert.deepEqual(h.reads, [{ id: 'announce-1' }, { id: 'announce-2' }, { id: 'announce-3' }]);
 });
 
 test('withdraw: closes the held notifications it names, once; a clicked one is no longer held', async () => {

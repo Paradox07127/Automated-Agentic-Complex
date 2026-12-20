@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ObservationState } from '../src/common/desktop-action.ts';
-import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
+import { Inbox } from '../src/common/menus.ts';
 import type { SwitchOutcome } from '../src/common/switch.ts';
 import { iconBitmap } from '../src/main/menus/icon.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
@@ -49,7 +49,7 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
     openMain: (route) => calls.push(`openMain ${route}`), quit: () => calls.push('quit'),
     notice: (id, title) => calls.push(`notice ${id} ${title}`),
     setIcon: (icon) => icons.push(icon),
-    recent: new RecentAnnouncements(),
+    recent: new Inbox(null, () => {}),
     ...over,
   };
   const menus = shellMenus(options);
@@ -80,14 +80,15 @@ test('a character pick that fails says why on the stack; one that switched or wa
   assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);
 });
 
-const announce = (seq: number, extra: Record<string, unknown> = {}) => ({ event: 'announce', id: String(seq),
-  data: JSON.stringify({ seq, level: 'P2', kind: 'session_done', headline: `第 ${seq} 条`, speak: false, ...extra }) });
+/** agentd's feed `inbox` event with these 最近消息 rows (at: local 14:mm on 2026-11-20). */
+const inboxEvent = (rows: [number, number, string | null, boolean][]) => ({ event: 'inbox', id: '1', data: JSON.stringify({ seq: 1, unread: null,
+  recent: rows.map(([n, m, session, unread]) => ({ id: `announce-${n}`, text: `第 ${n} 条`, at: new Date(2026, 10, 20, 14, m).getTime() / 1000, session_id: session, unread })) }) });
 
-test('最近消息: the history\'s rows, newest first; one opened is read and selects its session; 全部标为已读', () => {
-  const recent = new RecentAnnouncements();
+test('最近消息: agentd\'s rows, newest first; a pick asks agentd to mark it read and selects its session; 全部标为已读', async () => {
+  const posts: string[] = [];
+  const recent = new Inbox({ json: async (method, path, body) => { posts.push(`${method} ${path} ${JSON.stringify(body)}`); return { status: 200, body: { session_id: null } }; } }, () => {});
   const h = setup({ recent });
-  recent.receive(announce(1, { session_id: 'own:a&b' }), new Date(2026, 10, 20, 14, 35).getTime());
-  recent.receive(announce(2), new Date(2026, 10, 20, 14, 36).getTime());
+  recent.receive(inboxEvent([[2, 36, null, true], [1, 35, 'own:a&b', true]]));
   const s = h.menus.state();
   assert.deepEqual(s.recent, [{ id: 'announce-2', text: '第 2 条', time: '14:36', unread: true },
     { id: 'announce-1', text: '第 1 条', time: '14:35', unread: true }]);
@@ -98,10 +99,12 @@ test('最近消息: the history\'s rows, newest first; one opened is read and se
   click(find(rows, '● 第 2 条'));
   // SessionPanel.show(select:): the sessions route with `sel`; one without a session leads nowhere.
   assert.deepEqual(h.calls, ['openMain /overview?sel=own:a%26b&focus=task-own:a%26b']);
-  assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false]);
-  recent.receive(announce(3), Date.now());
+  recent.receive(inboxEvent([[3, 37, null, true], [2, 36, null, false], [1, 35, 'own:a&b', false]]));
   click(find(sub(trayContextMenu('mac', h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读'));
-  assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false, false]);
+  await settle();
+  assert.deepEqual(posts, ['POST /desktop/inbox/read {"id":"announce-1"}', 'POST /desktop/inbox/read {"id":"announce-2"}',
+    'POST /desktop/inbox/read {"all":true}']);
+  recent.receive(inboxEvent([[3, 37, null, false], [2, 36, null, false], [1, 35, 'own:a&b', false]]));
   assert.equal(find(sub(trayContextMenu('mac', h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读').enabled, false);
   assert.deepEqual(setup().menus.state().recent, []);
 });

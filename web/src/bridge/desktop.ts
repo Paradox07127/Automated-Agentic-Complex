@@ -131,7 +131,7 @@ export interface DesktopState {
   /** Her voice in the latest utterances, by the utterance_id the `/feed` line carries: `playing` from a clause's started,
    *  `ended` at its ended, `stopped` at interrupted or failed. */
   playback?: Record<string, 'playing' | 'ended' | 'stopped'>;
-  /** Her lines and thoughts the bubble put away unseen: how many, and the newest one's text; null with none. */
+  /** agentd's `/desktop/inbox` `unread`: her lines and thoughts the bubble put away unseen, how many and the newest one's text. */
   unread?: { count: number; text: string } | null;
 }
 
@@ -205,21 +205,6 @@ export interface DesktopOps {
   action(name: DesktopActionName, arg?: string): Promise<void>;
   /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. */
   notice(text: string): void;
-  /** Her line or thought the bubble's timer put away before the user looked at it; the status chip counts it. */
-  unread(item: UnreadItem): void;
-  /** 最近消息: the last 20 announcements, newest first. */
-  onRecent(cb: (rows: RecentAnnouncement[]) => void): Unsubscribe;
-  /** Marks one read and opens its session in the main window when it has one. */
-  openAnnouncement(id: string): Promise<void>;
-  markAllRead(): Promise<void>;
-}
-
-/** A 最近消息 row; `time` is the local `HH:mm` it came at. */
-export interface RecentAnnouncement {
-  id: string;
-  text: string;
-  time: string;
-  unread: boolean;
 }
 
 /** Her own line (`line_id`) or a thought (thought id), as the bubble showed it. */

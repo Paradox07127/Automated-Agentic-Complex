@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "enum": [
+        "line",
+        "thought"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "text"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "kind": "thought",
+      "id": "t1",
+      "text": "构建又红了！我看了下日志，是同一个超时。"
+    }
+  ]
+}

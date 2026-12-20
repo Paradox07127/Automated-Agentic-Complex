@@ -2,9 +2,8 @@
 // items call, and the icon drawn again on each change it shows.
 import { failureReason, knownFailure } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
-import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
+import { type Inbox, iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
-import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
 import { sessionsRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
 import type { DesktopAssembly } from '../desktop/assembly.ts';
@@ -35,7 +34,7 @@ export interface ShellMenusOptions {
   /** Puts the icon in the menu bar or the notification area. */
   setIcon(icon: IconBitmap): void;
   /** 最近消息. */
-  recent: Pick<RecentAnnouncements, 'rows' | 'open' | 'markAllRead'>;
+  recent: Pick<Inbox, 'rows' | 'open' | 'markAllRead'>;
 }
 
 export interface ShellMenus {
@@ -65,7 +64,7 @@ const readable = (reason: string): string => (knownFailure(reason) ? failureReas
 
 /** 最近消息's pick, from the menu, the console or a system notification: read, and the sessions page with its session
  *  selected; false, opening nothing, for one without a session. */
-export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, openMain: (route: string) => void, id: string): boolean {
+export function openAnnouncement(recent: Pick<Inbox, 'open'>, openMain: (route: string) => void, id: string): boolean {
   const session = recent.open(id);
   if (session !== null) openMain(sessionsRoute(session));
   return session !== null;

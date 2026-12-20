@@ -44,7 +44,7 @@ import { hashQuery } from '../../ui/pageQuery';
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
-import { createFakeDesktop } from './desktop';
+import { createFakeDesktop, inboxRoutes } from './desktop';
 import { exampleRoutes } from './endpoints';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
@@ -301,7 +301,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.

@@ -1,0 +1,149 @@
+"""The desktop's 未读 (her lines and thoughts the bubble put away unseen) and 最近消息 (the last announcements, read or
+not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
+launch id: an agentd restart keeps them, a new app launch starts empty."""
+import logging
+import re
+import secrets
+import threading
+import time
+
+from fsutil import atomic_write_json, read_json
+
+LOG = logging.getLogger(__name__)
+UNREAD_LIMIT = 5
+RECENT_LIMIT = 20
+FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names; a restored one gets its run's mark
+
+
+class Inbox:
+    def __init__(self, publish, clock=time.time):
+        """publish(event, data): the /feed publish."""
+        self._publish = publish
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._path = None
+        self._launch = None
+        self._run = secrets.token_hex(4)
+        self._unread = []  # {kind, id, text}, newest first
+        self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
+        self._progress = {}  # announce slot -> ids of its entries since its last terminal, oldest first
+
+    def keep(self, path, launch):
+        """main gives it its state-dir file and the shell's launch id (None for an agentd the shell did not start): what
+        the file holds for that launch comes back, anything else is dropped."""
+        try:
+            saved = read_json(path)
+        except FileNotFoundError:
+            saved = None
+        except (OSError, ValueError):
+            LOG.warning("inbox file unreadable; taken as empty")
+            saved = None
+        with self._lock:
+            self._path, self._launch = path, launch
+            if launch is not None and isinstance(saved, dict) and saved.get("launch") == launch:
+                try:
+                    self._restore(saved)
+                except (KeyError, TypeError, AttributeError):
+                    LOG.warning("inbox file malformed; taken as empty")
+                    self._unread, self._recent, self._progress = [], [], {}
+            self._save()
+
+    def view(self):
+        """`GET /desktop/inbox` and the feed `inbox` event."""
+        with self._lock:
+            return self._view()
+
+    def announced(self, data):
+        """A feed `announce`: it leads 最近消息, unread; a terminal one takes back the entries its slot posted since the
+        last one."""
+        ident = f"announce-{data['seq']}"
+        slot = data.get("session_id") or data.get("project") or data["kind"]
+        with self._lock:
+            if data["state"] == "terminal":
+                gone = self._progress.pop(slot, [])
+                self._recent = [x for x in self._recent if x["id"] not in gone]
+            else:
+                self._progress.setdefault(slot, []).append(ident)
+            entry = {"id": ident, "text": data["headline"], "at": self._clock(), "session_id": data.get("session_id"),
+                     "unread": True}
+            self._recent = [entry, *(x for x in self._recent if x["id"] != ident)][:RECENT_LIMIT]
+            kept = {x["id"] for x in self._recent}
+            self._progress = {k: ids for k, v in self._progress.items() if (ids := [i for i in v if i in kept])}
+            self._changed()
+
+    def add_unread(self, item):
+        """Her line or thought {kind, id, text} put away unseen; the view after."""
+        with self._lock:
+            entry = {"kind": item["kind"], "id": item["id"], "text": item["text"]}
+            self._unread = [entry, *(x for x in self._unread if x["id"] != entry["id"])][:UNREAD_LIMIT]
+            self._changed()
+            return self._view()
+
+    def open_unread(self):
+        """Takes the newest unread out to show again; None with none."""
+        with self._lock:
+            if not self._unread:
+                return None
+            item = self._unread.pop(0)
+            self._changed()
+            return item
+
+    def drop_unread(self, ident):
+        """The user answered the line or thought ident."""
+        with self._lock:
+            kept = [x for x in self._unread if x["id"] != ident]
+            if len(kept) != len(self._unread):
+                self._unread = kept
+                self._changed()
+
+    def read(self, ident):
+        """Marks 最近消息's entry ident read; the session it names, None without one or when it is gone."""
+        with self._lock:
+            entry = next((x for x in self._recent if x["id"] == ident), None)
+            if entry is None:
+                return None
+            entry["unread"] = False
+            self._changed()
+            return entry["session_id"]
+
+    def read_all(self):
+        with self._lock:
+            for entry in self._recent:
+                entry["unread"] = False
+            self._changed()
+
+    def follow(self, feed, stopped):
+        """Takes each `announce` the feed publishes from now until stopped is set; main runs it on its own thread."""
+        seq = feed.seq
+        while not stopped.is_set():
+            feed.wait(seq, 1.0)
+            for item in feed.since(seq):
+                seq = item["seq"]
+                if item.get("event") == "announce":
+                    self.announced(item["data"])
+
+    def _view(self):
+        newest = self._unread[0] if self._unread else None
+        return {"unread": newest and {"count": len(self._unread), "text": newest["text"]},
+                "recent": [dict(x) for x in self._recent]}
+
+    def _changed(self):
+        self._save()
+        self._publish("inbox", self._view())
+
+    def _save(self):
+        if self._path is None:
+            return
+        try:
+            atomic_write_json(self._path, {"launch": self._launch, "run": self._run, "unread": self._unread,
+                                           "recent": self._recent, "progress": self._progress}, ensure_ascii=False)
+        except OSError as error:
+            LOG.warning("inbox not saved: %s", error)
+
+    def _restore(self, saved):
+        def mark(ident):
+            return f"{ident}.{saved['run']}" if FEED_ID.fullmatch(ident) else ident
+        self._unread = [{"kind": x["kind"], "id": x["id"], "text": x["text"]} for x in saved["unread"]]
+        self._recent = [{"id": mark(x["id"]), "text": x["text"], "at": x["at"], "session_id": x["session_id"],
+                         "unread": x["unread"]} for x in saved["recent"]]
+        self._progress = {slot: [mark(i) for i in ids] for slot, ids in saved["progress"].items()}

@@ -1,0 +1,36 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "all": {
+          "const": true
+        }
+      },
+      "required": [
+        "all"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "id": "announce-41"
+    },
+    {
+      "all": true
+    }
+  ]
+}

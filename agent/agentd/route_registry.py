@@ -88,6 +88,7 @@ COMPONENTS = "api.components"
 CODEX = "api.codex"
 PLAY = "api.play"
 LIVE = "live.routes"
+INBOX = "api.inbox"
 
 
 PLUGIN_PREFIXES = {}
@@ -247,6 +248,17 @@ REGISTRY = (
     Route("POST", "/desktop/sessions/seen", UI, "write", ("main", "stack"),
           owner=SERVER, action="_desktop_session_seen", summary="Acknowledge a finished session opened by the user",
           request="desktop-sessions-seen-request.json", response="desktop-sessions-seen.json"),
+    Route("GET", "/desktop/inbox", UI, "read", ("main", "stack"),
+          owner=INBOX, summary="The desktop's unread lines and recent announcements", response="desktop-inbox.json"),
+    Route("POST", "/desktop/inbox/unread", UI, "write", ("stack",),
+          owner=INBOX, summary="Her line or thought the bubble put away unseen",
+          request="desktop-inbox-unread-request.json", response="desktop-inbox.json"),
+    Route("POST", "/desktop/inbox/unread/open", UI, "host_only", (),
+          owner=INBOX, summary="Take the newest unread line or thought out to show again",
+          response="desktop-inbox-unread-open.json", no_body=("/desktop/inbox/unread/open",)),
+    Route("POST", "/desktop/inbox/read", UI, "write", ("main", "stack"),
+          owner=INBOX, summary="Mark one recent announcement, or all, read",
+          request="desktop-inbox-read-request.json", response="desktop-inbox-read.json"),
     Route("GET", "/model/settings", UI, "read", ("main", "onboarding"),
           owner=SERVER, action="_model_settings", summary="pi credentials and default connection without keys", response="model-settings.json"),
     Route("GET", "/motion/settings", UI, "read", ("main",),

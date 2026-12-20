@@ -14,7 +14,7 @@ import {
   type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
 import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
-import type { UnreadItem } from './unread-lines.ts';
+import type { UnreadItem } from './menus.ts';
 
 /** One desktop panel as the follower drives it; frames are in the placement space. */
 export interface FollowPanel {

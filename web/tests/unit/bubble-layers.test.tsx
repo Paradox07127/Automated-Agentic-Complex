@@ -34,6 +34,13 @@ const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
   pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, computerUseActive: false, plugins: ['light_ai'], ...extra,
 });
 
+/** The bodies the bubble posted to agentd's `/desktop/inbox/unread`, one call each, read from a pass-through spy. */
+const unreadCalls = (request: { mock: { calls: unknown[][] } }) => ({
+  get mock() {
+    return { calls: request.mock.calls.filter((c) => c[1] === '/desktop/inbox/unread').map((c) => [c[2]]) };
+  },
+});
+
 function mountBubble(desktop: Partial<DesktopState> = {}) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
@@ -45,7 +52,7 @@ function mountBubble(desktop: Partial<DesktopState> = {}) {
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => (cb(state(desktop)), () => {}));
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
-  const unread = vi.spyOn(bridge.desktop, 'unread');
+  const unread = unreadCalls(vi.spyOn(bridge.agentd, 'request'));
   const regions = vi.spyOn(bridge.window, 'setInteractiveRegions');
   render(<BubbleRoot />);
   return {
@@ -69,13 +76,13 @@ describe('对话气泡 off', () => {
     const b = mountBubble({ showBubble: false });
     await b.presence(presenceOf({ thought: THOUGHT }));
     expect(said(THOUGHT.text)).toBeNull();
-    expect(b.unread).toHaveBeenCalledWith({ kind: 'thought', id: 't1', text: THOUGHT.text });
+    expect(b.unread.mock.calls).toContainEqual([{ kind: 'thought', id: 't1', text: THOUGHT.text }]);
     await b.line('d-pro', '要不要我帮你把报错整理一下？', false, OWN);
     expect(said('要不要我帮你把报错整理一下？')).toBeNull();
-    expect(b.unread).toHaveBeenCalledTimes(1);
+    expect(b.unread.mock.calls).toHaveLength(1);
     await b.line('d-pro', '', true, OWN);
     expect(said('要不要我帮你把报错整理一下？')).toBeNull();
-    expect(b.unread).toHaveBeenLastCalledWith({ kind: 'line', id: 'd-pro', text: '要不要我帮你把报错整理一下？' });
+    expect(b.unread.mock.calls.at(-1)).toEqual([{ kind: 'line', id: 'd-pro', text: '要不要我帮你把报错整理一下？' }]);
     expect(document.querySelector('[data-bubble]')).toBeNull();
   });
 
@@ -95,6 +102,6 @@ describe('对话气泡 off', () => {
     await b.line('c1', '我先去看看日志。', true);
     await flush(async () => vi.advanceTimersByTime(lingerMs('我先去看看日志。') + 100));
     expect(said('我先去看看日志。')).toBeNull();
-    expect(b.unread).not.toHaveBeenCalled();
+    expect(b.unread.mock.calls).toEqual([]);
   });
 });

@@ -16,6 +16,7 @@ from daemon.constants import SPEECH_TRACES
 from daemon.context import ContextMixin
 from daemon.diagnostics import DiagnosticsMixin
 from daemon.error_record import ErrorLog
+from daemon.inbox import Inbox
 from daemon.ingest import IngestMixin
 from daemon.lifecycle import LifecycleMixin
 from daemon.memory_sync import MemorySyncMixin
@@ -206,6 +207,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.registry = Registry()
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
+        self.inbox = Inbox(self.feed.publish)  # main gives it its file and follows the feed's announcements with it
         self.guide = Guide(self.feed.publish)  # main gives it its desktop client
         self.presence_feed = PresenceFeed(self)  # main runs its loop
         self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level), oldest first (see announce)

@@ -65,6 +65,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/blacklist', templates: ['/blacklist'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness', response: 'blacklist.json' },
   { method: 'GET', path: '/desktop/presence', templates: ['/desktop/presence'], class: 'host_only', surfaces: [], response: 'desktop-presence.json' },
   { method: 'POST', path: '/desktop/sessions/seen', templates: ['/desktop/sessions/seen'], class: 'write', surfaces: ['main', 'stack'], plugin: 'coding_sessions', request: 'desktop-sessions-seen-request.json', response: 'desktop-sessions-seen.json' },
+  { method: 'GET', path: '/desktop/inbox', templates: ['/desktop/inbox'], class: 'read', surfaces: ['main', 'stack'], response: 'desktop-inbox.json' },
+  { method: 'POST', path: '/desktop/inbox/unread', templates: ['/desktop/inbox/unread'], class: 'write', surfaces: ['stack'], request: 'desktop-inbox-unread-request.json', response: 'desktop-inbox.json' },
+  { method: 'POST', path: '/desktop/inbox/unread/open', templates: ['/desktop/inbox/unread/open'], class: 'host_only', surfaces: [], response: 'desktop-inbox-unread-open.json', noBody: ['/desktop/inbox/unread/open'] },
+  { method: 'POST', path: '/desktop/inbox/read', templates: ['/desktop/inbox/read'], class: 'write', surfaces: ['main', 'stack'], request: 'desktop-inbox-read-request.json', response: 'desktop-inbox-read.json' },
   { method: 'GET', path: '/model/settings', templates: ['/model/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai', response: 'model-settings.json' },
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation', response: 'motion-settings.json' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
@@ -1630,6 +1634,18 @@ export interface DesktopPresenceResponse {
 
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen.json */
 export interface DesktopSessionsSeenResponse { seen: boolean }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox.json */
+export interface DesktopInboxResponse {
+  unread: null | { count: number; text: string };
+  recent: Array<{ id: string; text: string; at: number; session_id: string | null; unread: boolean }>;
+}
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-unread-open.json */
+export interface DesktopInboxUnreadOpenResponse { item: null | { kind: 'line' | 'thought'; id: string; text: string } }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-read.json */
+export interface DesktopInboxReadResponse { session_id: string | null }
 
 /** protocol/C6-agentd-api/schemas/model-settings.json */
 export interface ModelSettingsResponse {
@@ -4561,6 +4577,10 @@ export interface AgentdResponses {
   'GET /blacklist': BlacklistResponse;
   'GET /desktop/presence': DesktopPresenceResponse;
   'POST /desktop/sessions/seen': DesktopSessionsSeenResponse;
+  'GET /desktop/inbox': DesktopInboxResponse;
+  'POST /desktop/inbox/unread': DesktopInboxResponse;
+  'POST /desktop/inbox/unread/open': DesktopInboxUnreadOpenResponse;
+  'POST /desktop/inbox/read': DesktopInboxReadResponse;
   'GET /model/settings': ModelSettingsResponse;
   'GET /motion/settings': MotionSettingsResponse;
   'GET /motions/library': MotionsLibraryResponse;
@@ -4804,6 +4824,12 @@ export interface MemoryTaskRequestRequest {
 
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen-request.json */
 export interface DesktopSessionsSeenRequestRequest { session_id: string; updated_at?: number | null }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-unread-request.json */
+export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-read-request.json */
+export type DesktopInboxReadRequestRequest = { id: string } | { all: true };
 
 /** protocol/C6-agentd-api/schemas/plugins-install-request.json */
 export interface PluginsInstallRequestRequest { path: string }
@@ -5642,6 +5668,8 @@ export interface CharacterStateResetRequestRequest { character_id: string }
 export interface AgentdRequests {
   'PATCH /memory/tasks/:task_id': MemoryTaskRequestRequest;
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
+  'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
+  'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;
   'POST /plugins/install': PluginsInstallRequestRequest;
   'POST /plugins/install/:token': PluginsInstallDecisionRequest;
   'PUT /plugins/:plugin_id': PluginPutRequestRequest;

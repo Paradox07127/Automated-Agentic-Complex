@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "item": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "line",
+                "thought"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "item"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "item": {
+        "kind": "line",
+        "id": "d-pro",
+        "text": "要不要我帮你把报错整理一下？"
+      }
+    },
+    {
+      "item": null
+    }
+  ]
+}

@@ -17,15 +17,15 @@ import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
 import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type CmdMode, type PanelKind } from '../../common/desktop-layout.ts';
 import { parseSay, say } from '../../common/desktop-say.ts';
-import type { MenuAnnouncement } from '../../common/menus.ts';
+import { parseJson } from '../../common/json.ts';
+import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
-import { finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
-import { parseUnread, UnreadLines } from '../../common/unread-lines.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
@@ -98,8 +98,8 @@ export interface DesktopOptions {
   openMain(route: string): void;
   /** The pages' navigation, edit menu and error log guards. */
   guard: WebGuardPorts;
-  /** 最近消息 for the console: its rows, and `open` reads one and shows its session. */
-  recent: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
+  /** agentd's 未读 as its feed last carried it (menus.ts Inbox). */
+  unread(): { count: number; text: string } | null;
   /** Her hover buttons or 快速输入 opened or closed (`holdsWalks`). */
   dockChanged(): void;
   /** Her wheel opens: what it shows of agentd's state is read again. */
@@ -145,8 +145,6 @@ export class DesktopAssembly {
       return cancel;
     },
   };
-  private readonly recent = new PushSource('recent');
-  private readonly unread = new UnreadLines();
   /** The commands that woke the hidden bubble; each `desktop.onCommand` of the first page to subscribe after hears them. */
   private bubbleStartup: DesktopCommand[] = [];
   /** That page: a page of another document drops them. */
@@ -325,7 +323,6 @@ export class DesktopAssembly {
       }, after * 1000);
       this.testCommand = null;
     }
-    this.recentChanged();
     if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log), HOTKEY_IDS.quickInput, () => this.openQuickInput());
     this.started = true;
     this.syncPresenceDemand();
@@ -361,12 +358,13 @@ export class DesktopAssembly {
     if (!presenceShown && this.panels.chip.loaded) this.panels.chip.stop();
     else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.panels.chip.start();
     this.presenceShown = presenceShown;
-    this.state.send({ ...state, dock, unread: this.unread.view() });
+    this.state.send({ ...state, dock, unread: this.o.unread() });
   }
 
-  /** `desktop.onRecent` goes out with 最近消息's rows now. */
-  recentChanged(): void {
-    this.recent.send(this.o.recent.rows());
+  /** agentd's inbox changed: 未读 goes out in `desktop.onState`, and starts the status chip. */
+  inboxChanged(): void {
+    if (this.o.unread() !== null && this.chipWanted()) this.panels.chip.start();
+    this.pushState();
   }
 
   /** A short line in the bubble, such as why a click on her asked nothing. */
@@ -757,11 +755,12 @@ export class DesktopAssembly {
       resetBoxes: () => this.resetOffsets(),
       openStack: () => (this.stackCards === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
       openUnread: () => {
-        const item = this.unread.open();
-        if (!item) return;
-        this.wakeBubble([{ kind: 'reopen', item }]);
-        this.command.send({ kind: 'reopen', item });
-        this.pushState();
+        void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
+          const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
+          if (!item) return;
+          this.wakeBubble([{ kind: 'reopen', item }]);
+          this.command.send({ kind: 'reopen', item });
+        }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
       },
       ...(talk && { talk: (phase: 'start' | 'stop') => {
         this.talking = phase === 'start';
@@ -794,8 +793,6 @@ export class DesktopAssembly {
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],
       ['desktop.onCommand', (args, page) => watch('desktop.onCommand', kind === 'console' ? this.consoleCommands : kind === 'cmd' ? this.cmdCommands
         : kind === 'bubble' ? this.bubbleCommands(page) : this.command)(args, page)],
-      ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
-      ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {
         const regions: Region[] = parseRegions(list).map((r, i) => {
           const drag = (list as Array<Record<string, unknown>>)[i]!.drag;
@@ -837,9 +834,7 @@ export class DesktopAssembly {
         return null;
       }],
       ['desktop.say', ([request]) => {
-        const r = parseSay(request);
-        if (r.replyTo && this.unread.drop(r.replyTo.id)) this.pushState();
-        return say(r, this.o.request, this.o.log, this.o.marks);
+        return say(parseSay(request), this.o.request, this.o.log, this.o.marks);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');
@@ -849,12 +844,6 @@ export class DesktopAssembly {
       ['window.logInfo', ([message]) => {
         if (typeof message !== 'string') throw new BridgeFailure('invalid_args', 'a message');
         this.o.log(`ui: ${message}`);
-        return null;
-      }],
-      ['desktop.unread', ([item]) => {
-        this.unread.add(parseUnread(item));
-        if (this.chipWanted()) this.panels.chip.start();
-        this.pushState();
         return null;
       }],
       ['desktop.notice', ([text]) => {
@@ -887,22 +876,6 @@ export class DesktopAssembly {
       ['stack.collapse', ([id]) => { decisions.collapse(cardId(id)); return null; }],
     ];
     return new Map([...this.o.baseOps, ...own]);
-  }
-
-  /** `desktop.openAnnouncement` and `desktop.markAllRead`. */
-  private recentOps(): [string, Handler<PageSession>][] {
-    const recent = this.o.recent;
-    return [
-      ['desktop.openAnnouncement', ([id]) => {
-        if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'an announcement id');
-        recent.open(id);
-        return null;
-      }],
-      ['desktop.markAllRead', () => {
-        recent.markAllRead();
-        return null;
-      }],
-    ];
   }
 }
 

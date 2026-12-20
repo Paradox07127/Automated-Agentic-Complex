@@ -127,6 +127,8 @@ BAD_BODIES = {
     "trace-events-request.json": ({"events": {}}, "events"),
     "turn-cancel-request.json": ({"reason": "stop"}, "reason"),
     "desktop-sessions-seen-request.json": ({"session_id": 7}, "session_id"),
+    "desktop-inbox-unread-request.json": ({"kind": "card", "id": "c1", "text": "x"}, "kind"),
+    "desktop-inbox-read-request.json": ({"all": False}, "all"),
     "schedules-request.json": ({"title": "日报", "instruction": "总结"}, "$"),
     "schedule-request.json": ({"pause": True}, "pause"),
     "integration-line-request.json": ({"text": 1}, "text"),

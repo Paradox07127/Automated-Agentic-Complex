@@ -28,7 +28,7 @@ import {
   componentStoreDir, type Config, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
-import { processStatus } from '../common/menus.ts';
+import { Inbox, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
@@ -36,7 +36,6 @@ import { DEFAULT_PLUGINS, PLUGIN_IDS, shellPlan, type Subsystem } from '../commo
 import { PushSource } from '../common/push.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
-import { RecentAnnouncements } from '../common/recent-announcements.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
@@ -91,7 +90,7 @@ import { closesOnceGone, hideOnClose, mainWindowOpener } from './main-window.ts'
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
-import { openAnnouncement, shellMenus } from './menus/shell.ts';
+import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
@@ -1687,11 +1686,13 @@ function notifyCaptureSaved(file: string): void {
 }
 
 /** The menus' state and ports, read when a menu opens, and the menu bar icon, the Mac's only (menus/shell.ts). */
-/** 最近消息 of the tray menu and the console. */
-const recent = new RecentAnnouncements();
-recent.onChange = () => desktop?.recentChanged();
+/** agentd's inbox for the tray menu's 最近消息 and the status chip's 未读. */
+const inbox = new Inbox(agentdClient, (line) => log(line));
+inbox.onChange = () => desktop?.inboxChanged();
+// agentd keeps 最近消息 and 未读 over its own restarts and drops them at a new launch of the shell.
+process.env.AGENTD_SHELL_LAUNCH = randomUUID();
 const menus = shellMenus({
-  recent,
+  recent: inbox,
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
   currentCharacter: () => blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null,
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
@@ -1791,7 +1792,7 @@ function startDesktop(): void {
     // Read on each announcement.
     notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
-      notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent,
+      notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
       granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
@@ -1850,7 +1851,7 @@ function startDesktop(): void {
     openMain: openMainAt,
     present: (token, side, phase) => hostLink?.sendPresent(token, side, phase) ?? false,
     guard: webGuard,
-    recent: { rows: () => recent.rows(), open: (id) => openAnnouncement(recent, openMainAt, id), markAllRead: () => recent.markAllRead() },
+    unread: () => inbox.unread(),
     dockChanged: () => reports?.dockChanged(),
     ringOpened: refreshObservation,
     systemPaused: () => attention?.systemPaused ?? false,
@@ -2295,7 +2296,7 @@ void app.whenReady().then(async () => {
     store?.subscribe(table.feed);
     store?.onReload(() => void table.reload());
   }
-  store?.subscribe((e) => recent.receive(e, Date.now()));
+  store?.subscribe((e) => inbox.receive(e));
   tray = new Tray(trayIcon(iconBitmap('normal')));
   tray.setToolTip(statusTitle(config?.supportDir ?? supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.

@@ -1,10 +1,11 @@
 import type { PendingItem } from '../../domain';
-import type { DesktopPresenceResponse } from '../agentd-routes.generated';
-import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, DockReason, AgenticComplexBridge, ProcessState, RecentAnnouncement, Unsubscribe } from '../protocol';
+import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
+import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, DockReason, AgenticComplexBridge, ProcessState, Unsubscribe } from '../protocol';
 import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_PRESENCE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { stackSessions } from '../../mock/stack';
-import { NOW } from '../../mock/fixtures/clock';
+import { atS, NOW } from '../../mock/fixtures/clock';
+import type { MockRoute } from '../../mock/types';
 import { C1 } from '../../mock/fixtures/ids';
 import { pluginState } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -24,13 +25,23 @@ function once<T>(value: () => T, cb: (v: T) => void): Unsubscribe {
   return () => void (live = false);
 }
 
-/** 最近消息 as native keeps it, newest first. */
-const RECENT: RecentAnnouncement[] = [
-  { id: 'announce-41', text: '「周报草稿」已交付，在任务里看', time: '14:01', unread: true },
-  { id: 'announce-40', text: '智能体会话 fix-login 已完成 │ 3 项测试未通过', time: '13:47', unread: true },
-  { id: 'announce-38', text: '提醒：15:00 和设计组过评审', time: '13:30', unread: true },
-  { id: 'announce-35', text: '「晨间简报」已交付', time: '08:30', unread: false },
+/** 最近消息 as agentd keeps it, newest first. */
+const RECENT: DesktopInboxResponse['recent'] = [
+  { id: 'announce-41', text: '「周报草稿」已交付，在任务里看', at: atS(14, 1), session_id: null, unread: true },
+  { id: 'announce-40', text: '智能体会话 fix-login 已完成 │ 3 项测试未通过', at: atS(13, 47), session_id: null, unread: true },
+  { id: 'announce-38', text: '提醒：15:00 和设计组过评审', at: atS(13, 30), session_id: null, unread: true },
+  { id: 'announce-35', text: '「晨间简报」已交付', at: atS(8, 30), session_id: null, unread: false },
 ];
+
+/** agentd's `/desktop/inbox` routes: `demo=console-unread` has three unread announcements and a read one, otherwise only the read one. */
+export function inboxRoutes(query: () => URLSearchParams): MockRoute[] {
+  const inbox = (): DesktopInboxResponse => ({ unread: null, recent: query().get('demo') === 'console-unread' ? RECENT : RECENT.filter((r) => !r.unread) });
+  return [
+    { method: 'GET', path: '/desktop/inbox', handler: () => ({ status: 200, body: inbox() }) },
+    { method: 'POST', path: '/desktop/inbox/unread', handler: () => ({ status: 200, body: inbox() }) },
+    { method: 'POST', path: '/desktop/inbox/read', handler: () => ({ status: 200, body: { session_id: null } }) },
+  ];
+}
 
 const DOCK_REASONS: DockReason[] =['hidden', 'fullscreen', 'offscreen', 'stale', 'noroom'];
 
@@ -189,12 +200,7 @@ export function createFakeDesktop(
         if (!r.text.trim()) return { ok: false, reason: 'rejected' };
         return demo() === 'agentdoff' ? { ok: false, reason: 'agentd' } : { ok: true };
       },
-      // `demo=console-unread`: three unread announcements and a read one; otherwise only the read one.
-      onRecent: (cb) => once(() => (demo() === 'console-unread' ? RECENT : RECENT.filter((r) => !r.unread)), cb),
-      openAnnouncement: async () => {},
-      markAllRead: async () => {},
       notice: () => {},
-      unread: () => {},
       // `quickInput` sends 快速输入's opening to the subscribed pages, with the drop scope its `arg` names first, as native does.
       action: async (name, arg) => {
         if (name !== 'quickInput') return;

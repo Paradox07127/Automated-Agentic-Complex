@@ -80,6 +80,7 @@ const UNSERVED = new Set([
   'POST /context/privacy/sync',
   'POST /context/text',
   'POST /context/timeline',
+  'POST /desktop/inbox/unread/open',
   'POST /desktop/sessions/seen',
   'POST /feedback',
   'POST /focus',

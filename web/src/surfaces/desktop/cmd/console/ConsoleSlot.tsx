@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
+import { post } from '../../../../bridge/agentd';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
@@ -92,10 +93,13 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     }
   };
   const openAnnouncement = (id: string) => {
-    void bridge.desktop.openAnnouncement(id).then(close, () => setNote(t('console.openMessageFailed')));
+    void post<{ session_id: string | null }>('/desktop/inbox/read', { id }).then(
+      (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
+      () => setNote(t('console.openMessageFailed')),
+    );
   };
   const markAllRead = () => {
-    void bridge.desktop.markAllRead().catch((e) => {
+    void post('/desktop/inbox/read', { all: true }).catch((e) => {
       console.error('mark all read failed', e);
       setNote(t('console.markReadFailed'));
     });

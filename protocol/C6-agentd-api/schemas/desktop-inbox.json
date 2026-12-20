@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "unread": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "recent": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at",
+          "session_id",
+          "unread"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "unread",
+    "recent"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "unread": {
+        "count": 2,
+        "text": "构建又红了！我看了下日志，是同一个超时。"
+      },
+      "recent": [
+        {
+          "id": "announce-41",
+          "text": "智能体会话 fix-login 已完成",
+          "at": 1793255640.5,
+          "session_id": "own:0123456789ab",
+          "unread": true
+        },
+        {
+          "id": "announce-35",
+          "text": "「晨间简报」已交付",
+          "at": 1793233800.0,
+          "session_id": null,
+          "unread": false
+        }
+      ]
+    }
+  ]
+}

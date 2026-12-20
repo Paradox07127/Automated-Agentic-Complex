@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
+import { post } from '../../bridge/agentd';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { formatAgo } from '../../domain/time';
@@ -109,6 +110,9 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
  * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval stays). 快速输入 opens as
  * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
  */
+/** Her line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
+const putUnread = (item: UnreadItem) => void post('/desktop/inbox/unread', item).catch((e) => console.error('unread not kept', e));
+
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -464,7 +468,7 @@ export function BubbleRoot() {
     for (const o of docked ? [] : owns) {
       if (seen.current.has(o.id) || reported.current.has(o.id)) continue;
       reported.current.add(o.id);
-      getBridge().desktop.unread(o);
+      putUnread(o);
     }
     if (card) setPutAway((s) => new Set(s).add(awayKey));
     if (card && !demoCards) void getBridge().stack.collapse(card).catch(collapseFailed);
@@ -474,13 +478,13 @@ export function BubbleRoot() {
   const quietLine = quiet && !commOpen && bar?.phase === 'linger' ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
-    if (asksFeedback(quietLine.reason)) getBridge().desktop.unread({ kind: 'line', id: quietLine.id, text: quietLine.text });
+    if (asksFeedback(quietLine.reason)) putUnread({ kind: 'line', id: quietLine.id, text: quietLine.text });
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
   const quietThought = quiet && !commOpen ? thought : null;
   useEffect(() => {
     if (!quietThought) return;
-    getBridge().desktop.unread({ kind: 'thought', id: quietThought.id, text: quietThought.text });
+    putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text });
     keepShownThought(quietThought.id);
     setGoneThoughts((g) => new Set(g).add(quietThought.id));
   }, [quietThought?.id]);

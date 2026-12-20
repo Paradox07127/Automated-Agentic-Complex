@@ -161,11 +161,7 @@
     "desktop.onCommand",
     "desktop.say",
     "desktop.action",
-    "desktop.notice",
-    "desktop.unread",
-    "desktop.onRecent",
-    "desktop.openAnnouncement",
-    "desktop.markAllRead"
+    "desktop.notice"
   ],
   "internal": [
     "feed.unsubscribe",
@@ -362,10 +358,6 @@
       "desktop.say",
       "desktop.action",
       "desktop.notice",
-      "desktop.unread",
-      "desktop.onRecent",
-      "desktop.openAnnouncement",
-      "desktop.markAllRead",
       "feed.unsubscribe",
       "events.unsubscribe"
     ],
@@ -420,7 +412,6 @@
       "desktop.onState",
       "desktop.onPresence",
       "desktop.onCommand",
-      "desktop.onRecent",
       "mmd.onSync",
       "character.onImport",
       "character.onLooks"
@@ -432,8 +423,7 @@
       "window.setContentSize",
       "window.releaseKey",
       "window.logInfo",
-      "desktop.notice",
-      "desktop.unread"
+      "desktop.notice"
     ],
     "stream": [
       "feed.subscribe",
@@ -449,11 +439,7 @@
     "desktop.onCommand",
     "desktop.say",
     "desktop.action",
-    "desktop.notice",
-    "desktop.unread",
-    "desktop.onRecent",
-    "desktop.openAnnouncement",
-    "desktop.markAllRead"
+    "desktop.notice"
   ],
   "capabilities": {
     "main": {
