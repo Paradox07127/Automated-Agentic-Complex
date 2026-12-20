@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from support import NO_LOG  # noqa: E402
-from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
+from character.thoughts import DAILY_CAP, HOLD, PROMPTED, Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
 from sessions.events import normalize_claude  # noqa: E402
@@ -196,10 +196,37 @@ class ThoughtsTest(unittest.TestCase):
         decided = []
         self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
         self.assertTrue(self.notice(0))
-        self.assertFalse(self.notice(LATER, "done", "finished"))
+        self.assertFalse(self.notice(LATER, "error", "error"))
         self.assertEqual(len(self.client.calls), 2)
         self.assertEqual([d["text"] for d in self.thoughts()], ["遮挡触发条件又在改了，别太累。"])
         self.assertEqual(decided, [("thought.dropped", {"reason": "similar"})])
+
+    def test_a_trigger_held_while_the_user_types_through_the_hold_is_dropped_without_a_call(self):
+        decided = []
+        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
+        self.gate.typing = True
+        self.assertFalse(self.notice(0))
+        self.now += HOLD
+        self.t.observe(None)
+        self.assertEqual(self.client.calls, [])
+        self.assertEqual(decided, [("thought.dropped", {"reason": "typing_expired"})])
+
+    def test_a_newer_trigger_queued_before_the_call_skips_the_older_call(self):
+        decided = []
+        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
+        rows = self.t.sessions
+
+        def queued():
+            if not self.client.calls and not decided:
+                self.rows = [session("claude:A", "error", "/work/SECRET-PROJECT")]
+                self.t.notice("error", {"session_id": "claude:A", "state": "error"})
+            return rows()
+
+        self.t.sessions = queued
+        self.t.notice("started", {"session_id": "claude:A", "state": "thinking"})
+        self.assertEqual(len(self.client.calls), 1)
+        self.assertEqual([d["reason"] for d in self.thoughts()], ["error"])
+        self.assertEqual(decided, [("thought.dropped", {"reason": "newer"})])
 
 
 class ThoughtWiringTest(unittest.TestCase):
@@ -224,6 +251,15 @@ class ThoughtWiringTest(unittest.TestCase):
         self.hook("UserPromptSubmit", T0, sessions_shared=False)
         self.hook("Stop", T0 + 1, sessions_shared=False)
         self.assertEqual(self.noticed, [])
+
+    def test_a_session_that_only_finished_makes_no_thought_call(self):
+        client = FakeSemantic()
+        self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: None, client, egress=EgressPolicy(),
+                                        log=NO_LOG, spawn=lambda f: f())
+        self.hook("UserPromptSubmit", T0)
+        asked = len(client.calls)
+        self.hook("Stop", T0 + PROMPTED)
+        self.assertEqual(len(client.calls), asked)
 
     def voice_thought(self):
         """The languages of the clauses speech got for one thought; the thought is on /feed either way."""

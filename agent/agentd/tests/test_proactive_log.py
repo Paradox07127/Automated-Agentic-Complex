@@ -59,7 +59,7 @@ class ThoughtVoiceTest(unittest.TestCase):
                                  egress=EgressPolicy(), log=NO_LOG, spawn=lambda f: f())
 
     def think(self):
-        self.thoughts.notice("finished")
+        self.thoughts.notice("error")
         thought = self.thoughts.latest()
         shown = [item["data"] for item in self.server.feed.since(0) if item["event"] == "thought"]
         self.assertEqual([t["id"] for t in shown], [thought["id"]])
