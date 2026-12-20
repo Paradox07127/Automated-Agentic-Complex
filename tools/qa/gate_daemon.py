@@ -15,7 +15,7 @@ serve   runs three tiers on three threads; each wakes every POLL_S s, and at onc
         2. a red verdict finds no culprit and reverts nothing: its event names each red suite's log, the commits since
            green with who moved main to each (landed.jsonl), and the files under the suites' git-ignored paths
            modified since green. The sessions that ran `wait` on those commits wake up with it and fix main.
-        3. --no-cache on green once a day.
+        3. --no-cache on green once a day when no gate or landing batch is queued or running.
         The mac tier, beside it and never in its way: once this Mac's input has been idle IDLE_S, a green not yet run on
         the mac profile runs `gate.py --profile mac --changed <refs/endfield/green-mac>` in <root>/.claude/worktrees/gm,
         rerun and red as in 1 and 2; PASS moves refs/endfield/green-mac. When the last mac verdict was red and gate.py's
@@ -564,7 +564,9 @@ class Daemon:
         last_full = status.get('last_full')
         if green and (not last_full or
                       datetime.datetime.now(datetime.timezone.utc) - parse_utc(last_full['at']) > FULL_EVERY):
-            self.full_run(green)
+            # A daily audit can wait. Keep the runner free for the next batch's commit check.
+            if not fifo_lock.queue('land', self.locks) and not fifo_lock.queue('gate', self.locks):
+                self.full_run(green)
         return False
 
     def mac_tick(self):

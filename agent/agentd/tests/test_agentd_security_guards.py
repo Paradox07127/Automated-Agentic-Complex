@@ -38,7 +38,8 @@ class CliUrlValidationTests(unittest.TestCase):
     def test_tts_flags_reject_malformed_urls(self):
         import contextlib
         for option in ("--tts-url", "--tts_api-url", "--tts_openai-url", "--tts_breeze-url"):
-            for bad in ("ftp://voice.example", "http://user:pw@127.0.0.1:9880", "https://voice.example?token=1"):
+            for bad in ("ftp://voice.example", "http://voice.example:9880", "http://user:pw@127.0.0.1:9880",
+                        "https://voice.example?token=1"):
                 with self.subTest(option=option, bad=bad), contextlib.redirect_stderr(io.StringIO()), \
                         self.assertRaises(SystemExit):
                     parse_args([option, bad])

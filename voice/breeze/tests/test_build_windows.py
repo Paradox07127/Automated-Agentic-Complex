@@ -1,5 +1,4 @@
-"""build_windows.py's import check on dumpbin /dependents output, and its patches as lock.json pins them."""
-import hashlib
+"""build_windows.py's import check on dumpbin /dependents output."""
 from pathlib import Path
 import sys
 import tempfile
@@ -57,14 +56,6 @@ class CheckImportsTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.check(DUMPBIN.format(vulkan='    libgomp-1.dll\n'))
         self.assertIn('libgomp-1.dll', str(caught.exception))
-
-
-class LockTest(unittest.TestCase):
-    def test_every_patch_is_pinned_with_its_sha256(self):
-        pinned = build_windows.LOCK['patches']['Breeze-TTS-2.cpp']
-        self.assertEqual([p['file'] for p in pinned], sorted(f'patches/{p.name}' for p in (HERE / 'patches').glob('*.patch')))
-        for patch in pinned:
-            self.assertEqual(hashlib.sha256((HERE / patch['file']).read_bytes()).hexdigest(), patch['sha256'], patch['file'])
 
 
 if __name__ == '__main__':

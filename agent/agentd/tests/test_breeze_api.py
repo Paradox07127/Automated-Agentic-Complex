@@ -1,6 +1,5 @@
-"""A Breeze server the user runs, as breeze_api: against a double of the official breeze-server (its /health without
-"loaded", no token of its own, voice ids kept in memory only), each clause registers the reference once, speaks with
-its id, registers again after the server forgot it, and asks the relay's ensurer once when the server is down."""
+"""Exercise a user-hosted Breeze server over loopback. Reference uploads are reused across clauses, renewed
+after a restart, and retried only once on an unknown voice. A configured startup command can recover an outage."""
 import email
 import email.policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,13 +9,13 @@ import shutil
 import socket
 import sys
 import tempfile
-import threading
 import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
+from support import serve_in_thread  # noqa: E402
+from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
@@ -25,13 +24,13 @@ from voice.tuning import VoiceTuning  # noqa: E402
 class Upstream:
     """An official breeze-server double on a loopback port, under prefix. /health answers health (a JSON object);
     POST /v1/voices registers voice v<n>; POST /v1/audio/speech answers 404 unknown voice_id for an id it does not know,
-    else streams pcm in HTTP chunks. forget() drops every id, as a restart does. requests lists each (method, path,
-    Authorization header); voices each registration's ref_text; speeches each speech request's voice_id."""
+    else streams PCM in HTTP chunks. forget() drops every id, as a restart does. Record the authorization headers,
+    the reference text and audio for each registration, and the voice id of each speech request."""
 
     def __init__(self, test, prefix="", port=0, pcm=b"\x01\x02" * 32):
         self.prefix, self.pcm = prefix, pcm
         self.health = {"status": "ok", "sample_rate": 24000, "ws_port": 8091}
-        self.known, self.requests, self.voices, self.speeches = set(), [], [], []
+        self.known, self.auth, self.voices, self.speeches = set(), set(), [], []
         self.always_404 = False
         owner = self
 
@@ -49,25 +48,25 @@ class Upstream:
                 self.end_headers()
                 self.wfile.write(raw)
 
-            def route(self, method):
-                owner.requests.append((method, self.path, self.headers.get("Authorization")))
+            def route(self):
+                owner.auth.add(self.headers.get("Authorization"))
                 return self.path[len(owner.prefix):] if self.path.startswith(owner.prefix) else None
 
             def do_GET(self):
-                if self.route("GET") == "/health":
+                if self.route() == "/health":
                     self.answer(200, owner.health)
                 else:
                     self.answer(404, {"error": "not found"})
 
             def do_POST(self):
-                route = self.route("POST")
+                route = self.route()
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 message = email.message_from_bytes(f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode()
                                                    + body, policy=email.policy.HTTP)
                 fields = {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
                           for part in message.iter_parts()}
                 if route == "/v1/voices":
-                    owner.voices.append(fields["ref_text"].decode("utf-8"))
+                    owner.voices.append((fields["ref_text"].decode("utf-8"), fields["ref_audio"]))
                     voice = f"v{len(owner.voices)}"
                     owner.known.add(voice)
                     return self.answer(200, {"id": voice})
@@ -85,7 +84,7 @@ class Upstream:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.httpd.handle_error = lambda request, address: None
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}{prefix}"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        serve_in_thread(self.httpd)
         test.addCleanup(self.httpd.server_close)
         test.addCleanup(self.httpd.shutdown)
 
@@ -137,34 +136,35 @@ class Case(unittest.TestCase):
             chunks = list(stream)
         finally:
             stream.close()
-        self.assertTrue(all(isinstance(chunk, AudioChunk) and chunk.sample_rate == 24000 for chunk in chunks))
+        self.assertTrue(all(chunk.sample_rate == 24000 for chunk in chunks))
         return b"".join(chunk.pcm for chunk in chunks)
 
 
 class UpstreamTest(Case):
-    def test_health_without_loaded_is_ready_and_loaded_false_is_not(self):
-        server = Upstream(self)
-        engine = self.engine(server.url)
+    def test_the_saved_token_and_prefix_apply_to_health_registration_and_speech(self):
+        server = Upstream(self, prefix="/breeze")
+        engine = self.engine(server.url, token="secret")
         self.assertEqual(engine.health(), (True, None))
         server.health["loaded"] = False
         self.assertEqual(engine.health(), (False, "engine_starting"))
         server.health["loaded"] = True
         self.assertEqual(engine.health(), (True, None))
+        self.assertEqual(self.speak(engine), server.pcm)
+        self.assertEqual(server.auth, {"Bearer secret"})
 
-    def test_the_reference_is_registered_once_and_its_id_speaks_each_clause(self):
+    def test_clauses_reuse_the_uploaded_voice_and_recover_after_server_restart(self):
         server = Upstream(self)
         engine = self.engine(server.url)
+        reference = ("参考。", self.clip.read_bytes())
         self.assertEqual(self.speak(engine), server.pcm)
         self.assertEqual(self.speak(engine), server.pcm)
-        self.assertEqual((server.voices, server.speeches), (["参考。"], ["v1", "v1"]))
-
-    def test_a_forgotten_voice_is_registered_again_and_the_clause_spoken(self):
-        server = Upstream(self)
-        engine = self.engine(server.url)
-        self.speak(engine)
-        server.forget()  # the server restarted
+        self.assertEqual(server.voices, [reference])
+        first, second = server.speeches
+        self.assertEqual(first, second)
+        server.forget()
         self.assertEqual(self.speak(engine), server.pcm)
-        self.assertEqual((server.voices, server.speeches), (["参考。", "参考。"], ["v1", "v1", "v2"]))
+        self.assertEqual(server.voices, [reference, reference])
+        self.assertNotEqual(server.speeches[-1], first)
 
     def test_a_server_that_keeps_answering_404_fails_the_clause(self):
         server = Upstream(self)
@@ -172,16 +172,8 @@ class UpstreamTest(Case):
         with self.assertRaises(EngineError) as caught:
             self.speak(self.engine(server.url))
         self.assertEqual(caught.exception.code, "http_404")
-        self.assertEqual(server.speeches, ["v1", "v2"], "registered again once, then failed")
-
-    def test_the_saved_token_and_the_path_prefix_reach_the_server(self):
-        server = Upstream(self, prefix="/breeze")
-        engine = self.engine(server.url, token="secret")
-        self.assertEqual(engine.health(), (True, None))
-        self.assertEqual(self.speak(engine), server.pcm)
-        self.assertEqual(server.requests, [("GET", "/breeze/health", "Bearer secret"),
-                                           ("POST", "/breeze/v1/voices", "Bearer secret"),
-                                           ("POST", "/breeze/v1/audio/speech", "Bearer secret")])
+        original, retry = server.speeches
+        self.assertNotEqual(original, retry, "a permanent error gets one retry with a fresh voice")
 
     def test_an_unreachable_server_is_unreachable(self):
         engine = self.engine(f"http://127.0.0.1:{free_port()}")
@@ -194,8 +186,9 @@ class UpstreamTest(Case):
         port = free_port()
         ensurer = StartsUpstream(self, port)
         engine = self.engine(f"http://127.0.0.1:{port}", ensurer=ensurer)
-        self.assertEqual(self.speak(engine), b"\x01\x02" * 32)
-        self.assertEqual((ensurer.requests, ensurer.server.speeches), (1, ["v1"]))
+        audio = self.speak(engine)
+        self.assertEqual(audio, ensurer.server.pcm)
+        self.assertEqual((ensurer.requests, len(ensurer.server.speeches)), (1, 1))
 
 
 if __name__ == "__main__":

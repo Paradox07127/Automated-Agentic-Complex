@@ -176,6 +176,10 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual((gr / 'agent/.venv/bin/python').read_text(encoding='utf-8'), 'stub')
         self.assertEqual(self.status()['last']['result'], 'PASS')
         self.assertEqual(self.notes, [])
+        for queue in ('land', 'gate'):
+            with gate_daemon.fifo_lock.held(queue, 'development in progress', self.daemon.locks):
+                self.daemon.tick()
+                self.assertEqual(len(self.calls()), 1)
         self.daemon.tick()
         self.assertEqual(len(self.calls()), 2)
         self.assertIn('--no-cache', self.calls()[1]['argv'])
