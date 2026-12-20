@@ -529,6 +529,31 @@ class RuntimeTests(unittest.TestCase):
         self.run_agent('run-4')
         self.assertEqual(len(self.sessions), 3)
 
+    def test_a_reused_session_gets_only_the_material_lines_it_has_not_had(self):
+        first = 'Local time: 10:00\nTasks:\n- Write the report\nWindows now:\n- Editor: draft.md'
+        second = 'Local time: 10:05\nTasks:\n- Write the report\nWindows now:\n- Editor: final.md'
+        self.run_agent(context=first)
+        self.run_agent('run-2', context=second)
+        self.assertEqual(len(self.sessions), 1)
+        prompt = self.sessions[0].calls[1]['prompt']
+        # Tasks is unchanged and left out; Windows lost its draft line, so it goes whole.
+        self.assertIn('Lines left out here are unchanged since your earlier turns in this conversation.\n'
+                      'Local time: 10:05\nWindows now:\n- Editor: final.md\n', prompt)
+        self.run_agent('run-2b', context=second + '\n- Terminal: tests')
+        self.assertIn('Windows now:\n- Terminal: tests\n', self.sessions[0].calls[2]['prompt'])  # only the new line
+        self.assertNotIn('Write the report', prompt)
+        self.assertNotIn('Tasks:', prompt)
+        self.runtime.invalidate('test_case')
+        self.run_agent('run-3', context=second)
+        self.assertEqual(len(self.sessions), 2)
+        self.assertIn(second, self.sessions[1].calls[0]['prompt'])
+        self.runtime.backend = 'pi'  # Pi stubs out an earlier turn's material, so each turn keeps all of it
+        self.runtime.invalidate('test_case')
+        self.run_agent('run-4', context=first)
+        self.run_agent('run-5', context=second)
+        self.assertEqual(len(self.sessions), 3)
+        self.assertIn(second, self.sessions[2].calls[1]['prompt'])
+
     def desktop(self, receipts):
         """Offers desktop_task, desktop_act and desktop_verify; each call answers with the next receipt for its name."""
         self.runtime.native_tools = [{'name': n, 'description': 'fixture', 'input_schema': {'type': 'object'}}

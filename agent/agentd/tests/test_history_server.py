@@ -283,6 +283,22 @@ class StateTest(HistoryServerCase):
         self.line("下一句")
         self.assertEqual(self.past(), ["你好", "你来了，", "下一句"])
 
+    def test_interrupt_of_a_line_only_shown_keeps_the_shown_part(self):
+        self.fake.chunks, self.fake.hold = ["[intent:greet]你来了，管理员。", "今天测试都过了。"], threading.Event()
+        conn, response = self.open_feed()
+        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
+        self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
+                                             for e in self.server.feed.since(0))))
+        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+        self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        [row] = self.rows()
+        self.assertEqual((row["state"], row["reply"]), ("interrupted", "你来了，管理员。"))
+        self.fake.chunks, self.fake.hold = REPLY, None
+        self.line("下一句")
+        self.assertEqual(self.past(), ["你好", "你来了，管理员。", "下一句"])
+
 
 class ClearTest(HistoryServerCase):
     def clear_mid_line(self, path, keys):

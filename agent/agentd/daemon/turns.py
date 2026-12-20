@@ -820,9 +820,11 @@ class TurnsMixin:
                     relay.cancel_utterance(utterance, immediate=True)
             if state == "cancelled" and cancel in self._context_cut:
                 error = "context_cleared"
-            cut = state == "cancelled" and not error and cancel in self._user_cut and utterance is not None \
+            user_cut = state == "cancelled" and not error and cancel in self._user_cut
+            cut = user_cut and utterance is not None \
                 and self.speech_readers  # receipts are the record only while a renderer reads the speech stream
-            kept = self._heard.get(line_id) if cut else None  # what was heard of a line the user cut
+            # what was heard of a line the user cut; with no speech record, what was shown of it
+            kept = self._heard.get(line_id) if cut else words if user_cut else None
             if cut and kept is None \
                     and not any(clause["played"] in PLAYING for clause in relay.utterance(utterance)):
                 kept = relay.heard_utterance(utterance)  # each clause ended: no receipt settles it
@@ -870,7 +872,7 @@ class TurnsMixin:
                 self._log_proactive_line(line_id, words, reason)
             if self._stale(cancel, generation):
                 self._cancel_acked(trace)
-                if cut:
+                if cut or kept:
                     with self._write_lock:
                         if self._current(trace) and line_id not in self._erased:
                             user = {"role": "user", "content": _kept(source, text)}

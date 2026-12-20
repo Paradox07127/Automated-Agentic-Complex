@@ -63,6 +63,39 @@ PREVIOUS_ARTIFACT_TOOL = {"name": "artifact_read_previous", "description":
 SESSION_CONTEXT_TOKENS = 96000
 
 
+UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your earlier turns in this conversation."
+
+
+def _blocks(context):
+    """{heading: set of its "- " lines} of context; lines before any heading go under None."""
+    blocks, heading = {}, None
+    for line in context.split("\n"):
+        if line.startswith("- "):
+            blocks.setdefault(heading, set()).add(line)
+        elif line.endswith(":"):
+            heading = line
+    return blocks
+
+
+def _unsent(context, sent, last):
+    """context without the "- " lines in sent, and without a heading left with none; a block that lost a line of the
+    last turn's (last: _blocks of it) goes whole, since a line gone would read as left out and still true."""
+    current = _blocks(context)
+    whole = {heading for heading, items in last.items() if not items <= current.get(heading, set())}
+    out, heading, skipped = [], None, False
+    for line in context.split("\n"):
+        if line.endswith(":") and not line.startswith("- "):
+            heading = line
+            if heading not in whole and current.get(heading) and current[heading] <= sent:
+                skipped = True
+                continue
+        elif line.startswith("- ") and heading not in whole and line in sent:
+            skipped = True
+            continue
+        out.append(line)
+    return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
+
+
 def _turn_prompt(text, before_input, context, directives=""):
     prompt = before_input + "\n" + text if before_input else text
     if directives:
@@ -103,6 +136,8 @@ class PersonalAgentRuntime:
         self._previous_knowledge = None
         self._previous_dependencies = []  # what every run on the current session read
         self._session_runs = set()  # the runs whose words the current session holds
+        self._sent_lines = set()  # the "- " material lines the current session has been sent
+        self._last_blocks = {}  # _blocks of the current session's last turn's material
         # The harness_tools warm_session built the current session for, until a run takes it over; else None.
         self._warm = None
         self._closed = False
@@ -418,7 +453,7 @@ class PersonalAgentRuntime:
                         self._session.close()
                     self._session = self.session_factory(definitions)
                 self._session_key, self._warm = session_key, None
-                self._previous_dependencies, self._session_runs = [], set()
+                self._previous_dependencies, self._session_runs, self._sent_lines, self._last_blocks = [], set(), set(), {}
             self._session_runs.add(run_id)
 
             def begin_task(title=None):
@@ -584,6 +619,12 @@ class PersonalAgentRuntime:
                        queue_ms=round((acquired_at-enqueued_at)*1000),
                        context_setup_ms=round((time.monotonic()-acquired_at)*1000),
                        work_kind='background' if mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
+            # Pi drops an earlier turn's material from its session itself, so each turn there carries all of it.
+            blocks = _blocks(context)
+            if session_reused and self.backend != "pi":
+                context = _unsent(context, self._sent_lines, self._last_blocks)
+            self._sent_lines.update(*blocks.values())
+            self._last_blocks = blocks
             if unheard and session_reused:
                 context += unheard
             prompt = _turn_prompt(text, before_input, context, directives)
