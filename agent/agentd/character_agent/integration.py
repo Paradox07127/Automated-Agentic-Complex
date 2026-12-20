@@ -2075,7 +2075,7 @@ class CharacterAgentController:
         for fact_id, deleted in memory_session.changed if memory_session else []:
             checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
-            server._memory_changed(fact_id, deleted=deleted)
+            server._memories_changed([fact_id], deleted=deleted)
         for fact_id in memory_session.stored if memory_session else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         h = HARNESSES.get(runtime.backend)

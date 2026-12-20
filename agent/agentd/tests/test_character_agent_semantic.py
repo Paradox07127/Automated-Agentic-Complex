@@ -248,7 +248,7 @@ class SemanticTests(unittest.TestCase):
                 self.server.memory.correct(original, '报告改为先给结论')
             else:
                 self.server.memory.delete(original)
-            self.server._memory_changed(original, deleted=not correct)
+            self.server._memories_changed([original], deleted=not correct)
             self.assertTrue(runtime._active['cancel'].is_set())
             self.assertGreater(runtime._session.interrupted, 0)
         finally:

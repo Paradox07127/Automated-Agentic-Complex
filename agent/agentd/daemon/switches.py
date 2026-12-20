@@ -211,17 +211,17 @@ class SwitchesMixin:
             self.set_paused_until(until)
             self.refresh_quiet()
         elif self.quiet_until is not None:
-            self.quiet_until = None
-            self.set_meeting(self._quiet_meeting)
-            self.set_paused_until(None)
-            self.refresh_quiet()
+            self._end_quiet()
 
     def _quiet_due(self):
         if self.quiet_until is not None and self.clock() >= self.quiet_until:
-            self.quiet_until = None
-            self.set_meeting(self._quiet_meeting)
-            self.set_paused_until(None)
-            self.refresh_quiet()
+            self._end_quiet()
+
+    def _end_quiet(self):
+        self.quiet_until = None
+        self.set_meeting(self._quiet_meeting)
+        self.set_paused_until(None)
+        self.refresh_quiet()
 
     def refresh_quiet(self):
         """Registry.quiet's only writer: the stage is offstage or quiet, or quiet (DND) holds."""

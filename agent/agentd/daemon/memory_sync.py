@@ -26,9 +26,8 @@ class MemorySyncMixin:
     def _use_facts(self, trace, cancel, mouth, query, source):
         """Before mouth.stream builds its request: the facts it injects for query, picked once for both. A proactive,
         ritual or tap line's query is its kind's words, so it recalls no episodes."""
-        pick = getattr(mouth, "pick_facts", None)  # test doubles of Mouth have none
         derived = trace["remember"] and self.page_text_allowed() and source not in ("proactive", "ritual", "tap")
-        facts = pick(query, derived=derived, character_id=self.character) if pick is not None else {"trusted": [], "low_trust": []}
+        facts = mouth.pick_facts(query, derived=derived, character_id=self.character)
         used = [(f["fact_id"], f["version"]) for f in facts["trusted"] + facts["low_trust"]]
         with self._write_lock:
             if trace["reset"] != self.reset_generation:
@@ -46,11 +45,6 @@ class MemorySyncMixin:
         turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
         return turn is not None and self.memory is not None \
             and any(self.memory.text(fact_id) != text for fact_id, text in turn["texts"].items())
-
-    def _memory_changed(self, fact_id, deleted=False):
-        """A fact was deleted or corrected: the latest turn that used it ends, or leaves the history if it had ended,
-        and so does every turn whose reply said it again. deleted: the words of those rows go too."""
-        self._memories_changed([fact_id], deleted)
 
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed"):
         """The facts consolidated from any of episode_ids (None: from any episode) go, and the turns that said them;
@@ -73,8 +67,10 @@ class MemorySyncMixin:
         return facts
 
     def _memories_changed(self, fact_ids, deleted=False, said=None, *, reason="memory_changed"):
-        """_memory_changed for several facts at once. said: the line_ids whose reply said one of them, None to read
-        them from memory (which loses them once it clears the facts)."""
+        """Facts were deleted or corrected: the latest turn that used one ends, or leaves the history if it had ended,
+        and so does every turn whose reply said one again. deleted: the words of those rows go too.
+        said: the line_ids whose reply said one of them, None to read them from memory (which loses them once it
+        clears the facts)."""
         fact_ids = set(fact_ids)
         revoked = self.memory.revoked_with(fact_ids) if self.memory is not None else set()
         extra = revoked - fact_ids

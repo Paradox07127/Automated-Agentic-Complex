@@ -667,6 +667,9 @@ class FakeMouth:
     def refresh_system(self, binding=None, *, service_available=True):
         self.refreshed, self.binding = self.refreshed + 1, binding
 
+    def pick_facts(self, *_args, **_kwargs):
+        return {"trusted": [], "low_trust": []}
+
     def stream(self, text, context):
         self.calls.append((text, context))
         for chunk in self.chunks:
@@ -793,8 +796,8 @@ class ScriptedMouth(Mouth):
     def __init__(self, script, memory=None, character=None, **options):
         super().__init__(**{**support.dev_character(character), **options})
         self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
-        if memory is not None:
-            self.pick_facts = lambda query, derived=False, character_id=None: picked_facts(memory, query, derived, character_id)
+        self.pick_facts = lambda query, derived=False, character_id=None: \
+            picked_facts(memory, query, derived, character_id) if memory is not None else {"trusted": [], "low_trust": []}
 
     def stream(self, text, context):
         self.script.calls.append((text, context, json.loads(json.dumps(self.history))))
@@ -1074,7 +1077,7 @@ class ReceiptStoreTest(unittest.TestCase):
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         server.mouth = FakeMouth(["你来了，管理员。"])
         server.character_agent = KernelLines(server)
-        server.load_receipts(open_store(self.db))
+        server.load_receipts(open_store(self.db), server._receipts_lock)
         thread = support.serve_in_thread(server)
 
         def stop():
@@ -1256,7 +1259,8 @@ class AvatarVisibilityTest(FeedServerCase):
             yield "好久没动了。下"
             self.assertEqual(self.visibility(False)[0], 200)  # while the line is still generated
             yield "次再说。"
-        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[])
+        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[],
+                                            pick_facts=lambda *_a, **_k: {"trusted": [], "low_trust": []})
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual(relay.calls, [("speak", "p-1", "好久没动了。"), ("cancel", "client_cancel", True)])

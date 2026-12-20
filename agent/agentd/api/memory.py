@@ -162,7 +162,7 @@ class MemoryMixin:
                 return self.json(409, {'error':'cascade_changed', 'fact_ids':error.fact_ids})
             except KeyError:
                 return self.json(404, {"error": "unknown_fact"})
-            self.server._memory_changed(fact_match.group(1), deleted=True)
+            self.server._memories_changed([fact_match.group(1)], deleted=True)
             checkpoint(memory)
             return self.json(200, {"deleted": True})
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]

@@ -269,7 +269,7 @@ class ReceiptPruneTest(unittest.TestCase):
         with db:
             db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)", tombstone)
         server = AgentdServer(("127.0.0.1", 0), "h" * 32, "u" * 32)
-        server.load_receipts(db)
+        server.load_receipts(db, server._receipts_lock)
         thread = serve_in_thread(server)
         self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(2), db.close()))
         for n in range(RECEIPTS_KEPT + 1):

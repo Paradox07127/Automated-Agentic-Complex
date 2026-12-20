@@ -64,6 +64,7 @@ class SaidNameTest(Fixture):
         self.c.session_factory_override = lambda definitions: self.chats.append(FakeSession(chat)) or self.chats[-1]
         s, line = self.server, "turn-" + text
         trace = s._open_trace(line, s.turn_generation, "text", text, remember=True)
+        trace["conversation_id"] = s._active_conversation()
         s._run_character_line(line, text, threading.Event(), s.turn_generation, trace=trace, remember=True)
         return self.chats[-1].calls[-1]["prompt"]
 

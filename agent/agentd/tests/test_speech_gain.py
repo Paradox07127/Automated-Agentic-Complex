@@ -38,6 +38,7 @@ class SpeechGainTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         server.character = "aster"
         server.voice_tuning = VoiceTuning(tmp.name)
+        server.breeze_models = server.vram_handoff = None
         server.bindings = SimpleNamespace(voice_provider="gsv_remote")
         server.tts_credentials = {"tts": SimpleNamespace(get=lambda: "tts-token")}
         self.engine = None  # None: the lip-sync service's lines, relayed as it sends them

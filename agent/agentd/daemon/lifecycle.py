@@ -42,6 +42,20 @@ def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None)
     return attention, timeline
 
 
+def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeline=None):
+    """The attention tables and the timeline emptied, each store given, else opened from its file in state_dir (None:
+    the given ones only); their deleted rows go into deleted, their files into files (table -> file)."""
+    with ExitStack() as dormant:
+        if state_dir is not None:
+            attention, timeline = derived_stores(dormant, state_dir, errors, attention, timeline)
+        if attention is not None:
+            cleared = attention.clear_tables()
+            deleted.update(cleared)
+            files.update(dict.fromkeys(cleared, path_of(attention.db)))
+        if timeline is not None:
+            deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
+
+
 def truncate_logs(state_dir, logs):
     """The capture and judge logs in state_dir that are files and not named in logs emptied, their names added to logs."""
     for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
@@ -91,14 +105,7 @@ def reset_local_data(state_dir):
     if lifecycle is not None:
         deleted.update(lifecycle.counts())
         lifecycle.clear()
-    with ExitStack() as dormant:
-        attention, timeline = derived_stores(dormant, state_dir)
-        if attention is not None:
-            cleared = attention.clear_tables()
-            deleted.update(cleared)
-            files.update(dict.fromkeys(cleared, path_of(attention.db)))
-        if timeline is not None:
-            deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
+    clear_derived(state_dir, deleted, files)
     for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set()):
         compact(path)
     logs = truncate_logs(state_dir, [])
@@ -170,14 +177,6 @@ class LifecycleMixin:
         while self._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
 
-    def _forget_agent_data(self):
-        controller = self.character_agent
-        if controller is not None:
-            controller.forget()
-        if self.state_dir is not None:
-            forget_agent_files(self.state_dir, ledger=controller is None,
-                               workspace=controller is None or controller.workspace is None)
-
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line
         from before stores lands, then the rows, the mouth's window and the trace go. The rows deleted."""
@@ -218,8 +217,7 @@ class LifecycleMixin:
                     self.proactive.reset_feedback()
             deadline = time.monotonic() + timeout
             self.cancel_turn("client_cancel")
-            while self._live_lines and time.monotonic() < deadline:  # a cancelled line still records its row
-                time.sleep(0.01)
+            self._wait_for_closing_turns(deadline)  # a cancelled line still records its row
             # Cards first: a dispatch allowed while sessions stop would start one the reset never stops.
             self.broker.cancel_all(reason="reset")
             if self.sessions is not None:
@@ -271,19 +269,15 @@ class LifecycleMixin:
                 lifecycle.clear()
             if self.character_agent is not None:
                 deleted.update(self.character_agent.data_counts())
-            self._forget_agent_data()
+            controller = self.character_agent
+            if controller is not None:
+                controller.forget()
+            if self.state_dir is not None:
+                forget_agent_files(self.state_dir, ledger=controller is None,
+                                   workspace=controller is None or controller.workspace is None)
             deleted.update(before)
-            with ExitStack() as dormant:
-                attention, timeline = self.attention, self.timeline
-                if self.state_dir is not None:
-                    attention, timeline = derived_stores(dormant, self.state_dir, self.errors, attention, timeline)
-                if attention is not None:
-                    cleared = attention.clear_tables()
-                    self.forget_user_state()
-                    deleted.update(cleared)
-                    files.update(dict.fromkeys(cleared, path_of(attention.db)))
-                if timeline is not None:
-                    deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
+            clear_derived(self.state_dir, deleted, files, self.errors, self.attention, self.timeline)
+            self.forget_user_state()
             for path in set(files.values()) | lifecycle.paths:
                 compact(path)
             owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
@@ -334,9 +328,7 @@ class LifecycleMixin:
         with self._closing_lock:
             self.closing = True
         self._stopped.set()
-        wake_spatial = getattr(getattr(self, 'spatial', None), 'wake', None)
-        if wake_spatial is not None:
-            wake_spatial()
+        self.spatial.wake()
         ticker = getattr(self, '_ticker', None)
         if ticker is threading.current_thread():
             # A ticker-originated shutdown cannot join itself or release the

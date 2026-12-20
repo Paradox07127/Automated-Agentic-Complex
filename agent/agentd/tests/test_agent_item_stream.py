@@ -78,6 +78,7 @@ class AgentItemStreamTests(unittest.TestCase):
         s = self.server
         cancel = threading.Event()
         trace = s._open_trace('run', s.turn_generation, 'text', 'Question', remember=remember)
+        trace['conversation_id'] = s._active_conversation()
         s._run_character_line('run', 'Question', cancel, s.turn_generation, trace=trace, remember=remember)
 
     def events(self, kind):

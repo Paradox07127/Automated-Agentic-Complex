@@ -116,9 +116,12 @@ class PrivacyRevocationTest(unittest.TestCase):
         mouth=HeldMouth(Script(['late secret reply']),lore=False)
         self.server.mouth=mouth
         cancel=self.server._line_cancel=threading.Event()
+        self.server._live_lines.add(cancel)
+        trace=self.server._open_trace('privacy-line',self.server.turn_generation,'text','hello')
+        trace['conversation_id']=None
         errors=[]
         def run():
-            try: self.server._run_line('privacy-line','hello',cancel,self.server.turn_generation,prepared=mouth)
+            try: self.server._run_line('privacy-line','hello',cancel,self.server.turn_generation,'text',trace,prepared=mouth)
             except Exception as error: errors.append(error)
         thread=threading.Thread(target=run);thread.start()
         try:

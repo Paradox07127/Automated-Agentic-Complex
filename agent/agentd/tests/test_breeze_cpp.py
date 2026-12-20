@@ -442,6 +442,7 @@ class WiringTest(Case):
         self.current = "q8_0"
         self.server.breeze_models = SimpleNamespace(root=self.dir / "models", state=lambda: {"current": self.current})
         self.server.tts_credentials = {}
+        self.server.vram_handoff = None
         self.probe = self.enterContext(mock.patch.object(EngineVoice, "probe"))
         self.warm = self.enterContext(mock.patch.object(BreezeCppEngine, "warm"))
         self.enterContext(mock.patch.object(voice_provider, "BreezeCppProcesses", Counted))

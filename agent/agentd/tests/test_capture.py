@@ -583,7 +583,10 @@ class CaptureServerTest(unittest.TestCase):
                 data = json.loads(reply(max_tokens=1024, messages=[{"role": "user", "content": json.dumps(
                     {"state": state, "questions": evidence['questions']}, ensure_ascii=False)}]))
                 return {'value':{'answers':[{"id": q["id"], **data[q["id"]]} for q in evidence['questions']]}}
-        self.server.capture = build_capture(self.server.feed, attention, FixtureSemantics(), self.tmp.name, share, share)
+        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, share)
+        if share:  # as main gives capture the character agent's vision
+            from character_agent.services.semantic import SemanticVision
+            self.server.capture.vision = SemanticVision(FixtureSemantics())
         serve_in_thread(self.server)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)

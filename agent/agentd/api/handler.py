@@ -650,7 +650,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
         except KeyError:
             return self.json(404, {"error": "unknown_fact"})
-        self.server._memory_changed(fact_id)
+        self.server._memories_changed([fact_id])
         self.json(200, {"version": version})
 
     def _character_state_forget(self, cid):

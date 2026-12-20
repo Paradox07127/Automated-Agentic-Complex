@@ -213,11 +213,10 @@ class IngestMixin:
             spans[-1][1] = now
         return [span for span in spans if span[1] >= now - RAW_PAST] + ([] if until is None else [[now, until]])
 
-    def load_receipts(self, db, lock=None):
-        """At start: the newest finished receipts kept in db answer repeats of their keys; new ones are kept there.
-        A request still running when agentd stopped has none, so its repeat runs again."""
-        if lock is not None:
-            self._receipts_lock = lock
+    def load_receipts(self, db, lock):
+        """At start: the newest finished receipts kept in db answer repeats of their keys; new ones are kept there,
+        under lock, db's store lock. A request still running when agentd stopped has none, so its repeat runs again."""
+        self._receipts_lock = lock
         with self._receipts_lock:
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
                               " WHERE length(request) = 64 ORDER BY n DESC LIMIT ?) ORDER BY n", (RECEIPTS_KEPT,)).fetchall()

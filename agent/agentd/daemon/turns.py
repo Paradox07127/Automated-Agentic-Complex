@@ -59,12 +59,20 @@ class TurnsMixin:
     # Completed lines checked against the reply language, and those clearly in another language (/diag/state turn).
     language_lines = language_mismatched = 0
 
-    def _line_lane(self, wait=False):
+    def _line_lane(self):
         """"kernel" when the character agent's chat route is ready; None means there is no way to run a new line: the
         caller starts none."""
-        if self.character_agent is not None and self.character_agent.public(wait=wait)["routes"]["chat"]["ready"]:
+        if self.character_agent is not None and self.character_agent.public(wait=False)["routes"]["chat"]["ready"]:
             return "kernel"
         return None
+
+    def _active_conversation(self):
+        """The active conversation's id, or None; a store error must not refuse the line."""
+        try:
+            return self.history.conversations.active if self.history is not None else None
+        except sqlite3.Error:
+            LOG.exception("active_conversation_read_failed")
+            return None
 
     def say(self, text, source="text", remember=True, look=False, cwd=None, verify_cmd=None, voice_timing=None,
             scope_id=None, expected_outputs=None, resume_run_id=None, surface=None, quote=None, reply_to=None,
@@ -182,17 +190,13 @@ class TurnsMixin:
                                        status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
                                        attrs={"request_id": secrets.token_hex(6), "state": looked["status"]})
                 self._look = wait
-                options = {"remember": remember, "voice_timing": voice_timing, "scope_id": scope_id,
+                options = {"remember": remember, "scope_id": scope_id,
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
                            "read_url": read_url, "controls": controls}
                 body.update(run_id=line_id, runtime=status["backend"])
                 if not remember:
                     body["runtime_reason"] = "temporary_read_only"
-                try:
-                    trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
-                except sqlite3.Error:
-                    LOG.exception("active_conversation_read_failed")
-                    trace["conversation_id"] = None  # a store error must not refuse the input
+                trace["conversation_id"] = self._active_conversation()
                 self._live_lines.add(cancel)
                 accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,
                             "trace_id": trace["trace_id"], "side": side}
@@ -292,14 +296,7 @@ class TurnsMixin:
                 decided = self._decision_traces.pop(line_id, None)
             trace = self._open_trace(line_id, generation, source, text,
                                      *((decided["trace_id"], decided["last"]) if decided else ()), gift=gift)
-            if conversation_id is not None:
-                trace["conversation_id"] = conversation_id
-            else:
-                try:
-                    trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
-                except sqlite3.Error:
-                    LOG.exception("active_conversation_read_failed")
-                    trace["conversation_id"] = None  # a store error must not refuse the line
+            trace["conversation_id"] = conversation_id if conversation_id is not None else self._active_conversation()
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(cancel)  # live from now, not from when its thread first runs (see claim_line)
@@ -339,7 +336,7 @@ class TurnsMixin:
                                    resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced) is not False
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
-                            remember=True, voice_timing=None, scope_id=None, expected_outputs=None, resume_run_id=None,
+                            remember=True, scope_id=None, expected_outputs=None, resume_run_id=None,
                             recheck=None, reason=None, side=False, on_voiced=None, read_url=None, controls=None):
         """The harness runs outside the delivery lock; only its completed reply enters the speech pipeline.
         side: a side line (see say), whose cancel is in _side_lines until this returns.
@@ -349,7 +346,6 @@ class TurnsMixin:
         traced = TURN_TRACE.set(trace["trace_id"])
         trace["agent_line"] = True
         trace["run_id"] = None if side else line_id  # a side session answers read-only, outside the foreground run
-        self._live_lines.add(cancel)
         privacy_ready = False
         try:
             _, epoch = self.sync_privacy()
@@ -389,8 +385,7 @@ class TurnsMixin:
                            attrs={"request_id": wait, "state": seen}, duration_ms=ms_since(looked))
             if self.closing or self._stale(cancel, generation):
                 # Shutting down or already cancelled: _run_line ends the line cancelled without starting prepare.
-                self._run_line(line_id, text, cancel, generation, source, trace,
-                               remember=remember, voice_timing=voice_timing, reason=reason, on_voiced=on_voiced)
+                self._run_line(line_id, text, cancel, generation, source, trace, reason=reason, on_voiced=on_voiced)
                 return
             if not side and remember and source in ("text", "voice") and self.character_agent.memory_pipeline \
                     and not self._stale(cancel, generation) and not self.resetting:
@@ -413,8 +408,7 @@ class TurnsMixin:
                         cancel.wait(min(step, remaining))
                         step = min(step * 2, LOOK_POLL_MAX)
                 self._run_line(line_id, text, cancel, generation, source, trace,
-                               remember=remember, voice_timing=voice_timing, prepared=prepared, recheck=recheck, reason=reason,
-                               on_voiced=on_voiced)
+                               prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced)
             except Exception:
                 cancel.set()
                 raise
@@ -531,18 +525,14 @@ class TurnsMixin:
         self._assembled = (time.time(), items)
         self._step(trace, "context.assembled", new_span_id(), attrs={"items": items})
 
-    def _run_line(self, line_id, text, cancel, generation, source="text", trace=None,
-                  recheck=None, reason=None, remember=True, voice_timing=None, prepared=None, scripted=None,
-                  on_voiced=None):
+    def _run_line(self, line_id, text, cancel, generation, source, trace, recheck=None, reason=None, prepared=None,
+                  scripted=None, on_voiced=None):
         """A newer turn_generation cancels the line as its cancel event does. source: the history row's source.
-        trace: this turn's trace from _open_trace; None opens one here. recheck, reason: see start_line.
-        remember False, voice_timing: see _open_trace. prepared: the character agent's reply the line streams.
+        trace: this turn's trace from _open_trace. recheck, reason: see start_line.
+        prepared: the character agent's reply the line streams.
         scripted: plain text from the card, ready to deliver without agent context or a model. on_voiced: see start_line."""
-        self._live_lines.add(cancel)
         started_at = time.time()
         started = time.monotonic()
-        trace = trace or self._open_trace(line_id, generation, source, text, remember=remember,
-                                          voice_timing=voice_timing)
         traced = TURN_TRACE.set(trace["trace_id"])
         state = "failed"  # until the line settles
         error = None
@@ -577,11 +567,8 @@ class TurnsMixin:
             framed = 0  # count of element markers a text-only line already framed
             performed = 0  # count of motion markers already dispatched
             policy = "clause_end" if source == "proactive" else "immediate"
-            agent = self.character_agent
-            language = (agent.reply_language.current(agent.settings.snapshot()["reply_language"])
-                        if getattr(agent, "reply_language", None) is not None
-                        and getattr(agent, "settings", None) is not None
-                        else self.reply_language_code()) or getattr(self.speech, "language", None)
+            language = (self.reply_language_now() if self.character_agent else self.reply_language_code()) \
+                or getattr(self.speech, "language", None)
             provider = self.speech.engine.provider if self.speech is not None else None
             # Inline sounds reach the voice only where it makes them and the user keeps them on (config.json, read
             # each line); the user reads none of them anywhere.
@@ -882,7 +869,7 @@ class TurnsMixin:
                 if source == "ritual" and self.rituals is not None:
                     try:  # while still live: a tap after it sees what it changed
                         self.rituals.settled(line_id, state)
-                    except Exception as e:
+                    except sqlite3.Error as e:
                         LOG.error("ritual settle failed: %s", type(e).__name__)
                 trace["done"] = True
                 if not trace.get("agent_line"):
@@ -903,7 +890,7 @@ class TurnsMixin:
             if not self._current(trace):
                 return
             try:
-                character = trace.get("character_id", self.character)
+                character = trace["character_id"]
                 self.history.record(turn_id=trace["turn_id"], source=source, character_id=character,
                                     persona_revision=self.characters.revision(character), user_text=_kept(source, text),
                                     reply=reply, state=state, started_at=started_at, raw_reply=raw_reply,
@@ -916,9 +903,10 @@ class TurnsMixin:
     def _stale(self, cancel, generation):
         if self.closing:
             return True
-        _, epoch = self.sync_privacy()
-        return cancel.is_set() or self.turn_generation != generation or \
-            (cancel in self._line_consent and self._line_consent[cancel] != epoch)
+        if cancel in self._line_consent and self._line_consent[cancel] != self.consent.snapshot()[1]:
+            self.sync_privacy()  # a revocation applies now and cuts each live line as context_cleared
+            return True
+        return cancel.is_set() or self.turn_generation != generation
 
     def _line(self, trace, text, intents, points, cancel, generation, source, final=False, error=None,
               reason=None, *, privacy_failed=False):
@@ -930,12 +918,6 @@ class TurnsMixin:
             with self._write_lock:
                 if trace["reset"] != self.reset_generation:
                     return
-                if "conversation_id" not in trace:
-                    try:
-                        trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
-                    except sqlite3.Error:
-                        LOG.exception("active_conversation_read_failed")
-                        trace["conversation_id"] = None  # a store error must not end the line
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
                                            "points": points, "final": final,

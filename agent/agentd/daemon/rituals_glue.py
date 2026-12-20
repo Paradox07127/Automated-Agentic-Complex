@@ -41,9 +41,7 @@ class RitualsGlueMixin:
         if self.character is None:
             return None
         card = self.characters.load_card(self.character)
-        agent = self.character_agent
-        language = agent.reply_language.current(agent.settings.snapshot()["reply_language"]) if agent else None
-        language = language or BASE_LANGUAGE
+        language = self.reply_language_now() or BASE_LANGUAGE
         title = None if self.memory is None else self.memory.title()
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
@@ -176,24 +174,22 @@ class RitualsGlueMixin:
             self._ritual_kinds, self._ritual_since = kinds, self.clock()
             self.feed.publish("pending", {"kinds": kinds, "since": wall(self._ritual_since)})
 
-    def _day_own_sessions(self):
-        return [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]
-
-    def day_segments(self, day):
-        own = self._day_own_sessions()
+    def _day_read(self, read):
+        """read(ledger_root, own sessions) while external session activity stays allowed through the read, else
+        read(None, own sessions)."""
+        own = [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]
         if self.external_session_activity_allowed():
-            rows = day_summary.segments(self.ledger_root, day, own)
-            if self.external_session_activity_allowed():
-                return rows
-        return day_summary.segments(None, day, own)
-
-    def day_session_summary(self, day):
-        own = self._day_own_sessions()
-        if self.external_session_activity_allowed():
-            result = day_summary.summarize(self.ledger_root, day, self.registry.snapshot(), own)
+            result = read(self.ledger_root, own)
             if self.external_session_activity_allowed():
                 return result
-        return day_summary.summarize(None, day, {"sessions": []}, own)
+        return read(None, own)
+
+    def day_segments(self, day):
+        return self._day_read(lambda root, own: day_summary.segments(root, day, own))
+
+    def day_session_summary(self, day):
+        return self._day_read(lambda root, own: day_summary.summarize(
+            root, day, self.registry.snapshot() if root is not None else {"sessions": []}, own))
 
     def day_arc(self, day):
         """What the user worked on local date day ("YYYY-MM-DD"): the headline, project summaries and open loops of

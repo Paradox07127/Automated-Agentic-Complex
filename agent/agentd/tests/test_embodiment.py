@@ -86,6 +86,7 @@ class ProductEmbodimentTests(unittest.TestCase):
     def deliver(self, run_id='run'):
         s = self.server
         trace = s._open_trace(run_id, s.turn_generation, 'text', 'Question', remember=True)
+        trace['conversation_id'] = s._active_conversation()
         s._run_character_line(run_id, 'Question', threading.Event(), s.turn_generation, trace=trace, remember=True)
 
     def factory(self, definitions):

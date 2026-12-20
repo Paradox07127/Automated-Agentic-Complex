@@ -300,7 +300,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(len(self.store().list()), 2)
 
     def test_deleting_a_schedule_deletes_the_receipt_that_holds_its_text(self):
-        self.server.load_receipts(self.db)
+        self.server.load_receipts(self.db, self.server._receipts_lock)
         body = {'title': '日报', 'instruction': '总结今天的工作', 'trigger': DAILY, 'enabled': True}
         kept = self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-2'})[1]['schedule']
         created = self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[1]['schedule']

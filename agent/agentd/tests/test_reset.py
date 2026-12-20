@@ -128,7 +128,7 @@ class ResetTest(unittest.TestCase):
         server.egress = EgressPolicy()
         server.state = CharacterState(open_store(self.db), lambda cid: None)
         server.state.use("aster")
-        server.load_receipts(open_store(self.db))
+        server.load_receipts(open_store(self.db), server._receipts_lock)
         self.thread = serve_in_thread(server)
 
     def tearDown(self):
@@ -549,6 +549,9 @@ class ResetTest(unittest.TestCase):
 
         class SlowMouth:
             history = []
+
+            def pick_facts(self, *_args, **_kwargs):
+                return {"trusted": [], "low_trust": []}
 
             def stream(self, text, context):
                 entered.set()

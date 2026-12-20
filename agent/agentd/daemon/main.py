@@ -84,15 +84,13 @@ DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONT
             "c9_contract": "v1"}
 
 
-def build_capture(feed, attention, semantic, state_dir, share_window_text, share_screenshots, *, budget_db=None, budget_lock=None):
-    """Local capture judgment; authorized vision uses the selected role harness."""
-    from character_agent.services.semantic import SemanticVision
+def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=None, budget_lock=None):
+    """Local capture judgment, with no vision until main gives it the character agent's (see share_screenshots)."""
     def focus():
         window = attention.focus() if attention is not None else None
         return None if window is None else {**window, "category": attention.app_category(window)}
     blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir))
     return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir),
-                          vision=SemanticVision(semantic) if share_screenshots else None,
                           judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
                           spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
@@ -209,30 +207,21 @@ def parse_args(argv=None):
             parser.error(f"--harness-site: directory does not exist: {directory}")
         harness_sites[component] = directory
     args.harness_sites = harness_sites
-    for flag in ("motion_url", "mocap_url", "llm_url"):
-        if getattr(args, flag) is None:
-            continue
-        problem = api_url_problem(getattr(args, flag))
-        if problem == "malformed":
-            parser.error(f"--{flag.replace('_', '-')}: expected an http:// or https:// URL without user information")
-        if problem == "insecure":
-            parser.error(f"--{flag.replace('_', '-')}: http:// only to a local address; use https://")  # bearer tokens travel in the clear
-        setattr(args, flag, getattr(args, flag).rstrip("/"))
-    for option in ("--tts-url", "--tts_api-url", "--tts_openai-url", "--tts_breeze-url"):
-        url = getattr(args, option[2:].replace("-", "_"))
+    # Over http:// a bearer token, a voice service key or the index that pins every download's sha256 travels in the clear.
+    for option, strip in (("--motion-url", True), ("--mocap-url", True), ("--llm-url", True), ("--tts-url", False),
+                          ("--tts_api-url", False), ("--tts_openai-url", False), ("--tts_breeze-url", False),
+                          ("--component-index", False)):
+        attribute = option[2:].replace("-", "_")
+        url = getattr(args, attribute)
         if url is None:
             continue
         problem = api_url_problem(url)
         if problem == "malformed":
             parser.error(f"{option}: expected an http:// or https:// URL without user information")
         if problem == "insecure":
-            parser.error(f"{option}: http:// only to a local address; use https://")  # a voice service key travels in the clear
-    if args.component_index is not None:
-        problem = api_url_problem(args.component_index)
-        if problem == "malformed":
-            parser.error("--component-index: expected an http:// or https:// URL without user information")
-        if problem == "insecure":
-            parser.error("--component-index: http:// only to localhost; use https://")  # the index pins the sha256 of every download
+            parser.error(f"{option}: http:// only to a local address; use https://")
+        if strip:
+            setattr(args, attribute, url.rstrip("/"))
     for service in ("tts", "tts_api", "tts_openai", "tts_breeze", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
@@ -304,7 +293,7 @@ def startup_privacy(server):
     # Only the window level keeps window trees; a narrower one may have been saved while agentd was stopped.
     if (not permissions["window_text"] or level != "window") and server.timeline is not None:
         server.timeline.clear_trees()
-    off = {k for k in ("page_text", "typed_text", "agent_sessions") if not permissions.get(k, True)}
+    off = {k for k in ("page_text", "typed_text", "agent_sessions") if not permissions[k]}
     if off and server.worklog is not None:
         server.worklog.delete_permissions(off)
     if server.episodes is None:
@@ -350,10 +339,8 @@ def use_voice(server, args, cid):
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
         # main() builds both before the voice; Breeze alone reads them.
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
-                                     models=getattr(server, "breeze_models", None),
-                                     tuning=getattr(server, "voice_tuning", None), muted=server.muted,
-                                     hidden=not server.avatar["visible"],
-                                     handoff=getattr(server, "vram_handoff", None))
+                                     models=server.breeze_models, tuning=server.voice_tuning, muted=server.muted,
+                                     hidden=not server.avatar["visible"], handoff=server.vram_handoff)
         server.voice_kind = kind
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event
@@ -709,8 +696,8 @@ def main(secret_store=None):
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
     if awareness or plugins.on("screen_reading"):
-        server.capture = build_capture(server.feed, attention, None, state_dir,
-                                       args.share_window_text, args.share_screenshots, budget_db=store_db, budget_lock=store_lock)
+        server.capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
+                                       budget_db=store_db, budget_lock=store_lock)
     elif plugins.on("computer_use") and not plugins.on("screen_live"):
         # A fresh profile needs the shell's privacy rules even when it has no observation stores.
         Blacklist(paths.blacklist(state_dir), errors)
@@ -918,17 +905,13 @@ def main(secret_store=None):
     server.startup_stage = "publishing"
     # Written once every route answers: tools wait for these files before their first request.
     runtime = paths.ui_runtime(state_dir)
-    write_secret(runtime, json.dumps({"schema": 1, "base_url": f"http://127.0.0.1:{server.server_port}",
-                                      "ui_token": ui_token}, indent=2))
-    write_secret(paths.events_runtime(state_dir),
-                 json.dumps({"schema": 1, "base_url": f"http://127.0.0.1:{server.server_port}",
-                             "events_token": events_token}, indent=2))
-    if integration_token:
-        write_secret(paths.integration_runtime(state_dir),
-                     json.dumps({"schema": 1, "base_url": f"http://127.0.0.1:{server.server_port}",
-                                 "integration_token": integration_token}, indent=2))
-    else:
-        paths.integration_runtime(state_dir).unlink(missing_ok=True)
+    base_url = f"http://127.0.0.1:{server.server_port}"
+    for path, key, token in ((runtime, "ui_token", ui_token), (paths.events_runtime(state_dir), "events_token", events_token),
+                             (paths.integration_runtime(state_dir), "integration_token", integration_token)):
+        if token:  # no integration token while external access is off
+            write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
+        else:
+            path.unlink(missing_ok=True)
     step(server.startup_stage)
     server.startup_stage = "ready"
     LOG.info("STARTUP total=%d %s", round((last - started) * 1000),

@@ -48,7 +48,7 @@ class LiveSettingsTest(unittest.TestCase):
                                      log=support.NO_LOG, break_minutes=60, water_minutes=90)
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, close=lambda: None)
-        server.capture = build_capture(server.feed, None, None, self.tmp, False, False)
+        server.capture = build_capture(server.feed, None, self.tmp, False)
         self.plugins(True)
 
     def plugins(self, on):

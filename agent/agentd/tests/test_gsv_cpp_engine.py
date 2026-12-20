@@ -635,6 +635,7 @@ class SwitchTest(Case):
         self.addCleanup(self.server.server_close)
         self.server.bindings = ProviderTest.bindings(self)
         self.server.tts_credentials = {service: Credential() for service in ("tts", "tts_api", "tts_openai")}
+        self.server.breeze_models = self.server.voice_tuning = self.server.vram_handoff = None
         self.errors = []
         self.server.errors = ErrorLog(self.errors.append)
         self.probed = []

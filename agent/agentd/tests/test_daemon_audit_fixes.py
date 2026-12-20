@@ -49,7 +49,8 @@ class HiddenWhileWritingTest(server_tests.FeedServerCase):
             status, _ = self.request("PUT", "/avatar/visibility", {"visible": False, "reason": "user"})
             self.assertEqual(status, 200)  # hidden while the model writes, before any text
             yield "好久没动了。"
-        self.server.mouth = SimpleNamespace(stream=stream, history=[])
+        self.server.mouth = SimpleNamespace(stream=stream, history=[],
+                                            pick_facts=lambda *_a, **_k: {"trusted": [], "low_trust": []})
         recheck = lambda: asked.append(self.server.avatar["visible"]) or self.server.avatar["visible"]  # noqa: E731
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）", recheck))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
