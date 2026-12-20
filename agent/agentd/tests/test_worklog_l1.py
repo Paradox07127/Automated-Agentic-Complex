@@ -80,8 +80,8 @@ def unavailable(*_args, **_kwargs):
 
 def summary(**fields):
     return {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "goal_authority": "user_said", "did": [],
-            "outcome": "swift test 通过", "status": "done", "blockers": [], "next_steps": [],
-            "task_hint": "HostLink 断线", "project": "Endfield", "user_facts": [], **fields}
+            "outcome": "swift test 通过", "status": "done", "next_steps": [],
+            "task_hint": "HostLink 断线", "project": "Endfield", **fields}
 
 
 class WorkLogL1Test(unittest.TestCase):
@@ -125,14 +125,7 @@ class WorkLogL1Test(unittest.TestCase):
         reply = summary(goal="未知", outcome="unknown", status="maybe",
                         did=[{"text": "改了重连", "authority": "tool_verified", "evidence": ["obs-missing"]},
                              {"text": "跑了测试", "authority": "made_up", "evidence": [test]},
-                             {"text": "测试通过", "authority": "tool_verified", "evidence": [test]}],
-                        blockers=[{"text": "", "evidence": []}],
-                        user_facts=[{"kind": "preference", "text": "喜欢先写测试", "quote": "我喜欢先写测试",
-                                     "source_id": prompt},
-                                    {"kind": "preference", "text": "喜欢 Swift", "quote": "我喜欢 Swift",
-                                     "source_id": prompt},
-                                    {"kind": "preference", "text": "测试通过", "quote": "测试通过",
-                                     "source_id": stop}])
+                             {"text": "测试通过", "authority": "tool_verified", "evidence": [test]}])
         self.service.client = Client([reply])
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
@@ -140,8 +133,6 @@ class WorkLogL1Test(unittest.TestCase):
         body = row["body"]
         self.assertEqual((body["goal"], body["outcome"], body["status"], row["status"]), ("", "", "", "unknown"))
         self.assertEqual([d["text"] for d in body["did"]], ["测试通过"])
-        self.assertEqual(body["blockers"], [])
-        self.assertEqual([f["quote"] for f in body["user_facts"]], ["我喜欢先写测试"])
 
     def test_a_worker_batch_goal_from_the_orchestrator_is_not_user_said(self):
         cwd = "/Users/u/.mm-wt/Endfield-20261104-100000-35b2"
@@ -149,9 +140,7 @@ class WorkLogL1Test(unittest.TestCase):
         stop = self.obs.add(T0 + 5 * MIN, "stop", {"last_assistant_message": "加了指数退避重连"}, cwd=cwd)
         self.obs.add(T0 + 6 * MIN, "session_end", {"result": "done"}, cwd=cwd)
         reply = summary(did=[{"text": "要修断线重连", "authority": "user_said", "evidence": [prompt]},
-                             {"text": "加了指数退避重连", "authority": "agent_claimed", "evidence": [stop]}],
-                        user_facts=[{"kind": "preference", "text": "喜欢先写测试", "quote": "我喜欢先写测试",
-                                     "source_id": prompt}])
+                             {"text": "加了指数退避重连", "authority": "agent_claimed", "evidence": [stop]}])
         self.service.client = Client([reply])
         self.now = T0 + 70 * MIN
         self.service.tick(self.now)
@@ -159,7 +148,14 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual(row["kind"], "worker_batch")
         self.assertEqual(row["body"]["goal_authority"], "inferred")
         self.assertEqual([d["authority"] for d in row["body"]["did"]], ["inferred", "agent_claimed"])
-        self.assertEqual(row["body"]["user_facts"], [])
+
+    def test_a_summary_without_blockers_or_user_facts_is_stored_as_asked(self):
+        _prompt, test, _stop = self.session()
+        did = [{"text": "测试通过", "authority": "tool_verified", "evidence": [test]}]
+        self.service.client = Client([summary(did=did, next_steps=[{"text": "真机复测"}])])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(self.rows()[0]["body"], summary(did=did, next_steps=[{"text": "真机复测"}]))
 
     def test_the_usage_cap_and_a_busy_kernel_leave_the_segment_waiting(self):
         self.session()

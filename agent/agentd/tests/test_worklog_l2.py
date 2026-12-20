@@ -57,7 +57,7 @@ def unavailable(*_args, **_kwargs):
 
 def summary(title, status="ongoing"):
     return {"title": title, "goal": "", "goal_authority": "", "did": [], "outcome": "", "status": status,
-            "blockers": [], "next_steps": [], "task_hint": title, "project": "Endfield", "user_facts": []}
+            "next_steps": [], "task_hint": title, "project": "Endfield"}
 
 
 def card(title, **fields):

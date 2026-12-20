@@ -31,17 +31,16 @@ class MemoryAuthorityTests(unittest.TestCase):
                     'content':{'summary':'报告项目正在核对来源'}}
         value['projects'][0]['evidence'] = [observed['source_id']]
         value['memories'] = [{'scope':'shared', 'kind':'fact', 'text':'报告项目正在核对来源',
-            'authority':'asserted_by_user', 'evidence':[{'source_id':observed['source_id'], 'quote':'报告项目正在核对来源'}]}]
+            'evidence':[{'source_id':observed['source_id'], 'quote':'报告项目正在核对来源'}]}]
         result = self.pipeline.validate(value, [observed])
         self.assertEqual(result['rejected'], [])
         self.assertEqual(result['accepted'][0]['source'], 'observed_context')
         self.assertEqual(result['accepted'][0]['state'], 'candidate')
         self.assertEqual(result['projects'][0]['evidence'], [observed['source_id']])
         value = self.findings()
-        value['memories'][0]['authority'] = 'inferred_hypothesis'
         result = self.pipeline.validate(value, self.pipeline.sources())
         self.assertEqual(result['accepted'][0]['source'], 'asserted_by_user')
-        value['memories'][0].update(text='用户偏好更短的报告', authority='asserted_by_user')
+        value['memories'][0].update(text='用户偏好更短的报告')
         result = self.pipeline.validate(value, self.pipeline.sources())
         self.assertEqual(result['accepted'][0]['source'], 'inferred_hypothesis')
 

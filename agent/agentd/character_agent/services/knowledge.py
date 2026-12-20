@@ -358,7 +358,8 @@ class KnowledgeService:
         text = '\n'.join([row['headline']] + [f"{p.get('project')}：{p.get('summary')}" for p in body.get('projects', [])])
         return self._record('days', row['id'], text=text, authority='inferred', version=row['generated_at'],
             at=row['generated_at'], kind=row['period'], evidence=row['sources'],
-            details={'date': row['date'], 'partial': row['partial'], **{k: body.get(k, []) for k in ('projects', 'open_loops', 'tomorrow')}})
+            details={'date': row['date'], 'partial': row['partial'], 'open_loops': body.get('open_loops', []),
+                     'projects': [{k: p.get(k) for k in ('project', 'summary')} for p in body.get('projects', [])]})
 
     def _observation(self,row):
         return self._record('observations',row['id'],text=row['text'],authority='observed_analysis' if row['origin']=='work_event' else 'observed_content',

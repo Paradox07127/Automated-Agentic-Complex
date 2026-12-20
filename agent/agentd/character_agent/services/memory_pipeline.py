@@ -25,11 +25,11 @@ projects keep the project's goal, constraints, decisions and their reasons, actu
 memories hold only lasting content: stable personal facts, clear preferences, recurring habits and agreements. Tell lasting from one-off:
 - Worth keeping: the user says "write code review comments in Chinese from now on" (preference); "we agreed to run the full tests before every release" (agreement).
 - Not kept: what they had for lunch today, asking you to open the terminal this time, a window title, a one-off command or temporary path, a behavior seen once.
-An observed habit can become a memory with kind=preference and authority=observed_context, such as "still writing code after 11 pm"; when it matches a habit in existing, use same_as and the system counts it across days. fact and experience do not need the user to say "remember"; a lasting fact backed by source text can be written; the work process itself still goes into the results, experience and context of projects.
+An observed habit can become a memory with kind=preference, such as "still writing code after 11 pm"; when it matches a habit in existing, use same_as and the system counts it across days. fact and experience do not need the user to say "remember"; a lasting fact backed by source text can be written; the work process itself still goes into the results, experience and context of projects.
 Set scope=shared for general facts about the user's preferences, schedule, work, people and life. Set scope=character only for things between this character and the user: their nicknames, promises, private jokes, or private instructions about how she should treat them. Cite her conversation for a character memory.
 How the user asks to be called, such as "叫我小林就行", is kind=name with scope=shared, since every character calls them so: text is only the bare title (小林, not "the user wants to be called 小林"), and the quote is the user's own sentence that asks for it, with the title in it. A name the assistant or someone else uses, or another person's name, is not one.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
-Trust goes in the authority field (asserted_by_user | observed_context | inferred_hypothesis), not in the text; the text states the content directly, with no notes like "maybe", "unverified" or "this is not a preference"; what you are unsure of is not written.
+The text states the content directly, with no notes like "maybe", "unverified" or "this is not a preference"; what you are unsure of is not written.
 When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations; when the user changes their mind or their situation changes, write the new version, put the fact_id of the fact in existing that it replaces in its supersedes field, and do not point same_as at the old fact.
 Do not record credentials such as passwords, tokens, keys, verification codes or ID numbers, nor other people's private matters. Do not guess personality, health or mood.
 Return JSON: {"title":"concrete matter","summary":"informative complete summary",
@@ -37,7 +37,6 @@ Return JSON: {"title":"concrete matter","summary":"informative complete summary"
 "decisions":[{"decision":"decision","reason":"reason"}],"outcome":"result",
 "unresolved":["open issue"],"next_steps":["next step"],"evidence":["source_id"]}],
 "memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"complete knowledge","confidence":0.0,
-"authority":"asserted_by_user|observed_context|inferred_hypothesis",
 "evidence":[{"source_id":"source id","quote":"verbatim text from that source"}]}],
 "no_new_knowledge":false}.
 Projects and every memory cite ids from sources. A memory's quote is checked verbatim and a memory whose quote does not match is dropped: copy one continuous span from that source's original text as it is, without translating, rewording or joining; for preferences and agreements prefer the user's own words. confidence is the 0-1 confidence of the evidence.
@@ -66,10 +65,9 @@ Keep a memory only when it would still help in an unrelated conversation a month
 Write each memory as one plain statement about the user, specific enough to use without the source, such as "prefers capsule-shaped buttons in the app's UI", not "worked on buttons".
 When a memory means the same as one in existing, return its fact_id in same_as; when the user changed their mind, write the new version and put the old fact_id in supersedes. Do not repeat existing memories otherwise.
 Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite her conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence.
-Trust goes in authority: asserted_by_user when the quote is the user's own words in a conversation turn, observed_context when it comes from an episode, inferred_hypothesis for a conclusion drawn across sources.
 Each memory cites evidence: a source_id from sources and a quote copied as one continuous span of that source's text, without translating or rewording; a memory whose quote does not match is dropped.
 Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"memory","confidence":0.0,
-"authority":"asserted_by_user|observed_context|inferred_hypothesis","evidence":[{"source_id":"source id","quote":"verbatim text"}]}],"no_new_knowledge":false}.
+"evidence":[{"source_id":"source id","quote":"verbatim text"}]}],"no_new_knowledge":false}.
 When the day holds nothing worth remembering, return {"memories":[],"no_new_knowledge":true}.'''
 
 # 不是<称呼>的偏好: the card's user_title is any short word.

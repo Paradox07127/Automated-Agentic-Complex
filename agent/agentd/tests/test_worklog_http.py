@@ -24,8 +24,8 @@ def fixture(name):
 
 
 def stored(session):
-    """A C6 session row as the summarizer stores it: next steps carry an owner."""
-    return {**session, 'next_steps': [{'text': text, 'owner': ''} for text in session['next_steps']]}
+    """A C6 session row as the summarizer stores it: next steps are {text} objects."""
+    return {**session, 'next_steps': [{'text': text} for text in session['next_steps']]}
 
 
 def seed_worklog(server, db):

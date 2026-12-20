@@ -27,7 +27,7 @@ def _session(row):
     return {**{key: row[key] for key in SESSION_FIELDS}, 'agent_name': APPS.get(row['agent'], row['agent']),
             **{key: row['body'].get(key, '' if key in ('goal', 'outcome') else [])
                for key in ('goal', 'outcome', 'did')},
-            # The summarizer stores {text, owner}; the C6 shape lists the text.
+            # The summarizer stores {text}; the C6 shape lists the text.
             'next_steps': [step['text'] for step in row['body'].get('next_steps', [])]}
 
 

@@ -24,11 +24,11 @@ DAY = "2026-11-04"  # a Wednesday
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 
 
-def reply(headline="修 HostLink 断线，换了 agentd 端口", projects=None, open_loops=("真机复测",), tomorrow=("复测重连",)):
+def reply(headline="修 HostLink 断线，换了 agentd 端口", projects=None, open_loops=("真机复测",)):
     return {"headline": headline,
             "projects": projects if projects is not None else [
-                {"project": "Endfield", "summary": "HostLink 加了重连，端口换好了", "tasks": []}],
-            "open_loops": list(open_loops), "tomorrow": list(tomorrow)}
+                {"project": "Endfield", "summary": "HostLink 加了重连，端口换好了"}],
+            "open_loops": list(open_loops)}
 
 
 class WorkLogL3Test(unittest.TestCase):
@@ -77,6 +77,14 @@ class WorkLogL3Test(unittest.TestCase):
         self.now += MIN
         self.assertEqual(len(self.tick(reply()).calls), 1)
         self.assertTrue(self.log.day(DAY)["partial"])
+
+    def test_a_day_without_tasks_or_tomorrow_is_stored_as_asked(self):
+        for i in range(3):
+            self.l1(f"s{i}", T0 - (3 - i) * HOUR, "修 HostLink 断线")
+        self.assertEqual(len(self.tick(reply()).calls), 1)
+        day = self.log.day(DAY)
+        self.assertEqual((day["headline"], day["body"]),
+                         (reply()["headline"], {k: v for k, v in reply().items() if k != "headline"}))
 
     def test_the_week_is_summarized_on_friday_after_the_report_time(self):
         friday = datetime.datetime(2026, 11, 6, 17, 0).timestamp()
@@ -135,7 +143,7 @@ class ReadersTest(ServerFixture):
         start = datetime.datetime(2026, 11, 4, 9, 0).timestamp()
         self.l1("sid-a", start, "修 HostLink 断线", {"status": "needs_you", "outcome": "等你批准权限"})
         self.l1("sid-b", start + HOUR, "换 agentd 端口", {"status": "ongoing", "outcome": "",
-                                                       "next_steps": [{"text": "重跑测试", "owner": "agent"}]}, yours=0)
+                                                       "next_steps": [{"text": "重跑测试"}]}, yours=0)
         self.l1("sid-c", start + 2 * HOUR, "打字的事", requires=["typed_text"])
         status, body = self.request("GET", f"/episodes?date={DAY}")
         self.assertEqual(status, 200)

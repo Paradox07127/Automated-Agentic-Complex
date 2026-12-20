@@ -86,7 +86,6 @@ class SaidNameTest(Fixture):
         cited = {source["user"]: source["source_id"] for source in self.pipeline.sources()}
         self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
                               "memories": [{"scope": "shared", "kind": "name", "text": TITLE, "confidence": 0.9,
-                                            "authority": "asserted_by_user",
                                             "evidence": [{"source_id": cited["叫我小林"], "quote": "叫我小林"}]}],
                               "no_new_knowledge": False}
         self.c.session_factory_override = self.fixture.factory
@@ -105,7 +104,6 @@ class LearnedNameTest(Fixture):
         source = self.pipeline.sources()[0]["source_id"]
         self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
                               "memories": [{"scope": scope, "kind": "name", "text": name, "confidence": 0.9,
-                                            "authority": "asserted_by_user",
                                             "evidence": [{"source_id": source, "quote": quote}]}],
                               "no_new_knowledge": False}
         with patch.object(self.pipeline, "clock", lambda: time.time() + 660):  # the conversation has gone quiet
