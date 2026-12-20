@@ -71,27 +71,25 @@ def pchip_slopes(times, values):
     if n <= 1:
         return [0.0] * n
     h = np.diff(np.asarray(times, float))
-    m = np.diff(np.asarray(values, float)) / h
-    if n == 2:
-        return [float(m[0]), float(m[0])]
-    d = np.zeros(n, float)
-    for k in range(1, n - 1):
-        s0, s1 = m[k - 1], m[k]
-        if s0 * s1 > 0.0:
-            w1, w2 = 2.0 * h[k] + h[k - 1], h[k] + 2.0 * h[k - 1]
-            d[k] = (w1 + w2) / (w1 / s0 + w2 / s1)
-    d0 = ((2.0 * h[0] + h[1]) * m[0] - h[0] * m[1]) / (h[0] + h[1])
-    if d0 * m[0] <= 0.0:
-        d0 = 0.0
-    elif m[0] * m[1] < 0.0 and abs(d0) > abs(3.0 * m[0]):
-        d0 = 3.0 * m[0]
-    dn = ((2.0 * h[-1] + h[-2]) * m[-1] - h[-1] * m[-2]) / (h[-1] + h[-2])
-    if dn * m[-1] <= 0.0:
-        dn = 0.0
-    elif m[-1] * m[-2] < 0.0 and abs(dn) > abs(3.0 * m[-1]):
-        dn = 3.0 * m[-1]
-    d[0], d[-1] = d0, dn
-    return d.tolist()
+    return fritsch_carlson(h, np.diff(np.asarray(values, float)) / h).tolist()
+
+
+def fritsch_carlson(h, m):
+    """pchip_slopes' derivatives at the len(m)+1 knots of segments of widths h (n-1,) and slopes m (n-1, ...), each trailing
+    component apart."""
+    h, m = np.asarray(h, float), np.asarray(m, float)
+    if len(m) == 1:
+        return np.stack([m[0], m[0]])
+    h = h.reshape(h.shape + (1,) * (m.ndim - 1))
+    s0, s1 = m[:-1], m[1:]
+    same = s0 * s1 > 0.0
+    w1, w2 = 2.0 * h[1:] + h[:-1], h[1:] + 2.0 * h[:-1]
+    d = np.zeros((len(m) + 1,) + m.shape[1:])
+    d[1:-1] = np.where(same, (w1 + w2) / np.where(same, w1 / np.where(same, s0, 1.0) + w2 / np.where(same, s1, 1.0), 1.0), 0.0)
+    for k, a, b, ha, hb in ((0, m[0], m[1], h[0], h[1]), (-1, m[-1], m[-2], h[-1], h[-2])):
+        end = ((2.0 * ha + hb) * a - ha * b) / (ha + hb)
+        d[k] = np.where(end * a <= 0.0, 0.0, np.where((a * b < 0.0) & (np.abs(end) > np.abs(3.0 * a)), 3.0 * a, end))
+    return d
 
 
 def bake(morph_keys, first, count, mapping, frame_times=None):

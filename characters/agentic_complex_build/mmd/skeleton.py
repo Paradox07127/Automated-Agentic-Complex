@@ -249,9 +249,8 @@ class MmdSkeleton:
         lq, wq, wp = self.solve_ik(lq, lt, wq, wp, enabled)
         return {'lq': lq, 'wq': wq, 'wp': wp, 'R': qmat(wq)}
 
-    def evaluate_vmd(self, vmd, n_frames=None, translation_scale=1.0, frame_times=None):
+    def evaluate_vmd(self, vmd, n_frames=None, frame_times=None):
         lq, lt, keyed, missing = self.locals_from_vmd(vmd, n_frames, frame_times=frame_times)
-        lt = lt * translation_scale  # every bone's position keys, like MMD's ボーンフレーム位置角度補正
         out = self.evaluate(lq, lt, ik_enabled(vmd, lq.shape[0], frame_times=frame_times))
         out.update(lt=lt, keyed=keyed, missing=missing)
         return out

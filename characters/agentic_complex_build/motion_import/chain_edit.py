@@ -1,7 +1,7 @@
 """Apply a motion-chain proposal (endfield-motion-chain-proposal/v1) in a character's overlay stage, as edit.py edits one.
 
 An edit rewrites a clip's intent-motion-map next, exit or hold_seconds, or its blend-times blend_in_s. A chain is a
-motion-graph chains key and motion_graph.policy_chain from it; replace and insert at index i (>= 1) rewrite the next of its
+motion-graph chains key and motion_graph.chain_of from it; replace and insert at index i (>= 1) rewrite the next of its
 clip i-1 and lead the placed clip on to what followed. No walk the edits change, from any clip, repeats a clip along next, else exit. Each chain the edits
 change, from a clip nothing leads to, a pooled clip or an action row's clip, is checked as the builder checks its own: it comes
 to rest in the stance it starts in; a new link keeps the stance; a pooled standing chain passes check_families; an action row's clip stays
@@ -14,8 +14,8 @@ from pathlib import Path
 
 from character import pack_rows
 from character_library import PackageError, need, read_json
-from ..motion_families import chain_timing, check_families, pooled
-from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text, walk_exits
+from ..motion_families import chain_timing, check_families, pooled, walk_exits
+from ..motion_graph import FILE as GRAPH, chain_of, pack_graph, write_graph
 from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
@@ -66,7 +66,7 @@ def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
         chain, index = edit['chain'], edit['index']
         need(isinstance(chain, str) and isinstance(index, int) and not isinstance(index, bool), 'bad_edit')
         need(chain in keys, 'unknown_chain:' + chain)
-        segments = policy_chain(chain, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
+        segments = chain_of(chain, entries, returns)
         after = index + (op == 'replace')
         last = entries.get(segments[-1]) or {}
         # The chain shown goes on from a held loop's exit, so the policy chain's end is not the chain's end.
@@ -150,11 +150,10 @@ def plan(package, proposal):
     before, after = old['chains'], new['chains']
     changes = dict(chains_added=sorted(set(after) - set(before)), chains_removed=sorted(set(before) - set(after)),
                    chains_changed=sorted(k for k in set(before) & set(after) if before[k] != after[k]))
-    chain_of = lambda entries, clip: policy_chain(clip, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
     retimed = copy.deepcopy(acted)
     for row in [row for document in retimed.values() for row in document['actions'] if len(row.get('clips') or []) == 1]:
-        chain = chain_of(edited['clips'], row['clips'][0])
-        if chain != chain_of(mapping['clips'], row['clips'][0]): row.update(chain_timing(chain, {c: clips[c]['length'] for c in chain}))
+        chain = chain_of(row['clips'][0], edited['clips'], returns)
+        if chain != chain_of(row['clips'][0], mapping['clips'], returns): row.update(chain_timing(chain, {c: clips[c]['length'] for c in chain}))
     documents = {k: v for k, v, o in [('animation/intent-motion-map.json', edited, mapping), ('interaction/blend-times.json', blends, blending)]
                  + [(k, retimed[k], acted[k]) for k in acted] if v != o}
     return dict(problems=problems, graph_changes=changes, documents=documents, graph=new if previous is not None else None)
@@ -177,5 +176,5 @@ def chain_package(package, stage, proposal):
     for name, document in result['documents'].items(): write_document(stage/name, document)
     if result['graph'] is not None:
         (stage/'animation').mkdir(parents=True, exist_ok=True)
-        (stage/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
+        write_graph(stage, result['graph'])
     return dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)

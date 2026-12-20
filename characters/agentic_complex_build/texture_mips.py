@@ -287,12 +287,16 @@ def to_filter(fmt, values):
             x, y = values[i]/127.5-1, values[i+1]/127.5-1
             out.append((x, y, math.sqrt(max(0.0, 1-x*x-y*y)), 0.0))
         return out
-    color = SRGB_TO_LINEAR if srgb else UNORM
-    for i in range(0, len(values), 4):
-        r, g, b, a = values[i:i+4]
-        if isinstance(r, int):out.append((color[r], color[g], color[b], a/255))
-        else:out.append((to_linear(r) if srgb else r/255, to_linear(g) if srgb else g/255, to_linear(b) if srgb else b/255, a/255))
-    return out
+    return [filter_texel(srgb, values[i:i+4]) for i in range(0, len(values), 4)]
+
+
+def filter_texel(srgb, px):
+    """A decoded pixel (4 channel values 0..255, whole or not) in filter space: RGBA 0..1, the color linear where `srgb`."""
+    r, g, b, a = px
+    if isinstance(r, int):
+        color = SRGB_TO_LINEAR if srgb else UNORM
+        return (color[r], color[g], color[b], a/255)
+    return (to_linear(r) if srgb else r/255, to_linear(g) if srgb else g/255, to_linear(b) if srgb else b/255, a/255)
 
 
 def to_linear(v):
@@ -404,11 +408,6 @@ def levels(fmt, data, width, height, count):
     return out, texels
 
 
-def band(task):
-    """levels() of a band of level-0 rows: a worker task."""
-    return levels(*task)
-
-
 def fill_all(jobs):
     """Each (TextureBlob, level count) of `jobs` as a TextureBlob of that many levels, made from its level 0; one with as many
     levels is returned as it is. A texture whose height is a multiple of BAND_ROWS is filled in bands of that many rows, the
@@ -432,8 +431,8 @@ def fill_all(jobs):
     blocks = sum(len(t[1])//CODECS[t[0]][1] for t in tasks)
     if blocks >= POOL_BLOCKS and len(tasks) > 1:
         with ProcessPoolExecutor(max_workers=min(len(tasks), os.cpu_count() or 1), mp_context=multiprocessing.get_context('spawn')) as pool:
-            results = list(pool.map(band, tasks))
-    else:results = [band(t) for t in tasks]
+            results = list(pool.map(levels, *zip(*tasks)))
+    else:results = [levels(*t) for t in tasks]
     out = []
     for (blob, count), plan in zip(jobs, plans):
         if plan is None:out.append(blob); continue

@@ -6,13 +6,10 @@ from ..mmd.io import last_frame
 from .take import audio_track
 
 
-def _checked(path):
-    try: return checked_vmd(path)
-    except ValueError as error: raise ValueError('bad_vmd: ' + str(error)) from error
-
-
 def probe(path, take=0):
-    v = _checked(path); end = last_frame(v)
+    try: v = checked_vmd(path)
+    except ValueError as error: raise ValueError('bad_vmd: ' + str(error)) from error
+    end = last_frame(v)
     return {'takes': [{'index': 0, 'name': Path(path).name, 'duration_s': end / 30, 'frames': end + 1, 'frame_rate': 30.0}],
             'has_face': len(v.morphs) > 0, 'has_camera': len(v.cameras) > 0, 'warnings': []}
 

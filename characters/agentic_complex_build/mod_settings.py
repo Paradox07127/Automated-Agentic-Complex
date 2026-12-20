@@ -624,6 +624,18 @@ def value_names(mod, setting, bound):
     return out
 
 
+def append_run(runs, first, count, when):
+    """Add the run (first, count) hidden under `when` to `runs`, joined to the last run where adjacent and of one condition."""
+    if runs and runs[-1][2] == when and sum(runs[-1][:2]) == first:runs[-1] = (runs[-1][0], runs[-1][1]+count, when)
+    else:runs.append((first, count, copy.deepcopy(when)))
+
+
+def cap_runs(runs, section, warn):
+    """`runs` cut at MAX_RUNS, warned condition_unsupported past it."""
+    if len(runs) > MAX_RUNS:warn('condition_unsupported:'+section); runs = runs[:MAX_RUNS]
+    return runs
+
+
 def groups(mod, component, controlled, warn):
     """(condition, runs, spans) of each index group efmi_geometry.index_groups makes of `component`, `spans` the (first, count)
     of its segments. A group of segments with a MARK condition, (MARK, ((setting id, values), ...)) of a plan's extras or moved
@@ -640,11 +652,9 @@ def groups(mod, component, controlled, warn):
         for s in segments:
             when = controlled.get((s.first, s.count))
             if when is not None and (offset % 3 or s.count % 3):warn('segment_unmappable:'+component.section)
-            elif when is not None and runs and runs[-1][2] == when and sum(runs[-1][:2]) == offset:runs[-1] = (runs[-1][0], runs[-1][1]+s.count, when)
-            elif when is not None:runs.append((offset, s.count, copy.deepcopy(when)))
+            elif when is not None:append_run(runs, offset, s.count, when)
             offset += s.count
-        if len(runs) > MAX_RUNS:warn('condition_unsupported:'+component.section); runs = runs[:MAX_RUNS]
-        out.append((None, runs, spans))
+        out.append((None, cap_runs(runs, component.section, warn), spans))
     return out
 
 
@@ -669,10 +679,8 @@ def block_runs(mod, component, first_index, draws, read_blob, controlled, warn):
         f = first-offset
         if f < 0 or f % 3 or count % 3 or f+count > hit['index_count'] or (runs and sum(runs[-1][:2]) > f):
             warn('segment_unmappable:'+component.section)
-        elif runs and runs[-1][2] == when and sum(runs[-1][:2]) == f:runs[-1] = (runs[-1][0], runs[-1][1]+count, when)
-        else:runs.append((f, count, copy.deepcopy(when)))
-    if len(runs) > MAX_RUNS:warn('condition_unsupported:'+component.section); runs = runs[:MAX_RUNS]
-    return hit['indices']['file'], runs
+        else:append_run(runs, f, count, when)
+    return hit['indices']['file'], cap_runs(runs, component.section, warn)
 
 
 def place_variants(appearance, source, items, read, put, warn):

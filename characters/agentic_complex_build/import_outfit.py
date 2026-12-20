@@ -21,13 +21,12 @@ import struct
 import zlib
 
 from character import pack_rows
-from character_library import read_json, write_json, need
+from character_library import read_json, write_json
 import native_bundle
 import vulkan_outfit
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
 from .package_copy import Entries, slug, unique
 
-MAP_SCHEMA = 'endfield-outfit-map/v1'
 VERTEX_STREAMS = ('ib', 'vb0', 'vb1', 'vb2', 'vb3')
 # EFMI-Tools texture file names: `Components-<ids> t=<original texture hash> <format tag>.dds`.
 TEXTURE_HASH = re.compile(r'\bt=([0-9a-f]{8})\b', re.IGNORECASE)
@@ -48,9 +47,7 @@ DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK'
               'BC3_UNORM': 'BC3_UNORM_BLOCK', 'BC3_UNORM_SRGB': 'BC3_SRGB_BLOCK', 'R8G8B8A8_UNORM': 'R8G8B8A8_UNORM',
               'R8G8B8A8_UNORM_SRGB': 'R8G8B8A8_SRGB'}
 LOD1_FILE = 'efmi-lod1-bones.json'
-LOD1_SCHEMA = 'endfield-efmi-lod1-bones/v1'
 PASS_FILE = 'efmi-pass-table.json'
-PASS_SCHEMA = 'endfield-efmi-pass-table/v1'
 # A draw stage's SPIR-V file: <family>/lod0-p<platform>-e<entry>-slot<stage>.spv.
 PROGRAM_ENTRY = re.compile(r'-e(\d+)-slot\d+\.spv$')
 
@@ -117,7 +114,7 @@ def mod_regions(mod, override, values, draws, component=None):
         key = bound_buffer(mod, override, values, 'ib')
         if key is None:return []
         # An index buffer's format sets its width; exporters often write no stride for it.
-        width = {'DXGI_FORMAT_R16_UINT': 2, 'DXGI_FORMAT_R32_UINT': 4}.get(mod.buffers[key].format.upper(), mod.buffers[key].stride)
+        width = efmi_geometry.INDEX_FORMATS.get(efmi_mod.plain_format(mod.buffers[key].format), mod.buffers[key].stride)
         raw = mod.files[mod.buffers[key].filename].read_bytes()
     if width not in (2, 4) or len(raw) % width:return []
     indices = struct.unpack(f'<{len(raw)//width}{"H" if width == 2 else "I"}', raw)
@@ -264,31 +261,12 @@ def hint_name(programs):
     return '|'.join(programs)
 
 
-def config_table(name, schema, reason, presentation_dir, pack):
+def config_table(name, presentation_dir, pack):
     """The config table in presentation_dir/interaction that `pack` (the presentation document there) lists; without one
     no hints."""
     path = pack_rows.find(presentation_dir, pack, 'interaction', name)
     if path is None:return dict(characters={})
-    table = json.loads(path.read_bytes())
-    if table.get('schema') != schema:raise ValueError(reason)
-    return table
-
-
-def slot_hints(character, presentation_dir, pack):
-    """Program (or shader family) name -> slot -> resource that sample mods showed for `character` (efmi_slot_hints.py)."""
-    return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', presentation_dir, pack)['characters'].get(character, {})
-
-
-def lod1_bones(character, presentation_dir, pack):
-    """LOD1 submesh region hash -> {lod1_mesh, lod0_mesh, index_count, bones} of `character`, bone i of the lod1 mesh being
-    bone bones[i] of the lod0 mesh's palette."""
-    return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', presentation_dir, pack)['characters'].get(character, {})
-
-
-def pass_table(presentation_dir, pack):
-    """Program (<family>/e<entry>) -> the D3D11 facts EFMI mods test of it (efmi_pass): its pass, ps_cb, vs_cb and ps_t; {}
-    without a table."""
-    return config_table(PASS_FILE, PASS_SCHEMA, 'invalid_efmi_pass_table', presentation_dir, pack).get('programs', {})
+    return json.loads(path.read_bytes())
 
 
 def pass_program(table, draw):
@@ -356,11 +334,6 @@ def slot_formats(source, mesh, hints):
     found = {s: DXGI_CODES[own[r]['rd_format_name']] for s, r in program_hints(source, mesh, hints).items()
              if s.startswith('ps-t') and r in own and own[r]['rd_format_name'] in DXGI_CODES}
     return found or None
-
-
-def dds_format(path):
-    """The rd_format_name a DDS header names, by read_dds's rules, or None for a file it refuses by its header."""
-    return (efmi_mod.dds_header(path) or (None,))[0]
 
 
 def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
@@ -525,7 +498,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
     `programs` (pass_table) a file takes the resources the program's row names at its registers there."""
     targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, values, components, groups)
     # A slot of a mod shader's own may hold a format no template texture has.
-    unsupported = {f: targets.pop(f) for f in sorted(targets) if dds_format(mod.files[f]) is None}
+    unsupported = {f: targets.pop(f) for f in sorted(targets) if (efmi_mod.dds_header(mod.files[f]) or (None,))[0] is None}
     blobs, unchanged, known, claimed = learn_textures(mod, source, read_blob, targets, slots, hashes)
     variants = {}
     def kinds(mesh, program=None):
@@ -692,19 +665,14 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
     return rows, assigned, warnings
 
 
-def mip_limit(blob):
-    """The most mip levels a texture of `blob`'s size has, down to 1x1."""
-    return max(blob.width, blob.height).bit_length()
-
-
 def fill_mips(short, blob_of, warnings):
     """Give the one-level texture of each (file, levels) of `short` the levels its template slots have, wherever it is held
     (short's (dict, key) pairs); blob_of(file) is its TextureBlob. A format texture_mips cannot encode keeps its one level,
     warned needs_mips."""
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
     jobs = [k for k in short if blob_of(k[0]).rd_format_name in texture_mips.CODECS]
-    # A texture smaller than its slot's template has fewer levels than the template's chain.
-    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, mip_limit(blob_of(f)))) for f, n in jobs])):
+    # A texture smaller than its slot's template has fewer levels than the template's chain, down to 1x1.
+    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])):
         for held, key in short[k]:held[key] = blob
 
 
@@ -859,7 +827,7 @@ class Copy:
         self.palette = read_json(pack_rows.resolve(self.root, self.palette_name))
         self.rig = read_json(self.root/read_json(self.root/self.entry['actor_archive']['file'])['rig']['file'])
         self.rig_ids = {n['source_id'] for n in self.rig['nodes'] if n.get('source_id') is not None}
-        self.put = self.put_graph = Entries(package).put
+        self.put = Entries(package).put
 
     def read_blob(self, r):return (self.root/r['file']).read_bytes()
 
@@ -1015,6 +983,19 @@ def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
     return efmi_geometry.build(parts, palette, read_blob, rig_ids, bone)
 
 
+def unused_textures(root, referenced):
+    """The .dds files under `root` that are not in `referenced` (resolved paths), relative to it."""
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.suffix.lower() == '.dds' and p.resolve() not in referenced)
+
+
+def clone(clones, source, graph, palette, pack, put, replacements, appearance, **options):
+    """Append to `clones` the clone_mesh of one mesh; clone_mesh appends the appearance and refuses one already listed, so each
+    later mesh starts without it."""
+    if clones:pack['appearances'].pop()
+    clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, replacements, appearance, put_graph=put, **options))
+    return clones[-1]
+
+
 def compose_eff(mod, copy, name):
     """(appearance, cloned meshes, hidden meshes, report fields) of EffMod `mod` in `copy`, whose documents get its clones."""
     source, palette, pack, read_blob = copy.source, copy.palette, copy.pack, copy.read_blob
@@ -1024,7 +1005,6 @@ def compose_eff(mod, copy, name):
     rows, geometry, results, hidden, placed, blobs, short = [], [], {}, set(), {}, {}, {}
     def texture(t):
         if t.dds not in blobs:
-            if t.dds.stat().st_size > efmi_mod.MAX_FILE_BYTES:raise ValueError('mod_too_large')
             blobs[t.dds] = efmi_mod.read_dds(t.dds, 'linear' if t.linear else 'srgb')
         return blobs[t.dds]
     drawn = {p.name: p for r in mod.replaces if r.target_asset in meshes and not r.skip for p in r.parts}
@@ -1076,17 +1056,13 @@ def compose_eff(mod, copy, name):
     appearance = new_appearance(pack, name or mod.id or mod.root.name, 'eff', mod.id, mod.root.name)
     clones = []
     for mesh in [m for m in meshes if m in results]:
-        # clone_mesh appends the appearance and refuses one already listed, so each later mesh starts without it.
-        if clones:pack['appearances'].pop()
-        clones.append(outfit_compose.clone_mesh(source, copy.graph, palette, pack, copy.put, [results[mesh]], appearance, read_blob=read_blob,
-                                                put_graph=copy.put_graph, rig_ids=copy.rig_ids, mesh=mesh))
+        clone(clones, source, copy.graph, palette, pack, copy.put, [results[mesh]], appearance, read_blob=read_blob, rig_ids=copy.rig_ids, mesh=mesh)
     if not clones:pack['appearances'].append({k: appearance[k] for k in ('id', 'name', 'kind', 'source')})
     textures = []
     for i, (file, (meshes_of, resources)) in enumerate(sorted(placed.items())):
         textures.append(dict(index=i, file=file, meshes=sorted(meshes_of), resource=min(resources, default=None),
                              **(dict(resources=sorted(resources)) if len(resources) > 1 else {})))
-    referenced = {t.dds for t in mod.textures.values()}
-    unused = sorted(p.relative_to(mod.root).as_posix() for p in mod.root.rglob('*') if p.suffix.lower() == '.dds' and p.resolve() not in referenced)
+    unused = unused_textures(mod.root, {t.dds for t in mod.textures.values()})
     table = mod_settings.entry(plan, [s for c in clones for s in c['segments']], [])
     if table['settings']:write_settings(copy, appearance, table)
     named = {s['id'] for s in table['settings']}
@@ -1141,25 +1117,28 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
     if eff := is_eff(mod_dir):
         mod = eff_mod.load_eff(mod_dir)
     else:mod = efmi_mod.load_mod(mod_dir)
-    mapping = read_json(mapping) if mapping else dict(schema=MAP_SCHEMA)
-    need(mapping.get('schema') == MAP_SCHEMA, 'invalid_mapping')
+    mapping = read_json(mapping) if mapping else {}
     progress('read', 1); progress('compose', 0)
     copy = Copy(package)
     if eff:return write_package(package, copy, *compose_eff(mod, copy, name), progress)
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
-    read_blob, rig_ids, put, put_graph = copy.read_blob, copy.rig_ids, copy.put, copy.put_graph
+    read_blob, rig_ids, put = copy.read_blob, copy.rig_ids, copy.put
     switches = mod_settings.Switches(mod)
     # An underwear switch is held where it draws most, for the defaults and every switch's values alike.
     lod0, pinned = switches.pin(LOD0)
     values = efmi_mod.with_values(mod.defaults, lod0)
     tables = copy.root, pack
-    hints, base, programs = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0), pass_table(*tables)
+    # Program (or shader family) name -> slot -> resource that sample mods showed for the character (efmi_slot_hints.py), and
+    # program (<family>/e<entry>) -> the D3D11 facts EFMI mods test of it (efmi_pass).
+    hints = config_table(HINTS_FILE, *tables)['characters'].get(package.id, {})
+    base, programs = efmi_mod.components(mod, lod0), config_table(PASS_FILE, *tables).get('programs', {})
     # The slot formats a component is evaluated with are its mesh's, so the mesh is found first.
     switched = switches.drawing(lod0)
     components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base, switched)[3], hints, base, lod0,
                           programs)
     rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, mapping, values, components, switched)
-    bones = bone_sources(components, by_component, lod1_bones(package.id, *tables))
+    # LOD1 submesh region hash -> {lod1_mesh, lod0_mesh, index_count, bones}, lod1 bone i being lod0 palette bone bones[i].
+    bones = bone_sources(components, by_component, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
     plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
     planned = set(plan.used())
@@ -1238,8 +1217,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
         all(r and int(r.group(1)) >= efmi_mod.TEMPLATE_REGISTERS for r in read)]
     if own_shader:warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and w[16:] in own_shader)]+[
         ':'.join(['shader_textures_ignored', *own_shader])]
-    referenced = set(mod.files.values())
-    unused = sorted(p.relative_to(mod.root).as_posix() for p in mod.root.rglob('*') if p.suffix.lower() == '.dds' and p.resolve() not in referenced)
+    unused = unused_textures(mod.root, set(mod.files.values()))
     appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
     controlled = {}
     for (cid, span), when in plan.controlled.items():controlled.setdefault(cid, {})[span] = when
@@ -1329,10 +1307,7 @@ def import_outfit(package, mod_dir, name=None, mapping=None, progress=None):
                 groups.append(dataclasses.replace(g, textures=bound, condition=layouts[c][k][0], runs=layouts[c][k][1],
                                                   draws=other if state == 'blend' else None))
             replacements.append(dataclasses.replace(r.replacement, groups=groups))
-        # clone_mesh appends the appearance and refuses one already listed, so each later mesh starts without it.
-        if clones:pack['appearances'].pop()
-        clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, replacements, appearance, read_blob=read_blob,
-                                                put_graph=put_graph, rig_ids=rig_ids, textures=textures, mesh=mesh))
+        clone(clones, source, graph, palette, pack, put, replacements, appearance, read_blob=read_blob, rig_ids=rig_ids, textures=textures, mesh=mesh)
         group_blocks.update({(c, k): block for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)})
         group_of = {block: (c, k) for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)}
         def by_program(d):

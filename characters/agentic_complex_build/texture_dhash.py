@@ -4,9 +4,8 @@ level, each bit whether a sample is greater than its right-hand neighbour. Only 
 Standard library only: this module ships in the app's content.
 """
 import math
-import struct
 
-from .texture_mips import CODECS, SRGB_TO_LINEAR, to_linear
+from .texture_mips import CODECS, filter_texel
 
 # XXMI's [Rendering] dhash_mip_size: the shorter side of the smallest level it prefers to hash.
 MIP_SIZE = 256
@@ -17,15 +16,6 @@ def level_index(levels):
     for i in range(len(levels)-1, 0, -1):
         if min(levels[i][0], levels[i][1]) >= MIP_SIZE:return i
     return 0
-
-
-def view_texel(srgb, px):
-    """A decoded texel (4 channel values 0..255) as a D3D11 view of its format returns it: RGBA 0..1, the color linear for
-    an sRGB format; BC5's decoder already gives (R, G, 0, 255)."""
-    r, g, b, a = px
-    if srgb:r, g, b = (SRGB_TO_LINEAR[c] if isinstance(c, int) else to_linear(c) for c in (r, g, b))
-    else:r, g, b = r/255, g/255, b/255
-    return (r, g, b, a/255)
 
 
 def sampler(fmt, width, height, data):
@@ -40,7 +30,8 @@ def sampler(fmt, width, height, data):
         if texels is None:
             k = (j*bx+i)*nb
             values = decode(data[k:k+nb])
-            texels = blocks[i, j] = [view_texel(srgb, values[p:p+4]) for p in range(0, len(values), 4)]
+            # As a D3D11 view of the format returns it; BC5's decoder already gives (R, G, 0, 255).
+            texels = blocks[i, j] = [filter_texel(srgb, values[p:p+4]) for p in range(0, len(values), 4)]
         return texels[(y-j*bw)*bw+x-i*bw]
 
     def sample(u, v):
@@ -81,12 +72,3 @@ def distance(a, b):
     """The Hamming distance of two dHashes; a zero hash is 64 from every other."""
     if (a == 0) != (b == 0):return 64
     return (a ^ b).bit_count()
-
-
-def f32(x):return struct.unpack('f', struct.pack('f', x))[0]
-
-
-def max_distance(confidence=0.75):
-    """The greatest distance a filter of this `match_confidence` accepts, in float32 as XXMI computes it."""
-    c = f32(min(max(0.0, confidence), 1.0))
-    return int(f32(1.0-c)*64)

@@ -20,14 +20,10 @@ Layout (little endian):
 
 Codec 1 is written with macOS libcompression and read on every platform with the vendored LZFSE decoder
 (motion_import/native/lzfse) as a shared library: the one AAC_LZFSE_LIB names (the app's), else dev_library().
-
-Usage: python3 -I keys_v2.py --check <dir> [--lzfse]
 """
-from collections import Counter
 import ctypes
 import functools
 import hashlib
-import json
 import os
 from pathlib import Path
 import struct
@@ -92,6 +88,7 @@ def _lzfse_decoder(path):
     return function
 
 
+@functools.cache
 def dev_library():
     """A checkout's LZFSE decoder library: characters/.build/lzfse/<first 16 hex of the sha256 over LZFSE_SOURCES>/LZFSE_LIB,
     built there first when missing; OSError with the build's output when that fails."""
@@ -198,10 +195,11 @@ def encode(efkey001, clip, lzfse=False):
         size += sum(len(d) for d in data)
     payload = b''.join(payload)
     codec, stored = RAW, payload
-    if lzfse and payload and lzfse_available():
-        packed = _lzfse(_LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536)
-        if packed:
-            codec, stored = LZFSE, packed
+    if lzfse and payload:
+        _need(lzfse_available(), 'LZFSE is unavailable')
+        stored = _lzfse(_LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536)
+        _need(stored, 'LZFSE compression failed')
+        codec = LZFSE
     header = HEADER.pack(MAGIC2, codec, frame_count, rate, np.float32(clip['length']), len(rows), len(payload), *weights)
     return header+b''.join(table)+stored
 
@@ -267,57 +265,3 @@ def curve_table(efkey002, wrap):
         offset += 28*n
     return curves
 
-
-def same_keys(a, b):
-    """Bit-identical keys, except tangents may differ by one float32 ulp."""
-    if a == b:
-        return True
-    if len(a) != len(b) or a[:8] != b[:8] or (len(a)-8) % 28:
-        return False
-    x, y = np.frombuffer(a, KEY, offset=8), np.frombuffer(b, KEY, offset=8)
-    return all(np.array_equal(x[f].view(np.uint32), y[f].view(np.uint32)) for f in ['t', 'v', 'wi', 'wo', 'm']) \
-        and int(max(_ulps(x['i'], y['i']).max(), _ulps(x['o'], y['o']).max())) <= 1
-
-
-def check(directory, lzfse=False):
-    """Round-trip every *.keys under `directory`; reads only."""
-    root = Path(directory)
-    clips = {}
-    for path in sorted(root.rglob('*.json')):
-        clip = json.loads(path.read_text())
-        if isinstance(clip, dict) and 'keys' in clip and 'curves' in clip and not clip.get('source_time_range'):
-            clips[path.parent/Path(clip['keys']['file']).name] = clip
-    count = before = after = mismatches = 0
-    refused = Counter()
-    for path in sorted(root.rglob('*.keys')):
-        data = path.read_bytes()
-        count += 1
-        before += len(data)
-        try:
-            _need(path in clips, 'no clip JSON names this key file')
-            packed = encode(data, clips[path], lzfse)
-        except ValueError as error:
-            refused[str(error).split(': ')[-1]] += 1
-            after += len(data)
-            continue
-        after += len(packed)
-        mismatches += not same_keys(decode(packed), data)
-    return count, before, after, mismatches, refused
-
-
-def main(argv):
-    if len(argv) not in (2, 3) or argv[0] != '--check' or argv[2:] not in ([], ['--lzfse']):
-        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
-        return 2
-    lzfse = argv[2:] == ['--lzfse']
-    if lzfse and not lzfse_available():
-        print('LZFSE unavailable: writing codec 0', file=sys.stderr)
-    count, before, after, mismatches, refused = check(argv[1], lzfse)
-    print('%d clips, %d -> %d, %d mismatches' % (count, before, after, mismatches))
-    if refused:
-        print('%d clips not encodable, kept as EFKEY001 in the total: %s' % (sum(refused.values()), dict(refused)))
-    return 1 if mismatches or refused else 0
-
-
-if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))

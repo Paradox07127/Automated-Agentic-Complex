@@ -157,7 +157,7 @@ class MocapRetargetTests(unittest.TestCase):
         model = dict(groups=[dict(drivers=['a', 'b'], bones=['c'], x=x, low=x.min(0), high=x.max(0),
                                   t=np.ones((3, 1, 3), np.float32), r=np.tile(np.float32([0, 0, 0, 1]), (3, 1, 1)))],
                      envelope=dict(c=.1), fingers=dict(default={}))
-        stale = [cache / (self.pkg.id + '@0.0.1+0+old.secondary.json'), cache / (self.pkg.id + '@0.0.1+0+old.secondary-v2.npz')]
+        stale = [cache / (self.pkg.id + '@0.0.1+0+old.secondary-v2.npz')]
         kept = [cache / ('other@1.0.0+0+x.secondary-v2.npz'), cache / (cache_stem(self.pkg) + '.reference.json')]
         for path in stale + kept:
             path.write_bytes(b'{}')
@@ -166,7 +166,7 @@ class MocapRetargetTests(unittest.TestCase):
             secondary_fit.load(self.pkg, cache)
             again, _ = secondary_fit.load(self.pkg, cache)
             self.assertEqual(len(fits), 1)
-            self.assertEqual([p.exists() for p in stale + kept], [False, False, True, True])
+            self.assertEqual([p.exists() for p in stale + kept], [False, True, True])
             np.testing.assert_array_equal(again['groups'][0]['x'], x)
 
     def test_a_package_without_face_controls_is_an_error(self):

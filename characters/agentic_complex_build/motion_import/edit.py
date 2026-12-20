@@ -5,7 +5,7 @@ from pathlib import Path
 
 from character import pack_rows
 from character_library import PackageError, need, read_json, relative, write_json
-from ..motion_graph import FILE as GRAPH, pack_graph, text
+from ..motion_graph import FILE as GRAPH, pack_graph, write_graph
 from .take import RESULT_SCHEMA, VMD_SCHEMA
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
@@ -16,7 +16,7 @@ def write_document(path, value):
     """write_json, except the intent-motion-map keeps its key order: ActorMotionPolicy prefers an intent's clips in that order."""
     if Path(path).name != MAP: return write_json(path, value)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n', encoding='utf-8')
+    Path(path).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n', encoding='utf-8', newline='\n')
 
 
 def imported_report(package, action):
@@ -98,10 +98,10 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             if media['tracks']: write_json(stage/media_name, media)
             else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
     elif op == 'music':
-        from ..import_vmd import prepare_music
+        from ..import_vmd import finish_media, load_media, prepare_music, set_audio
         report = read_json(root/report_name)
         [length] = [x['length'] for x in palette['clips'] if x['name'] == clip]
-        media = read_json(root/media_name) if (root/media_name).is_file() else dict(schema='endfield-motion-media/v1', tracks=[])
+        media = load_media(root)
         track = next((x for x in media['tracks'] if x['action'] == action), None)
         if track is None: track = dict(action=action, clip=clip, length=length); media['tracks'].append(track)
         if 'audio' in track:
@@ -112,9 +112,9 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             wav = 'animation/music/'+action[len('mmd_'):]+'.wav'
             start = report['provenance']['source_start_seconds'] if music['start'] is None else music['start']
             info = prepare_music(music['source'], stage/wav, start, length)
-            track.update(audio=dict(file=wav), sample_rate=48000, channels=2)
+            set_audio(track, wav)
         if not track.keys() & {'audio', 'face', 'camera'}: media['tracks'].remove(track)
-        if any('face' in x or 'camera' in x for x in media['tracks']): media['schema'] = 'endfield-motion-media/v2'
+        finish_media(media)
         if media['tracks']:
             write_json(stage/media_name, media)
             if not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
@@ -127,8 +127,7 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
     write_json(stage/palette_name, palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses: the app's content lacks the interaction_motion that sampling the archive needs.
-        graph = text(pack_graph(package.id, root/pack_name, root/archive_name, previous=read_json(root/'animation'/GRAPH)))
-        (stage/'animation'/GRAPH).write_text(graph, encoding='utf-8')
+        write_graph(stage, pack_graph(package.id, root/pack_name, root/archive_name, previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name, pack)
     return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action, title=title if op == 'rename' else None,
                 previous_version=package.version)

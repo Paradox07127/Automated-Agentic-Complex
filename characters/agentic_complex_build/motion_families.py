@@ -10,6 +10,16 @@ def pooled(mapping):
     return clips|{c for c,r in mapping.get('motion_library',{}).items()if r.get('reviewed')and r.get('contexts')}
 
 
+def walk_exits(start, entries, returns):
+    """(clips from start along each source return, else next, else exit; the clip that repeats, None without one).
+    entries: intent-motion-map clips; returns: {clip: its source auto-return clip}."""
+    out, clip = [], start
+    while clip and clip not in out:
+        out.append(clip); entry = entries.get(clip) or {}
+        clip = returns.get(clip) or entry.get('next') or entry.get('exit')
+    return out, clip or None
+
+
 def check_families(document, mapping, metadata, clips):
     """Each newly pooled standing clip starts in the hub's family or one a hub bridge leads to, and its chain comes to rest on a base;
     a motion-library row's `unbridged` reason opts its clip out. Returns {clip: reason} of the clips opted out."""
@@ -19,9 +29,7 @@ def check_families(document, mapping, metadata, clips):
         if clip not in document['clips']:raise ValueError('pool_pose_unmeasured:'+clip)
         if clip in opted:continue
         if document['clips'][clip]['start']not in reach:raise ValueError('pool_start_family_unbridged:'+clip)
-        last,seen=clip,set()
-        while last not in seen and (mapping['clips'].get(last,{}).get('next')or mapping['clips'].get(last,{}).get('exit')):
-            seen.add(last);last=mapping['clips'][last].get('next')or mapping['clips'][last]['exit']
+        path,rep=walk_exits(clip,mapping['clips'],{});last=rep or path[-1]
         if document['clips'].get(last,{}).get('end')not in document['bases']:raise ValueError('pool_chain_end_off_base:'+clip)
     return opted
 

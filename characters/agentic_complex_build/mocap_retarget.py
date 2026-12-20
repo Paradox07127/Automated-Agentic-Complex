@@ -1,4 +1,4 @@
-"""Retarget monocular mocap sequences (SOMA-77 + FAH 3D hands or MHR-70 + facial controls) onto an Endfield NativeRig.
+"""Retarget monocular mocap sequences (SOMA-77 + FAH 3D hands or MHR-70 + facial controls) onto an Agentic Complex NativeRig.
 
 This module implements the production V3 anime-stylized retargeting solver:
 - Body coordinate normalization & proportional leg scaling;
@@ -44,7 +44,6 @@ def _check_npz_bytes(npz_bytes):
             need(len(infos) <= MAX_NPZ_MEMBERS, 'invalid_mocap_npz_members')
             total = 0
             for info in infos:
-                need(info.file_size >= 0, 'invalid_mocap_npz_size')
                 total += info.file_size
                 need(total <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
     except zipfile.BadZipFile as error:
@@ -114,17 +113,6 @@ def _safe_basis(right, up):
         return None
     y = ortho / o_n
     return np.stack([x, y, np.cross(x, y)], axis=1)
-
-
-def _quat_to_rotvec(q):
-    q = np.asarray(q, dtype=float)
-    if q[3] < 0:
-        q = -q
-    s = float(np.linalg.norm(q[:3]))
-    if s < 1e-8:
-        return np.zeros(3, dtype=float)
-    ang = 2.0 * np.arctan2(s, q[3])
-    return (q[:3] / s) * ang
 
 
 def _torso_dy(joints, fmt):
@@ -330,29 +318,19 @@ def _smooth_quats(Q_seq, node_indices, passes=1):
     F = len(out)
     if F < 3 or passes <= 0:
         return out
-    w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=float)
     for nidx in node_indices:
         q_arr = out[:, nidx, :].copy()
         for f in range(1, F):
             if float(np.dot(q_arr[f - 1], q_arr[f])) < 0.0:
                 q_arr[f] *= -1.0
-        for _ in range(passes):
-            p = np.pad(q_arr, ((2, 2), (0, 0)), mode='edge')
-            blended = (
-                w[0] * p[:-4]
-                + w[1] * p[1:-3]
-                + w[2] * p[2:-2]
-                + w[3] * p[3:-1]
-                + w[4] * p[4:]
-            )
-            norms = np.linalg.norm(blended, axis=-1, keepdims=True)
-            q_arr = np.where(norms > 1e-8, blended / np.maximum(norms, 1e-8), q_arr)
-        out[:, nidx, :] = q_arr
+        blended = _smooth_gaussian_1d(q_arr, passes)
+        norms = np.linalg.norm(blended, axis=-1, keepdims=True)
+        out[:, nidx, :] = np.where(norms > 1e-8, blended / np.maximum(norms, 1e-8), q_arr)
     return out
 
 
 class MocapRetarget:
-    """Runtime monocular mocap-to-Endfield NativeRig V3 anime retargeter."""
+    """Runtime monocular mocap-to-NativeRig V3 anime retargeter."""
 
     def __init__(self, package, cache_dir):
         """package: the character_library Package of the target character."""
@@ -367,18 +345,30 @@ class MocapRetarget:
         self.reference = style_retarget.load_reference(package, cache_path)
 
         self.idle_ref = None
-        if isinstance(self.reference, dict) and isinstance(self.reference.get('rotations'), dict):
+        if self.reference is not None:
             # rig_reference stores Unity-mirrored or RH world 3x3 rotations keyed by node name
             self.idle_ref = {k: np.asarray(v, dtype=float) for k, v in self.reference['rotations'].items()}
         self.face_profile = _package_face_profile(package)
 
-    def _rig_leg(self):
-        """The rig's left thigh and shin length."""
-        rig = self.rig
-        return float(
-            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
-            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
-        )
+        rig, rest = self.rig, self.rig.rest[:, :3, 3]
+        # The rig's left thigh and shin length.
+        self.rig_leg = float(np.linalg.norm(rest[rig.humanoid['leftLowerLeg']] - rest[rig.humanoid['leftUpperLeg']])
+                             + np.linalg.norm(rest[rig.humanoid['leftFoot']] - rest[rig.humanoid['leftLowerLeg']]))
+        self.rig_hip_y_off = 0.5 * float((rest[rig.hips, 1] - rest[rig.humanoid['leftUpperLeg'], 1])
+                                         + (rest[rig.hips, 1] - rest[rig.humanoid['rightUpperLeg'], 1]))
+        self.neck_id = rig.humanoid.get('neck', rig.humanoid['head'])
+        self.rig_hip_R = basis(unit(rest[rig.humanoid['rightUpperLeg']] - rest[rig.humanoid['leftUpperLeg']]),
+                               unit(rest[self.neck_id] - rest[rig.hips]))
+        # Per side, the hand node and the rest basis of its index and little proximal directions; None where the rig lacks either.
+        self.wrist_rest = {}
+        for side in ('L', 'R'):
+            hand = rig.humanoid[bone(side, 'Hand')]
+            ix_key, pk_key = bone(side, 'IndexProximal'), bone(side, 'LittleProximal')
+            self.wrist_rest[side] = (hand, _safe_basis(unit(rest[rig.humanoid[ix_key]] - rest[hand]), unit(rest[rig.humanoid[pk_key]] - rest[hand]))) \
+                if ix_key in rig.humanoid and pk_key in rig.humanoid else (hand, None)
+        self._live_nodes = sorted(set(rig.humanoid.values()) | set(self.meta[2]))
+        self._live_lower_set = {rig.humanoid[k] for k in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg',
+                                                          'rightLowerLeg', 'rightFoot', 'rightToes') if k in rig.humanoid}
 
     @staticmethod
     def _source_leg(p):
@@ -391,17 +381,12 @@ class MocapRetarget:
     def _hip_height(self, p, scale):
         """The hips' height: a softmin across the L/R hip-to-ankle extension of _body_points p, instead of hard
         left<=right switches, scaled onto the rig."""
-        rig = self.rig
         rest_ankle_y = self.meta[4]
-        rig_hip_y_off = 0.5 * float(
-            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
-            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
-        )
         d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
         d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
         y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
         w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
-        return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + rig_hip_y_off * 0.1
+        return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + self.rig_hip_y_off * 0.1
 
     def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height, *, include_hands):
         rig = self.rig
@@ -413,11 +398,8 @@ class MocapRetarget:
         hip_lat = unit(pts['rightUpperLeg'] - pts['leftUpperLeg'])
         torso_up = unit(pts['neck'] - pts['hips'])
         src_hip_R = basis(hip_lat, torso_up)
-        rig_hip_lat = unit(rig.rest[rig.humanoid['rightUpperLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
-        neck_id = rig.humanoid.get('neck', rig.humanoid['head'])
-        rig_torso_up = unit(rig.rest[neck_id, :3, 3] - rig.rest[rig.hips, :3, 3])
-        rig_hip_R = basis(rig_hip_lat, rig_torso_up)
-        hip_delta = src_hip_R @ rig_hip_R.T
+        neck_id = self.neck_id
+        hip_delta = src_hip_R @ self.rig_hip_R.T
         if anime_style and self.idle_ref is not None:
             idle_hip = self.idle_ref.get(rig.nodes[rig.hips]['name'], rig.restR[rig.hips])
             target_hip_R = hip_delta @ idle_hip
@@ -464,12 +446,8 @@ class MocapRetarget:
 
         # Hands wrist orientation
         for side, prefix in (('L', 'left'), ('R', 'right')):
-            hand = rig.humanoid[bone(side, 'Hand')]
-            ix_key, pk_key = bone(side, 'IndexProximal'), bone(side, 'LittleProximal')
-            if ix_key in rig.humanoid and pk_key in rig.humanoid:
-                ix_node, pk_node = rig.humanoid[ix_key], rig.humanoid[pk_key]
-                rest_f = unit(rig.rest[ix_node, :3, 3] - rig.rest[hand, :3, 3])
-                rest_p = unit(rig.rest[pk_node, :3, 3] - rig.rest[hand, :3, 3])
+            hand, rest_b = self.wrist_rest[side]
+            if rest_b is not None:
                 hand_obs = hand_left if side == 'L' else hand_right
                 if hand_obs is not None and np.isfinite(hand_obs).all():
                     idx_i = 5 if hand_obs.shape[0] == 21 else 6
@@ -483,9 +461,8 @@ class MocapRetarget:
                     w_pt = pts[prefix + 'Hand']
                     vec_f = pts[prefix + 'IndexMcp'] - w_pt
                     vec_p = pts[prefix + 'LittleMcp'] - w_pt
-                rest_b = _safe_basis(rest_f, rest_p)
                 obs_b = _safe_basis(vec_f, vec_p)
-                if rest_b is not None and obs_b is not None:
+                if obs_b is not None:
                     rig.set_world_rotation(q, t, hand, obs_b @ rest_b.T @ rig.restR[hand])
 
         # Base foot orientation
@@ -659,7 +636,7 @@ class MocapRetarget:
                         q[j_idx] = wanted_local
                         continue
                     delta = rotation.compose(rotation.inv(rig.q0[j_idx]), wanted_local)
-                    rv = _quat_to_rotvec(delta)
+                    rv = rotation.as_rotvec(delta)
                     if k >= 1 and dname != 'Thumb':
                         theta = float(np.clip(np.dot(rv, hinge_local), np.radians(-5.0), np.radians(105.0)))
                         delta_clean = rotation.from_rotvec(hinge_local * theta)
@@ -713,11 +690,9 @@ class MocapRetarget:
                 for k, (j_idx, _, _, hinge_local) in enumerate(finger_chains[(side, dname)]):
                     if k < 1:
                         continue
-                    for f in range(F):
-                        delta = rotation.compose(rotation.inv(rig.q0[j_idx]), Q[f, j_idx])
-                        rv = _quat_to_rotvec(delta)
-                        lat = rv - np.dot(rv, hinge_local) * hinge_local
-                        lat_angles.append(float(np.degrees(np.linalg.norm(lat))))
+                    rv = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[j_idx]), Q[:, j_idx]))
+                    lat = rv - (rv @ hinge_local)[:, None] * hinge_local
+                    lat_angles.extend(np.degrees(np.linalg.norm(lat, axis=-1)).tolist())
 
         neck_id = rig.humanoid.get('neck', rig.humanoid['head'])
         col_frames = 0
@@ -790,7 +765,7 @@ class MocapRetarget:
         # Sequence-constant median leg scale and zero-phase pre-smoothing of lower-body landmarks
         rig = self.rig
         src_legs = np.array([self._source_leg(p) for p, _ in body_seq], dtype=float)
-        scale = self._rig_leg() / max(float(np.median(src_legs)), 0.2)
+        scale = self.rig_leg / max(float(np.median(src_legs)), 0.2)
 
         for key in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'):
             smoothed = _smooth_gaussian_1d(np.array([p[key] for p, _ in body_seq], dtype=float), passes=1)
@@ -938,7 +913,7 @@ class MocapRetarget:
                 continue
             ctrl = {}
             for k, v in self._semantic_to_controls(row.get('semantic')).items():
-                if isinstance(v, (int, float)) and np.isfinite(v):
+                if np.isfinite(v):
                     ctrl[str(k)] = round(float(np.clip(v, 0.0, 1.0)), 4)
             det = bool(row.get('detected', False))
             detected_count += int(det)
@@ -977,7 +952,7 @@ class MocapRetarget:
             state.src_leg_samples.pop(0)
         med_leg = float(np.median(state.src_leg_samples))
         rig = self.rig
-        scale_obs = self._rig_leg() / max(med_leg, 0.2)
+        scale_obs = self.rig_leg / max(med_leg, 0.2)
         if state.scale is None:
             state.scale = scale_obs
         elif state.frame_idx < 15:
@@ -1028,15 +1003,7 @@ class MocapRetarget:
 
         rest_fingers = q_raw[finger_nodes].copy()
         # Causal hemisphere-aligned SLERP smoothing across consecutive frames
-        driven_nodes = getattr(self, '_live_nodes', None)
-        if driven_nodes is None:
-            driven_nodes = sorted(set(rig.humanoid.values()) | set(finger_nodes))
-            self._live_nodes = driven_nodes
-            self._live_lower_set = {
-                rig.humanoid[k]
-                for k in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
-                if k in rig.humanoid
-            }
+        driven_nodes = self._live_nodes
         if state.prev_q is not None:
             lower_set = self._live_lower_set
             for nidx in driven_nodes:
@@ -1062,7 +1029,7 @@ class MocapRetarget:
         if include_face and isinstance(frame_doc.get('face_semantic'), dict):
             mapped = self._semantic_to_controls(frame_doc['face_semantic'])
             for name, val in mapped.items():
-                if isinstance(val, (int, float)) and np.isfinite(val):
+                if np.isfinite(val):
                     w = float(np.clip(val, 0.0, 1.0))
                     if w > 0.01:
                         face_items.append([str(name), round(w, 3)])

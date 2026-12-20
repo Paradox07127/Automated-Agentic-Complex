@@ -1,4 +1,4 @@
-"""MMD file I/O: VMD reader/writer, PMD (bones + IK) reader, minimal PMD writer for fixtures, bezier sampling.
+"""MMD file I/O: VMD reader, PMD (bones + IK) reader, bezier sampling.
 
 All values stay in the file's own left-handed MMD space; mmd_skeleton converts to right-handed.
 """
@@ -6,6 +6,8 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
+
+from .rotation import slerp_quat
 
 ENC = 'cp932'  # MMD writes Shift-JIS (Windows code page 932)
 VMD_MAGIC = b'Vocaloid Motion Data 0002'
@@ -62,21 +64,10 @@ class Vmd:
     sections: int = 6  # sections present after the header; older files end early
 
 
-def interp_bytes(x=(20, 20, 107, 107), y=None, z=None, r=None):
-    """64-byte VMD interpolation block from (x1, y1, x2, y2) control points (0..127) per channel."""
-    y = x if y is None else y
-    z = x if z is None else z
-    r = x if r is None else r
-    row = []
-    for i in range(4):
-        row += [x[i], y[i], z[i], r[i]]
-    block = list(row)
-    for k in range(1, 4):  # MMD stores three shifted copies of the first row
-        block += row[k:] + [1] + [0] * (k - 1)
-    return bytes(block)
-
-
-LINEAR = interp_bytes()
+# 64-byte VMD interpolation block, (x1, y1, x2, y2) = (20, 20, 107, 107) on every channel; MMD stores three
+# shifted copies of the first row.
+_ROW = [20] * 8 + [107] * 8
+LINEAR = bytes(_ROW + sum((_ROW[k:] + [1] + [0] * (k - 1) for k in range(1, 4)), []))
 
 
 def bezier(t, cp):
@@ -93,10 +84,6 @@ def bezier(t, cp):
         hi = np.where(xs < t, hi, s)
     s = (lo + hi) / 2
     return 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3
-
-
-def read_vmd(path):
-    return parse_vmd(Path(path).read_bytes())
 
 
 def parse_vmd(data):
@@ -167,55 +154,6 @@ def parse_vmd(data):
     return v
 
 
-def write_vmd(v, path=None):
-    out = bytearray(VMD_MAGIC + b'\0' * (30 - len(VMD_MAGIC)) + encode_name(v.model, 20))
-    sec = [len(v.bones), len(v.morphs), len(v.cameras), len(v.lights), len(v.shadows), len(v.iks)]
-    if any(sec[v.sections:]):
-        raise ValueError('data in a section beyond Vmd.sections')
-    for s in range(v.sections):
-        out += struct.pack('<I', sec[s])
-        if s == 0:
-            for k in v.bones:
-                interp = k.interp if k.interp else LINEAR
-                out += encode_name(k.name, 15) + struct.pack('<I3f4f', k.frame, *k.pos, *k.rot) + bytes(interp)
-        elif s == 1:
-            for k in v.morphs:
-                out += encode_name(k.name, 15) + struct.pack('<If', k.frame, k.weight)
-        elif s == 2:
-            for frame, dist, pos, rot, interp, fov, persp in v.cameras:
-                out += struct.pack('<If3f3f', frame, dist, *pos, *rot) + bytes(interp) + struct.pack('<IB', fov, persp)
-        elif s == 3:
-            for frame, color, direction in v.lights:
-                out += struct.pack('<I3f3f', frame, *color, *direction)
-        elif s == 4:
-            for frame, mode, dist in v.shadows:
-                out += struct.pack('<IBf', frame, mode, dist)
-        elif s == 5:
-            for frame, visible, states in v.iks:
-                out += struct.pack('<IBI', frame, visible, len(states))
-                for name, enabled in states:
-                    out += encode_name(name, 20) + bytes([1 if enabled else 0])
-    if path is not None:
-        Path(path).write_bytes(bytes(out))
-    return bytes(out)
-
-
-def _slerp(q0, q1, t):
-    q0 = np.asarray(q0, float)
-    q1 = np.asarray(q1, float).copy()
-    d = np.sum(q0 * q1, -1)
-    q1[d < 0] *= -1
-    d = np.abs(d)
-    t = np.asarray(t, float)[..., None]
-    theta = np.arccos(np.clip(d, -1, 1))[..., None]
-    small = theta < 1e-6
-    s = np.sin(np.where(small, 1, theta))
-    a = np.where(small, 1 - t, np.sin((1 - t) * theta) / s)
-    b = np.where(small, t, np.sin(t * theta) / s)
-    q = a * q0 + b * q1
-    return q / np.linalg.norm(q, axis=-1, keepdims=True)
-
-
 def sample_bone_keys(keys, n_frames, frame_times=None):
     """Per-frame (pos (F,3), quat xyzw (F,4)) for one bone's keys.
 
@@ -245,7 +183,7 @@ def sample_bone_keys(keys, n_frames, frame_times=None):
     cps = np.frombuffer(controls, np.uint8).reshape(len(ks), 4, 4).transpose(0, 2, 1).astype(float)
     u = bezier(t[:, None], cps[i1])  # (F, 4): X, Y, Z, R easing of each frame's segment
     pos[:] = kp[i0] + (kp[i1] - kp[i0]) * u[:, :3]
-    rot[:] = _slerp(kq[i0], kq[i1], u[:, 3])
+    rot[:] = slerp_quat(kq[i0], kq[i1], u[:, 3:])
     return pos, rot
 
 
@@ -269,7 +207,7 @@ def last_frame(v):
 def detect_source_fps(v, morph_vmd=None):
     """Infer source VMD authoring frame rate (30.0 or 60.0) from keyframe cadence and optional paired 30fps morph VMD."""
     body_max = max((k.frame for k in v.bones), default=0)
-    if morph_vmd is not None and getattr(morph_vmd, 'morphs', None):
+    if morph_vmd is not None and morph_vmd.morphs:
         morph_max = max(k.frame for k in morph_vmd.morphs)
         if body_max >= 120 and morph_max >= 30 and 1.75 <= (body_max / morph_max) <= 2.25:
             return 60.0
@@ -365,28 +303,3 @@ def read_pmd(path):
         o += 2 * length
         p.iks.append(PmdIK(bone, target, iters, limit, chain))
     return p
-
-
-def write_pmd(p, path=None, dummy_geometry=True):
-    """Minimal PMD v1: optional dummy triangle/material (so readers must skip them), bones, IK, empty tail sections."""
-    out = bytearray(b'Pmd' + struct.pack('<f', p.version) + encode_name(p.name, 20) + encode_name(p.comment, 256))
-    nv = 3 if dummy_geometry else 0
-    out += struct.pack('<I', nv)
-    for i in range(nv):
-        out += struct.pack('<3f3f2f2HBB', float(i), 1.0, 0.0, 0, 0, 1, 0.0, 0.0, 0, 0, 100, 0)
-    out += struct.pack('<I', nv)
-    out += struct.pack('<%dH' % nv, *range(nv))
-    nm = 1 if dummy_geometry else 0
-    out += struct.pack('<I', nm)
-    for _ in range(nm):
-        out += struct.pack('<4ff3f3fBBI', 1, 1, 1, 1, 5.0, 0, 0, 0, .5, .5, .5, 0, 1, nv) + encode_name('', 20)
-    out += struct.pack('<H', len(p.bones))
-    for b in p.bones:
-        out += encode_name(b.name, 20) + struct.pack('<HHBH3f', 0xFFFF if b.parent < 0 else b.parent, b.tail, b.type, b.ik, *b.pos)
-    out += struct.pack('<H', len(p.iks))
-    for k in p.iks:
-        out += struct.pack('<HHBHf', k.bone, k.target, len(k.chain), k.iterations, k.limit) + struct.pack('<%dH' % len(k.chain), *k.chain)
-    out += struct.pack('<HBBI', 0, 0, 0, 0)  # morphs, morph display, bone display names, bone display
-    if path is not None:
-        Path(path).write_bytes(bytes(out))
-    return bytes(out)

@@ -25,7 +25,7 @@ from .package_copy import overlay_stage, publish_generation, slug, unique
 from .stance import stances
 from .motion_import.edit import write_document
 from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
-from .motion_graph import FILE as GRAPH,pack_graph,text
+from .motion_graph import FILE as GRAPH,pack_graph,write_graph
 
 MAX_MUSIC_BYTES = 256 * 1024**2
 MAX_ELST_ENTRIES = 4096
@@ -56,8 +56,11 @@ def _read_checked_vmd_raw(path):
                 need(bones <= 4096 and bones <= (len(data)-cursor)//21, 'vmd_ik_bounds')
                 cursor += bones * 21
     need(cursor == len(data), 'trailing_vmd_data')
-    try: return parse_vmd(data)
+    try: vmd = parse_vmd(data)
     except (ValueError, struct.error, IndexError) as error: raise ValueError('invalid_vmd: ' + str(error)) from error
+    for key in vmd.morphs:
+        need(key.frame >= 0 and math.isfinite(key.weight), 'invalid_vmd_morph')
+    return vmd
 
 
 def checked_vmd(path):
@@ -68,8 +71,6 @@ def checked_vmd(path):
     for key in vmd.bones:
         need(key.frame >= 0 and all(math.isfinite(x) for x in (*key.pos, *key.rot))
              and sum(x*x for x in key.rot) > 1e-12, 'invalid_vmd_transform')
-    for key in vmd.morphs:
-        need(key.frame >= 0 and math.isfinite(key.weight), 'invalid_vmd_morph')
     return vmd
 
 
@@ -88,8 +89,6 @@ def checked_morph_vmd(path):
     from .mmd.io import last_frame
     vmd = _read_checked_vmd_raw(path)
     need(vmd.morphs and last_frame(vmd) <= 54000, 'vmd_morph_limit')
-    for key in vmd.morphs:
-        need(key.frame >= 0 and math.isfinite(key.weight), 'invalid_vmd_morph')
     return vmd
 
 
@@ -112,42 +111,18 @@ def checked_pmd(path):
     return model
 
 
-def _pchip_tangents(ts, vs):
-    """Fritsch-Carlson monotone piecewise cubic Hermite tangents (C1 continuous, zero overshoot)."""
-    from .mmd.morph import pchip_slopes
-    return pchip_slopes(ts, vs)
-
-
 def _s3_pchip_quat_derivatives(q_track, sample_rate):
     """Geodesic Lie-algebra Fritsch-Carlson angular velocity projected onto T_q S^3."""
     import numpy as np
     from .mmd import rotation
+    from .mmd.morph import fritsch_carlson
     from .mmd.skeleton import qconj, qmul
 
     frames = len(q_track)
-    if frames < 2:
-        return np.zeros((frames, 4), dtype=float)
     dq = qmul(q_track[1:], qconj(q_track[:-1]))
     dq = dq * np.where(dq[:, 3:4] < 0, -1.0, 1.0)
     omega_sec = rotation.as_rotvec(dq) * float(sample_rate)
-    omega_k = np.zeros((frames, 3), dtype=float)
-    if frames == 2:
-        omega_k[0] = omega_sec[0]
-        omega_k[1] = omega_sec[0]
-    else:
-        s0 = omega_sec[:-1]
-        s1 = omega_sec[1:]
-        same = (s0 * s1) > 0.0
-        denom = np.where(same, s0 + s1, 1.0)
-        omega_k[1:-1] = np.where(same, 2.0 * s0 * s1 / denom, 0.0)
-        for end_idx, a, b in ((0, omega_sec[0], omega_sec[1]), (frames - 1, omega_sec[-1], omega_sec[-2])):
-            d_end = 1.5 * a - 0.5 * b
-            for c in range(3):
-                if d_end[c] * a[c] <= 0.0:
-                    d_end[c] = 0.0
-                elif a[c] * b[c] <= 0.0 and abs(d_end[c]) > 3.0 * abs(a[c]):
-                    d_end[c] = 3.0 * a[c]
-            omega_k[end_idx] = d_end
+    omega_k = fritsch_carlson(np.ones(frames - 1), omega_sec)
     pure = np.concatenate([omega_k, np.zeros((frames, 1), dtype=float)], axis=1)
     return 0.5 * qmul(pure, q_track)
 
@@ -166,6 +141,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
         q[f] *= np.where(np.sum(q[f-1]*q[f], axis=1, keepdims=True) < 0, -1, 1)
     q /= np.linalg.norm(q, axis=-1, keepdims=True)
     from .keys_v2 import KEY
+    from .mmd.morph import pchip_slopes
     times = np.arange(frames)/sample_rate
     records = np.empty(frames, dtype=KEY)
     records['t'] = times
@@ -176,7 +152,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
         for attribute, data in [('position', t[:, i]), ('rotation', q[:, i])]:
             if np.max(np.abs(data - np.asarray(node[attribute]))) < 1e-7: continue
             dq_dt = (_s3_pchip_quat_derivatives(data, sample_rate)
-                     if tangent_mode == 'pchip' and attribute == 'rotation' and frames >= 2
+                     if tangent_mode == 'pchip' and attribute == 'rotation'
                      else None)
             for component in range(data.shape[1]):
                 values = data[:, component]
@@ -187,7 +163,7 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
                     batch['v'] = vs
                     if tangent_mode == 'pchip':
                         d = (dq_dt[:, component] if dq_dt is not None and len(ts) >= 2
-                             else _pchip_tangents(ts, vs))
+                             else pchip_slopes(ts, vs))
                         batch['i'] = batch['o'] = d
                     else:
                         batch['i'][0] = batch['o'][-1] = 0
@@ -384,7 +360,7 @@ def prepare_music(source, output, start, duration):
     seconds of silence."""
     need(math.isfinite(start), 'invalid_bgm_start')
     source = Path(source); need(source.is_file() and source.stat().st_size <= MAX_MUSIC_BYTES, 'bgm_file_limit')
-    with tempfile.TemporaryDirectory(prefix='endfield-bgm-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='agentic-complex-bgm-') as tmp:
         decoded = Path(tmp)/'decoded.wav'
         result = subprocess.run(decoder(source, decoded, tmp), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
         need(result.returncode == 0, 'bgm_decode_failed: '+result.stderr[-800:])
@@ -452,7 +428,6 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     if source_model:
         model=checked_pmd(source_model); model_source=Path(source_model).name
     else: model=build_pmd(); model_source='authored-standard-control-reference-v1'
-    need(len(model.bones)<=4096 and len({b.name for b in model.bones})==len(model.bones), 'invalid_source_bones')
     model=add_semi_standard_bones(model); sk=MmdSkeleton(model)
     need(count*sk.B<=4_000_000,'source_evaluation_budget')
     ev=sk.evaluate_vmd(vmd, frame_times=frame_times)
@@ -584,6 +559,22 @@ def package_face(package):
     return face_controls,read_json(emotion),read_json(override) if override.is_file() else None,blink
 
 
+def load_media(root):
+    """The package's animation/motion-media.json, or an empty one."""
+    path=root/'animation/motion-media.json'
+    return read_json(path) if path.is_file() else dict(schema='endfield-motion-media/v1',tracks=[])
+
+
+def set_audio(track,file):
+    """Give a motion-media track the music entry `file`, which prepare_music writes as 48 kHz stereo."""
+    track.update(audio=dict(file=file),sample_rate=48000,channels=2)
+
+
+def finish_media(media):
+    """The v2 schema once a track carries a face or camera, which v1 readers do not know."""
+    if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
+
+
 def install_clips(package,stage,clips,report_name,report):
     """Write into stage, the overlay package reads (package_copy.overlay_stage), each clip added to package's archive, palette
     and action menu, and provenance/<report_name>.json, the document report(installed) returns, installed being each clip's
@@ -625,24 +616,21 @@ def install_clips(package,stage,clips,report_name,report):
         if camera:
             camera_name='animation/camera/'+name+'.json';write_json(stage/camera_name,camera)
         if bgm or face or camera:
-            media_path=root/'animation/motion-media.json'
-            media=read_json(media_path) if media_path.is_file() else dict(schema='endfield-motion-media/v1',tracks=[])
+            media=load_media(root)
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:
                 music='animation/music/'+bgm['file']
                 music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
-                track.update(audio=dict(file=music),sample_rate=48000,channels=2)
+                set_audio(track,music)
             if face:track['face']=dict(facial_animation=action)
             if camera:track['camera']=dict(file=camera_name)
-            media['tracks'].append(track)
-            if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
+            media['tracks'].append(track);finish_media(media)
             write_json(stage/'animation/motion-media.json',media);listed('motion-media.json')
         installed.append((metadata,music_info))
     write_json(stage/palette_name,palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
-        graph=text(pack_graph(package.id,root/pack_name,root/archive_name,previous=read_json(root/'animation'/GRAPH)))
-        (stage/'animation'/GRAPH).write_text(graph,encoding='utf-8',newline='\n')
+        write_graph(stage,pack_graph(package.id,root/pack_name,root/archive_name,previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name,pack)
     document=report(installed)
     write_json(stage/'provenance'/(report_name+'.json'),document)

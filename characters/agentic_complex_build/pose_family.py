@@ -39,13 +39,11 @@ class Poses:
     def endpoints(self, rotations, positions, scales=None):
         """[(stance, aligned key-bone points [bones, 3] in metres)] of the first and last of local TRS samples
         [frames, nodes, 4|3] in rig node order."""
-        rotations, positions = np.asarray(rotations, dtype=float), np.asarray(positions, dtype=float)
-        need(rotations.ndim == 3 and len(rotations) > 0, 'pose_shape')
         ends = [0, -1]
-        rotations, positions = rotations[ends], positions[ends]
-        scales = np.broadcast_to(self.rig.scales, positions.shape) if scales is None else np.asarray(scales, dtype=float)[ends]
-        stances = [self.rig.classify(h) for h in self.rig.heights(rotations, positions, scales)]
-        points = self.rig.world(rotations, positions, scales)[:, self.keys][..., :3, 3]
+        world = self.rig.world(*self.rig.checked(np.asarray(rotations, dtype=float)[ends], np.asarray(positions, dtype=float)[ends],
+                                                 None if scales is None else np.asarray(scales, dtype=float)[ends]))
+        stances = [self.rig.classify(h) for h in self.rig.measure(world)]
+        points = world[:, self.keys][..., :3, 3]
         points = points-points[:, :1]
         lateral = points[:, self.thighs[0]]-points[:, self.thighs[1]]
         angle = np.arctan2(lateral[:, 2], lateral[:, 0])[:, None]

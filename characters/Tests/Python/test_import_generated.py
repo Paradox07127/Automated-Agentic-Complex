@@ -266,16 +266,14 @@ class GeneratedImportTests(unittest.TestCase):
         from agentic_complex_build import style_retarget
         cache=self.root/'cache';cache.mkdir()
         package=SimpleNamespace(id='ch',key_text='ch@1.0.0#0',path=self.root/'ch-abc.pack')
-        stem=secondary_fit.cache_stem(package)
-        # A null cached under the earlier rule's name, for this build and an older one, must not stand in for the new rule.
-        stale=[cache/(stem+'.reference.json'),cache/'ch@0.9.0+0+old.reference.json',cache/'ch@0.9.0+0+old.reference-v2.json']
+        stale=[cache/'ch@0.9.0+0+old.reference-v2.json']
         kept=[cache/'other@1.0.0+0+x.reference.json',cache/'ch@1.0.0+0+abc.secondary-v2.npz']
         for path in stale+kept:path.write_text('null',encoding='utf-8')
         calls=[]
         with mock.patch.object(style_retarget,'rig_reference',lambda p:calls.append(p) or dict(clip='ch_dialog_state_idle_loop',rotations={})):
             first=style_retarget.load_reference(package,cache);again=style_retarget.load_reference(package,cache)
         self.assertEqual((first['clip'],again,len(calls)),('ch_dialog_state_idle_loop',first,1))
-        self.assertEqual([p.exists()for p in stale+kept],[False,False,False,True,True])
+        self.assertEqual([p.exists()for p in stale+kept],[False,True,True])
 
     def shaping(self,frames=30):
         """style_retarget, frames of the rig at rest (Q, T), and the anime_shape geometry with the rest pose as the stand pose.

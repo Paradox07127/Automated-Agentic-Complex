@@ -563,7 +563,7 @@ def load(package, cache_dir):
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         save(fit(package.root), path)
-        for old in [*cache.glob(package.id+'@*.secondary.json'), *cache.glob(package.id+'@*.secondary-v2.npz')]:
+        for old in cache.glob(package.id+'@*.secondary-v2.npz'):
             if old != path:
                 old.unlink(missing_ok=True)
     return read(path), digest(path)

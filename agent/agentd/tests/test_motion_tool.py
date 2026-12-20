@@ -68,7 +68,8 @@ class MotionToolTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def vmd(self, seconds=1, name="dance.vmd", model=""):
-        from agentic_complex_build.mmd.io import Vmd, BoneKey, write_vmd
+        from agentic_complex_build.mmd.io import Vmd, BoneKey
+        from mmd_fixtures import write_vmd
         path = self.root / name
         write_vmd(Vmd(model=model, bones=[BoneKey("上半身", 0, (0, 0, 0), (0, 0, 0, 1)),
                              BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(.2), 0, math.cos(.2)))]), path)

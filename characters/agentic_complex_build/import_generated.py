@@ -4,7 +4,7 @@ Body joints follow the SOMA global rotations, arm twist nodes take shares of the
 the ankles, and fingers and face keep their rest pose.
 """
 import numpy as np
-from character_library import read_json, need
+from character_library import need
 from . import style_retarget
 from .mmd import rotation
 from .mmd.retarget import SIDES
@@ -26,10 +26,6 @@ HINGE_SNAP_DEG = 5.0
 # Fastest a change of the HINGE_BACK_DEG share turns a hinged limb about its start-end axis, and fastest a steady hinge
 # turn changes (deg/s): two thirds of style_retarget.ARM_SPEED_CAP_DEG_S, leaving the rest of that cap to the source's own turn.
 HINGE_SWIVEL_SPEED_DEG_S = 360.0
-
-
-def read_skeleton(path):
-    return check_skeleton(read_json(path))
 
 
 def check_skeleton(sk):

@@ -12,7 +12,8 @@ import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,checked_morph_vmd,checked_pmd,prepare_music
-from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey,write_vmd,write_pmd
+from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
+from mmd_fixtures import write_vmd,write_pmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bones

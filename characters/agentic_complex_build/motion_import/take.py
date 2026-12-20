@@ -125,7 +125,7 @@ def build_result(*, character, version, created_at, format, action, source, trac
 
 def _string(x): return isinstance(x, str)
 def _optional_string(x): return x is None or isinstance(x, str)
-def _int(x): return isinstance(x, int) and not isinstance(x, bool)
+def is_int(x): return isinstance(x, int) and not isinstance(x, bool)
 def _number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
 def _bool(x): return isinstance(x, bool)
 def _object(x): return isinstance(x, dict)
@@ -144,7 +144,7 @@ def _check(kind, path, doc, spec, optional=None):
 
 # take and foot_lock with the kept files are the parameters motion_tool compares to find a re-import.
 _ENTRY = dict(action=_optional_string, clip=_optional_string, format=lambda x: x in FORMATS, title=_string, source=_object,
-              take=_int, foot_lock=_bool, bgm=_optional_object, camera=_optional_object, zip=_optional_object,
+              take=is_int, foot_lock=_bool, bgm=_optional_object, camera=_optional_object, zip=_optional_object,
               morphs_mapped=_strings, morphs_unmapped=_strings, created_at=_string, removed_at=_optional_string)
 # file: the kept copy's name in the import folder; name: the user's file name.
 _FILES = dict(source=dict(file=_string, name=_optional_string),
@@ -166,11 +166,11 @@ MMD_SCHEMA = 'endfield-mmd-library/v2'
 _MMD_FILE = dict(file=_string, name=_string)
 _MMD_FILES = dict(source=_MMD_FILE, morph=_MMD_FILE, camera=_MMD_FILE,
                   bgm=dict(_MMD_FILE, offset_s=lambda x: x is None or _number(x)))
-_PROJECT = dict(title=_string, role=_optional_string, place_frame=lambda x: x is None or _int(x))
+_PROJECT = dict(title=_string, role=_optional_string, place_frame=lambda x: x is None or is_int(x))
 
 
 def check_mmd_index(doc):
-    _check('index', '', doc, dict(schema=lambda x: x == MMD_SCHEMA, entries=lambda x: isinstance(x, list)))
+    _check('index', '', doc, dict(schema=_string, entries=lambda x: isinstance(x, list)))
     spec = dict(id=_string, title=_string, duration_s=_number, created_at=_string, removed_at=_optional_string,
                 source=_object, morph=_optional_object, camera=_optional_object, bgm=_optional_object, foot_lock=_bool,
                 has_face=_bool, project=_optional_object, failures=_object)

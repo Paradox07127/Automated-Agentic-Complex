@@ -18,6 +18,7 @@ MAX_TOTAL_BYTES = 2**30
 # Legacy FourCCs of a DDS without a DX10 header; mods write BC5 and BC3 this way.
 FOURCC_FORMATS = {b'BC5U': 'BC5_UNORM_BLOCK', b'ATI2': 'BC5_UNORM_BLOCK', b'DXT5': 'BC3_UNORM_BLOCK'}
 FOURCC_DXGI = {b'BC5U': 83, b'ATI2': 83, b'DXT5': 77}
+DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
 # An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
@@ -85,7 +86,6 @@ VARIABLE = re.compile(r'\$[\\\w.]+')
 class Entry:
     key: str
     value: str
-    conditional: bool
     # Each enclosing if block, outermost first: (the tests of its earlier branches, its own test or None for else).
     conditions: tuple = ()
     part: str | None = None
@@ -265,7 +265,7 @@ def parse_ini(text):
         if current is None:continue
         key, _, value = line.partition('=')
         key = key.strip().lower()
-        current.entries.append(Entry(key, value.strip(), bool(stack), tuple(stack), part if key.startswith('drawindexed') else None, tuple(blocks)))
+        current.entries.append(Entry(key, value.strip(), tuple(stack), part if key.startswith('drawindexed') else None, tuple(blocks)))
         if key.startswith('drawindexed'):part = None
     return sections
 
@@ -311,11 +311,6 @@ def checked_path(root, filename):
     return resolved
 
 
-def component(pattern, name):
-    match = re.fullmatch(pattern, name, re.IGNORECASE)
-    return int(match.group(1)) if match else None
-
-
 def target(value):
     """The section a `ref <name>` or bare `<name>` value names, lower-cased."""
     value = value.strip()
@@ -331,7 +326,7 @@ def reach(entries, by_name, seen):
         if (e.key in ('run', 'pre run', 'post run') or e.value.lower().startswith('ref ')) and name.startswith('commandlist') and \
                 name in by_name and name not in seen:
             seen.add(name)
-            out += [Entry(c.key, c.value, e.conditional or c.conditional, e.conditions+c.conditions, c.part, e.blocks+c.blocks)
+            out += [Entry(c.key, c.value, e.conditions+c.conditions, c.part, e.blocks+c.blocks)
                     for c in reach(by_name[name].entries, by_name, seen)]
     return out
 
@@ -427,9 +422,12 @@ def plain_format(name):
     return name[len('DXGI_FORMAT_'):] if name.startswith('DXGI_FORMAT_') else name
 
 
-def stride_layout(slot, stride):
-    """The stride family's (semantic, format, offset) elements of a vertex buffer in `slot`; vb3 carries positions like vb0."""
-    return list(STRIDE_LAYOUTS.get(('vb0' if slot == 'vb3' else slot, stride), []))
+def variant(fmt, space):
+    """The rd_format_name a Resource's color_space ('srgb' or 'linear') loads a file of format `fmt` as: the sRGB or UNORM
+    variant of its format, where the format has one."""
+    if space == 'srgb' and fmt != 'BC5_UNORM_BLOCK':return fmt.replace('_UNORM', '_SRGB')
+    if space == 'linear':return fmt.replace('_SRGB', '_UNORM')
+    return fmt
 
 
 def truth(value):
@@ -544,12 +542,9 @@ class Scene:
         if filename not in self.formats:
             self.formats[filename] = None
             path = self.mod.files.get(filename)
-            if path and filename.lower().endswith('.dds') and (found := dds_header(path)):self.formats[filename] = float(found[1])
-            # A Resource's color_space loads the file as the sRGB or UNORM variant of its format (BC7 98/99, BC3 77/78, RGBA8 28/29).
-            space = self.mod.color_spaces.get(filename)
-            pairs = {98.0: 99.0, 77.0: 78.0, 28.0: 29.0}
-            if space == 'srgb':self.formats[filename] = pairs.get(self.formats[filename], self.formats[filename])
-            elif space == 'linear':self.formats[filename] = {v: k for k, v in pairs.items()}.get(self.formats[filename], self.formats[filename])
+            if path and filename.lower().endswith('.dds') and (found := dds_header(path)):
+                name = found[0] and variant(found[0], self.mod.color_spaces.get(filename))
+                self.formats[filename] = float(DXGI_CODES.get(name, found[1]))
         return self.formats[filename]
 
     def marks(self, condition):
@@ -565,7 +560,8 @@ class Scene:
         if file:names.append(Path(file).stem)
         for name in names:
             if (found := json_layout(self.mod.layouts.get(name))) is not None:return found
-        return stride_layout(slot, stride)
+        # The stride family's elements; vb3 carries positions like vb0.
+        return list(STRIDE_LAYOUTS.get(('vb0' if slot == 'vb3' else slot, stride), []))
 
     def origin(self, name, cid, copies, depth=0):
         """The file buffer section an RW buffer starts from: the one copied into its pool slot (`copies`, Run's), or what its
@@ -1117,9 +1113,7 @@ def read_dds(path, color_space=None):
     if not found or found[0] is None:raise ValueError('unsupported_texture_format')
     height, width = struct.unpack_from('<2I', raw, 12)
     [mip_count] = struct.unpack_from('<I', raw, 28)
-    fmt, data = found[0], raw[found[2]:]
-    if color_space == 'srgb':fmt = fmt.replace('_UNORM', '_SRGB') if fmt != 'BC5_UNORM_BLOCK' else fmt
-    elif color_space == 'linear':fmt = fmt.replace('_SRGB', '_UNORM')
+    fmt, data = variant(found[0], color_space), raw[found[2]:]
     # A mip chain ends at its 1x1 level.
     if not width or not height or mip_count > max(width, height).bit_length():raise ValueError('texture_size')
     mips, offset = [], 0

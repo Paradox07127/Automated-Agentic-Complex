@@ -13,7 +13,9 @@ from collections import defaultdict
 from pathlib import Path
 
 from character import pack_rows
+from . import motion_families
 from .mmd.rig_math import pack_humanoid
+from .motion_families import walk_exits
 from .pose_family import Poses, gap_cm, nearest
 
 
@@ -81,14 +83,10 @@ def policy_chain(start, next_clip):
     return out
 
 
-def walk_exits(start, entries, returns):
-    """(clips from start along each source return, else next, else exit; the clip that repeats, None without one).
-    entries: intent-motion-map clips; returns: {clip: its source auto-return clip}."""
-    out, clip = [], start
-    while clip and clip not in out:
-        out.append(clip); entry = entries.get(clip) or {}
-        clip = returns.get(clip) or entry.get('next') or entry.get('exit')
-    return out, clip or None
+def chain_of(clip, entries, returns):
+    """policy_chain from clip along each source return, else next; entries: intent-motion-map clips; returns: {clip: its source
+    auto-return clip}."""
+    return policy_chain(clip, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
 
 
 def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), previous=None, humanoid=None):
@@ -196,10 +194,17 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
         return returns.get(c) or (entries.get(c) or {}).get('next')
 
     def chain(start):
-        return policy_chain(start, next_clip)
+        return chain_of(start, entries, returns)
 
     def held(c):
         return (entries.get(c) or {}).get('hold_policy') == 'while_requested'
+
+    def return_blend(c):
+        """The seconds of c's auto-return blend, None without one."""
+        r = rules.get(c) or {}
+        if r.get('auto_return_blend') is None:
+            return None
+        return r['auto_return_blend'] * (1 if r.get('auto_return_fixed_seconds') else (length(c) or 0))
 
     def requested_loop(start):
         return next((c for c in chain(start) if held(c)), None)
@@ -274,11 +279,7 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
     fidget = im.get('idle_fidget') or {}
 
     # Standing and lifted pool clips the runtime never draws: start or chain rest in an excluded family, with no unbridged reason.
-    pooled = set(c for v in contexts.values() for c in v)
-    pooled |= {p['clip'] for e in events.values() for p in e['pool']}
-    pooled |= {p['clip'] for t in tiers for p in t['pool']}
-    pooled |= set(fidget.get('clips') or []) | set(speech.get('clips') or []) | set(im.get('click_reactions') or [])
-    pooled |= {c for lists in activities.values() for l in lists.values() for c in l}
+    pooled = motion_families.pooled(im)
     excluded = {}
     for c in sorted(pooled):
         st = stance_start(c)
@@ -632,12 +633,10 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
         if via in bridged:
             return
         bridged.add(via)
-        r = rules.get(via) or {}
         for k, c in bridges.items():
             if c == via:
                 target = fam_bases[k.partition('>')[2]]
-                if r.get('auto_return_blend') is not None:
-                    d = r['auto_return_blend'] * (1 if r.get('auto_return_fixed_seconds') else (length(via) or 0))
+                if (d := return_blend(via)) is not None:
                     to_base(via, target, d, True, f'桥接 {k} 走完', 'bridge')
                 else:
                     to_base(via, target, crossfade, False, f'桥接 {k} 走完', 'bridge')
@@ -677,7 +676,7 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
             r = rules.get(c) or {}
             if r.get('auto_return_clip'):
                 n = r['auto_return_clip']
-                d = (r.get('auto_return_blend') or 0) * (1 if r.get('auto_return_fixed_seconds') else (length(c) or 0))
+                d = return_blend(c) or 0
                 if n in base_clip_family:
                     to_base(c, n, d, True, why, 'auto_return')
                 else:
@@ -703,8 +702,8 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
             # the runtime blends no other stance down to her bases: a resting air or boss clip goes back only along an exit
             if rests and c not in base_clip_family and posture(c) == 'stand':
                 d = crossfade
-                if r.get('auto_return_exit_normalized') is not None and r.get('auto_return_blend') is not None:
-                    d = r['auto_return_blend'] * (1 if r.get('auto_return_fixed_seconds') else (length(c) or 0))
+                if r.get('auto_return_exit_normalized') is not None and (b := return_blend(c)) is not None:
+                    d = b
                 for b in idle_bases:
                     to_base(c, b, d, False, '动作结束回站姿：空闲回原站姿或中心站姿，忙或会话中回 relax' if b == relax_clip
                             else '动作结束回站姿：空闲（或说话）时回中心站姿', 'end')
@@ -717,6 +716,15 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
             if a_ != b_:
                 to_base(a_, b_, crossfade, False, '在两个空闲站姿之间切换', 'base')
 
+    def seat_blends(clip, loop):
+        """(blend in, its rule, blend out, its rule) of a seated detour or variant `clip` off and back to the seat's `loop`."""
+        g_in = (file_rows.get(clip) or {}).get('start_cm')
+        g_out = (file_rows.get(clip) or {}).get('end_cm')
+        stretch_in, stretch_out = g_in is not None and g_in > seamless, g_out is not None and g_out > seamless
+        return (blend_seconds(g_in) if stretch_in else eff_blend(clip, seat_blend), f'座位：按 {g_in} cm 拉长' if stretch_in else seat_rule(clip),
+                max(off_loop_blend, blend_seconds(g_out)) if stretch_out else eff_blend(loop, seat_blend),
+                f'座位：回循环至少 {off_loop_blend} s，按 {g_out} cm' if stretch_out else seat_rule(loop))
+
     seat_handled = set()
     for c, us in uses.items():
         for u in us:
@@ -728,12 +736,7 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                     if not l['drawn']:
                         continue
                     if l.get('seat') is not None:
-                        g_in = (file_rows.get(c) or {}).get('start_cm')
-                        g_out = (file_rows.get(c) or {}).get('end_cm')
-                        bi = blend_seconds(g_in) if g_in is not None and g_in > seamless else eff_blend(c, seat_blend)
-                        bo = max(off_loop_blend, blend_seconds(g_out)) if g_out is not None and g_out > seamless else eff_blend(l['loop'], seat_blend)
-                        ri = f'座位：按 {g_in} cm 拉长' if g_in is not None and g_in > seamless else seat_rule(c)
-                        ro = f'座位：回循环至少 {off_loop_blend} s，按 {g_out} cm' if g_out is not None and g_out > seamless else seat_rule(l['loop'])
+                        bi, ri, bo, ro = seat_blends(c, l['loop'])
                     else:
                         bi, ri = eff_blend(c, crossfade), f'默认 {crossfade}'
                         bo, ro = eff_blend(l['loop'], crossfade), f'默认 {crossfade}'
@@ -764,14 +767,9 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                     if use.get('surface') != 'seat':
                         continue
                     vc = v['clip']
-                    g_in = (file_rows.get(vc) or {}).get('start_cm')
-                    g_out = (file_rows.get(vc) or {}).get('end_cm')
-                    bi = blend_seconds(g_in) if g_in is not None and g_in > seamless else eff_blend(vc, seat_blend)
-                    bo = max(off_loop_blend, blend_seconds(g_out)) if g_out is not None and g_out > seamless else eff_blend(loop, seat_blend)
-                    edge(loop, vc, 'seat_variant', bi, f'座位：按 {g_in} cm 拉长' if g_in is not None and g_in > seamless else seat_rule(vc),
-                         f'座位 {use["id"]} 变体 {v["id"]}')
-                    edge(vc, loop, 'seat_variant', bo, f'座位：回循环至少 {off_loop_blend} s，按 {g_out} cm' if g_out is not None and g_out > seamless
-                         else seat_rule(loop), f'座位 {use["id"]} 变体 {v["id"]} 结束')
+                    bi, ri, bo, ro = seat_blends(vc, loop)
+                    edge(loop, vc, 'seat_variant', bi, ri, f'座位 {use["id"]} 变体 {v["id"]}')
+                    edge(vc, loop, 'seat_variant', bo, ro, f'座位 {use["id"]} 变体 {v["id"]} 结束')
 
     # ---- chains for the timelines ----
     def hold_info(c):
@@ -812,8 +810,8 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                 pr = rules.get(prev) or {}
                 if e:
                     seg['blend_in_s'] = e['blend_s']
-                elif pr.get('auto_return_clip') == c and pr.get('auto_return_blend') is not None:
-                    seg['blend_in_s'] = r3(pr['auto_return_blend'] * (1 if pr.get('auto_return_fixed_seconds') else (length(prev) or 0)))
+                elif pr.get('auto_return_clip') == c and (b := return_blend(prev)) is not None:
+                    seg['blend_in_s'] = r3(b)
                 else:
                     seg['blend_in_s'] = r3(eff_blend(c, crossfade))
             segs.append(seg)
@@ -871,8 +869,7 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
         if r.get('auto_return_exit_normalized') is not None or r.get('auto_return_clip'):
             nrm = r.get('auto_return_exit_normalized')
             ar = dict(clip=r.get('auto_return_clip'), exit_normalized=r3(nrm), exit_at_s=r3(nrm * L) if nrm is not None else None,
-                      blend_s=r3((r.get('auto_return_blend') or 0) * (1 if r.get('auto_return_fixed_seconds') else L))
-                      if r.get('auto_return_blend') is not None else None)
+                      blend_s=r3(return_blend(c)))
         nxt = next_clip(c)
         fr = fam_rows.get(c)
         hr, hold_note = hold_info(c)
@@ -937,6 +934,11 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
 def text(document):
     """The document as a pack data file is written."""
     return json.dumps(document, ensure_ascii=False, indent=2) + '\n'
+
+
+def write_graph(stage, document):
+    """Write `document` as stage's animation/motion-graph.json, the same bytes on every platform."""
+    (Path(stage)/'animation'/FILE).write_text(text(document), encoding='utf-8', newline='\n')
 
 
 def archive_frames(archive_path, names, humanoid):

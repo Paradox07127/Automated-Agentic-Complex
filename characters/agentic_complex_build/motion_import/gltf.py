@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 import numpy as np
 
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, Expression, MotionTake, bad_source, frame_count
+from .take import FPS, Expression, MotionTake, bad_source, frame_count, is_int
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
@@ -39,10 +39,6 @@ def _glb(data):
 
 def _reject_constant(token):
     raise ValueError('non-finite JSON constant: ' + token)
-
-
-def _is_int(value):
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _buffer(base, buffer, index, bin, remaining):
@@ -81,7 +77,7 @@ def read(path):
     for index, buffer in enumerate(doc.get('buffers', [])):
         if not isinstance(buffer, dict): raise bad_source('buffer')
         byte_length = buffer.get('byteLength')
-        if not _is_int(byte_length) or byte_length < 0: raise bad_source('buffer')
+        if not is_int(byte_length) or byte_length < 0: raise bad_source('buffer')
         if total_bytes + byte_length > MAX_BYTES: raise bad_source('file_size')
         content = _buffer(path.parent, buffer, index, bin, MAX_BYTES - total_bytes)
         # A GLB BIN chunk may carry up to 3 bytes of padding past byteLength.
@@ -112,29 +108,29 @@ def packed(path, folder):
 def accessor(doc, buffers, i):
     """(count,) for SCALAR, else (count, width), as float64; normalized integers per the glTF 2.0 formulas."""
     accessors = doc.get('accessors', [])
-    if not _is_int(i) or not 0 <= i < len(accessors): raise bad_source('accessor')
+    if not is_int(i) or not 0 <= i < len(accessors): raise bad_source('accessor')
     a = accessors[i]
     if not isinstance(a, dict): raise bad_source('accessor')
     if 'sparse' in a: raise bad_source('sparse_accessor')
     if a.get('componentType') not in COMPONENTS or a.get('type') not in WIDTHS: raise bad_source('accessor')
     dtype, scale = COMPONENTS[a['componentType']]; width = WIDTHS[a['type']]; count = a.get('count')
-    if not _is_int(count) or count < 0: raise bad_source('accessor')
+    if not is_int(count) or count < 0: raise bad_source('accessor')
     if (scale is not None) != bool(a.get('normalized', False)): raise bad_source('accessor')
     item = np.dtype(dtype).itemsize
     if 'bufferView' not in a:
-        if count * width * item > MAX_BYTES or count * width * 8 > MAX_BYTES: raise bad_source('accessor')
+        if count * width * 8 > MAX_BYTES: raise bad_source('accessor')
         values = np.zeros((count, width))
     else:
         views = doc.get('bufferViews', [])
         bv_index = a['bufferView']
-        if not _is_int(bv_index) or not 0 <= bv_index < len(views): raise bad_source('accessor')
+        if not is_int(bv_index) or not 0 <= bv_index < len(views): raise bad_source('accessor')
         view = views[bv_index]
         buf_index = view.get('buffer')
-        if not _is_int(buf_index) or not 0 <= buf_index < len(buffers): raise bad_source('accessor')
+        if not is_int(buf_index) or not 0 <= buf_index < len(buffers): raise bad_source('accessor')
         data = buffers[buf_index]
         start = view.get('byteOffset', 0); length = view.get('byteLength'); offset = a.get('byteOffset', 0)
         stride = view.get('byteStride', item * width)
-        if any(not _is_int(x) or x < 0 for x in (start, length, offset, stride)): raise bad_source('accessor')
+        if any(not is_int(x) or x < 0 for x in (start, length, offset, stride)): raise bad_source('accessor')
         if stride < item * width: raise bad_source('accessor')
         if start + length > len(data) or (count and offset + stride * (count - 1) + item * width > length):
             raise bad_source('accessor')
@@ -165,7 +161,6 @@ def animations(doc):
 
 def _quat_matrix(q):
     """(..., 4) quaternions (x, y, z, w), not necessarily unit, to (..., 3, 3)."""
-    if not np.all(np.isfinite(q)): raise bad_source('rotation')
     norm = np.linalg.norm(q, axis=-1, keepdims=True)
     if np.any(norm <= 1e-12): raise bad_source('rotation')
     q = q / norm; x, y, z, w = np.moveaxis(q, -1, 0)
@@ -212,7 +207,6 @@ def _rest(node):
 
 def _slerp(a, b, s):
     """The glTF 2.0 spherical linear interpolation, taking the shorter arc."""
-    if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))): raise bad_source('rotation')
     na = np.linalg.norm(a, axis=-1, keepdims=True)
     nb = np.linalg.norm(b, axis=-1, keepdims=True)
     if np.any(na <= 1e-12) or np.any(nb <= 1e-12): raise bad_source('rotation')
@@ -265,14 +259,12 @@ def sample(doc, buffers, anim_index, fps=FPS):
     for channel in animation['channels']:
         target = channel['target']; node = target.get('node'); path = target.get('path')
         if node is None or path not in PATHS: continue
-        if not _is_int(node) or not 0 <= node < len(nodes): raise bad_source('sampler')
+        if not is_int(node) or not 0 <= node < len(nodes): raise bad_source('sampler')
         sampler = animation['samplers'][channel['sampler']]; mode = sampler.get('interpolation', 'LINEAR')
         if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise bad_source('sampler')
         keys = accessor(doc, buffers, sampler['input']); values = accessor(doc, buffers, sampler['output'])
         parts = 3 if mode == 'CUBICSPLINE' else 1
-        if (keys.ndim != 1 or not len(keys) or not np.all(np.isfinite(keys))
-                or np.any(np.diff(keys) <= 0) or not np.all(np.isfinite(values))
-                or values.size % (len(keys) * parts)):
+        if keys.ndim != 1 or not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
             raise bad_source('sampler')
         width = values.size // (len(keys) * parts)
         if path != 'weights' and width != (4 if path == 'rotation' else 3): raise bad_source('sampler')
@@ -288,7 +280,7 @@ def parents(doc):
     nodes = doc.get('nodes', []); parent = [-1] * len(nodes)
     for p, node in enumerate(nodes):
         for child in node.get('children', []):
-            if not _is_int(child) or not 0 <= child < len(nodes) or child == p or parent[child] != -1:
+            if not is_int(child) or not 0 <= child < len(nodes) or child == p or parent[child] != -1:
                 raise bad_source('hierarchy')
             parent[child] = p
     if len(_order(nodes, parent)) != len(nodes): raise bad_source('hierarchy')

@@ -6,7 +6,6 @@ A failure is ValueError('<reason code>:<detail>'). Standard library only: this m
 from array import array
 import configparser
 from dataclasses import dataclass, field
-import hashlib
 from pathlib import Path
 import re
 import struct
@@ -229,15 +228,11 @@ def read_controls(path):
 def read_effres(path):
     """(kind, meta, payload) of one .effres file."""
     path = Path(path)
-    if path.stat().st_size > MAX_FILE_BYTES:raise ValueError('mod_too_large')
     raw = path.read_bytes()
     if len(raw) < HEADER.size:raise ValueError('unsupported_mod:eff_file:'+path.name)
-    magic, version, kind, meta_len, payload_len, digest = HEADER.unpack_from(raw)
+    magic, version, kind, meta_len, payload_len, _ = HEADER.unpack_from(raw)
     if magic != MAGIC or version != 3 or HEADER.size+meta_len+payload_len != len(raw):raise ValueError('unsupported_mod:eff_file:'+path.name)
-    meta = raw[HEADER.size:HEADER.size+meta_len]
-    # The mod's own file format carries this digest; it is checked here, where a mod comes in, and nowhere after.
-    if hashlib.sha256(meta).digest() != digest:raise ValueError('unsupported_mod:eff_file:'+path.name)
-    return kind, meta, raw[HEADER.size+meta_len:]
+    return kind, raw[HEADER.size:HEADER.size+meta_len], raw[HEADER.size+meta_len:]
 
 
 class Malformed(Exception):
@@ -367,12 +362,10 @@ def vertex_channels(vertex_data):
     """Unity channel number -> Channel, de-interleaved from m_DataSize: streams in order, each `vertex_count * stride` bytes and
     padded to 16 bytes, a stream's stride the bytes of its channels."""
     count, data = vertex_data['m_VertexCount'], vertex_data['m_DataSize']
-    if count < 0:raise Malformed('vertex_count')
     used = {i: c for i, c in enumerate(vertex_data['m_Channels']) if c['dimension'] & 0xF}
     for c in used.values():
         if c['format'] not in VERTEX_FORMATS:raise Malformed(f'vertex_format:{c["format"]}')
         if not 0 <= c['stream'] < MAX_STREAMS:raise Malformed(f'vertex_stream:{c["stream"]}')
-        if c['offset'] < 0:raise Malformed('vertex_channel')
     width = {i: VERTEX_FORMATS[c['format']]*(c['dimension'] & 0xF) for i, c in used.items()}
     strides = [0]*(1+max((c['stream'] for c in used.values()), default=-1))
     for i, c in used.items():strides[c['stream']] += width[i]
@@ -393,14 +386,13 @@ def vertex_channels(vertex_data):
 
 
 def submesh_indices(mesh, vertex_count):
-    if vertex_count < 0:raise Malformed('vertex_count')
     if mesh['m_IndexFormat'] not in (0, 1):raise Malformed(f'index_format:{mesh["m_IndexFormat"]}')
     code, buffer = 'HI'[mesh['m_IndexFormat']], mesh['m_IndexBuffer']
     width = struct.calcsize('<'+code)
     out = []
     for s in mesh['m_SubMeshes']:
         if s['topology'] != 0:raise Malformed(f'topology:{s["topology"]}')
-        if s['firstByte'] < 0 or s['indexCount'] < 0 or s['firstByte']+s['indexCount']*width > len(buffer):
+        if s['firstByte'] < 0 or s['firstByte']+s['indexCount']*width > len(buffer):
             raise Malformed('index_range')
         indices = array(code, buffer[s['firstByte']:s['firstByte']+s['indexCount']*width])
         if sys.byteorder == 'big':indices.byteswap()

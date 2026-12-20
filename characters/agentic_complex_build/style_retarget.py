@@ -222,7 +222,7 @@ def load_reference(package, cache_dir):
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         write_json(path, rig_reference(package))
-        for old in [*cache.glob(package.id+'@*.reference.json'), *cache.glob(package.id+'@*'+REFERENCE_CACHE)]:
+        for old in cache.glob(package.id+'@*'+REFERENCE_CACHE):
             if old != path:
                 old.unlink(missing_ok=True)
     return read_json(path)

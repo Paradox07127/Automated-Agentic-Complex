@@ -108,20 +108,11 @@ class Rig:
         par=self.parent[j];pw=np.eye(3) if par<0 else self.fk(q,t,[par])[par,:3,:3]
         q[j]=rotation.from_matrix(np.linalg.inv(pw)@r)
     def solve_limb(self,q,t,chain,target,endR=None,hint=None):
-        a,b,c=[self.ids[x] if isinstance(x,str) else x for x in chain];w=self.fk(q,t,[a,b,c]);wr=dict(zip([a,b],self.rotations(w[[a,b]])))
-        p,e,h=w[[a,b,c],:3,3];l1=np.linalg.norm(e-p);l2=np.linalg.norm(h-e)
-        d=target-p;rawdist=np.linalg.norm(d);d=unit(d);dist=np.clip(rawdist,abs(l1-l2)+1e-6,l1+l2-1e-6)
-        along=(l1*l1-l2*l2+dist*dist)/(2*dist);height=np.sqrt(max(0,l1*l1-along*along))
-        hint=(e-p) if hint is None else hint
-        pole=hint-d*np.dot(hint,d)
-        if np.linalg.norm(pole)<1e-6:pole=np.cross(d,[0,0,1]) if abs(d[2])<.8 else np.cross(d,[1,0,0])
-        desired_elbow=p+d*along+unit(pole)*height;clamped=p+d*dist
-        newA=swing(e-p,desired_elbow-p)@wr[a];newB=swing(h-e,clamped-desired_elbow)@wr[b]
-        self.set_world_rotation(q,t,a,newA);self.set_world_rotation(q,t,b,newB)
-        if endR is not None:self.set_world_rotation(q,t,c,endR)
-        return max(0,rawdist-l1-l2)
+        """solve_limb_frames on the one frame q (N,4), t (N,3), in place."""
+        return self.solve_limb_frames(q[None],t[None],chain,np.asarray(target)[None],None if endR is None else np.asarray(endR)[None],
+                                      None if hint is None else np.asarray(hint)[None])
     def solve_limb_frames(self,Q,T,chain,targets,endR=None,hints=None,frames=None):
-        """solve_limb on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
+        """Two-bone IK of chain on each of frames (default every frame) of Q (F,N,4), T (F,N,3), in place; targets, endR and hints
         have one row per solved frame. Returns the largest overshoot."""
         frames=np.arange(len(Q)) if frames is None else np.asarray(frames,int)
         if not len(frames):return 0.0
@@ -173,14 +164,12 @@ class Retarget:
         aims[si['Hips']]=si['Spine1'];aims[si['Chest']]=si['Neck1'];self.cal={}
         for j,k in self.mapping.items():self.cal[j]=swing(r.rest[children[j],:3,3]-r.rest[j,:3,3],self.C@(neutral[aims[k]]-neutral[k]))@r.restR[j] if j in children and k in aims else r.restR[j]
         sl=sum(np.linalg.norm(neutral[si[k]]-neutral[si[p]]) for k,p in [('LeftShin','LeftLeg'),('LeftFoot','LeftShin')]);tl=sum(np.linalg.norm(r.rest[h[k],:3,3]-r.rest[h[p],:3,3]) for k,p in [('leftLowerLeg','leftUpperLeg'),('leftFoot','leftLowerLeg')]);self.scale=tl/sl
-        # frame() keeps q0 on every node it does not drive; their local rotation-scale blocks, batched once.
+        # frames() keeps q0 on every node it does not drive; their local rotation-scale blocks, batched once.
         self.rest_local=rotation.as_matrix(r.q0)*r.s[:,None,:]
         # The hips' world rotation when the SOMA body basis equals the neutral's (sb).
         self.root_cal=r.restR[r.hips]
-    def frame(self,xyz,srcR,initialroot,offset=None):
-        q,t,world=self.frames(xyz[None],srcR[None],initialroot,offset);return q[0],t[0],world[0]
     def frames(self,xyz,srcR,initialroot,offset=None):
-        """frame() over a leading frame axis: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4)."""
+        """One retarget step per frame: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4)."""
         r=self.rig;si=self.si;C=self.C;F=len(xyz);q=np.repeat(r.q0[None],F,0);t=np.repeat(r.t0[None],F,0);world=np.zeros((F,)+r.rest.shape)
         # basis, the root position and the hips' translation stay per frame, so their 1-D norms, dots and
         # matrix-vector products keep the per-frame rounding.

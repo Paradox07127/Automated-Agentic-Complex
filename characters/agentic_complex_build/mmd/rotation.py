@@ -80,8 +80,16 @@ def compose(p, q):
 
 
 def slerp_quat(a, b, w):
-    """slerp of quaternions a, b (..., 4); w broadcasts against their rotation vectors (..., 3)."""
-    return compose(a, from_rotvec(as_rotvec(compose(inv(a), b)) * w))
+    """Shortest-path slerp of quaternions a, b (..., 4); w broadcasts against (..., 1)."""
+    a, b = normalize(a), normalize(b)
+    d = np.sum(a * b, -1, keepdims=True)
+    b = np.where(d < 0, -b, b)
+    theta = np.arccos(np.clip(np.abs(d), -1, 1))
+    small = theta < 1e-6
+    s = np.sin(np.where(small, 1, theta))
+    w = np.asarray(w, float)
+    q = np.where(small, 1 - w, np.sin((1 - w) * theta) / s) * a + np.where(small, w, np.sin(w * theta) / s) * b
+    return q / np.linalg.norm(q, axis=-1, keepdims=True)
 
 
 def slerp(a, b, w):
