@@ -9,6 +9,8 @@ visit."""
 import itertools
 
 SHOP_S = 90  # the shop's time; then everyone still shopping is done
+HIT, STAND = "hit", "stand"
+HAND_CAP = 15
 SUITS = ("spades", "hearts", "diamonds", "clubs")
 ENHANCES = ("colorful", "gold", "rewind", "kingdom")
 KINGDOM_CAP = 3  # a drawn kingdom card raises this round's cap by this much
@@ -48,6 +50,11 @@ CHANGE_CARDS = 7  # deck cards a change shows
 FREE_OPTIONS = 4  # options of FreeCardChange, drawn from all of its own
 GOODS_IDS = {"pack": tuple(PACKS), "change": tuple(CHANGES)}
 _UIDS = itertools.count()  # each card made gets the next
+
+
+def card_points(rank):
+    """Ace 1 (hand_points counts it 11 where that is better), number cards their rank, J/Q/K 10."""
+    return min(rank, 10)
 
 
 def card(rank, suit, enh=None, temp=False):

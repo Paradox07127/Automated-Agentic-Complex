@@ -9,11 +9,14 @@ import threading
 import time
 import uuid
 
+from infra.platform import reread_timezone
+
 COLUMNS = ('schedule_id', 'title', 'instruction', 'trigger_kind', 'trigger_json', 'enabled', 'created_from',
            'conversation_id', 'next_run_at', 'last_run_at', 'last_job_id', 'created_at', 'updated_at', 'scope_id', 'accepted_at')
 SELECT = 'SELECT ' + ','.join(COLUMNS) + ',(SELECT error FROM schedule_runs AS r WHERE ' \
     'r.schedule_id=schedules.schedule_id ORDER BY r.rowid DESC LIMIT 1) FROM schedules'
 GRACE = 6 * 3600
+ZONE_CHECK = 60  # seconds between rereads of the system time zone
 
 
 def validate_trigger(trigger):
@@ -39,6 +42,10 @@ def validate_trigger(trigger):
     return {'kind': kind, 'at': at, **({'weekdays': sorted(set(days))} if kind == 'daily' else {'weekday': days[0]})}
 
 
+def _trigger_json(trigger):
+    return json.dumps({k: v for k, v in trigger.items() if k != 'kind'})
+
+
 def _wall(day, hour, minute):
     """The epoch of a local wall time: the earlier of a repeated one; a skipped one moves on by the clock's jump."""
     wall = calendar.timegm((day.year, day.month, day.day, hour, minute, 0))
@@ -49,8 +56,7 @@ def _wall(day, hour, minute):
 
 
 def next_run(trigger, after):
-    """First occurrence strictly after after, in system local time (ISO weekdays: Monday=1)."""
-    trigger = validate_trigger(trigger)
+    """First occurrence of a validated trigger strictly after after, in system local time (ISO weekdays: Monday=1)."""
     if trigger['kind'] == 'session_done':
         return None
     today = time.localtime(after)
@@ -95,6 +101,7 @@ class Schedules:
         self.revision = 0  # counts this store's writes
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset the plans were last checked in; None: not since start
+        self._zoned = None  # the clock time the time zone was last reread; None: not since start
 
     def _changed(self):
         self.revision += 1
@@ -112,9 +119,9 @@ class Schedules:
     def _rezone(self, now):
         """At the first check and when the UTC offset changed, plans each schedule in the current zone: one not yet due,
         and one past due whose time is no occurrence of its trigger here."""
-        # A running process keeps the zone it read at start until tzset; Windows' C runtime has no tzset and rereads it.
-        if hasattr(time, 'tzset'):
-            time.tzset()
+        if self._zoned is None or abs(now - self._zoned) >= ZONE_CHECK:
+            self._zoned = now
+            reread_timezone()
         offset = time.localtime(now).tm_gmtoff
         if offset == self._offset:
             return
@@ -157,7 +164,7 @@ class Schedules:
         with self.lock, self.db:
             self._changed()
             self.db.execute('INSERT INTO schedules (' + ','.join(COLUMNS) + ') VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,?,?)',
-                (ident, title, instruction, trigger['kind'], json.dumps({k: v for k, v in trigger.items() if k != 'kind'}),
+                (ident, title, instruction, trigger['kind'], _trigger_json(trigger),
                  int(enabled), created_from, conversation_id, next_run(trigger, now) if enabled else None, now, now, scope_id,
                  now if enabled else None))
         return self.get(ident)
@@ -187,7 +194,7 @@ class Schedules:
             accepted = saved['accepted_at'] if saved['accepted_at'] is not None or not item['enabled'] else now
             self.db.execute('UPDATE schedules SET title=?,instruction=?,trigger_kind=?,trigger_json=?,enabled=?,next_run_at=?,'
                             'updated_at=?,conversation_id=?,scope_id=?,accepted_at=? WHERE schedule_id=?',
-                (item['title'], item['instruction'], trigger['kind'], json.dumps({k: v for k, v in trigger.items() if k != 'kind'}),
+                (item['title'], item['instruction'], trigger['kind'], _trigger_json(trigger),
                  int(item['enabled']), due, now, item['conversation_id'], item['scope_id'], accepted, ident))
         return self.get(ident)
 
@@ -235,10 +242,10 @@ class Schedules:
         with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
             runs = []
-            for item in [_row(r) for r in self.db.execute(SELECT + ' ORDER BY created_at,rowid').fetchall()]:
+            for item in [_row(r) for r in self.db.execute(
+                    SELECT + " WHERE enabled=1 AND trigger_kind='session_done' ORDER BY created_at,rowid").fetchall()]:
                 trigger = item['trigger']
-                if item['enabled'] and trigger['kind'] == 'session_done' and trigger['target'] in (None, target) \
-                        and trigger['project'] in (None, project):
+                if trigger['target'] in (None, target) and trigger['project'] in (None, project):
                     ident = hashlib.sha256(json.dumps([item['schedule_id'], event_key], sort_keys=True).encode()).hexdigest()
                     run = self._claim(item, now, now, run_id=ident)
                     if run:

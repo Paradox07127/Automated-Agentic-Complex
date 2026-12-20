@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from sessions import day_summary  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
@@ -199,7 +200,8 @@ class TaskServerTest(unittest.TestCase):
         self.server.share_agent_sessions = True  # the saved config can still revoke the startup grant
         db = open_store(self.path)
         self.addCleanup(db.close)
-        ritual = Rituals(db, clock=lambda: at.replace(hour=20).timestamp(), summary=self.server.day_session_summary)
+        ritual = Rituals(db, clock=lambda: at.replace(hour=20).timestamp(), summary=self.server.day_session_summary,
+                         memory=Memory(db), on_change=lambda: None, greeted=lambda day: False)
 
         def save_policy(observe, share):
             policy.write_text(json.dumps({"observe_activity": observe, "share_agent_sessions": share}), encoding="utf-8")

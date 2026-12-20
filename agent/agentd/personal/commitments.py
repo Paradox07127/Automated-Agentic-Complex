@@ -23,7 +23,6 @@ REPEAT = {"每天": "daily", "每个工作日": "weekdays", "工作日": "weekda
 QUOTED = re.compile(r"「[^「」]*」")
 SNOOZE_DELIVERED = 86400  # seconds after delivery a fulfilled reminder may still be snoozed back to armed
 TRIGGER_TTL = 86400  # seconds an unfired trigger stays armed before it is missed
-WAIT = re.compile(r"^(?:等\s*)?(claude|codex)\s*(?:做完|跑完)(?:了|以后|之后)?[，,]?\s*提醒我[\s：:，,]*(.*)$", re.I | re.S)
 DATE = re.compile(r"今天|明天|大后天|后天|下周[一二三四五六日天]|[这本]?(?:周|星期|礼拜)[一二三四五六日天]")
 DAY_PART = {"今晚": ("今天", "晚上"), "明早": ("明天", "早上"), "明晚": ("明天", "晚上")}
 CLOCK = re.compile(rf"(?:({DATE.pattern})?\s*(早上|上午|中午|下午|晚上|凌晨)?|({'|'.join(DAY_PART)}))\s*"
@@ -132,14 +131,6 @@ def parse_reminder(text, now):
     return (due_at if repeat is None else occurrence(due_at, repeat, now)), what, repeat
 
 
-def parse_wait(text):
-    """(trigger, what) from "[等] claude|codex 做完|跑完 提醒我 <what>"; None otherwise."""
-    match = WAIT.match(text.strip())
-    if match is None or not match.group(2).strip():
-        return None
-    return {"kind": "session_done", "agent": match.group(1).lower()}, match.group(2).strip()
-
-
 # What a trigger waits for, by reply language code; "harness" (None) takes the Chinese words.
 AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{agent} 做完', 'session': '会话做完'},
            'en': {'approval': 'an approval has waited {minutes} min', 'agent': '{agent} finishes',
@@ -244,27 +235,34 @@ class Commitments:
             self.db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
                             (key, encoded, json.dumps(item, ensure_ascii=False), self.clock()))
 
+    def _idempotent(self, request_key, request, write):
+        """write()'s item in one transaction; a retry under the same request_key replays its receipt instead."""
+        with self.lock, self.db:
+            if request_key is not None and not self.db.in_transaction:
+                self.db.execute("BEGIN IMMEDIATE")
+            old = self._receipt(request_key, request)
+            if old is not None:
+                return old
+            item = write()
+            self._receipt(request_key, request, item)
+            self.db.commit()
+            return item
+
     def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None):
         """due_at None with a trigger: armed until fire() matches it."""
         now = self.clock()
         commitment_id = secrets.token_hex(6)
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
-            request = {"operation": "create", "text": text, "due_at": due_at, "created_line": created_line,
-                       "repeat": repeat, **({"trigger": trigger} if trigger else {})}
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
+        request = {"operation": "create", "text": text, "due_at": due_at, "created_line": created_line,
+                   "repeat": repeat, **({"trigger": trigger} if trigger else {})}
+
+        def write():
             self._next = None
             self.db.execute("INSERT INTO commitments (id, text, due_at, state, created_at, created_line, updated_at,"
                             " repeat, trigger) VALUES (?, ?, ?, 'armed', ?, ?, ?, ?, ?)",
                             (commitment_id, text, due_at, now, created_line, now, repeat,
                              trigger and json.dumps(trigger, ensure_ascii=False)))
-            item = self._get(commitment_id)
-            self._receipt(request_key, request, item)
-            self.db.commit()
-            return item
+            return self._get(commitment_id)
+        return self._idempotent(request_key, request, write)
 
     def due(self, now=None):
         """Armed items whose time has come, now triggered; each is returned once."""
@@ -317,13 +315,9 @@ class Commitments:
     def complete(self, commitment_id, *, expected_revision=None, request_key=None):
         """The user is done with the occurrence it delivered, which marks it handled: as fulfill, except that a
         delivered one-off, or a repeating one its delivery already re-armed at its series' own time, stays as it is."""
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
-            request = {"operation": "complete", "id": commitment_id, "revision": expected_revision}
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
+        request = {"operation": "complete", "id": commitment_id, "revision": expected_revision}
+
+        def write():
             now, item = self.clock(), self._get(commitment_id)
             if item is not None and expected_revision is not None and item["revision"] != expected_revision:
                 raise ValueError("commitment_changed")
@@ -336,11 +330,9 @@ class Commitments:
             elif item is not None and item["repeat"] is not None:
                 item = self._rearm(item, now)
             else:
-                item = self._move(commitment_id, "fulfilled", now, expected_revision=expected_revision)
-            item = self._handled(commitment_id, now)
-            self._receipt(request_key, request, item)
-            self.db.commit()
-        return item
+                self._move(commitment_id, "fulfilled", now, expected_revision=expected_revision)
+            return self._handled(commitment_id, now)
+        return self._idempotent(request_key, request, write)
 
     def seen(self, commitment_id, revision):
         """Acknowledge this firing only. Delivery may already have fulfilled or re-armed it once."""
@@ -364,58 +356,41 @@ class Commitments:
             return self._get(commitment_id)
 
     def cancel(self, commitment_id, *, expected_revision=None, request_key=None):
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
-            request = {"operation": "cancel", "id": commitment_id, "revision": expected_revision}
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
+        request = {"operation": "cancel", "id": commitment_id, "revision": expected_revision}
+
+        def write():
             now = self.clock()
             self._move(commitment_id, "cancelled", now, expected_revision=expected_revision)
-            item = self._handled(commitment_id, now)
-            self._receipt(request_key, request, item)
-            self.db.commit()
-        return item
+            return self._handled(commitment_id, now)
+        return self._idempotent(request_key, request, write)
 
     def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None):
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
-            request = {"operation": "reschedule", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
+        request = {"operation": "reschedule", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
+
+        def write():
             now, item = self.clock(), self._get(commitment_id)
             if item is not None and item["state"] == "fulfilled" and now - item["updated_at"] > SNOOZE_DELIVERED:
                 raise ValueError("illegal_transition")
             self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
             self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (commitment_id,))  # the series moves too
-            item = self._handled(commitment_id, now)
-            self._receipt(request_key, request, item)
-            self.db.commit()
-        return item
+            return self._handled(commitment_id, now)
+        return self._idempotent(request_key, request, write)
 
     def postpone(self, commitment_id, due_at, *, expected_revision=None, request_key=None):
         """Its delivered occurrence said again at due_at: as snooze, except that a repeating one goes on at its series'
         own time after that."""
-        with self.lock, self.db:
-            if request_key is not None and not self.db.in_transaction:
-                self.db.execute("BEGIN IMMEDIATE")
+        request = {"operation": "postpone", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
+        with self.lock:
             item = self._get(commitment_id)
             if item is None or item["repeat"] is None:
                 return self.snooze(commitment_id, due_at, expected_revision=expected_revision, request_key=request_key)
-            request = {"operation": "postpone", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
-            old = self._receipt(request_key, request)
-            if old is not None:
-                return old
-            series, now = self._series(commitment_id) or item["due_at"], self.clock()
-            self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
-            self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
-            item = self._handled(commitment_id, now)
-            self._receipt(request_key, request, item)
-            self.db.commit()
-        return item
+
+            def write():
+                series, now = self._series(commitment_id) or item["due_at"], self.clock()
+                self._move(commitment_id, "armed", now, due_at=due_at, expected_revision=expected_revision)
+                self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
+                return self._handled(commitment_id, now)
+            return self._idempotent(request_key, request, write)
 
     def recover(self, now=None, grace=600):
         """At startup: armed items overdue by more than grace, and triggered ones a restart kept from delivery, are

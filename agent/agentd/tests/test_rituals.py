@@ -44,7 +44,8 @@ class RitualsTest(unittest.TestCase):
     def rituals(self, **kwargs):
         db = open_store(self.path)
         self.addCleanup(db.close)
-        return Rituals(db, clock=lambda: self.now, summary=lambda day: self.summary, **kwargs)
+        return Rituals(db, clock=lambda: self.now, summary=lambda day: self.summary,
+                       **{"memory": Memory(db), "on_change": lambda: None, "greeted": lambda day: False, **kwargs})
 
     def say(self, kind, state="completed", line_id=None):
         """pick() names kind; its line then settles in state."""
@@ -95,7 +96,8 @@ class HiddenRitualCheckTest(unittest.TestCase):
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         built = []
-        server.rituals = Rituals(db, clock=lambda: at(21), summary=lambda day: built.append(day) or REPORT)
+        server.rituals = Rituals(db, clock=lambda: at(21), summary=lambda day: built.append(day) or REPORT,
+                                 memory=Memory(db), on_change=lambda: None, greeted=lambda day: False)
 
         def cues():
             return [item["data"]["kinds"] for item in server.feed.since(0) if item["event"] == "pending"]
@@ -136,8 +138,8 @@ class ReturnWelcomeTapTest(unittest.TestCase):
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         self.now = time.mktime(datetime.datetime.now().replace(hour=8, minute=0, second=0, microsecond=0).timetuple())
-        server.rituals = Rituals(db, clock=lambda: self.now, summary=lambda day: None, on_change=server.ritual_check,
-                                 greeted=server.returning.welcomed_on)
+        server.rituals = Rituals(db, clock=lambda: self.now, summary=lambda day: None, memory=Memory(db),
+                                 on_change=server.ritual_check, greeted=server.returning.welcomed_on)
         server.spatial.observe = lambda: situation()
         server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
         server.spatial.motion_step()

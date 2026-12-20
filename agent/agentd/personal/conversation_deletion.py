@@ -21,9 +21,8 @@ def load(raw, *, pending):
         value = json.loads(raw)
     except ValueError as error:
         raise sqlite3.DatabaseError('invalid conversation deletion record') from error
-    keys = {'v', 'revision', 'character'} | ({'run_ids'} if pending else set())
-    if (not isinstance(value, dict) or set(value) != keys or type(value['v']) is not int or value['v'] != 1 or
-            type(value.get('revision')) is not int or not isinstance(value.get('character'), str)):
+    keys = {'revision', 'character'} | ({'run_ids'} if pending else set())
+    if (not isinstance(value, dict) or set(value) != keys or type(value.get('revision')) is not int or not isinstance(value.get('character'), str)):
         raise sqlite3.DatabaseError('invalid conversation deletion record')
     if pending and (not isinstance(value.get('run_ids'), list) or
                     any(not isinstance(run_id, str) for run_id in value['run_ids'])):
@@ -41,7 +40,7 @@ def finish(db, lock, ident, intent, runs):
         if runs is not None:
             runs.forget_runs(intent['run_ids'], conversation_id=ident)
         with lock, db:
-            done = {key: intent[key] for key in ('v', 'character', 'revision')}
+            done = {key: intent[key] for key in ('character', 'revision')}
             db.execute('INSERT INTO conversation_settings VALUES(?,?)', (DONE + ident, json.dumps(done)))
             db.execute('DELETE FROM conversation_settings WHERE key=?', (PENDING + ident,))
 

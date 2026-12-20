@@ -6,9 +6,8 @@ then build on one family of relics), quick as the game's AI players are.
 view: the seat's snapshot side ("side"), its draw pile ("pile", cards), the relics already used this round ("used"),
 "hand_cap", its shelf ("shop", as the snapshot's) and its choice waiting ("pending", as the snapshot's)."""
 from play.relics import number_card
-from play.shop import KINGDOM_CAP, PACKS, RELIC_SLOTS, SLOTLESS, SUITS
+from play.shop import HIT, KINGDOM_CAP, PACKS, STAND, SUITS, card_points, full
 
-HIT, STAND = "hit", "stand"
 STAND_BUST_P = 0.5
 SAVERS = ("R96", "R55")  # relics that save one bust a round: she draws while one is unused and can save the draw
 STEP_S = (0.8, 1.5)  # seconds before each shop step
@@ -30,16 +29,11 @@ SUIT_FAMILIES = ("suit", "color")  # the families a colorful card counts in: her
 PACK_GAP = 7  # the gap to the cap at which she judges a pack card: the gap the game's AI players stood at
 
 
-def points(card):
-    """A card's points in a bust chance: an ace 1, J/Q/K 10."""
-    return min(card["rank"], 10)
-
-
 def drawn(card, side):
     """(points, cap raise) the card brings side when drawn: R32 adds 10 to a number card, R36 raises the cap by 4 at a
     number card of 8 or more, a kingdom card by KINGDOM_CAP."""
     number, owned = number_card(card), side["relics"]
-    return (points(card) + 10 * (number and "R32" in owned),
+    return (card_points(card["rank"]) + 10 * (number and "R32" in owned),
             4 * (number and card["rank"] >= 8 and "R36" in owned) + KINGDOM_CAP * (card["enh"] == "kingdom"))
 
 
@@ -115,7 +109,7 @@ def shop_steps(view, rng):
         for k in left:
             relic = slots[k]["id"]
             price = slots[k]["price"] if discount else slots[k]["full_price"]
-            fits = relic in SLOTLESS or sum(r not in SLOTLESS for r in owned) < RELIC_SLOTS
+            fits = not full(owned, relic)
             if slots[k]["kind"] == "relic" and rank(relic, owned) is not None and price <= gold and fits:
                 offers.append((rank(relic, owned), k, price))
         if not offers:
@@ -171,7 +165,7 @@ def answer(view, pending):
         picks = CHANGE_PICKS[::-1] if family(side["relics"]) in SUIT_FAMILIES else CHANGE_PICKS
         for enh in picks:
             if {"type": "enh", "value": enh} in pending["options"] and plain:
-                return {"card": max(plain, key=lambda k: points(side["deck"][k])),
+                return {"card": max(plain, key=lambda k: card_points(side["deck"][k]["rank"])),
                         "option": pending["options"].index({"type": "enh", "value": enh})}
         return None
     return None
@@ -189,6 +183,6 @@ def _pack_pick(view, offer):
             return k
     cap = side["base_cap"]
     now = bust_p(cap - PACK_GAP, cap, side["deck"], side)
-    after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card], side), points(card), k) for k, card in enumerate(offer)]
+    after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card], side), card_points(card["rank"]), k) for k, card in enumerate(offer)]
     risk, _, k = min(after)
     return k if risk < now else None

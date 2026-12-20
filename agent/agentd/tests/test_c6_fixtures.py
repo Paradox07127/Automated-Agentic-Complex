@@ -436,7 +436,7 @@ class C6FixtureTest(unittest.TestCase):
         server.hook_seen = {"claude": now}
         server.usage.record("fixture", "mouth", SimpleNamespace(input_tokens=100, cache_creation_input_tokens=0,
                             cache_read_input_tokens=20, output_tokens=10), provider="anthropic")
-        server.rituals = Rituals(self.db)
+        server.rituals = Rituals(self.db, memory=Memory(self.db), on_change=lambda: None, greeted=lambda day: False)
         server.rituals.begin("morning", "line-morning")
         server.rituals.settled("line-morning", "completed")
         server.stage_times.event("model.finished", "ok", "tr1", 3120, {})

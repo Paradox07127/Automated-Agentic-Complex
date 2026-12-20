@@ -92,6 +92,8 @@ plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix ta
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
+reread_timezone()                  makes localtime follow a time zone changed since start: tzset on POSIX, where a process
+                                   keeps the zone it read until then; nothing on Windows, whose C runtime rereads it.
 agent_cli_dirs()                   (native, managers): lists of (directory, suffix) where an agent CLI named name is
                                    installed as directory / (name + suffix), besides PATH: posix_cli_dirs(Path.home())
                                    or windows_cli_dirs(Path.home(), os.environ); string work, on every platform.
@@ -178,12 +180,14 @@ else:
 if sys.platform == "win32":
     long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
     def command_line(cmd): return cmd
+    def reread_timezone(): pass
     private_ipc_endpoint = windows_pipe_name
 else:
     def long_path(path): return os.fspath(path)
     def plain_path(path): return os.fspath(path)
     def plain_text(text): return text
     def command_line(cmd): return shlex.split(cmd)
+    def reread_timezone(): time.tzset()
 
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,

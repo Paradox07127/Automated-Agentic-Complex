@@ -42,7 +42,8 @@ def next_step(game):
 class SeatTest(unittest.TestCase):
     def setUp(self):
         self.sent, self.traced, self.on, self.shown = [], [], True, True
-        self.seat = Seat(self.sent.append, self.traced.append, lambda: self.shown, enabled=lambda: self.on)
+        self.seat = Seat(self.sent.append, self.traced.append, lambda: self.shown, enabled=lambda: self.on,
+                         hold=lambda held: None)
 
     def test_the_table_holds_her_body_from_its_opening_until_it_closes_or_fails(self):
         held = []
@@ -169,7 +170,7 @@ class SeatRouteTest(unittest.TestCase):
         rooms = self.rooms()
         self.assertEqual((len(rooms), {k: v for k, v in rooms[-1].items() if k not in ("seq", "request_id")}),
                          (2, {"close": True}))
-        self.assertEqual([(e["attrs"]["room"], e["attrs"]["reason"]) for e in self.traced("scene.room")],
+        self.assertEqual([(e["attrs"]["room"], e["attrs"]["reason"]) for e in self.traced("cardtable.room")],
                          [("cardtable", "start"), (None, "game_end")])
         self.assertEqual(len(self.traced("table.cards")), len(sent))
         self.assertEqual(self.server.trace_errors, 0)
@@ -192,7 +193,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual((self.server.card_table.game, self.causes(), self.armed()), (None, ["start", "leave"], []))
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
-        self.assertEqual([e["attrs"]["reason"] for e in self.traced("scene.room")], ["start", "leave"])
+        self.assertEqual([e["attrs"]["reason"] for e in self.traced("cardtable.room")], ["start", "leave"])
 
     def test_switching_her_to_another_character_leaves_the_game(self):
         support.enable_plugins(self, "card_game")
@@ -231,7 +232,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual((self.server.card_table.game, self.causes()), (None, ["leave"]))
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
-        rooms = self.traced("scene.room")
+        rooms = self.traced("cardtable.room")
         self.assertEqual([e["attrs"]["reason"] for e in rooms], ["start", "timeout"])
         self.assertEqual([validate_event(e) for e in rooms], [[], []])
         self.assertEqual(self.server.trace_errors, 0)

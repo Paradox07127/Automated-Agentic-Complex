@@ -21,12 +21,12 @@ Pure logic: the caller injects a random.Random, so the same seed plays the same 
 (CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s(); a settled
 round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
 from play import character_policy, relics
-from play.shop import (ENHANCES, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SUITS, Visit, card, change_offer, changed, full,
-                       option_view, pack_offer, shown, slots_used)
+from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, STAND, SUITS, Visit, card,
+                       card_points, change_offer, changed, full, option_view, pack_offer, shown, slots_used)
 
 USER, CHARACTER = "user", "character"
 SEATS = (USER, CHARACTER)  # round the table: the order of the deal and of a turn's reveal from the dealer
-HIT, STAND, ADVANCE = "hit", "stand", "advance"
+ADVANCE = "advance"
 BUY, LOCK, REFRESH, FINISH, PICK = "buy", "lock", "refresh", "finish", "pick"
 SHOP_ACTIONS = (BUY, LOCK, REFRESH, FINISH, PICK)
 SCORE_CAP = 21  # a seat's permanent cap until a relic changes it
@@ -38,7 +38,6 @@ TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's c
 # A settled round's summary, as the game's round settle panel times it: its rows play in (START_SETTLE_ANI_TIME 0.8, the
 # rows, the HP, SETTLE_ANI_WAIT_TIME 1.0), then it counts FINISH_RANK_PHASE_WAIT_TIME down to the shop or the game's result.
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
-HAND_CAP = 15
 GOLD_CARD = 5
 # CardGameBlackjackRoundSettleTable for two seats: (from round, HP every seat but the first loses, gold of the first,
 # of the second, of a bust seat)
@@ -48,11 +47,6 @@ DEFAULTS = {"peek": 0, "rewind": "keep", "pack": None, "change": None, "suit": S
 
 class IllegalAction(ValueError):
     pass
-
-
-def card_points(rank):
-    """Ace 1 (hand_points counts it 11 where that is better), number cards their rank, J/Q/K 10."""
-    return min(rank, 10)
 
 
 def hand_points(hand, cap=SCORE_CAP):
@@ -484,17 +478,13 @@ class Game:
     # Choices.
 
     def _ask(self, name, pending):
-        """The seat's choice: the user's waits (True); hers is made now."""
+        """The seat's choice: the user's waits; hers is made now."""
         self._seats[name].pending = pending
         if name == USER:
-            return True
+            return
         choice = character_policy.answer(self._view(name), self._pending_view(pending))
-        try:
-            self._check_choice(name, choice)
-        except IllegalAction:
-            choice = DEFAULTS[pending["kind"]]
+        self._check_choice(name, choice)
         self._resolve(name, choice)
-        return False
 
     def _check_choice(self, name, choice):
         seat = self._seats[name]

@@ -9,7 +9,7 @@ import secrets
 import threading
 
 from brain.persona import cue
-from play import relics
+from play import relics, shop
 from play.blackjack import ADVANCE, BUY, FINISH, HIT, LOCK, PICK, REFRESH, STAND, IllegalAction
 from play.director import ACTIONS, Director
 from play.seat import Seat, valid_receipt
@@ -89,7 +89,7 @@ def seat(server, timer=threading.Timer):
     table's own actions on it."""
     if getattr(server, "card_seat", None) is None:
         server.card_seat = Seat(lambda data: server.feed.publish("room", data),
-                                lambda attrs: server._trace("scene.room", new_trace_id(), attrs=attrs),
+                                lambda attrs: server._trace("cardtable.room", new_trace_id(), attrs=attrs),
                                 lambda: server.avatar["visible"],
                                 hold=lambda held: server.spatial.table(ACTIONS if held else None), timer=timer)
     return server.card_seat
@@ -173,7 +173,7 @@ class _CapChanges:
 def _raises_cap(relic):
     """A relic of the cap family whose gain raises its owner's cap (relics.HANDLERS)."""
     gain = relics.HANDLERS.get(relic, {}).get("gain")
-    if relics.family(relic) != relics.CAP or gain is None:
+    if shop.relic_pool(relic) != "BigCardRelic" or gain is None:
         return False
     fx = _CapChanges()
     gain(fx)

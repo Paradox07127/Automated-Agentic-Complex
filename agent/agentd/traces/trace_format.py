@@ -173,8 +173,8 @@ KINDS = {
     "pause.changed": {"until": lambda v: v is None or valid_wall(v)},
     "meeting.changed": {"on": _bool},
     # the card table room opened (room and station set) or closed (both null) for the game (play/seat.py)
-    "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden", "timeout"),
-                   "request_id": _str},
+    "cardtable.room": {"room": _opt_str, "station": _opt_str,
+                       "reason": _enum("start", "leave", "game_end", "hidden", "timeout"), "request_id": _str},
     "motion.chosen": {"clip": _str, "why": _str, "layer": lambda v: v is None or v in ("base", "overlay"),
                       "behavior_id": _opt_str, "t_s": lambda v: _number(v) and v >= 0},
     # the chooser's move between pose families or stances without a path: a blend over the gap, or skipped (she stays)

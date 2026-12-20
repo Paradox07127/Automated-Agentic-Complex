@@ -32,6 +32,7 @@ from brain.language import ReplyLanguage  # noqa: E402
 import c1  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
@@ -1300,8 +1301,8 @@ class RitualTapTest(FeedServerCase):
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
         self.now = time.mktime(datetime.datetime.now().replace(hour=8, minute=0, second=0, microsecond=0).timetuple())
-        self.server.rituals = Rituals(self.db, clock=lambda: self.now, summary=lambda day: None,
-                                      on_change=self.server.ritual_check)
+        self.server.rituals = Rituals(self.db, clock=lambda: self.now, summary=lambda day: None, memory=Memory(self.db),
+                                      on_change=self.server.ritual_check, greeted=lambda day: False)
 
     def tap(self, token=UI, **extra):
         return self.request("POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00", **extra}, token)

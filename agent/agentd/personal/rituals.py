@@ -76,7 +76,6 @@ def pick_line(card, event, language, previous):
 
 def _month_day(text):
     """The first calendar date the text names; February 29 is one."""
-    text = text or ""
     found = [(int(m[1]), int(m[2])) for pattern in BIRTHDAY for m in pattern.finditer(text)]
     found += [(_MONTHS[m[1].lower()], int(m[2])) for m in _EN_MONTH_DAY.finditer(text)]
     found += [(_MONTHS[m[2].lower()], int(m[1])) for m in _EN_DAY_MONTH.finditer(text)]
@@ -85,8 +84,7 @@ def _month_day(text):
 
 
 class Rituals:
-    def __init__(self, db, clock=time.time, memory=None, summary=None, on_change=None, arc=None,
-                 greeted=None, lock=None):
+    def __init__(self, db, clock=time.time, *, memory, summary=None, on_change, arc=None, greeted, lock=None):
         """db: the shared store; memory: Memory, for a confirmed birthday;
         summary(day) -> day_summary.summarize's result for local date day, or None; on_change() runs after
         something that may change pending(); arc(day) -> what was worked on local date day, or None;
@@ -94,7 +92,7 @@ class Rituals:
         morning greeting is not due."""
         self.report_time = REPORT_TIME
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
-        self.arc, self.greeted = arc, greeted or (lambda day: False)
+        self.arc, self.greeted = arc, greeted
         self._lock = threading.RLock() if lock is None else lock
 
     def pending(self, now=None):
@@ -123,7 +121,7 @@ class Rituals:
                 return
             self.db.execute("UPDATE ritual_log SET state = ?, at = ? WHERE line_id = ?", (state, self.clock(), line_id))
             self.db.commit()
-        self._changed()
+        self.on_change()
 
     def clear(self):
         """Forget the persisted completions during a full reset."""
@@ -138,10 +136,6 @@ class Rituals:
             rows = self.db.execute("SELECT kind, line_id, at FROM ritual_log WHERE day = ? AND state = 'completed'"
                                    " ORDER BY at, rowid", (day,)).fetchall()
         return [{"kind": kind, "line_id": line_id, "at": at} for kind, line_id, at in rows]
-
-    def _changed(self):
-        if self.on_change is not None:
-            self.on_change()
 
     def _due(self, now, language=None):
         """(kind, fields) of each pending kind in priority order; lazy, so pick() reads the ledger only if it must."""
@@ -167,8 +161,6 @@ class Rituals:
                                  "arc": arc_text or "no record"}
 
     def _birthday(self, local):
-        if self.memory is None:
-            return False
         return any(fact["kind"] == "birthday" and not fact["quiet"] and _month_day(fact["text"]) == (local.month, local.day)
                    for fact in self.memory.active(["confirmed_by_user"]))
 

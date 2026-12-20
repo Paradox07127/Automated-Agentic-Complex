@@ -44,6 +44,17 @@ def terms(text):
     return out
 
 
+def match_query(text):
+    """An FTS5 MATCH for any of text's terms, each once; None when it has none."""
+    words = dict.fromkeys(terms(text))
+    return " OR ".join(f'"{word}"' for word in words) if words else None
+
+
+def _title_of(user_text):
+    """The conversation title record() takes from a turn's user_text; retract() undoes it by the same words."""
+    return user_text.strip().splitlines()[0][:80]
+
+
 def _body(user_text, reply):
     return " ".join(terms(f"{user_text} {reply}"))
 
@@ -75,7 +86,7 @@ class History:
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
             if source in ("text", "voice") and user_text.strip():
                 self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
-                                (user_text.strip().splitlines()[0][:80], conversation_id))
+                                (_title_of(user_text), conversation_id))
             self.db.commit()
         return event_id
 
@@ -123,7 +134,7 @@ class History:
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
                                        (turn_id,)).fetchall()
                 self.db.executemany("UPDATE conversations SET title='新对话',revision=revision+1 WHERE id=? AND title=?",
-                                    [(ident, text.strip().splitlines()[0][:80]) for ident, text in said if text.strip()])
+                                    [(ident, _title_of(text)) for ident, text in said if text.strip()])
             changed = self.db.execute(f"UPDATE history_turns SET state = 'cancelled'{words} WHERE turn_id = ?",
                                       (turn_id,)).rowcount
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
@@ -164,9 +175,7 @@ class History:
             forget_index(self.db, run_ids)
             deleted = self.db.execute("DELETE FROM history_turns").rowcount
             self.db.execute("DELETE FROM history_fts")
-            self.db.execute("DELETE FROM memory_agent_events WHERE run_id IN"
-                            " (SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation-v2')")
-            self.db.execute("DELETE FROM memory_agent_runs WHERE prompt_version='conversation-v2'")
+            self.conversations._forget_journal()
             self.conversations.clear()
             self.db.commit()
         return deleted
@@ -174,10 +183,9 @@ class History:
     def search(self, query, k=2, skip_recent=8, character_id=None):
         """The k completed or interrupted text or voice turns that best match query (bm25), leaving out the newest
         skip_recent of them, which the window already holds. character_id None: every character's turns."""
-        words = terms(query)
-        if not words:
+        match = match_query(query)
+        if match is None:
             return []
-        match = " OR ".join(f'"{word}"' for word in words)
         with self.lock:
             rows = self.db.execute(SEARCH, (match, *(character_id,) * 4, skip_recent, k)).fetchall()
         return [dict(zip(("id", "turn_id", "character_id", "source", "user_text", "reply", "started_at"), row))
@@ -351,7 +359,7 @@ class Conversations:
                 if character == busy_character or self.has_live_job(ident):
                     raise ValueError('busy')
                 run_ids, task_ids = self._deletion_targets(ident, runs)
-                intent = {'v': 1, 'character': character, 'revision': revision, 'run_ids': sorted(run_ids)}
+                intent = {'character': character, 'revision': revision, 'run_ids': sorted(run_ids)}
                 self.db.execute('INSERT INTO conversation_settings VALUES(?,?)',
                     (conversation_deletion.PENDING + ident, json.dumps(intent)))
                 self._delete_jobs('conversation_id=?', (ident,))
@@ -398,19 +406,18 @@ class Conversations:
                     run_ids.discard(run_id)
                 if task_id is not None:
                     (task_ids if owner == ident else other_tasks).add(task_id)
-        for owner, raw in db.execute('SELECT conversation_id,result FROM personal_jobs WHERE result IS NOT NULL'):
-            result = json.loads(raw)
-            task_id = result.get('task_id') if isinstance(result, dict) else None
-            if isinstance(task_id, str):
-                (task_ids if owner == ident else other_tasks).add(task_id)
+        for owner, task_id in db.execute("SELECT conversation_id,json_extract(result,'$.task_id') FROM personal_jobs"
+                                         " WHERE json_extract(result,'$.task_id') IS NOT NULL"):
+            (task_ids if owner == ident else other_tasks).add(task_id)
         return run_ids, task_ids - other_tasks
 
-    def _forget_journal(self, run_ids):
-        """Retire prompts and replies owned by these turns while preserving independent facts."""
-        runs = ("SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation-v2' "
-                "AND run_id IN (SELECT value FROM json_each(?))")
-        self.db.execute(f'DELETE FROM memory_agent_events WHERE run_id IN ({runs})', (json.dumps(run_ids),))
-        self.db.execute(f'DELETE FROM memory_agent_runs WHERE run_id IN ({runs})', (json.dumps(run_ids),))
+    def _forget_journal(self, run_ids=None):
+        """Retire prompts and replies owned by these turns (None: every turn's) while preserving independent facts."""
+        runs, args = "SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation-v2'", ()
+        if run_ids is not None:
+            runs, args = runs + " AND run_id IN (SELECT value FROM json_each(?))", (json.dumps(run_ids),)
+        self.db.execute(f'DELETE FROM memory_agent_events WHERE run_id IN ({runs})', args)
+        self.db.execute(f'DELETE FROM memory_agent_runs WHERE run_id IN ({runs})', args)
 
     def _delete_jobs(self, where, args=()):
         """Under the lock: the personal_jobs rows matching where, with their events, leases and run ids."""

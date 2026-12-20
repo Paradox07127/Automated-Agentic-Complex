@@ -370,7 +370,7 @@ def _switches(server):
     return {'scr': plugins.on('screen_awareness'), 'read': read, 'sites': read and consent['page_text'],
             'shot': consent['screenshots'], 'code': plugins.on('coding_sessions') and consent['agent_sessions'],
             'agent': plugins.on('personal_agent'),
-            'voice': server.speech is not None and not server.muted and server.character_voice_enabled}, consent
+            'voice': server.speech is not None and not server.muted and server.character_voice_enabled}
 
 
 def _rows(server):
@@ -441,7 +441,7 @@ def brief_day(server, day: date, now: float):
     end = min(now, tomorrow)
     # Include an event exactly at now, while keeping tomorrow's midnight exclusive.
     stop = min(math.nextafter(now, math.inf), tomorrow)
-    switches, _ = _switches(server)
+    switches = _switches(server)
     items ={key: {'enabled': not need or any(switches[s] for s in need), 'today': 0,
                    'hours': None if key in ('mask', 'cost') else [0] * 24, 'avg7': None, 'yesterday': None}
              for key, need in NEED.items()}
@@ -540,7 +540,7 @@ def brief_range(server, first: date, last: date, now: float):
     start, tomorrow = (datetime.combine(d, time.min).timestamp() for d in (first, last + timedelta(days=1)))
     end = min(now, tomorrow)
     stop = min(math.nextafter(now, math.inf), tomorrow)
-    switches, _ = _switches(server)
+    switches = _switches(server)
     days = {}
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)

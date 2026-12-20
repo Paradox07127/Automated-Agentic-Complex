@@ -3,7 +3,7 @@ import datetime
 import json
 import threading
 import time
-from personal.history import terms
+from personal.history import match_query, terms
 
 COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questions", "apps", "hosts", "created_at",
            "presence", "user_actions", "agent_actions", "version", "run_id", "edited", "owner")
@@ -73,10 +73,9 @@ class Episodes:
 
     def search(self, query, k=3, *, character_id=None):
         """The k episodes that best match query (bm25)."""
-        words = terms(query)
-        if not words:
+        match = match_query(query)
+        if match is None:
             return []
-        match = " OR ".join(f'"{word}"' for word in words)
         with self.lock:
             rows = self.db.execute(f"{SELECT} JOIN episodes_fts ON e.id = episodes_fts.rowid"
                                    " WHERE episodes_fts MATCH ? AND (e.owner IS NULL OR e.owner IS ?) ORDER BY bm25(episodes_fts) LIMIT ?",

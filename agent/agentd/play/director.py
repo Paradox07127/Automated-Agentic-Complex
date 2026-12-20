@@ -31,10 +31,6 @@ def _at(point):
     return {"kind": "room_point", "point": list(point)}
 
 
-def _card_id(card):
-    return card["suit"][0] + str(card["rank"])
-
-
 def _busted(game, n, side):
     """Whether `side` has busted once events[n] of the step `game` has played: from its bust to the round's end."""
     events = game["events"]
@@ -86,7 +82,7 @@ def table(game, n):
         if side == CHARACTER:
             faces, held = [], []
             for c in hand:
-                ident = _card_id(c)
+                ident = c["suit"][0] + str(c["rank"])
                 (held if ident in {f for f, _ in faces} else faces).append((ident, c))
             gone_ids += [(ids[c["uid"]], c["enh"]) for _, c in held]
             shown = [(ident, c["enh"]) for ident, c in faces]

@@ -112,7 +112,8 @@ class ResetTest(unittest.TestCase):
         server.broker.window = 5.0
         server.history = History(open_store(self.db), character_id=server.character)
         server.memory = Memory(open_store(self.db))
-        server.rituals = Rituals(open_store(self.db))
+        server.rituals = Rituals(open_store(self.db), memory=server.memory, on_change=lambda: None,
+                                 greeted=lambda day: False)
         server.trace = TraceStore(open_store(self.db), producer_epoch=server.registry.epoch)
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,

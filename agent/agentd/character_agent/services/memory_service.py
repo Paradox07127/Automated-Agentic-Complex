@@ -401,7 +401,7 @@ class MemoryTurn:
             self.changed.append((ident, False))
             outcome = "corrected"
         else:
-            self.memory._tombstone(ident)
+            self.memory._tombstone([ident])
             db.execute("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?", (ident,))
             # Keep reference-only use IDs until the controller retracts prior
             # turns. Erasing them first would lose the history-erasure links.

@@ -38,6 +38,9 @@ SELECT_TASK = (f"SELECT {', '.join('t.' + c for c in TASK_COLUMNS)},"
 INJECT_TASKS = 10
 
 
+INJECT_CHARS = 2000  # most characters of the chat's work-memory text
+
+
 ACTIVE_TASKS = 10  # active cards beyond these, oldest by last_at, are parked by rule
 
 
@@ -102,6 +105,10 @@ class WorkLog:
         self.lock = threading.Lock() if lock is None else lock
         self.generation = 0  # each delete adds 1, so a result asked for before it is not stored
 
+    def _stale(self, generation):
+        """Whether a delete has passed generation (None: the caller asked for no check)."""
+        return generation is not None and generation != self.generation
+
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
                     cwd=None, yours=0, agent_events=0, away=False, generation=None):
         """A segment waiting for its L1 summary; the same kind, session_key and start update the one row, which waits
@@ -116,7 +123,7 @@ class WorkLog:
                "sources": _dump(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
                "updated_at": now}
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return None
             self.db.execute(
                 f"INSERT INTO session_summaries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
@@ -133,7 +140,7 @@ class WorkLog:
         does not exist or a delete has passed generation."""
         now = self.clock()
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return False
             if result is None:
                 cursor = self.db.execute("UPDATE session_summaries SET state = ?, attempts = attempts + 1, run_id = ?,"
@@ -161,7 +168,7 @@ class WorkLog:
         """The session goes to the task card, whose last_at and requires take in the session's; False when either
         does not exist, None when a delete has passed generation."""
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return None
             session = self.db.execute("SELECT end, requires FROM session_summaries WHERE id = ? AND character_id = ?",
                                       (session_id, self.character())).fetchone()
@@ -185,7 +192,7 @@ class WorkLog:
         now = self.clock()
         row = {field: task[field] for field in TASK_FIELDS}
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return None
             old = self._task(task["id"]) if "id" in task else None
             if old is None:
@@ -211,7 +218,7 @@ class WorkLog:
         goes. False when either does not exist or they are the same card, None when a delete has passed
         generation."""
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return None
             a, b = self._task(source), self._task(into)
             if a is None or b is None or source == into:
@@ -225,13 +232,13 @@ class WorkLog:
             self.db.commit()
         return True
 
-    def park_stale(self, now, most=ACTIVE_TASKS, idle=IDLE):
-        """Active cards without a session ending within idle of now, and the oldest by last_at beyond most active
-        cards, are parked by rule. Returns their ids."""
+    def park_stale(self, now):
+        """Active cards without a session ending within IDLE of now, and the oldest by last_at beyond ACTIVE_TASKS
+        active cards, are parked by rule. Returns their ids."""
         with self.lock:
             rows = self.db.execute("SELECT id, last_at FROM task_cards WHERE character_id = ? AND status = 'active'"
                                    " ORDER BY last_at DESC, id", (self.character(),)).fetchall()
-            parked = [ident for n, (ident, last_at) in enumerate(rows) if last_at < now - idle or n >= most]
+            parked = [ident for n, (ident, last_at) in enumerate(rows) if last_at < now - IDLE or n >= ACTIVE_TASKS]
             self.db.executemany("UPDATE task_cards SET status = 'parked', status_authority = 'rule',"
                                 " revision = revision + 1, updated_at = ? WHERE id = ?",
                                 [(self.clock(), ident) for ident in parked])
@@ -322,7 +329,7 @@ class WorkLog:
                "requires": _dump(sorted(set(summary["requires"]))), "state": state, "run_id": run_id, "model": model,
                "generated_at": self.clock()}
         with self.lock:
-            if generation is not None and generation != self.generation:
+            if self._stale(generation):
                 return None
             self.db.execute(f"INSERT OR REPLACE INTO day_summaries ({', '.join(row)})"
                             f" VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
@@ -337,8 +344,8 @@ class WorkLog:
                                   (self.character(), period, date)).fetchone()
         return None if row is None else _day_row(row)
 
-    def inject(self, now, limit=2000, projects=()):
-        """The chat's work-memory text, at most limit characters of whole lines, a line that does not fit left out:
+    def inject(self, now, projects=()):
+        """The chat's work-memory text, at most INJECT_CHARS characters of whole lines, a line that does not fit left out:
         today's day summary inject, yesterday's headline, then up to INJECT_TASKS active cards and done cards within
         DONE_SHOWN that have a progress or next step, those of projects first, then those with last_at within
         RECENT, then those with a next step; "" with neither today's summary nor a card."""
@@ -359,7 +366,7 @@ class WorkLog:
                   + (f"; next step: {c['next_step']}" if c["next_step"] else "") for c in cards]
         text = HEADER
         for line in lines:
-            if len(text) + 1 + len(line) <= limit:
+            if len(text) + 1 + len(line) <= INJECT_CHARS:
                 text += "\n" + line
         return text
 

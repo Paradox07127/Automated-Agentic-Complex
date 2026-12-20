@@ -9,7 +9,7 @@ import unicodedata
 import uuid
 
 from infra import localtime
-from personal.history import terms
+from personal.history import match_query, terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
@@ -83,13 +83,9 @@ def normalized_text(text):
     return ' '.join(unicodedata.normalize('NFKC', text).casefold().split())
 
 
-def _fts_body(text):
-    return " ".join(terms(text or ""))
-
-
-def _fts_query(query):
-    tokens = list(dict.fromkeys(terms(query or "")))
-    return " OR ".join(f'"{t}"' for t in tokens) if tokens else None
+def _digest(text):
+    """The memory_tombstones key of text: a deletion or rejection suppresses the same normalized words."""
+    return hashlib.sha256(normalized_text(text).encode()).hexdigest()
 
 
 def overlap(a, b):
@@ -150,7 +146,7 @@ class Memory:
                                       " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
             if missing:
                 self.db.executemany("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)",
-                                    [(row_id, _fts_body(text)) for row_id, text in missing])
+                                    [(row_id, " ".join(terms(text))) for row_id, text in missing])
                 self.db.commit()
 
     def _redact_agent_journal(self):
@@ -161,8 +157,7 @@ class Memory:
     def _forget_words(self, fact_id):
         """Under lock: suppress every kept text of fact_id and the turns it came from."""
         for text,evidence in self.db.execute('SELECT text,evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',(fact_id,)).fetchall():
-            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)',
-                (hashlib.sha256(normalized_text(text).encode()).hexdigest(), self.clock()))
+            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(text), self.clock()))
             sources = {'history:'+str(turn or ident) for ident,turn in self.db.execute(
                 'SELECT id,turn_id FROM history_turns WHERE instr(user_text,?)>0 OR instr(reply,?)>0',(text,text))}
             cited = json.loads(evidence)
@@ -182,16 +177,17 @@ class Memory:
         self.db.execute(f"UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ({marks})", (fact_id, *states))
         self.db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (fact_id,))
 
-    def _tombstone(self, fact_id, within=None):
+    def _tombstone(self, fact_ids, within=None):
         """Suppress existing sources as well as the deleted words (normalized_text), and drop every affected fact's
-        search rows; the caller retires fact_id itself.
+        search rows; the caller retires fact_ids itself.
 
         Automatic extraction must not replay the source into a fresh diagnostic
         log after the user erased a memory. All writes stay in the caller's transaction.
         within, from clear(): the fact_ids being cleared; an episode a fact outside them cites stays, with that fact.
         """
-        gone = () if within is None else {key.split(':', 1)[1] for key, ids in self._by_episode().items() if not ids <= within}
-        affected, removed_episodes = self._walk([fact_id], gone)
+        by_episode = self._by_episode()
+        gone = () if within is None else {key.split(':', 1)[1] for key, ids in by_episode.items() if not ids <= within}
+        affected, removed_episodes = self._walk(fact_ids, by_episode, gone)
         for ident in affected: self._forget_words(ident)
         sources = set()
         for ident in removed_episodes:
@@ -200,12 +196,12 @@ class Memory:
         self.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', [(v, 'forgotten') for v in sources])
         # A v3 summary is shared by a batch. Retiring it must retire every dependent
         # fact, including confirmed versions, rather than leave claims without evidence.
-        # The requested fact is handled by the caller (which may replace it with a correction).
+        # The requested facts are handled by the caller (which may replace one with a correction).
         self.db.executemany('DELETE FROM fact_sightings WHERE fact_id=?', [(ident,) for ident in affected])
         self.db.executemany("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=?)",
                             [(ident,) for ident in affected])
         self.db.executemany("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?",
-                            [(ident,) for ident in affected - {fact_id}])
+                            [(ident,) for ident in affected - set(fact_ids)])
         for table,key in (('episodes_fts','rowid'),('episodes','id')):
             self.db.executemany(f'DELETE FROM {table} WHERE {key}=?',[(v,) for v in removed_episodes])
         return affected
@@ -220,7 +216,7 @@ class Memory:
 
     def _cascade(self, fact_id):
         """Under lock: tombstoned(fact_id) without the liveness check."""
-        return sorted(self._walk([fact_id])[0] - {fact_id})
+        return sorted(self._walk([fact_id], self._by_episode())[0] - {fact_id})
 
     def _by_episode(self):
         """Under lock: "episode:<id>" -> the active and candidate fact_ids citing that episode."""
@@ -230,10 +226,9 @@ class Memory:
                 if _episode(ref): by_episode.setdefault(ref.split('@', 1)[0], set()).add(ident)
         return by_episode
 
-    def _walk(self, fact_ids, gone=()):
+    def _walk(self, fact_ids, by_episode, gone=()):
         """Under lock: (fact_ids, episode ids) retiring fact_ids retires: fact_ids, each v3 episode they cite outside
-        gone, and every fact citing such an episode, transitively. Writes nothing."""
-        by_episode = self._by_episode()
+        gone, and every fact citing such an episode (by_episode, of _by_episode), transitively. Writes nothing."""
         pending, affected, episodes = list(fact_ids), set(), set()
         while pending:
             current = pending.pop()
@@ -250,11 +245,6 @@ class Memory:
                         pending.extend(by_episode.get('episode:' + ident, set()) - affected)
         return affected, episodes
 
-    def _check_cascade(self, fact_id, cascade):
-        """Under lock: raises CascadeChanged unless cascade (the previewed ids; None: unchecked) is what it retires."""
-        if cascade is not None and sorted(set(cascade)) != (current := self._cascade(fact_id)):
-            raise CascadeChanged(current)
-
     def revoked_with(self, fact_ids):
         """Content-free closure of retired facts sharing the requested facts' evidence.
 
@@ -262,16 +252,18 @@ class Memory:
         speech/history too. A replacement active version is never reported as deleted.
         """
         with self.lock:
-            refs, live = {}, set()
+            refs, live, citing = {}, set(), {}  # citing: episode ref -> the fact_ids citing it
             for ident, state, evidence in self.db.execute('SELECT fact_id,state,evidence FROM facts'):
-                refs.setdefault(ident, set()).update(ref.split('@', 1)[0] for ref in json.loads(evidence) if _episode(ref))
+                cited = {ref.split('@', 1)[0] for ref in json.loads(evidence) if _episode(ref)}
+                refs.setdefault(ident, set()).update(cited)
+                for ref in cited: citing.setdefault(ref, set()).add(ident)
                 if state in ('active', 'candidate'): live.add(ident)
             pending, visited = list(fact_ids), set()
             while pending:
                 ident = pending.pop()
                 if ident in visited: continue
                 visited.add(ident)
-                pending.extend(other for other in refs.keys() - live - visited if refs.get(ident, set()) & refs[other])
+                pending.extend(other for ref in refs.get(ident, ()) for other in citing[ref] - live - visited)
             return (visited & refs.keys()) - live
 
     def add(self, text, source, kind="fact", evidence=(), occurred_at=None, manual=False, state="active", expected_absent=False,
@@ -329,8 +321,7 @@ class Memory:
             row = self.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='candidate'", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
             if row[0] != expected_version: raise VersionConflict(row[0])
-            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)',
-                            (hashlib.sha256(normalized_text(row[1]).encode()).hexdigest(), self.clock()))
+            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(row[1]), self.clock()))
             self.db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=?)", (fact_id,))
             self.db.execute("UPDATE facts SET state='rejected',text=NULL WHERE fact_id=?", (fact_id,))
             self.db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (fact_id,))
@@ -340,8 +331,7 @@ class Memory:
 
     def _suppressed(self, text):
         """Under lock: whether a deletion or rejection of the same normalized text suppresses text."""
-        key = hashlib.sha256(normalized_text(text).encode()).hexdigest()
-        return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (key,)).fetchone() is not None
+        return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
 
     def _sight(self, fact_id, sources, confidence):
         """Under the extraction transaction: independent evidence, never user-confirmation provenance."""
@@ -359,8 +349,9 @@ class Memory:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
             if expected_version is not None and row[0] != expected_version: raise VersionConflict(row[0])
-            self._check_cascade(fact_id, cascade)
-            self._tombstone(fact_id)
+            if cascade is not None and sorted(set(cascade)) != (current := self._cascade(fact_id)):
+                raise CascadeChanged(current)
+            self._tombstone([fact_id])
             self.db.execute("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?", (fact_id,))
             self._redact_agent_journal()
             self.db.commit()
@@ -380,7 +371,7 @@ class Memory:
         then the others sorted."""
         if fact_ids:
             affected = set(fact_ids)
-            for fact_id in fact_ids: affected.update(self._tombstone(fact_id))
+            affected.update(self._tombstone(fact_ids))
             fact_ids += sorted(affected - set(fact_ids))
             self._redact_agent_journal()
             self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?",
@@ -406,7 +397,7 @@ class Memory:
         """(fact_ids, episode ids) that delete_derived(episode_ids) would retire once the episodes in gone are
         deleted, following v3 episodes as _tombstone does; deletes nothing."""
         with self.lock:
-            return self._walk(self._derived(episode_ids), {str(ident) for ident in gone})
+            return self._walk(self._derived(episode_ids), self._by_episode(), {str(ident) for ident in gone})
 
     def active(self, sources=None, *, owner=None):
         return self._records('active', sources, owner=owner)
@@ -429,7 +420,7 @@ class Memory:
 
     def search(self, query, *, character_id=None, states=("active",), k=200):
         """FTS5 BM25 search over indexed facts matching `states`; returns [(fact_id, score), ...] best-first."""
-        fts = _fts_query(query)
+        fts = match_query(query)
         if fts is None or not states:
             return []
         marks = ", ".join("?" * len(states))
@@ -448,12 +439,7 @@ class Memory:
             rows = self.db.execute("SELECT fact_id,text FROM facts WHERE kind=? AND state IN ('active','candidate')"
                                    " AND (owner IS NULL OR owner=?) ORDER BY recorded_at DESC,id DESC", (kind, character_id)).fetchall()
         query_grams = bigrams(text)
-        def score(row):
-            return _overlap(query_grams, bigrams(row[1]))
-        if k is None or k < 0:
-            matches = sorted(rows, key=score, reverse=True)[:k]
-        else:
-            matches = heapq.nlargest(k, rows, key=score)
+        matches = heapq.nlargest(k, rows, key=lambda row: _overlap(query_grams, bigrams(row[1])))
         return [{"fact_id": fact_id, "text": value} for fact_id, value in matches]
 
     def _records(self, state, sources=None, *, owner=None, where="", args=()):
@@ -561,10 +547,12 @@ class Memory:
 
     def cleared(self, scope="facts", owner=None):
         """The fact_ids clear(scope, owner) would delete."""
-        where, args = _clears(scope, owner)
         with self.lock:
-            rows = self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args).fetchall()
-        return [fact_id for fact_id, in rows]
+            return self._cleared(*_clears(scope, owner))
+
+    def _cleared(self, where, args):
+        """Under lock: the fact_ids the _clears clause where picks."""
+        return [fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)]
 
     def _said(self, where, args):
         return {line_id for line_id, in self.db.execute("SELECT DISTINCT line_id FROM fact_uses"
@@ -574,8 +562,7 @@ class Memory:
         """The fact_ids clear(scope, owner) would delete and the IDs of the lines that mentioned them."""
         where, args = _clears(scope, owner)
         with self.lock:
-            cleared = {fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)}
-            return cleared, self._said(where, args)
+            return set(self._cleared(where, args)), self._said(where, args)
 
     def clear(self, scope="facts", owner=None, *, recorded=None):
         """scope "facts" keeps the user's name and birthday; "all" deletes every row. owner, as in active(): only
@@ -586,12 +573,12 @@ class Memory:
         with self.lock, self.db:
             deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where or ' WHERE 1'}"
                                       " AND state IN ('active', 'candidate')", args).fetchone()[0]
-            cleared = {fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)}
+            cleared = set(self._cleared(where, args))
             if not cleared and owner is not None and owner.startswith(CHARACTER_OWNER_PREFIX):
                 return 0
             if recorded is not None and not (cleared <= recorded[0] and self._said(where, args) <= recorded[1]):
                 return None
-            for fact_id in cleared: self._tombstone(fact_id, cleared)
+            self._tombstone(list(cleared), cleared)
             self._redact_agent_journal()
             self.db.execute("DELETE FROM fact_uses" + (f" WHERE fact_id IN (SELECT fact_id FROM facts{where})" if where else ""),
                             args)
@@ -647,7 +634,7 @@ class Memory:
                         (fact_id, version, kind, text, source, evidence, occurred_at, self.clock(), state,
                          reinforcement, reinforced_at, owner, by)).lastrowid
         if text and state in ("active", "candidate"):
-            self.db.execute("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)", (row_id, _fts_body(text)))
+            self.db.execute("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)", (row_id, " ".join(terms(text))))
 
     def _revise(self, fact_id, text, *, expected_version=None):
         """Supersede the active version with one the user has touched; text None keeps the old text."""

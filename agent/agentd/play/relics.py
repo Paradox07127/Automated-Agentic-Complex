@@ -9,12 +9,9 @@ are both seats and the other seat."""
 from play import shop
 
 CHOOSES_SUIT = frozenset({"R71", "R72", "R74", "R76"})  # relics that ask their owner for a suit when gained
-CAP = "cap"  # the family of relics about the cap and busting, R31-R37
-FAMILIES = {2: "hand", 3: CAP, 4: "portrait", 5: "seven", 6: "deck", 7: "suit", 8: "color", 9: "general"}  # by id decade
 PEEK = "R63"  # looks at the top PEEK_CARDS of a deck of at least PEEK_DECK and draws the one its owner picks
 PEEK_DECK, PEEK_CARDS = 12, 3
 SMALL_HAND = 3  # R95's hand cap: its owner's fourth card pushes out the first
-FULL_HAND = 15  # R26's hand at its limit
 FACES = (11, 12, 13)
 RANDOM = "random"  # Effects.gain's enhancement: one of shop.ENHANCES at random
 
@@ -132,11 +129,6 @@ class Effects:
             if other != self.name:
                 self.game._gain_card(other, shop.card(c["rank"], c["suit"], c["enh"]))
 
-    def clone(self, c):
-        """A copy of c into this seat's own deck."""
-        self._log("copy", shop.shown(c))
-        self.game._gain_card(self.name, shop.card(c["rank"], c["suit"], c["enh"], c["temp"]))
-
     def enhance(self, c, enh):
         c["enh"] = enh
         self._log("enh", shop.shown(c))
@@ -161,10 +153,6 @@ class Effects:
     def save(self):
         """The bust this firing answers does not happen."""
         self.saved = True
-
-
-def family(relic):
-    return FAMILIES.get(int(relic[1]))
 
 
 def number_card(card):
@@ -230,7 +218,7 @@ def _r25_draw(fx, card):
 
 
 def _r26_settle(fx):
-    if len(fx.hand) >= FULL_HAND:
+    if len(fx.hand) >= shop.HAND_CAP:
         fx.extra(10, this_round=True)
 
 
@@ -377,7 +365,8 @@ def _r61_card_gained(fx, card):
     if state.get("cloning"):
         return  # the copy is no card to copy again
     state["cloning"] = True
-    fx.clone(card)
+    fx._log("copy", shop.shown(card))  # a copy into its own deck
+    fx.game._gain_card(fx.name, shop.card(card["rank"], card["suit"], card["enh"], card["temp"]))
     state["cloning"] = False
 
 

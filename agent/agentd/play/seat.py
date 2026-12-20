@@ -25,9 +25,8 @@ def valid_receipt(body):
 
 
 class Seat:
-    def __init__(self, publish, trace, visible, enabled=lambda: plugins.on(PLUGIN), hold=lambda held: None,
-                 timer=threading.Timer):
-        """publish(data): one /feed `room` event. trace(attrs): one scene.room trace event. visible(): she is shown.
+    def __init__(self, publish, trace, visible, enabled=lambda: plugins.on(PLUGIN), *, hold, timer=threading.Timer):
+        """publish(data): one /feed `room` event. trace(attrs): one cardtable.room trace event. visible(): she is shown.
         hold(held): the table holds her body from now on (True) or no longer (False). timer has threading.Timer's
         signature, for tests."""
         self.publish, self.trace, self.visible, self.enabled, self.hold = publish, trace, visible, enabled, hold
