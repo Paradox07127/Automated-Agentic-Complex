@@ -1,5 +1,4 @@
 from pathlib import Path
-import hashlib
 import shlex
 import sys
 import unittest
@@ -75,7 +74,6 @@ class NormalizeTest(unittest.TestCase):
         content = "a\n---\n" + "b" * 1000 + "\n(2 edits)"
         self.assertTrue(card["content_preview_truncated"])
         self.assertEqual(card["content_preview_length"], len(content))
-        self.assertEqual(card["content_preview_sha256"], hashlib.sha256(content.encode()).hexdigest())
 
     def test_a_command_array_is_joined_and_judged(self):
         argv = ["bash", "-lc", "rm -rf ~"]

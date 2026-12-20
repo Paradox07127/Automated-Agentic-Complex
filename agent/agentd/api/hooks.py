@@ -80,10 +80,9 @@ class HooksMixin:
             request = broker.open(event.source, event.session_id, event.tool_name, event.agent_id,
                                   tool_fp=event.tool_fp, tool_summary=event.tool_summary,
                                   summary_truncated=event.summary_truncated, summary_length=event.summary_length,
-                                  summary_sha256=event.summary_sha256, content_preview=event.content_preview,
+                                  content_preview=event.content_preview,
                                   content_preview_truncated=event.content_preview_truncated,
                                   content_preview_length=event.content_preview_length,
-                                  content_preview_sha256=event.content_preview_sha256,
                                   display=own.session_id if own else None,
                                   # an own session's ask rule outranks a session allow rule: that tool asks again
                                   session_scope=None if own and event.tool_name in CLAUDE_ASK[own.mode]

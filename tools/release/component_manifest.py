@@ -54,8 +54,8 @@ def tree_sha256(root):
 def write_component(root, id, version, entrypoints, provides, requires, placed=None, platform="macos-arm64"):
     """Write root.parent/component.json beside the payload directory, and return it."""
     root = Path(root).resolve()
-    digest, files, byte_count = _tree(root)
-    doc = dict(schema="endfield-component/v1", id=id, version=version, tree_sha256=digest,
+    _, files, byte_count = _tree(root)
+    doc = dict(schema="endfield-component/v1", id=id, version=version,
                files=files, bytes=byte_count, entrypoints=entrypoints, provides=provides,
                requires=requires, platform=platform)
     if placed is not None: doc["placed"] = placed

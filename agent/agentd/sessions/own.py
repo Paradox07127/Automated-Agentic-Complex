@@ -814,8 +814,7 @@ class SessionManager:
             request = self.broker.open(session.target, session.session_id, tool, tool_summary=summary[:DETAIL_MAX],
                                        display=session.session_id, session_scope=session_scope, targets=targets,
                                        cwd=session.cwd, summary_truncated=len(summary) > DETAIL_MAX,
-                                       summary_length=len(summary),
-                                       summary_sha256=hashlib.sha256(summary.encode("utf-8", "surrogatepass")).hexdigest())
+                                       summary_length=len(summary))
         self.verdict(session, tool, request.verdict)
         return self.broker.wait(request.request_id)
 

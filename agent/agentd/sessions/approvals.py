@@ -1,6 +1,5 @@
 """Approval Broker: one-shot decisions bound to request_id + generation, with a deadline."""
 from collections import OrderedDict
-import hashlib
 import itertools
 import secrets
 import threading
@@ -17,8 +16,7 @@ class ApprovalRequest:
     def __init__(self, request_id, generation, source, session_id, agent_id, tool_name,
                  created, deadline, tool_fp=None, tool_summary=None, kind="tool", dispatch=None, display=None,
                  session_scope=None, targets=None, cwd=None, summary_truncated=False, summary_length=None,
-                 summary_sha256=None, content_preview=None, content_preview_truncated=False,
-                 content_preview_length=0, content_preview_sha256=None):
+                 content_preview=None, content_preview_truncated=False, content_preview_length=0):
         self.request_id = request_id
         self.generation = generation
         self.source = source
@@ -29,12 +27,9 @@ class ApprovalRequest:
         self.tool_summary = tool_summary
         self.summary_truncated = summary_truncated
         self.summary_length = summary_length if summary_length is not None else len(tool_summary or "")
-        self.summary_sha256 = summary_sha256 if summary_sha256 is not None else \
-            hashlib.sha256(tool_summary.encode("utf-8", "surrogatepass")).hexdigest() if tool_summary is not None else None
         self.content_preview = content_preview
         self.content_preview_truncated = content_preview_truncated
         self.content_preview_length = content_preview_length
-        self.content_preview_sha256 = content_preview_sha256
         self.kind = kind  # "tool" (Claude PermissionRequest) or "dispatch" (agentd's own task)
         self.dispatch = dispatch
         self.cwd = cwd  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
@@ -65,10 +60,9 @@ class ApprovalRequest:
                 "agent_id": self.agent_id, "tool_name": self.tool_name,
                 "tool_summary": self.tool_summary, "kind": self.kind, "dispatch": self.dispatch,
                 "summary_truncated": self.summary_truncated, "summary_length": self.summary_length,
-                "summary_sha256": self.summary_sha256, "content_preview": self.content_preview,
+                "content_preview": self.content_preview,
                 "content_preview_truncated": self.content_preview_truncated,
                 "content_preview_length": self.content_preview_length,
-                "content_preview_sha256": self.content_preview_sha256,
                 "cwd": self.cwd,
                 "dangerous": self.danger["dangerous"], "danger_rule": self.danger["rule"],
                 "trace_id": self.trace_id, "options": ["allow", "allow_session", "deny"] if scope else ["allow", "deny"],
@@ -93,16 +87,15 @@ class ApprovalBroker:
 
     def open(self, source, session_id, tool_name=None, agent_id=None, tool_fp=None,
              tool_summary=None, kind="tool", dispatch=None, display=None, session_scope=None, targets=None,
-             window=None, cwd=None, summary_truncated=False, summary_length=None, summary_sha256=None,
-             content_preview=None, content_preview_truncated=False, content_preview_length=0,
-             content_preview_sha256=None):
+             window=None, cwd=None, summary_truncated=False, summary_length=None,
+             content_preview=None, content_preview_truncated=False, content_preview_length=0):
         with self.cv:
             now = self.clock()
             request = ApprovalRequest(secrets.token_hex(8), next(self._generation), source,
                                       session_id, agent_id, tool_name, now, now + (window or self.window),
                                       tool_fp, tool_summary, kind, dispatch, display, session_scope, targets,
-                                      cwd, summary_truncated, summary_length, summary_sha256, content_preview,
-                                      content_preview_truncated, content_preview_length, content_preview_sha256)
+                                      cwd, summary_truncated, summary_length, content_preview,
+                                      content_preview_truncated, content_preview_length)
             self._requests[request.request_id] = request
             if len(self._requests) > self._history:
                 for ident, old in list(self._requests.items()):

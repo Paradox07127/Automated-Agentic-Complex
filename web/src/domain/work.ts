@@ -247,7 +247,6 @@ export interface Artifact {
   path: string;
   absolute_path: string;
   version: number;
-  sha256: string;
   self_checked: boolean;
   validation?: { ok: boolean; checks: Array<{ check: string; ok: boolean; source_id?: string; section?: string; column?: string }> } | null;
   /** The user opened it at least once ("0/2 打开过"): agentd keeps its opened_at. */

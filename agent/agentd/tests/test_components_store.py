@@ -32,7 +32,7 @@ def archive(id="engine.gsv", version="1.0.0", platform=HERE, drop=None):
         (payload / "bin" / "run").write_bytes(b"#!/bin/sh\necho run\n")
         os.chmod(payload / "bin" / "run", 0o755)
         (payload / "weights.bin").write_bytes(os.urandom(4096))
-        doc = {"schema": "endfield-component/v1", "id": id, "version": version, "tree_sha256": "b" * 64, "files": 2,
+        doc = {"schema": "endfield-component/v1", "id": id, "version": version, "files": 2,
                "bytes": 4096 + 19, "entrypoints": {"executable": "bin/run"}, "provides": {}, "requires": {},
                "platform": platform}
         (top / "component.json").write_text(json.dumps(doc), encoding="utf-8")

@@ -41,7 +41,7 @@ class CompositionTest(unittest.TestCase):
             manifest = read(name)
             if entry["id"] not in ("agentd", "characters.aster"):
                 manifest["requires"] = {}
-            manifest.update({key: entry[key] for key in ("id", "version", "tree_sha256")})
+            manifest.update({key: entry[key] for key in ("id", "version")})
             if entry["id"].startswith("harness."):
                 manifest["provides"] = {"C8": "1"}
             self.manifests[entry["id"]] = manifest

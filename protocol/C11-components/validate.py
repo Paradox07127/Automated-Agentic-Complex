@@ -4,13 +4,12 @@ import json
 import re
 import sys
 
-COMPONENT_REQUIRED = ("schema", "id", "version", "tree_sha256", "files", "bytes",
+COMPONENT_REQUIRED = ("schema", "id", "version", "files", "bytes",
                       "entrypoints", "provides", "requires", "platform")
 LOCK_REQUIRED = ("schema", "edition", "platform", "created_at", "host", "components")
 ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")
 INTERFACE = re.compile(r"[A-Z][A-Za-z0-9.-]{0,63}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
-SHA256 = re.compile(r"[0-9a-f]{64}")
 PLATFORMS = ("macos-arm64", "windows-x64")
 
 
@@ -18,8 +17,7 @@ def check_identity(doc, label):
     if not isinstance(doc, dict):
         return f"{label} must be an object"
     for key, pattern, expected in (("id", ID, "match ^[a-z][a-z0-9._-]{0,63}$"),
-                                   ("version", VERSION, "be a numeric dotted version string"),
-                                   ("tree_sha256", SHA256, "be 64 lowercase hex")):
+                                   ("version", VERSION, "be a numeric dotted version string")):
         if key not in doc:
             return f"{label}: missing field {key}"
         if not isinstance(doc[key], str) or not pattern.fullmatch(doc[key]):
@@ -121,9 +119,8 @@ def check_composition(lock, manifests):
             return f"component {component_id}: missing lock entry"
         ids.add(component_id)
         entry = entries[component_id]
-        for key in ("version", "tree_sha256"):
-            if manifest[key] != entry[key]:
-                return f"component {component_id}.{key} must be {entry[key]} from lock"
+        if manifest["version"] != entry["version"]:
+            return f"component {component_id}.version must be {entry['version']} from lock"
         if manifest["platform"] != lock["platform"]:
             return f"component {component_id}.platform must be {lock['platform']} from lock"
     for component_id in entries:

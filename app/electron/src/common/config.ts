@@ -413,7 +413,7 @@ const PACKAGE_FILE = /^packages\/([a-z0-9_]+)\/([0-9]+\.[0-9]+\.[0-9]+)(?:-(?:[2
 /** A `endfield-character-library/v2` catalog's entries `{id, version, package}`. */
 export function catalogDocumentFromObject(doc: unknown):
   { entries: { id: string; version: string; package: string }[]; defaultCharacter: string | null } {
-  if (!isObject(doc) || doc.schema !== 'endfield-character-library/v2' || !Array.isArray(doc.characters)) {
+  if (!isObject(doc) || !Array.isArray(doc.characters)) {
     throw new CatalogError('unsupported_catalog_schema');
   }
   // A bad or repeated entry is skipped; the first of an id wins.

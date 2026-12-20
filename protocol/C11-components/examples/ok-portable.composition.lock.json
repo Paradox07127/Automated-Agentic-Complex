@@ -3,14 +3,14 @@
   "edition": "portable",
   "platform": "macos-arm64",
   "created_at": "2026-11-06T00:00:00Z",
-  "host": {"id": "host", "version": "1.0.0", "tree_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+  "host": {"id": "host", "version": "1.0.0"},
   "components": [
-    {"id": "agentd", "version": "1.0.0", "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-    {"id": "browser", "version": "1.0.0", "tree_sha256": "4444444444444444444444444444444444444444444444444444444444444444"},
-    {"id": "characters.aster", "version": "1.0.0", "tree_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
-    {"id": "harness.pi", "version": "1.4.0", "tree_sha256": "3333333333333333333333333333333333333333333333333333333333333333"},
-    {"id": "renderer", "version": "1.0.0", "tree_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
-    {"id": "runtime.python", "version": "3.13.9", "tree_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},
-    {"id": "web-ui", "version": "1.0.0", "tree_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
+    {"id": "agentd", "version": "1.0.0"},
+    {"id": "browser", "version": "1.0.0"},
+    {"id": "characters.aster", "version": "1.0.0"},
+    {"id": "harness.pi", "version": "1.4.0"},
+    {"id": "renderer", "version": "1.0.0"},
+    {"id": "runtime.python", "version": "3.13.9"},
+    {"id": "web-ui", "version": "1.0.0"}
   ]
 }

@@ -8,7 +8,6 @@ import { packageBytes } from './character-package.ts';
 import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
 export const ID = 'local.agenticcomplex.distribution-test';
-export const ZERO = '0'.repeat(64);
 export function write(path: string, text: string | Buffer, mode = 0o644): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
@@ -79,9 +78,9 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     mkdirSync(payload, { recursive: true });
     for (const [path, text] of Object.entries(part.files)) write(join(payload, path), text, path.startsWith('bin/') ? 0o755 : 0o644);
     // The shell does not hash payloads.
-    const tree = { sha256: ZERO, files: 1, bytes: 0 };
+    const tree = { files: 1, bytes: 0 };
     write(join(dir, 'component.json'), JSON.stringify({
-      schema: 'endfield-component/v1', id: part.id, version: '1', tree_sha256: tree.sha256, files: tree.files, bytes: tree.bytes,
+      schema: 'endfield-component/v1', id: part.id, version: '1', files: tree.files, bytes: tree.bytes,
       entrypoints: part.entrypoints, platform,
       // As tools/release/package_app.py and build_components.py declare them.
       provides: part.id === 'agentd' ? { C6: '1', C9: '1' } : {},
@@ -89,10 +88,10 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
       ...(part.placed ? { placed: part.placed } : {}),
     }));
     if (part.placed) rmSync(payload, { recursive: true });
-    if (part.id !== 'host') refs.push({ id: part.id, version: '1', tree_sha256: tree.sha256, placement: 'bundle' });
+    if (part.id !== 'host') refs.push({ id: part.id, version: '1', placement: 'bundle' });
   }
   write(join(resources, 'composition.lock.json'), JSON.stringify({ schema: 'endfield-composition/v1', edition: 'portable',
-    platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1', tree_sha256: ZERO }, components: refs }));
+    platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1' }, components: refs }));
   const distribution = { schema: 'endfield-distribution/v3', id: ID, layout: 'portable', port: 48810,
     buildVersion: '20261126.1', defaultCharacter: 'fixture' as string | null };
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));

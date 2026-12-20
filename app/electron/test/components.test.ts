@@ -12,8 +12,6 @@ import { type Composition, composedConfig, prepareComponents, resolveComponents,
 import { loadConfig } from '../src/main/config.ts';
 import { configStore } from '../src/main/config-store.ts';
 
-const SHA = (c: string) => c.repeat(64);
-
 function write(path: string, text: string, mode = 0o644): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
@@ -28,16 +26,15 @@ function temp(t: { after: (fn: () => void) => void }): string {
 
 interface Spec {
   version?: string;
-  sha?: string;
   entrypoints?: Record<string, string>;
   provides?: Record<string, string>;
   requires?: Record<string, string>;
   placed?: Record<string, string>;
 }
 
-function manifest(id: string, spec: Spec, tree = { sha256: spec.sha ?? SHA('a'), files: 0, bytes: 0 }, platform = 'macos-arm64'): string {
+function manifest(id: string, spec: Spec, tree = { files: 0, bytes: 0 }, platform = 'macos-arm64'): string {
   return JSON.stringify({
-    schema: 'endfield-component/v1', id, version: spec.version ?? '1.0.0', tree_sha256: tree.sha256, files: tree.files,
+    schema: 'endfield-component/v1', id, version: spec.version ?? '1.0.0', files: tree.files,
     bytes: tree.bytes, entrypoints: spec.entrypoints ?? {}, provides: spec.provides ?? {}, requires: spec.requires ?? {},
     platform, ...(spec.placed ? { placed: spec.placed } : {}),
   });
@@ -52,13 +49,13 @@ function portableApp(root: string, skip: string[] = [], platform = 'macos-arm64'
   const contents = join(root, 'Agentic Complex.app/Contents'), resources = join(contents, 'Resources');
   const bundle = join(resources, 'components');
   const specs: Record<string, Spec> = {
-    host: { sha: SHA('c'), entrypoints: { executable: 'MacOS/AgenticComplex' }, placed: { 'MacOS/AgenticComplex': 'MacOS/AgenticComplex' },
+    host: { entrypoints: { executable: 'MacOS/AgenticComplex' }, placed: { 'MacOS/AgenticComplex': 'MacOS/AgenticComplex' },
       requires: { C6: '1' } },
-    renderer: { sha: SHA('e'), entrypoints: { executable: 'MacOS/AgenticComplexMetalAvatar' },
+    renderer: { entrypoints: { executable: 'MacOS/AgenticComplexMetalAvatar' },
       placed: { 'MacOS/AgenticComplexMetalAvatar': 'MacOS/AgenticComplexMetalAvatar' } },
-    'web-ui': { sha: SHA('f') },
-    'runtime.python': { version: '3.13.9', sha: SHA('d'), entrypoints: { python: 'bin/agentic-complex-python' } },
-    agentd: { sha: SHA('a'), entrypoints: { launcher: 'agentd_launcher.py' }, provides: { C6: '1' },
+    'web-ui': {},
+    'runtime.python': { version: '3.13.9', entrypoints: { python: 'bin/agentic-complex-python' } },
+    agentd: { entrypoints: { launcher: 'agentd_launcher.py' }, provides: { C6: '1' },
       requires: { 'runtime.python': '3.13.9' } },
   };
   write(join(contents, 'MacOS/AgenticComplex'), '', 0o755);
@@ -70,7 +67,7 @@ function portableApp(root: string, skip: string[] = [], platform = 'macos-arm64'
   for (const [id, spec] of Object.entries(specs)) {
     if (!skip.includes(id)) write(join(bundle, id, 'component.json'), manifest(id, spec, undefined, platform));
   }
-  const ref = (id: string) => ({ id, version: specs[id]!.version ?? '1.0.0', tree_sha256: specs[id]!.sha });
+  const ref = (id: string) => ({ id, version: specs[id]!.version ?? '1.0.0' });
   const lock = { schema: 'endfield-composition/v1', edition: 'portable', platform, created_at: '2026-11-19T00:00:00Z',
     host: ref('host'), components: ['renderer', 'web-ui', 'runtime.python', 'agentd'].map((id) => ({ ...ref(id), placement: 'bundle' })) };
   write(join(resources, 'composition.lock.json'), JSON.stringify(lock));
@@ -128,9 +125,9 @@ function voiceApp(root: string, platform: 'mac' | 'windows') {
   const lockPlatform = componentPlatform(platform), server = platform === 'windows' ? 'bin/gsv_server.exe' : 'bin/gsv_server';
   const app = portableApp(root, [], lockPlatform);
   const lock = JSON.parse(readFileSync(app.lock, 'utf8'));
-  lock.components.push({ id: 'voice.gsv', version: '1.0.0', tree_sha256: SHA('7'), placement: 'bundle' });
+  lock.components.push({ id: 'voice.gsv', version: '1.0.0', placement: 'bundle' });
   write(app.lock, JSON.stringify(lock));
-  write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { sha: SHA('7'),
+  write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { 
     entrypoints: { server, sidecar: 'text-frontend/tools/text_sidecar.py' }, requires: { 'runtime.python': '3.13.9' } }, undefined, lockPlatform));
   write(join(app.bundle, 'voice.gsv/payload', server), '', 0o755);
   write(join(app.bundle, 'voice.gsv/payload/text-frontend/tools/text_sidecar.py'), '');
@@ -169,9 +166,9 @@ function breezeApp(root: string, platform: 'mac' | 'windows') {
   const lockPlatform = componentPlatform(platform), server = platform === 'windows' ? 'bin/breeze-server.exe' : 'bin/breeze-server';
   const app = portableApp(root, [], lockPlatform);
   const lock = JSON.parse(readFileSync(app.lock, 'utf8'));
-  lock.components.push({ id: 'voice.breeze', version: '1.0.0', tree_sha256: SHA('6'), placement: 'bundle' });
+  lock.components.push({ id: 'voice.breeze', version: '1.0.0', placement: 'bundle' });
   write(app.lock, JSON.stringify(lock));
-  write(join(app.bundle, 'voice.breeze/component.json'), manifest('voice.breeze', { sha: SHA('6'), entrypoints: { server } }, undefined,
+  write(join(app.bundle, 'voice.breeze/component.json'), manifest('voice.breeze', { entrypoints: { server } }, undefined,
     lockPlatform));
   write(join(app.bundle, 'voice.breeze/payload', server), '', 0o755);
   return { ...app, server: join(app.bundle, 'voice.breeze/payload', server) };
@@ -219,7 +216,7 @@ function storeCopy(store: string, id: string, version: string, spec: Spec & { fi
   more: Record<string, string> = {}): string {
   const dir = join(store, id, version);
   write(join(dir, 'component.json'), manifest(spec.manifestId ?? id, { ...spec, version: spec.version ?? version },
-    { sha256: SHA('5'), files: (spec.files ?? []).length, bytes: 4096 }, spec.platform));
+    { files: (spec.files ?? []).length, bytes: 4096 }, spec.platform));
   for (const file of spec.files ?? []) write(join(dir, 'payload', file), '', 0o755);
   write(join(store, 'installed.json'), JSON.stringify({ [id]: version, ...more }));
   return join(dir, 'payload');
@@ -247,9 +244,9 @@ test('a store copy that does not hold falls back to the bundled one, with one lo
     const app = voiceApp(join(root, name), 'mac'), store = join(root, name, 'components');
     if (name === 'the host unmet') {
       // The host needs the bundled copy's interface, which this store copy lacks.
-      write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { sha: SHA('7'), entrypoints: GSV_ENTRYPOINTS,
+      write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { entrypoints: GSV_ENTRYPOINTS,
         provides: { TTS: '1' } }));
-      write(join(app.bundle, 'host/component.json'), manifest('host', { sha: SHA('c'), entrypoints: { executable: 'MacOS/AgenticComplex' },
+      write(join(app.bundle, 'host/component.json'), manifest('host', { entrypoints: { executable: 'MacOS/AgenticComplex' },
         placed: { 'MacOS/AgenticComplex': 'MacOS/AgenticComplex' }, requires: { C6: '1', TTS: '1' } }));
     }
     make(store);

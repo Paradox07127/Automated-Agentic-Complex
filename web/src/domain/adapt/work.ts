@@ -112,7 +112,6 @@ function fromArtifact(w: WireDelivery['artifacts'][number]): Artifact {
     path: w.path,
     absolute_path: w.absolute_path,
     version: w.version,
-    sha256: w.sha256,
     self_checked: w.self_checked,
     validation: w.validation ?? null,
     opened: w.opened_at != null,

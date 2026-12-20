@@ -72,11 +72,9 @@ class AgentEvent:
     suggestions: list | None = None  # Claude's offered permission updates, rebuilt as session-only allows
     summary_truncated: bool = False
     summary_length: int = 0
-    summary_sha256: str | None = None
     content_preview: str | None = None
     content_preview_truncated: bool = False
     content_preview_length: int = 0
-    content_preview_sha256: str | None = None
 
     @property
     def key(self):
@@ -251,13 +249,9 @@ def _build(source, payload, kind, now):
         tool_target=tool_target(tool_name, tool_input),
         summary_truncated=summary is not None and len(summary) > limit,
         summary_length=len(summary) if summary is not None else 0,
-        summary_sha256=hashlib.sha256(summary.encode("utf-8", "surrogatepass")).hexdigest()
-        if summary is not None else None,
         content_preview=preview,
         content_preview_truncated=content is not None and len(content) > len(preview),
         content_preview_length=len(content) if content is not None else 0,
-        content_preview_sha256=hashlib.sha256(content.encode("utf-8", "surrogatepass")).hexdigest()
-        if content is not None else None,
         origin=_origin(payload.get("agentd_origin")),
         suggestions=_suggestions(payload.get("permission_suggestions")))
 

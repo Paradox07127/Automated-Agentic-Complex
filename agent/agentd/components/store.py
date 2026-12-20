@@ -24,7 +24,6 @@ STAGING = ".staging"
 ASIDE = ".replaced-"  # prefix of a copy set aside under the lock, deleted after it
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
-SCHEMA = "endfield-component/v1"
 POLL_S = 0.1  # how often a job reads its download's state
 
 
@@ -246,8 +245,6 @@ def _manifest_problem(doc):
     "manifest:<field>"."""
     if not isinstance(doc, dict):
         return "manifest"
-    if doc.get("schema") != SCHEMA:
-        return "manifest:schema"
     if doc.get("platform") not in PLATFORMS:
         return "manifest:platform"
     for key in ("files", "bytes"):

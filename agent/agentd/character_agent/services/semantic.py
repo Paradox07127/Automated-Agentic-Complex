@@ -4,7 +4,6 @@ The selected adapter owns the model/tool loop. This service only bounds product
 concurrency, projects persona/permissions, validates the structured result and
 records the request, tool evidence and outcome.
 """
-import hashlib
 import json
 import logging
 import re
@@ -302,8 +301,7 @@ class SemanticService:
             if c.memory_journal is None: raise ValueError('memory_journal_unavailable')
             journal = c.memory_journal.turn(ident, '', config['backend'], c._model(config), cid,
                 {'purpose':purpose,'system_prompt':system,'prompt':prompt,'history':[],
-                 'tools':tools,'evidence':context, 'inference_policy':policy,
-                 'image_sha256': hashlib.sha256(image).hexdigest() if image is not None else None}, purpose=purpose)
+                 'tools':tools,'evidence':context, 'inference_policy':policy}, purpose=purpose)
             journal.open(current)
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
@@ -378,8 +376,7 @@ class SemanticService:
                         if event.get('name') == 'observation_image':
                             result = event.get('result') or {}
                             if any(block.get('type') == 'image' for block in result.get('content',[])):
-                                journal.record('image_read', {'sha256':hashlib.sha256(image).hexdigest() if image else result.get('image_sha256'),
-                                    'observation_id':result.get('observation_id')})
+                                journal.record('image_read', {'observation_id':result.get('observation_id')})
                             else:
                                 journal.record('tool', {'name':'observation_image','result':result,
                                     'tool_call_id':event.get('tool_call_id')})

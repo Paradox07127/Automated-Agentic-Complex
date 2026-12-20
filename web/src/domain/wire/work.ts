@@ -14,11 +14,9 @@ export interface WireApproval {
   dispatch: WireDispatch | null;
   summary_truncated: boolean;
   summary_length: number | null;
-  summary_sha256: string | null;
   content_preview: string | null;
   content_preview_truncated: boolean;
   content_preview_length: number;
-  content_preview_sha256: string | null;
   cwd: string | null;
   dangerous: boolean;
   danger_rule: string | null;
@@ -96,7 +94,6 @@ interface WireArtifact {
   absolute_path: string;
   version: number;
   self_checked: boolean;
-  sha256: string;
   /** Older delivery payloads have no saved per-artifact result. */
   validation?: { ok: boolean; checks: Array<{ check: string; ok: boolean; source_id?: string; section?: string; column?: string }> } | null;
   /** First time the user opened it (`POST /agent/deliveries/{id}/opened`); null until then. */

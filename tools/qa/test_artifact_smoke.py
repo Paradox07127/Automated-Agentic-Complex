@@ -108,7 +108,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         payload = components / id / 'payload'
         placed = {entrypoints['executable']: entrypoints['executable']} if id in ('host', 'renderer') else None
         manifest = component_manifest.write_component(payload, id, '1', entrypoints, {}, {}, placed=placed)
-        ref = {key: manifest[key] for key in ('id', 'version', 'tree_sha256')}
+        ref = {key: manifest[key] for key in ('id', 'version')}
         if id == 'host': host = ref
         else: refs.append(ref)
         if placed:

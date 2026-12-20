@@ -26,10 +26,10 @@ export class ComponentFailure extends Error {
   }
 }
 
-export interface LockEntry { id: string; version: string; sha256: string }
+export interface LockEntry { id: string; version: string }
 export interface Lock { platform: string; host: LockEntry; components: LockEntry[] }
 export interface Manifest {
-  id: string; version: string; sha256: string; platform: string; files: number; bytes: number;
+  id: string; version: string; platform: string; files: number; bytes: number;
   entrypoints: Record<string, string>; provides: Record<string, string>; requires: Record<string, string>;
   placed: Record<string, string>;
 }
@@ -45,7 +45,6 @@ const whole = (re: RegExp) => (s: unknown): s is string => typeof s === 'string'
 const isID = whole(/^[a-z][a-z0-9._-]{0,63}$/);
 const isInterface = whole(/^[A-Z][A-Za-z0-9.-]{0,63}$/);
 export const isVersion = whole(/^[0-9]+(?:\.[0-9]+)*$/);
-const isSHA256 = whole(/^[0-9a-f]{64}$/);
 
 /** A relative POSIX path without empty, `.` or `..` segments, backslashes or NUL. */
 export function isRelative(path: string): boolean {
@@ -60,9 +59,9 @@ function json(text: string): unknown {
   }
 }
 
-function identity(doc: unknown): { id: string; version: string; sha256: string } | null {
-  if (!isObject(doc) || !isID(doc.id) || !isVersion(doc.version) || !isSHA256(doc.tree_sha256)) return null;
-  return { id: doc.id, version: doc.version, sha256: doc.tree_sha256 };
+function identity(doc: unknown): { id: string; version: string } | null {
+  if (!isObject(doc) || !isID(doc.id) || !isVersion(doc.version)) return null;
+  return { id: doc.id, version: doc.version };
 }
 
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -74,7 +73,7 @@ function stringMap(v: unknown): Record<string, string> | null {
 /** The app's portable `composition.lock.json` for `platform`; throws `lockInvalid`, naming the entry when one is at fault. */
 export function parseLock(text: string, platform: ComponentPlatform): Lock {
   const doc = json(text);
-  if (!isObject(doc) || doc.schema !== 'endfield-composition/v1' || doc.edition !== 'portable' || doc.platform !== platform) {
+  if (!isObject(doc) || doc.edition !== 'portable' || doc.platform !== platform) {
     throw new ComponentFailure(null, 'lockInvalid');
   }
   const host = identity(doc.host);
@@ -95,7 +94,7 @@ export function parseLock(text: string, platform: ComponentPlatform): Lock {
 export function parseManifest(text: string, platform: ComponentPlatform): Manifest | null {
   const doc = json(text);
   const id = identity(doc);
-  if (id === null || !isObject(doc) || doc.schema !== 'endfield-component/v1' || doc.platform !== platform
+  if (id === null || !isObject(doc) || doc.platform !== platform
     || !count(doc.files) || !count(doc.bytes)) return null;
   const entrypoints = stringMap(doc.entrypoints), provides = stringMap(doc.provides), requires = stringMap(doc.requires);
   if (entrypoints === null || !Object.entries(entrypoints).every(([k, v]) => k !== '' && isRelative(v))) return null;

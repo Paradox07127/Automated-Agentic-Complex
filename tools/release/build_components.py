@@ -477,7 +477,7 @@ def write_manifests(stage, components, platform='macos-arm64'):
             if not path.is_relative_to(payload) or not path.is_file():
                 raise ValueError('component_entry_missing_or_escaping: ' + component['id'] + ': ' + relative)
         manifest = component_manifest.write_component(payload, **component, platform=platform)
-        references.append({key: manifest[key] for key in ('id', 'version', 'tree_sha256')})
+        references.append({key: manifest[key] for key in ('id', 'version')})
     return references
 
 

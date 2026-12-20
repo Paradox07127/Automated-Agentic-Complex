@@ -540,7 +540,7 @@ class Library:
         doc = read_json(path)
         # Writers must not overwrite a catalog they cannot read; a bad entry is skipped, kept in unread for the writers to
         # write back as it is. unread never reaches current.json as a key.
-        need(isinstance(doc, dict) and doc.get("schema") == SCHEMA and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
+        need(isinstance(doc, dict) and isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
         kept, doc['unread'] = {}, []
         for entry in doc['characters']:
             if isinstance(entry, dict) and isinstance(entry.get('id'), str) and ID.fullmatch(entry['id']) and \

@@ -591,11 +591,9 @@ export interface AgentSnapshotResponse {
       dispatch: unknown;
       summary_truncated: boolean;
       summary_length: number | null;
-      summary_sha256: string | null;
       content_preview: string | null;
       content_preview_truncated: boolean;
       content_preview_length: number;
-      content_preview_sha256: string | null;
       cwd: string | null;
       dangerous: boolean;
       danger_rule: string | null;
