@@ -34,10 +34,10 @@ export interface NoticeStripProps {
 }
 
 /**
- * A system event beside her (the game's pickup toast, commonitemtoastpanel): the kind's icon on a dark tile at the left,
+ * A system event beside her (the game's pickup toast): the kind's icon on a dark tile at the left,
  * the bold line, a small dim line and its one action beside it on a dark plate that fades toward the right, and under it
  * the kind's word and time on an underline; a 2 px time line along the plate's foot. Dark in both themes, so it reads on any desktop. It
- * opens sideways from the left as the game's toast does (toastIn: the strip widens, then the text and the word flicker on).
+ * opens sideways from the left as the game's toast does (the strip widens, then the text and the word flicker on).
  */
 export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);

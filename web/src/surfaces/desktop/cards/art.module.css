@@ -111,12 +111,15 @@
   background: var(--ef-g-card-pink);
 }
 
-/* A card without the app's card art: its name in words, in the card's place and proportion. */
+/* A card without the app's card art: its name in words, in the card's place and proportion. Where cards lie close the
+   name wraps and stops at its own card's edge, under the next card. */
 .named {
   display: grid;
   place-items: center;
   width: 100%;
   aspect-ratio: 206 / 288;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   border: var(--ef-lw-hair) solid color-mix(in srgb, var(--ef-hud-ink) 40%, transparent);
   border-radius: 7% / 5%;
   font-weight: var(--ef-fw-semibold);

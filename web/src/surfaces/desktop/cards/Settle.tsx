@@ -26,7 +26,7 @@ const settled = (s: SideView) => (bust(s) ? s.points : s.points + s.extra);
 const out = (s: SideView) => s.hp <= 0;
 const outBefore = (s: SideView) => out(s) && s.lost === 0;
 const group = (s: SideView) => (outBefore(s) ? 2 : bust(s) ? 1 : 0);
-/** The game's name card a player has not chosen one (business_card_topic_normal_2), under every row. */
+/** The game's default name card, for a player who has not chosen one, under every row. */
 const THEME = 'business_card_topic_normal_2';
 
 /** `next`: the shop or the game's end comes after it; `left` the whole seconds until then, from agentd; `count` the last

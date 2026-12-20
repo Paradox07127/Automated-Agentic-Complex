@@ -1,6 +1,6 @@
-/* 游戏的 CommonPlayerHead：外框 156 见方里，右下一层黑色淡影（common_head_shadow_bg），中间深色方底和头像（裁成方形、顶对齐），
-   最上面是 Endfield 外框（icon_user_avatar_frame_endfield_1，左边竖条压出框外）。没有头像时方底里是游戏的空态：灰白人形块
-   （icon_friend_cell_char_block）和两条短线。--av 是外框边长，由用的地方给。 */
+/* 游戏的玩家头像框：外框 156 见方里，右下一层黑色淡影，中间深色方底和头像（裁成方形、顶对齐），
+   最上面是 Endfield 外框（左边竖条压出框外）。没有头像时方底里是游戏的空态：灰白人形块
+   和两条短线。--av 是外框边长，由用的地方给。 */
 .avatar {
   --av: 64px;
   position: relative;

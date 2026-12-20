@@ -19,7 +19,7 @@ const VOTES: { value: Vote; icon: 'thumbup' | 'thumbdown' }[] = [
   { value: 'less', icon: 'thumbdown' },
 ];
 
-/** Her head picture from the shell's active character; null without one (the avatar draws her outline). */
+/** Her head picture from the shell's active character; null without one (the bubble's head shows the first character of her name, or a person icon without a name). */
 export function useHead(): string | null {
   const [head, setHead] = useState<string | null>(null);
   useEffect(() => {
@@ -56,7 +56,7 @@ export function usePinned<T extends HTMLElement>(dep: unknown): { ref: RefObject
 }
 
 /** One row in the shared chat bubble: her head on the first of a run of hers, her bubble on the left, the user's on the
- *  right without a head, a thought dashed. It comes in as the game's chat cell does (snsCellIn). */
+ *  right without a head, a thought dashed. It comes in as a chat row does in the game's chat panel. */
 export function TalkLine({ who, first, head, name, of, live, children }: { who: 'her' | 'you'; first: boolean; head: string | null; name: string; of?: SayReplyTo['kind']; live?: boolean; children: ReactNode }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
@@ -106,8 +106,8 @@ export const isLong = (text: string) => [...text].length > 160 || /\n\s*\|/.test
 /**
  * The talk float, once she has said two or more lately: the comm window's title bar, her lines and the user's in bubbles
  * with heads, five or so in view and the rest scrolled up; under a white rule one row: the time and count on the left,
- * 回复 and the votes on the right. 回复 turns it into the 通讯窗 in place. It comes in as the game's SNS panel does
- * (snsBasicIn: the title bar and the panel drop in).
+ * 回复 and the votes on the right. 回复 turns it into the 通讯窗 in place. It comes in as the game's chat panel does
+ * (the title bar and the panel drop in).
  */
 export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vote, onStop, close, speaking, notes, onRead }: TalkFloatProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);

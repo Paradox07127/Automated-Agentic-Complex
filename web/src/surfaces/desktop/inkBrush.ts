@@ -173,10 +173,11 @@ function strip(b: BrushLine, s: StrokeTexture, wide: number): Float32Array {
   return out;
 }
 
-/** The farthest any ink lies off its centre line or drop centre: the margin a box round them needs. */
+/** The farthest any ink lies off its centre line or drop centre: the margin a box round them needs. A drop's splat is a
+ *  square up to 1.12 times its radius while it lands, turned any way. */
 export function inkReach(lines: BrushLine[], drops: InkDrop[]): number {
   const w = Math.max(0, ...lines.flatMap((b) => b.w));
-  return Math.max(w * (1 + PRESS) * BODY * BLEED_WIDE * (Math.max(DRY.vc, 1 - DRY.vc) / DRY.vh), ...drops.map((d) => d.r * 1.2)) + 2;
+  return Math.max(w * (1 + PRESS) * BODY * BLEED_WIDE * (Math.max(DRY.vc, 1 - DRY.vc) / DRY.vh), ...drops.map((d) => d.r * 1.12 * Math.SQRT2)) + 2;
 }
 
 /** A square of half side `r` at `c`, turned by `turn` radians, showing splat `cell` of the 2×2 sheet; its clock is 0, so

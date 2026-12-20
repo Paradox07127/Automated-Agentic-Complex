@@ -1,4 +1,4 @@
-/* 玩家信息，照游戏的 cardgameblackjackplayergameinfopanel（按 1280×720 量，--u 随窗口等比缩放）：整屏压暗；左上「// 玩家信息」，
+/* 玩家信息，照游戏牌桌的玩家信息面板（按 1280×720 量，--u 随窗口等比缩放）：整屏压暗；左上「// 玩家信息」，
    右上圆形关闭；左边白色玩家卡（头像、身份图标、名字，底下铺她的立绘）压在青色信息块上，块里四格深色格子——萝卜点（数字和
    萝卜条）、巫术金块、当前点数（环形进度和「/上限 点数上限」）、额外点数（黑色标签形底上的 +N），下面是结算规则和「SELF」；右边
    三个页签（巫术祝福 / 手牌 / 牌库，选中的白底青条），页里右上角是计数胶囊；祝福一行一条（紫色左条、图标、名字和说明），牌库
@@ -139,7 +139,7 @@
 
 .block dl {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: calc(var(--u) * 6);
   margin: 0;
 }
@@ -231,7 +231,7 @@
 
 .ring small {
   flex-basis: 100%;
-  padding-left: calc(var(--u) * 28);
+  padding-left: calc(var(--u) * 58);
   color: var(--ef-g-btn-light-press);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
 }

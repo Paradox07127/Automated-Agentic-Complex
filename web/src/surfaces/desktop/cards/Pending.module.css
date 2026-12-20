@@ -202,9 +202,10 @@
 
 /* The picked option: the game's cyan bar the column's full width, taller. */
 .options button[aria-checked='true'] {
-  height: calc(var(--u) * 50);
+  height: auto;
+  min-height: calc(var(--u) * 50);
   margin-left: 0;
-  padding-left: calc(var(--u) * 130);
+  padding-left: calc(var(--u) * 78);
   border-radius: 0;
   background: var(--cyan);
   color: var(--ef-hud-solid);

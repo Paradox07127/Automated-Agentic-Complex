@@ -1,6 +1,6 @@
 /* The game's pickup toast: a 44 px tile in the kind's colour with its icon at the left, the text beside it on a dark plate
-   rounded at the left and fading toward the right (kept at 45 % there, so the words read over a white window), and the
-   kind's word and time on an underline below the plate; no shadow. 320 wide, the text 14/21 over three lines at most.
+   rounded at the left and fading out past the words (kept at 80 % under them, so they read over a white window), and the
+   kind's word and time on an underline below the plate, on the same plate; no shadow. 320 wide, the text 14/21 over three lines at most.
    The root sets data-theme="dark". */
 .strip {
   --c: var(--ef-text-2);
@@ -16,12 +16,14 @@
   max-height: var(--card-max, none);
   padding: var(--ef-sp-6) calc(var(--ef-sp-24) + var(--ef-sp-6)) var(--ef-sp-6) 0;
   border-radius: var(--ef-r-10) 0 0 var(--ef-r-10);
-  background: linear-gradient(
+  --plate: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--ef-k-gd) 62%, transparent),
-    color-mix(in srgb, var(--ef-k-gd) 40%, transparent) 60%,
+    color-mix(in srgb, var(--ef-k-gd) 88%, transparent),
+    color-mix(in srgb, var(--ef-k-gd) 80%, transparent) calc(100% - var(--fade)),
     transparent
   );
+  --fade: calc(var(--ef-sp-24) + var(--ef-sp-6));
+  background: var(--plate);
   color: var(--ef-bubble-her-text);
   font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-small) var(--ef-font-sans);
   --bubble-t1: var(--ef-hud-bubble-text);
@@ -86,6 +88,8 @@
   align-items: center;
   margin: 0;
   padding: 0 var(--ef-sp-42) 0 0;
+  --fade: var(--ef-sp-42);
+  background: var(--plate);
   border-bottom: var(--ef-lw-hair) solid var(--ef-k-w50);
   color: var(--ef-k-w80);
   font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);

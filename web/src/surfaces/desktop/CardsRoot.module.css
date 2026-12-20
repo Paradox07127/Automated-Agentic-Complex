@@ -730,12 +730,18 @@
 
 /* ---- The user's side, at the table's bottom middle, from the top of their cards down ---- */
 
+/* On a narrow table its box runs over the keys: only what it holds takes the pointer. */
 .mine {
   position: absolute;
   top: var(--fan);
   bottom: 0;
   left: calc(var(--mid) - 460 * var(--t));
   width: calc(920 * var(--t));
+  pointer-events: none;
+}
+
+.mine > * {
+  pointer-events: auto;
 }
 
 .mine > .score {
@@ -799,10 +805,11 @@
   filter: drop-shadow(3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
 }
 
-/* Without the app's card art: the card's name in words in its place. */
+/* Without the app's card art: the card's name in words in its place, at its top, which shows above the window's edge. */
 .named {
   display: grid;
-  place-items: center;
+  place-items: start center;
+  padding-top: calc(16 * var(--t));
   aspect-ratio: 206 / 288;
   border: calc(2 * var(--t)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
   border-radius: 7% / 5%;
@@ -919,7 +926,7 @@
   padding-right: calc(4 * var(--t));
 }
 
-/* Her head as the game's CommonPlayerHead (68 of the plate's 82), standing out over the plate's edges. */
+/* Her head in the game's framed player head (68 of the plate's 82), standing out over the plate's edges. */
 .head {
   --av: calc(58 * var(--t));
   margin: calc(-8 * var(--t)) 0;

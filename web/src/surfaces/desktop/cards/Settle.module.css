@@ -1,6 +1,6 @@
-/* 轮点数小结，照游戏的 cardgameblackjackroundsettlepanel（按 1280×720 的游戏画面量，--u 随窗口等比缩放）：圆角面板从标题条
-   一直铺到屏幕底，顶上青色标题条（左边「N轮点数小结」深色大字，右边灰 / 黄 / 青 / 粉色块和 deco_settlement_6 的符号串），下面
-   #e7e7e7 浅灰内容底；表头一条淡灰「点数 / 本局牌型」；每个座位一行深色圆角条，底下铺游戏的默认名片 business_card_topic_normal_2
+/* 轮点数小结，照游戏牌桌的轮点数小结面板（按 1280×720 的游戏画面量，--u 随窗口等比缩放）：圆角面板从标题条
+   一直铺到屏幕底，顶上青色标题条（左边「N轮点数小结」深色大字，右边灰 / 黄 / 青 / 粉色块和一串装饰符号），下面
+   #e7e7e7 浅灰内容底；表头一条淡灰「点数 / 本局牌型」；每个座位一行深色圆角条，底下铺游戏的默认名片
    （以行中线左移 47 为中心，727×164，上下被行裁掉，向右淡出），一行接一行滑入：左边白色大点数加下划线，额外点数气泡（黑字
    「额外点数」白字「+N」）弹出后点数从原点数换成结算点数；头像、身份图标和名字、萝卜条和「当前/上限」、扣萝卜的白色胶囊「-N」加
    哭脸或黄色点赞胶囊；右边本局手牌（0.42 的 2D 牌叠排）和金块收入胶囊，爆牌是粉色块，淘汰是灰色块。底栏照游戏的阶段条，行播完
@@ -180,7 +180,7 @@
   position: relative;
 }
 
-/* The name card under the row: the game's ThemeImg, its middle band showing, fading out to the right by its own alpha. */
+/* The name card under the row: the game's name-card picture, its middle band showing, fading out to the right by its own alpha. */
 .theme {
   position: absolute;
   top: 50%;

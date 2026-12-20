@@ -1,4 +1,4 @@
-// Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|talk|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
+// Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|talk|long|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|drop|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in, `demo=comm-plugin` for her answer to a plug-in action); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
@@ -109,7 +109,7 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
 
 /**
  * The talk a demo starts with: for `talk` two lines of hers, a thought and the user's answer before her newest line, for
- * `hidden` her line before the subtitle's.
+ * `long` a line of hers with a list and the user's question before her long answer, for `hidden` her line before the subtitle's.
  */
 export function bubbleTalk(demo: string | null): TalkRow[] | undefined {
   if (window.agenticComplex) return undefined;
@@ -134,7 +134,8 @@ export function bubbleTalk(demo: string | null): TalkRow[] | undefined {
 
 /**
  * The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle; for `stack` two more of hers
- * after it, all in one batch with `still`; for `talk` her newest line under the talk `bubbleTalk` starts with.
+ * after it, all in one batch with `still`; for `talk` her newest line under the talk `bubbleTalk` starts with; for `long`
+ * her answer with a table and a list under that talk.
  */
 export function bubbleLine(demo: string | null): Parameters<typeof useComm>[0] {
   if (window.agenticComplex) return null;

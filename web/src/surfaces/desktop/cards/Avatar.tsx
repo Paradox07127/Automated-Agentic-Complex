@@ -1,4 +1,4 @@
-// A player's head as the game's CommonPlayerHead: its shadow, the dark square, the head and the Endfield frame over them. A seat
+// A player's head in the game's framed player head: its shadow, the dark square, the head and the Endfield frame over them. A seat
 // without a head (the user has no game account) shows the game's empty state in the same frame.
 import { useState } from 'react';
 import { hud } from './gameUi';

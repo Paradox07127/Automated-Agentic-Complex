@@ -11,7 +11,8 @@ const RIM = 29;
 /** The table's half width at its rim, in units, and how much wider each side grows per px further down. */
 const RIM_HALF = 572.5;
 const SLOPE = 1.21;
-/** The user's cards show from this far under the middle of hers, and no less than FAN_MIN units of them. */
+/** The user's cards show from this far under the middle of hers, and at most FAN_MIN units of them peek over the page's
+ *  bottom. */
 const FAN_GAP = 16;
 const FAN_MIN = 150;
 

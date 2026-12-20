@@ -1,10 +1,11 @@
-/* The game's dialogue subtitle (dialogsubtitlepanel), with no card: the grey line before, then her name and her line on
-   one left edge over a feathered dark shade, the rule with its two dots (Line, Dot1, Dot2) down their left. The root sets
+/* The game's dialogue subtitle, with no card: the grey line before, then her name and her line on
+   one left edge over a feathered dark shade, the rule with its two dots down their left. The root sets
    data-theme="dark": white words with the HUD's shadow on any desktop. The time line runs under the words. */
 .sub {
-  --sub-shade: color-mix(in srgb, var(--ef-hud-band) 56%, transparent);
+  --sub-shade: color-mix(in srgb, var(--ef-hud-band) 85%, transparent);
   --sub-in: 30px;
   --sub-feather: var(--ef-sp-32);
+  --sub-feather-y: var(--ef-sp-4);
 
   position: relative;
   display: flex;
@@ -24,10 +25,13 @@
   .sub {
     --sub-shade: var(--ef-hud-solid);
     --sub-feather: 0px;
+    --sub-feather-y: 0px;
   }
 }
 
 .prev {
+  position: relative;
+  isolation: isolate;
   margin: 0;
   padding: 0 var(--ef-sp-32) 0 var(--sub-in);
   overflow: hidden;
@@ -39,18 +43,21 @@
 
 .name {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--ef-accent);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-sans);
 }
 
-/* The shade: a dark plate faded out over its outer 24 px on all four sides, no edge to see. */
+/* The shade, under the line before too: a dark plate faded out over its outer 32 px at the sides and the padding at top
+   and bottom, so the words sit on all of it and read over a white desktop. */
 .band {
   position: relative;
   isolation: isolate;
   padding: var(--ef-sp-8) var(--ef-sp-32) var(--ef-sp-12) var(--sub-in);
 }
 
-.band::before {
+.band::before,
+.prev::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -58,11 +65,11 @@
   background: var(--sub-shade);
   -webkit-mask:
     linear-gradient(90deg, transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent),
-    linear-gradient(transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent);
+    linear-gradient(transparent, currentcolor var(--sub-feather-y), currentcolor calc(100% - var(--sub-feather-y)), transparent);
   -webkit-mask-composite: source-in;
   mask:
     linear-gradient(90deg, transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent),
-    linear-gradient(transparent, currentcolor var(--sub-feather), currentcolor calc(100% - var(--sub-feather)), transparent);
+    linear-gradient(transparent, currentcolor var(--sub-feather-y), currentcolor calc(100% - var(--sub-feather-y)), transparent);
   mask-composite: intersect;
   pointer-events: none;
 }
