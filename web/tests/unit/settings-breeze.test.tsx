@@ -88,6 +88,9 @@ function draw(sel?: string, records = RECORDS) {
 const card = () => screen.getByRole('region', { name: '语音合成' });
 const row = (name: string, within_: HTMLElement = card()) => within(within_).getByRole('group', { name });
 const click = (el: Element) => act(async () => void fireEvent.click(el));
+/** The library's 1 s read while a job runs, without waiting for it: needs fakeTime(). */
+const fakeTime = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const posted = (path: string) => calls.filter((c) => c[1] === path).map((c) => [c[0], c[2]]);
 /** 语音模型: its fold, there once the library is read. */
 const modelFold = () => within(card()).getByRole('button', { name: /^语音模型/ }).closest('[data-stub="Fold"]') as HTMLElement;
@@ -108,6 +111,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   pluginsReset();
   delete window.agenticComplex;
   localStorage.removeItem('ef.settings.pendingRestart');
@@ -116,6 +120,7 @@ afterEach(() => {
 
 describe('服务 › 语音合成 under Breeze', () => {
   it('downloads the default model with progress and its source, polls while it runs, and cancels it', async () => {
+    fakeTime();
     draw();
     await click(await waitFor(() => within(modelFold()).getByRole('button', { name: '下载（3.6 GB）' })));
     expect(posted('/voice/models/download')).toEqual([['POST', { id: 'q8_0' }]]);
@@ -124,12 +129,13 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(within(jobRow).getByRole('meter', { name: '标准 进度' }).getAttribute('aria-valuenow')).toBe('42');
     const reads = () => calls.filter((c) => c[0] === 'GET').length;
     const before = reads();
+    await pass(1000);
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
     await click(within(jobRow).getByRole('button', { name: '取消' }));
     expect(posted('/voice/models/cancel')).toEqual([['POST', undefined]]);
     await waitFor(() => expect(within(card()).queryByRole('group', { name: '标准' })).toBeNull());
     const settled = reads();
-    await new Promise((r) => setTimeout(r, 1300));
+    await pass(3000);
     expect(reads()).toBe(settled);
   });
 
@@ -205,13 +211,16 @@ describe('服务 › 语音合成 under Breeze', () => {
       }
       return stubbed(method as 'GET', path, body);
     }) as typeof stubbed);
+    fakeTime();
     draw();
     await waitFor(() => row('标准'));
     fail = true;
+    await pass(1000);
     await waitFor(() => expect(fail).toBe(false));
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(row('标准').textContent).toContain('正在从 Hugging Face 下载');
     lib = { ...NONE, job: job('downloading', 0.8) };
+    await pass(1000);
     await waitFor(() => expect(within(row('标准')).getByRole('meter', { name: '标准 进度' }).getAttribute('aria-valuenow')).toBe('80'));
   });
 
@@ -227,6 +236,7 @@ describe('服务 › 语音合成 under Breeze', () => {
 
 describe('说话 and the guide under Breeze', () => {
   it('a download started on the speech row shows in the library, and the speech row offers it again once it fails', async () => {
+    fakeTime();
     render(
       <Harness>
         <VoiceRows>
@@ -239,6 +249,7 @@ describe('说话 and the guide under Breeze', () => {
     await waitFor(() => expect(within(row('标准')).getByRole('meter', { name: '标准 进度' }).getAttribute('aria-valuenow')).toBe('42'));
     expect(within(tts()).queryByRole('button', { name: '下载（3.6 GB）' })).toBeNull();
     lib = { ...lib, job: job('failed', 0.42, 'download') };
+    await pass(1000);
     await waitFor(() => within(tts()).getByRole('button', { name: '下载（3.6 GB）' }));
   });
 

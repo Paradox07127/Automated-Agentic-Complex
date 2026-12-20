@@ -156,10 +156,14 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   delete window.agenticComplex;
   pluginsReset();
   vi.unstubAllGlobals();
 });
+
+/** Moves the guide's own timers (its base model's 1 s read, a change's test after 800 ms) on at once: needs fake timers. */
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe('onboarding page', () => {
   it('walks the four steps without testing a model nobody changed; 完成 is the one way out and completes to home', async () => {
@@ -245,6 +249,7 @@ describe('onboarding page', () => {
   });
 
   it('offers the voice base model with its size; 下载 starts it, 取消 stops it, and a restart of the backend goes on with it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const opts: { base: Record<string, unknown> } = { base: ABSENT };
     install({}, opts);
     mount();
@@ -256,7 +261,8 @@ describe('onboarding page', () => {
     await waitFor(() => expect(row.textContent).toContain('已下载 659 MB / 2.6 GB'));
     // A restarted agentd starts with the model absent.
     opts.base = ABSENT;
-    await waitFor(() => expect(basePosts).toEqual(['/voice/base/retry', '/voice/base/retry']), { timeout: 3000 });
+    await pass(1000);
+    await waitFor(() => expect(basePosts).toEqual(['/voice/base/retry', '/voice/base/retry']));
     await waitFor(() => expect(within(row).getByRole('button', { name: '取消' })).toBeTruthy());
     fireEvent.click(within(row).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(within(row).getByRole('button', { name: '下载' })).toBeTruthy());
@@ -264,6 +270,7 @@ describe('onboarding page', () => {
   });
 
   it('picking a ChatGPT model saves it and tests it once by itself; a result belongs to that model', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     install({}, { chatgpt: true });
     mount();
     await roster();
@@ -277,12 +284,14 @@ describe('onboarding page', () => {
     await pick('GPT-6.2 Sol');
     await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
     expect(isDisabled(bar().getByRole('button', { name: '下一步' }))).toBe(false);
-    await within(guide()).findByText(/^已连接 │ 耗时/, {}, { timeout: 3000 });
+    await pass(800);
+    await within(guide()).findByText(/^已连接 │ 耗时/);
     expect(modelTests).toBe(1);
     await pick('GPT-6 Luna');
     await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ model: 'gpt-6-luna' })));
     await within(guide()).findByText('尚未测试');
-    await waitFor(() => expect(modelTests).toBe(2), { timeout: 3000 });
+    await pass(800);
+    await waitFor(() => expect(modelTests).toBe(2));
   });
 
   it('drops a 测试 answer that comes back after the service changed', async () => {
